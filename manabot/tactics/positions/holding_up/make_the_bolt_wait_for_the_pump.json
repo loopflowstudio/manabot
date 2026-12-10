@@ -1,0 +1,174 @@
+{
+  "name": "make_the_bolt_wait_for_the_pump",
+  "category": "holding_up",
+  "note": "Reserve Lightning Bolt for the Waterbender's switch to 5/2. The normal attack is survivable. Casting Bolt early or spending both Mountains on Boots lets the pumped Waterbender kill you.",
+  "decks": {
+    "hero": {
+      "Glider Kids": 1,
+      "Lightning Bolt": 1,
+      "Mountain": 37,
+      "Swiftfoot Boots": 1
+    },
+    "villain": {
+      "Flexible Waterbender": 1,
+      "Island": 39
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 3,
+      "hand": [
+        "Lightning Bolt",
+        "Swiftfoot Boots"
+      ],
+      "battlefield": [
+        {
+          "name": "Glider Kids",
+          "tapped": true,
+          "counters": {
+            "plus_one_plus_one": 3
+          }
+        },
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Mountain"
+        }
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {
+          "name": "Flexible Waterbender"
+        },
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Island"
+        }
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "play_land",
+      "card": "Island"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Flexible Waterbender"
+    },
+    {
+      "kind": "activate",
+      "card": "Flexible Waterbender"
+    },
+    {
+      "kind": "pay",
+      "card": "Flexible Waterbender"
+    },
+    {
+      "kind": "cast",
+      "card": "Lightning Bolt"
+    },
+    {
+      "kind": "target",
+      "side": "villain",
+      "card": "Flexible Waterbender"
+    },
+    {
+      "kind": "cast",
+      "card": "Swiftfoot Boots"
+    },
+    {
+      "kind": "play_land",
+      "card": "Mountain"
+    },
+    {
+      "kind": "activate",
+      "card": "Swiftfoot Boots"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Lightning Bolt"
+      }
+    ],
+    [
+      {
+        "kind": "cast",
+        "card": "Swiftfoot Boots"
+      }
+    ]
+  ],
+  "win_by": 3
+}

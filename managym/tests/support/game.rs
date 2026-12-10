@@ -8,14 +8,15 @@
 // or off the battlefield), and whether they move through the game's zone-change
 // authority (firing enter triggers) or edit the zone tables silently.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use managym::{
     flow::turn::StepKind,
     state::{
         ability::{Ability, ObjectSelector},
+        card::PrintedCharacteristics,
         effect::{Affected, EffectDuration, Modification},
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{Object, ObjectId, PermanentId, PlayerId},
         mana::Mana,
         permanent::{CounterKind, Permanent},
         player::{ManaPayment, PlayerConfig},
@@ -30,7 +31,7 @@ use managym_engine as managym;
 use managym::{agent::env::GameSnapshot, Env};
 
 use crate::inspect::{
-    find_owned_card, find_owned_card_off_battlefield, library_card, now, owned_card,
+    card_of, find_owned_card, find_owned_card_off_battlefield, library_card, now, owned_card,
     permanent_named,
 };
 
@@ -459,6 +460,27 @@ pub fn enter_battlefield(s: &mut Scenario, name: &str) -> PermanentId {
     s.game().state.permanent_of(id).unwrap()
 }
 
+/// Install an isolated layer witness without registering a card in the world.
+/// Keep the fixture permanent and its exact object identity.
+pub fn layer_fixture(
+    s: &mut Scenario,
+    name: &str,
+    definition: PrintedCharacteristics,
+) -> PermanentId {
+    let id = s.force_permanent_on_battlefield(0, name);
+    let object_id = card_of(s, id);
+    let old = &s.game().state[object_id];
+    let object = Object::from_definition(
+        old.id,
+        old.owner,
+        old.definition_id,
+        Arc::new(definition),
+        old.kind(),
+    );
+    s.game_mut().state[object_id] = object;
+    id
+}
+
 /// Put an owned hand or library copy onto the battlefield through the
 /// zone-change authority, without refreshing priority.
 pub fn put_onto_battlefield(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
@@ -486,7 +508,7 @@ pub fn clear_summoning_sickness(s: &mut Scenario, id: PermanentId) {
     s.game_mut().state.permanents[id]
         .as_mut()
         .expect("permanent")
-        .summoning_sick = false;
+        .without_continuous_control = false;
 }
 
 /// Clear summoning sickness on player 0's first permanent with this name and
@@ -496,7 +518,7 @@ pub fn ready(s: &mut Scenario, name: &str) {
     s.game_mut().state.permanents[source]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.game_mut().scenario_refresh_priority().unwrap();
 }
 
@@ -541,11 +563,13 @@ pub fn player_effect(
 
 /// Set a permanent's counters of one kind, without events (scenario setup).
 pub fn set_counters(s: &mut Scenario, id: PermanentId, kind: CounterKind, count: i32) {
-    let permanent = s.game_mut().state.permanents[id]
-        .as_mut()
-        .expect("permanent on the battlefield");
-    let current = permanent.counter_count(kind);
-    permanent.change_counters(kind, count - current);
+    let current = s.game().state.permanents[id]
+        .as_ref()
+        .expect("permanent on the battlefield")
+        .counter_count(kind);
+    s.game_mut()
+        .state
+        .change_counters(id, kind, count - current);
 }
 
 pub fn controlled_permanents_named(name: &str) -> ObjectSelector {
@@ -584,4 +608,9 @@ pub fn ur_lessons_setup() -> Scenario {
     let mut s = Scenario::new(ur_lessons_deck(), ur_lessons_deck(), 88);
     s.advance_to_active_step(0, StepKind::Main);
     s
+}
+
+/// Set a player's speed (CR 702.179b-c) through the engine's own write path.
+pub fn set_speed(s: &mut Scenario, player: usize, speed: u8) {
+    s.game_mut().set_player_speed(PlayerId(player), speed);
 }

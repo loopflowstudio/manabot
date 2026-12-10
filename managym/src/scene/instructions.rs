@@ -1,16 +1,16 @@
 //! The source spans of the effective spell or ability. A requirement index
 //! addresses the flattened selected text; the policy sees its original bullet.
-use super::{program, Program, SceneReadError};
+use super::{program, Program, SceneReadError, Span};
 use crate::cards::tokens::TokenKind;
 use crate::{
     flow::resolution::stacked_trigger_rule,
     state::{
-        ability::Effect, card::PrintedCharacteristics, game_object::Object,
+        ability::{Effect, Program as AbilityProgram},
+        game_object::Object,
         stack_object::StackObject,
     },
     Game,
 };
-use std::ops::Range;
 
 /// A mode borrowing abilities binds the exiled printing by catalog reference.
 pub(super) fn effect_program(effects: &[Effect]) -> Result<Program, SceneReadError> {
@@ -43,42 +43,31 @@ impl<'a> Instructions<'a> {
         }
     }
 
-    pub fn spell(face: &'a PrintedCharacteristics, chosen: &[usize]) -> Self {
-        Self::new(&face.spell_effects, chosen)
-    }
-
     pub fn stack(game: &'a Game, item: &'a StackObject, copy_face: Option<&'a Object>) -> Self {
         match item {
-            StackObject::Spell(s) => Self::spell(
-                copy_face.unwrap_or_else(|| &game.state[s.object]),
+            StackObject::Spell(s) => Self::of(
+                &copy_face
+                    .unwrap_or_else(|| &game.state[s.object])
+                    .spell_effects,
                 &s.chosen_modes,
             ),
             StackObject::ActivatedAbility(a) => Self::whole(&a.effects),
             StackObject::TriggeredAbility(t) => {
-                Self::new(stacked_trigger_rule(t).effects, &t.chosen_modes)
+                Self::of(stacked_trigger_rule(t).program, &t.chosen_modes)
             }
         }
     }
 
-    pub fn new(effects: &'a [Effect], chosen: &[usize]) -> Self {
-        if !effects
-            .iter()
-            .any(|e| matches!(e, Effect::Modal(_) | Effect::TriggerModes(_)))
-        {
-            return Self::whole(effects);
-        }
-        let mut spans = Vec::new();
-        for effect in effects {
-            match effect {
-                Effect::Modal(rule) | Effect::TriggerModes(rule) => {
-                    spans.extend(chosen.iter().map(|&mode| rule.modes[mode].as_slice()));
-                }
-                _ => spans.push(std::slice::from_ref(effect)),
-            }
-        }
-        Self {
-            spans,
-            whole: false,
+    pub fn of(program: &'a AbilityProgram, chosen: &[usize]) -> Self {
+        match program {
+            AbilityProgram::Effects(effects) => Self::whole(effects),
+            AbilityProgram::Modes(rule) => Self {
+                spans: chosen
+                    .iter()
+                    .map(|&mode| rule.modes[mode].as_slice())
+                    .collect(),
+                whole: false,
+            },
         }
     }
 
@@ -104,7 +93,7 @@ impl<'a> Instructions<'a> {
             if let Some(index) = self
                 .spans
                 .iter()
-                .position(|s| s.iter().any(|e| e.target_spec().is_some()))
+                .position(|s| s.iter().any(Effect::reads_target))
             {
                 return Ok((index, 0));
             }
@@ -120,12 +109,12 @@ impl<'a> Instructions<'a> {
     }
 
     /// The node's first program owns the selected effects. A trigger with an
-    /// intervening condition nests them in the outer If's then list.
+    /// intervening condition carries them alongside its condition.
     pub fn binding(
         &self,
         requirement: usize,
         body: &Program,
-    ) -> Result<(Range<usize>, usize), SceneReadError> {
+    ) -> Result<(Span, usize), SceneReadError> {
         let (index, operand) = self.clause(requirement)?;
         let effects: Vec<_> = self.spans.iter().flat_map(|span| span.iter()).collect();
         let selected = program(&effects)?;
@@ -136,17 +125,24 @@ impl<'a> Instructions<'a> {
                 .rposition(|window| window == selected)
                 .ok_or_else(|| SceneReadError::projection("target is outside its source program"))?
         };
-        if self.whole {
-            return Ok((base..base + selected.len(), operand));
-        }
-        // Each standalone effect list has one opening and one closing word.
-        // The selected program flattens its bullets inside one pair of delimiters.
-        let mut start = base + 1;
-        for span in &self.spans[..index] {
-            start += program(span)?.len() - 2;
-        }
-        let end = start + program(&self.spans[index])?.len() - 2;
-        Ok((start..end, operand))
+        let (start, end) = if self.whole {
+            (base, base + selected.len())
+        } else {
+            // Flattened bullets share one pair of list delimiters.
+            let mut start = base + 1;
+            for span in &self.spans[..index] {
+                start += program(span)?.len() - 2;
+            }
+            (start, start + program(&self.spans[index])?.len() - 2)
+        };
+        Ok((
+            Span {
+                text: 0,
+                start,
+                end,
+            },
+            operand,
+        ))
     }
 }
 

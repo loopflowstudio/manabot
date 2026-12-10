@@ -7,12 +7,11 @@ use crate::{
         decision_memory::DecisionLog,
         policy_history::HistoryWindow,
     },
-    decision::ObjectCandidateAddress,
     flow::{
-        game::{PendingChoice, TrackedState},
+        game::{GameState, PendingChoice, TrackedState},
         turn::PhaseKind,
     },
-    state::{card::CardDefId, game_object::ObjectId},
+    state::{card::CardDefId, hash::state_digest},
 };
 use std::{collections::BTreeSet, sync::OnceLock};
 
@@ -22,24 +21,25 @@ mod replay;
 #[derive(Debug)]
 pub struct GameSnapshot {
     digest: OnceLock<String>,
-    state: TrackedState,
+    state: GameState,
+    pool_history_reads: crate::flow::history_reads::HistoryReads,
     hypothesized_for: crate::known_decklist::HypothesisSeat,
     seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     decision_memory: [DecisionLog; 2],
     memory_enabled: bool,
     include_own: bool,
     history: HistoryWindow,
-    published_decision: Option<crate::flow::game::PublishedDecision>,
+    published_decision: Option<Arc<crate::flow::game::PublishedDecision>>,
     pending_choice: Option<PendingChoice>,
     epoch: u64,
-    candidates: BTreeMap<ObjectCandidateAddress, ObjectId>,
+    candidates: crate::flow::game::CandidateBindings,
     skip_trivial: bool,
     skipped: usize,
     priority_passes: usize,
     mana_floats: [ManaFloats; 2],
     mana_payment: [ManaPayment; 2],
     heuristics: [Option<Box<Heuristic>>; 2],
-    heuristic_events: Vec<EventData>,
+    last_step_events: Vec<GameEvent>,
     decision_events: bool,
     policies: [PlayerPolicy; 2],
     reset_seed: u64,
@@ -66,6 +66,7 @@ pub struct RestoreOptions {
     pub forced_first_action: Option<usize>,
     pub game_state_edits: Option<Arc<[GameStateEdit]>>,
     pub external_choosers: bool,
+    pub mana_payment: Option<[ManaPayment; 2]>,
 }
 
 impl RestoreOptions {
@@ -76,6 +77,7 @@ impl RestoreOptions {
             forced_first_action: None,
             game_state_edits: None,
             external_choosers: false,
+            mana_payment: None,
         }
     }
 }
@@ -119,7 +121,8 @@ impl Env {
             .ok_or_else(|| AgentError("snapshot before reset".into()))?;
         Ok(GameSnapshot {
             digest: OnceLock::new(),
-            state: game.state.clone(),
+            state: GameState::clone(&game.state),
+            pool_history_reads: game.pool_history_reads,
             hypothesized_for: game.hypothesized_for,
             seen: game.seen.clone(),
             decision_memory: game.decision_memory.clone(),
@@ -136,7 +139,7 @@ impl Env {
             mana_floats: game.mana_floats,
             mana_payment: game.mana_payment,
             heuristics: self.heuristics.clone(),
-            heuristic_events: self.heuristic_events.clone(),
+            last_step_events: self.last_step_events.clone(),
             decision_events: self.decision_events,
             policies: self.player_policies,
             reset_seed: self.reset_seed,
@@ -187,6 +190,13 @@ impl GameSnapshot {
         if options.external_choosers {
             env = env.with_player_policies([PlayerPolicy::Agent; 2]);
         }
+        if let (Some(mana_payment), Some(game)) = (options.mana_payment, env.game.as_mut()) {
+            // Keep the published root offers. Only subsequent ticks use the new payment mode.
+            game.mana_payment = mana_payment;
+            game.clear_staged_announced_actions();
+            // Scalar provenance replays the live setup's payment mode.
+            env.forget_provenance();
+        }
         if let Some(edits) = edits {
             env.apply_intervention(Intervention::GameStateEdits { edits })?;
         }
@@ -231,7 +241,8 @@ impl GameSnapshot {
 
     fn live_env(&self) -> Env {
         let game = Game {
-            state: self.state.clone(),
+            state: TrackedState::new(self.state.clone()),
+            pool_history_reads: self.pool_history_reads,
             hypothesized_for: self.hypothesized_for,
             seen: self.seen.clone(),
             decision_memory: self
@@ -239,6 +250,7 @@ impl GameSnapshot {
                 .each_ref()
                 .map(DecisionLog::fork_lineage),
             decision_memory_enabled: self.memory_enabled,
+            record_viewer_history: true,
             decision_memory_include_own: self.include_own,
             policy_history: self.history.clone(),
             published_decision: self.published_decision.clone(),
@@ -252,12 +264,14 @@ impl GameSnapshot {
             mana_payment: self.mana_payment,
             derived: Default::default(),
             payment_cache: Default::default(),
-            payment_sources: Default::default(),
+            staged_announced: Default::default(),
             statistics: None,
             ability_coverage: None,
             presentation: None,
             public_facts: None,
             card_capture: None,
+            #[cfg(any(test, feature = "python"))]
+            external_trigger_batch: None,
             committed_choices: None,
             capture_originals: Default::default(),
             capture_drawing: None,
@@ -265,7 +279,7 @@ impl GameSnapshot {
         Env {
             game: Some(game),
             heuristics: self.heuristics.clone(),
-            heuristic_events: self.heuristic_events.clone(),
+            last_step_events: self.last_step_events.clone(),
             decision_events: self.decision_events,
             player_policies: self.policies,
             provenance: self.provenance.clone(),
@@ -310,8 +324,9 @@ impl GameSnapshot {
         self.digest.get_or_init(|| {
             state_digest(
                 &self.state,
+                default_content_pack(),
                 self.action_space(),
-                &self.pending_choice,
+                self.pending_choice.as_ref(),
                 self.skip_trivial,
                 self.skipped,
             )
@@ -343,7 +358,7 @@ fn snapshot_chooser(space: Option<&ActionSpace>, terminal: bool) -> Option<usize
 }
 
 impl SnapshotMetadata {
-    fn from_position(state: &TrackedState, space: Option<&ActionSpace>) -> Self {
+    fn from_position(state: &GameState, space: Option<&ActionSpace>) -> Self {
         let mut definitions = BTreeSet::new();
         let mut board_counts = [0; 2];
         for seat in [PlayerId(0), PlayerId(1)] {
@@ -361,7 +376,7 @@ impl SnapshotMetadata {
             state
                 .stack_objects
                 .iter()
-                .map(|obj| obj.source_definition_id()),
+                .filter_map(|obj| obj.source_definition_id()),
         );
         let terminal = state.is_game_over();
         let space = space.filter(|_| !terminal);
@@ -380,26 +395,10 @@ impl SnapshotMetadata {
     }
 }
 
-pub(super) fn state_digest(
-    state: &TrackedState,
-    actions: Option<&ActionSpace>,
-    pending: &Option<PendingChoice>,
-    skip_trivial: bool,
-    skipped: usize,
-) -> String {
-    let surface = (
-        state.deterministic_hash_value(),
-        actions,
-        pending,
-        skip_trivial,
-        skipped,
-    );
-    let canonical = serde_json::to_vec(&surface).expect("semantic differential surface serializes");
-    blake3::hash(&canonical).to_hex().to_string()
-}
-
 #[cfg(test)]
 mod resolving_ability_tests;
+#[cfg(test)]
+mod rollout_mana_tests;
 
 #[cfg(test)]
 mod tests {
@@ -529,11 +528,25 @@ mod tests {
         let Some(PendingChoice::Pay { payment, .. }) = &mut altered.pending_choice else {
             unreachable!();
         };
-        let Operation::Activation { ability, .. } = &mut payment.operation else {
+        let Operation::Activation {
+            ability,
+            ability_index,
+            ..
+        } = &mut payment.operation
+        else {
             unreachable!();
         };
-        let grantor = ability.granted_by.unwrap().grantor;
-        assert!(ability.acquired.take().is_some());
+        let grant = ability.acquired.take().expect("announced attached grant");
+        let grantor = grant.attachment.unwrap().grantor;
+        let source = game.permanent_object(target).unwrap();
+        assert!(game.activation_catalog_program(
+            source,
+            game.state[source].definition_id,
+            None,
+            *ability_index,
+            Some(grant),
+            &ability.effects,
+        ));
         assert_ne!(altered.state_digest(), snapshot.state_digest());
         let raw = snapshot.to_replay_json().unwrap();
         let rebuilt = GameSnapshot::from_replay_json(&raw).unwrap();
@@ -560,7 +573,7 @@ mod tests {
                 panic!("the paid ability must reach the stack");
             };
             assert_eq!(ability.targets, [Target::Permanent(target)]);
-            assert_eq!(ability.granted_by.unwrap().grantor, grantor);
+            assert_eq!(ability.acquired, Some(grant));
         }
         assert_eq!(
             restored.state_digest().unwrap(),
@@ -820,11 +833,11 @@ mod card_history_tests {
                 let g = countered.game.as_mut().unwrap();
                 let id = g.state.stack_objects.last().unwrap().id();
                 g.counter_ability(id, None);
-                assert!(g.state.permanents[other]
-                    .as_ref()
-                    .unwrap()
-                    .activated_this_turn
-                    .contains(&1));
+                let source = g.state.permanents[other].as_ref().unwrap().object;
+                assert!(g.state.turn.ability_uses_this_turn.keys().any(|key| {
+                    key.source == source
+                        && key.slot == crate::state::ability::AbilitySlot::Activated(1)
+                }));
             }
         }
         assert_eq!(env.selected_witness().unwrap(), root_witness);

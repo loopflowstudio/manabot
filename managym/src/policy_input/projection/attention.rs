@@ -1,7 +1,7 @@
-use super::{bucket, Batch, Prepared, OBJECTS};
+use super::{bucket, Batch, Slabs, OBJECTS};
 
 impl Batch<'_> {
-    pub(super) fn attention(&self, out: &mut Prepared, valid: usize) -> Result<(), String> {
+    pub(super) fn attention(&self, out: &mut Slabs, valid: usize) -> Result<(), String> {
         let b = self.rows;
         let n = self.objects;
         match self.options.attention.as_str() {

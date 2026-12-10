@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import cache
 import hashlib
 import json
 from pathlib import Path
@@ -13,8 +14,18 @@ from typing import Any, Iterable, Mapping
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 
-from conformance.authored_match_receipt import AUTHORITY_RECEIPT_PATH, FIXED_TIME
-from conformance.authority_probe import ConformanceGameSession, semantic_event_payloads
+from conformance.authored_match_receipt import (
+    AUTHORITY_RECEIPT_PATH,
+    FIXED_TIME,
+    play_fixed_authored_match,
+    write_receipt_bytes,
+)
+from conformance.authority_probe import (
+    ConformanceGameSession,
+    definition_key,
+    semantic_event_payloads,
+)
+from manabot.semantic.learning import TOKEN_KINDS
 import managym
 from managym.academy import server, trace as trace_store
 from managym.academy.curated_pack import load_curated_pack
@@ -28,16 +39,8 @@ from managym.decision import (
 ROOT = Path(__file__).parents[1]
 RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-valakut-other-mountains.json"
+    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0.json"
 )
-AUTHORITY_SHA256 = "31f5962bb0ced98696a217381be6647c2f304ab4fb7c12b920170e8f1726b0c2"
-TERMINAL_STATE = "6625994f504a333a11ff8a26d481d32ca0cfeeda73a7b0381a2160a743504898"
-
-COMMAND_COUNT = 174
-
-
-def _json_bytes(value: object) -> bytes:
-    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
 
 
 def _canonical_bytes(value: object) -> bytes:
@@ -58,14 +61,13 @@ class ParityDivergence(RuntimeError):
 
     def __str__(self) -> str:
         try:
-            relevant_source_sha256 = _source_manifest()["sha256"]
-        except (OSError, ValueError):
-            relevant_source_sha256 = "unavailable"
+            authority_sha256 = _sha256(AUTHORITY_RECEIPT_PATH.read_bytes())
+        except OSError:
+            authority_sha256 = "unavailable"
         return (
             f"surface={self.surface} from_revision={self.revision} field={self.field} "
             f"expected={self.expected!r} actual={self.actual!r} "
-            f"authority_receipt_sha256={AUTHORITY_SHA256} "
-            f"relevant_source_sha256={relevant_source_sha256}"
+            f"authority_receipt_sha256={authority_sha256}"
         )
 
 
@@ -76,32 +78,37 @@ def _equal(
         raise ParityDivergence(surface, revision, field, expected, actual)
 
 
-def _load_authority() -> dict[str, Any]:
-    raw = AUTHORITY_RECEIPT_PATH.read_bytes()
-    _equal("input", 0, "authority_sha256", AUTHORITY_SHA256, _sha256(raw))
-    receipt = json.loads(raw)
+def _load_authority() -> tuple[dict[str, Any], str]:
+    try:
+        raw = AUTHORITY_RECEIPT_PATH.read_bytes()
+        receipt = json.loads(raw)
+    except (FileNotFoundError, ValueError) as error:
+        raise RuntimeError(
+            f"authored match receipt is missing or unreadable at {AUTHORITY_RECEIPT_PATH}; run `./scripts/record-conformance`"
+        ) from error
     decisions = receipt["decisions"]
+    count = len(decisions)
     _equal("input", 0, "version", 1, receipt["version"])
-    _equal("input", 0, "commands", COMMAND_COUNT, len(decisions))
+    _equal("input", 0, "has_commands", True, count > 0)
     _equal(
         "input",
         0,
         "terminal_revision",
-        COMMAND_COUNT,
+        count,
         receipt["terminal_witness"]["revision"],
     )
     _equal(
         "input",
         0,
         "terminal_state",
-        TERMINAL_STATE,
+        decisions[-1]["state"]["after"],
         receipt["terminal_witness"]["state_digest"],
     )
     _equal(
         "input",
         0,
         "ordinals",
-        list(range(COMMAND_COUNT)),
+        list(range(count)),
         [row["ordinal"] for row in decisions],
     )
     _equal(
@@ -116,7 +123,7 @@ def _load_authority() -> dict[str, Any]:
         },
         receipt["summary"]["fallback_counters"],
     )
-    return receipt
+    return receipt, _sha256(raw)
 
 
 def _semantic_command(
@@ -135,12 +142,35 @@ def _semantic_command(
     )
 
 
-def _privacy_projection(env: managym.Env, surface: str, checkpoint: int) -> list[str]:
-    digests: list[str] = []
+def _privacy_projection(
+    env: managym.Env,
+    surface: str,
+    checkpoint: int,
+    viewer_references: dict[tuple[int, int], str] | None,
+) -> list[dict[str, Any]]:
+    observations: list[dict[str, Any]] = []
     actor = None if env.is_game_over() else env.current_agent_index()
     for viewer in (0, 1):
-        payload = json.loads(env.semantic_observation_json(viewer))
+        raw = env.semantic_observation_json(viewer)
+        payload = json.loads(raw)
         identity = payload["identity"]
+        if viewer_references is not None:
+            expected = viewer_references[checkpoint, viewer]
+            if expected != raw:
+                _equal(
+                    surface,
+                    checkpoint,
+                    f"viewer_state_hash[{viewer}]",
+                    json.loads(expected)["identity"]["viewer_state_hash"],
+                    identity["viewer_state_hash"],
+                )
+                _equal(
+                    surface,
+                    checkpoint,
+                    f"semantic_observation_json[{viewer}]",
+                    expected,
+                    raw,
+                )
         state = payload["viewer_state"]
         _equal(surface, checkpoint, "viewer", viewer, identity["viewer"])
         _equal(
@@ -174,7 +204,7 @@ def _privacy_projection(env: managym.Env, surface: str, checkpoint: int) -> list
             actor == viewer,
             payload["decision"] is not None,
         )
-        digests.append(str(identity["viewer_state_hash"]))
+        observations.append(payload)
     try:
         env.semantic_observation_json(2)
     except Exception as error:
@@ -182,7 +212,71 @@ def _privacy_projection(env: managym.Env, surface: str, checkpoint: int) -> list
             raise
     else:
         raise ParityDivergence(surface, checkpoint, "spectator", "rejected", "admitted")
-    return digests
+    return observations
+
+
+@cache
+def _catalog_names() -> tuple[str, ...]:
+    return tuple(entry.name for entry in managym.naming_catalog())
+
+
+def _stable_viewer_state(value: Any) -> Any:
+    """Project the numeric catalog joins in the canonical viewer JSON."""
+    if isinstance(value, list):
+        return [_stable_viewer_state(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+
+    projected = {}
+    for field, item in value.items():
+        if item is None:
+            projected[field] = None
+        elif field in {
+            "registry_key",
+            "source_card_registry_key",
+            "source_registry_key",
+            "name_definition",
+            "definition",
+        }:
+            projected[field] = definition_key(item)
+        elif field in {
+            "main_counts",
+            "unseen_counts",
+            "known_hand",
+            "sideboard_counts",
+            "remaining_sideboard_counts",
+        }:
+            projected[field] = {
+                definition_key(int(key)): count for key, count in item.items()
+            }
+        elif field == "known_library":
+            projected[field] = {
+                position: definition_key(key) for position, key in item.items()
+            }
+        elif field == "combat_damage_sources":
+            projected[field] = [
+                [None if key is None else definition_key(key), legendary]
+                for key, legendary in item
+            ]
+        elif field in {"program", "ward_program"}:
+            projected[field] = [
+                [
+                    kind,
+                    definition_key(token)
+                    if kind == TOKEN_KINDS["definition_ref"]
+                    else token,
+                ]
+                for kind, token in item
+            ]
+        elif field in {"name_row", "name_index"}:
+            projected[field] = _catalog_names()[item]
+        elif field in {"source_id", "target_id"} and value.get(
+            field.removesuffix("_id") + "_kind"
+        ) == int(managym.EventEntityKindEnum.DEFINITION):
+            projected[field] = definition_key(item)
+        else:
+            projected[field] = _stable_viewer_state(item)
+    return projected
 
 
 def _expected_events(row: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -197,18 +291,37 @@ def _checkpoint(
     surface: str,
     revision: int,
     events: list[dict[str, Any]],
+    viewer_references: dict[tuple[int, int], str] | None = None,
 ) -> dict[str, Any]:
+    state_digests = []
+    observation_digests = []
+    for payload in _privacy_projection(env, surface, revision, viewer_references):
+        payload["viewer_state"] = _stable_viewer_state(payload["viewer_state"])
+        viewer_state_hash = _sha256(_canonical_bytes(payload["viewer_state"]))
+        payload["identity"]["viewer_state_hash"] = viewer_state_hash
+        state_digests.append(viewer_state_hash)
+        observation_digests.append(_sha256(_canonical_bytes(payload)))
     return {
         "revision": revision,
         "state_witness": env.state_digest(),
         "semantic_event_cursor": env.semantic_event_cursor(),
         "ordered_consequences_sha256": _sha256(_canonical_bytes(events)),
-        "viewer_state_sha256": _privacy_projection(env, surface, revision),
-        "viewer_observation_sha256": [
-            _sha256(_canonical_bytes(json.loads(env.semantic_observation_json(viewer))))
-            for viewer in (0, 1)
-        ],
+        "viewer_state_sha256": state_digests,
+        "viewer_observation_sha256": observation_digests,
     }
+
+
+def _live_checkpoints(
+    session: ConformanceGameSession,
+    viewer_references: dict[tuple[int, int], str] | None = None,
+) -> list[dict[str, Any]]:
+    events = [[], *(step.semantic_events for step in session.authority_transitions)]
+    return [
+        _checkpoint(root, "live", revision, consequences, viewer_references)
+        for revision, (root, consequences) in enumerate(
+            zip(session.checkpoint_roots(), events, strict=True)
+        )
+    ]
 
 
 def _capture_object_candidate(
@@ -243,17 +356,18 @@ def _capture_object_candidate(
     return dict(address), rendered
 
 
-def _run_engine(
+def _verify_engine(
     surface: str,
     decisions: list[dict[str, Any]],
+    expected_checkpoints: list[dict[str, Any]],
     *,
     prove_stale: bool = False,
     config: trace_store.GameConfig | None = None,
-    decision_memory: bool = False,
-) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    viewer_references: dict[tuple[int, int], str] | None = None,
+) -> dict[str, Any] | None:
     env = managym.Env(
         seed=0 if config is None else config.seed,
-        decision_memory=decision_memory,
+        decision_memory=True,
     )
     observation, _ = env.reset(
         config.to_rust()
@@ -263,7 +377,10 @@ def _run_engine(
             load_curated_pack().player_config("gw_allies", "Villain"),
         ]
     )
-    checkpoints = [_checkpoint(env, surface, 0, [])]
+    count = len(decisions)
+    _equal(surface, 0, "checkpoint_count", count + 1, len(expected_checkpoints))
+    checkpoint = _checkpoint(env, surface, 0, [], viewer_references)
+    _equal(surface, 0, "checkpoint", expected_checkpoints[0], checkpoint)
     native_root_revision = json.loads(env.semantic_decision_frame_json())["revision"]
     stale_proof: dict[str, Any] | None = None
     captured_address: dict[str, Any] | None = None
@@ -278,7 +395,7 @@ def _run_engine(
             revision,
             "state_before",
             row["state"]["before"],
-            env.state_digest(),
+            checkpoint["state_witness"],
         )
         frame = json.loads(env.semantic_decision_frame_json())
         _equal(
@@ -419,17 +536,29 @@ def _run_engine(
             _expected_events(row),
             actual_events,
         )
-        _equal(
-            surface, revision, "state_after", row["state"]["after"], env.state_digest()
+        checkpoint = _checkpoint(
+            env, surface, revision + 1, actual_events, viewer_references
         )
-        checkpoints.append(_checkpoint(env, surface, revision + 1, actual_events))
+        _equal(
+            surface,
+            revision,
+            "state_after",
+            row["state"]["after"],
+            checkpoint["state_witness"],
+        )
+        _equal(
+            surface,
+            revision + 1,
+            "checkpoint",
+            expected_checkpoints[ordinal + 1],
+            checkpoint,
+        )
         observation = next_observation
 
-    count = len(decisions)
     _equal(surface, count, "terminal", True, env.is_game_over())
-    expected = TERMINAL_STATE if config is None else decisions[-1]["state"]["after"]
-    _equal(surface, count, "terminal_state", expected, env.state_digest())
-    return {"commands": count, "checkpoints": checkpoints}, stale_proof
+    if prove_stale:
+        _equal(surface, count, "stale_object_proof", True, stale_proof is not None)
+    return stale_proof
 
 
 class _FrozenVillainPolicy:
@@ -472,7 +601,9 @@ def _receive_outcome(websocket: WebSocketTestSession) -> dict[str, Any]:
 
 def _run_live(
     decisions: list[dict[str, Any]],
+    viewer_references: dict[tuple[int, int], str],
 ) -> tuple[dict[str, Any], Recording]:
+    count = len(decisions)
     with TemporaryDirectory() as temporary:
         trace_dir = Path(temporary)
         session = ConformanceGameSession(
@@ -529,14 +660,13 @@ def _run_live(
 
         _equal(
             "live",
-            COMMAND_COUNT,
+            count,
             "transition_count",
-            COMMAND_COUNT,
+            count,
             len(session.authority_transitions),
         )
-        checkpoints: list[dict[str, Any]] = []
-        for ordinal, (row, transition) in enumerate(
-            zip(decisions, session.authority_transitions, strict=True)
+        for row, transition in zip(
+            decisions, session.authority_transitions, strict=True
         ):
             revision = int(row["from_revision"])
             _equal(
@@ -577,20 +707,6 @@ def _run_live(
                     "1": transition.viewer_presentation_events[1],
                 },
             )
-            if ordinal == 0:
-                root = session.checkpoints[0]
-                checkpoints.append(_checkpoint(root, "live", 0, []))
-            root_after = (
-                session.env
-                if ordinal == COMMAND_COUNT - 1
-                else session.checkpoints[ordinal + 1]
-            )
-            assert root_after is not None
-            checkpoints.append(
-                _checkpoint(
-                    root_after, "live", revision + 1, transition.semantic_events
-                )
-            )
 
         assert session.trace_id is not None
         persisted_trace = trace_store.load_trace(session.trace_id, trace_dir)
@@ -607,7 +723,7 @@ def _run_live(
             ]
             _equal(
                 "live",
-                COMMAND_COUNT,
+                count,
                 f"presentation_track_{viewer}",
                 expected_presentation[viewer],
                 actual,
@@ -620,66 +736,27 @@ def _run_live(
             for viewer, events in expected_presentation.items()
         }
         return {
-            "commands": COMMAND_COUNT,
-            "checkpoints": checkpoints,
+            "commands": count,
+            "checkpoints": _live_checkpoints(session, viewer_references),
             "presentation": presentation,
         }, recording
 
 
-def _source_manifest() -> dict[str, Any]:
-    paths = {
-        AUTHORITY_RECEIPT_PATH.relative_to(ROOT).as_posix(),
-        "content/semantic/current/setups.json",
-        "managym/academy/curated_pack.py",
-        "conformance/authored_match_parity.py",
-        "conformance/authored_match_receipt.py",
-        "conformance/authority_probe.py",
-        "managym/experience.py",
-        "managym/experience_projection.py",
-        "managym/academy/append_json.py",
-        "managym/academy/presentation.py",
-        "managym/academy/attempts.py",
-        "managym/academy/recording.py",
-        "managym/academy/semantic_boundary.py",
-        "managym/academy/server.py",
-        "managym/academy/trace.py",
-        "manabot/semantic/decision_contract.py",
-        "managym/Cargo.lock",
-        "managym/Cargo.toml",
-        "managym/state/Cargo.toml",
-        "managym/cards/Cargo.toml",
-        "managym/decision.py",
-        "scripts/verify-authored-match-parity",
-        "tests/academy/test_authored_match_parity.py",
-    }
-    paths.update(
-        path.relative_to(ROOT).as_posix()
-        for directory in (
-            "managym/src",
-            "managym/state/src",
-            "managym/cards/src",
-            "managym/cards/sets",
-            "managym/cards/shared",
-            "managym/cards/tokens",
-        )
-        for path in (ROOT / directory).rglob("*")
-        if path.suffix == ".rs" or path.name == "Cargo.toml"
-    )
-    files = [
-        {"path": path, "sha256": _sha256((ROOT / path).read_bytes())}
-        for path in sorted(paths)
-    ]
-    return {
-        "algorithm": "relative-path-and-file-sha256-v1",
-        "files": files,
-        "sha256": _sha256(_canonical_bytes(files)),
-    }
-
-
 def build_receipt() -> dict[str, Any]:
-    authority = _load_authority()
+    authority, authority_sha256 = _load_authority()
     decisions = authority["decisions"]
-    live, recording = _run_live(decisions)
+    count = len(decisions)
+    session, _ = play_fixed_authored_match(automatic_source_payments=True)
+    try:
+        _equal("authority", count, "transition_count", count, len(session.checkpoints))
+        viewer_references = {
+            (revision, viewer): root.semantic_observation_json(viewer)
+            for revision, root in enumerate(session.checkpoint_roots())
+            for viewer in (0, 1)
+        }
+    finally:
+        session.release()
+    live, recording = _run_live(decisions, viewer_references)
     events = recording.payload["events"]
     _equal(
         "replay",
@@ -688,7 +765,13 @@ def build_receipt() -> dict[str, Any]:
         [row["command"] for row in decisions],
         [event["decision"]["command"] for event in events],
     )
-    headless, stale = _run_engine("headless", decisions, prove_stale=True)
+    stale = _verify_engine(
+        "headless",
+        decisions,
+        live["checkpoints"],
+        prove_stale=True,
+        viewer_references=viewer_references,
+    )
     persisted_decisions = [
         {
             **row,
@@ -696,24 +779,12 @@ def build_receipt() -> dict[str, Any]:
         }
         for row, persisted in zip(decisions, events, strict=True)
     ]
-    replay_surface, _ = _run_engine("replay", persisted_decisions)
-    for revision in range((COMMAND_COUNT + 1)):
-        expected = live["checkpoints"][revision]
-        for name, surface in (("headless", headless), ("replay", replay_surface)):
-            _equal(
-                name,
-                revision,
-                "state_witness",
-                expected["state_witness"],
-                surface["checkpoints"][revision]["state_witness"],
-            )
-            _equal(
-                name,
-                revision,
-                "ordered_consequences",
-                expected["ordered_consequences_sha256"],
-                surface["checkpoints"][revision]["ordered_consequences_sha256"],
-            )
+    _verify_engine(
+        "replay",
+        persisted_decisions,
+        live["checkpoints"],
+        viewer_references=viewer_references,
+    )
 
     for viewer, track in recording.tracks.items():
         viewed = [
@@ -756,48 +827,53 @@ def build_receipt() -> dict[str, Any]:
                     "own command id or null",
                     event.caused_by,
                 )
-    _equal("replay", COMMAND_COUNT, "native_tracks", {0, 1}, set(recording.tracks))
-    source = _source_manifest()
+    _equal("replay", count, "native_tracks", {0, 1}, set(recording.tracks))
     return {
-        "version": 1,
+        "version": 2,
         "identity": {
             "matchup": "ur-lessons-vs-gw-allies",
             "seed": 0,
-            "authority_receipt_sha256": AUTHORITY_SHA256,
+            "authority_receipt_sha256": authority_sha256,
             "command_tape_sha256": _sha256(
                 _canonical_bytes([row["command"] for row in decisions])
             ),
-            "relevant_source": source,
         },
         "summary": {
-            "commands_per_surface": COMMAND_COUNT,
-            "checkpoints_per_surface": (COMMAND_COUNT + 1),
-            "ordered_transition_groups_per_surface": COMMAND_COUNT,
-            "viewer_projection_checks": 3 * (COMMAND_COUNT + 1) * 2,
+            "commands_per_surface": count,
+            "checkpoints_per_surface": count + 1,
+            "ordered_transition_groups_per_surface": count,
+            "viewer_projection_checks": 3 * (count + 1) * 2,
             "canonical_player_projections": 2,
             "spectator_admitted": False,
             "first_divergence": None,
         },
-        "surfaces": {"live": live, "headless": headless, "replay": replay_surface},
+        "surfaces": {
+            "live": live,
+            "headless": {"commands": count},
+            "replay": {"commands": len(persisted_decisions)},
+        },
         "stale_object_proof": stale,
     }
 
 
 def write_receipt() -> dict[str, Any]:
     receipt = build_receipt()
-    RECEIPT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RECEIPT_PATH.write_bytes(_json_bytes(receipt))
+    data = (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode()
+    write_receipt_bytes(RECEIPT_PATH, data)
     return receipt
 
 
 def verify_receipt() -> dict[str, Any]:
-    checked = json.loads(RECEIPT_PATH.read_text())
-    generated = build_receipt()
-    # Source paths and bytes can change while the retained replay stays exact.
-    # Normalize only the comparison; keep the historical receipt untouched.
-    generated["identity"]["relevant_source"] = checked["identity"]["relevant_source"]
-    if generated != checked:
-        raise RuntimeError("checked authored-match parity receipt is stale")
+    try:
+        checked = json.loads(RECEIPT_PATH.read_bytes())
+    except (FileNotFoundError, ValueError) as error:
+        raise RuntimeError(
+            f"authored-match parity receipt is missing or unreadable at {RECEIPT_PATH}; run `./scripts/record-conformance`"
+        ) from error
+    if build_receipt() != checked:
+        raise RuntimeError(
+            "checked authored-match parity receipt is stale; inspect the drift and run `./scripts/record-conformance`"
+        )
     return checked
 
 

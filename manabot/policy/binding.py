@@ -271,6 +271,13 @@ def rebind_program_tokens(
         runtime = dict(zip(buffers[keys].tolist(), buffers[rows].tolist(), strict=True))
         writer_keys, learned_rows = old[keys].tolist(), old[rows].tolist()
         learned = dict(zip(writer_keys, learned_rows, strict=True))
+        # Several old names can converge on a live key. Use the first learned
+        # predecessor in table order if the writer has no row for the live key.
+        preferred: dict[int, int] = {}
+        for before, after in changes.items():
+            if after is not None and before in learned and before not in runtime:
+                preferred.setdefault(after, before)
+        unexplained: list[int] = []
         for key, row in zip(writer_keys, learned_rows, strict=True):
             kind, value = divmod(key, 1 << 32)
             if family == "record_token" and kind == TOKEN_KINDS["definition_ref"]:
@@ -285,13 +292,14 @@ def rebind_program_tokens(
                     continue
             if key not in runtime:
                 if key not in changes:
-                    raise ValueError(
-                        f"unexplained {family} key {key}; classify it in managym/src/cards/token_renames.rs"
-                    )
+                    unexplained.append(key)
+                    continue
                 successor = changes[key]
-                # A writer that learned both spellings keeps the old vector
-                # for stored programs and the successor's vector for live use.
-                if successor is None or successor in learned:
+                if (
+                    successor is None
+                    or successor in learned
+                    or preferred[successor] != key
+                ):
                     retired += 1
                     continue
                 renamed += 1
@@ -299,6 +307,11 @@ def rebind_program_tokens(
                     raise ValueError(f"missing successor {family} key {successor}")
                 key = successor
             assign(runtime[key], row)
+        if unexplained:
+            listed = ", ".join(map(str, unexplained))
+            raise ValueError(
+                f"unexplained {family} key {listed}; classify it in managym/src/cards/token_renames.rs"
+            )
         if family == "record_token":
             seeds = {
                 runtime[after]: learned[before]

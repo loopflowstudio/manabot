@@ -11,6 +11,7 @@ f0c533a2-751a-4c5a-8cec-b83da3c8c62f	1	Afterthought Sentry
 a680d1ab-99f2-43d0-b289-5fdba4083d03	1	Arni, Humble Scribe
 1a929c4f-ae1f-44d9-a0a7-2ca2dc928dee	1	Arni, Renowned Champion
 129b41cf-8327-42f0-b186-1111b42c08ab	1	Artifist Acumen
+09cc8709-fe10-472a-b05c-e89f3523018d	1	Austere Command
 08e8a63c-9fcc-48cf-a9af-15cbaeec943f	1	Avatar of Burgeoning Echoes
 e729fce5-a1cf-4e95-9fd5-fccf4f704d31	1	Awaken the Inferno
 bc00f29a-e9d2-4b86-bb22-33b686ac4365	1	Bestial Incursion
@@ -32,6 +33,8 @@ c3dfa1e2-6785-49a0-a194-fb842a8eb63c	1	Chandra, Chill of Compliance
 a17e414c-8de0-47fd-bcbc-540c7fec7642	1	Codie, Ravenous Codex
 13bfc51f-d079-40ef-a4ba-47d06d3150a3	1	Command the Stage
 3a9059ac-c595-4e71-b704-b04d2d47db70	1	Compel Brutality
+4c9bcba6-87b5-4fb3-97ee-6fe5b739337d	1	Consider
+16c39265-72d9-4c86-a961-8dd38ff9adcd	1	Consign to Memory
 fc3353e9-fe24-4ca7-bff8-9da767f2903a	1	Countersculpt
 d25284b9-50e4-4dcb-9aaf-6f6478c4a90a	1	Craftwork Crusher
 71355b51-e70e-47b0-8460-933af3567141	1	Craterclaw Colossus
@@ -60,6 +63,7 @@ f1216f36-00fd-4d03-85c1-f4910a02d4d0	1	Essence Burn
 973fb1e3-83d5-4763-bea8-799b426a8848	1	Extended Absence
 1f47c869-f4a9-43b0-aec0-8da4e3a3fec5	1	Extrapolate the Impossible
 c8f802ad-4621-4f71-b52d-fbc55853dc88	1	Eye of Jace
+10d13ff6-c4d0-4753-8939-a8a90f0e92bb	1	Eye of Ugin
 3c0fe71c-bee1-41d3-aeb5-1723028eedde	1	Face Yourself
 d35876a3-e891-43d3-a50c-69e8469497e0	1	Fatehold Annex
 313aee0e-4090-4589-b323-a4edbda21c68	1	Fatehold Charm
@@ -68,6 +72,7 @@ bb3996b6-b68d-4ea1-b3dd-1600f8da2f1c	1	Fateshaper Aspirant
 17e7212e-69d8-4014-af98-447baed2cae7	1	Fblthp, Impossibly Lost
 48b891b6-3175-4864-bb98-af131098c557	1	Fblthp, Knows the Way
 747a1b36-eb4f-44e6-9e5a-bb1a0259a471	1	Ferocity of the Hunt
+1869eb1e-7786-4fea-8a92-2bd839de47df	1	Flesh Duplicate
 162421d2-8761-437f-bed9-578b61c96f1f	1	Flickering Hound
 6b4f1569-2025-46a8-89ba-79859208b04e	1	Flourishing Grapple
 3e51c060-1e86-4a0e-8fee-8b7273161468	1	Formidable Commons
@@ -143,9 +148,11 @@ eacfe895-5106-437c-b8c1-2ff03c107744	1	Medic's Kitesail
 70616a8c-9b6c-408e-8f3e-2c348ec136d8	1	Memory Trap
 7fdd471f-ec95-4aa7-8f8a-ad8946de5ab4	1	Meticulous Commons
 18d1765b-3b60-4dda-93a6-d02a4e53f185	1	Mind Meanderer
+78f9c223-9982-4282-a496-a6f892f0a5bf	1	Mind Twist
 aa9547b3-e4e4-4557-9dd1-3aa9a7cb9937	1	Mindseeker Oculus
 d940611f-f84d-43fa-82d6-eecb4fb54164	1	Multiply by Zero
 4baa7847-dfcc-4aa3-aa64-2deeaa3f013b	1	Murmuring Volume
+a10b3e35-8cc4-450e-9e30-0fce8df0fea4	1	Necrodominance
 d53ae01b-87e1-48e1-9fc3-23a734ce6622	1	No Admittance
 56c412be-daab-4461-931f-1e2ea8ecd75d	1	Null Summoner
 8dad1fa8-3533-4e3c-b9b3-fcd57b20a33d	1	Omnipresence
@@ -181,6 +188,7 @@ cb1e697f-6689-4f0b-8725-61d51432b8dd	1	Restore with Empathy
 185c70c1-8403-4ae5-b45d-3679d4ee092a	1	Rockfall Vale
 c6e87760-4cd0-4281-82d4-7a377ea960ad	1	Roiling Canopy
 27d5b2eb-94fe-45fb-806c-354044de7ba5	1	Room of Refuge
+2f4abc5e-5aad-455e-b1ec-137d7ac4a10c	1	Root Maze
 873fa095-5662-407a-bd24-9a1c4712a428	1	Ruric Thar, Biomagus
 453b2b3c-7df5-4515-9565-82f603cf451b	1	Ruric Thar, Magecrusher
 dfa95c0e-393d-4b22-9de3-45a7efc0ba14	1	Saheeli, Consul of Oversight
@@ -202,11 +210,13 @@ afddba56-f9a0-4917-8167-c9fd17ca9954	1	Solarium Sentry
 46cf0e3e-3c3e-4eb8-a71a-4b4b87744ced	1	Something Worth Saving
 9f004382-c57b-4fde-af97-0c85516c3cf4	1	Sphinx of False Conclusions
 48b1ac27-430f-4fd9-a71b-6ad125c57fe3	1	Sphinx's Approach
+2df3187b-4b91-4de9-9b26-d48a30700cec	1	Splinter Twin
 056b651e-e0e2-4333-9235-d1ffe8fcca29	1	Stingcaster Mage
 26e20ae5-4059-4d63-9db5-6e12421d1aba	1	Stingerquill Annex
 987aadac-d6a6-4e50-9468-9e8e53cc5529	1	Stingerquill Charm
 e8f755f7-ec93-4d2e-bffc-c719984fa13d	1	Stingerquill Voxmancer // Vicious Verse
 624cf822-0b4e-4f0c-9893-a53cb094f616	1	Stinging Vitriol
+56148ae7-a9df-4771-8d53-d9ffb815c884	1	Sublime Epiphany
 5bbc9d7d-91bd-4a58-8d19-f7be650720b7	1	Sureshot Sower
 0caccec3-4942-499a-9434-0c94389afcf8	1	Surgical Precision
 b97648b7-ae98-45c9-8f0f-a52d6faf2d2d	1	Surveillance Phantasm

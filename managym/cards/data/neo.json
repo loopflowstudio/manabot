@@ -1,0 +1,61 @@
+[
+  {
+    "key": "neo.secluded_courtyard",
+    "scryfall_id": "0539b1a5-8704-476f-ba1f-2fe01190e157",
+    "name": "Secluded Courtyard",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "creature_purposes": ["Cast", "Activate"]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type."
+  },
+  {
+    "key": "neo.uncharted_haven",
+    "scryfall_id": "1d4ad89a-3a00-4bf4-a357-4a8a089d4a82",
+    "name": "Uncharted Haven",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "AsEntersChoose", "kind": "Color"}
+    ],
+    "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color."
+  },
+  {
+    "key": "neo.virus_beetle",
+    "scryfall_id": "488ee202-0d28-4cc0-8a7d-644d9878e952",
+    "name": "Virus Beetle",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Insect"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Discard", "who": "EachOpponent"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, each opponent discards a card."
+  }
+]

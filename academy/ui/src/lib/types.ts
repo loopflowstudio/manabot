@@ -37,6 +37,8 @@ export interface CardState {
   x?: number;
   /** Counters on the card off the battlefield ("with a stash counter on it"), by kind. */
   counters?: Record<string, number>;
+  /** The creature type an emblem was created with. */
+  chosen_creature_type?: string | null;
 }
 
 /** A public permission to play a card in its current zone; only set terms are present. */
@@ -67,8 +69,19 @@ export interface CastPermission {
   play_lands?: boolean;
   /** Casting with it pays life equal to mana value rather than the mana cost. */
   pay_life?: boolean;
+  /** This turn the permitted player put a lore counter on the permanent that granted it. */
+  put_lore_counter_on_source?: boolean;
+  /** Ends as the permitted player's next end step begins. */
+  until_your_next_end_step?: boolean;
+  one_of?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
+  /** Added to the cost of a spell cast with it; `cost` does not include it. */
+  cost_increase?: string;
+  /** A land played with it enters tapped. */
+  lands_enter_tapped?: boolean;
+  /** Its card was exiled by warp. */
+  warped?: boolean;
 }
 
 /** Mana spendable only on the named spell or ability-source subtypes. */
@@ -82,8 +95,10 @@ export interface RestrictedMana {
 
 /** One continuous-effect record on a permanent or player (CR 611, 613). */
 export interface ContinuousEffect {
-  /** The engine's `Modification` variant (`ModifyPt`, `AddKeywords`, ...). */
+  /** The rule variant, including the inner name of a restriction or replacement. */
   modification: string;
+  /** Display text for the rule. */
+  description?: string;
   power?: number;
   toughness?: number;
   amount?: number;
@@ -118,11 +133,15 @@ export type PermanentRestriction =
   | 'doesnt_untap'
   | 'must_attack'
   | 'cant_attack_alone'
-  | 'cant_attack';
+  | 'cant_attack'
+  | 'cant_become_untapped'
+  | 'min_blockers'
+  | 'cant_have_counters_put_on_it';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
   source?: string;
+  amount?: number;
 }
 
 export interface PermanentState {
@@ -142,6 +161,15 @@ export interface PermanentState {
   /** Exhaust abilities this object has used. */
   transforms?: number;
   exhausted_abilities?: number;
+  /** Power-up activations this object has used. */
+  power_up_activations?: number;
+  phased_out?: boolean;
+  /** Designations held, by lowercase name: harnessed, suspected, prepared. */
+  designations?: string[];
+  /** Class level; absent is level 1 or not a Class. */
+  class_level?: number;
+  /** Modes a modal trigger already chose on this permanent. */
+  chosen_modes?: number[];
   /** "Once each turn" abilities this object has used this turn. */
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */
@@ -160,6 +188,8 @@ export interface PermanentState {
   plus1_counters: number;
   /** Counters other than +1/+1, by kind (stun, fire, double_strike). */
   counters?: Record<string, number>;
+  /** Counter kinds its controller put on it this turn (CR 122.6). */
+  counters_put_this_turn?: string[];
   /** The permanent or player this Aura or Equipment is attached to (CR 303.4). */
   attached_to?: number;
   /** Creature types set by an effect; `name` is then the set name. */
@@ -174,6 +204,10 @@ export interface PermanentState {
   first_strike_participant?: boolean;
   dealt_combat_damage?: boolean;
   attacked_this_turn?: boolean;
+  /** Cast with an optional additional cost such as kicker (CR 118.8). */
+  kicked?: boolean;
+  /** The keyword whose alternative cost paid for the cast, such as `Sneak`. */
+  cast_with?: string;
   /** The attacking permanent this one blocks. */
   blocking?: number;
   /** It has lost all abilities. */
@@ -190,7 +224,12 @@ export interface PermanentState {
   used_abilities?: number[];
   combat_damage_to_players?: number[];
   damaged_permanents?: number[];
+  /** The Vehicles it crewed this turn. */
+  crewed_vehicles?: number[];
+  /** The permanents it chose, for its linked abilities. */
+  chosen_permanents?: number[];
   ability_resolutions?: [number, number][];
+  activation_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
   entered_this_turn?: boolean;
@@ -231,18 +270,28 @@ export interface PlayerTurnHistory {
   warped_this_turn?: boolean;
   loyalty_abilities_activated?: number;
   exhaust_abilities_activated?: number;
+  /** The inherent speed trigger already fired this turn (CR 702.179d). */
+  speed_trigger_fired?: boolean;
   mana_spent_casting?: number;
   cards_discarded?: number;
   cards_from_library_to_graveyard?: number;
   scried?: boolean;
   surveilled?: boolean;
   proliferated?: boolean;
+  flipped_coin?: boolean;
+  plays_outside_hand?: number;
+  cards_left_graveyard?: number;
+  cards_put_into_exile?: number;
+  tokens_created?: number;
   plus_one_counters_put_on_creatures?: number;
+  counters_put_on_creatures?: number;
   searched_library?: boolean;
   noncombat_damage_taken?: number;
   combat_damage_taken?: number;
   equip_abilities_activated?: number;
   max_attack_batch_power?: number;
+  combat_phases?: number;
+  end_steps?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -255,10 +304,14 @@ export interface PlayerState {
   restricted_mana?: RestrictedMana[];
   /** Player id whose next turn ends this player's hand-only casting. */
   spent_graveyard_types?: [number, string][];
+  /** Each source that dealt this player combat damage this turn, as it was then: registry key (null face down) and legendary. */
+  combat_damage_sources?: [number | null, boolean][];
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
   enduring_story?: boolean;
+  /** Speed (CR 702.179); absent means no speed. */
+  speed?: number;
   counters?: Record<string, number>;
   combat_mana?: number;
   inspected?: CardState[];
@@ -293,6 +346,8 @@ export interface PlayerState {
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
+  /** Additional end steps still to come this turn. */
+  additional_end_steps?: number;
   /** Continuous effects on this player, in timestamp order. */
   effects?: ContinuousEffect[];
   hand: CardState[];
@@ -352,6 +407,9 @@ export interface DecisionContextView {
   targets: DecisionTargetView[];
   reserved_sacrifice: DecisionObjectView | null;
   mana_cost: string | null;
+  mana_progress?: { remaining: string; floating: string } | null;
+  /** Life the pending payment costs. */
+  life_cost?: number;
   chosen_mode: number | null;
   /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a). */
   announcing?: 'spell' | 'activated_ability';
@@ -382,10 +440,14 @@ export interface StackEntryView {
   targets?: SubjectRef[];
   /** The announced value of X, when above zero. */
   x?: number;
-  /** A spell cast from a prepared copy; its stack copies are not. */
+  /** The player or permanent a Sneak spell enters attacking. */
+  sneak_defender?: SubjectRef;
+  /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** The creature type chosen as the spell was cast. */
+  chosen_creature_type?: string | null;
 }
 
 export interface PlayerControlView {
@@ -400,6 +462,10 @@ export interface CombatView {
   player_index: number;
   /** Absent means no additional attacker restriction; legal offers still govern. */
   attackers?: string;
+  /** An additional main phase follows this combat. */
+  followed_by_main?: boolean;
+  /** Pending: begins after the current main phase, with no main phase between combats. */
+  after_main?: boolean;
 }
 
 export interface ScheduleView {
@@ -407,6 +473,7 @@ export interface ScheduleView {
   resume_with?: number;
   current_combat?: CombatView;
   additional_combats: CombatView[];
+  additional_end_steps?: number;
 }
 
 export interface Observation {

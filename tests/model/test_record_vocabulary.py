@@ -1,5 +1,6 @@
 """Fact and shared-effect ids read the card encoder's exact vocabulary."""
 
+import json
 from pathlib import Path
 from typing import Literal
 
@@ -21,6 +22,7 @@ from manabot.env.observation import (
     FACT_OBJECT_INDEX,
     FACT_SOURCE_INDEX,
     FACT_VALID_INDEX,
+    V11_LAYOUT,
     ObservationSpace,
     encode_policy_batch,
 )
@@ -29,9 +31,9 @@ from manabot.model.architecture import architecture_identity
 from manabot.policy.binding import packed
 from manabot.policy.prepare import RecordNamespace
 from manabot.policy.spans import batch_layout
-from manabot.verify.representation import kellan_upgrade_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import kellan_upgrade_root
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 from tests.model.prepared_routes import (
     admit_record_rows,
@@ -117,6 +119,70 @@ def test_granted_fact_and_printed_keyword_share_one_row(
     rows = fact_rows(_granted_keyword("flying"), torch.zeros(1, 2, WIDTH), cards)
     granted = cards.token_embedding(rows.detail_rows[0, :1])
     torch.testing.assert_close(granted[0], cards.token_embedding.weight[printed])
+
+
+def test_shroud_reaches_policy_tensor_and_learning_tokens(
+    cards: SemanticCardEncoder,
+) -> None:
+    token_rows = dict(
+        zip(
+            cards.record_token_keys.tolist(),
+            cards.record_token_rows.tolist(),
+            strict=True,
+        )
+    )
+    shroud_token = token_rows[packed(3, _value("Keyword::shroud"))]
+    assert shroud_token > 0
+    granted_rows = fact_rows(
+        _granted_keyword("shroud"), torch.zeros(1, 2, WIDTH), cards
+    )
+    torch.testing.assert_close(
+        cards.token_embedding(granted_rows.detail_rows[0, :1])[0],
+        cards.token_embedding.weight[shroud_token],
+    )
+
+    env = kellan_upgrade_root()
+    obs = env.observation_for_player(env.current_agent_index())
+    raw = json.loads(obs.toJSON())
+    permanent = raw["agent_permanents"][0]
+    permanent["keywords"]["shroud"] = True
+    permanent["card"]["keywords"]["shroud"] = True
+    shrouded = managym.Observation.from_json(json.dumps(raw))
+    assert shrouded.agent_permanents[0].characteristics.keywords.shroud
+
+    space = ObservationSpace()
+    values = observation_arrays(space, shrouded)
+    facts = values["facts"]
+    keyword_kind = V11_LAYOUT["facts"]["row_kind_names"]["keyword"]
+    shroud_halves = _halves(_value("shroud"))
+    matches = [
+        index
+        for index, row in enumerate(facts)
+        if row[FACT_VALID_INDEX] == 1.0
+        and int(row[FACT_KIND_INDEX]) == keyword_kind
+        and (int(row[FACT_ID_INDEX]), int(row[FACT_ID_INDEX + 1])) == shroud_halves
+    ]
+    assert len(matches) == 1
+
+    object_count = sum(
+        values[key].shape[0]
+        for key in (
+            "agent_player",
+            "opponent_player",
+            "agent_cards",
+            "opponent_cards",
+            "agent_permanents",
+            "opponent_permanents",
+            "stack",
+        )
+    )
+    prepared = fact_rows(
+        torch.from_numpy(facts).unsqueeze(0), torch.zeros(1, object_count, WIDTH), cards
+    )
+    torch.testing.assert_close(
+        cards.token_embedding(prepared.id_rows[0, matches[0]]),
+        cards.token_embedding.weight[shroud_token],
+    )
 
 
 def test_fact_and_effect_gradients_reach_shared_rows(

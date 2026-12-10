@@ -1,0 +1,73 @@
+[
+  {
+    "key": "cmr.sakashima_of_a_thousand_faces",
+    "scryfall_id": "714c3a1f-7b30-4ed8-8f38-6176758741fb",
+    "notes": ["Partner has no rules effect outside Commander and is not modeled."],
+    "name": "Sakashima of a Thousand Faces",
+    "mana_cost": "{3}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "modifications": [{"StateBasedActionDoesntApply": "LegendRule"}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {
+          "This": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "exceptions": [
+          {
+            "GrantStatic": {
+              "static": "Continuous",
+              "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+              "modifications": [{"StateBasedActionDoesntApply": "LegendRule"}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "You may have Sakashima enter as a copy of another creature you control, except it has Sakashima's other abilities.\nThe \"legend rule\" doesn't apply to permanents you control.\nPartner (You can have two commanders if both have partner.)"
+  },
+  {
+    "key": "cmr.volcanic_torrent",
+    "scryfall_id": "eb586da6-670d-4c50-9d9b-f320f1c288d7",
+    "name": "Volcanic Torrent",
+    "mana_cost": "{4}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "TurnHistory", "who": "You", "count": "SpellsCast"},
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_types_any": ["Creature", "Planeswalker"]
+          }
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "MayCast", "from": "Cascade", "free": true}]
+        }
+      }
+    ],
+    "text_box": "Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nVolcanic Torrent deals X damage to each creature and planeswalker your opponents control, where X is the number of spells you've cast this turn."
+  }
+]

@@ -29,6 +29,7 @@ Collection never updates model weights; the calling loop owns learning.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
@@ -111,6 +112,7 @@ from manabot.training.rollout.snapshot_vector import (
 from manabot.training.rollout.snapshots import (
     BatchPlan,
     CaptureDecision,
+    CapturePolicy,
     CapturePredicate,
     SnapshotBank,
 )
@@ -876,6 +878,13 @@ _ACTION_TYPE_NAMES = {int(member): member.name.lower() for member in ActionEnum}
 
 
 @dataclass
+class _DeckExposure:
+    group_by_entry: dict[str, int]
+    pairs: Counter[tuple[int, int]] = field(default_factory=Counter)
+    decisions: Counter[int] = field(default_factory=Counter)
+
+
+@dataclass
 class Collector:
     """Native game streams and the rows they have produced so far.
 
@@ -920,7 +929,7 @@ class Collector:
     # Shared immutable prefix chunks of the opponent decision log; None when
     # the observation space has no decision-record capacity.
     _memory_store: MemoryStore | None
-    _record_attempt: RecordAttempt | None
+    record_attempt: RecordAttempt | None
     # The deck source's identity is fixed; every game attempt records it.
     decks_digest: str | None
     uniform_roster: list[PlayerConfig]
@@ -935,6 +944,7 @@ class Collector:
     _self_play_decks: list[tuple[str, str]]
     # Each stream's game in progress: the conditions it is played under.
     _game_settings: list[tuple[GameSetting, ...]]
+    _deck_exposure: _DeckExposure | None = None
     # Scopes a named boundary (collection, learning, inference) in the caller's
     # failure journal; the step loop wraps collection and learning with it.
     operation: OperationScope = no_operation
@@ -1188,6 +1198,70 @@ def open_collector(
     RNG for learner rows and current-self opponents. The caller closes the
     collector with `close_collector`.
     """
+    return open_weighted_collector(
+        observation_space,
+        match,
+        reward,
+        num_envs=num_envs,
+        execution_rows=execution_rows,
+        seed=seed,
+        opponent_mode=opponent_mode,
+        numerics=numerics,
+        opponent_agent=opponent_agent,
+        learning_seats=learning_seats,
+        batch_closure=batch_closure,
+        games_per_stream=games_per_stream,
+        root=root,
+        matchup_curriculum=matchup_curriculum,
+        deck_source=deck_source,
+        workers=workers,
+        game_errors=game_errors,
+        record_attempt=record_attempt,
+        adaptive=adaptive,
+        snapshot_vector=snapshot_vector,
+        snapshot_bank=snapshot_bank,
+        snapshots=snapshots,
+        snapshot=snapshot,
+        capture_predicate=capture_predicate,
+        operation=operation,
+        games_path=games_path,
+        record_fraction=record_fraction,
+    )
+
+
+def open_weighted_collector(
+    observation_space: ObservationSpace | SceneSpace,
+    match: Match,
+    reward: Reward,
+    *,
+    num_envs: int,
+    execution_rows: int | None = None,
+    seed: int = 0,
+    opponent_mode: str = "random",
+    numerics: CollectionSession,
+    opponent_agent: BackendPolicy | None = None,
+    learning_seats: Literal["one", "both"] | None = None,
+    batch_closure: BatchClosure = "complete-games",
+    games_per_stream: int | None = None,
+    root: str | None = None,
+    matchup_curriculum: Curriculum = "fixed",
+    deck_source: UniformDecks | None = None,
+    workers: int = 1,
+    game_errors: GameErrorPolicy | None = None,
+    record_attempt: RecordAttempt | None = None,
+    adaptive: AdaptiveConfig | None = None,
+    snapshot_vector: SnapshotVector | SnapshotVectorFactory | None = None,
+    snapshot_bank: SnapshotBank | None = None,
+    snapshots: bool = False,
+    snapshot: CollectorSnapshot | None = None,
+    capture_predicate: CapturePredicate | None = None,
+    operation: OperationScope = no_operation,
+    games_path: Path | None = None,
+    record_fraction: float = 1.0,
+    group_weights: tuple[float, ...] | None = None,
+    same_group_prob: float = 0.0,
+) -> Collector:
+    """Open streams with optional weights for new deals from the grouped source."""
     snapshots = snapshots or snapshot_bank is not None or snapshot_vector is not None
     input: CollectionInput
     if isinstance(observation_space, ObservationSpace):
@@ -1240,6 +1314,7 @@ def open_collector(
     assignments = [sampler.draw() for _ in range(num_envs)] if sampler else []
     reverse_cells = _reverse_cells(adaptive) if adaptive is not None else []
     uniform_roster: list[PlayerConfig]
+    deck_exposure = None
     if deck_source is not None:
         if matchup_curriculum != "fixed":
             raise ValueError("a deck source cannot be combined with a curriculum")
@@ -1257,6 +1332,16 @@ def open_collector(
                 f"decklists={deck_source.decklists!r}"
             )
         uniform_roster = deck_source.players()
+        if group_weights:
+            group_by_entry = {}
+            entry = 0
+            for group, size in enumerate(deck_source.group_sizes):
+                for player in uniform_roster[entry : entry + size]:
+                    if deck_source.entry_ids is None:
+                        player.name = f"entry-{entry}"
+                    group_by_entry[player.name] = group
+                    entry += 1
+            deck_exposure = _DeckExposure(group_by_entry)
     elif matchup_curriculum == "elemental-uniform":
         uniform_roster = elemental_roster(match)
     else:
@@ -1355,6 +1440,8 @@ def open_collector(
                 raise ValueError(
                     "snapshot self-play requires native trivial-decision skipping"
                 )
+            if snapshot_bank is not None:
+                _validate_capture_policy(env, snapshot_bank.config.capture)
         buffers = step_buffers(num_envs)
         slots = num_envs * (2 if learning_seats == "both" else 1)
         observations = input.record()
@@ -1384,7 +1471,7 @@ def open_collector(
             _observations=observations,
             _behavior_steps=[],
             _memory_store=MemoryStore(capacities) if capacities is not None else None,
-            _record_attempt=record_attempt,
+            record_attempt=record_attempt,
             decks_digest=deck_source.digest if deck_source is not None else None,
             uniform_roster=uniform_roster,
             _win_reward=float(reward.config.win_reward),
@@ -1396,6 +1483,7 @@ def open_collector(
             _game_actions=[[] for _ in range(num_envs)],
             _self_play_decks=[("", "")] * num_envs,
             _game_settings=[()] * num_envs,
+            _deck_exposure=deck_exposure,
             operation=operation,
             _record_annotations=[None] * num_envs,
             _sampler=sampler,
@@ -1416,15 +1504,7 @@ def open_collector(
             collector.stream_matches = stream_matches(
                 match, num_envs, matchup_curriculum
             )
-        if deck_source is not None:
-            assert collector.decks_digest is not None
-            env.set_training_decks(
-                uniform_roster,
-                collector.decks_digest,
-                deck_source.sampling,
-                deck_source.group_sizes,
-            )
-        elif uniform_roster:
+        if deck_source is None and uniform_roster:
             env.set_uniform_roster(uniform_roster)
         if opponent_mode == "random":
             collector._opponent = RandomBatchController(seed=seed + 1)
@@ -1437,14 +1517,29 @@ def open_collector(
                 execution_rows=execution_rows,
             )
         if snapshot is not None:
+            # Retained games already have their decks. A registered roster
+            # would redraw them at the upcoming weights even with saved seeds.
             reconstruct_collector(collector, snapshot, deck_source)
-        elif sampler is None and matchup_curriculum in ("fixed", "elemental-uniform"):
-            setup = match.to_rust()
-            if deck_source is not None:
-                setup = GameSetup(setup, decklists=deck_source.decklists)
-            env.reset_all_into_buffers(setup)
-        else:
-            env.reset_each_into_buffers([m.to_rust() for m in collector.stream_matches])
+        if deck_source is not None:
+            assert collector.decks_digest is not None
+            env.set_training_decks(
+                uniform_roster,
+                collector.decks_digest,
+                deck_source.sampling,
+                deck_source.group_sizes,
+                group_weights=group_weights,
+                same_group_prob=same_group_prob,
+            )
+        if snapshot is None:
+            if sampler is None and matchup_curriculum in ("fixed", "elemental-uniform"):
+                setup = match.to_rust()
+                if deck_source is not None:
+                    setup = GameSetup(setup, decklists=deck_source.decklists)
+                env.reset_all_into_buffers(setup)
+            else:
+                env.reset_each_into_buffers(
+                    [m.to_rust() for m in collector.stream_matches]
+                )
 
         _refresh_roots(collector, np.arange(num_envs))
         if sampler is not None:
@@ -1458,6 +1553,22 @@ def open_collector(
         _close_env(env)
         raise
     return collector
+
+
+def set_group_weights(collector: Collector, weights: tuple[float, ...]) -> None:
+    """Change the mix of future deals without interrupting live streams."""
+    collector._env.set_group_weights(weights)
+
+
+def take_deck_exposure(
+    collector: Collector,
+) -> tuple[Counter[tuple[int, int]], Counter[int]]:
+    """Drain this update's played root pairs and acting-seat decision counts."""
+    exposure = collector._deck_exposure
+    assert exposure is not None
+    pairs, decisions = exposure.pairs, exposure.decisions
+    exposure.pairs, exposure.decisions = Counter(), Counter()
+    return pairs, decisions
 
 
 def _close_env(env: Any) -> None:
@@ -1782,6 +1893,8 @@ def _collect(
             )
         if snapshot_plan.closed or snapshot_plan.vector is not None:
             raise ValueError("snapshot plan already collected")
+        if snapshot_plan.bank is not collector.snapshot_bank:
+            _validate_capture_policy(env, snapshot_plan.config.capture)
         snapshot_plan.vector = env
     snapshots = None
     if collector._episodes:
@@ -1876,7 +1989,9 @@ def _collect(
 
         if snapshot_plan is not None:
             snapshot_plan.capture(
-                _capture_decisions(collector, learner_rows, acting),
+                _capture_decisions(
+                    collector, learner_rows, acting, snapshot_plan.config.capture
+                ),
                 collector.capture_predicate,
             )
 
@@ -2011,7 +2126,25 @@ def _advance_step(
 ) -> None:
     env = collector._env
     for row in np.flatnonzero(active):
-        _expose(collector, int(row), "environment_decisions")
+        slot = int(row)
+        _expose(collector, slot, "environment_decisions")
+        if (exposure := collector._deck_exposure) is not None:
+            if collector._episodes:
+                episode = collector._episodes[slot]
+                if episode.branch is not None:
+                    continue
+                first_decision = episode.choices == 0
+            else:
+                # Resume replays the prefix into this same action list.
+                first_decision = not env.games[slot].actions
+            match = collector.stream_matches[slot].config
+            pair = (
+                exposure.group_by_entry[match.hero],
+                exposure.group_by_entry[match.villain],
+            )
+            if first_decision:
+                exposure.pairs[pair] += 1
+            exposure.decisions[pair[int(acting[slot])]] += 1
     seeds = env.current_game_seeds() if collector.game_errors else []
     annotations = (
         {"annotations": collector._record_annotations}
@@ -2259,8 +2392,15 @@ def _open_fresh_roots(collector: Collector) -> None:
         )
 
 
+def _validate_capture_policy(env: SnapshotVector, policy: CapturePolicy) -> None:
+    if policy.board_filter is not None and not callable(
+        getattr(env, "slot_metadata", None)
+    ):
+        raise ValueError("snapshot board filter requires vector.slot_metadata")
+
+
 def _capture_decisions(
-    collector: Collector, rows: np.ndarray, acting: np.ndarray
+    collector: Collector, rows: np.ndarray, acting: np.ndarray, policy: CapturePolicy
 ) -> Iterator[CaptureDecision]:
     # Native legality can exceed the learned action slots under first-legal.
     native_counts = (
@@ -2268,12 +2408,13 @@ def _capture_decisions(
         if collector._input.settings.action_overflow == "first-legal"
         else None
     )
+    eligible: list[CaptureDecision] = []
     for row in rows:
         slot, seat = int(row), int(acting[row])
         episode = collector._episodes[slot]
         pending = collector._pending[2 * slot + seat]
         assert pending is not None
-        yield CaptureDecision(
+        decision = CaptureDecision(
             slot,
             episode.choices + 1,
             native_counts[slot][0]
@@ -2284,6 +2425,22 @@ def _capture_decisions(
             episode.ordinal,
             pending.obs_row,
         )
+        if policy.board_filter is None:
+            yield decision
+        elif policy.eligible(decision):
+            eligible.append(decision)
+    if eligible:
+        mask = [False] * collector.num_envs
+        for decision in eligible:
+            mask[decision.slot] = True
+        metadata = collector._env.slot_metadata(mask)
+        for decision in eligible:
+            board = metadata[decision.slot]
+            assert board is not None
+            life0, life1 = board.life
+            yield replace(
+                decision, full_turn=(board.turn + 1) // 2, life=(life0, life1)
+            )
 
 
 def _discard_group_rows(collector: Collector, groups: set[int]) -> None:
@@ -2739,7 +2896,7 @@ def _settle_attempt(
     earlier games stay valid, and so do a paused game's rows that an earlier
     update learned from. The ledger owns allowance across attempts.
     """
-    assert collector._record_attempt is not None
+    assert collector.record_attempt is not None
     completed = outcome == "completed"
     branch = collector._episodes[row].branch if collector._episodes else None
     earlier = collector.stats.learned_game_rows.pop(row, 0)
@@ -2817,7 +2974,7 @@ def _settle_attempt(
         valid_samples=valid,
         seconds=time.perf_counter() - collector._game_started[row],
     )
-    collector.game_error_state = collector._record_attempt(
+    collector.game_error_state = collector.record_attempt(
         collector.game_error_state, attempt
     )
     collector._game_actions[row].clear()

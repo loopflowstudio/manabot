@@ -12,17 +12,18 @@
     {
       "id": "mana-suki-hybrid",
       "rule_family": "mana_and_payment",
-      "normalized_assertion": "Suki's two hybrid pips preserve hybrid payment choices.",
+      "normalized_assertion": "The printed cost {2}{G/W}{G/W} retains two distinct {G/W} pips.",
       "manabot_evidence": [
-        "experiments/card-conformance-audit.md#card-conformance-audit-2026-07-09",
-        "managym/tests/conformance_tests.rs::sanctioned_cost_deviations"
+        "managym/cards/src/tla.rs::suki_kyoshi_warrior",
+        "managym/cards/tests/cards/tla.rs::suki_hybrid_cost_accepts_any_green_white_combination"
       ],
       "phase_evidence": [
-        "https://github.com/phase-rs/phase/blob/553b97bd5c9f1a28bf7a6ebe80f6cb3a0e296c0d/crates/engine/src/types/card.rs#L128"
+        "https://github.com/phase-rs/phase/blob/553b97bd5c9f1a28bf7a6ebe80f6cb3a0e296c0d/crates/engine/src/types/mana.rs#L1145-L1155",
+        "https://github.com/phase-rs/phase/blob/553b97bd5c9f1a28bf7a6ebe80f6cb3a0e296c0d/crates/engine/src/types/mana.rs#L1189-L1196"
       ],
-      "status": "mismatch",
-      "manabot_outcome": "The admitted runtime registers {2}{G}{W}; one green and one white source are required.",
-      "phase_outcome": "The pinned typed card representation preserves the printed {2}{G/W}{G/W} hybrid cost."
+      "status": "match",
+      "manabot_outcome": "The runtime registers {2}{G/W}{G/W} and pays either half of each pip at mana payment. Exact {2}{G}{G}, {2}{W}{W}, and {2}{G}{W} pools need no extra choice. A surplus pool uses the ordinary mana-spend decision.",
+      "phase_outcome": "The pinned source represents {G/W} as a GreenWhite shard and stores each pip separately, so the typed cost can represent {2}{G/W}{G/W}. Phase's generated card and runtime were not checked."
     },
     {
       "id": "activated-ability-case-unavailable",
@@ -212,7 +213,6 @@
     }
   ],
   "mismatches": [
-    "mana-suki-hybrid",
     "continuous-suki-and-dragonfly",
     "conditional-cadets-firebending",
     "card-flow-learn-and-bottom-order",

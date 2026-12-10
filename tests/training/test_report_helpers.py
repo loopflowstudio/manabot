@@ -4,9 +4,10 @@ from pathlib import Path
 import subprocess
 import sys
 
-from etude.controller.experiment import read_experiment
-from etude.page import build
+from etude.reconciler.experiment import read_experiment
+from etude.reconciler.report import build_report_page
 from etude.report import Curve, Matches, Report, Score, Series
+from etude.storage import DirectoryStorage
 from etude.train.read import read
 import pytest
 
@@ -197,12 +198,13 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
         Path(__file__).resolve().parents[2] / "manabot/recipes/local.py"
     )
     track = tmp_path / "track"
+    storage = DirectoryStorage(track)
     with recording(
         experiment="local", run="cpu", clocks=("updates",), directory=track
     ) as run:
         run.log({"coordinates/rss_bytes": 2**30}, updates=1)
 
-    page = build(track, recipe)
+    page = build_report_page(storage, recipe)
     assert page.notes == ()
     assert "coordinates/rss_bytes" in page.training.metrics
     assert "coordinates/vram_peak_bytes" not in page.training.metrics
@@ -212,7 +214,7 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
     ) as run:
         run.log({"coordinates/vram_peak_bytes": 512_000_000}, updates=1)
 
-    page = build(track, recipe)
+    page = build_report_page(storage, recipe)
     assert page.notes == ()
     perf = page.report.perf
     rss = [panel.title for panel in perf].index("Process memory")
@@ -220,7 +222,7 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
         title="Peak VRAM", keys=("coordinates/vram_peak_bytes",), unit="bytes"
     )
     (trace,) = page.training.series["updates"]["coordinates/vram_peak_bytes"]
-    assert trace.owner == "gpu"
+    assert next(run.name for run in page.training.runs if run.key == trace.owner) == "gpu"
     assert list(trace.mean) == [512_000_000]
 
 

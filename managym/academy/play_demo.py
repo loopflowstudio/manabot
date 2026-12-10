@@ -1,11 +1,9 @@
 """Checked legal prefixes into ordinary GameSession decisions, without injections.
 
-The fixture pins content and state digests. Every prefix step uses the public
+The fixture pins match-scoped decision digests. Every prefix step uses the public
 Command path; final recovery is built by GameSession at the resulting revision.
 """
 
-from hashlib import sha256
-import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -16,14 +14,13 @@ if TYPE_CHECKING:
 
 
 class DemoStep(BaseModel):
-    before_digest: str
     offer_id: int
     label: str
+    before_digest: str
 
 
 class PlayDemo(BaseModel):
     config: dict[str, Any]
-    manifest_digest: str
     prefix: list[DemoStep]
     decision_digest: str
     decision_revision: int
@@ -47,19 +44,9 @@ def load_play_demo(name: str) -> PlayDemo:
     )
 
 
-def manifest_digest(manifest: dict[str, Any]) -> str:
-    return sha256(
-        json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
-
-
 def replay_checked_prefix(
     session: "GameSession", frame: dict[str, Any], demo: PlayDemo, name: str
 ) -> None:
-    if manifest_digest(session.env.content_pack_manifest()) != demo.manifest_digest:
-        raise ValueError(
-            f"{name} demo content/setup identity differs from this runtime"
-        )
     for ordinal, step in enumerate(demo.prefix):
         if session.env.state_digest() != step.before_digest:
             raise ValueError(f"{name} demo state diverged before Command {ordinal}")

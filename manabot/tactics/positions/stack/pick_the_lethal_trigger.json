@@ -1,0 +1,188 @@
+{
+  "name": "pick_the_lethal_trigger",
+  "category": "stack",
+  "note": "Two abilities are on the stack. Counter Warstorm Surge's two damage. The Sharpshooter's single damage is survivable.",
+  "decks": {
+    "hero": {
+      "Forest": 1,
+      "Glider Kids": 1,
+      "Island": 36,
+      "Stifle": 1,
+      "Turtle-Duck": 1
+    },
+    "villain": {
+      "Cruel Administrator": 1,
+      "Goblin Sharpshooter": 1,
+      "Plains": 37,
+      "Warstorm Surge": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "hand": [
+        "Stifle",
+        "Forest"
+      ],
+      "battlefield": [
+        {
+          "name": "Glider Kids"
+        },
+        {
+          "name": "Turtle-Duck",
+          "counters": {
+            "plus_one_plus_one": 2
+          }
+        },
+        {
+          "name": "Island"
+        }
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {
+          "name": "Cruel Administrator",
+          "tapped": true
+        },
+        {
+          "name": "Warstorm Surge"
+        },
+        {
+          "name": "Goblin Sharpshooter"
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "attack",
+      "card": "Cruel Administrator"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "player": true
+    },
+    {
+      "kind": "activate",
+      "card": "Goblin Sharpshooter"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "player": true
+    }
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {
+      "kind": "cast",
+      "card": "Stifle"
+    },
+    {
+      "kind": "target_ability",
+      "side": "villain",
+      "card": "Warstorm Surge"
+    },
+    {
+      "kind": "block",
+      "card": "Turtle-Duck",
+      "attacker": "Cruel Administrator"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "play_land",
+      "card": "Forest"
+    },
+    {
+      "kind": "attack",
+      "card": "Turtle-Duck"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    },
+    {
+      "kind": "decline"
+    }
+  ],
+  "allow_prefixes": [
+    [
+      {
+        "kind": "pass"
+      }
+    ]
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Stifle"
+      },
+      {
+        "kind": "target_ability",
+        "card": "Goblin Sharpshooter",
+        "side": "villain"
+      }
+    ]
+  ],
+  "win_by": 3
+}

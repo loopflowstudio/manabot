@@ -149,10 +149,15 @@ def test_checkpoint_round_trip_and_key_rebinding_for_inserted_card(
 
     # Exact reload matches logits bit-for-bit.
     reloaded = load_deck_hypothesizer(path, fmt_base)
+    assert reloaded.identity == model.identity
+    assert "members" not in meta.model_dump(mode="json")
+    resaved = tmp_path / "resaved.safetensors"
+    save_deck_hypothesizer(reloaded, resaved, seen_games=3, seed=5)
+    assert resaved.read_bytes() == path.read_bytes()
     known = np.zeros((1, len(cards_base.keys)), dtype=np.int32)
     cap = np.full((1, len(cards_base.keys)), 4, dtype=np.int32)
-    np.testing.assert_allclose(
-        model.next_card(known, cap), reloaded.next_card(known, cap), atol=1e-6
+    np.testing.assert_array_equal(
+        model.next_card(known, cap), reloaded.next_card(known, cap, member=0)
     )
 
     # Load into an expanded format with a brand-new unseen card -> key-bound rebinding!

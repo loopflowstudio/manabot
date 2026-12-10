@@ -1,5 +1,6 @@
 //! Tests for cards filed in `src/psal.rs`, in card order.
 
+use crate::support::cards::cant_block_sources;
 use crate::support::{
     game::five_color_setup,
     inspect::{offered_cards, zone_of},
@@ -53,16 +54,18 @@ fn frenzied_goblin_attack_trigger_pays_red_to_stop_a_blocker() {
     };
 
     for pay in [true, false] {
-        let mut s = five_color_setup(&["Frenzied Goblin", "Gray Ogre"]);
+        let mut s = five_color_setup(&["Frenzied Goblin", "Gray Ogre", "Hill Giant"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         let goblin = s.force_permanent_on_battlefield(0, "Frenzied Goblin");
         let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let other = s.force_permanent_on_battlefield(1, "Hill Giant");
         clear_summoning_sickness(&mut s, goblin);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        s.set_player_mana_pool(0, "R");
+        s.set_player_mana_pool(0, "RR");
         attack_with(&mut s, goblin);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(blocker)));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         pass_until(&mut s, ActionSpaceKind::PayOrNot);
         if pay {
             choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
@@ -70,6 +73,11 @@ fn frenzied_goblin_attack_trigger_pays_red_to_stop_a_blocker() {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         }
         settle(&mut s);
-        assert_eq!(s.game().cant_block(blocker), pay);
+        assert_eq!(!cant_block_sources(&s, blocker).is_empty(), pay);
+        assert!(cant_block_sources(&s, other).is_empty());
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana().total(),
+            if pay { 1 } else { 2 }
+        );
     }
 }

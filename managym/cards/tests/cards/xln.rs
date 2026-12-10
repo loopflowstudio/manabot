@@ -59,7 +59,7 @@ fn foundations_5f_pirate_s_cutlass() {
     use crate::support::{
         game::five_color_setup,
         inspect::{offered_targets, permanent_named},
-        play::{enter_and_settle, enter_until_target, settle},
+        play::{enter_until_target, play_and_settle, settle},
     };
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Pirate's Cutlass", "Kitesail Corsair", "Gray Ogre"]);
@@ -81,15 +81,9 @@ fn foundations_5f_pirate_s_cutlass() {
     );
     assert_eq!(s.game().characteristics(pirate).pt(), (4, 2));
 
-    for id in [pirate] {
-        let card = crate::support::inspect::card_of(&alone, id);
-        crate::support::game::move_card(
-            &mut alone,
-            card,
-            managym::state::zone::ZoneType::Graveyard,
-        );
-    }
-    enter_and_settle(&mut alone, "Pirate's Cutlass");
+    let card = crate::support::inspect::card_of(&alone, pirate);
+    crate::support::game::move_card(&mut alone, card, managym::state::zone::ZoneType::Graveyard);
+    play_and_settle(&mut alone, "Pirate's Cutlass");
     let cutlass = permanent_named(&alone, "Pirate's Cutlass");
     assert_eq!(
         alone.game().state.permanents[cutlass]
@@ -125,7 +119,7 @@ fn entry_choice_sorcerous_spyglass() {
             .unwrap()
             .chosen
             .as_deref(),
-        Some(&managym::state::permanent::EntryChoice::CardName(
+        Some(&managym::state::permanent::ValueChoice::CardName(
             "Lightning Bolt".into()
         ))
     );
@@ -145,6 +139,77 @@ fn entry_choice_sorcerous_spyglass() {
         &s,
         |a| matches!(a,Action::TapForMana {permanent,..} if *permanent==elf)
     ));
+}
+
+#[test]
+fn spyglass_naming_excludes_token_only_names_and_stops_equip_not_entry() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::{
+            cast, choose_entry_value, offers_ability, pass_until, resolve_top, settle,
+            spend_colorless,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::decision::Decision,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Sorcerous Spyglass", "Pirate's Cutlass", "Kitesail Corsair"]);
+    let pirate = s.force_permanent_on_battlefield(0, "Kitesail Corsair");
+    let boulder = s
+        .game_mut()
+        .create_token("token.ballistic_boulder", PlayerId(0))
+        .unwrap();
+    let token_name = s.game().characteristics(boulder).name.clone();
+    cast(&mut s, "Sorcerous Spyglass");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let Decision::NameCard { names, scope, .. } =
+        &s.game().state.suspended_decision.as_ref().unwrap().decision
+    else {
+        panic!("Spyglass must offer a card name");
+    };
+    assert_eq!(*scope, names.root());
+    assert!(!names.iter().any(|entry| entry.name == token_name));
+    choose_entry_value(&mut s, "Pirate's Cutlass");
+    cast(&mut s, "Pirate's Cutlass");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(pirate)));
+    settle(&mut s);
+    let cutlass = permanent_named(&s, "Pirate's Cutlass");
+    assert_eq!(
+        s.game().state.permanents[cutlass]
+            .as_ref()
+            .unwrap()
+            .attached_object(),
+        Some(card_of(&s, pirate))
+    );
+    assert!(!offers_ability(&mut s, cutlass, 0));
+}
+
+#[test]
+fn spyglass_stops_nonmana_activation_in_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::has_action,
+        play::{cast, choose_entry_value, resolve_top, spend_colorless},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let name = "Merchant of Many Hats";
+    let mut s = five_color_setup(&["Sorcerous Spyglass", name]);
+    let merchant = move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+    let is_recovery =
+        |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == merchant);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(&s, is_recovery));
+    cast(&mut s, "Sorcerous Spyglass");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, name);
+    assert!(!has_action(&s, is_recovery));
 }
 
 /// Resolve Brought Back to the first of two pending entry choices.
@@ -225,7 +290,7 @@ fn spyglass_keeps_a_fixture_only_name_in_text_but_not_policy_input() {
             observation_rows::InputRows,
         },
         cards::tokens::{name_value, TokenKind},
-        state::{game_object::PlayerId, permanent::EntryChoice},
+        state::{game_object::PlayerId, permanent::ValueChoice},
     };
     let viewer = PlayerId(0);
     let name = "70,000 Light-Years from Home";
@@ -266,7 +331,7 @@ fn spyglass_keeps_a_fixture_only_name_in_text_but_not_policy_input() {
     choose_entry_value(&mut s, "Red");
     settle(&mut s);
     let spyglass = permanent_named(&s, "Sorcerous Spyglass");
-    let chosen = EntryChoice::CardName(name.into());
+    let chosen = ValueChoice::CardName(name.into());
     assert_eq!(
         s.game().state.permanents[spyglass]
             .as_ref()
@@ -323,6 +388,43 @@ fn new_horizons_grants_the_land_two_mana_of_one_color() {
 }
 
 #[test]
+fn new_horizons_can_be_cast_without_creatures_but_needs_its_land_at_resolution() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, counters, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for illegal in [false, true] {
+        let mut s = five_color_setup(&["New Horizons", "Gray Ogre"]);
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let aura = cast(&mut s, "New Horizons");
+        assert!(s.choose_target(Target::Permanent(forest)));
+        spend_colorless(&mut s);
+        let late = if illegal {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let card = card_of(&s, forest);
+            move_card(&mut s, card, ZoneType::Hand);
+            Some(ogre)
+        } else {
+            None
+        };
+        settle(&mut s);
+        if let Some(late) = late {
+            assert_eq!(counters(&s, late), 0);
+        }
+        assert_eq!(
+            zone_of(&s, aura),
+            Some(if illegal {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+    }
+}
+
+#[test]
 fn crushing_canopy_destroys_a_flier_or_an_enchantment() {
     use crate::support::game::five_color_setup;
     use crate::support::inspect::offered_targets;
@@ -357,71 +459,267 @@ fn crushing_canopy_destroys_a_flier_or_an_enchantment() {
 }
 
 /// Settle the Wreckage exiles every creature the target player attacks
-/// with, tokens included, and lets that player search for that many basics,
-/// which enter tapped. Not searching leaves their library in order.
+/// with, including tokens, hexproof attackers (CR 702.11b) and animated lands.
+/// The targeted player can decline the search or find fewer basics (CR 701.23b).
 #[test]
 fn settle_the_wreckage_exiles_attackers_and_offers_that_many_tapped_basics() {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        inspect::{card_of, library, offered_cards, permanent_of, tapped, zone_of},
-        play::{attack_with_group, cast, choose_mode, pass_until, select_card, settle},
+        game::{clear_summoning_sickness, five_color_setup, move_card, until_end_of_turn},
+        inspect::{
+            card_of, library, now, offered_cards, offered_targets, permanent_of, tapped, zone_of,
+        },
+        play::{
+            activate, attack_with_group, cast, choose_mode, command, pass_until, select_card,
+            settle,
+        },
     };
     use managym::{
-        agent::action::ActionSpaceKind,
+        agent::action::{Action, ActionSpaceKind},
         flow::turn::StepKind,
         state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
             game_object::{PlayerId, Target},
             zone::ZoneType,
         },
     };
 
-    let mut s = five_color_setup(&["Settle the Wreckage", "Gray Ogre", "Llanowar Elves"]);
+    let mut s = five_color_setup(&[
+        "Settle the Wreckage",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Soulstone Sanctuary",
+    ]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let token = s
         .game_mut()
         .create_token("token.cat_1_1_w", PlayerId(1))
         .unwrap();
     let home = s.force_permanent_on_battlefield(1, "Llanowar Elves");
-    for creature in [ogre, token, home] {
-        clear_summoning_sickness(&mut s, creature);
-    }
+    let land = s.force_permanent_on_battlefield(1, "Soulstone Sanctuary");
     let ogre_card = card_of(&s, ogre);
     let home_card = card_of(&s, home);
-    s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    attack_with_group(&mut s, &[ogre, token]);
-    if s.action_space().player == Some(PlayerId(1)) {
-        s.pass_priority();
-    }
-    s.set_player_mana_pool(0, "2WW");
-    cast(&mut s, "Settle the Wreckage");
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
-    pass_until(&mut s, ActionSpaceKind::Modal);
-    assert_eq!(s.action_space().player, Some(PlayerId(1)));
-    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
-    assert!(s.game().state.permanents[token].is_none());
-    assert!(permanent_of(&s, home_card).is_some(), "not attacking");
+    let land_card = card_of(&s, land);
+    let basics: Vec<_> = library(&s, 1)
+        .into_iter()
+        .filter(|card| {
+            s.game().state[*card]
+                .supertypes
+                .iter()
+                .any(|t| t == "basic")
+        })
+        .collect();
+    assert!(basics.len() > 3);
 
-    let order = library(&s, 1);
-    let mut decline = s.clone();
-    choose_mode(&mut decline, 1);
-    settle(&mut decline);
-    assert_eq!(library(&decline, 1), order);
-
-    choose_mode(&mut s, 0);
-    let found: Vec<_> = offered_cards(&s).into_iter().take(2).collect();
-    for card in &found {
-        select_card(&mut s, *card);
-    }
-    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-        panic!("two exiled creatures allow two basics");
-    }
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "4");
+    activate(&mut s, land, 0);
     settle(&mut s);
-    for card in found {
-        let land = permanent_of(&s, card).expect("on the battlefield");
-        assert!(tapped(&s, land));
-        assert_eq!(
-            s.game().state.permanents[land].as_ref().unwrap().controller,
-            PlayerId(1)
-        );
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    for creature in [ogre, token, home, land] {
+        clear_summoning_sickness(&mut s, creature);
     }
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Hexproof));
+
+    for (scarce, find_count) in [(false, 3), (false, 1), (true, 1)] {
+        let mut s = s.clone();
+        if scarce {
+            for &card in &basics[1..] {
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+        }
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[ogre, token, land]);
+        if s.action_space().player == Some(PlayerId(1)) {
+            s.pass_priority();
+        }
+        s.set_player_mana_pool(0, "2WW");
+        cast(&mut s, "Settle the Wreckage");
+        let targets = offered_targets(&s);
+        assert_eq!(targets.len(), 2);
+        assert!(targets
+            .iter()
+            .all(|target| matches!(target, Target::Player(_))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        assert!(s.game().state.permanents[token].is_none());
+        assert_eq!(zone_of(&s, land_card), Some(ZoneType::Exile));
+        assert!(!s.game().state[now(&s, land_card)].types.is_creature());
+        assert!(permanent_of(&s, home_card).is_some(), "not attacking");
+
+        if find_count == 3 {
+            let order = library(&s, 1);
+            let mut decline = s.clone();
+            choose_mode(&mut decline, 1);
+            settle(&mut decline);
+            assert_eq!(library(&decline, 1), order);
+        }
+
+        let library_size = library(&s, 1).len();
+        choose_mode(&mut s, 0);
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), if scarce { 1 } else { basics.len() });
+        let found = &offered[..find_count];
+        for &card in found {
+            select_card(&mut s, card);
+        }
+        if !scarce && find_count == 1 {
+            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        settle(&mut s);
+        assert_eq!(library(&s, 1).len(), library_size - find_count);
+        for &card in found {
+            let land = permanent_of(&s, card).expect("on the battlefield");
+            assert!(tapped(&s, land));
+            assert_eq!(
+                s.game().state.permanents[land].as_ref().unwrap().controller,
+                PlayerId(1)
+            );
+        }
+    }
+}
+
+#[test]
+fn storm_fleet_spy_draws_only_when_you_attacked_this_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enters_battlefield_with_triggers, five_color_setup},
+        play::resolve_everything,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    for attacked in [false, true] {
+        let mut s = five_color_setup(&["Storm Fleet Spy", "Gray Ogre"]);
+        if attacked {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            s.declare_attack();
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        enters_battlefield_with_triggers(&mut s, 0, "Storm Fleet Spy");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + usize::from(attacked));
+    }
+}
+
+/// Every Treasure its controller sacrifices (here for mana) pumps Captain
+/// Lannery Storm; the boost lasts through the turn.
+#[test]
+fn captain_lannery_storm_gets_plus_one_power_per_treasure_sacrificed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate_first, choose, settle},
+    };
+    use managym::{agent::action::Action, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Captain Lannery Storm"]);
+    s.allow_priority_floats();
+    let captain = s.force_permanent_on_battlefield(0, "Captain Lannery Storm");
+    assert_eq!(s.game().characteristics(captain).pt(), (2, 2));
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_first(&mut s, treasure);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    assert_eq!(s.game().characteristics(captain).pt(), (3, 2));
+}
+
+/// Attacking with Captain Lannery Storm creates a Treasure for its controller.
+#[test]
+fn captain_lannery_storm_attack_trigger_creates_a_treasure() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{attack_with, resolve_top},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Captain Lannery Storm"]);
+    let captain = s.force_permanent_on_battlefield(0, "Captain Lannery Storm");
+    crate::support::game::clear_summoning_sickness(&mut s, captain);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, captain);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Treasures sacrificed to cast Lannery don't pump her: she isn't on the
+/// battlefield yet.
+#[test]
+fn captain_lannery_storm_ignores_treasures_sacrificed_to_cast_her() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::permanent_named,
+        play::{activate_first, cast, pay_rest, settle},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Captain Lannery Storm"]);
+    s.allow_priority_floats();
+    for _ in 0..4 {
+        s.game_mut().create_token("token.treasure", PlayerId(0));
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        let treasure = permanent_named(&s, "Treasure Token");
+        activate_first(&mut s, treasure);
+        crate::support::play::choose_mode(&mut s, 3);
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+    cast(&mut s, "Captain Lannery Storm");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let captain = s.battlefield_permanents_named(0, "Captain Lannery Storm")[0];
+    assert_eq!(s.game().characteristics(captain).pt(), (2, 2));
+}
+
+/// Lannery triggers on any Treasure sacrifice, not only for mana: the Treasure
+/// sacrificed as Deadly Dispute's additional cost still gives +1/+0.
+#[test]
+fn captain_lannery_storm_pumps_for_a_treasure_sacrificed_as_a_cost() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library_card, permanent_named},
+        play::{choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Captain Lannery Storm", "Deadly Dispute"]);
+    let captain = s.force_permanent_on_battlefield(0, "Captain Lannery Storm");
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    let treasure_card = s.game().state.permanents[treasure].as_ref().unwrap().object;
+    s.set_player_mana_pool(0, "BB");
+    let dispute = library_card(&s, 0, "Deadly Dispute");
+    let dispute = move_card(&mut s, dispute, ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == dispute),
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == treasure_card),
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[treasure].is_none());
+    assert_eq!(s.game().characteristics(captain).pt(), (3, 2));
 }

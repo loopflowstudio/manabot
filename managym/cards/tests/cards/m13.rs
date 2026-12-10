@@ -1,4 +1,10 @@
 //! Tests for cards filed in `src/m13.rs`, in card order.
+use crate::support::inspect::card_of;
+use crate::support::play::spend_colorless;
+use managym::state::ability::PaymentCost;
+use managym::state::game_object::PlayerId;
+use managym::state::permission::LeaveStack;
+use managym::state::zone::ZoneType;
 
 use crate::support::{
     game::{clear_summoning_sickness, five_color_setup},
@@ -24,6 +30,65 @@ fn krenko_makes_a_goblin_for_each_goblin_you_control() {
     activate(&mut s, krenko, 0);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 6);
+}
+
+/// One activation on a board of 500 Goblins enters 500 tokens at once, then
+/// declining with one leaves its interchangeable twins nothing to decide. Debug
+/// builds once revalidated the whole board per entering token and per decline.
+#[test]
+fn krenko_doubles_a_wide_goblin_board_within_the_case_budget() {
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::PlayerId,
+    };
+    let started = std::time::Instant::now();
+    let mut s = five_color_setup(&["Krenko, Mob Boss"]);
+    let krenko = s.force_permanent_on_battlefield(0, "Krenko, Mob Boss");
+    for _ in 0..499 {
+        let token = s
+            .game_mut()
+            .create_token("token.goblin_1_1_r", PlayerId(0))
+            .unwrap();
+        clear_summoning_sickness(&mut s, token);
+    }
+    clear_summoning_sickness(&mut s, krenko);
+    activate(&mut s, krenko, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 999);
+
+    let game = s.game_mut();
+    game.skip_trivial = true;
+    while game
+        .action_space()
+        .is_some_and(|space| space.kind != ActionSpaceKind::DeclareAttacker)
+    {
+        let pass = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }))
+            .expect("priority passes until attackers are declared");
+        game.step(pass).unwrap();
+    }
+    let decline = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::DeclareAttacker { attack: None, .. }))
+        .unwrap();
+    game.step(decline).unwrap();
+    assert!(game
+        .action_space()
+        .is_none_or(|space| space.kind != ActionSpaceKind::DeclareAttacker));
+    assert!(game
+        .state
+        .combat
+        .as_ref()
+        .is_none_or(|c| c.attackers().len() == 0));
+    let elapsed = started.elapsed();
+    assert!(elapsed.as_secs() < 30, "took {elapsed:?}");
 }
 
 /// Crusader of Odric's power and toughness are each the number of creatures
@@ -55,6 +120,29 @@ fn crusader_of_odric_counts_creatures_on_and_off_the_battlefield() {
 }
 
 #[test]
+fn crusader_of_odric_dies_when_other_creatures_leave_it_with_lethal_damage() {
+    use crate::support::{
+        game::move_card,
+        inspect::{permanent, zone_of},
+        play::bolt,
+    };
+
+    let mut s = five_color_setup(&["Crusader of Odric", "Gray Ogre", "Lightning Bolt"]);
+    let crusader = s.force_permanent_on_battlefield(0, "Crusader of Odric");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    let ogre = card_of(&s, s.battlefield_permanents_named(0, "Gray Ogre")[0]);
+    let crusader_card = card_of(&s, crusader);
+    bolt(&mut s, crusader);
+    settle(&mut s);
+    assert_eq!(permanent(&s, crusader).damage, 3);
+    move_card(&mut s, ogre, ZoneType::Graveyard);
+    s.pass_priority();
+    assert_eq!(zone_of(&s, crusader_card), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn ajani_caller_of_the_pride_loyalty_abilities() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup, set_counters},
@@ -68,7 +156,7 @@ fn ajani_caller_of_the_pride_loyalty_abilities() {
     };
 
     // +1 puts a +1/+1 counter on up to one target creature (and may choose zero).
-    let mut s = five_color_setup(&["Ajani, Caller of the Pride", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Ajani, Caller of the Pride", "Gray Ogre", "Lightning Bolt"]);
     let ajani = enter_battlefield(&mut s, "Ajani, Caller of the Pride");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 4);
@@ -104,8 +192,273 @@ fn ajani_caller_of_the_pride_loyalty_abilities() {
     set_counters(&mut s, ajani, CounterKind::Loyalty, 9);
     s.game_mut().state.players[0].life = 7;
     activate(&mut s, ajani, 2);
+    s.set_player_mana_pool(0, "R");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
     settle(&mut s);
     let cats = s.battlefield_permanents_named(0, "Cat Token");
-    assert_eq!(cats.len(), 7);
+    assert_eq!(cats.len(), 4);
     assert_eq!(s.game().characteristics(cats[0]).pt(), (2, 2));
+}
+
+#[test]
+fn omniscience_cast_survives_sacrificing_its_permission_source() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, choose, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        card::{AdditionalCost, SacrificeCost},
+        player::ManaPayment,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Divination", "Bear Cub"]);
+    let omniscience = s.force_permanent_on_battlefield(0, "Omniscience");
+    let source = card_of(&s, omniscience);
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    let spell = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.game_mut().state[spell]
+        .additional_costs
+        .push(AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::default(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+        })));
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == source),
+    );
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    assert_eq!(top_spell(&s).leave_stack, LeaveStack::Normal);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn omniscience_offers_paid_and_free_casts_with_optional_costs() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::top_spell,
+        play::{choose, fork_choosing, spend_named},
+    };
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        flow::cast_permission::PlayRoute,
+        state::{mana::Color, player::ManaPayment, target::Target},
+    };
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Burst Lightning"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Omniscience");
+    }
+    let burst = move_from_library(&mut s, 0, "Burst Lightning", ZoneType::Hand);
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let prices: Vec<_> = obs
+        .action_space
+        .actions
+        .iter()
+        .filter_map(|offer| offer.route_mana_value)
+        .collect();
+    assert_eq!(prices, [1, 0]);
+    for (is_hand, price) in [(true, 1), (false, 0)] {
+        let root = fork_choosing(
+            &s,
+            |a| matches!(a, Action::CastSpell { object, route: Some(chosen), .. } if *object == burst && (*chosen == PlayRoute::Hand) == is_hand),
+        );
+        for kicked in [false, true] {
+            let mut branch = fork_choosing(&root, |a| {
+                if kicked {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+            assert!(branch.choose_target(Target::Player(PlayerId(1))));
+            if branch.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+                choose(&mut branch, |a| matches!(a, Action::PayCost { .. }));
+            }
+            let spell = top_spell(&branch);
+            assert_eq!(spell.spent.mana().len(), price + if kicked { 4 } else { 0 });
+            assert_eq!(spell.kicked, kicked);
+            settle(&mut branch);
+            assert_eq!(
+                branch.game().state.players[1].life,
+                if kicked { 16 } else { 18 }
+            );
+        }
+    }
+
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, route: Some(PlayRoute::Static { kind: None, .. }), .. } if *object == burst),
+    );
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_named(&mut s, |label| label == "Spend {R} (expires at step end)");
+    spend_colorless(&mut s);
+    let spell = top_spell(&s);
+    assert!(spell.kicked);
+    assert_eq!(
+        spell
+            .spent
+            .mana()
+            .iter()
+            .map(|unit| unit.color)
+            .collect::<Vec<_>>(),
+        [
+            Color::Red as u8,
+            Color::Colorless as u8,
+            Color::Colorless as u8,
+            Color::Colorless as u8,
+        ]
+    );
+    settle(&mut s);
+    s.assert_life(1, 16);
+}
+
+#[test]
+fn omniscience_preserves_sacrifices_and_fixes_printed_x_at_zero() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{can_cast, top_spell, zone_of},
+        play::{choose, select_card},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::cast_permission::PlayRoute,
+        state::{
+            card::SpellProfile,
+            game_object::Target,
+            payment::{How, Toward},
+        },
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Omniscience",
+        "Archon's Glory",
+        "Deadly Dispute",
+        "Gray Ogre",
+        "Scavenger Regent",
+        "Path of Peril",
+    ]);
+    let omni = s.force_permanent_on_battlefield(0, "Omniscience");
+    let dispute = move_from_library(&mut s, 0, "Deadly Dispute", ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, dispute));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let glory = move_from_library(&mut s, 0, "Archon's Glory", ZoneType::Hand);
+    let regent = move_from_library(&mut s, 0, "Scavenger Regent", ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for (spell, payer, reason) in [
+        (dispute, ogre, Toward::Printed),
+        (glory, omni, Toward::Bargain),
+    ] {
+        let mut branch = s.clone();
+        choose(
+            &mut branch,
+            |a| matches!(a, Action::CastSpell {object, route: Some(PlayRoute::Static { kind: None, .. }), ..} if *object == spell),
+        );
+        if spell == glory {
+            choose(&mut branch, |a| matches!(a, Action::PayCost { .. }));
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+        }
+        let paid = card_of(&branch, payer);
+        select_card(&mut branch, paid);
+        let stack = top_spell(&branch);
+        assert_eq!(stack.spent.total(), 0);
+        assert_eq!(
+            stack
+                .spent
+                .contributed(How::Sacrificed, reason)
+                .collect::<Vec<_>>(),
+            [paid]
+        );
+        assert_eq!(zone_of(&branch, paid), Some(ZoneType::Graveyard));
+    }
+    s.set_player_mana_pool(0, "5BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell {object, route: Some(PlayRoute::Static { kind: None, .. }), profile: SpellProfile::Omen, ..} if *object == regent),
+    );
+    let spell = top_spell(&s);
+    assert_eq!(spell.x, 0);
+    assert_eq!(spell.spent.total(), 0);
+    crate::support::play::settle(&mut s);
+
+    let path = move_from_library(&mut s, 0, "Path of Peril", ZoneType::Hand);
+    s.set_player_mana_pool(0, "4WB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let free = |action: &Action| {
+        matches!(action,
+            Action::CastSpell { object, route: Some(PlayRoute::Static { kind: None, .. }), .. }
+                if *object == path
+        )
+    };
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action,
+            Action::CastSpell { object, profile: SpellProfile::Cleaved, route: None, .. }
+                if *object == path
+        )));
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|action| free(action))
+        .all(|action| matches!(
+            action,
+            Action::CastSpell {
+                profile: SpellProfile::Front,
+                ..
+            }
+        )));
+    choose(&mut s, free);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+}
+
+#[test]
+fn omniscience_gives_its_caster_the_first_free_cast_but_keeps_normal_timing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library, move_to_hand},
+        inspect::{can_cast, top_spell, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Divination", "Disenchant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let omni = move_to_hand(&mut s, "Omniscience");
+    let sorcery = move_to_hand(&mut s, "Divination");
+    let removal = move_from_library(&mut s, 1, "Disenchant", ZoneType::Hand);
+    s.set_player_mana_pool(0, "7UUU");
+    s.set_player_mana_pool(1, "1W");
+    cast_card(&mut s, omni);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, omni), Some(ZoneType::Battlefield));
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let mut opponent_priority = s.clone();
+    opponent_priority.pass_priority();
+    assert!(can_cast(&opponent_priority, removal));
+    let mut end_step = s.clone();
+    end_step.advance_to_active_step(0, StepKind::End);
+    assert!(!can_cast(&end_step, sorcery));
+    cast_card(&mut s, sorcery);
+    assert_eq!(top_spell(&s).spent.total(), 0);
 }

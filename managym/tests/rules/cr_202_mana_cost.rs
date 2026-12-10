@@ -118,13 +118,14 @@ fn cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face() {
         Ability::Triggered {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
-            effects: vec![Effect::BecomeCopy {
+            program: vec![Effect::BecomeCopy {
                 what: ObjectSelector::This,
-                of: ObjectSelector::Target(TargetSpec::creature()),
+                of: ObjectSelector::target(TargetSpec::creature()),
                 exceptions: vec![],
                 retain_ability: false,
                 duration: None,
-            }],
+            }]
+            .into(),
         },
     );
     s.advance_to_active_step(0, StepKind::Main);

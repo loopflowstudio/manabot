@@ -16,10 +16,9 @@ arm as the dotted baseline.
         --max-usd 60
     uv run etude report experiments/seat_comparison.py --source r2://manabot/jobs --open
 
-There is no `eval_jobs(state)` yet. The two-deck heuristic benchmark
-(`manabot.eval.benchmark`) reads the retired executor's training record, so it
-cannot score these runs' checkpoints; `report()` names the `plays` table that
-benchmark writes, and draws training until an evaluation delivers it.
+There is no `eval_jobs(state)` yet. The two-deck heuristic benchmark was
+removed with the scalar arena (last commit `ba4e4967ad`); `report()` names the
+`plays` table an evaluation would deliver, and draws training until one does.
 
 v1 (four seeds per arm to about 64M learner decisions) ran under the retired
 executor at revision f4e1822faf46bbc9cdc43909293f8cbc8de4a300, on padded
@@ -129,8 +128,8 @@ def training_jobs(
 def report() -> Report:
     """Score against the heuristic at equal updates, by matchup and seat.
 
-    `plays` is the two-deck benchmark's table (`manabot.eval.benchmark`): a
-    row per leg and player, `score` 1 for a win and 0.5 for a draw.
+    `plays` is a paired-deal evaluation table: a row per leg and player,
+    `score` 1 for a win and 0.5 for a draw.
     """
     return Report(
         score=Score(table="plays", value="score", reference=0.5),

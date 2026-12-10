@@ -130,20 +130,28 @@ def test_independent_policies_watch_both_seats_and_cleanup(
 
 @pytest.mark.parametrize("card_frames", [False, True])
 def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
-    registry: PolicyRegistry, tmp_path: Path, card_frames: bool
+    registry: PolicyRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    card_frames: bool,
 ) -> None:
+    from manabot.backends import inference
     from manabot.backends.torch.checkpoint import BACKEND
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.env.decision_settings import DecisionSettings
     from manabot.scene.rows import SceneSpace
     from manabot.sim.policy_provider import BaselineFactory
 
+    device = "mlx" if inference.mlx_available() else "cpu"
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", device)
     path = tmp_path / "scene.safetensors"
     space = SceneSpace(
         DecisionSettings(max_actions=1, action_overflow="first-legal"), card_frames
     )
     BACKEND.save_policy(
-        ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames),
+        ScenePolicy(
+            160 if card_frames else 16, 2, depth=1, space=space, card_frames=card_frames
+        ),
         space,
         path,
         player_configs=None,
@@ -156,6 +164,8 @@ def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
     assert descriptor.incompatibility is None
     assert not descriptor.supports_search
     assert "Scene" in (descriptor.search_reason or "")
+    precision = "bf16" if device == "mlx" and card_frames else "float32"
+    assert descriptor.runner.endswith(f":{device}:{precision}")
     created = create_watch(WatchRequest(players=[f"policy:{key}", "random"], seed=609))
     for revision in range(12):
         step_watch(created["id"], revision)
@@ -790,18 +800,75 @@ def test_observe_policies_delivers_recent_events_to_waiting_seat(
     )
     for revision in range(12):
         step_watch(created["id"], revision)
+    # Exclude setup so a missing Command event batch cannot pass on the
+    # strength of the opening hands alone.
     waiting_with_events = [
         view
         for factory in (first, second)
-        for view in factory.sessions[0].seen
+        for view in factory.sessions[0].seen[1:]
         if not view.choices and view.observation.recent_events
     ]
-    assert waiting_with_events
+    opponent_draws = []
     for view in waiting_with_events:
         assert all(
             int(card.zone) != int(managym.enums.ZoneEnum.HAND)
             for card in view.observation.opponent_cards
         )
+        opponent_draws.extend(
+            event
+            for event in view.observation.recent_events
+            if event.event_type == managym.EventTypeEnum.CARD_MOVED
+            and event.from_zone == managym.ZoneEnum.LIBRARY
+            and event.to_zone == managym.ZoneEnum.HAND
+            and event.controller_id != view.observation.agent.player_index
+        )
+    assert opponent_draws
+    assert all(
+        (event.source_kind, event.source_id, event.source_incarnation)
+        == (managym.EventEntityKindEnum.NONE, -1, -1)
+        for event in opponent_draws
+    )
+
+
+def test_policy_event_projection_keeps_waiting_seat_mulligan_slots() -> None:
+    from managym._managym import _observation_for_player_with_events
+
+    config = server._parse_game_config({"villain_type": "random", "seed": 42})
+    players = config.to_rust()
+    env = managym.Env(seed=config.seed)
+    env.reset(players)
+
+    def hand_moves(
+        obs: managym.Observation, controller: int
+    ) -> list[managym.EventData]:
+        return [
+            event
+            for event in obs.recent_events
+            if event.event_type == managym.EventTypeEnum.CARD_MOVED
+            and event.controller_id == controller
+            and event.from_zone == managym.ZoneEnum.LIBRARY
+            and event.to_zone == managym.ZoneEnum.HAND
+        ]
+
+    env.step(1)
+    acting, *_ = env.step(1)
+    waiting = 1 - int(acting.agent.player_index)
+    projected = _observation_for_player_with_events(env, waiting)
+    own = hand_moves(projected, waiting)
+    opponent = hand_moves(projected, 1 - waiting)
+    assert len(own) == len(opponent) == 7
+    assert all(event.source_kind == managym.EventEntityKindEnum.CARD for event in own)
+    assert all(event.source_id >= 0 for event in own)
+    assert all(
+        (event.source_kind, event.source_id, event.source_incarnation)
+        == (managym.EventEntityKindEnum.NONE, -1, -1)
+        for event in opponent
+    )
+    assert not env.observation_for_player(waiting).recent_events
+
+    # The opening deal is quiet. Reset must not surface the prior game's redraws.
+    env.reset(players)
+    assert not _observation_for_player_with_events(env, waiting).recent_events
 
 
 def test_policy_load_observe_and_watch_failures_log_tracebacks(

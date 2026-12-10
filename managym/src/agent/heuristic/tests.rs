@@ -426,6 +426,7 @@ fn heuristic_per_seat_scalar_vector_parity_and_terminal_rewards() {
 
 #[test]
 fn heuristic_builtin_steps_retain_live_event_parity() {
+    use crate::agent::observation_encoder::{object_coordinates, ObservationEncoderConfig};
     use crate::agent::player_policy::PlayerPolicy;
     let setup = crate::cards::setups::authored_setup("elemental-world-v2").unwrap();
     let players = ["elemental_ur", "elemental_gw"]
@@ -437,7 +438,20 @@ fn heuristic_builtin_steps_retain_live_event_parity() {
     builtins.reset(players.clone()).unwrap();
     let (mut obs, _) = manual.reset(players).unwrap();
     let mut selectors = [Heuristic::default(), Heuristic::default()];
+    let limits = ObservationEncoderConfig::default().layout.limits;
     for _ in 0..256 {
+        let coordinates = object_coordinates(&obs, limits).unwrap();
+        for id in obs.action_space.focus.iter().chain(
+            obs.action_space
+                .actions
+                .iter()
+                .flat_map(|action| &action.focus),
+        ) {
+            assert!(
+                coordinates.contains_key(id),
+                "focus {id} has no visible row"
+            );
+        }
         let chooser = obs.agent.player_index as usize;
         let index = selectors[chooser].select_action(&obs, None).unwrap();
         let expected = manual.step(index as i64).unwrap();
@@ -597,6 +611,80 @@ fn heuristic_counter_tax_reads_the_announced_x() {
     // with X = 0 a tax every controller pays.
     assert_eq!(tax("Syncopate", 0), Some(0));
     assert_eq!(tax("Syncopate", 4), Some(4));
+    // Swallowed by Leviathan reads its {X} from the graveyard as it resolves.
+    let leviathan = profile(definition("Swallowed by Leviathan"), 0).unwrap();
+    assert!(leviathan.spell.counter_tax_x.is_some());
+    assert_eq!(leviathan.spell.counter_tax(3), Some(3));
+    assert!(profile(definition("Syncopate"), 0)
+        .unwrap()
+        .spell
+        .counter_tax_x
+        .is_none());
+}
+
+/// Swallowed by Leviathan against a live spell: its tax is the caster's
+/// graveyard (`fin::swallowed_by_leviathan_surveils_two_before_computing_graveyard_counter_tax`
+/// pins the engine's side), so it is worth casting only once that outgrows
+/// the opponent's open mana.
+#[test]
+fn heuristic_casts_swallowed_by_leviathan_only_when_the_graveyard_tax_bites() {
+    use crate::state::{mana::Mana, zone::ZoneType};
+
+    let (me, them) = (PlayerId(0), PlayerId(1));
+    let position = |graveyard: usize| {
+        let deck = |name: &str| {
+            BTreeMap::from([
+                (name.to_string(), 4),
+                ("Gray Ogre".into(), 16),
+                ("Island".into(), 20),
+            ])
+        };
+        let mut game = crate::Game::new(
+            vec![
+                PlayerConfig::new("a", deck("Swallowed by Leviathan")),
+                PlayerConfig::new("b", deck("Lightning Bolt")),
+            ],
+            608,
+            false,
+        );
+        game.keep_opening_hands();
+        game.scenario_clear_hand(me);
+        game.scenario_force_card_in_hand(me, "Swallowed by Leviathan")
+            .unwrap();
+        for _ in 0..graveyard {
+            let top = *game
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, me)
+                .last()
+                .unwrap();
+            game.move_object(top, ZoneType::Graveyard);
+        }
+        game.scenario_force_card_in_hand(them, "Gray Ogre").unwrap();
+        let ogre = *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, them)
+            .iter()
+            .rfind(|object| game.state[**object].name == "Gray Ogre")
+            .unwrap();
+        game.announce_spell_on_stack(them, ogre, Default::default())
+            .unwrap();
+        game.state.players[me.0].mana_pool = Mana::parse("UUU").into();
+        game.state.players[them.0].mana_pool = Mana::parse("CC").into();
+        game.refresh_priority_actions(me);
+        game
+    };
+    let casts = |game: &crate::Game| {
+        let obs = Observation::for_player(game, me);
+        let chosen = Heuristic::default().select_action(&obs, None).unwrap();
+        obs.action_space.actions[chosen].action_type == Action::PriorityCastSpell
+    };
+    // Two open mana pays a tax of none; three cards in the graveyard ask {3}.
+    assert!(!casts(&position(0)));
+    assert!(casts(&position(3)));
+    // At {2} the opponent can just pay, as the engine would ask.
+    assert!(!casts(&position(2)));
 }
 
 fn priority_offers(obs: &mut Observation, spells: &[i32]) {
@@ -976,7 +1064,7 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
     ] {
         game.suspend_rule_decision(Decision::ChooseObject {
             player,
-            predicate: predicate.clone(),
+            clause: crate::state::ability::ObjectClause::permanent_you_control(predicate.clone()),
             excluded: Vec::new(),
             optional: false,
             effect: Box::new(effect),

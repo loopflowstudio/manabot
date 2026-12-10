@@ -1,0 +1,253 @@
+[
+  {
+    "key": "emblem.chandra_chill_of_compliance",
+    "label": "Emblem — Chandra, Chill of Compliance",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell, draw a card."
+  },
+  {
+    "key": "emblem.ajani_resolute",
+    "label": "Emblem — Ajani Resolute",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Creatures you control get +2/+2."
+  },
+  {
+    "key": "emblem.chandra_torch_of_defiance",
+    "label": "Emblem — Chandra, Torch of Defiance",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 5,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell, this emblem deals 5 damage to any target."
+  },
+  {
+    "key": "emblem.chandra_dressed_to_kill",
+    "label": "Emblem — Chandra, Dressed to Kill",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"colors_any": ["Red"]}},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Triggering", "property": "ManaSpent"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.",
+    "notes": [
+      "\"Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell\" (CR 601.2h)."
+    ]
+  },
+  {
+    "key": "emblem.sephiroth",
+    "label": "Emblem — Sephiroth, One-Winged Angel",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+          },
+          "program": [
+            {"effect": "LoseLife", "player": {"Target": {"players": "Opponent"}}, "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature dies, target opponent loses 1 life and you gain 1 life."
+  },
+  {
+    "key": "emblem.kaito_cunning_infiltrator",
+    "label": "Emblem — Kaito, Cunning Infiltrator",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts"},
+          "program": [{"effect": "CreateToken", "token": "token.ninja_2_1_u", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever a player casts a spell, you create a 2/1 blue Ninja creature token."
+  },
+  {
+    "key": "emblem.vivien_reid",
+    "label": "Emblem — Vivien Reid",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["vigilance", "trample", "indestructible"]}
+        ]
+      }
+    ],
+    "text_box": "Creatures you control get +2/+2 and have vigilance, trample, and indestructible."
+  },
+  {
+    "key": "emblem.chandra_spark_hunter",
+    "label": "Emblem — Chandra, Spark Hunter",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an artifact you control enters, this emblem deals 3 damage to any target."
+  },
+  {
+    "key": "emblem.oko_shadowmoor_scion",
+    "label": "Emblem — Oko, Shadowmoor Scion",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 3, "toughness": 3}},
+          {"AddKeywords": ["vigilance", "hexproof"]}
+        ]
+      }
+    ],
+    "text_box": "Creatures you control of the chosen type get +3/+3 and have vigilance and hexproof."
+  },
+  {
+    "key": "emblem.professor_dellian_fel",
+    "label": "Emblem — Professor Dellian Fel",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": {"Target": {"players": "Opponent"}},
+              "amount": "TriggeringAmount"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you gain life, target opponent loses that much life."
+  },
+  {
+    "key": "emblem.tezzeret_cruel_captain",
+    "label": "Emblem — Tezzeret, Cruel Captain",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"card_type": "Creature"}},
+                  "otherwise": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": "BecomeCreature",
+                      "duration": "Indefinite"
+                    },
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"AddSubtypes": ["Robot"]},
+                      "duration": "Indefinite"
+                    },
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                      "duration": "Indefinite"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature."
+  }
+]

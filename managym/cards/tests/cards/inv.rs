@@ -143,3 +143,24 @@ fn cr_700_3c_fact_or_fiction_piles_remain_in_the_library() {
         );
     }
 }
+
+#[test]
+fn fact_or_fiction_can_make_and_choose_an_empty_pile() {
+    use crate::support::{
+        inspect::{hand, library, zone_of},
+        play::{cast, choose_mode, resolve_top},
+    };
+    let mut s = five_color_setup(&["Fact or Fiction"]);
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Fact or Fiction");
+    let top: Vec<_> = library(&s, 0).into_iter().rev().take(5).collect();
+    resolve_top(&mut s);
+    for _ in 0..5 {
+        choose_mode(&mut s, 0);
+    }
+    choose_mode(&mut s, 1);
+    assert!(hand(&s, 0).is_empty());
+    assert!(top
+        .iter()
+        .all(|&card| zone_of(&s, card) == Some(ZoneType::Graveyard)));
+}

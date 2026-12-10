@@ -1,0 +1,29 @@
+{
+  "name": "menace_and_the_cap",
+  "category": "lethal",
+  "note": "Give the five-power Tiger-Dillo menace. Menace needs two blockers while Flopsie allows at most one. The unblocked flyer supplies the last two damage.",
+  "decks": {
+    "hero": {"First-Time Flyer": 1, "Flopsie, Bumi's Buddy": 1, "Hog-Monkey": 1, "Plains": 36, "Tiger-Dillo": 1},
+    "villain": {"Earth Kingdom Soldier": 1, "Fire Nation Raider": 1, "Plains": 38}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [{"name": "Flopsie, Bumi's Buddy", "tapped": true}, {"name": "Hog-Monkey", "tapped": true}, {"name": "Tiger-Dillo", "counters": {"plus_one_plus_one": 1}}, {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 1}}]
+    },
+    "villain": {
+      "life": 7,
+      "battlefield": [{"name": "Fire Nation Raider"}, {"name": "Earth Kingdom Soldier"}]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "target", "side": "hero", "card": "Tiger-Dillo"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Tiger-Dillo"}
+  ],
+  "traps": [
+    [{"kind": "target", "side": "hero", "card": "First-Time Flyer"}]
+  ],
+  "win_by": 1
+}

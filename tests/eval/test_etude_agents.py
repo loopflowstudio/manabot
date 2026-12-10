@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.records import Code, Match as EtudeMatch, checkpoint_player
 from etude.records import ArtifactRef
 import numpy as np
 import pytest
@@ -16,65 +15,19 @@ from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.eval import agent_loader
-from manabot.eval.admission import register_anchor
 from manabot.eval.agent_loader import EvalTarget, load_with_precision, select_device
-from manabot.eval.agents import (
-    PolicyCache,
-    Sampler,
-    code_seat,
-    etude_registration,
-    registration,
-    scalar_players,
-)
-import manabot.eval.game as game
-from manabot.eval.match import play_cell
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.batching import concatenate
 from manabot.policy.decision_memory import MemoryFold
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared, V11Prepared
-from manabot.sim.card_evidence import EvidenceRef
-from manabot.sim.heuristic import HEURISTIC_VERSION
-from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import (
     ETUDE_COMPUTE_CLASS,
     EvalPrecision,
-    PlayerRegistration,
     etude_compute_class,
 )
-from manabot.sim.replay import replay_games
 import managym
-from managym.recording import read_records
-from managym.replay import walk
-from managym.statistics import Reduction
-from tests.eval.arena_fixture import arena_fixture
-from tests.fixtures.evaluation_callbacks import PanicException
-
-
-@pytest.mark.parametrize(
-    "error_type",
-    [managym.AgentError, PanicException, RuntimeError, ValueError, KeyError],
-)
-def test_replay_only_retains_native_failures(
-    monkeypatch: pytest.MonkeyPatch, error_type: type[BaseException]
-) -> None:
-    def failed_replay(
-        trace: dict[str, object],
-        directory: Path | None,
-        reduction: Reduction | None = None,
-    ) -> tuple[dict[str, object], EvidenceRef | None]:
-        raise error_type("controlled replay failure")
-
-    monkeypatch.setattr(game, "verify_game", failed_replay)
-    if error_type in (managym.AgentError, PanicException):
-        outcome = game.replay_in_process([{}], None)
-        assert outcome.error == f"{error_type.__name__}: controlled replay failure"
-        assert outcome.receipts is not None
-        assert outcome.receipts[0]["passed"] is False
-    else:
-        with pytest.raises(error_type, match="controlled replay failure"):
-            game.replay_in_process([{}], None)
 
 
 def test_loader_batches_prepared_rows_without_sampling(
@@ -97,15 +50,6 @@ def test_loader_batches_prepared_rows_without_sampling(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
-    participant = registration(
-        checkpoint_player(ref),
-        name="test-policy",
-        match=match.config,
-        content_suite="fixture",
-        role="challenger",
-    )
-    assert participant.writer_revision == "a" * 40
-    assert participant.stored_programs == 0
     forward = load_with_precision(ref, "float32")
     env = Env(match, space, Reward(RewardConfig()), seed=71)
     try:
@@ -121,14 +65,6 @@ def test_loader_batches_prepared_rows_without_sampling(
             np.testing.assert_allclose(
                 combined[index : index + 1], single, atol=1e-6, rtol=1e-5
             )
-        player = checkpoint_player(ref)
-        managed_match = EtudeMatch(players=(player, player))
-        policies = PolicyCache(lambda ref, precision: forward)
-        a, b = scalar_players(managed_match, policies=policies)
-        assert isinstance(a, Sampler) and isinstance(b, Sampler)
-        assert a.checkpoint_key == ref.key
-        assert a.policy is b.policy and policies.loads == 1
-        assert a.choose(env, obs, 123) == b.choose(env, obs, 123)
     finally:
         env.close()
 
@@ -207,80 +143,11 @@ def test_evaluator_projects_layout_and_clips_signed_critic(
         env.close()
 
 
-@pytest.mark.parametrize("case", ["agent", "panic", "timeout", "commands", "retry"])
-def test_native_failures_remain_rows_across_etudes_game_process(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    case: str,
-) -> None:
-    from etude.eval.query import statsdb
-    from etude.eval.records import Benchmark, Environment, Seating
-    from etude.eval.tournament import evaluating
-
-    from manabot.eval.card_evaluation import verification_spec
-    from tests.fixtures.evaluation_callbacks import play_native_case
-
-    spec = verification_spec(8)
-    tournament = Benchmark(
-        name=f"native-{case}-agents-v1",
-        environment=Environment(name="native-fixture", files="a" * 64),
-        seatings=(
-            Seating(
-                name="one-group",
-                players=tuple(
-                    Code(
-                        name=p.player_id,
-                        config={"registration": p.model_dump(mode="json")},
-                    )
-                    for p in spec.players
-                ),
-                config={"case": case},
-                games=1,
-            ),
-        ),
-    )
-    (tmp_path / "evidence").mkdir()
-    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path / "evidence"))
-    with evaluating(
-        tournament, experiment="native-agents", directory=tmp_path / "track"
-    ) as run:
-        if case == "retry":
-            from etude.errors import RetryRequested
-
-            with pytest.raises(
-                RetryRequested, match="controlled agent transport failure"
-            ):
-                run.play(play_native_case)
-            assert list((tmp_path / "evidence").rglob("failures/*.jsonl"))
-            return
-        result = run.play(play_native_case)
-    assert result.played == 1
-    with statsdb("native-agents", tmp_path / "track") as db:
-        columns = {r[0] for r in db.execute("describe scores").fetchall()}
-        # Etude omits a scalar column when every value is null; missing score
-        # remains unavailable, never zero credit for an invalid game.
-        score = "score" if "score" in columns else "NULL as score"
-        rows = db.execute(
-            f"select game, {score}, failure, termination from scores order by game"
-        ).fetchall()
-    assert len(rows) == 8
-    if case in {"agent", "panic"}:
-        assert rows[0][1] is None
-        assert ("AgentError" if case == "agent" else "PanicException") in rows[0][2]
-        assert all(row[2] is None for row in rows[1:])
-        assert list((tmp_path / "evidence").rglob("failures/*.jsonl"))
-    else:
-        assert {row[3] for row in rows} == {
-            "timeout" if case == "timeout" else "command_cap"
-        }
-        assert all(row[1] is None for row in rows)
-
-
 def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
     tmp_path: Path,
 ) -> None:
-    from manabot.verify.representation import kellan_upgrade_root, shared_effect_root
     import managym
+    from tests.fixtures.representation import kellan_upgrade_root, shared_effect_root
 
     torch.set_num_threads(1)
     torch.manual_seed(72)
@@ -378,32 +245,32 @@ def test_apple_mlx_selection_does_not_import_torch(
     assert select_device() == "mlx"
 
 
-@pytest.mark.parametrize("mps", [True, False])
-def test_scene_selects_a_common_torch_device(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mps: bool
+def test_scene_and_v11_select_mlx(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
-    available = {"cpu": True, "mps": mps, "mlx": True, "cuda": False}
+    available = {"cpu": True, "mps": True, "mlx": True, "cuda": False}
     monkeypatch.setattr(inference, "device_available", available.__getitem__)
     monkeypatch.setattr(
         inference,
         "read_metadata",
-        lambda _: {"policy_input": "scene", "hypers": {"observation_hypers": {}}},
+        lambda path: {
+            **({"policy_input": "scene"} if path.stem == "scene" else {}),
+            "hypers": {"agent_hypers": {}, "observation_hypers": {}},
+        },
     )
-    checkpoints = (tmp_path / "scene.safetensors",)
-    assert select_device() == "mlx"
-    assert select_device(etude_device="metal") == "mlx"
-    assert select_device(checkpoints=checkpoints) == ("mps" if mps else "cpu")
-    assert select_device(etude_device="metal", checkpoints=checkpoints) == (
-        "mps" if mps else "cpu"
-    )
+    checkpoints = (tmp_path / "scene.safetensors", tmp_path / "v11.safetensors")
+    assert select_device(checkpoints=checkpoints) == "mlx"
+    assert select_device(etude_device="metal", checkpoints=checkpoints) == "mlx"
+    assert select_device("mlx", checkpoints=checkpoints) == "mlx"
     assert select_device("cpu", checkpoints=checkpoints) == "cpu"
-    with pytest.raises(ValueError, match="Scene.*MLX"):
+    available["mlx"] = False
+    assert select_device(etude_device="metal", checkpoints=checkpoints) == "mps"
+    available["mps"] = False
+    assert select_device(checkpoints=checkpoints) == "cpu"
+    with pytest.raises(ValueError, match="uv sync --extra mlx"):
         select_device("mlx", checkpoints=checkpoints)
-    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
-    with pytest.raises(ValueError, match="Scene.*MLX"):
-        select_device(checkpoints=checkpoints)
 
 
 def test_each_model_field_has_an_mlx_support_decision() -> None:
@@ -508,6 +375,23 @@ def test_recommended_evaluation_precision(
     assert agent_loader.recommended_eval_precision(device, model) == expected
 
 
+@pytest.mark.parametrize(
+    ("device", "width", "expected"),
+    [("mlx", 152, "float32"), ("mlx", 160, "bf16"), ("cuda", 160, "float32")],
+)
+def test_recommended_scene_precision(
+    device: EvalTarget, width: int, expected: EvalPrecision
+) -> None:
+    from manabot.scene.config import SceneConfig
+
+    assert (
+        agent_loader.recommended_eval_precision(
+            device, SceneConfig(width, heads=4, depth=1)
+        )
+        == expected
+    )
+
+
 @pytest.mark.parametrize("device", ["cuda", "mlx"])
 def test_auto_evaluation_precision_requires_bf16_support(
     monkeypatch: pytest.MonkeyPatch, device: agent_loader.EvalTarget
@@ -567,23 +451,6 @@ def test_declared_precision_compute_classes_and_loader_guards(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
-    for precision in ("float32", "tf32", "bf16"):
-        reg = registration(
-            checkpoint_player(ref),
-            name="cand",
-            match=match.config,
-            content_suite="fixture",
-            role="challenger",
-            precision=precision,
-        )
-        assert reg.compute_class_id == etude_compute_class(precision)
-        copied = etude_registration(reg, precision=precision)
-        assert copied.compute_class_id == etude_compute_class(precision)
-    with pytest.raises(ValueError, match="explicit sampling contract"):
-        PlayerRegistration.model_validate(
-            {**reg.model_dump(), "compute_class_id": "etude-policy-fp8-auto-v1"}
-        )
-
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     with pytest.raises(ValueError, match="precision tf32 requires CUDA"):
         load_with_precision(ref, "tf32")
@@ -775,98 +642,3 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
         )
         assert np.isfinite(bf16_logits[combined.legal]).all()
         assert np.isneginf(bf16_logits[~combined.legal]).all()
-
-
-@pytest.mark.parametrize("mode", ["all", "usable"])
-def test_checkpoint_priority_taps_follow_seats_through_replay(
-    tmp_path: Path, mode: managym.ManaFloats
-) -> None:
-    torch.manual_seed(385)
-    matchup = DeckMatchup(
-        population_sha256="a" * 64,
-        entries=("forest", "mountain"),
-        lists=(managym.Deck({"Forest": 12}), managym.Deck({"Mountain": 12})),
-    )
-    key = arena_fixture().key.model_copy(
-        update={
-            "world": "w17",
-            "content_suite": matchup.content_suite,
-            "viewer_boundary": "acting-viewer",
-        }
-    )
-    registrations = {}
-    agents = {}
-    for name, taps in (("tap-on", mode), ("tap-off", "off")):
-        space = ObservationSpace(
-            ObservationConfig(
-                mana_floats=taps, mana_payment="auto" if name == "tap-on" else "manual"
-            )
-        )
-        model = ActorCritic(
-            space, ModelConfig(world="world", hidden_dim=8, num_attention_heads=2)
-        )
-        path = tmp_path / f"{name}.safetensors"
-        save_checkpoint(model, space, path, player_configs=None)
-        ref = CheckpointRef(
-            address=f"fixture/{name}",
-            artifact=ArtifactRef(
-                uri=path.as_uri(),
-                sha256=file_sha256(path),
-                size_bytes=path.stat().st_size,
-            ),
-        )
-        player = checkpoint_player(ref)
-        registrations[name] = registration(
-            player,
-            name=name,
-            match=matchup.match(),
-            content_suite=matchup.content_suite,
-            role="challenger",
-        )
-        [agents[name]] = scalar_players(EtudeMatch(players=(player,)))
-    registrations["heuristic"] = register_anchor(
-        registrations["tap-on"], "heuristic", player_id="heuristic"
-    )
-    agents["heuristic"] = code_seat(
-        Code(name="heuristic", config={"version": HEURISTIC_VERSION})
-    )
-    for opponent in ("tap-off", "heuristic"):
-        rows, trace, receipt = play_cell(
-            key=key,
-            player_a=registrations["tap-on"],
-            player_b=registrations[opponent],
-            authored_matchup=matchup,
-            deal_seeds=(385,),
-            legs=(0, 1),
-            agents=agents,
-            out_dir=tmp_path / opponent,
-            card_evidence_dir=tmp_path / opponent / "cards",
-        )
-        assert receipt["passed"] and len(rows) == 2
-        for record in read_records(Path(trace["path"])):
-            metadata = record.context["evaluation"]
-            seat = metadata["seat_players"].index("tap-on")
-            pair = (mode if seat == 0 else "off", mode if seat == 1 else "off")
-            assert tuple(metadata["match_hypers"]["mana_floats"]) == pair
-            assert record.games[0].setup().mana_floats == pair
-            assert record.games[0].setup().mana_payment[seat] == "auto"
-            assert record.games[0].setup().mana_payment[1 - seat] == "manual"
-            replay = walk(record)
-            offered = {
-                choice.observation.agent.player_index
-                for choice in replay
-                if any(
-                    action.action_type == managym.ActionEnum.TAP_FOR_COST
-                    for action in choice.observation.action_space.actions
-                )
-            }
-            # Basic-land decks have no payments; every offered tap is at priority.
-            assert offered == ({seat} if mode == "all" else set())
-            assert replay.stop is not None and replay.stop.status == "complete"
-
-            # The native commitments still replay if only the outer match metadata
-            # is changed. Verification must catch the conflicting seat assignment.
-            metadata["match_hypers"]["mana_floats"] = list(reversed(pair))
-            assert not replay_games(
-                [record.model_dump(mode="json", by_alias=True)]
-            ).passed

@@ -290,7 +290,13 @@ fn public_facts_reveals_export_only_the_printing() {
     let object = game.library_top_objects(player, 1)[0];
     let definition = game.state[object].definition_id;
     game.enable_public_facts();
-    game.reveal_object_to_hand(object, player, Default::default());
+    let _ = game
+        .reveal_object_to_hand(
+            game.latest_appearance(object).unwrap(),
+            player,
+            Default::default(),
+        )
+        .unwrap();
     assert!(fact_log(&game).facts[0].roles.is_empty());
     let slice = full_slice(&game, player);
     let header = slice.group_header[0];
@@ -488,6 +494,36 @@ fn public_facts_pass_groups_cross_steps_and_preserve_cursors() {
     pass(&mut game);
     std::mem::swap(&mut snapshot, &mut game);
     assert_eq!(game.public_facts.unwrap().cursor(), 3);
+}
+
+#[test]
+fn public_facts_step_counters_fold_passes_but_scheduled_end_steps_cut() {
+    for seat in [PlayerId(0), PlayerId(1)] {
+        let mut game = ready_game(false, DecklistMode::Closed);
+        game.state.turn.active_player = seat;
+        let other = game.non_active_player();
+        game.enable_public_facts();
+        // PostcombatMain -> End: the end step begins between empty passes,
+        // and so did this turn's combat phase.
+        game.state.turn.current_phase = 3;
+        game.record_public_pass(seat);
+        game.record_public_pass(other);
+        game.state.turn.history[seat.0].combat_phases += 1;
+        game.state.turn.history[seat.0].end_steps += 1;
+        game.state.turn.current_phase = 4;
+        game.record_public_pass(seat);
+        let slice = full_slice(&game, seat);
+        let [run] = &slice.group_header[..] else {
+            panic!("expected one pass run on seat {}'s turn", seat.0);
+        };
+        assert_eq!((run.first_fact, run.last_fact, run.board), (0, 2, 0));
+
+        game.state.turn.additional_end_steps += 1;
+        game.record_public_pass(other);
+        let slice = full_slice(&game, seat);
+        assert_eq!(slice.group_header.len(), 2);
+        assert_eq!(slice.group_header[1].board, 1);
+    }
 }
 
 #[test]
@@ -700,7 +736,10 @@ fn public_facts_cast_board_has_spell_and_target_before_resolution() {
 
 #[test]
 fn public_facts_modal_cast_commits_after_both_targets() {
-    use crate::{agent::effect_execution::chosen_spell_modes, state::player::ManaPayment};
+    use crate::{
+        agent::{continuation::kind, effect_execution::chosen_spell_modes},
+        state::{player::ManaPayment, stack_object::StackObject},
+    };
 
     let mut game = ready_game_with(
         false,
@@ -732,7 +771,15 @@ fn public_facts_modal_cast_commits_after_both_targets() {
         );
     }
     let frames = game.continuation_frames(player);
-    assert_eq!(chosen_spell_modes(&frames[0]).collect::<Vec<_>>(), [0, 1]);
+    let announcement = frames
+        .iter()
+        .find(|frame| frame.kind == kind::ANNOUNCEMENT)
+        .unwrap();
+    assert_eq!(chosen_spell_modes(announcement).collect::<Vec<_>>(), [0, 1]);
+    assert!(
+        matches!(game.state.stack_objects.last(), Some(StackObject::Spell(spell))
+        if spell.chosen_modes == [0, 1] && spell.targets.is_empty())
+    );
     assert_eq!(fact_log(&game).cursor(), 0);
 
     for chosen in [opposing, friendly] {
@@ -972,7 +1019,7 @@ fn packed_groups(game: &Game, viewer: PlayerId) -> PackedGroups {
         roles: slice.group_roles,
         offsets: slice.role_offsets,
         tables: rows
-            .tables
+            .into_tables()
             .into_iter()
             .map(|(name, table)| (name, table.offsets, table.values))
             .collect(),
@@ -1036,6 +1083,15 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
             .unwrap()
     };
     let source = offered_tap(&automatic, paid);
+    let finish = |game: &mut Game| {
+        assert_eq!(
+            fact_log(game).cursor(),
+            0,
+            "production has not cast the spell"
+        );
+        assert_eq!(game.pooled_mana(player).total(), 1);
+        choose(game, |action| matches!(action, Action::PayCost { .. }));
+    };
 
     let mut manual = root.rollback_snapshot();
     announce_bolt(&mut manual, opponent);
@@ -1045,6 +1101,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         &mut manual,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
     );
+    finish(&mut manual);
     assert_eq!(
         packed_groups(&manual, opponent),
         packed_groups(&automatic, opponent)
@@ -1055,6 +1112,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         &mut different,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent != source),
     );
+    finish(&mut different);
     assert_ne!(
         packed_groups(&manual, opponent).roles,
         packed_groups(&different, opponent).roles
@@ -1066,6 +1124,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         &mut different_target,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
     );
+    finish(&mut different_target);
     assert_ne!(
         packed_groups(&manual, opponent).roles,
         packed_groups(&different_target, opponent).roles
@@ -1279,6 +1338,7 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
+                attached_to_source: false,
             }),
             if_paid: Vec::new(),
             if_declined: Vec::new(),
@@ -1480,7 +1540,7 @@ fn public_facts_surveil_commits_counts_and_the_public_graveyard() {
     game.run_frame(EffectFrame::new(
         player,
         vec![
-            Effect::Surveil { count: 3 },
+            Effect::surveil(3),
             Effect::move_to(ObjectSelector::CardsThisWay, ZoneType::Hand),
         ],
     ));
@@ -1609,14 +1669,18 @@ fn public_facts_does_not_cut_during_a_face_down_exile_move() {
             .copied()
             .find(|object| branch.state[*object].name == name)
             .unwrap();
-        let exiled = branch.move_object_with_entry(
-            object,
-            ZoneType::Exile,
-            ZoneEntry {
-                face_down: true,
-                ..Default::default()
-            },
-        );
+        let exiled = branch
+            .move_object_with_entry(
+                branch.latest_appearance(object).unwrap(),
+                ZoneType::Exile,
+                ZoneEntry {
+                    face_down: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .arrival
+            .into_id();
         assert!(branch.is_face_down_in_exile(exiled));
         branch.change_life(player, -1);
         assert!(fact_log(&branch).boards.is_empty());

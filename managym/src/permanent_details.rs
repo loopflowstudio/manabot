@@ -1,5 +1,6 @@
 //! Academy reads effective battlefield abilities from the same layered objects
 //! as combat. Public permanent ids join these details to either viewer's rows.
+use crate::state::ability::Program;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
@@ -10,8 +11,8 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Condition, Effect, EffectValue, PaymentCost, Per,
-            TriggerCondition, TriggerSubject,
+            Ability, AbilityOrigin, Effect, EffectValue, PaymentCost, Per, TriggerCondition,
+            TriggerSubject,
         },
         card::{Keywords, Restriction},
         game_object::PlayerId,
@@ -24,14 +25,26 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
     match cost {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Life(n) => format!("Pay {n} life"),
+        PaymentCost::LifeValue(_) => "Pay life".into(),
+        PaymentCost::GetCounters { kind, count } => {
+            format!(
+                "Get {count} {} counters",
+                crate::agent::ability_description::counter_description(*kind)
+            )
+        }
         PaymentCost::Reveal(_) => "Reveal a card".into(),
+        PaymentCost::ExileFromHand(_) => "Exile a card from your hand".into(),
         PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
+        PaymentCost::DiscardAtRandom => "Discard a card at random".into(),
         PaymentCost::Waterbend { .. } => {
             format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
         }
         PaymentCost::Forage => "Forage".into(),
         PaymentCost::ExileFromGraveyard { count, .. } => {
             format!("Exile {count} cards from your graveyard")
+        }
+        PaymentCost::ExileFromGraveyardSymbols { min_symbols, .. } => {
+            format!("Exile cards from your graveyard with {min_symbols} symbols")
         }
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
@@ -43,10 +56,17 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
+        PaymentCost::SacrificeX(_) => "Sacrifice X permanents".into(),
+        PaymentCost::ExileFromGraveyardX { .. } => "Exile X cards from your graveyard".into(),
+        PaymentCost::ReturnToHand(cost) => format!("Return {} permanents to hand", cost.count),
         PaymentCost::RemoveCounters { count, kind, .. } => format!(
             "Remove {count} {} counters",
             kind.map(crate::agent::ability_description::counter_description)
                 .unwrap_or("any kind of")
+        ),
+        PaymentCost::RemoveCountersX { kind } => format!(
+            "Remove any number of {} counters",
+            crate::agent::ability_description::counter_description(*kind)
         ),
         PaymentCost::Exile { .. } => "Exile a card".into(),
         PaymentCost::Object { what, how } => format!(
@@ -54,13 +74,26 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             crate::agent::ability_description::paid_object_verb(*how),
             crate::agent::ability_description::paid_object_name(what)
         ),
-        PaymentCost::Behold(predicate) => format!(
-            "Behold {}",
-            crate::agent::ability_description::predicate_description(predicate, "a card")
+        PaymentCost::Behold {
+            predicate,
+            count,
+            exile,
+        } => crate::agent::ability_description::behold_description(predicate, *count, *exile),
+        PaymentCost::Blight(count) => format!("Blight {count}"),
+        PaymentCost::BlightX { .. } => "Blight X".into(),
+        PaymentCost::BeholdChosenType { count, .. } => format!("Behold {count} of a chosen type"),
+        PaymentCost::Choose(clause) => {
+            crate::agent::ability_description::choose_description(clause)
+        }
+        PaymentCost::TapX(cost) => format!(
+            "Tap X {}untapped {}",
+            if cost.another { "other " } else { "" },
+            crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
         ),
         PaymentCost::Tap(cost, _) => format!(
-            "Tap {} untapped {}",
+            "Tap {} {}untapped {}",
             cost.count,
+            if cost.another { "other " } else { "" },
             crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
         ),
         PaymentCost::TapPower { power, .. } => {
@@ -74,9 +107,9 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
     }
 }
 
-/// A keyword trigger's public name. ActiveIf is evaluated for its controller;
-/// intervening "if" and other trigger shapes are distinct rules.
-fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> Option<String> {
+/// A keyword trigger's public name. Intervening "if" and other trigger shapes
+/// are distinct rules.
+fn keyword_label(ability: &Ability) -> Option<String> {
     static PROWESS: LazyLock<Ability> = LazyLock::new(Ability::prowess);
     if ability == &*PROWESS {
         return Some("Prowess".into());
@@ -84,22 +117,10 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
     let Ability::Triggered {
         condition,
         intervening_if: None,
-        effects,
+        program: Program::Effects(effects),
     } = ability
     else {
         return None;
-    };
-    let condition = match condition {
-        TriggerCondition::ActiveIf {
-            active_if,
-            condition,
-        } => {
-            if !active(active_if) {
-                return None;
-            }
-            condition.as_ref()
-        }
-        other => other,
     };
     match effects.as_slice() {
         [Effect::AddMana {
@@ -118,14 +139,19 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             }
         }
         [Effect::CounterUnlessPays {
+            what: crate::state::ability::ObjectSelector::Triggering,
+            x: None,
             cost,
             exile_if: None,
+            if_paid: _,
         }] if matches!(
             condition,
             TriggerCondition::BecomesTargeted {
                 subject: TriggerSubject::This,
                 by: crate::state::ability::Actor::Opponent,
                 spell: None,
+                players: false,
+                abilities_only: false,
             }
         ) =>
         {
@@ -140,7 +166,6 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
 
 impl Game {
     pub fn permanent_details(&self, viewer: PlayerId) -> BTreeMap<u32, PermanentDetails> {
-        let _scan = self.board_scan();
         let sides = [viewer, PlayerId(1 - viewer.0)];
         let ids = sides
             .into_iter()
@@ -179,9 +204,7 @@ impl Game {
                     .triggered_abilities
                     .iter()
                     .filter_map(|trigger| {
-                        let label = keyword_label(&trigger.ability, |condition| {
-                            self.check_static_condition(condition, controller)
-                        })?;
+                        let label = keyword_label(&trigger.ability)?;
                         let origin = grant(trigger.origin);
                         Some(KeywordAbilityView {
                             label,
@@ -191,59 +214,57 @@ impl Game {
                         })
                     })
                     .collect();
-                let mut block_prohibitions = self.unconditional_block_prohibitions(id);
-                let restrictions = [
+                let mut restrictions: Vec<_> = [
                     (
                         PermanentRestriction::CantBeBlocked,
                         Restriction::CantBeBlocked,
-                        self.cant_be_blocked_unconditionally(id, &view, controller),
                     ),
-                    (
-                        PermanentRestriction::CantBlock,
-                        Restriction::CantBlock,
-                        !block_prohibitions.is_empty(),
-                    ),
+                    (PermanentRestriction::CantBlock, Restriction::CantBlock),
                     (
                         PermanentRestriction::CantAttackOrBlock,
                         Restriction::CantAttackOrBlock,
-                        self.cant_attack_or_block(id, &view, controller),
                     ),
+                    (PermanentRestriction::DoesntUntap, Restriction::DoesntUntap),
                     (
-                        PermanentRestriction::DoesntUntap,
-                        Restriction::DoesntUntap,
-                        self.doesnt_untap(id),
+                        PermanentRestriction::CantBecomeUntapped,
+                        Restriction::CantBecomeUntapped,
                     ),
                     (
                         PermanentRestriction::MustAttack,
                         Restriction::AttacksEachCombat,
-                        self.must_attack(id),
                     ),
+                    (PermanentRestriction::CantAttack, Restriction::CantAttack),
                     (
-                        PermanentRestriction::CantAttack,
-                        Restriction::CantAttack,
-                        self.has_restriction(id, Restriction::CantAttack),
+                        PermanentRestriction::CantHaveCountersPutOnIt,
+                        Restriction::CantHaveCountersPutOnIt,
                     ),
                     (
                         PermanentRestriction::CantAttackAlone,
                         Restriction::CantAttackAlone,
-                        self.has_restriction(id, Restriction::CantAttackAlone),
                     ),
                 ]
                 .into_iter()
-                .filter(|(_, _, active)| *active)
-                .flat_map(|(kind, rule, _)| {
-                    let sources = if rule == Restriction::CantBlock {
-                        std::mem::take(&mut block_prohibitions)
-                    } else {
-                        self.external_restriction_sources(id, rule)
-                    };
-                    let own = sources.is_empty().then_some(id).into_iter();
-                    own.chain(sources).map(move |source| RestrictionView {
-                        kind,
-                        source: (source != id).then(|| self.characteristics(source).name.clone()),
-                    })
+                .flat_map(|(kind, rule)| {
+                    self.displayed_restriction_sources(id, rule)
+                        .into_iter()
+                        .map(move |source| RestrictionView {
+                            kind,
+                            source: (source != id)
+                                .then(|| self.characteristics(source).name.clone()),
+                            amount: None,
+                        })
                 })
                 .collect();
+                for (source, count) in self.min_blocker_sources(id) {
+                    let rule = RestrictionView {
+                        kind: PermanentRestriction::MinBlockers,
+                        source: (source != id).then(|| self.characteristics(source).name.clone()),
+                        amount: Some(u32::from(count)),
+                    };
+                    if !restrictions.contains(&rule) {
+                        restrictions.push(rule);
+                    }
+                }
                 (
                     permanent.id.0,
                     PermanentDetails {
@@ -270,14 +291,35 @@ impl Game {
 mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
+    use crate::state::{
+        card::{StaticAbility, StaticContinuous, StaticScope},
+        effect::Modification,
+    };
 
     #[test]
     fn permanent_details_recognize_keyword_declarations_on_every_face_and_token() {
         for face in default_content_pack().definitions() {
+            // A gated keyword ("firebending 2 as long as ...") is a static
+            // grant to this object.
+            let gated = face.statics.iter().filter_map(|printed| match printed {
+                StaticAbility::Continuous(StaticContinuous {
+                    scope: StaticScope::This,
+                    modifications,
+                    ..
+                }) => Some(modifications),
+                _ => None,
+            });
+            let granted = gated
+                .flatten()
+                .filter_map(|modification| match modification {
+                    Modification::GrantTriggered(ability) => Some(ability.as_ref()),
+                    _ => None,
+                });
             let labels: Vec<_> = face
                 .abilities
                 .iter()
-                .filter_map(|ability| keyword_label(ability, |_| true))
+                .chain(granted)
+                .filter_map(keyword_label)
                 .collect();
             // Keyword lines can be comma-separated and followed by reminder
             // text. A spell naming a token or granting an ability isn't a declaration.

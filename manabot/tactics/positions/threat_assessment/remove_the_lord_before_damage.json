@@ -1,0 +1,60 @@
+{
+  "name": "remove_the_lord_before_damage",
+  "category": "threat_assessment",
+  "note": "Bolt Suki to remove the power bonus. The Troop can block the Lions on turn two and take just one point from the Elf.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Lightning Bolt": 1, "Mountain": 37, "Rabaroo Troop": 1},
+    "villain": {"Llanowar Elves": 1, "Plains": 37, "Savannah Lions": 1, "Suki, Courageous Rescuer": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "hand": ["Lightning Bolt"],
+      "battlefield": [
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Rabaroo Troop"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [
+        {"name": "Suki, Courageous Rescuer", "tapped": true, "damage": 1},
+        {"name": "Savannah Lions", "tapped": true},
+        {"name": "Llanowar Elves", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "card": "Suki, Courageous Rescuer"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Mountain"},
+    {"kind": "attack", "card": "Rabaroo Troop"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Lightning Bolt"},
+      {"kind": "target", "card": "Savannah Lions", "side": "villain"}
+    ],
+    [
+      {"kind": "cast", "card": "Lightning Bolt"},
+      {"kind": "target", "side": "villain", "player": true}
+    ]
+  ],
+  "win_by": 3
+}

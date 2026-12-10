@@ -2,10 +2,16 @@
 
 set -eu
 
+if [ "$#" -ne 0 ]; then
+    echo 'usage: ./scripts/verify-authored-match-parity' >&2
+    exit 2
+fi
+
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 
-uv run --extra play maturin develop --release --manifest-path managym/Cargo.toml --features python
-
-cargo test --manifest-path managym/Cargo.toml authored_match_parity --no-fail-fast
-uv run --extra dev python -m conformance.authored_match_parity verify
+uv sync --locked --inexact --extra dev --extra play --no-install-package managym
+uv run --no-sync python scripts/build_managym_extension.py
+cargo test --locked --manifest-path managym/Cargo.toml -p managym-engine --lib authored_match_parity -- --test-threads 2
+uv run --no-sync python -m conformance.authored_match_parity verify

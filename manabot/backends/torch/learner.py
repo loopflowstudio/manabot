@@ -2,7 +2,7 @@
 
 `Learner` bundles a trainable policy with its Adam optimizer, its
 forward precision and a profiler. Updates compute a differentiable loss and
-pass it to `Learner.step`. `gradient_step` runs backward, global-norm clipping and the
+pass it to `Learner.step`. `gradient_step` runs backward, gradient clipping and the
 optimizer for any `nn.Module`, refusing to step on a loss or gradients it
 cannot trust (`NumericalError`, `manabot.backends.torch.rl`); an optional
 `StepRecorder` (the player's `OptimizerHealth` in
@@ -23,6 +23,7 @@ from manabot.backends.torch.rl import NumericalError, float64_operand, require
 from manabot.infra.profiler import Profiler
 from manabot.training.updates.health import (
     UNRECORDED_STEP,
+    critic_readout_parameter,
     parameter_movement,
     pre_step_norms,
 )
@@ -59,17 +60,20 @@ def gradient_step(
     max_grad_norm: float,
     *,
     recorder: "StepRecorder | None" = None,
+    separate_critic_clip: bool = False,
     accumulated: bool = False,
     validate: Callable[[], None] | None = None,
     learning_rate: float | None = None,
 ) -> Tensor:
-    """Zero, backward, clip the global norm to `max_grad_norm`, step; return the pre-clip norm.
+    """Zero, backward, clip to `max_grad_norm`, step; return the global pre-clip norm.
 
     Raises before stepping on a detached or nonfinite loss, a loss that reaches
     no parameter, or nonfinite gradients; the model and optimizer are then
     unchanged. Raises after stepping if a parameter became nonfinite.
     `accumulated` preserves gradients already backpropagated by execution chunks;
     clipping and Adam still occur exactly once at the logical boundary.
+    `separate_critic_clip` gives the critic readout and the remaining parameters
+    independent norm limits.
     """
     recorder = recorder if recorder is not None else UNRECORDED_STEP
     with recorder.rejecting():
@@ -107,7 +111,16 @@ def gradient_step(
                     {f"gradient/{name}": grad for name, grad in grads.items()},
                 ) from error
             pre = squared_sums(grads.values()) if recorder.sampling() else None
-            torch.nn.utils.clip_grads_with_norm_(parameters, max_grad_norm, norm)
+            if separate_critic_clip:
+                critic: list[nn.Parameter] = []
+                remaining: list[nn.Parameter] = []
+                for name in grads:
+                    group = critic if critic_readout_parameter(name) else remaining
+                    group.append(named[name])
+                torch.nn.utils.clip_grad_norm_(critic, max_grad_norm)
+                torch.nn.utils.clip_grad_norm_(remaining, max_grad_norm)
+            else:
+                torch.nn.utils.clip_grads_with_norm_(parameters, max_grad_norm, norm)
             if pre is not None:
                 sample = step_health(named, grads, norm, pre)
                 recorder.record_sample(sample)
@@ -184,6 +197,8 @@ class Learner[M: nn.Module]:
         precision: "Precision" = "float32",
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
+        execution_nodes: int = 32_768,
+        execution_edges: int = 131_072,
         fused_adam: bool = True,
         compile_forward: bool = True,
     ) -> None:
@@ -191,7 +206,11 @@ class Learner[M: nn.Module]:
             raise ValueError("minibatch_rows must be positive")
         if any(v is not None and v < 1 for v in (execution_rows, bootstrap_rows)):
             raise ValueError("execution row limits must be positive")
+        if execution_nodes < 1 or execution_edges < 1:
+            raise ValueError("execution graph limits must be positive")
         self.execution_rows, self.bootstrap_rows = execution_rows, bootstrap_rows
+        # Per-forward Scene graph size; policies without a graph never read these.
+        self.execution_nodes, self.execution_edges = execution_nodes, execution_edges
         self.device = torch.device(device)
         validate_precision(precision, self.device)
         # Checkpoint admission returns eval mode. Recurrent CUDA kernels need
@@ -200,6 +219,10 @@ class Learner[M: nn.Module]:
         # v11 policies opt into Inductor for CUDA training.
         if hasattr(self.agent, "_compile_forward"):
             self.agent._compile_forward = compile_forward and self.device.type == "cuda"
+        if hasattr(self.agent, "_compile_programs"):
+            self.agent._compile_programs = (
+                compile_forward and self.device.type == "cuda" and precision == "bf16"
+            )
         self.minibatch_rows = minibatch_rows
         self.precision: Precision = precision
         # The learning rule sets the rate before stepping; retain the initial
@@ -227,6 +250,7 @@ class Learner[M: nn.Module]:
         max_grad_norm: float,
         *,
         recorder: "StepRecorder | None" = None,
+        separate_critic_clip: bool = False,
         accumulated: bool = False,
         validate: Callable[[], None] | None = None,
         learning_rate: float | None = None,
@@ -239,6 +263,7 @@ class Learner[M: nn.Module]:
             self.optimizer,
             max_grad_norm,
             recorder=recorder,
+            separate_critic_clip=separate_critic_clip,
             accumulated=accumulated,
             validate=validate,
             learning_rate=learning_rate,

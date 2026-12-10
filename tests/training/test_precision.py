@@ -22,17 +22,15 @@ from manabot.training.rollout.collection import close_collector, collect, open_c
 from manabot.training.updates.damped_policy import update_damped_iteration
 
 
-def test_tf32_sets_both_switches_and_float32_restores_the_process_defaults() -> None:
+def test_tf32_switches_follow_training_precision() -> None:
     before = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32)
     try:
         torch_precision.apply_matmul_precision("tf32")
         assert torch.backends.cuda.matmul.allow_tf32
         assert torch.backends.cudnn.allow_tf32
         torch_precision.apply_matmul_precision("bf16")
-        assert (
-            torch.backends.cuda.matmul.allow_tf32,
-            torch.backends.cudnn.allow_tf32,
-        ) == before
+        assert torch.backends.cuda.matmul.allow_tf32 == before[0]
+        assert not torch.backends.cudnn.allow_tf32
     finally:
         torch_precision.apply_matmul_precision("float32")
     assert (

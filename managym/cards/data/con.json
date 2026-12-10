@@ -1,0 +1,59 @@
+[
+  {
+    "key": "con.path_to_exile",
+    "scryfall_id": "29b7a8b1-b98e-483a-87a4-73bd831c03d4",
+    "notes": ["Declining leaves the library unshuffled."],
+    "name": "Path to Exile",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Exile"
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ],
+              []
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "con.progenitus",
+    "scryfall_id": "bcc764b0-3046-4bde-b424-c0f4e1a6169b",
+    "name": "Progenitus",
+    "mana_cost": "{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Hydra", "Avatar"],
+    "power": 10,
+    "toughness": 10,
+    "statics": [{"Protection": "Everything"}],
+    "replacement_effects": [
+      {"replace": "GraveyardInstead", "what": "This", "to": {"OwnerLibrary": {"reveal": true}}}
+    ],
+    "text_box": "Protection from everything\nIf Progenitus would be put into a graveyard from anywhere, reveal Progenitus and shuffle it into its owner's library instead."
+  }
+]

@@ -1,0 +1,35 @@
+{
+  "name": "crew_with_the_small_body",
+  "category": "alpha_strike",
+  "note": "Crew with the Inspector so the Tank and Protestors can both attack. Tapping the four-power Ally to crew leaves the attack short.",
+  "decks": {
+    "hero": {"Callous Inspector": 1, "Plains": 37, "Tundra Tank": 1, "Wartime Protestors": 1},
+    "villain": {"Plains": 39, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [{"name": "Tundra Tank"}, {"name": "Callous Inspector"}, {"name": "Wartime Protestors"}]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [{"name": "Walltop Sentries", "tapped": true}]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "activate", "card": "Tundra Tank"},
+    {"kind": "select", "card": "Callous Inspector"},
+    {"kind": "pay"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Wartime Protestors"},
+    {"kind": "attack", "card": "Tundra Tank"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [{"kind": "activate", "card": "Tundra Tank"}, {"kind": "select", "card": "Wartime Protestors"}]
+  ],
+  "win_by": 1
+}

@@ -1,0 +1,48 @@
+{
+  "name": "keep_rings_for_the_manland",
+  "category": "holding_up",
+  "note": "Hold Razor Rings until Treetop Village attacks. Spending both lands before the opponent untaps leaves three trampling damage unanswered.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Kyoshi Battle Fan": 1, "Plains": 37, "Razor Rings": 1},
+    "villain": {"Forest": 39, "Treetop Village": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Razor Rings", "Kyoshi Battle Fan"],
+      "battlefield": [
+        {"name": "Glider Kids"},
+        {"name": "Plains"},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {"name": "Treetop Village"},
+        {"name": "Forest", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "play_land", "card": "Forest"},
+    {"kind": "pass"},
+    {"kind": "activate", "card": "Treetop Village"},
+    {"kind": "pay", "card": "Forest", "index": 0},
+    {"kind": "pay", "card": "Forest"},
+    {"kind": "attack", "card": "Treetop Village"},
+    {"kind": "cast", "card": "Razor Rings"},
+    {"kind": "cast", "card": "Kyoshi Battle Fan"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Kyoshi Battle Fan"}]
+  ],
+  "win_by": 3
+}

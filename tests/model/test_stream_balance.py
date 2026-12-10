@@ -21,9 +21,9 @@ from manabot.infra.config import ModelConfig
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import published_columns, write_numeric_column
 from manabot.policy.spans import ObservationSelection
-from manabot.verify.action_cases import decision_case
 from manabot.verify.choice_inputs import encode
 import managym
+from tests.fixtures.action_cases import decision_case
 from tests.model.prepared_routes import device_input
 from tests.model.test_input_scales import WORLD, sampled_batches
 
@@ -80,8 +80,7 @@ def _object_definitions(
     assert agent.semantic_cards is not None and prepared.programs is not None
     return agent._definition_table(
         agent.name_candidates.public_definitions(
-            agent.semantic_cards.definitions(prepared.programs),
-            bucketed=prepared.bucket_needs is not None,
+            agent.semantic_cards.definitions(prepared.programs)
         )
     )
 

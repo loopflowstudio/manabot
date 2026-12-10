@@ -1,0 +1,33 @@
+{
+  "9ed2d2f3-e1b0-41e0-a29d-31624e5e9004": {
+    "colors": {
+      "engine": ["W"],
+      "scryfall": [],
+      "reason": "Scryfall omits 'W' on thob T 0001 despite the white-framed printed token and The Eagles Are Coming! (hob #205) Oracle text ('create a 4/4 white Bird Soldier creature token with flying')."
+    }
+  },
+  "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Geralf, Visionary Stitcher (vow #61) creates an 'X/X blue Zombie creature token' and overrides the 0/0 base via Effect::create_sized_token (CR 111.3, not a CDA); tc14 #11 prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Geralf, Visionary Stitcher (vow #61) creates an 'X/X blue Zombie creature token' and overrides the 0/0 base via Effect::create_sized_token (CR 111.3, not a CDA); tc14 #11 prints */* with no CDA text."
+    }
+  },
+  "e04ca01e-d2ff-45ce-bf6f-9f756808c8fb": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Manaform Hellkite (vow #170) creates an 'X/X red Dragon Illusion creature token with flying and haste' and overrides the 0/0 base via Effect::create_sized_token (CR 111.3, not a CDA); tvow #9 prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Manaform Hellkite (vow #170) creates an 'X/X red Dragon Illusion creature token with flying and haste' and overrides the 0/0 base via Effect::create_sized_token (CR 111.3, not a CDA); tvow #9 prints */* with no CDA text."
+    }
+  }
+}

@@ -1,0 +1,43 @@
+[
+  {
+    "key": "mkc.trouble_in_pairs",
+    "scryfall_id": "0dd4d070-38cf-4517-8152-84c9fcf2c984",
+    "name": "Trouble in Pairs",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": {"AtLeastAtDefender": 2},
+            "attacked": "You",
+            "attacked_kind": "Player"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "Opponent", "nth": 2},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent", "nth": 2},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "replacement_effects": [{"replace": "Skip", "who": "Opponent", "what": "ExtraTurn"}],
+    "text_box": "If an opponent would begin an extra turn, that player skips that turn instead.\nWhenever an opponent attacks you with two or more creatures, draws their second card each turn, or casts their second spell each turn, you draw a card."
+  }
+]

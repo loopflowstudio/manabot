@@ -5,13 +5,14 @@ use crate::{
     experience::PresentationRule,
     flow::{
         decision::{EffectFrame, FrameCompletion},
+        event::GameEvent,
         game::{Game, GameOutcome, GameProcedure, LossCauses},
-        proposed_event::{EventBinding, ProposedEvent},
-        statics::{Asker, Characteristics},
+        proposed_event::{EventBinding, EventCause, ProposedEvent},
+        statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
         ability::{Ability, TargetSpec, TriggerCondition},
-        card::{Keyword, StateBasedAction, StaticAbility},
+        card::StateBasedAction,
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         permanent::CounterKind,
@@ -19,6 +20,14 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+/// A stable board always depends on losses, zones, combat, counters and
+/// damage. Some boards also inspect turn facts, tap state, mana or the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SbaReads {
+    BoardOnly,
+    TurnOrStack,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SbaProgress {
@@ -30,28 +39,28 @@ pub(crate) enum SbaProgress {
 impl Game {
     /// Duplicate legendary names (layered `is_legendary` and `name`),
     /// grouped by controller in APNAP order.
-    fn legend_groups(&self) -> Vec<Vec<ObjectId>> {
-        let _scan = self.board_scan();
-        self.with_layer_board(|board| {
-            let mut groups = Vec::new();
-            for player in [self.active_player(), self.non_active_player()] {
-                let mut names = std::collections::BTreeMap::<String, Vec<ObjectId>>::new();
-                for id in self.iter_battlefield_permanents(player) {
-                    let characteristics = board.view(id);
-                    if characteristics.is_legendary
-                        && !self.sba_exempt(characteristics, player, StateBasedAction::LegendRule)
-                    {
-                        let permanent = self.state.permanents[id].as_ref().expect("battlefield");
-                        names
-                            .entry(characteristics.name.clone())
-                            .or_default()
-                            .push(permanent.object);
-                    }
+    fn legend_groups(&self, board: &LayerBoard) -> Vec<Vec<ObjectId>> {
+        if !board.multiple_legends {
+            return Vec::new();
+        }
+        let mut groups = Vec::new();
+        for player in [self.active_player(), self.non_active_player()] {
+            let mut names = std::collections::BTreeMap::<&str, Vec<ObjectId>>::new();
+            for id in self.iter_battlefield_permanents(player) {
+                let characteristics = board.view(id);
+                if characteristics.is_legendary
+                    && !self.sba_exempt(characteristics, player, StateBasedAction::LegendRule)
+                {
+                    let permanent = self.state.permanents[id].as_ref().expect("battlefield");
+                    names
+                        .entry(&characteristics.name)
+                        .or_default()
+                        .push(permanent.object);
                 }
-                groups.extend(names.into_values().filter(|objects| objects.len() > 1));
             }
-            groups
-        })
+            groups.extend(names.into_values().filter(|objects| objects.len() > 1));
+        }
+        groups
     }
 
     fn sba_exempt(
@@ -68,9 +77,7 @@ impl Game {
     }
 
     pub(crate) fn protected_from_loss(&self, player: PlayerId) -> bool {
-        self.has_functioning_static(Some(player), |_, ability| {
-            matches!(ability, StaticAbility::CantLoseAndOpponentsCantWin)
-        })
+        self.player_has(player, &Modification::CantLoseAndOpponentsCantWin)
     }
 
     pub fn lose_game(&mut self, player: PlayerId) {
@@ -78,13 +85,39 @@ impl Game {
             self.presentation_lost(player, None);
             let mut losses = [LossCauses::default(); 2];
             losses[player.0].instructed = true;
-            self.state.procedure = GameProcedure::Finished(GameOutcome::Losses { losses });
+            self.finish_game(GameOutcome::Losses { losses });
         }
     }
 
     pub fn win_game(&mut self, winner: PlayerId) {
         if !self.is_game_over() && !self.protected_from_loss(PlayerId(1 - winner.0)) {
-            self.state.procedure = GameProcedure::Finished(GameOutcome::Victory { winner });
+            self.finish_game(GameOutcome::Victory { winner });
+        }
+    }
+
+    pub(super) fn finish_game(&mut self, outcome: GameOutcome) {
+        if self.is_game_over() {
+            return;
+        }
+        self.state.procedure = GameProcedure::Finished(outcome);
+
+        // CR 708.9: reveal the retained printing, leaving the permanent face down.
+        let reveals: Vec<_> = [PlayerId(0), PlayerId(1)]
+            .into_iter()
+            .flat_map(|player| self.state.zones.battlefield_objects(player))
+            .filter_map(|&id| {
+                let object = &self.state[id];
+                if !object.is_face_down() {
+                    return None;
+                }
+                Some(GameEvent::CardRevealed {
+                    owner: object.owner,
+                    definition: object.retained_base().0.catalog_id()?,
+                })
+            })
+            .collect();
+        for reveal in reveals {
+            self.emit(reveal);
         }
     }
 
@@ -107,7 +140,7 @@ impl Game {
         // CR 704.5b considers draws only since the previous check.
         for seat in 0..2 {
             if self.state.players[seat].drew_when_empty {
-                self.state.players[seat].drew_when_empty = false;
+                self.state.set_drew_when_empty(PlayerId(seat), false);
             }
         }
         if losses.iter().any(|causes| causes.any()) {
@@ -124,7 +157,7 @@ impl Game {
                 };
                 self.presentation_lost(PlayerId(seat), Some(rule));
             }
-            self.state.procedure = GameProcedure::Finished(GameOutcome::Losses { losses });
+            self.finish_game(GameOutcome::Losses { losses });
             return true;
         }
         false
@@ -133,6 +166,22 @@ impl Game {
     /// Perform one simultaneous batch, or suspend for required legend choices.
     /// Stabilization repeats changed batches before granting priority (CR 704.3).
     pub(crate) fn perform_state_based_actions(&mut self) -> SbaProgress {
+        if self.state.stable_sba.is_some() && !self.is_game_over() {
+            #[cfg(debug_assertions)]
+            {
+                let mut check = self.clone();
+                check.state.transients_checked = false;
+                debug_assert_eq!(check.check_state_based_actions(), SbaProgress::Stable);
+                // Stable can still consume an empty draw or deathtouch mark,
+                // or remove a defender. None may be pending on a quiet pass.
+                debug_assert_eq!(check.state.writes(), self.state.writes());
+            }
+            return SbaProgress::Stable;
+        }
+        self.check_state_based_actions()
+    }
+
+    fn check_state_based_actions(&mut self) -> SbaProgress {
         self.remove_invalid_defenders();
         // Choose all legends before applying any of this simultaneous batch.
         // Terminal SBAs take precedence over asking a player who already lost.
@@ -142,7 +191,8 @@ impl Game {
         if self.commit_state_based_losses() {
             return SbaProgress::Changed;
         }
-        let groups = self.legend_groups();
+        let board = self.layer_board();
+        let groups = self.legend_groups(&board);
         if let Some(first) = groups.first() {
             let id = self.state.permanent_of(first[0]).expect("legend");
             let player = self.state.permanents[id]
@@ -156,49 +206,59 @@ impl Game {
             });
             return SbaProgress::Pending;
         }
-        // No legend choice was needed, so this same simultaneous batch
-        // has no legend losers. Do not discover the groups a second time.
-        self.perform_state_based_batch(&[])
+        let progress = self.perform_state_based_batch(&board, &[]);
+        if progress == SbaProgress::Stable {
+            let reads = if board.sba_reads_turn_or_stack() || !self.state.transients_checked {
+                SbaReads::TurnOrStack
+            } else {
+                SbaReads::BoardOnly
+            };
+            self.state.stable_sba = Some(reads);
+        }
+        progress
     }
 
     pub(crate) fn perform_state_based_actions_with_legends(
         &mut self,
         keep: &[ObjectId],
     ) -> SbaProgress {
+        let board = self.layer_board();
         let legend_losers: Vec<ObjectId> = self
-            .legend_groups()
+            .legend_groups(&board)
             .into_iter()
             .flatten()
             .filter(|object| !keep.contains(object))
             .collect();
-        self.perform_state_based_batch(&legend_losers)
+        self.perform_state_based_batch(&board, &legend_losers)
     }
 
-    fn perform_state_based_batch(&mut self, legend_losers: &[ObjectId]) -> SbaProgress {
-        let mut performed = false;
-        // CR 704.5q — +1/+1 and -1/-1 counters on one permanent annihilate
-        // in pairs. Power and toughness are unchanged, so the simultaneous
-        // checks below read the same characteristics either way.
-        performed |= self.annihilate_opposing_counters();
-
+    fn perform_state_based_batch(
+        &mut self,
+        board: &LayerBoard,
+        legend_losers: &[ObjectId],
+    ) -> SbaProgress {
         // Candidate discovery uses exact object identities. The mutable
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
-        let (events, rules): (Vec<_>, Vec<_>) = {
-            let _scan = self.board_scan();
-            let board = self.layer_board();
+        // CR 704.5aa joins this batch: it applies even to a permanent that
+        // dies in the same check.
+        let started_engines = self.start_engines(board);
+        let mut has_non_aura_attachments = false;
+        let mut has_opposing_counters = false;
+        let mut has_deathtouch_damage = false;
+        let (candidates, events) = {
             let mut candidates = Vec::new();
-            let mut rules = Vec::new();
             for (permanent_id, characteristics) in board.iter() {
                 let permanent = self.state.permanents[permanent_id].as_ref().unwrap();
-                // CR 704.5f — A creature with toughness 0 or less is put into
-                // its owner's graveyard (an earthbent land losing its counters
-                // is a 0/0 and dies).
-                let zero_toughness =
-                    characteristics.is_creature() && characteristics.toughness <= 0;
-                // CR 704.5i/v. No supported battle has a defeat trigger; if one
-                // is introduced, its pending trigger must delay this battle SBA.
-                let zero_counters = (characteristics.types.is_planeswalker()
+                has_non_aura_attachments |= permanent.attached_to.is_some()
+                    && !(board.has_auras && characteristics.has_subtype("Aura"));
+                has_opposing_counters |= !permanent.counters.is_empty()
+                    && permanent.counter_count(CounterKind::PlusOnePlusOne) > 0
+                    && permanent.counter_count(CounterKind::MinusOneMinusOne) > 0;
+                has_deathtouch_damage |= permanent.deathtouch_damage;
+                let creature = characteristics.is_creature();
+                let planeswalker = characteristics.types.is_planeswalker();
+                let zero_counters = (planeswalker
                     && permanent.counter_count(CounterKind::Loyalty) == 0
                     && !self.sba_exempt(
                         characteristics,
@@ -207,87 +267,104 @@ impl Game {
                     ))
                     || (characteristics.types.is_battle()
                         && permanent.counter_count(CounterKind::Defense) == 0);
-                let legend_loser = legend_losers.contains(&permanent.object);
-                // CR 704.5m — An Aura attached to an illegal object or to
-                // nothing is put into its owner's graveyard.
-                let illegal_aura = self.aura_attachment_illegal(permanent_id, characteristics);
-                let put_in_graveyard =
-                    zero_toughness || zero_counters || legend_loser || illegal_aura;
-                // CR 704.5g — Lethal damage destroys. The other graveyard SBAs
-                // above do not destroy, even when lethal damage also applies.
-                let destroy = !put_in_graveyard
-                    && self.has_lethal_damage(permanent_id, characteristics)
-                    && !characteristics.keywords.has(Keyword::Indestructible);
-                if !put_in_graveyard && !destroy {
-                    continue;
-                }
-                let Some(object_ref) = self.permanent_object(permanent_id) else {
-                    continue;
-                };
-                let rule = if zero_toughness {
+                // CR 704.5f/i/v. No supported battle has a pending defeat trigger.
+                let rule = if creature && characteristics.toughness <= 0 {
                     PresentationRule::ZeroToughness
-                } else if zero_counters && characteristics.types.is_planeswalker() {
+                } else if zero_counters && planeswalker {
                     PresentationRule::ZeroLoyalty
                 } else if zero_counters {
                     PresentationRule::ZeroDefense
-                } else if legend_loser {
+                } else if legend_losers.contains(&permanent.object) {
                     PresentationRule::LegendRule
-                } else if illegal_aura {
+                } else if board.has_auras
+                    && self.aura_attachment_illegal(permanent_id, characteristics)
+                {
                     PresentationRule::UnattachedAura
-                } else {
+                } else if creature
+                    && ((permanent.damage > 0 && permanent.damage >= characteristics.toughness)
+                        || permanent.deathtouch_damage)
+                {
+                    // CR 704.5g/h: only lethal and deathtouch damage destroy.
                     PresentationRule::LethalDamage
+                } else {
+                    continue;
                 };
-                rules.push((object_ref, rule));
-                candidates.push((object_ref, destroy));
+                let Some(object_ref) = self.permanent_object(permanent_id) else {
+                    continue;
+                };
+                candidates.push((object_ref, rule));
             }
-            candidates.sort_by_key(|(object_ref, _)| *object_ref);
+            candidates.sort_unstable_by_key(|&(object, _)| object);
 
             let mut events: Vec<_> = candidates
-                .into_iter()
-                .map(|(target, destroy)| {
-                    if destroy {
-                        ProposedEvent::Destroy { target }
+                .iter()
+                .map(|&(target, rule)| {
+                    if rule == PresentationRule::LethalDamage {
+                        ProposedEvent::Destroy {
+                            target,
+                            cause: EventCause::StateBasedAction,
+                        }
                     } else {
                         self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
                     }
                 })
                 .collect();
-            events.extend(
-                self.finished_sagas(&board)
-                    .into_iter()
-                    .filter_map(|id| self.permanent_object(id))
-                    .map(|target| ProposedEvent::Sacrifice { target }),
-            );
-            (events, rules)
+            events.extend(board.final_chapters.iter().filter_map(|&(id, last)| {
+                let permanent = self.live_permanent(id);
+                if permanent.counter_count(CounterKind::Lore) < i32::from(last)
+                    || self.chapter_ability_pending(permanent.object)
+                {
+                    return None;
+                }
+                Some(ProposedEvent::Sacrifice {
+                    target: self.permanent_object(id)?,
+                })
+            }));
+            (candidates, events)
         };
-        for (object, rule) in rules {
-            self.presentation_rule(object, rule);
+        // CR 704.5h: expire the record once this batch has chosen its deaths,
+        // before resolving any of them can change the board.
+        if has_deathtouch_damage {
+            self.state.clear_deathtouch_damage();
         }
         if !events.is_empty() {
+            // Proposing drops what can't be destroyed (CR 702.12b), so only
+            // the batch says what happens.
             let batch = self.event_batch(EventBinding::Deaths, events);
-            let mut frame = EffectFrame::new(self.active_player(), Vec::new());
-            frame.batch = Some(batch);
-            frame.completion = FrameCompletion::StateBased {
-                next: Box::new(FrameCompletion::Continue),
-            };
-            self.run_frame(frame);
-            return if self.state.suspended_decision.is_some() {
-                SbaProgress::Pending
-            } else {
-                SbaProgress::Changed
-            };
+            if !batch.events.is_empty() {
+                for pending in &batch.events {
+                    // Chapter sacrifices follow the candidates and carry no rule.
+                    if let Some(&(object, rule)) = candidates.get(pending.ordinal) {
+                        self.presentation_rule(object, rule);
+                    }
+                }
+                let mut frame = EffectFrame::new(self.active_player(), Vec::new());
+                frame.batch = Some(batch);
+                frame.completion = FrameCompletion::StateBased {
+                    next: Box::new(FrameCompletion::Continue),
+                };
+                self.run_frame(frame);
+                return if self.state.suspended_decision.is_some() {
+                    SbaProgress::Pending
+                } else {
+                    SbaProgress::Changed
+                };
+            }
         }
-        if self.finish_state_based_batch() {
-            performed = true;
-        }
-        if performed {
+        // With no departures the same battlefield still supplies both checks.
+        let canceled = has_opposing_counters && self.annihilate_opposing_counters();
+        // Canceling counters can change an attachment's layered subtypes.
+        let detached = (has_non_aura_attachments || canceled) && self.detach_illegal_attachments();
+        if self.remove_transient_objects() || detached || canceled || started_engines {
             SbaProgress::Changed
         } else {
             SbaProgress::Stable
         }
     }
 
-    fn annihilate_opposing_counters(&mut self) -> bool {
+    /// CR 704.5q. A batch with departures calls this at commit, after
+    /// capturing the pre-batch battlefield (CR 704.8).
+    pub(super) fn annihilate_opposing_counters(&mut self) -> bool {
         let pairs: Vec<(PermanentId, i32)> = self
             .state
             .permanents
@@ -302,15 +379,20 @@ impl Game {
             })
             .collect();
         for &(id, pairs) in &pairs {
-            let permanent = self.state.permanents[id].as_mut().expect("present");
-            permanent.change_counters(CounterKind::PlusOnePlusOne, -pairs);
-            permanent.change_counters(CounterKind::MinusOneMinusOne, -pairs);
+            self.state
+                .change_counters(id, CounterKind::PlusOnePlusOne, -pairs);
+            self.state
+                .change_counters(id, CounterKind::MinusOneMinusOne, -pairs);
         }
         !pairs.is_empty()
     }
 
     pub(crate) fn finish_state_based_batch(&mut self) -> bool {
-        let mut performed = false;
+        let detached = self.detach_illegal_attachments();
+        self.remove_transient_objects() || detached
+    }
+
+    fn detach_illegal_attachments(&mut self) -> bool {
         // CR 704.5n, 704.5p, 301.5c — An attached permanent that is not an
         // Aura becomes unattached and stays on the battlefield unless it is a
         // noncreature Equipment attached to a creature: Equipment whose
@@ -345,34 +427,55 @@ impl Game {
                 })
                 .collect()
         };
+        let performed = !detached.is_empty();
         for permanent_id in detached {
             if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
                 permanent.attached_to = None;
             }
-            performed = true;
         }
+        performed
+    }
 
+    fn remove_transient_objects(&mut self) -> bool {
+        if self.state.transients_checked {
+            return false;
+        }
         // CR 704.5d-e — A token in a zone other than the battlefield, or a
         // spell copy outside the stack, ceases to exist. A prepared copy stays
         // in exile while its battlefield source keeps it prepared.
         // This runs after the move to the graveyard, so death triggers from
         // tokens have already been enqueued.
         let mut tokens_to_remove = Vec::new();
-        for (object_id, object) in self.state.latest_objects() {
+        let mut has_prepared_copy = false;
+        // Both rosters, including sideboards, occupy the immutable card prefix.
+        let first_created = self.state.cards.len();
+        let created = self
+            .state
+            .zones
+            .latest()
+            .skip(first_created)
+            .zip(&self.state.objects[first_created..]);
+        for (object_id, object) in created {
             let zone = self.state.zones.zone_of(object_id);
             let ceases = match object.kind() {
                 ObjectKind::Card | ObjectKind::Emblem => false,
                 ObjectKind::Token => !matches!(zone, Some(ZoneType::Battlefield) | None),
-                ObjectKind::SpellCopy if zone == Some(ZoneType::Exile) => {
-                    self.preparation_source(object_id).is_none()
+                ObjectKind::Copy if zone == Some(ZoneType::Exile) => {
+                    let prepared = self.preparation_source(object_id).is_some();
+                    has_prepared_copy |= prepared;
+                    !prepared
                 }
-                ObjectKind::SpellCopy => !matches!(zone, Some(ZoneType::Stack) | None),
+                ObjectKind::Copy => !matches!(zone, Some(ZoneType::Stack) | None),
             };
             if ceases {
                 tokens_to_remove.push((object_id, object.owner));
             }
         }
+        let mut performed = false;
         for (object_id, owner) in tokens_to_remove {
+            let Some(appearance) = self.latest_appearance(object_id) else {
+                continue;
+            };
             let from = self.state.zones.zone_of(object_id);
             match from {
                 Some(ZoneType::Library) => {
@@ -393,26 +496,14 @@ impl Game {
                 }
                 _ => {}
             }
-            self.state.zones.remove_object(object_id);
+            self.cease_object(appearance, from, owner);
             self.assert_library_knowledge();
-            self.capture_object_move(object_id, from, None, owner);
             performed = true;
         }
 
+        // A copy can lose its preparation without moving to another zone.
+        self.state.transients_checked = !performed && !has_prepared_copy;
         performed
-    }
-
-    fn finished_sagas(&self, board: &crate::flow::statics::LayerBoard) -> Vec<PermanentId> {
-        board
-            .iter()
-            .filter_map(|(id, view)| {
-                let permanent = self.state.permanents[id].as_ref().unwrap();
-                let last = view.final_chapter()?;
-                (permanent.counter_count(CounterKind::Lore) >= i32::from(last)
-                    && !self.chapter_ability_pending(permanent.object))
-                .then_some(id)
-            })
-            .collect()
     }
 
     /// Whether a chapter ability of this Saga has triggered and not yet left
@@ -420,7 +511,7 @@ impl Game {
     fn chapter_ability_pending(&self, saga: ObjectId) -> bool {
         let object = self.state.live(saga);
         let is_chapter = |object_id, source_ref, inline: &Option<_>, index: usize| {
-            object_id == saga
+            object_id == Some(saga)
                 && source_ref == object
                 && inline.is_none()
                 && matches!(
@@ -435,14 +526,14 @@ impl Game {
             is_chapter(
                 trigger.source_object(),
                 trigger.source_ref(),
-                &trigger.inline_effects,
+                &trigger.inline,
                 trigger.ability_index,
             )
         }) || self.state.stack_objects.iter().any(|item| {
             matches!(item, StackObject::TriggeredAbility(ability) if is_chapter(
                 ability.source_object(),
                 ability.source_ref(),
-                &ability.inline_effects,
+                &ability.inline,
                 ability.ability_index,
             ))
         })
@@ -457,7 +548,7 @@ impl Game {
         enchant: &TargetSpec,
         controller: PlayerId,
     ) -> bool {
-        !self.player_has(player, &Modification::ProtectionFromEverything)
+        !self.player_protected_from(player, Some(controller))
             && enchant.matches_player(controller, player)
     }
 
@@ -479,9 +570,7 @@ impl Game {
         let Some(permanent) = self.state.permanents[aura].as_ref() else {
             return false;
         };
-        let enchant = self.state[permanent.object]
-            .enchant()
-            .filter(|_| !view.abilities_lost);
+        let enchant = view.enchant(&self.state[permanent.object]);
         let Some(enchant) = enchant else {
             return true;
         };
@@ -491,12 +580,14 @@ impl Game {
         !self.attached_permanent(aura).is_some_and(|object| {
             object != aura
                 && !self.protected_from_permanent(object, aura)
-                && self.permanent_matches_spec(
-                    object,
-                    enchant,
-                    permanent.controller,
-                    Asker::Source(permanent.object),
-                )
+                && enchant.permanent_clause().is_some_and(|clause| {
+                    self.permanent_matches_clause(
+                        object,
+                        clause,
+                        permanent.controller,
+                        Asker::Source(permanent.object),
+                    )
+                })
         })
     }
 }
@@ -506,25 +597,475 @@ mod tests {
     use std::collections::BTreeMap;
 
     use crate::{
-        flow::{game::Game, sba::SbaProgress},
+        agent::observation::Observation,
+        flow::{
+            decision::EffectFrame,
+            event::GameEvent,
+            game::{Game, GameOutcome},
+            proposed_event::ZoneEntry,
+            sba::SbaProgress,
+        },
         state::{
+            ability::Effect,
             card::{
-                CardType, PrintedCharacteristics, StateBasedAction, StaticAbility, StaticScope,
+                CardType, Keyword, Keywords, PrintedCharacteristics, StateBasedAction,
+                StaticAbility, StaticScope,
             },
             effect::{EffectDuration, Modification},
             game_object::{Object, ObjectKind, PermanentId, PlayerId},
             permanent::CounterKind,
-            player::PlayerConfig,
+            player::{DecklistDisclosure, PlayerConfig},
             predicate::CardPredicate,
             zone::ZoneType,
         },
     };
 
+    #[test]
+    fn terminal_face_down_reveals_show_only_battlefield_printings_to_both_viewers() {
+        let seats = [PlayerId(0), PlayerId(1)];
+        for instruction in [
+            None,
+            Some((seats[0], Effect::WinGame)),
+            Some((seats[1], Effect::LoseGame)),
+        ] {
+            let mut game = Game::new(
+                vec![
+                    PlayerConfig::new("p0", [("Forest".into(), 30)].into()),
+                    PlayerConfig::new("p1", [("Island".into(), 30)].into()),
+                ],
+                708_009,
+                false,
+            );
+            game.keep_opening_hands();
+            game.state.disclosure = DecklistDisclosure::Open;
+            let manifests = [
+                (seats[0], seats[0]),
+                (seats[0], seats[1]),
+                (seats[1], seats[1]),
+            ]
+            .map(|(owner, controller)| {
+                let card = game.library_from_top(owner).next().unwrap();
+                let definition = game.state[card].definition_id;
+                let object = game.manifest(card, controller);
+                (object, owner, definition)
+            });
+            let phased = game.lookup_current_permanent(manifests[2].0).unwrap();
+            game.phase_out([phased]);
+            let hidden = seats.map(|owner| {
+                let top = game.library_from_top(owner).next().unwrap();
+                let exile = game
+                    .move_object_with_entry(
+                        game.latest_appearance(top).unwrap(),
+                        ZoneType::Exile,
+                        ZoneEntry {
+                            face_down: true,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap()
+                    .arrival
+                    .into_id();
+                let hand = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+                let library = game.library_from_top(owner).next().unwrap();
+                [hand, library, exile]
+            });
+            let before = seats.map(|viewer| Observation::for_player(&game, viewer));
+            assert!(!game.sees_printing(manifests[2].0, seats[0]));
+            assert!(!game.sees_printing(manifests[0].0, seats[1]));
+            game.take_observation_events();
+
+            if let Some((player, effect)) = instruction {
+                game.run_frame(EffectFrame::new(player, vec![effect]));
+            } else {
+                game.scenario_set_life(seats[1], 0);
+                game.tick().unwrap();
+            }
+            assert!(game.is_game_over());
+            assert_eq!(game.winner_index(), Some(0));
+            assert!(game.is_phased_out(phased));
+            let events = game.take_observation_events();
+            assert_eq!(
+                events
+                    .iter()
+                    .filter_map(|event| match event {
+                        GameEvent::CardRevealed { owner, definition } =>
+                            Some((*owner, *definition)),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+                manifests.map(|(_, owner, definition)| (owner, definition))
+            );
+            assert!(!events
+                .iter()
+                .any(|event| matches!(event, GameEvent::AbilityTriggered { .. })));
+
+            for viewer in seats {
+                let opponent = 1 - viewer.0;
+                let observation = Observation::for_player(&game, viewer);
+                for (object, _, definition) in manifests {
+                    let public_id = game.observed_object_id(object).0 as i32;
+                    let row = observation
+                        .agent_permanents
+                        .iter()
+                        .chain(&observation.opponent_permanents)
+                        .find(|row| row.id == public_id)
+                        .unwrap();
+                    assert_eq!(row.registry_key, definition.0 as i32);
+                    assert!(row.face_down);
+                    assert!(row.characteristics.name.is_empty());
+                    assert_eq!(
+                        (row.characteristics.power, row.characteristics.toughness),
+                        (2, 2)
+                    );
+                }
+                assert!(observation.opponent_cards.is_empty());
+                for object in hidden[opponent] {
+                    let reference = game.visible_reference(object, viewer);
+                    assert!(reference.definition.is_none() && reference.object.is_none());
+                }
+                let opposing_printing = [manifests[0].2, manifests[2].2][opponent];
+                let previously_unseen = before[viewer.0].opponent.unseen_counts.as_ref().unwrap();
+                let unseen = observation.opponent.unseen_counts.as_ref().unwrap();
+                assert_eq!(
+                    unseen[&opposing_printing.0],
+                    previously_unseen[&opposing_printing.0] - 1
+                );
+                let (name, count) = if opponent == 0 {
+                    ("Forest", 2)
+                } else {
+                    ("Island", 1)
+                };
+                assert_eq!(
+                    game.known_decklist(viewer).unwrap().known_main,
+                    BTreeMap::from([(name.to_string(), count)])
+                );
+            }
+            game.finish_game(GameOutcome::Victory { winner: seats[1] });
+            assert_eq!(game.winner_index(), Some(0));
+            assert!(game.take_observation_events().is_empty());
+        }
+    }
+
+    #[test]
+    fn terminal_face_down_reveals_wait_for_an_outcome_when_loss_is_prevented() {
+        let protected = PlayerId(0);
+        let opponent = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "p0",
+                    [("Herald of Eternal Dawn".into(), 4), ("Forest".into(), 26)].into(),
+                ),
+                PlayerConfig::new("p1", [("Island".into(), 30)].into()),
+            ],
+            708_009,
+            false,
+        );
+        game.keep_opening_hands();
+        game.scenario_force_battlefield(protected, "Herald of Eternal Dawn", false)
+            .unwrap();
+        let card = game.library_from_top(protected).next().unwrap();
+        let manifest = game.manifest(card, protected);
+        game.take_observation_events();
+
+        game.lose_game(protected);
+        game.win_game(opponent);
+        game.scenario_set_life(protected, 0);
+        game.tick().unwrap();
+        assert!(!game.is_game_over());
+        assert!(!game.sees_printing(manifest, opponent));
+        assert!(!game
+            .take_observation_events()
+            .iter()
+            .any(|event| { matches!(event, GameEvent::CardRevealed { .. }) }));
+    }
+
+    #[test]
+    fn one_sba_check_detaches_cancels_counters_and_removes_a_token() {
+        use crate::state::game_object::AttachmentTarget;
+
+        let deck = BTreeMap::from([("Swamp".to_string(), 40)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            490,
+            false,
+        );
+        game.keep_opening_hands();
+        let player = PlayerId(0);
+        let land = game
+            .scenario_force_battlefield(player, "Swamp", true)
+            .unwrap();
+        let permanent = game.state.permanents[land].as_mut().unwrap();
+        permanent.attached_to = Some(AttachmentTarget::of_player(player));
+        permanent.change_counters(CounterKind::PlusOnePlusOne, 3);
+        permanent.change_counters(CounterKind::MinusOneMinusOne, 2);
+        let token = game.prepare_token("token.ally", player, None).unwrap();
+        game.state.place_object(token, player, ZoneType::Graveyard);
+
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        let survivor = game.live_permanent(land);
+        assert_eq!(survivor.attached_to, None);
+        assert_eq!(survivor.counter_count(CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(survivor.counter_count(CounterKind::MinusOneMinusOne), 0);
+        assert_eq!(game.state.live(token), None);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+    }
+
+    #[test]
+    fn quiet_priority_and_state_based_losses_on_separate_forks() {
+        let mut game = zero_loyalty_fixture();
+        let player = game.active_player();
+        assert!(game.stabilize_before_priority().is_none());
+        let mut fork = game.clone();
+
+        game.pass_priority(player);
+        assert!(game.state.stable_sba.is_some());
+        let before = game.state.deterministic_hash();
+        assert!(game.stabilize_before_priority().is_none());
+        assert_eq!(game.state.deterministic_hash(), before);
+
+        *fork.state.life_mut(player).unwrap() = 0;
+        assert!(fork.stabilize_before_priority().is_none());
+        assert!(fork.state.loss(player.0).unwrap().life_total);
+        assert!(!game.is_game_over());
+    }
+
+    fn quiet_board_with(name: &str) -> Game {
+        let deck = BTreeMap::from([(name.to_owned(), 4), ("Mountain".to_owned(), 36)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            704,
+            false,
+        );
+        game.keep_opening_hands();
+        game
+    }
+
+    #[test]
+    fn quiet_counter_board_survives_mana_and_stack_writes_until_the_counter_changes() {
+        let player = PlayerId(0);
+        let mut game = quiet_board_with("Wall of Omens");
+        let mountain = game
+            .scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+        let card = game
+            .state
+            .latest_objects()
+            .find_map(|(id, card)| {
+                (card.owner == player && card.name == "Wall of Omens").then_some(id)
+            })
+            .unwrap();
+        let wall = game.move_object(card, ZoneType::Battlefield);
+        let wall = game.lookup_current_permanent(wall).unwrap();
+        game.collect_waiting_triggers();
+        assert!(game.flush_triggers().is_none());
+        let trigger = game.state.stack_objects.last().unwrap().id();
+
+        game.state
+            .change_counters(wall, CounterKind::PlusOnePlusOne, 1);
+        game.state.mark_damage(wall, 4, false);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert!(game.state.tap(mountain));
+        game.state
+            .mana_pool_mut(player)
+            .add(&crate::state::mana::Mana::parse("R"), None);
+        assert!(game.remove_stack_ability(trigger).is_some());
+        assert!(game.state.stable_sba.is_some());
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+
+        game.state
+            .change_counters(wall, CounterKind::PlusOnePlusOne, -1);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(game.permanent_object(wall).is_none());
+    }
+
+    #[test]
+    fn quiet_board_rechecks_a_tap_dependent_layer() {
+        let mut game = quiet_board_with("Paradise Druid");
+        let druid = game
+            .scenario_force_battlefield(PlayerId(0), "Paradise Druid", true)
+            .unwrap();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert!(game.state.tap(druid));
+        assert!(game.state.stable_sba.is_none());
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert!(!game.characteristics(druid).keywords.has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn quiet_board_rechecks_an_aura_subtype_gained_in_layer_four() {
+        let player = PlayerId(0);
+        let mut game = quiet_board_with("Gray Ogre");
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+
+        let affected = game.affected_permanent(ogre).unwrap();
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::AddSubtypes(vec!["Aura".into()]),
+            EffectDuration::EndOfTurn,
+        );
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(game.permanent_object(ogre).is_none());
+    }
+
+    #[test]
+    fn quiet_saga_is_sacrificed_when_its_last_chapter_leaves_the_stack() {
+        use crate::flow::proposed_event::{CounterProvenance, EventCause, ProposedEvent};
+
+        let name = "Leaves from the Vine";
+        let mut game = quiet_board_with(name);
+        let saga = game
+            .scenario_force_battlefield(PlayerId(0), name, true)
+            .unwrap();
+        // Start just before chapter III so the only trigger is the last one.
+        game.state.change_counters(saga, CounterKind::Lore, 2);
+        assert!(game.apply_immediate_event(ProposedEvent::CounterChange {
+            provenance: CounterProvenance::new(EventCause::TurnAction),
+            target: game.permanent_object(saga).unwrap(),
+            kind: CounterKind::Lore,
+            delta: 1,
+            by: Some(PlayerId(0)),
+        }));
+        game.collect_waiting_triggers();
+        assert_eq!(game.state.pending_triggers.len(), 1);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        let mut pending = game.clone();
+        pending.state.pending_triggers_mut().clear();
+        assert_eq!(pending.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(pending.permanent_object(saga).is_none());
+
+        assert!(game.flush_triggers().is_none());
+        assert_eq!(game.state.stack_objects.len(), 1);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        // Isolate the stack write from any effects the ability could resolve.
+        game.state.stack_objects_mut().pop().unwrap();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(game.permanent_object(saga).is_none());
+    }
+
+    #[test]
+    fn quiet_mana_payment_rechecks_lethal_damage_when_mana_grants_indestructible() {
+        use crate::state::mana::Mana;
+
+        let player = PlayerId(0);
+        let ozai = "Ozai, the Phoenix King";
+        let mut game = quiet_board_with(ozai);
+        let land = game
+            .scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        game.state.tap(land);
+        *game.state.mana_pool_mut(player) = Mana::parse("RRRRRR").into();
+        assert!(game.state.stable_sba.is_some());
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+
+        let king = game.scenario_force_battlefield(player, ozai, true).unwrap();
+        game.state.mark_damage(king, 7, false);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        let mut paid = game.clone();
+        *paid.state.mana_pool_mut(player) = Mana::parse("RRRRR").into();
+        assert_eq!(paid.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(paid.permanent_object(king).is_none());
+        assert!(game.permanent_object(king).is_some());
+    }
+
+    #[test]
+    fn cr_704_5h_expiring_the_record_is_not_a_state_based_action() {
+        let deck = BTreeMap::from([
+            ("Darksteel Colossus".to_string(), 4),
+            ("Swamp".to_string(), 32),
+        ]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            704_505,
+            false,
+        );
+        game.keep_opening_hands();
+        let colossus = game
+            .scenario_force_battlefield(PlayerId(0), "Darksteel Colossus", false)
+            .unwrap();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        game.state.mark_damage(colossus, 1, true);
+
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        let survivor = game.state.permanents[colossus].as_ref().unwrap();
+        assert_eq!(survivor.damage, 1);
+        assert!(!survivor.deathtouch_damage);
+
+        game.state.mark_damage(colossus, 0, true);
+        assert!(
+            !game.state.permanents[colossus]
+                .as_ref()
+                .unwrap()
+                .deathtouch_damage
+        );
+    }
+
+    #[test]
+    fn cr_702_12b_indestructible_lethal_damage_leaves_the_board_stable() {
+        use crate::experience::PresentationRule;
+
+        let mut game = quiet_board_with("Gray Ogre");
+        let player = PlayerId(0);
+        let survivor = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let dying = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let affected = game.affected_permanent(survivor).unwrap();
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+            EffectDuration::EndOfTurn,
+        );
+        game.state.change_counters(survivor, CounterKind::Shield, 1);
+        game.enable_presentation();
+        for id in [survivor, dying] {
+            game.state.mark_damage(id, 2, false);
+        }
+        let ids = [survivor, dying].map(|id| game.permanent_object(id).unwrap());
+        let [kept, died] = ids.map(|object| game.object_event_ref(object).unwrap());
+
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        let rules = game.presentation.as_ref().unwrap().rules.clone();
+        assert!(rules.contains(&(died, PresentationRule::LethalDamage)));
+        assert!(!rules.iter().any(|(reference, _)| *reference == kept));
+
+        // The lethal damage stays marked and proposes nothing.
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        let writes = game.state.writes();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(game.state.writes(), writes);
+        assert_eq!(
+            game.live_permanent(survivor)
+                .counter_count(CounterKind::Shield),
+            1
+        );
+    }
+
     fn zero_loyalty_fixture() -> Game {
         let deck = BTreeMap::from([
             ("Sanctum Lurker".to_string(), 4),
             ("The Theorist, Jace Beleren".to_string(), 4),
-            ("Swamp".to_string(), 32),
+            ("Jace, Reality Sculptor".to_string(), 4),
+            ("Swamp".to_string(), 28),
         ]);
         let mut game = Game::new(
             vec![
@@ -566,10 +1107,13 @@ mod tests {
         let id = game.state.id_gen_mut().next_id();
         let mut printed = PrintedCharacteristics::default();
         printed.name = "Emblem — Test".into();
-        printed.statics = vec![StaticAbility::StateBasedActionDoesntApply {
-            action: StateBasedAction::ZeroLoyalty,
-            scope: StaticScope::YouControl(CardPredicate::card_type(CardType::Planeswalker)),
-        }];
+        printed.statics = vec![StaticAbility::continuous(
+            StaticScope::you_control(CardPredicate::card_type(CardType::Planeswalker)),
+            None,
+            vec![Modification::StateBasedActionDoesntApply(
+                StateBasedAction::ZeroLoyalty,
+            )],
+        )];
         let emblem = Object::from_definition(
             id,
             PlayerId(0),
@@ -592,6 +1136,32 @@ mod tests {
         assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
         assert!(game.state.permanents[own_walker].is_some());
         assert!(game.state.permanents[opp_walker].is_none());
+    }
+
+    #[test]
+    fn temporary_zero_loyalty_exemption_applies_only_to_its_permanent() {
+        let mut game = zero_loyalty_fixture();
+        let controller = PlayerId(0);
+        let exempt = game
+            .scenario_force_battlefield(controller, "The Theorist, Jace Beleren", false)
+            .unwrap();
+        let other = game
+            .scenario_force_battlefield(controller, "Jace, Reality Sculptor", false)
+            .unwrap();
+        for walker in [exempt, other] {
+            set_zero_loyalty(&mut game, walker);
+        }
+        let affected = game.affected_permanent(exempt).unwrap();
+        game.apply_continuous(
+            None,
+            controller,
+            [affected],
+            Modification::StateBasedActionDoesntApply(StateBasedAction::ZeroLoyalty),
+            EffectDuration::EndOfTurn,
+        );
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(game.state.permanents[exempt].is_some());
+        assert!(game.state.permanents[other].is_none());
     }
 
     #[test]
@@ -622,14 +1192,7 @@ mod tests {
         assert!(game.state.permanents[walker].is_some());
 
         // Phasing out Sanctum Lurker removes its static ability from layers.
-        let affected_lurker = game.affected_permanent(lurker).unwrap();
-        game.apply_continuous(
-            None,
-            PlayerId(0),
-            [affected_lurker],
-            Modification::PhasedOut,
-            EffectDuration::EndOfTurn,
-        );
+        game.phase_out([lurker]);
         assert!(!game
             .characteristics(walker)
             .exempt_sbas
@@ -705,7 +1268,7 @@ mod tests {
             .exempt_sbas
             .contains(StateBasedAction::LegendRule));
         // Only the opponent has a legend group; controller's Rhys pair is exempt.
-        assert_eq!(game.legend_groups().len(), 1);
+        assert_eq!(game.legend_groups(&game.layer_board()).len(), 1);
 
         // Removing Sakashima's abilities in layer 6 restores the legend rule for P0 too.
         let affected = game.affected_permanent(sakashima).unwrap();
@@ -720,6 +1283,6 @@ mod tests {
             .characteristics(own_a)
             .exempt_sbas
             .contains(StateBasedAction::LegendRule));
-        assert_eq!(game.legend_groups().len(), 2);
+        assert_eq!(game.legend_groups(&game.layer_board()).len(), 2);
     }
 }

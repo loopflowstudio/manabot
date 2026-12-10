@@ -18,7 +18,6 @@ import type {
   Observation,
   PresentationEvent,
   PresentationLabels,
-  StackEntryView,
   SubjectRef,
 } from '$lib/types';
 import { eventObjectName, eventStackName } from './tell';
@@ -94,7 +93,7 @@ function endpoint(subject: SubjectRef, frame: ExperienceFrame, onBoard: Set<numb
 }
 
 /**
- * What the stack entries of one position target, in words: "you", the
+ * Name one public subject in the position: "you", the
  * opponent's name, a permanent's, graveyard card's or stack entry's name.
  * Native observation keeps an object target only while that exact appearance
  * is still where it was targeted (CR 400.7: `GameState::object` rejects a stale
@@ -102,20 +101,20 @@ function endpoint(subject: SubjectRef, frame: ExperienceFrame, onBoard: Set<numb
  * a target missing from the drawn board reads "a card no longer there". The
  * position's objects are indexed once, on the first entry that names one.
  */
-export function targetNamer(frame: ExperienceFrame, names: { you: string; opponent: string }): (entry: StackEntryView) => string[] {
+export function subjectNamer(frame: ExperienceFrame, names: { you: string; opponent: string }): (subject: SubjectRef) => string {
   let objects: Map<number, string> | null = null;
   const objectNames = (): Map<number, string> => (objects ??= new Map([
     ...[frame.projection.agent, frame.projection.opponent].flatMap(player => player.graveyard).map(card => [card.id, card.name] as const),
     ...[...frame.projection.agent.battlefield, ...frame.projection.opponent.battlefield].map(permanent => [permanent.id, permanent.name ?? 'a permanent'] as const),
   ]));
-  return entry => (entry.targets ?? []).map(target => {
+  return target => {
     if (target.kind === 'player') {
       const side = playerSide(frame.projection, target.id);
       return !side ? 'a player' : names[side] === 'You' ? 'you' : names[side];
     }
     if (target.kind === 'stack') return frame.projection.stack_objects?.find(other => other.id === target.id)?.label ?? 'a spell';
     return objectNames().get(target.id.entity) ?? 'a card no longer there';
-  });
+  };
 }
 
 /** Standing lines: stack entries to their targets, blockers to attackers, and hovered target preview. */

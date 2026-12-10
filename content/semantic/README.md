@@ -1,31 +1,34 @@
 # Semantic content
 
-Every current card is one Rust function in the file of the set that first
-printed it, under [`managym/cards/src/`](../../managym/cards/src/)
-(`tla.rs`, `stx.rs`, `lea.rs`, …), returning the engine's own
-[`CardDefinition`](../../managym/state/src/card.rs) written with its rules types
-(`Ability`, `Effect`, `TargetSpec`, `TriggerCondition`, …). That value is the
-card: the engine runs it, the pool describes it and the policy reads it. There
-is no second card vocabulary, compiler or IR for current content. Each
+Every current card is a JSON object in the set file of its first printing, under
+[`managym/cards/data/`](../../managym/cards/data/) (`tla.json`, `stx.json`,
+`lea.json`, …). At build time, `managym/cards/build.rs` validates every file and
+compiles the catalog into a compact binary blob embedded in `managym-cards` and
+decoded directly into the engine's own
+[`CardDefinition`](../../managym/state/src/card.rs) rules types (`Ability`,
+`Effect`, `TargetSpec`, `TriggerCondition`, …). That value is the card: the
+engine runs it, the pool describes it and the policy reads it. There is no
+second card vocabulary, mirror struct, or IR for current content. Each
 definition carries its key (`<set>.<card>`) and the Scryfall id of that
 printing; Oracle text, rulings and images are reachable from the id, while the
 printed `text_box` stays in the definition so play works offline.
 
 Cards and tokens share one `PrintedCharacteristics` (name, cost, types,
-colors, keywords, abilities, text, power/toughness); a `CardDefinition` adds a
-card's key and required Scryfall id. Tokens are not cards. Each is a
-`TokenDefinition` in
-[`managym/cards/src/tokens.rs`](../../managym/cards/src/tokens.rs): a `token.*`
-key, an optional Scryfall id and its `PrintedCharacteristics`. Effects create a token by key
-(`Effect::create_tokens("token.spirit", 1)`), so two tokens may share a printed
-name. A token's Scryfall id is its first token printing's, and is absent only
-for a token that was never printed.
+colors, keywords, abilities, text, power/toughness), flattened into each
+top-level JSON object; a `CardDefinition` adds a card's key and required
+Scryfall id. Tokens are not cards. Each is a `TokenDefinition` in
+[`managym/cards/data/tokens.json`](../../managym/cards/data/tokens.json): a
+`token.*` key, an optional Scryfall id and its `PrintedCharacteristics`. Effects
+create a token by key (`{"effect": "CreateToken", "token": "token.spirit", "count": 1}`),
+so two tokens may share a printed name. A token's Scryfall id is its first token
+printing's, and is absent only for a token that was never printed.
 
 New behavior is a new rules-type variant (for example an `Effect`) with a
 directed card test in `managym/cards/tests/cards/<set>.rs`, never card-specific logic.
-Edit a card's function, list it in its set's `cards()`, and rebuild the
-extension. `current/setups.json` is ordinary deck/sideboard data naming cards by
-key.
+Edit a card in `managym/cards/data/<set>.json`, canonicalize formatting with
+`MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`, and
+rebuild the extension. `current/setups.json` is ordinary deck/sideboard data
+naming cards by key.
 
 **Support is definition.** The world supports a card for deck entry when its set
 file defines it as a front-face card (`kind == "card"`, `fixture == False`).
@@ -55,7 +58,7 @@ eligible for deck entry.
 `managym.set_cards(["tla", "lea"])` selects cards with a printing in the chosen
 sets, including reprints.
 
-## Learning projection
+## Learning catalog
 
 Current execution uses world **w17** and `current/learning_schema.json` (schema
 **10**). `managym.catalog_tokens()` walks every catalog definition
@@ -77,20 +80,16 @@ raw["keys"][row]            # "token.spirit", "tla.aang_s_iceberg", or None
 raw["registry_names"][row]  # "Spirit": the printed name, possibly shared
 ```
 
-The `semantic_only` mode masks opaque `CardDefId` inputs;
-`identity` exposes them for controlled ablations. The projection reads only
-viewer-safe `managym.Observation`; mutable counters, damage, control and other
-match facts remain in observation tensors.
-
-Datasets and checkpoints persist `BoundSemanticPack.artifact_header()`. Loaders
-reject mismatched schema, content, layout and identity-mode provenance. Older
-worlds' artifacts run from the git revision that produced them.
+`manabot.policy.catalog.bind_policy_catalog` binds the world pool's catalog
+and builds the policy's card-token tables from it. The schema file's object
+roles and identity modes are retained only because checkpoints record its
+digest (`learning_schema_sha256`).
 
 ```bash
 uv run --extra dev pytest -q \
   tests/semantic/test_current_content.py \
-  tests/semantic/test_learning_projection.py \
-  tests/semantic/test_learning_projection_env.py \
+  tests/semantic/test_learning_catalog.py \
+  tests/semantic/test_learning_catalog_env.py \
   tests/model/test_policy_catalog.py
 ```
 

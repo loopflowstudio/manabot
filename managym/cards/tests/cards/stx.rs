@@ -19,6 +19,7 @@ use managym::{
     possible_worlds::{viewer_observation, MaterializeMode, PossibleWorldSpace},
     state::{
         game_object::{PermanentId, PlayerId, Target},
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -53,6 +54,36 @@ fn divide_by_zero_bounces_spell_from_stack() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Learn);
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     assert_eq!(s.game().state.stack_objects.len(), 0);
+}
+
+#[test]
+fn divide_by_zero_returns_a_spell_copy_that_then_ceases_to_exist() {
+    use crate::support::{game::response_priority_setup, inspect::top_spell, play::resolve_top};
+    use managym::{flow::event::GameEvent, state::game_object::ObjectKind};
+
+    let mut s = response_priority_setup(&["Lightning Bolt", "Fork", "Divide by Zero"]);
+    s.game_mut().skip_trivial = false;
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let original = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    let copy = top_spell(&s).object;
+    assert_eq!(s.game().state[copy].kind(), ObjectKind::Copy);
+
+    cast(&mut s, "Divide by Zero");
+    assert!(s.choose_target(Target::StackSpell(copy)));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert!(s.game().state.events.iter().any(|event| matches!(
+        event,
+        GameEvent::CardMoved { departed: Some(departed), to: ZoneType::Hand, .. }
+            if *departed == copy
+    )));
+    assert_eq!(zone_of(&s, copy), None);
+    assert_eq!(top_spell(&s).object, original);
 }
 
 #[test]
@@ -382,10 +413,12 @@ fn pop_quiz_draws_then_learn_discard_draws() {
 }
 
 #[test]
-fn pop_quiz_learn_can_be_declined() {
-    let mut s = Scenario::new(
+fn pop_quiz_learn_can_be_declined_with_both_options_available() {
+    let mut s = Scenario::with_sideboards(
         deck(&[("Island", 24), ("Pop Quiz", 16)]),
         deck(&[("Plains", 40)]),
+        deck(&[("Yip Yip!", 1)]),
+        BTreeMap::new(),
         52,
     );
     force_lands(&mut s, 0, "Island", 3);
@@ -394,9 +427,16 @@ fn pop_quiz_learn_can_be_declined() {
     s.advance_to_active_step(0, StepKind::Main);
     cast_and_resolve(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Learn);
-    let hand_size = hand(&s, 0).len();
+    for choice in [ActionType::LearnDiscard, ActionType::LearnTakeLesson] {
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| a.action_type() == choice));
+    }
+    let before = (hand(&s, 0), library(&s, 0));
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
-    assert_eq!(hand(&s, 0).len(), hand_size, "no discard, no draw");
+    assert_eq!((hand(&s, 0), library(&s, 0)), before);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1); // just Pop Quiz
 }
 
@@ -592,6 +632,53 @@ fn pop_quiz_learn_retrieves_owned_lesson_and_finalizes_once() {
 }
 
 #[test]
+fn a_spent_lesson_is_still_in_the_game_and_not_offered_by_learn_again() {
+    use crate::support::play::cast_card;
+
+    let mut s = Scenario::with_sideboards(
+        deck(&[
+            ("Island", 20),
+            ("Plains", 10),
+            ("Pop Quiz", 8),
+            ("Gray Ogre", 2),
+        ]),
+        deck(&[("Plains", 40)]),
+        deck(&[("Yip Yip!", 1)]),
+        BTreeMap::new(),
+        52,
+    );
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    clear_hand(&mut s, 0);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2U");
+    let lesson = s
+        .game()
+        .state
+        .object_of(s.game().state.players[0].sideboard[0]);
+    cast(&mut s, "Pop Quiz");
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::LearnTakeLesson));
+    let in_hand = now(&s, lesson);
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, in_hand);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lesson), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Pop Quiz");
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Learn);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .all(|a| a.action_type() != ActionType::LearnTakeLesson));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(zone_of(&s, lesson), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn professors_enter_and_offer_learn_before_priority_returns() {
     for name in ["Professor of Symbology", "Gnarled Professor"] {
         let mut s = five_color_setup(&[name]);
@@ -662,6 +749,41 @@ fn ward_paid_lets_the_spell_resolve() {
         0
     );
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}
+
+#[test]
+fn each_targeted_aerialist_demands_its_own_ward_payment() {
+    use managym::state::player::ManaPayment;
+
+    for pay_both in [false, true] {
+        let mut s = five_color_setup(&["Arc Trail", "Waterfall Aerialist"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let aerialists = [0, 1].map(|_| s.force_permanent_on_battlefield(1, "Waterfall Aerialist"));
+        s.set_player_mana_pool(0, "5R");
+        cast(&mut s, "Arc Trail");
+        for target in aerialists {
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(if pay_both {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Waterfall Aerialist")
+                .len(),
+            if pay_both { 0 } else { 2 }
+        );
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            if pay_both { 0 } else { 2 }
+        );
+    }
 }
 
 #[test]
@@ -882,7 +1004,7 @@ fn foundations_stack_copy_retained_ward_target_can_counter_the_copy() {
 }
 
 #[test]
-fn ward_releases_copy_data_when_its_trigger_finishes() {
+fn ward_keeps_the_original_mana_receipt_when_its_trigger_finishes() {
     use crate::support::inspect::top_spell;
     use managym::state::player::ManaPayment;
 
@@ -899,7 +1021,6 @@ fn ward_releases_copy_data_when_its_trigger_finishes() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     let lki = &s.game().state.spell_lki[&spell];
     assert_eq!(lki.spent.total(), 1);
-    assert!(lki.copiable.is_none());
 }
 
 #[test]
@@ -937,15 +1058,29 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     assert_eq!(zone_of(&s, growth), Some(ZoneType::Graveyard));
-    assert!(s.game().state.spell_lki[&spell].copiable.is_some());
+    let [StackObject::TriggeredAbility(teach)] = s.game().state.stack_objects.as_slice() else {
+        panic!("only Teach by Example's delayed trigger remains");
+    };
+    let copy = teach.departed.as_ref().expect("trigger retains the copy");
+    let copied = copy.spell().expect("trigger retains a spell copy");
+    assert_eq!(copied.spell.object, spell);
+    assert_eq!(copied.spell.targets, [Target::Permanent(aerialist)]);
+    assert!(copied.spell.spent.mana().is_empty());
+    assert_eq!(s.game().state.spell_lki[&spell].spent.total(), 1);
+    let copy = std::sync::Arc::downgrade(copy);
 
-    let ward_resolved = s.snapshot();
-    let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
-    activate(&mut s, sundial, 0);
-    resolve_top(&mut s);
-    assert!(s.game().state.stack_objects.is_empty());
-    assert!(s.game().state.spell_lki[&spell].copiable.is_none());
-    s.restore(&ward_resolved);
+    let mut ended = s.clone();
+    assert_eq!(copy.strong_count(), 2, "each fork owns the waiting copy");
+    let sundial = ended.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    activate(&mut ended, sundial, 0);
+    resolve_top(&mut ended);
+    assert!(ended.game().state.stack_objects.is_empty());
+    assert_eq!(ended.game().state.spell_lki[&spell].spent.total(), 1);
+    assert_eq!(
+        copy.strong_count(),
+        1,
+        "ending the turn drops the fork's copy"
+    );
 
     // Untap the original mana source while the first Growth's copy trigger waits.
     cast(&mut s, "Emerald Charm");
@@ -965,7 +1100,11 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (8, 8));
-    assert!(s.game().state.spell_lki[&spell].copiable.is_none());
+    assert_eq!(
+        copy.strong_count(),
+        0,
+        "finishing the trigger drops the copy"
+    );
 }
 
 #[test]
@@ -1022,6 +1161,11 @@ fn deadly_brew_both_players_choose_before_sacrificing_and_only_another_card_retu
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     assert_eq!(offered_cards(&s), [ours, ours_kept]);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
     select_card(&mut s, ours);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert_eq!(zone_of(&s, ours), Some(ZoneType::Battlefield));
@@ -1038,4 +1182,23 @@ fn deadly_brew_both_players_choose_before_sacrificing_and_only_another_card_retu
     select_card(&mut s, land);
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+}
+
+#[test]
+fn teach_by_example_copies_a_targetless_spell() {
+    use crate::support::{inspect::hand, play::resolve_top};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Teach by Example", "Divination"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Teach by Example");
+    settle(&mut s);
+    cast(&mut s, "Divination");
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 4);
 }

@@ -202,11 +202,93 @@ on our TLA frontier recipe (`focus_film=True, stream_norm=True`):
    reusing Track 1's cross-attention block so unfocused/multi-target actions can
    query arbitrary board objects (e.g., opponent's untapped mana) directly.
 
+### Track 6 — Cross-Set Format × Archetype Deck Belief
+
+A single `OpponentDeckHypothesizer` can complete partial decks from several
+Limited sets on one union card axis. The optional archetype readout estimates
+the hidden deck's color and non-land profile. These interfaces are internal.
+
+```python
+import numpy as np
+import managym
+from manabot.backends.torch.deck_hypothesis import (
+    OpponentDeckHypothesizer,
+    infer_archetype,
+)
+from manabot.belief.deck_belief import format_cards
+from manabot.belief.deck_hypothesis import ArchetypeSettings, member_format
+
+sets = ("fdn", "vow", "fra", "tla")
+union_fmt = managym.format.Limited.of_boosters(list(sets))
+members = tuple(
+    member_format(name, managym.format.Limited.of_boosters([name]))
+    for name in sets
+)
+
+# Color × macro archetype readout on the four-set union (1,180 cards).
+model = OpponentDeckHypothesizer(
+    union_fmt,
+    members=members,
+    archetypes=ArchetypeSettings(color=True, prototypes=8),
+)
+
+# Infer archetype probabilities from a partial TLA deck (member index 3).
+cards = format_cards(union_fmt)
+known = np.zeros((1, len(cards.names)), dtype=np.float32)
+known[0, cards.names.index("Mountain")] = 8
+remaining = np.array([32.0], dtype=np.float32)
+labels = infer_archetype(model, known, remaining, member=3)
+# labels.color: float32 [1, 5] WUBRG simplex
+# labels.prototypes: float32 [1, 8] macro-prototype simplex
+# labels.macro: float32 [1, 7] non-land statistics in their original units
+```
+
+For a complete deck, use `summarize(deck_stats(cards), deck_counts)` from
+`manabot.belief.deck_stats`.
+Its 13 coordinates are five WUBRG pip shares, land/creature/spell fractions
+of the whole deck and five mana-value buckets (1 or less through 5 or more)
+as fractions of nonlands. Hybrid pips contribute half to each color.
+
+Each named member has its own card mask and empirical prior. Pass its
+checkpoint index to scoring, sampling and recording. The model intersects
+union-axis capacities with that member's card file. The mean semantic card
+embedding describes the format even for an unseen member. An unseen member
+uses only semantic card features and its masked semantic prior. Training
+exercises this path on seen members with probability 0.2, withholding their
+counts and all card ID residuals, including shared basics.
+
+The readout sees the first trunk block's output. `ArchetypeSettings()` reads
+pips and seven non-land macro coordinates directly from that block.
+`color=True` alone predicts only the five-way pip profile. Prototypes predict
+macro coordinates and also predict pips when the explicit color code is absent.
+Both codes feed back through zero-initialized projections before the second
+block. Color KL skips decks with no colored pips. Macro MSE uses source-training
+means and fixed reference scales. The supervised E0 fits weight these profile
+losses by 0.25 and prototype balance by 0.01.
+
+Checkpoints store the readout shape and ordered member card files. Loading
+rebinds card counts by key. Replay buffers bind game member indices by name.
+With no members or readout the single-format model retains its original
+initialization, predictions, identity and checkpoint bytes. Live self-play
+continues to use the single-format model.
+
+In E0, the color readout alone closed essentially none of the pooled
+TLA gap. A mass-conserving bridge from the readout to legal card logits
+won pooled likelihood on all four held-out sets, closing 35.5%–48.8% of
+the gap to target-native fits. Use the color bridge as the zero-shot
+deck prediction baseline and the factored Color × Macro readout as the
+starting point for E3 curriculum cells. The remaining 51.2%–64.5% of the
+pooled gap is the benchmark for pretrained card encoders. These are
+offline deck-completion results, with two optimizer seeds on TLA and one
+on each rotation set. They do not change live belief.
+See the [E0 report](../experiments/reports/cross_set_deck_belief.md) for
+paired scores, checkpoint selection and the local CPU smoke command.
+
 ---
 
 ## 4. Post-Convergence API Standardization Pass
 
-Only after Tracks 1–5 identify the winning combined architecture (encoder
+Only after Tracks 1–6 identify the winning combined architecture (encoder
 readout, history/memory representation, unified hand belief channel, and
 checkpoint tensors), run a dedicated cleanup pass to:
 

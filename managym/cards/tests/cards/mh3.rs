@@ -462,7 +462,7 @@ fn necrodominance_exiled_creatures_do_not_die() {
         Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::another(CardPredicate::creature())),
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -475,4 +475,57 @@ fn necrodominance_exiled_creatures_do_not_die() {
     bolt(&mut s, theirs);
     settle(&mut s);
     s.assert_life(0, 21);
+
+    // Necrodominance says "If a card or token would be put into your graveyard
+    // from anywhere, exile it instead": your token is exiled without dying
+    // (CR 700.4), while an opponent's token still dies and triggers dies.
+    let my_token = s
+        .game_mut()
+        .create_token("token.saproling", PlayerId(0))
+        .unwrap();
+    let their_token = s
+        .game_mut()
+        .create_token("token.saproling", PlayerId(1))
+        .unwrap();
+    bolt(&mut s, my_token);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    bolt(&mut s, their_token);
+    settle(&mut s);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn countering_a_replicated_spell_or_its_copy_leaves_the_other_on_the_stack() {
+    use crate::support::{
+        inspect::{now, top_spell},
+        play::{choose, pay_rest},
+    };
+
+    let mut s = five_color_setup(&["Consign to Memory", "Counterspell", "Sol Ring"]);
+    let ring = cast(&mut s, "Sol Ring");
+    spend_colorless(&mut s);
+    let target = Target::StackSpell(now(&s, ring));
+    let original = cast(&mut s, "Consign to Memory");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(target));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    let original = now(&s, original);
+    let copy = top_spell(&s).object;
+    assert_ne!(copy, original);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    for (countered, survivor) in [(original, copy), (copy, original)] {
+        let mut branch = s.clone();
+        branch.pass_priority();
+        cast_card(&mut branch, counter);
+        assert!(branch.choose_target(Target::StackSpell(countered)));
+        pay_rest(&mut branch);
+        resolve_top(&mut branch);
+        assert_eq!(top_spell(&branch).object, survivor);
+        assert_eq!(zone_of(&branch, ring), Some(ZoneType::Stack));
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, ring), Some(ZoneType::Graveyard));
+    }
 }

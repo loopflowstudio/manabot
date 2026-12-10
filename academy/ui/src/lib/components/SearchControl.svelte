@@ -11,10 +11,10 @@
   }
   let { value, supported, reason = null, label = 'Search', disabled = false, onChange }: Props = $props();
 
-  // Hosted Academy policy measurements in experiments/reports/search_sweep.md.
+  // Budgets: experiments/reports/search_sweep.md; beta: search_beta_and_heuristic.md.
   const quick: SearchConfig = {
     algorithm: 'local_update', belief: 'physical_deal',
-    worlds: 16, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30,
+    worlds: 16, depth: 12, alpha: 0.02, beta: 0.02, decision_seconds: 30,
     prior_floor: DEFAULT_PRIOR_FLOOR,
   };
   const presets = [

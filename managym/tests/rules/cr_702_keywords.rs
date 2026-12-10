@@ -4,7 +4,10 @@ use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     flow::turn::StepKind,
     state::{
-        ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject},
+        ability::{
+            Ability, Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
+            TriggerSubject,
+        },
         card::{Keyword, Keywords},
         effect::Modification,
         game_object::{PermanentId, PlayerId, Target},
@@ -845,11 +848,13 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
-            effects: vec![Effect::deal_damage(
+            program: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::Target(TargetSpec::creature()),
-            )],
+                ObjectSelector::target(TargetSpec::creature()),
+            )]
+            .into(),
         },
     );
     move_card(&mut s, ogre, ZoneType::Battlefield);
@@ -946,12 +951,13 @@ fn cr_702_24a_cumulative_upkeep_pays_each_hybrid_age_counter() {
             Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::Age, 1),
                     Effect::CumulativeUpkeep {
                         each: ManaCost::parse("{W/U}"),
                     },
-                ],
+                ]
+                .into(),
             },
         );
         set_counters(&mut s, creature, CounterKind::Age, 2);
@@ -970,17 +976,42 @@ fn cr_702_24a_cumulative_upkeep_pays_each_hybrid_age_counter() {
 fn two_creatures_and_a_phased_out_creature() -> (Scenario, [PermanentId; 3]) {
     let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
     let creatures = [(); 3].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
-    use managym::state::effect::{EffectDuration, Modification};
-    let affected = s.game().affected_permanent(creatures[2]).unwrap();
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::PhasedOut,
-        EffectDuration::Indefinite,
-    );
+    s.game_mut().phase_out([creatures[2]]);
     assert!(s.game().is_phased_out(creatures[2]));
     (s, creatures)
+}
+
+/// A phased-out permanent stays out past cleanup and other players' turns,
+/// phasing in only at its controller's untap step (CR 702.26a).
+#[test]
+fn cr_702_26_phase_out_phases_in_at_controllers_untap_step() {
+    let (mut s, creatures) = two_creatures_and_a_phased_out_creature();
+    let ogre = creatures[0];
+    s.game_mut().phase_out([ogre]);
+    assert!(s.game().is_phased_out(ogre));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        s.game().is_phased_out(ogre),
+        "must not phase in before the controller's untap step"
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().is_phased_out(ogre));
+}
+
+/// CR 702.26g: a permanent phasing out takes its Aura and Equipment along; all
+/// of them phase in together at the controller's untap step (CR 702.26a).
+#[test]
+fn cr_702_26g_phasing_out_takes_attachments_along_and_they_phase_in_together() {
+    let (mut s, [ogre, aura, axe]) = crate::rules::cr_704_sba::enchanted_and_equipped_ogre();
+    s.game_mut().phase_out([ogre]);
+    for id in [ogre, aura, axe] {
+        assert!(s.game().is_phased_out(id));
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for id in [ogre, aura, axe] {
+        assert!(!s.game().is_phased_out(id));
+    }
 }
 
 #[test]
@@ -991,7 +1022,8 @@ fn cr_702_26b_phased_out_creature_is_omitted_from_draw_count() {
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::draw_cards(
         ObjectSelector::each_you_control(CardPredicate::creature()).count(),
-    )];
+    )]
+    .into();
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
     let hand = s.zone_size(0, ZoneType::Hand);
@@ -1075,7 +1107,7 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
         play::{activate, settle},
     };
     use managym::state::{
-        ability::{Effect, ObjectSelector, TargetSpec},
+        ability::{Effect, TargetSpec},
         card::ActivatedAbilityDefinition,
     };
 
@@ -1088,8 +1120,8 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
         // Use the targeting and discard of the planeswalker's loyalty ability.
         s.game_mut().state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             effects: vec![Effect::Discard {
-                what: ObjectSelector::Target(TargetSpec::player()),
-                count: 1,
+                who: PlayerSelector::target(TargetSpec::player()),
+                count: 1.into(),
             }],
             ..Default::default()
         }];

@@ -13,6 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+BUILD_DELIVERY = ["compress", "review-and-publish", "ship-review"]
+
 
 class Route(BaseModel):
     name: str
@@ -34,7 +36,7 @@ class Compiled(BaseModel):
 
 
 class Graph(BaseModel):
-    compiled: Compiled
+    compiled: Compiled | None
     unavailable: str | None = None
 
 
@@ -67,9 +69,7 @@ def _delivery(
     *,
     review: str = "ship-review",
 ) -> None:
-    boundary = [
-        _one(steps, label) for label in ("review-and-publish", review, "land")
-    ]
+    boundary = [_one(steps, label) for label in ("review-and-publish", review, "land")]
     positions = [steps.index(step) for step in boundary]
     assert positions == sorted(positions), "Delivery boundaries changed order"
     gate_review = boundary[1]
@@ -93,7 +93,7 @@ def _compile_graphs(root: Path) -> dict[str, list[Step]]:
     for path in sorted((root / ".lf/graphs").glob("*.yaml")):
         assert path.stem in discovered, f"Undiscovered graph: {path.stem}"
         graph = Graph.model_validate_json(_lf("graph", "show", path.stem))
-        assert graph.unavailable is None, graph.unavailable
+        assert graph.compiled is not None, graph.unavailable
         steps = _flatten(graph.compiled.steps)
         keys = {step.key for step in steps}
         assert len(keys) == len(steps), f"Duplicate node keys in {path.stem}"
@@ -107,68 +107,51 @@ def _compile_graphs(root: Path) -> dict[str, list[Step]]:
     return graphs
 
 
-def _phase(
-    steps: list[Step],
-    start: int,
-    plan: str,
-    review: str,
-    *,
-    worker: str = "implement",
-    decider: str | None = None,
-) -> int:
-    """Check one sliced build/review phase; return the index after it.
-
-    The plan step cuts the work into slices. Sync runs before the worker so
-    the worker decides the slice loop directly, and the outer decider (review,
-    or a following step such as realign) decides whether to return to
-    implementation or advance.
-    """
-    final = decider or review
-    expected = (
-        [plan, "sync", worker, review, decider]
-        if decider
-        else [plan, "sync", worker, review]
-    )
-    end = [step.label for step in steps].index(final, start)
-    phase = steps[start : end + 1]
+def _phase(steps: list[Step], plan: str, worker: str, review: str) -> list[Step]:
+    """Check the sliced build and review loops and return the remaining steps."""
+    expected = [plan, "sync", worker, review]
+    phase = steps[: len(expected)]
     assert [step.label for step in phase] == expected, phase
-    sync, build, outer = phase[1], phase[2], phase[-1]
+    _, sync, build, gate = phase
     assert build.returns_to == sync.key, f"{worker} decides the slice loop"
-    assert outer.returns_to == sync.key, f"{final} decides the phase"
+    assert gate.returns_to == sync.key, f"{review} decides the phase"
     assert not any(step.interactive for step in phase), f"{plan} phase is headless"
-    return end + 1
+    return steps[len(phase) :]
+
+
+def _optimization(steps: list[Step], measure: str, worker: str, review: str) -> list[Step]:
+    """Check one optimization phase and return the remaining steps.
+
+    Sync runs once before measuring so every pass compares against the same
+    base, and the review decides whether to return to the worker.
+    """
+    expected = ["sync", measure, worker, review]
+    phase = steps[: len(expected)]
+    assert [step.label for step in phase] == expected, phase
+    *_, build, gate = phase
+    assert gate.returns_to == build.key, f"{review} decides the optimization loop"
+    assert not any(step.interactive for step in phase), f"{measure} phase is headless"
+    return steps[len(phase) :]
 
 
 def _coverage(coverage: list[Step]) -> None:
-    """Check the two-pass coverage graph: sliced build/review, then card-perf xor."""
-    position = _phase(
-        coverage,
-        0,
-        "card-batch",
-        "card-review",
-        worker="card-implement",
-        decider="realign",
+    """Check the coverage graph: sliced build/review, compress, card-perf xor, qa."""
+    compress, perf, *delivery = _phase(
+        coverage, "card-batch", "card-implement", "card-review"
     )
-    perf = coverage[position]
+    assert compress.label == "compress", "compress before measuring"
     assert perf.label == "card-perf" and perf.kind == "xor", perf
     routes = {path.name: path.steps for path in perf.paths}
     assert set(routes) == {"clean", "optimize"}, routes.keys()
-    assert routes["clean"] == [], "clean path exits directly to compress"
-    opt = routes["optimize"]
-    assert (
-        _phase(
-            opt,
-            0,
-            "engine-measure",
-            "engine-performance-review",
-            worker="engine-implement",
-        )
-        == len(opt)
+    assert routes["clean"] == [], "clean path exits directly to qa"
+    assert not _optimization(
+        routes["optimize"],
+        "engine-measure",
+        "engine-implement",
+        "engine-performance-review",
     )
-    assert coverage[position + 1].label == "compress"
-    assert coverage[position + 2].label == "review-and-publish"
-    assert coverage[position + 3].label == "ship-review"
-    _delivery(coverage, coverage[0].key, review="ship-review")
+    assert [step.label for step in delivery[:3]] == ["qa", *BUILD_DELIVERY[1:]]
+    _delivery(coverage, coverage[0].key)
 
 
 def _experiment(experiment: list[Step]) -> None:
@@ -185,69 +168,35 @@ def _experiment(experiment: list[Step]) -> None:
     _delivery(experiment, experiment[1].key, review="experiment-review")
 
 
-def _performance(
-    steps: list[Step],
-    measure: str,
-    review: str,
-    *,
-    worker: str = "implement",
-) -> None:
+def _performance(steps: list[Step], measure: str, worker: str, review: str) -> None:
     """Check the optimization loop, final compress, and ship-review delivery."""
-    position = _phase(steps, 0, measure, review, worker=worker)
-    assert steps[position].label == "compress"
-    assert steps[position + 1].label == "review-and-publish"
-    assert steps[position + 2].label == "ship-review"
-    _delivery(steps, _one(steps, measure).key, review="ship-review")
+    delivery = _optimization(steps, measure, worker, review)
+    assert [step.label for step in delivery[:3]] == BUILD_DELIVERY
+    _delivery(steps, steps[0].key)
 
 
 def _academy(academy: list[Step]) -> None:
     """Check the Academy feature fork: interactive explore, plan, academy-implement loop, qa, deliver."""
     assert academy[0].label == "explore" and academy[0].interactive
-    assert [step.label for step in academy[1:5]] == [
-        "kickoff",
-        "concept-review",
-        "realign",
-        "write-docs",
-    ]
-    position = _phase(
-        academy,
-        4,
-        "write-docs",
-        "concept-review",
-        worker="academy-implement",
-        decider="realign",
-    )
-    assert [step.label for step in academy[position : position + 4]] == [
+    assert [step.label for step in academy[1:3]] == ["kickoff", "concept-review"]
+    assert academy[2].returns_to is None, "Plan review does not loop"
+    delivery = _phase(academy[3:], "write-docs", "academy-implement", "concept-review")
+    assert [step.label for step in delivery[:4]] == [
         "compress",
         "qa",
         "review-and-publish",
         "ship-review",
     ]
-    _delivery(academy, academy[5].key, review="ship-review")
+    _delivery(academy, academy[4].key)
 
 
 def _ml_research(ml_research: list[Step]) -> None:
     """Check the ML research code fork: kickoff/ml-review plan, ml-implement loop, deliver."""
-    assert [step.label for step in ml_research[:4]] == [
-        "kickoff",
-        "ml-review",
-        "realign",
-        "write-docs",
-    ]
-    position = _phase(
-        ml_research,
-        3,
-        "write-docs",
-        "ml-review",
-        worker="ml-implement",
-        decider="realign",
-    )
-    assert [step.label for step in ml_research[position : position + 3]] == [
-        "compress",
-        "review-and-publish",
-        "ship-review",
-    ]
-    _delivery(ml_research, ml_research[4].key, review="ship-review")
+    assert [step.label for step in ml_research[:2]] == ["kickoff", "ml-review"]
+    assert ml_research[1].returns_to is None, "Plan review does not loop"
+    delivery = _phase(ml_research[2:], "write-docs", "ml-implement", "ml-review")
+    assert [step.label for step in delivery[:3]] == BUILD_DELIVERY
+    _delivery(ml_research, ml_research[3].key)
 
 
 def main() -> None:
@@ -260,18 +209,18 @@ def main() -> None:
     _performance(
         graphs["engine-performance"],
         "engine-measure",
+        "engine-implement",
         "engine-performance-review",
-        worker="engine-implement",
     )
     _performance(
         graphs["experiment-performance"],
         "experiment-measure",
+        "experiment-implement",
         "experiment-performance-review",
-        worker="experiment-implement",
     )
     _experiment(graphs["experiment"])
     print(
-        "Coverage/performance loops, single delivery and the experiment review boundary: valid"
+        "Build and performance loops, single delivery and the experiment review boundary: valid"
     )
 
 

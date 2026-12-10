@@ -8,8 +8,8 @@ random seed; deals are fixed per game. Every checkpoint therefore plays the same
 5,000 games, so checkpoints and training seeds are compared on paired deals.
 
 `schedule` is the frozen game list and `SCHEDULE_SHA256` pins it. Etude's
-`elemental_play` callback plays one (cell, seat) group per match through the
-replay-checked arena. `summarize` reduces retained rows to cell, row, column
+`elemental_play` callback plays one (cell, seat) group per match on the
+replay-checked vector runner. `summarize` reduces retained rows to cell, row, column
 and overall scores with 95% Wilson intervals; `grid_table` renders the report.
 
 Scores count a win as 1, a draw as 0.5 and a loss as 0. Only valid games count:

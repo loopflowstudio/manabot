@@ -13,13 +13,19 @@ pub mod decision_group;
 pub mod effects;
 mod enduring_story;
 pub mod event;
+#[cfg(any(test, feature = "python"))]
+#[doc(hidden)]
+pub mod external_position;
 pub mod functioning_abilities;
 pub mod game;
+pub(crate) mod history_reads;
 pub mod identity;
 pub mod interchangeable;
 mod knowledge;
 mod layers;
+pub use layers::modification_has_layer;
 pub mod mana;
+mod matching;
 mod modes;
 pub mod opening;
 pub mod payment;
@@ -35,6 +41,7 @@ pub mod scenario;
 pub mod search;
 pub(crate) mod selection_sampling;
 pub mod setup;
+mod speed;
 pub mod stabilization;
 pub mod state_edit;
 pub mod statics;

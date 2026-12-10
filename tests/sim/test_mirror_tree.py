@@ -3,6 +3,8 @@
 import numpy as np
 import pytest
 
+from manabot.env.observation import ObservationSpace
+from manabot.policy.spans import ObservationSelection
 from manabot.sim.search.mirror_tree import Leaf, Node, back_up, mirror_tree
 import managym
 from managym.search import FloatArray, regularized_update
@@ -110,11 +112,26 @@ def test_hidden_worlds_share_hero_choices_and_tail_cutoffs(
             0.75 if leaf.snapshot.acting_player == viewer else -0.75 for leaf in leaves
         ]
 
+    space = ObservationSpace()
+    mode = space.layout.arrays["relations"]["columns"]["mode"]["index"]
+
+    def opening_policy(
+        batch: managym.ObservationBatch,
+    ) -> tuple[list[FloatArray], np.ndarray]:
+        priors, values = evaluate(batch)
+        relations = ObservationSelection.from_batch(space, batch).project("relations")
+        # The opponent's public mulligan count changes the hero's prior
+        # even when the hero has the same board and bottom-card offers.
+        for p, frames in zip(priors, relations, strict=True):
+            p[0] *= 1 + frames[:, mode].sum()
+            p /= p.sum()
+        return priors, values
+
     tree = mirror_tree(
         worlds,
         prior,
-        managym.ObservationLayout(),
-        evaluate,
+        space.layout,
+        opening_policy,
         lambda p: p,
         depth=3,
         budget=None,
@@ -130,3 +147,51 @@ def test_hidden_worlds_share_hero_choices_and_tail_cutoffs(
     assert tree.shared_sets > 0
     assert tree.effective_worlds and max(tree.effective_worlds) <= 2 + 1e-9
     np.testing.assert_allclose(tree.action_values, np.full_like(prior, 0.75))
+
+
+@pytest.mark.parametrize("action_overflow", ["error", "first-legal"])
+def test_pooled_hero_tolerates_batch_rounding_of_one_input(
+    interactive_player_configs: managym.GameSetup, action_overflow: str
+) -> None:
+    env = managym.Env(seed=5, skip_trivial=True)
+    obs, _ = env.reset(interactive_player_configs)
+    viewer = obs.agent.player_index
+    root = env.snapshot()
+    worlds = [
+        root.restore(managym.RestoreOptions.determinize(viewer, seed)).snapshot()
+        for seed in (17, 23)
+    ]
+
+    def rounded(batch: managym.ObservationBatch) -> tuple[list[FloatArray], np.ndarray]:
+        # A CUDA forward can round identical rows differently by batch position.
+        priors, values = evaluate(batch)
+        for row, p in enumerate(priors):
+            p[0] += 1e-4 * row
+            p /= p.sum()
+        return priors, values
+
+    layout = (
+        managym.ObservationLayout(limits=managym.ObservationLimits(actions=2))
+        if action_overflow == "first-legal"
+        else ObservationSpace().layout
+    )
+    count = min(len(obs.action_space.actions), layout.limits.actions)
+    tree = mirror_tree(
+        worlds,
+        weights(count),
+        layout,
+        rounded,
+        lambda p: p,
+        depth=3,
+        budget=None,
+        seed=7,
+        restore=managym.RestoreOptions.exact(),
+        skip_trivial=True,
+        include_own=False,
+        check=lambda: None,
+        action_overflow=action_overflow,
+        pool_hero=True,
+    )
+    assert tree.shared_sets > 0
+    assert tree.max_shared_prior_delta > 0
+    assert (tree.truncated_decisions > 0) == (action_overflow == "first-legal")

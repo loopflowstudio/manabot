@@ -553,13 +553,11 @@ token or record name, add its old spelling and optional live successor to
 (Structure, "ManaUse", None),
 ```
 
-With `Some(new)`, the successor inherits the old vector unless the checkpoint
-learned both names. In that case the live successor keeps its own vector.
-Stored card programs always read their original vectors.
-
-Use `None` for a name that was removed or split. When several names fold into
-one, choose one predecessor to supply the successor's vector and mark the
-others `None`.
+With `Some(new)`, the live successor uses its own learned vector when present
+and inherits a predecessor's vector otherwise. When several old tokens share a
+successor, the first learned predecessor in table order supplies the vector.
+Stored card programs always read their original vectors. Use `None` for a name
+that was removed or split.
 
 A learned key that is neither in the running vocabulary nor in this table
 refuses the load:
@@ -568,6 +566,8 @@ refuses the load:
 ValueError: unexplained record_name key 5779523629; classify it in
 managym/src/cards/token_renames.rs; it records no source revision
 ```
+
+One refusal lists every unclassified key in a family, comma-separated.
 
 Run `uv run python scripts/pinned_pilot.py names --at ab2b757d9` with the
 writer revision. It traces the names hashed by that revision's Rust engine
@@ -578,7 +578,7 @@ record_name 5779523629 execution/6/land choices remaining
 ```
 
 The Rust tests check that successors are live and unique. The checkpoint
-regressions catch missing entries for keys the tested policies learned.
+regressions catch missing entries for keys the enrolled policies learned.
 See [pinned pilots](development.md#pinned-pilots).
 
 ### Checkpoints written before keys were recorded
@@ -736,9 +736,50 @@ entry and completion contribute to the exact state digest.
 Stack references address a specific occurrence, even when two abilities
 share a source or a nested spell sits above the resolving ability. Scene
 links the prompt to the resolving ability's stack entry, which links to its
-source. A pending target change
-records the subject, selected targets in order, and the next inherited target
-in its execution references. A departed appearance has no live row join.
+source. A pending target change records the subject, selected targets in order,
+and the next inherited target in its execution references. When an announced
+graveyard target leaves that zone, `Observation.stack_objects` omits the target.
+The v11 relation keeps the clause with `reference = 0`, and Scene binds the
+clause to an anonymous node.
+
+For a decision about its source, `action_space.focus` and source-backed
+`action.focus` name the source while the chooser can see it. A live resolution
+payment uses the permanent's `object_id`, and a face-down permanent uses its
+alias. If the source leaves view, focus names the innermost resolving ability
+or is empty when there is none. For example, when a sacrificed Food token's ability
+pauses for a choice, `action_focus` indexes the ability's stack row (CR 113.7a).
+
+Each replacement-order option focuses its own visible replacement source.
+Entry choices focus the visible entrant. Both yield empty focus when their
+respective object is hidden or absent. Player control uses the chooser's view
+for all of these references.
+
+A permanent that chose creatures for its linked abilities (Zenos yae Galvus)
+lists the ones still on the battlefield in `Permanent.chosen_permanents`, one
+chooser-and-chosen relation row each. Its `chosen` entry answer stays absent.
+
+A play permission linked to a Saga (Summon: Brynhildr) keeps answering after
+the Saga leaves. Its `put_lore_counter_on_source` term says whether the
+permitted player put a lore counter on that exact source this turn.
+
+A play permission's `cost` excludes `cost_increase`, the extra mana a spell
+cast with it costs. `lands_enter_tapped` covers a land played with it, and
+`warped` marks a card exiled by warp.
+
+Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
+`TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
+trigger or frame's own donor definition (never from `source_lki`, so a source's
+own printed triggers stay `None`). Waiting, placing and stacked frames
+project `trigger_damage` from the trigger's own event condition.
+`Permanent.ability_resolutions` reports per-turn counts for printed ability
+slots on that permanent's face, while
+`StackObject.ability_resolutions` reports the count for that stack entry's
+`AbilityKey` (printed face or acquired grant plus slot) and `0` for delayed or
+reflexive triggers. When waiting, placing, stacked, delayed or Scene trigger
+nodes emit an explicit program, they project `TriggerRuleBody`
+(`intervening_if` alongside `Program`; condition-free non-modal bodies
+serialize as a bare effect sequence), while resolving `RESOLUTION` frames emit
+flat effect lists because modes and intervening "if" have settled.
 
 Turn-level state is always present in `player_turn_state` and
 `card_turn_state` (including life lost this turn, spells cast this turn,
@@ -756,7 +797,12 @@ including an ability whose cost is still being paid. The
 702.6a) put on the stack this turn; the first one may be free under Kíli the
 Resourceful. The `max_attack_batch_power` column holds the greatest total power
 a seat has declared as attackers at once this turn, so a policy can tell whether
-Desert Were-Worm's first 12-power attack has already happened. The model appends each seat's
+Desert Were-Worm's first 12-power attack has already happened. The
+`combat_phases` and `end_steps` columns count the combat phases and end steps
+begun during that seat's turn; skipped ones never begin (CR 500.11). With the
+`additional_end_steps` player column beside `additional_combats`, they show
+whether Genji Glove's and Y'shtola Rhul's first-of-turn conditions still
+hold. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 
@@ -782,7 +828,7 @@ They can be gathered with live rows using the same layout.
 | `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 19, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
-| `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
+| `relations` | 256 × 53 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
@@ -908,7 +954,8 @@ and 7 {1} of the waterbend part (the column holds selector + 1). Only payable
 modes are offered, and the choice's focus is the permanent just tapped.
 
 The same `mode` column carries every indexed choice: a mode of a modal spell,
-a mana-spend option, a replacement order and a value of X. Columns 23
+a mana-spend option, a life-for-mana pip choice, a replacement order and a
+value of X. Columns 23
 and 24 say when the index is a number. `has_x` is 1 on an offer that chooses a
 value for X (for a spell, an activation or a payment, or a replicate count)
 or an amount of combat damage an attacker assigns to a blocker, and `x` is
@@ -1134,8 +1181,14 @@ qualifier. Class rows state amounts first; Academy uses the aggregate combat
 expiry only when no class rows are recorded.
 
 Spending offers select one color and class at a time. The native obligation
-frame (decision code 31) carries the remaining cost; its execution program
+frame (decision code 31) carries the unspent cost; its execution program
 joins each offer's mode to the exact unit and retains the partial receipt.
+The appended relation column `mana_remaining` counts pips still unfunded after
+matching the payer's eligible floating mana to the cost. It leaves the existing
+unspent-cost columns intact. Earlier v11 packed rows zero-fill this column
+on read because they did not record a balance. Text and Academy show the same
+balance in pips beside the pool. This assignment is a read, not a receipt or
+a spending choice.
 Every offer preserves all saved payments, including nested mana-ability fees.
 Equivalent units and permutations of a single forced payment need no choice.
 Submitting a spending Command commits that unit; replay, forks and stale
@@ -1698,6 +1751,10 @@ Unless marked, the anchor shows the rule; it is not a paired-observation proof.
   `ty_lee_chi_blocker_locks_a_creature_down_while_you_control_her`. The effect
   header carries the exact source join
   (`test_source_dependent_shared_transport_has_exact_public_join`).
+  A grant that ends when its source is cast from exile stays active during
+  payment and joins the announced spell through its exact cast origin. If the
+  source leaves exile without being cast, the grant keeps its affected object
+  and source definition but has no source join.
 - **Timestamp order.** Add-then-remove and remove-then-add hold the same
   modifications with different results:
   `cr_613_7_a_grant_later_than_ability_loss_applies_and_an_earlier_one_does_not`.

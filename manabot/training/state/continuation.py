@@ -51,6 +51,7 @@ from manabot.training.state.training_setup import (
 )
 
 if TYPE_CHECKING:
+    from manabot.backends.torch.collection import CollectionSession
     from manabot.backends.torch.learner import Learner
     from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.scene_policy import ScenePolicy
@@ -71,7 +72,7 @@ DIGESTED_FILES = {
 class HostContinuation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal[2]
-    collector: CollectorSnapshot
+    collector: CollectorSnapshot | None
     minibatch_rng: dict[str, Any]
     python_rng: RandomState
     numpy_global_rng: tuple[Literal["MT19937"], list[int], int, int, float]
@@ -87,7 +88,7 @@ class HostContinuation(BaseModel):
             raise ValueError("invalid NumPy global RNG key")
         probe = np.random.default_rng(0)
         probe.bit_generator.state = self.minibatch_rng
-        if self.collector.opponent_rng is not None:
+        if self.collector is not None and self.collector.opponent_rng is not None:
             probe.bit_generator.state = self.collector.opponent_rng
         return self
 
@@ -111,11 +112,13 @@ def read_host(folder: Path) -> bytes:
     return path.read_bytes()
 
 
-def capture_host(collector: Collector, rng: np.random.Generator) -> HostContinuation:
+def capture_host(
+    collector: Collector | None, rng: np.random.Generator
+) -> HostContinuation:
     name, keys, position, gaussian, cached = np.random.get_state()
     return HostContinuation(
         schema_version=2,
-        collector=capture_collector(collector),
+        collector=capture_collector(collector) if collector is not None else None,
         minibatch_rng=rng.bit_generator.state,
         python_rng=random.getstate(),
         numpy_global_rng=(name, keys.tolist(), position, gaussian, cached),
@@ -172,13 +175,14 @@ def export_continuation(
     ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     settings: SelfPlay,
-    collector: Collector,
+    collector: Collector | None,
+    numerics: CollectionSession,
     rng: np.random.Generator,
     setup: AdmittedSetup,
 ) -> None:
     host_digest = write_host(folder, capture_host(collector, rng))
     sampling = folder / SAMPLING_FILE
-    write_safetensors(sampling, state.sampling_state(collector.numerics), {})
+    write_safetensors(sampling, state.sampling_state(numerics), {})
     write_learner(
         folder / LEARNER_FILE,
         learner=learner,
@@ -193,7 +197,7 @@ def export_continuation(
             setup=setup,
         )
         | {
-            "sampling_domain": state.sampling_domain(collector.numerics.device_name),
+            "sampling_domain": state.sampling_domain(numerics.device_name),
         },
     )
 
@@ -295,8 +299,7 @@ def restore_continuation(
     saved_inputs = continuation_inputs(header, counts.inputs_sha256)
     if setup is None:
         setup = admitted_setup(settings, learner.agent, saved_inputs)
-    if saved_inputs is not None:
-        resume_setup(saved_inputs, setup, learner.agent.observation_space)
+    resume_setup(saved_inputs, setup, learner.agent.observation_space)
     host_bytes = read_host(folder)
     sampling_path = folder / SAMPLING_FILE
     if not sampling_path.is_file():

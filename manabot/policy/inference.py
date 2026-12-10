@@ -14,7 +14,7 @@ from manabot.policy.admission import Spec, native_rows
 from manabot.policy.prepare import AttentionLayout, FactLayout, Prepared, prepare
 from manabot.policy.protocol import BackendName
 from manabot.policy.spans import PolicyObservation
-from manabot.scene.rows import SceneRows
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.registration import EvalPrecision
 
 EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
@@ -133,6 +133,11 @@ class V11Policy(CriticPolicy, Protocol):
     def config(self) -> ModelConfig: ...
 
     def clear_cache(self) -> None: ...
+
+
+class ScenePolicy(CriticPolicy, Protocol):
+    @property
+    def observation_space(self) -> SceneSpace: ...
 
 
 @dataclass(frozen=True)

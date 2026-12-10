@@ -49,7 +49,7 @@ fn lightning_strike_any_target_deals_damage_to_creatures_players_planeswalkers_a
                 assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
             } else {
                 let permanent = s.game().state.permanents[victim].as_ref().unwrap();
-                assert!(permanent.damage_history.taken_this_turn());
+                assert!(permanent.history.taken_this_turn());
                 assert_eq!(
                     permanent.damage,
                     if card_type == CardType::Creature {
@@ -216,7 +216,12 @@ fn foundations_5e_heros_downfall() {
 /// `counters` +1/+1 counters from earlier attacks.
 fn ordeal_on_ogre(counters: i32) -> (crate::support::game::Scenario, PermanentId, PermanentId) {
     use crate::support::{game::clear_summoning_sickness, inspect::permanent_of};
-    let mut s = five_color_setup(&["Ordeal of Nylea", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Ordeal of Nylea",
+        "Gray Ogre",
+        "Hill Giant",
+        "Gaius van Baelsar",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
     let aura = cast(&mut s, "Ordeal of Nylea");
@@ -348,12 +353,14 @@ fn ordeal_of_nylea_attached_survives_aura_departure_and_ignores_event_objects() 
         Ability::Triggered {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::another(CardPredicate::creature()),
+                per: managym_state::ability::Per::Object,
             },
             intervening_if: None,
-            effects: vec![
+            program: vec![
                 Effect::tap(ObjectSelector::Triggering),
                 Effect::put_counters(ObjectSelector::Attached, CounterKind::PlusOnePlusOne, 1),
-            ],
+            ]
+            .into(),
         },
     );
     let giant = enter_and_settle(&mut s, "Hill Giant");
@@ -362,4 +369,44 @@ fn ordeal_of_nylea_attached_survives_aura_departure_and_ignores_event_objects() 
     assert!(!tapped(&s, ogre));
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn ordeal_of_nylea_waits_for_an_attack_after_outside_counters() {
+    use crate::support::play::resolve_top;
+
+    let (mut s, ogre, ordeal) = ordeal_on_ogre(2);
+    let aura = card_of(&s, ordeal);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Battlefield));
+    attack_with_enchanted(&mut s, ogre);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 4);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn ordeal_of_nylea_searches_when_sacrificed_to_gaius() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{choose_mode, pass_until, select_card, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let (mut s, _, ordeal) = ordeal_on_ogre(0);
+    let aura = card_of(&s, ordeal);
+    // Gaius offers both players an enchantment sacrifice in his third mode.
+    s.set_player_mana_pool(0, "2BB");
+    cast(&mut s, "Gaius van Baelsar");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 2);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    let land = offered_cards(&s)[0];
+    select_card(&mut s, land);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
 }

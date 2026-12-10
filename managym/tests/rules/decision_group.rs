@@ -844,7 +844,7 @@ fn surveil_two_to_order_library_top_under_both_skip_trivial_settings() {
 fn surveil_three_mid_group_raw_step_exposes_committed_graveyard() {
     let (mut s, pinned) = setup_library_effect(
         &["Forest", "Mountain", "Island"],
-        vec![Effect::Surveil { count: 3 }],
+        vec![Effect::surveil(3)],
         true,
     );
     let (c0, c1, c2) = (
@@ -916,7 +916,7 @@ fn order_library_bottom_two_and_three_cards_including_mid_group_raw_step() {
                         .suspended_decision
                         .as_ref()
                         .map(|d| &d.decision),
-                    Some(Decision::SelectCards { .. })
+                    Some(Decision::SelectObjects { .. })
                 )
             },
             "reach Accumulate Wisdom look".into(),

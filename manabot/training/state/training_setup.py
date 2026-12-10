@@ -65,6 +65,7 @@ class CollectionSettings(TypedDict):
     batch_closure: BatchClosure
     games_per_stream: int | None
     matchup_curriculum: Curriculum
+    deck_schedule: NotRequired[dict[str, object]]
 
 
 class AdmittedSetup(PolicyReferences):
@@ -110,12 +111,15 @@ def named_readings(readings: Readings) -> dict[str, list[str]]:
 
 def collection_settings(settings: SelfPlay) -> CollectionSettings:
     """Read the collector's procedure. The deck source is bound in setup.decks."""
-    return CollectionSettings(
+    collection = CollectionSettings(
         learning_seats=settings.learning_seats,
         batch_closure=settings.batch_closure,
         games_per_stream=settings.games_per_stream,
         matchup_curriculum=settings.matchup_curriculum,
     )
+    if settings.deck_schedule is not None:
+        collection["deck_schedule"] = settings.deck_schedule.model_dump(mode="json")
+    return collection
 
 
 def admitted_setup(
@@ -185,13 +189,23 @@ def resume_buffers(saved: Mapping[str, object], built: Mapping[str, object]) -> 
 
 
 def resume_setup(
-    saved: AdmittedSetup | TrainingInputs,
+    saved: AdmittedSetup | TrainingInputs | None,
     current: AdmittedSetup,
     space: ObservationSpace | SceneSpace,
     *,
     # compatibility: remove in 0.4.0 (implicit training saves)
     legacy_match: MatchConfig | None = None,
 ) -> None:
+    saved_collection = saved.get("collection", {}) if saved is not None else {}
+    # Missing historical settings use recipe defaults, but no old run had a schedule.
+    for name, value in ({"deck_schedule": None} | saved_collection).items():
+        if value != current.get("collection", {}).get(name):
+            raise ValueError(
+                f"resumed collection setting {name} differs from the saved run"
+            )
+    # compatibility: remove in 0.4.0 (implicit training saves)
+    if saved is None:
+        return
     decks = current["decks"]
     if isinstance(decks, MatchConfig):
         previous = saved["decks"] if saved["decks"] is not None else legacy_match
@@ -211,12 +225,6 @@ def resume_setup(
             f"resumed behavior differs from the saved run "
             f"({saved['behavior']} -> {current['behavior']})"
         )
-    if "collection" in saved:
-        for name, value in saved["collection"].items():
-            if value != current["collection"].get(name):
-                raise ValueError(
-                    f"resumed collection setting {name} differs from the saved run"
-                )
     current_input = current["policy_input"]
     if "policy_input" in saved:
         previous_input = saved["policy_input"]

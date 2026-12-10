@@ -406,12 +406,12 @@ CUTOFF_COUNTS = TypeAdapter(dict[str, ActionCutoffCounts])
 
 
 def game_receipt(game: GameEvidence) -> GameReceipt:
-    metadata = game.trace.metadata
-    cutoff = metadata.get("policy_action_cutoff")
+    context = game.trace.context
+    cutoff = context.policy_action_cutoff
     counts = CUTOFF_COUNTS.validate_python(
         cutoff.get("counts_by_kind") if isinstance(cutoff, dict) else {}
     )
-    failure = metadata.get("failure")
+    failure = context.failure
     return GameReceipt(
         replayed=game.replay.get("passed") is True and game.replay.get("games") == 1,
         dropped_actions=sum(count.dropped_actions for count in counts.values()),
@@ -438,8 +438,10 @@ def read_deal_games(
     if "plays" in tables:
         for match, score in db.execute(
             f"""
-            select match, case when p.valid then p.score end
-            from plays p join {held} held using (run, match)
+            select p.match, case when p.valid then p.score end
+            from plays p
+            join runs r on r.run = p.run
+            join {held} held on (r.run = held.run or r.name = held.run) and p.match = held.match
             where p.seat = 0
             """,
             [runs, keys],
@@ -450,9 +452,11 @@ def read_deal_games(
         references: dict[str, list[tuple[str, EvidenceRef]]] = defaultdict(list)
         for match, game, digest, size in db.execute(
             f"""
-            select distinct match, c.game, c.evidence_sha256, c.evidence_bytes
-            from card_plays c join {held} held using (run, match)
-            join blobs b using (run, match)
+            select distinct c.match, c.game, c.evidence_sha256, c.evidence_bytes
+            from card_plays c
+            join runs r on r.run = c.run
+            join {held} held on (r.run = held.run or r.name = held.run) and c.match = held.match
+            join blobs b on b.run = c.run and b.match = c.match
             where c.seat = 0 and c.evidence_sha256 = b.sha256
             """,
             [runs, keys],

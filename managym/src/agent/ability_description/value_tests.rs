@@ -1,4 +1,5 @@
 use super::describe_value;
+use crate::state::ability::Actor;
 use crate::{
     cards::{
         content_pack::default_content_pack,
@@ -9,6 +10,7 @@ use crate::{
             Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
             PlayerSelector, TurnCount,
         },
+        mana::Color,
         permanent::CounterKind,
         predicate::CardPredicate,
         subtype::SubtypeCategory,
@@ -47,28 +49,38 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 20] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 25] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
     witnesses!(EffectValue {
         ChosenNumber => ChosenNumber, "the chosen number";
+        CounteredThisWay => CounteredThisWay, "the number of spells and abilities countered this way";
+        DistinctPermanentNames(..) => DistinctPermanentNames(Box::new(CardPredicate::land())),
+            "the number of differently named lands you control";
+        PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false },
+            "the number of lands that entered the battlefield under your control this turn";
+        AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),
+            "the number of creatures you attacked with this turn";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
         Fixed(..) => Fixed(7), "7";
         X => X, "the announced value of X";
-        TargetShare => TargetShare, "the share assigned to that target";
         TargetDivision => TargetDivision, "the divided amount";
         ExcessDamage => ExcessDamage, "the excess damage dealt this way";
         TriggeringAmount => TriggeringAmount, "the amount of the triggering event (damage dealt or life lost)";
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
+        CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
         ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
         StationAmount => StationAmount, "the tapped creature’s contribution to station";
         TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),
             "the number of creatures that died this turn";
         ColorsSpentToCast => ColorsSpentToCast, "the number of colors of mana spent to cast it";
-        SpellsCastBeforeTriggering(..) => SpellsCastBeforeTriggering(CardPredicate::default()),
+        SpellsCastBeforeTriggering { .. } => SpellsCastBeforeTriggering {
+                who: Actor::You,
+                spells: Box::default(),
+            },
             "the number of spells you cast before the triggering spell this turn";
         Objects { .. } => Objects { of: Box::new(Moved), in_zone: Some(ZoneType::Graveyard) },
             "the number of cards put into a graveyard this way";
@@ -78,6 +90,11 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of cards in your hand";
         GraveyardsAtLeast { .. } => GraveyardsAtLeast { cards: 7 },
             "the number of graveyards with 7 or more cards in them";
+        Devotion { .. } => Devotion {
+                who: PlayerSelector::You,
+                colors: [Color::Red].into_iter().collect(),
+            },
+            "your devotion to red";
     })
 }
 
@@ -100,6 +117,8 @@ fn every_arithmetic_operator_reaches_tokens_and_description() {
         DivUp => DivUp, "7 divided by 3, rounded up";
         Min => Min, "7, to a maximum of 3";
         Max => Max, "7, to a minimum of 3";
+        Pow => Pow, "7 to the power of 3";
+        Rem => Rem, "the remainder of 7 divided by 3";
     }) {
         let value = EffectValue::Arithmetic {
             op,
@@ -126,16 +145,20 @@ fn every_object_property_reaches_tokens_and_description() {
         Power => Power, "power";
         Toughness => Toughness, "toughness";
         ManaValue => ManaValue, "mana value";
+        AnnouncedX => AnnouncedX, "announced X";
         ManaSpent => ManaSpent, "mana spent to cast";
+        ColorsSpent => ColorsSpent, "number of colors of mana spent to cast";
+        ManaSymbols(..) => ManaSymbols(Color::Blue), "number of blue mana symbols in the mana cost";
         Colors => Colors, "number of colors";
         BasicLandTypes => BasicLandTypes, "number of basic land types";
         CardTypes => CardTypes, "number of card types";
         Subtypes(..) => Subtypes(SubtypeCategory::Creature), "number of creature types";
         Keywords(..) => Keywords(None), "number of keywords";
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
+        TotalCounters => TotalCounters, "number of counters";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
-        let expected = if property == ManaSpent {
+        let expected = if matches!(property, ManaSpent | ColorsSpent) {
             format!("the {noun} this")
         } else if matches!(property, Power | Toughness) {
             format!("this permanent's {noun}")
@@ -178,7 +201,11 @@ fn every_player_quantity_reaches_tokens_and_description() {
         LifeTotal => LifeTotal, "each opponent's life total";
         StartingLife => StartingLife, "each opponent's starting life total";
         CardsInHand => CardsInHand, "the number of cards in each opponent's hand";
+        CardsInLibrary => CardsInLibrary, "the number of cards in each opponent's library";
+        CardsInGraveyard => CardsInGraveyard, "the number of cards in each opponent's graveyard";
+        TurnsTaken => TurnsTaken, "the number of turns each opponent has taken";
         CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
+        Speed => Speed, "each opponent's speed";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);
         assert_witness(&value, token, text);
@@ -218,5 +245,29 @@ fn nested_value_preserves_grouping_and_selector_in_both_outputs() {
             "EffectValue::Fixed",
         ]
         .map(name_value)
+    );
+}
+
+#[test]
+fn describes_batch_etb_and_second_main_phase() {
+    use managym_state::{
+        ability::{Actor, Per, TriggerCondition, TriggerSubject, TurnStep},
+        predicate::CardPredicate,
+    };
+    let batch_etb = TriggerCondition::EntersTheBattlefield {
+        subject: TriggerSubject::you_control(CardPredicate::token()),
+        per: Per::Batch,
+    };
+    let batch_text = super::condition_description(&batch_etb, "enchanted creature");
+    assert!(
+        batch_text.starts_with("Whenever one or more")
+            && batch_text.ends_with("enter the battlefield"),
+        "got: {batch_text}"
+    );
+    let second_main = TriggerCondition::beginning_of(TurnStep::SecondMain, Actor::You);
+    let second_main_text = super::condition_description(&second_main, "enchanted creature");
+    assert_eq!(
+        second_main_text,
+        "At the beginning of your second main phase"
     );
 }

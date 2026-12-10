@@ -219,6 +219,12 @@ impl Serialize for CardJson<'_> {
         if !value.counters.is_empty() {
             map.serialize_entry("counters", &value.counters)?;
         }
+        if let Some(chosen) = &value.chosen_creature_type {
+            map.serialize_entry("chosen_creature_type", chosen)?;
+        }
+        if value.discarded_this_turn {
+            map.serialize_entry("discarded_this_turn", &true)?;
+        }
         if value.face_down {
             map.serialize_entry("face_down", &true)?;
         }
@@ -277,6 +283,12 @@ impl Serialize for ManaCostJson<'_> {
                 .collect();
             map.serialize_entry("monocolored_hybrid", &colors)?;
         }
+        if value.phyrexian != [0; 5] {
+            map.serialize_entry("phyrexian", &value.phyrexian)?;
+        }
+        if value.phyrexian_any != 0 {
+            map.serialize_entry("phyrexian_any", &value.phyrexian_any)?;
+        }
         map.serialize_entry("mana_value", &i32::from(value.mana_value))?;
         map.end()
     }
@@ -308,6 +320,9 @@ impl Serialize for CastPermissionJson<'_> {
         if let Some(cost) = &value.cost {
             map.serialize_entry("cost", &ManaCostJson(cost))?;
         }
+        if let Some(cost) = &value.cost_increase {
+            map.serialize_entry("cost_increase", &ManaCostJson(cost))?;
+        }
         if value.face_down {
             map.serialize_entry("face_down", &true)?;
         }
@@ -319,6 +334,9 @@ impl Serialize for CastPermissionJson<'_> {
         }
         if value.follows_source_controller {
             map.serialize_entry("follows_source_controller", &true)?;
+        }
+        if value.lands_enter_tapped {
+            map.serialize_entry("lands_enter_tapped", &true)?;
         }
         if value.on_adventure {
             map.serialize_entry("on_adventure", &true)?;
@@ -335,6 +353,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.play_lands {
             map.serialize_entry("play_lands", &true)?;
         }
+        if value.put_lore_counter_on_source {
+            map.serialize_entry("put_lore_counter_on_source", &true)?;
+        }
         map.serialize_entry("player_id", &value.player_id)?;
         if value.prepared {
             map.serialize_entry("prepared", &true)?;
@@ -348,8 +369,17 @@ impl Serialize for CastPermissionJson<'_> {
         if value.through_next_turn {
             map.serialize_entry("through_next_turn", &true)?;
         }
+        if value.until_your_next_end_step {
+            map.serialize_entry("until_your_next_end_step", &true)?;
+        }
+        if value.one_of {
+            map.serialize_entry("one_of", &true)?;
+        }
         if value.waterbend {
             map.serialize_entry("waterbend", &true)?;
+        }
+        if value.warped {
+            map.serialize_entry("warped", &true)?;
         }
         map.end()
     }
@@ -395,6 +425,9 @@ impl Serialize for StackObjectJson<'_> {
         if let Some(keywords) = &value.granted_keywords {
             map.serialize_entry("granted_keywords", &sorted_record(keywords))?;
         }
+        if let Some(name) = &value.chosen_creature_type {
+            map.serialize_entry("chosen_creature_type", name)?;
+        }
         if value.flashback {
             map.serialize_entry("flashback", &true)?;
         }
@@ -403,6 +436,12 @@ impl Serialize for StackObjectJson<'_> {
         }
         if value.kicked {
             map.serialize_entry("kicked", &true)?;
+        }
+        if let Some(keyword) = &value.cast_with {
+            map.serialize_entry("cast_with", keyword)?;
+        }
+        if let Some(defender) = value.sneak_defender {
+            map.serialize_entry("sneak_defender", &defender)?;
         }
         map.serialize_entry("kind", &(value.kind as i32))?;
         map.serialize_entry("source_card_registry_key", &value.source_card_registry_key)?;
@@ -548,6 +587,10 @@ struct CardMana {
     hybrid: Vec<[u8; 2]>,
     #[serde(default)]
     monocolored_hybrid: Vec<u8>,
+    #[serde(default)]
+    phyrexian: [u8; 5],
+    #[serde(default)]
+    phyrexian_any: u8,
 }
 pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost, D::Error> {
     let raw = CardMana::deserialize(deserializer)?;
@@ -555,7 +598,13 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
     cost[..6].copy_from_slice(&raw.cost);
     let colored = raw.cost.iter().map(|v| *v as usize).sum::<usize>()
         + raw.hybrid.len()
-        + 2 * raw.monocolored_hybrid.len();
+        + 2 * raw.monocolored_hybrid.len()
+        + raw
+            .phyrexian
+            .iter()
+            .map(|&count| usize::from(count))
+            .sum::<usize>()
+        + usize::from(raw.phyrexian_any);
     cost[6] = usize::from(raw.mana_value)
         .checked_sub(colored)
         .ok_or_else(|| serde::de::Error::custom("invalid mana value"))? as u8;
@@ -592,6 +641,8 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
         hybrid,
         purpose: Default::default(),
         x: 0,
+        phyrexian: raw.phyrexian,
+        phyrexian_any: raw.phyrexian_any,
     })
 }
 pub fn optional_mana_cost<'de, D: Deserializer<'de>>(
@@ -721,6 +772,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn phyrexian_cost_json_preserves_pips_and_historical_omissions() {
+        let mut cost = ManaCost::parse("{2}{W/U}{B/P}{R/P}{R/P}");
+        cost.phyrexian_any = 1;
+        cost.mana_value += 1;
+        let wire = serde_json::to_value(ManaCostJson(&cost)).unwrap();
+        assert_eq!(wire["phyrexian"], serde_json::json!([0, 0, 1, 2, 0]));
+        assert_eq!(wire["phyrexian_any"], 1);
+        assert_eq!(mana_cost(wire).unwrap(), cost);
+
+        let historical = serde_json::json!({"cost": [0, 0, 1, 0, 0, 0], "mana_value": 3});
+        let decoded = mana_cost(historical.clone()).unwrap();
+        assert_eq!(decoded, ManaCost::parse("{2}{B}"));
+        assert_eq!(
+            serde_json::to_value(ManaCostJson(&decoded)).unwrap(),
+            historical
+        );
+        assert!(mana_cost(serde_json::json!({
+            "cost": [0, 0, 0, 0, 0, 0],
+            "phyrexian": [0, 0, 2, 0, 0],
+            "mana_value": 1
+        }))
+        .is_err());
+    }
+
+    #[test]
     fn historical_captures_move_battlefield_and_spell_rows_onto_their_records() {
         use crate::{
             flow::game::Game,
@@ -756,7 +832,8 @@ mod tests {
             .map(|card| game.state.object_of(card))
             .find(|object| game.state[*object].name == "Lightning Bolt")
             .expect("a spell in the deck");
-        game.push_spell_to_stack(spell, first, vec![], vec![], Default::default());
+        game.announce_spell_on_stack(first, spell, Default::default())
+            .unwrap();
         let current = Observation::for_player(&game, PlayerId(0));
         assert!(!current.historical());
         // The same observation as a capture written before card records.
@@ -917,16 +994,22 @@ pub(super) struct WireCardData {
     /// (`TurnState::graveyard_arrivals`); policy input v11.
     #[serde(default)]
     pub put_into_graveyard_this_turn: bool,
+    /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
+    #[serde(default)]
+    pub discarded_this_turn: bool,
     /// Counters on the card off the battlefield, by kind name.
     #[serde(default)]
     pub counters: BTreeMap<String, i32>,
+    /// The creature type an emblem was created with.
+    #[serde(default)]
+    pub chosen_creature_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chosen: Option<crate::state::permanent::EntryChoice>,
+    pub chosen: Option<crate::state::permanent::ValueChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front_mana_value: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -973,6 +1056,16 @@ pub(super) struct WirePermanentData {
     /// Exhaust abilities this object has activated at least once.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: i32,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub power_up_activations: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub phased_out: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub designations: Vec<String>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub class_level: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_modes: Vec<usize>,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
@@ -984,14 +1077,17 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: i32,
     pub temp_subtypes: Vec<String>,
-    /// Effective keywords — printed keywords unioned with until-EOT grants
-    /// (Yip Yip! flying, Enter the Avatar State, ...): what the permanent can
-    /// actually do now. The battlefield card entry reads the same layered view.
+    /// Effective keywords after layered grants and removals. The battlefield
+    /// card entry reads the same layered view.
     pub keywords: KeywordData,
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i32>,
+    /// Counter kinds (`CounterKind` names in snake case) this permanent's
+    /// controller put on this appearance this turn (CR 122.6, 400.7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1031,7 +1127,13 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damaged_permanents: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crewed_vehicles: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_permanents: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(usize, u32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activation_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1040,6 +1142,10 @@ pub(super) struct WirePermanentData {
     pub entered_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacked_this_turn: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<String>,
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1102,9 +1208,15 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub kicked: bool,
     #[serde(default)]
+    pub cast_with: Option<String>,
+    #[serde(default)]
+    pub sneak_defender: Option<i32>,
+    #[serde(default)]
     pub from_prepared: bool,
     #[serde(default)]
     pub flashback: bool,
+    #[serde(default)]
+    pub chosen_creature_type: Option<String>,
     #[serde(default)]
     pub cast_from_graveyard: bool,
     /// A spell's card record (zone stack, with its announced X); absent for
@@ -1130,7 +1242,9 @@ impl From<WireCardData> for CardData {
             x: w.x,
             from_battlefield_this_turn: w.from_battlefield_this_turn,
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
+            discarded_this_turn: w.discarded_this_turn,
             counters: w.counters,
+            chosen_creature_type: w.chosen_creature_type,
             characteristics: CharacteristicsData {
                 name: w.name,
                 text_box: w.text_box,
@@ -1179,11 +1293,17 @@ impl From<WirePermanentData> for PermanentData {
             dealt_combat_damage: w.dealt_combat_damage,
             attacking: w.attacking,
             exhausted_abilities: w.exhausted_abilities,
+            power_up_activations: w.power_up_activations,
+            phased_out: w.phased_out,
+            designations: w.designations,
+            class_level: w.class_level,
+            chosen_modes: w.chosen_modes,
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
             granted_firebending: w.granted_firebending,
             temp_subtypes: w.temp_subtypes,
             counters: w.counters,
+            counters_put_this_turn: w.counters_put_this_turn,
             attached_to: w.attached_to,
             name: w.name,
             creature_types: w.creature_types,
@@ -1196,10 +1316,15 @@ impl From<WirePermanentData> for PermanentData {
             face_down: w.face_down,
             combat_damage_to_players: w.combat_damage_to_players,
             damaged_permanents: w.damaged_permanents,
+            crewed_vehicles: w.crewed_vehicles,
+            chosen_permanents: w.chosen_permanents,
             ability_resolutions: w.ability_resolutions,
+            activation_resolutions: w.activation_resolutions,
             used_abilities: w.used_abilities,
             entered_this_turn: w.entered_this_turn,
             attacked_this_turn: w.attacked_this_turn,
+            kicked: w.kicked,
+            cast_with: w.cast_with,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
             effects: w.effects,
             timestamp: w.timestamp,
@@ -1233,7 +1358,9 @@ impl PermanentData {
             x: None,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
+            discarded_this_turn: false,
             counters: BTreeMap::new(),
+            chosen_creature_type: None,
             characteristics: self.characteristics.clone(),
         })
     }
@@ -1265,11 +1392,17 @@ impl Serialize for PermanentData {
             dealt_combat_damage: self.dealt_combat_damage,
             attacking: self.attacking,
             exhausted_abilities: self.exhausted_abilities,
+            power_up_activations: self.power_up_activations,
+            phased_out: self.phased_out,
+            designations: self.designations.clone(),
+            class_level: self.class_level,
+            chosen_modes: self.chosen_modes.clone(),
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
             granted_firebending: self.granted_firebending,
             temp_subtypes: self.temp_subtypes.clone(),
             counters: self.counters.clone(),
+            counters_put_this_turn: self.counters_put_this_turn.clone(),
             attached_to: self.attached_to,
             name: self.name.clone(),
             creature_types: self.creature_types.clone(),
@@ -1282,10 +1415,15 @@ impl Serialize for PermanentData {
             face_down: self.face_down,
             combat_damage_to_players: self.combat_damage_to_players.clone(),
             damaged_permanents: self.damaged_permanents.clone(),
+            crewed_vehicles: self.crewed_vehicles.clone(),
+            chosen_permanents: self.chosen_permanents.clone(),
             ability_resolutions: self.ability_resolutions.clone(),
+            activation_resolutions: self.activation_resolutions.clone(),
             used_abilities: self.used_abilities.clone(),
             entered_this_turn: self.entered_this_turn,
             attacked_this_turn: self.attacked_this_turn,
+            kicked: self.kicked,
+            cast_with: self.cast_with.clone(),
             dealt_damage_this_turn: self.dealt_damage_this_turn,
             effects: self.effects.clone(),
             timestamp: self.timestamp,
@@ -1319,8 +1457,11 @@ impl From<WireStackObjectData> for StackObjectData {
             x: w.x,
             granted_keywords: w.granted_keywords,
             kicked: w.kicked,
+            cast_with: w.cast_with,
+            sneak_defender: w.sneak_defender,
             from_prepared: w.from_prepared,
             flashback: w.flashback,
+            chosen_creature_type: w.chosen_creature_type,
             spell: w.card.map(|mut card| {
                 card.characteristics.mana_cost.x = w.x_symbols;
                 let spell = SpellData::from_legacy_card(card, w.x);
@@ -1363,7 +1504,9 @@ impl SpellData {
             x: self.has_announced_x.then_some(x),
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
+            discarded_this_turn: false,
             counters: BTreeMap::new(),
+            chosen_creature_type: None,
             characteristics: self.characteristics.clone(),
         }
     }

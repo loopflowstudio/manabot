@@ -2,7 +2,6 @@
 
 from collections import Counter
 from dataclasses import replace
-import json
 from pathlib import Path
 from unittest.mock import Mock
 from weakref import ReferenceType, ref
@@ -17,14 +16,13 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval import agents
 from manabot.eval.agent_loader import load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache
-from manabot.eval.batch_play import play_batch, play_deals
-from manabot.eval.pairing import PairingSpec, play_pairing
+from manabot.eval.batch_play import play_deals, play_resolved
+from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ObservationConfig
 from manabot.policy.inference import Evaluator
 from manabot.policy.prepare import Prepared
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.registration import EvalPrecision
-from manabot.sim.replay import read_trace
 from tests.eval.policy_fixture import Logits, stub_evaluator
 from tests.eval.test_vector_eval import (
     _allies_lessons_matchup,
@@ -52,23 +50,13 @@ def uniform(batch: Prepared[np.ndarray]) -> np.ndarray:
 
 
 def assert_replay(out: Path, match: Match, outcome: Result | Exception) -> Result:
+    """Every leg settled valid from its verifying replay, leaving nothing on disk."""
     assert isinstance(outcome, Result), outcome
     assert len(outcome.blobs) == 4
-    replay = json.loads((out / "arena" / match.key / "replay.json").read_bytes())
-    assert replay["passed"] and replay["games"] == 4
+    assert all(row["valid"] for row in outcome.tables["plays"])
+    assert {row["replay_sha256"] for row in outcome.tables["card_plays"]}
+    assert not (out / "arena" / match.key).exists()
     return outcome
-
-
-def assert_same_games(expected_dir: Path, actual_dir: Path, match: Match) -> None:
-    trace = Path("arena") / match.key / "games/candidate__opponent.jsonl"
-    expected_games = read_trace(expected_dir / trace)
-    assert len(expected_games) == 4
-    actual_games = read_trace(actual_dir / trace)
-    for expected, actual in zip(expected_games, actual_games, strict=True):
-        expected_record = expected["record"]["games"][0]
-        actual_record = actual["record"]["games"][0]
-        for field in ("actions", "digests", "end"):
-            assert actual_record[field] == expected_record[field]
 
 
 def test_batch_emits_replay_checked_games_and_reports_forward_rows(
@@ -97,7 +85,7 @@ def test_batch_emits_replay_checked_games_and_reports_forward_rows(
     assert report.process_peak_rss_bytes > 0
 
 
-def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
+def test_two_checkpoints_stay_verified_and_resident_across_batches(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     space = ObservationSpace(ObservationConfig())
@@ -107,9 +95,6 @@ def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
         players=(checkpoint_player(first), checkpoint_player(second)), games=4
     )
     pairing = spec()
-    serial = tmp_path / "scalar"
-    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial))
-    scalar = play_pairing(match, pairing)
 
     hashes: Counter[Path] = Counter()
     file_sha256 = agents.file_sha256
@@ -122,20 +107,22 @@ def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
     cache = PolicyCache(
         lambda ref, precision: load_with_precision(ref, precision, device="cpu")
     )
+    played: list[Result] = []
     for run in ("cold", "warm"):
         outcomes: dict[str, Result | Exception] = {}
         out = tmp_path / run
-        report = play_batch(
+        report = play_resolved(
             [(match, pairing)],
             lambda match, result: outcomes.update({match.key: result}),
             policies=cache,
             output_dir=out,
         )
-        result = assert_replay(out, match, outcomes[match.key])
-        assert result.tables["plays"] == scalar.tables["plays"]
-        assert_same_games(serial, out, match)
+        played.append(assert_replay(out, match, outcomes[match.key]))
         assert (report.load_seconds > 0) == (run == "cold")
     assert cache.loads == 2
+    # Seeds follow the deal and role, so a warm cache replays the same games.
+    cold, warm = played
+    assert cold.tables["plays"] == warm.tables["plays"]
     assert hashes == {first.path: 1, second.path: 1}
 
 
@@ -163,7 +150,7 @@ def test_mixed_precision_routes_and_isolates_forward_errors(
     outcomes: dict[str, Result | Exception] = {}
     pairing = spec()
     cache = PolicyCache(load_stub)
-    report = play_batch(
+    report = play_resolved(
         [(full, pairing), (reduced, replace(pairing, precision="bf16"))],
         lambda match, result: outcomes.update({match.key: result}),
         policies=cache,
@@ -246,7 +233,7 @@ def test_five_policies_fit_through_four_resident_slots(
     bind = Mock(wraps=cache.forward)
     monkeypatch.setattr(cache, "forward", bind)
     outcomes: dict[str, Result | Exception] = {}
-    play_batch(
+    play_resolved(
         [(match, pairing) for match in matches],
         lambda match, outcome: outcomes.update({match.key: outcome}),
         policies=cache,
@@ -277,7 +264,7 @@ def test_load_failure_releases_capacity_for_the_waiting_deal(tmp_path: Path) -> 
 
     pairing = spec()
     outcomes: dict[str, Result | Exception] = {}
-    play_batch(
+    play_resolved(
         [(failed, pairing), (waiting, pairing)],
         lambda match, outcome: outcomes.update({match.key: outcome}),
         policies=PolicyCache(load_stub, capacity=1),
@@ -309,7 +296,7 @@ def test_host_admission_and_residency_errors_do_not_load_weights(
         (2, "players have different observation layouts"),
     ):
         outcomes: list[Result | Exception] = []
-        report = play_batch(
+        report = play_resolved(
             [(match, spec())],
             lambda _, outcome: outcomes.append(outcome),
             policies=PolicyCache(no_load, capacity=capacity),
@@ -333,16 +320,6 @@ def test_duplicate_matches_are_refused_before_emitting(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match=f"duplicate match key: {match.key}"):
         play_deals([match] * 2, emit, lambda _: pairing)
-
-    with pytest.raises(ValueError, match=f"duplicate match key: {match.key}"):
-        play_batch(
-            [(match, pairing)] * 2,
-            emit,
-            policies=PolicyCache(
-                lambda ref, precision: stub_evaluator(ref, precision, uniform)
-            ),
-            output_dir=tmp_path,
-        )
 
 
 @pytest.mark.parametrize(
@@ -376,7 +353,7 @@ def test_unverified_checkpoint_never_loads(
         candidate = candidate.model_copy(update={"checkpoint": checkpoint})
         match = match.model_copy(update={"players": (candidate, opponent)})
     outcomes: list[Result | Exception] = []
-    play_batch(
+    play_resolved(
         [(match, spec())],
         lambda _, result: outcomes.append(result),
         policies=cache,

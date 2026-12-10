@@ -228,6 +228,7 @@ class TraceEvent:
     open_hands: bool = False
     # Branch operations before this step, in order. Only their kinds are public.
     branched: list[str] | None = None
+    digest: str | None = None
 
 
 BRANCHING_INTERVENTIONS = (
@@ -290,6 +291,7 @@ class Trace:
     # Event indices (`len(events)`) at which the pilot swapped seats mid-game;
     # omitted from serialized JSON when empty so unswapped traces stay identical.
     seat_swaps: list[int] = field(default_factory=list)
+    final_digest: str | None = None
 
     def to_record(self) -> dict[str, Any]:
         """Borrow JSON payloads for immediate, read-only persistence.
@@ -312,6 +314,8 @@ class Trace:
             record["played_from"] = asdict(self.played_from)
         if self.final_opponent_hand is None:
             record.pop("final_opponent_hand")
+        if self.final_digest is None:
+            record.pop("final_digest")
         if not self.seat_swaps:
             record.pop("seat_swaps")
         else:
@@ -372,7 +376,7 @@ def event_record(event: TraceEvent) -> dict[str, Any]:
             None if event.bot_decision is None else asdict(event.bot_decision)
         ),
     }
-    for name in ("opponent_hand", "revision", "decision"):
+    for name in ("opponent_hand", "revision", "decision", "digest"):
         if record[name] is None:
             del record[name]
     if not event.boards:

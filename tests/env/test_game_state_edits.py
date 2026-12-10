@@ -459,7 +459,9 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
         for move in cards.capture.moves
         if move.cause == "move"
     }
-    assert any(row.name == "Spirit Token" and row.seat == seat for row in reduce_cards(cards))
+    assert any(
+        row.name == "Spirit Token" and row.seat == seat for row in reduce_cards(cards)
+    )
 
     options = managym.RestoreOptions.determinize(seat, 19, game_state_edits=edits)
     sampled = root.restore(options)
@@ -815,6 +817,13 @@ def test_edits_read_as_their_constructor_calls() -> None:
             ready=False,
             tapped=True,
         ),
+        managym.GameStateEdit.clear_hand(0),
+        managym.GameStateEdit.move_card(0, "Hill Giant", to="hand", zone="library"),
+        managym.GameStateEdit.move_card(1, "Gray Ogre", to="graveyard"),
+        managym.GameStateEdit.move_card(0, "Mountain", to="exile", zone="library"),
+        managym.GameStateEdit.move_card(
+            1, "Mountain", to="library_bottom", zone="library"
+        ),
     ]
     namespace = {"GameStateEdit": managym.GameStateEdit}
     for edit in edits:
@@ -823,3 +832,52 @@ def test_edits_read_as_their_constructor_calls() -> None:
     assert move(1, "Gray Ogre") == move(1, "Gray Ogre", None)
     assert managym.GameStateEdit.set_life(1, 5) != managym.GameStateEdit.set_life(0, 5)
     assert len(set(edits + edits)) == len(edits)
+
+
+def test_clear_hand_and_move_card_round_trip_and_validate(tmp_path: Path) -> None:
+    env = managym.Env(seed=7)
+    obs, _ = env.reset(setup())
+    while obs.turn.turn_number == 0:
+        obs, *_ = env.step(0)
+
+    edit = managym.GameStateEdit
+    with pytest.raises(
+        managym.AgentError, match="cannot move a card from hand to hand"
+    ):
+        edit.move_card(0, "Hill Giant", to="hand", zone="hand")
+    with pytest.raises(managym.AgentError, match="unknown variant"):
+        edit.move_card(0, "Hill Giant", to="missing")  # type: ignore[arg-type]
+    with pytest.raises(managym.AgentError, match="player"):
+        edit.clear_hand(2)
+
+    obs = env.edit_game_state([edit.clear_hand(0), edit.clear_hand(1)])
+    assert obs.agent.zone_counts[managym.ZoneEnum.HAND] == 0
+    assert obs.opponent.zone_counts[managym.ZoneEnum.HAND] == 0
+
+    obs = env.edit_game_state(
+        [
+            edit.move_card(0, "Hill Giant", to="hand", zone="library"),
+            edit.move_card(0, "Gray Ogre", to="graveyard", zone="library"),
+            edit.move_card(0, "Mountain", to="exile", zone="library"),
+            edit.move_card(1, "Hill Giant", to="library_bottom", zone="library"),
+        ]
+    )
+    assert [
+        c.characteristics.name
+        for c in obs.agent_cards
+        if c.zone == managym.ZoneEnum.HAND
+    ] == ["Hill Giant"]
+    assert obs.agent.zone_counts[managym.ZoneEnum.GRAVEYARD] == 1
+    assert obs.agent.zone_counts[managym.ZoneEnum.EXILE] == 1
+
+    raw = env.snapshot().to_replay_json()
+    cold = managym.GameSnapshot.from_replay_json(raw).restore()
+    assert cold.state_digest() == env.state_digest()
+    path = tmp_path / "hand_setup.json"
+    path.write_text(raw)
+    record = read_record(path)
+    assert len(record.games[0].interventions) == 2
+    replay = walk(record)
+    list(replay)
+    assert replay.stop is not None and replay.stop.status == "interrupted"
+    assert replay.env.state_digest() == env.state_digest()

@@ -164,9 +164,10 @@ class PolicySession(Protocol):
     (initial reset, each committed command by either seat, and terminal
     ``game_over``), with ``view.choices`` populated only when this seat is
     acting and ``view.observation.recent_events`` carrying the last step's
-    public events. ``choose(view)`` proposes an action for the already-observed
-    pending decision and may be retried without another ``observe()`` call;
-    recurrent policies should update state in ``observe()`` only.
+    events as this seat may see them. ``choose(view)`` proposes an action for
+    the already-observed pending decision and may be retried without another
+    ``observe()`` call; recurrent policies should update state in
+    ``observe()`` only.
     """
 
     def observe(self, view: PolicyView) -> None: ...

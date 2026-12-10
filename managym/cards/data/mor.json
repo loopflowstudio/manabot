@@ -1,0 +1,131 @@
+[
+  {
+    "key": "mor.ballyrush_banneret",
+    "scryfall_id": "a029814e-d84d-43e5-b483-e918871b3333",
+    "name": "Ballyrush Banneret",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"subtypes_any": ["Kithkin", "Soldier"]},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Kithkin spells and Soldier spells you cast cost {1} less to cast."
+  },
+  {
+    "key": "mor.chameleon_colossus",
+    "scryfall_id": "5459f1e6-7019-427d-9e2d-e494b3cd52d2",
+    "notes": ["CR 107.1b floors the bonus, not the creature's power."],
+    "name": "Chameleon Colossus",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["changeling"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}{G}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": "Power"},
+              "op": "Gt",
+              "right": 0
+            },
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "ModifyPt": {
+                    "power": {"value": "Property", "of": "This", "property": "Power"},
+                    "toughness": {"value": "Property", "of": "This", "property": "Power"}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"Protection": {"Color": "Black"}}],
+    "text_box": "Changeling (This card is every creature type.)\nProtection from black\n{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power."
+  },
+  {
+    "key": "mor.kindled_fury",
+    "scryfall_id": "993956c9-30d8-41ee-84c2-c06d0512aea4",
+    "name": "Kindled Fury",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["first_strike"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets +1/+0 and gains first strike until end of turn. (It deals combat damage before creatures without first strike.)"
+  },
+  {
+    "key": "mor.negate",
+    "scryfall_id": "5a501252-e722-4ebf-bcf7-f53a42745fa7",
+    "name": "Negate",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "none_of": [{"card_type": "Creature"}]}
+      }
+    ],
+    "text_box": "Counter target noncreature spell."
+  },
+  {
+    "key": "mor.taurean_mauler",
+    "scryfall_id": "d50b5df1-b658-4df0-900e-79c44599b93e",
+    "name": "Taurean Mauler",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["changeling"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nWhenever an opponent casts a spell, you may put a +1/+1 counter on this creature."
+  }
+]

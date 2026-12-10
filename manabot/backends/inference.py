@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import platform
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, cast
 
 from manabot.backends import resolve
 from manabot.infra.config import (
@@ -14,24 +14,30 @@ from manabot.infra.config import (
     cuda_bf16_model_supported,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.checkpoint import NotAContainer, read_container, read_metadata
+from manabot.policy.checkpoint import (
+    NotAContainer,
+    PolicyCheckpoint,
+    read_container,
+    read_metadata,
+)
 from manabot.policy.inference import (
     EvalTarget as EvalTarget,
     InferenceExecution,
     InferenceLayout,
     PolicyEvaluator,
     PolicyRows,
+    ScenePolicy,
     V11Policy,
     checkpoint_projection,
 )
-from manabot.scene.checkpoint import scene_family
+from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
+from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
     import numpy as np
 
-    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.policy.prepare import Prepared
 
 EVAL_DEVICES: tuple[EvalTarget, ...] = ("cuda", "mlx", "mps", "cpu")
@@ -149,12 +155,19 @@ def select_device(
     return target
 
 
-def recommended_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecision:
+def recommended_eval_precision(
+    device: EvalTarget, model: ModelConfig | SceneConfig
+) -> EvalPrecision:
     """Choose precision from device family and model shape, independent of this host."""
     if device == "mlx":
-        return "bf16" if model.hidden_dim >= BF16_MIN_HIDDEN_DIM else "float32"
+        width = model.width if isinstance(model, SceneConfig) else model.hidden_dim
+        return "bf16" if width >= BF16_MIN_HIDDEN_DIM else "float32"
     # The measured L4 padded SDPA kernel needs 8-aligned head widths.
-    if device == "cuda" and cuda_bf16_model_supported(model):
+    if (
+        device == "cuda"
+        and isinstance(model, ModelConfig)
+        and cuda_bf16_model_supported(model)
+    ):
         return "bf16"
     return "float32"
 
@@ -180,7 +193,9 @@ def bf16_supported(device: EvalTarget) -> bool:
     return bf16_unavailable_reason(device) is None
 
 
-def resolve_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecision:
+def resolve_eval_precision(
+    device: EvalTarget, model: ModelConfig | SceneConfig
+) -> EvalPrecision:
     """Select the recommended precision if available on this host."""
     precision = recommended_eval_precision(device, model)
     if precision == "bf16" and not bf16_supported(device):
@@ -216,7 +231,7 @@ def _mlx_checkpoint_unavailable_reason(path: Path) -> str | None:
     except NotAContainer:
         return "MLX requires a portable policy checkpoint"
     if scene_family(record):
-        return "Scene checkpoints require Torch and cannot use MLX"
+        return None
     config = ModelConfig.from_checkpoint(record["hypers"]["agent_hypers"])
     for name, field in ModelConfig.model_fields.items():
         if name not in MLX_MODEL_FIELDS and getattr(config, name) != field.get_default(
@@ -253,19 +268,12 @@ def load_evaluator(
         validate_eval_precision(device, precision)
     if device == "mlx" and (reason := _mlx_checkpoint_unavailable_reason(path)):
         raise ValueError(reason)
-    if precision is None:
-        checkpoint = (
-            read_container(path)
-            if device == "mlx"
-            else resolve("torch").read_policy(str(path))
-        )
-        precision = resolve_eval_precision(device, checkpoint.model)
-    else:
-        checkpoint = path
     profiler = profiler if profiler is not None else Profiler(enabled=False)
     compiled = compiled and device == "cuda"
 
     if device == "mlx":
+        checkpoint = read_container(path)
+        precision = precision or resolve_eval_precision(device, checkpoint.model)
         backend = resolve(
             "mlx", precision="bfloat16" if precision == "bf16" else "float32"
         )
@@ -274,8 +282,12 @@ def load_evaluator(
     else:
         from manabot.backends.torch import placement
 
+        torch_checkpoint: Path | PolicyCheckpoint = path
+        if precision is None:
+            torch_checkpoint = resolve("torch").read_policy(str(path))
+            precision = resolve_eval_precision(device, torch_checkpoint.model)
         model, run = placement.load_forward(
-            checkpoint,
+            torch_checkpoint,
             precision,
             device,
             compiled=compiled,
@@ -287,6 +299,9 @@ def load_evaluator(
         # Evaluators bind the one-row entry; no measurement yet favors
         # bucketed rows for batched evaluation off CUDA.
         layout = InferenceLayout.fastest(device, model.config.attention_on, rows=1)
+    # The model reports whether compilation took effect (MANABOT_TORCH_COMPILE=0
+    # turns a requested compile into an eager forward).
+    compiled = bool(getattr(model, "_compile_forward", False))
     execution = InferenceExecution(
         "mlx" if device == "mlx" else "torch", device, precision, layout, compiled
     )
@@ -305,19 +320,29 @@ def load_evaluator(
 
 def load_scene_evaluator(
     path: Path,
-    precision: EvalPrecision,
+    precision: EvalPrecision | None,
     *,
-    device: Literal["cpu", "cuda", "mps"],
-    profiler: Profiler | None,
-    metrics: ForwardMetrics | None,
+    device: EvalTarget,
+    profiler: Profiler | None = None,
+    metrics: ForwardMetrics | None = None,
 ) -> PolicyEvaluator[ScenePolicy]:
-    from manabot.backends.torch import placement
-
-    validate_eval_precision(device, precision)
+    if precision is not None:
+        validate_eval_precision(device, precision)
+    checkpoint = read_scene_checkpoint(path, read_metadata(path))
+    precision = precision or resolve_eval_precision(device, checkpoint.model)
     profiler = profiler if profiler is not None else Profiler(enabled=False)
-    model, run = placement.load_forward(
-        path, precision, device, scene=True, profiler=profiler, metrics=metrics
-    )
+    if device == "mlx":
+        backend = resolve(
+            "mlx", precision="bfloat16" if precision == "bf16" else "float32"
+        )
+        model, _ = backend.load_policy(checkpoint)
+        run = model.host_forward(profiler)
+    else:
+        from manabot.backends.torch import placement
+
+        model, run = placement.load_forward(
+            checkpoint, precision, device, profiler=profiler, metrics=metrics
+        )
 
     def project(rows: PolicyRows) -> Prepared[np.ndarray]:
         if not isinstance(rows, SceneRows):
@@ -326,7 +351,13 @@ def load_scene_evaluator(
 
     return PolicyEvaluator(
         model,
-        InferenceExecution("torch", device, precision, None),
+        InferenceExecution(
+            "mlx" if device == "mlx" else "torch",
+            device,
+            precision,
+            None,
+            compiled=device == "mlx",
+        ),
         project,
         run,
         profiler,

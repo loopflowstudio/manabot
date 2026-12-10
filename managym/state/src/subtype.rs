@@ -13,7 +13,18 @@
 //! follow CR 205.3m (2026-11-06), with Oracle's ASCII apostrophes.
 
 /// The card type whose subtype list contains a name (CR 205.3g–m).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
 pub enum SubtypeCategory {
     Artifact,
     Creature,
@@ -117,6 +128,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Cyclops", Creature),
     ("Dalek", Creature),
     ("Dauthi", Creature),
+    ("Dellian", Planeswalker),
     ("Demigod", Creature),
     ("Demon", Creature),
     ("Denobulan", Creature),
@@ -293,6 +305,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Octopus", Creature),
     ("Officer", Creature),
     ("Ogre", Creature),
+    ("Oko", Planeswalker),
     ("Omen", Spell),
     ("Ooze", Creature),
     ("Orb", Creature),
@@ -317,6 +330,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Pirate", Creature),
     ("Plains", Land),
     ("Plan", Enchantment),
+    ("Planet", Land),
     ("Plant", Creature),
     ("Platypus", Creature),
     ("Porcupine", Creature),
@@ -410,6 +424,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Tentacle", Creature),
     ("Terminus", Artifact),
     ("Tetravite", Creature),
+    ("Tezzeret", Planeswalker),
     ("Thalakos", Creature),
     ("Tholian", Creature),
     ("Thopter", Creature),
@@ -508,6 +523,29 @@ pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -
     subtype_category(subtype) == Some(wanted)
 }
 
+/// The basic land types in WUBRG order (CR 205.3i); `PropertyValue::basic_land_types`
+/// assigns bits in this order.
+pub const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// The creature types Lorwyn Eclipsed cards list for a closed type choice.
+pub const LORWYN_CREATURE_TYPES: [&str; 8] = [
+    "Elemental",
+    "Elf",
+    "Faerie",
+    "Giant",
+    "Goblin",
+    "Kithkin",
+    "Merfolk",
+    "Treefolk",
+];
+
+/// Whether `name` is one of the five basic land types (CR 205.3i).
+pub fn is_basic_land_type(name: &str) -> bool {
+    BASIC_LAND_TYPES
+        .iter()
+        .any(|basic| basic.eq_ignore_ascii_case(name))
+}
+
 /// CR 205.3m. An unlisted name is not a creature type; debug builds reject it,
 /// so a new subtype must be classified before any rule reads it.
 pub fn is_creature_type(subtype: &str) -> bool {
@@ -520,7 +558,7 @@ pub fn is_creature_type(subtype: &str) -> bool {
 /// creature type at once ("all creature types", Soulstone Sanctuary). "All"
 /// is one value rather than an enumeration of the creature-type list, so it
 /// also covers types no card in the catalog names.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, crate::walk::Walk)]
 pub enum CreatureTypes {
     /// Sorted and distinct.
     Listed(Vec<String>),

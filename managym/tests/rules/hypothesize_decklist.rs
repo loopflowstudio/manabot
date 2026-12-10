@@ -79,25 +79,16 @@ fn alternate_truth(env: &Env, known: &KnownDecklist) -> Env {
     if !game.is_game_over() && game.action_space().unwrap().player == Some(known.opponent) {
         // Recompute the mutated truth's offers at the same binding revision.
         let (space, aliases) = game.fold_action_space(game.priority_action_space(known.opponent));
-        let published = game.published_decision.as_mut().unwrap();
+        let published = Arc::make_mut(game.published_decision.as_mut().unwrap());
         published.space = space;
         published.aliases = aliases;
     }
     alternate
 }
 
-fn state_digest(game: &Game) -> String {
-    snapshot::state_digest(
-        &game.state,
-        game.action_space(),
-        &game.pending_choice,
-        game.skip_trivial,
-        game.skip_trivial_count,
-    )
-}
-
 fn assert_same_game(left: &Game, right: &Game) {
-    assert_eq!(state_digest(left), state_digest(right));
+    let pack = default_content_pack();
+    assert_eq!(left.state_digest_over(pack), right.state_digest_over(pack));
     assert_eq!(format!("{:?}", left.state), format!("{:?}", right.state));
     assert_eq!(left.decision_memory, right.decision_memory);
     assert_eq!(
@@ -178,7 +169,12 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
         assert_same_game(branch.game.as_ref().unwrap(), other.game.as_ref().unwrap());
         assert!(branch.reset_setup.is_none() && other.reset_setup.is_none());
         assert!(branch.heuristics[1].is_none() && other.heuristics[1].is_none());
-        assert!(branch.heuristic_events.is_empty() && other.heuristic_events.is_empty());
+        for position in [&branch, &other] {
+            let view = position
+                .observation_for_player_with_events(viewer.0)
+                .unwrap();
+            assert!(view.recent_events.is_empty());
+        }
         assert_eq!(branch.seed(), seed);
         assert_eq!(other.seed(), seed);
         assert_eq!(branch.snapshot().unwrap().seed(), seed);
@@ -215,7 +211,11 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
                 .unwrap()
                 .hypothesis_sorted_by_old_printing(&known, &deck, seed)
                 .unwrap();
-            assert_ne!(state_digest(&wrong), state_digest(&wrong_other));
+            let pack = default_content_pack();
+            assert_ne!(
+                wrong.state_digest_over(pack),
+                wrong_other.state_digest_over(pack)
+            );
 
             assert!(source.flat_mc_scores(1, 1, 3, 10).is_err());
             assert!(source.flat_mc_scores_fixed_world(1, 3, 10).is_err());
@@ -411,7 +411,9 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
     // in the seven hand slots to resume this already-completed selection.
     let mut frame = EffectFrame::new(
         viewer,
-        vec![Effect::choose_one(vec![vec![], vec![Effect::gain_life(2)]])],
+        vec![Effect::ChooseOne {
+            options: vec![vec![], vec![Effect::gain_life(2)]],
+        }],
     );
     frame.selected = giants;
     frame.selected_from = Some(

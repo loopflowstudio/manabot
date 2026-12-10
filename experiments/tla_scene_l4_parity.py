@@ -35,7 +35,7 @@ def train(config: ParityConfig) -> None:
                 "scene_block_attribution",
                 os.environ | {"CUBLAS_WORKSPACE_CONFIG": ":4096:8"},
             ),
-            ("train_mode_collection_and_learner_agree", os.environ.copy()),
+            ("scene_collection_and_learner_agree_at_training_sizes", os.environ.copy()),
         ):
             result = subprocess.run(
                 [

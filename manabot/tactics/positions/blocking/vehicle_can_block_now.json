@@ -1,0 +1,200 @@
+{
+  "name": "vehicle_can_block_now",
+  "category": "blocking",
+  "note": "Crew with the Merchant to catch the flyer and let the Soldier survive the Raider. On the return attack you need both the Soldier and the Warship.",
+  "decks": {
+    "hero": {
+      "Earth Kingdom Soldier": 1,
+      "Fire Nation Warship": 1,
+      "Plains": 37,
+      "Unlucky Cabbage Merchant": 1
+    },
+    "villain": {
+      "Fire Nation Raider": 1,
+      "Glider Kids": 1,
+      "Plains": 38
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {
+          "name": "Fire Nation Warship"
+        },
+        {
+          "name": "Unlucky Cabbage Merchant"
+        },
+        {
+          "name": "Earth Kingdom Soldier",
+          "counters": {
+            "plus_one_plus_one": 2
+          }
+        }
+      ]
+    },
+    "villain": {
+      "life": 7,
+      "battlefield": [
+        {
+          "name": "Glider Kids",
+          "counters": {
+            "plus_one_plus_one": 1
+          }
+        },
+        {
+          "name": "Fire Nation Raider",
+          "counters": {
+            "plus_one_plus_one": 1
+          }
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Fire Nation Raider"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {
+      "kind": "activate",
+      "card": "Fire Nation Warship"
+    },
+    {
+      "kind": "select",
+      "card": "Unlucky Cabbage Merchant"
+    },
+    {
+      "kind": "pay"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "block",
+      "card": "Earth Kingdom Soldier",
+      "attacker": "Fire Nation Raider"
+    },
+    {
+      "kind": "block",
+      "card": "Fire Nation Warship",
+      "attacker": "Glider Kids"
+    },
+    {
+      "kind": "activate",
+      "card": "Fire Nation Warship"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "activate",
+      "card": "Fire Nation Warship"
+    },
+    {
+      "kind": "select",
+      "card": "Unlucky Cabbage Merchant"
+    },
+    {
+      "kind": "pay"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "play_land",
+      "card": "Plains"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Earth Kingdom Soldier"
+    },
+    {
+      "kind": "attack",
+      "card": "Fire Nation Warship"
+    },
+    {
+      "kind": "activate",
+      "card": "Fire Nation Warship"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "pass"
+      }
+    ],
+    [
+      {
+        "kind": "activate",
+        "card": "Fire Nation Warship"
+      },
+      {
+        "kind": "select",
+        "card": "Earth Kingdom Soldier"
+      }
+    ]
+  ],
+  "win_by": 3
+}

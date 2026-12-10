@@ -52,6 +52,28 @@ fn mindsparker_burns_opponents_casting_white_or_blue_instants_and_sorceries() {
 }
 
 #[test]
+fn mindsparker_triggers_once_for_a_white_blue_spell_and_survives_its_countering() {
+    use crate::support::play::{cast, choose_mode, resolve_top};
+
+    let mut s = five_color_setup(&["Mindsparker", "Fatehold Charm", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(1, "Mindsparker");
+    s.set_player_mana_pool(1, "UU");
+    let spell = cast(&mut s, "Fatehold Charm");
+    choose_mode(&mut s, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    let mut countered = s.clone();
+    crate::counter_pending_spell(&mut countered, spell, 1);
+    resolve_top(&mut countered);
+    countered.assert_life(0, 18);
+    assert!(countered.game().state.stack_objects.is_empty());
+
+    resolve_top(&mut s);
+    s.assert_life(0, 18);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+}
+
+#[test]
 fn token_producer_primeval_bounty() {
     let mut s = five_color_setup(&["Primeval Bounty", "Gray Ogre", "Sol Ring"]);
     enter_and_settle(&mut s, "Primeval Bounty");
@@ -73,6 +95,34 @@ fn token_producer_primeval_bounty() {
     enter_and_settle(&mut s, "Forest");
     s.assert_life(0, 23);
     assert_eq!(s.battlefield_permanents_named(0, "Beast Token"), [beast]);
+}
+
+#[test]
+fn primeval_bounty_resolves_each_cast_trigger_independently_of_its_spell() {
+    use crate::support::play::resolve_top;
+    for creature in [true, false] {
+        let mut s = five_color_setup(&["Primeval Bounty", "Gray Ogre", "Sol Ring", "Counterspell"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(1, "UU");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Primeval Bounty");
+        let spell = cast_owned(&mut s, if creature { "Gray Ogre" } else { "Sol Ring" });
+        if !creature {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        let mut countered = s.clone();
+        crate::counter_pending_spell(&mut countered, spell, 1);
+        for branch in [&mut s, &mut countered] {
+            resolve_top(branch);
+            assert_eq!(
+                branch.battlefield_permanents_named(0, "Beast Token").len(),
+                usize::from(creature)
+            );
+            assert_eq!(counters(branch, ogre), if creature { 0 } else { 3 });
+        }
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    }
 }
 
 #[test]
@@ -124,12 +174,13 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
             Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::at_least(
                     ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                     2,
                 )),
-                effects: vec![Effect::draw_cards(1.into())],
+                program: vec![Effect::draw_cards(1.into())].into(),
             },
         );
     }
@@ -183,7 +234,7 @@ fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its
                     CardPredicate::creature(),
                 )),
                 intervening_if: None,
-                effects: vec![Effect::draw_cards(1.into())],
+                program: vec![Effect::draw_cards(1.into())].into(),
             },
         );
         let priest_card = enter_until_target(&mut s, "Banisher Priest");
@@ -194,6 +245,9 @@ fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its
         }
         let hand = s.zone_size(1, ZoneType::Hand);
         let priest = permanent_of(&s, priest_card).unwrap();
+        if early {
+            s.pass_priority(); // the trigger was placed while player 1 held priority
+        }
         bolt(&mut s, priest);
         settle(&mut s);
         assert!(permanent_of(&s, priest_card).is_none());

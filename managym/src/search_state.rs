@@ -10,7 +10,10 @@ use rand::RngCore;
 use serde::Serialize;
 
 use crate::{
-    agent::{action::ActionSpace, observation::Observation},
+    agent::{
+        action::{ActionSpace, AgentError},
+        observation::Observation,
+    },
     flow::game::PendingChoice,
     state::game_object::PlayerId,
     Game,
@@ -138,6 +141,10 @@ fn identity_with_rng(game: &Game, rng_probe: [u64; 8]) -> SearchStateIdentity {
 /// Derive independent authority, legal-surface, viewer, and diagnostic evidence
 /// for one exact logical rules state using fixed serialization order.
 pub fn witness(game: &Game) -> SearchStateWitness {
+    try_witness(game).expect("valid search witness")
+}
+
+pub(crate) fn try_witness(game: &Game) -> Result<SearchStateWitness, AgentError> {
     #[cfg(feature = "benchmark")]
     let _witness = crate::benchmark_search::Timer::new("witness_construction");
     let rng_probe = rng_probe(game);
@@ -147,8 +154,10 @@ pub fn witness(game: &Game) -> SearchStateWitness {
     } = identity_with_rng(game, rng_probe);
     #[cfg(feature = "benchmark")]
     let _views = crate::benchmark_search::Timer::new("witness/projections_and_hashes");
-    let viewers = [PlayerId(0), PlayerId(1)]
-        .map(|viewer| ViewerProjectionWitness::new(Observation::for_player(game, viewer)));
+    let viewers = [
+        ViewerProjectionWitness::new(Observation::try_for_player(game, PlayerId(0))?),
+        ViewerProjectionWitness::new(Observation::try_for_player(game, PlayerId(1))?),
+    ];
     // The acting projection includes presentation events and exposes actions.
     // With no events and a published chooser, its inputs equal that fixed
     // viewer's projection. Reuse bytes and hash only in that exact case.
@@ -157,9 +166,9 @@ pub fn witness(game: &Game) -> SearchStateWitness {
     {
         viewers[game.agent_player().0].clone()
     } else {
-        ViewerProjectionWitness::new(Observation::new(game, &game.state.observation_events))
+        ViewerProjectionWitness::new(Observation::try_new(game, &game.state.observation_events)?)
     };
-    SearchStateWitness {
+    Ok(SearchStateWitness {
         authority,
         legal_surface,
         acting_projection,
@@ -173,7 +182,7 @@ pub fn witness(game: &Game) -> SearchStateWitness {
             rng_probe,
             terminal: game.is_game_over(),
         },
-    }
+    })
 }
 
 #[cfg(test)]
@@ -206,9 +215,10 @@ mod tests {
         let object = incarnation.state.zones.latest().next().expect("first card");
         let zone = incarnation.state.zones.zone_of(object).expect("in a zone");
         let owner = incarnation.state[object].owner;
-        incarnation
+        let appearance = incarnation.latest_appearance(object).unwrap();
+        let _ = incarnation
             .state
-            .mint_appearance(object, owner, zone, false);
+            .mint_appearance(appearance, owner, zone, false);
         assert_authority_change(&baseline, &incarnation, "incarnation");
 
         let permanent = PermanentId(
@@ -233,12 +243,13 @@ mod tests {
         spell_lki.state.spell_lki.insert(
             object,
             crate::state::stack_object::SpellLki {
-                copiable: None,
+                x: 0,
                 object,
                 definition_id: game.state[object].definition_id,
                 controller: PlayerId(0),
                 profile: Default::default(),
                 mana_value: 3,
+                cast_from: crate::state::zone::ZoneType::Hand,
                 spent: {
                     let mut spent = crate::state::payment::PaymentReceipt::default();
                     spent.record_mana((0..3).map(|_| crate::state::payment::SpentMana {
@@ -249,6 +260,7 @@ mod tests {
                     spent
                 },
                 colors: Default::default(),
+                targets: Vec::new(),
             },
         );
         assert_authority_change(&baseline, &spell_lki, "spell LKI");

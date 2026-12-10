@@ -1,0 +1,96 @@
+name: Stress States
+
+on:
+  schedule:
+    - cron: '11 9 * * *'
+  workflow_dispatch:
+    inputs:
+      states:
+        description: Comma-separated state names (empty runs every state)
+        type: string
+      suites:
+        description: Comma-separated suite names (empty includes every suite)
+        type: string
+      sizes:
+        description: Comma-separated board sizes (empty uses each state's defaults)
+        type: string
+      layers:
+        description: Comma-separated benchmark layers (empty uses the default layers)
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: stress-states-nightly
+  cancel-in-progress: false
+
+jobs:
+  stress-states:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_BUILD_JOBS: '2'
+      STRESS_ARTIFACT: target/stress-states
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            managym -> target
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.13'
+          enable-cache: false
+
+      - name: Build bench_states
+        timeout-minutes: 15
+        run: cargo build --release --locked --features benchmark --manifest-path managym/Cargo.toml --example bench_states
+
+      - name: Run stress states
+        timeout-minutes: 15
+        env:
+          STRESS_STATES: ${{ inputs.states || '' }}
+          STRESS_SUITES: ${{ inputs.suites || '' }}
+          STRESS_SIZES: ${{ inputs.sizes || '' }}
+          STRESS_LAYERS: ${{ inputs.layers || '' }}
+        run: |
+          uv run --no-project --python 3.13 python scripts/stress_states.py \
+            --artifact "$STRESS_ARTIFACT" \
+            --states="$STRESS_STATES" --suites="$STRESS_SUITES" \
+            --sizes="$STRESS_SIZES" --layers="$STRESS_LAYERS"
+
+      - name: Publish the stress states summary
+        if: always()
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_JOB_STATUS: ${{ job.status }}
+          NIGHTLY_ALERT_OWNERS: ${{ vars.NIGHTLY_ALERT_OWNERS }}
+        run: |
+          uv run --no-project --python 3.13 python scripts/nightly_report.py \
+            --workflow stress-states-nightly.yml --title "Stress States" \
+            --summary-md "$STRESS_ARTIFACT/summary.md"
+
+      - name: Upload the stress states report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-states
+          path: ${{ env.STRESS_ARTIFACT }}
+          retention-days: 30
+          if-no-files-found: ignore

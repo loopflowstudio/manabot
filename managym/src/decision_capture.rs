@@ -62,7 +62,8 @@ impl Game {
         }
         // Captured frames carry the effect execution text the LLM view and
         // pending summaries read; the policy observation itself never does.
-        self.project_effect_execution(viewer, &mut agent.continuation, true);
+        self.project_effect_execution(viewer, &mut agent.continuation, true)
+            .map_err(|error| SemanticError::IllegalCommand(error.0))?;
         // Capture admits only policy history, not the presentation's prose suffix.
         let continuation = self.decision_context_from_frames(viewer, &agent.continuation);
         let mut objects = BTreeMap::new();
@@ -110,6 +111,13 @@ impl Game {
                 .filter_map(|stack| u32::try_from(stack.source_card_registry_key).ok()),
         );
         for player in [&agent.agent, &agent.opponent] {
+            // A combat-damage source may have left view since (a dead token).
+            ids.extend(
+                player
+                    .combat_damage_sources
+                    .iter()
+                    .filter_map(|&(key, _)| u32::try_from(key?).ok()),
+            );
             ids.extend(player.known_hand.keys());
             ids.extend(player.known_library.values());
             for counts in [
@@ -152,13 +160,28 @@ impl Game {
                 "source": reference(&event.source), "target": reference(&event.target)})
             })
             .collect();
-        for copy in agent
+        for permanent in agent
             .agent_permanents
             .iter()
             .chain(&agent.opponent_permanents)
-            .filter_map(|permanent| permanent.copy.as_ref())
         {
+            let Some(copy) = &permanent.copy else {
+                continue;
+            };
             ids.extend(u32::try_from(copy.registry_key).ok());
+            // A public transforming token can copy either face. Its copy root
+            // need not name the other face, and there's no backing card.
+            if permanent.is_token && permanent.back_face_up.is_some() {
+                let faces = permanent
+                    .object_id
+                    .and_then(|id| live_by_alias.get(&id))
+                    .and_then(|&id| self.state[id].form_faces());
+                if let Some(faces) = faces {
+                    for (id, _) in [&faces.front, &faces.back] {
+                        ids.insert(id.0);
+                    }
+                }
+            }
             ids.extend(
                 copy.exceptions
                     .iter()
@@ -166,23 +189,16 @@ impl Game {
                     .filter_map(|key| u32::try_from(key).ok()),
             );
         }
-        for effects in [&agent.agent.effects, &agent.opponent.effects]
-            .into_iter()
-            .chain(
-                agent
-                    .agent_permanents
-                    .iter()
-                    .chain(&agent.opponent_permanents)
-                    .map(|permanent| &permanent.effects),
-            )
-        {
-            ids.extend(
-                effects
-                    .iter()
-                    .filter_map(|effect| effect.source_registry_key)
-                    .filter_map(|key| u32::try_from(key).ok()),
-            );
-        }
+        // The shared projection covers every resolved effect, including those
+        // on stack spells, which no player or permanent row lists.
+        ids.extend(
+            agent
+                .shared_effects
+                .iter()
+                .flatten()
+                .filter_map(|record| record.effect.source_registry_key)
+                .filter_map(|key| u32::try_from(key).ok()),
+        );
         for frame in &agent.continuation {
             ids.extend(frame.source.definition);
             for target in &frame.targets {
@@ -325,6 +341,65 @@ mod tests {
         Churned,
     }
 
+    /// A stack spell's effect appears on no player or permanent row, so its
+    /// definition binds only through the shared projection, even when the
+    /// source card is hidden.
+    #[test]
+    fn a_stack_spell_effect_binds_its_hidden_source_definition() {
+        use crate::state::{
+            ability::DamageKind,
+            effect::{Affected, EffectDuration, Modification},
+            player::{DecklistDisclosure, GameSetup},
+            zone::ZoneType,
+        };
+        // Closed decklists keep the opponent's library out of the definitions.
+        let mut setup = GameSetup::from(
+            [("Lightning Bolt", "a"), ("Island", "b")]
+                .map(|(card, name)| PlayerConfig::new(name, [(card.into(), 40)].into()))
+                .to_vec(),
+        );
+        setup.decklists = DecklistDisclosure::Closed.into();
+        let mut game = Game::new(setup, 23, false);
+        game.keep_opening_hands();
+        let caster = PlayerId(0);
+        let bolt = *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, caster)
+            .iter()
+            .next()
+            .unwrap();
+        let (spell, _) = game
+            .announce_spell_on_stack(caster, bolt, Default::default())
+            .unwrap();
+        let hidden = *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(1))
+            .iter()
+            .next()
+            .unwrap();
+        let viewer = PlayerId(game.semantic_decision_frame().unwrap().actor as usize);
+        let before = game.capture_decision(viewer, 0).unwrap().definitions;
+        game.apply_continuous(
+            Some(hidden),
+            caster,
+            [Affected::Object(spell)],
+            Modification::DamageCantBePrevented(DamageKind::Any),
+            EffectDuration::EndOfTurn,
+        );
+        let capture = game.capture_decision(viewer, 0).unwrap();
+        let records = capture.observation.viewer_state["shared_effects"]
+            .as_array()
+            .unwrap();
+        let [record] = records.as_slice() else {
+            panic!("expected one shared effect, got {records:?}");
+        };
+        let key = record["effect"]["source_registry_key"].as_u64().unwrap() as u32;
+        assert!(!before.contains_key(&key));
+        assert!(capture.definitions.contains_key(&key));
+    }
+
     /// Player 0 cycles a Gray Ogre through its hand, manifests `hidden` and
     /// `other`, grants its face-down permanent flying, lets it deal damage
     /// to player 1, bounces the other manifest after one of its abilities is
@@ -409,7 +484,7 @@ mod tests {
         });
         game.emit(GameEvent::AbilityCountered {
             ability: PublicId(0),
-            source_object: bounced,
+            source_object: Some(bounced),
             controller: owner,
             by: None,
         });
@@ -448,13 +523,12 @@ mod tests {
         ]
     }
 
-    /// Two roots that differ only in which card backs each manifest give the
-    /// choosing opponent identical offer subjects, context, presentation
-    /// subjects and capture (CR 708.2).
+    /// Changing the backing of the manifest still on the battlefield gives
+    /// the choosing opponent identical projections (CR 708.2).
     #[test]
-    fn swapped_manifests_project_alike_to_the_choosing_opponent() {
-        let ogre_first = manifest_root(Backing::Untouched("Gray Ogre"), "Forest");
-        let forest_first = manifest_root(Backing::Untouched("Forest"), "Gray Ogre");
+    fn hidden_manifest_backings_project_alike_to_the_choosing_opponent() {
+        let ogre_first = manifest_root(Backing::Untouched("Gray Ogre"), "Mountain");
+        let forest_first = manifest_root(Backing::Untouched("Forest"), "Mountain");
         for (index, (left, right)) in ogre_first.iter().zip(&forest_first).enumerate() {
             assert_eq!(left, right, "projection {index}");
         }

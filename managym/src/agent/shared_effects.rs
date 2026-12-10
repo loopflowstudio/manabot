@@ -18,13 +18,14 @@ use crate::{
     cards::tokens::TokenKind,
     flow::game::Game,
     state::{
-        effect::Affected,
+        effect::{Affected, EffectDuration},
         game_object::{ObjectId, PlayerId},
+        zone::ZoneType,
     },
 };
 
 /// A current public join plus its exact rules identity. Players have no incarnation.
-/// An unavailable join never follows a physical card into a newer incarnation.
+/// Source joins follow a cast only through its recorded announcement origin.
 /// Private physical-card storage indexes never enter this public projection.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
@@ -49,10 +50,12 @@ impl EffectObject {
                 })
                 .or_else(|| game.spell_on_stack(object).map(|spell| spell.id.0 as i32))
                 .or_else(|| {
-                    (game.state.zones.zone_of(object) == Some(crate::state::zone::ZoneType::Exile)
-                        && [PlayerId(0), PlayerId(1)]
-                            .into_iter()
-                            .all(|viewer| !game.hides_face_down_exile(object, viewer)))
+                    (matches!(
+                        game.state.zones.zone_of(object),
+                        Some(ZoneType::Graveyard | ZoneType::Exile)
+                    ) && [PlayerId(0), PlayerId(1)]
+                        .into_iter()
+                        .all(|viewer| !game.hides_face_down_exile(object, viewer)))
                     .then(|| game.state[object].id.0 as i32)
                 }),
             incarnation: Some(
@@ -60,6 +63,27 @@ impl EffectObject {
                     .map_or(object.generation(), |event| event.incarnation),
             ),
         }
+    }
+
+    fn source(game: &Game, object: ObjectId, duration: EffectDuration) -> Option<Self> {
+        let source = Self::object(game, object);
+        if duration != EffectDuration::UntilSourceCastFromExile || source.object_id.is_some() {
+            return Some(source);
+        }
+
+        // CR 601.2a, i: the exiled appearance is gone during payment, but
+        // its grant ends only once this exact announcement becomes a cast.
+        // An unrelated departure leaves the grant active without a source row.
+        let (spell, cast) = game.pending_spell_cast()?;
+        let origin = cast.origin?;
+        if origin.object != object || origin.zone != ZoneType::Exile {
+            return None;
+        }
+        let reference = game.object_event_ref(spell)?;
+        Some(Self {
+            object_id: Some(reference.entity.0 as i32),
+            incarnation: Some(reference.incarnation),
+        })
     }
 
     fn player(game: &Game, player: PlayerId) -> Self {
@@ -97,7 +121,7 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let source = record
             .source_object
-            .map(|object| EffectObject::object(game, object));
+            .and_then(|object| EffectObject::source(game, object, record.duration));
         let target = match record.affected {
             Affected::Player(player) | Affected::NextSpell(player) => {
                 EffectObject::player(game, player)
@@ -154,8 +178,24 @@ pub fn encode(
     limits: super::observation_limits::ObservationLimits,
     out: &mut impl RowWriter,
 ) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
+    encode_with_ranks(
+        observation,
+        objects,
+        |stamp| ranks.get(&stamp).copied(),
+        limits,
+        out,
+    )
+}
+
+pub(super) fn encode_with_ranks(
+    observation: &super::observation::Observation,
+    objects: &HashMap<i32, i32>,
+    rank: impl Fn(i32) -> Option<i64>,
+    limits: super::observation_limits::ObservationLimits,
+    out: &mut impl RowWriter,
+) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
     use super::observation_encoder::{check_capacity, ObservationEncodeError as Error};
-    use crate::cards::tokens::name_value;
+    use crate::cards::tokens::{name_value, name_value_fmt};
 
     let records = observation
         .shared_effects
@@ -192,7 +232,7 @@ pub fn encode(
     for (slot, record) in records.iter().enumerate() {
         let mut row = [Cell::ZERO; EFFECT_DIM];
         let effect = &record.effect;
-        row[effect::MODIFICATION_HIGH] = Word(name_value(&format!(
+        row[effect::MODIFICATION_HIGH] = Word(name_value_fmt(format_args!(
             "Modification::{}",
             effect.modification
         )));
@@ -211,19 +251,20 @@ pub fn encode(
                 ))?,
         );
         row[effect::TIMESTAMP] = Integer(
-            *ranks
-                .get(&effect.timestamp)
-                .ok_or(Error::InvalidShared("missing effect timestamp"))?,
+            rank(effect.timestamp).ok_or(Error::InvalidShared("missing effect timestamp"))?,
         );
         row[effect::CONTROLLER] = join(Some(record.controller_id))?;
         row[effect::SOURCE_DEFINITION] =
             Integer(effect.source_registry_key.map_or(0, |id| i64::from(id) + 1));
-        row[effect::SOURCE] = record
-            .source
-            .as_ref()
-            .map(|source| join(source.object_id))
-            .transpose()?
-            .unwrap_or(Cell::ZERO);
+        // A source that left the public board (a resolved planeswalker ability
+        // whose permanent died) has no object row: the effect keeps its
+        // definition and incarnation but joins to nothing.
+        row[effect::SOURCE] = match record.source.as_ref().and_then(|source| source.object_id) {
+            Some(id) => objects
+                .get(&id)
+                .map_or(Cell::ZERO, |index| Integer(i64::from(*index) + 1)),
+            None => Cell::ZERO,
+        };
         let detail_start = d;
         row[effect::DETAIL_OFFSET] = Integer(d as i64);
         for (kind, token) in effect
@@ -235,7 +276,7 @@ pub fn encode(
                 effect
                     .color
                     .iter()
-                    .map(|s| (3, name_value(&format!("Color::{s}")))),
+                    .map(|s| (3, name_value_fmt(format_args!("Color::{s}")))),
             )
         {
             out.write(
@@ -307,6 +348,10 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         "UntilSourceCastFromExile" => Some(5),
         "ControllersNextUntapStep" => Some(6),
         "WhileSourceOnBattlefield" => Some(7),
+        "UntilEndOfYourNextTurn" => Some(8),
+        name if name.starts_with("WhileAffectedHasCounter(") => Some(9),
+        "EndOfCombat" => Some(10),
+        "YourNextUntapStep" => Some(11),
         _ => None,
     }
 }

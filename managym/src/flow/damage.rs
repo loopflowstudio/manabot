@@ -1,73 +1,93 @@
 // damage.rs
 // Damage application, life changes, and cleanup.
 
+use super::history_reads::PlayerHistoryFact;
 use crate::{
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
         game::Game,
         proposed_event::{EventResult, ProposedDamageTarget, ProposedEvent},
+        statics::Asker,
+        trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        ability::DelayedExpiry,
+        ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
+        effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
+        predicate::CardPredicate,
     },
 };
 
-/// Life a lifelink source's damage gains its controller, committed by the
-/// damage's simultaneous batch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LifelinkGain {
-    pub source: ObjectId,
-    pub controller: PlayerId,
-    pub amount: i32,
-}
-
 impl Game {
-    /// CR 119.9, 120.3f: one gain per source across simultaneous recipients.
-    /// Compute these results after damage prevention but before committing any
-    /// member, so a gain's replacement choice also suspends the damage.
-    pub(super) fn lifelink_gains(
+    /// The consequences a batch's surviving damage proposes once its
+    /// replacements settle: CR 702.80a wither `-1/-1` counters on damaged
+    /// creatures, then CR 119.9 / 120.3f lifelink gains (one per source across
+    /// simultaneous recipients). Proposing them after prevention and doubling
+    /// but before committing any member lets counter and life replacements
+    /// apply, and a gain's replacement choice also suspends the damage.
+    pub(super) fn damage_consequences(
         &self,
         events: &[super::proposed_event::PendingEvent],
-    ) -> Vec<LifelinkGain> {
-        let mut totals: Vec<LifelinkGain> = Vec::new();
+    ) -> Vec<ProposedEvent> {
+        let mut counters = Vec::new();
+        let mut gains: Vec<(ObjectId, PlayerId, i32)> = Vec::new();
         for event in events {
             let ProposedEvent::Damage {
                 source: Some(source),
-                amount,
                 target,
-                ..
+                amount,
+                combat,
             } = event.event
             else {
                 continue;
             };
-            if amount <= 0
-                || self.damage_is_prevented(target)
-                || !self.source_keywords(source).has(Keyword::Lifelink)
-            {
+            if amount <= 0 {
+                continue;
+            }
+            let keywords = self.source_keywords(source);
+            let withered = match target {
+                ProposedDamageTarget::Object(target) if keywords.has(Keyword::Wither) => self
+                    .lookup_current_permanent(target)
+                    .is_ok_and(|id| self.layer_view(id).is_creature())
+                    .then_some(target),
+                _ => None,
+            };
+            if let Some(target) = withered {
+                let cause = if combat {
+                    super::proposed_event::EventCause::TurnAction
+                } else {
+                    super::proposed_event::EventCause::Effect
+                };
+                counters.push(ProposedEvent::CounterChange {
+                    provenance: super::proposed_event::CounterProvenance::new(cause),
+                    target,
+                    kind: CounterKind::MinusOneMinusOne,
+                    delta: amount,
+                    by: self.source_controller(source),
+                });
+            }
+            if !keywords.has(Keyword::Lifelink) {
                 continue;
             }
             let Some(controller) = self.source_controller(source) else {
                 continue;
             };
-            if let Some(total) = totals.iter_mut().find(|total| total.source == source) {
-                total.amount = total.amount.saturating_add(amount);
+            if let Some(total) = gains.iter_mut().find(|total| total.0 == source) {
+                total.2 = total.2.saturating_add(amount);
             } else {
-                totals.push(LifelinkGain {
-                    source,
-                    controller,
-                    amount,
-                });
+                gains.push((source, controller, amount));
             }
         }
-        totals
-    }
-
-    fn damage_is_prevented(&self, target: ProposedDamageTarget) -> bool {
-        matches!(target, ProposedDamageTarget::Player(player) if self.player_has(player, &crate::state::effect::Modification::ProtectionFromEverything))
-            && self.damage_can_be_prevented()
+        counters.extend(gains.into_iter().map(|(source, player, delta)| {
+            ProposedEvent::LifeChange {
+                lifelink: Some(source),
+                player,
+                delta,
+            }
+        }));
+        counters
     }
 
     /// Excess after replacement, measured against each applicable type (CR 120.10).
@@ -109,7 +129,7 @@ impl Game {
         combat: bool,
     ) -> EventResult {
         let mut result = EventResult::default();
-        if amount <= 0 || self.damage_is_prevented(target) {
+        if amount <= 0 {
             return result;
         }
         let keywords = source
@@ -134,7 +154,14 @@ impl Game {
                     *life = life.saturating_sub(amount);
                 }
                 let new_life = *life;
-                let history = self.state.turn_history_mut(player);
+                let history = self.state.record_player(
+                    player,
+                    if combat {
+                        PlayerHistoryFact::CombatDamageTaken
+                    } else {
+                        PlayerHistoryFact::NoncombatDamageTaken
+                    },
+                );
                 if combat {
                     history.combat_damage_taken += amount as u32;
                 } else {
@@ -146,9 +173,20 @@ impl Game {
                         recipient: player,
                         amount,
                     });
-                    self.state
-                        .damage_history_mut()
-                        .record_combat_player(source, player);
+                    // Combat damage comes only from creatures on the
+                    // battlefield (CR 510.1), so the source has a snapshot.
+                    let snapshot = self.snapshot_current_permanent(source);
+                    debug_assert!(
+                        snapshot.is_some(),
+                        "combat source {source:?} off battlefield"
+                    );
+                    if let Some(source) = snapshot {
+                        self.state
+                            .record_combat_hit_source(super::turn::CombatHitSource {
+                                player,
+                                source,
+                            });
+                    }
                 }
 
                 self.emit(GameEvent::DamageDealt {
@@ -190,7 +228,10 @@ impl Game {
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
                 }
-                if view.is_creature() {
+                if view.is_creature() && keywords.has(Keyword::Wither) {
+                    self.state
+                        .mark_wither_damage(permanent_id, source_has_deathtouch);
+                } else if view.is_creature() {
                     self.state
                         .mark_damage(permanent_id, amount, source_has_deathtouch);
                 } else {
@@ -218,6 +259,11 @@ impl Game {
             }
         }
 
+        if let Some(source) = source {
+            if let Ok(permanent) = self.lookup_current_permanent(source) {
+                self.state.record_damage_dealt(permanent);
+            }
+        }
         if let Some(source) = source.filter(|_| combat) {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_combat_damage_dealt(permanent);
@@ -238,9 +284,7 @@ impl Game {
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {
         !self.life_total_cant_change(player)
-            && !self.has_functioning_static(None, |_, ability| {
-                matches!(ability, StaticAbility::PlayersCantGainLife)
-            })
+            && !self.player_has(player, &Modification::CantGainLife)
     }
 
     /// Apply the change and return the signed amount that actually occurred.
@@ -271,8 +315,17 @@ impl Game {
         new_life - old_life
     }
     pub(crate) fn clear_damage(&mut self) {
+        let mut keepers = Vec::new();
+        self.for_each_functioning_static(None, |source, ability| {
+            if matches!(ability, StaticAbility::KeepMarkedDamage) {
+                keepers.extend(source.permanent);
+            }
+        });
         for index in 0..self.state.permanents.len() {
             let permanent_id = PermanentId(index);
+            if keepers.contains(&permanent_id) {
+                continue;
+            }
             self.state.clear_damage(permanent_id);
         }
     }
@@ -319,6 +372,40 @@ impl Game {
             })
     }
 
+    /// A damage source matches as it is or last existed, including the
+    /// controller and face of the spell that actually dealt the damage.
+    pub(super) fn damage_source_in_scope(
+        &self,
+        whose: Whose,
+        predicate: Option<&CardPredicate>,
+        you: PlayerId,
+        asker_source: ObjectId,
+        damage_source: Option<ObjectId>,
+    ) -> bool {
+        if whose.is_any() && predicate.is_none() {
+            return true;
+        }
+        let Some(damage_source) = damage_source else {
+            return false;
+        };
+        self.source_controller(damage_source)
+            .is_some_and(|controller| {
+                whose.matches(you, controller, || {
+                    self.object_lki(damage_source)
+                        .map(|lki| lki.owner)
+                        .or_else(|| {
+                            self.state
+                                .objects
+                                .provenance(damage_source)
+                                .map(|(_, owner, _)| owner)
+                        })
+                })
+            })
+            && predicate.is_none_or(|predicate| {
+                self.spell_matches_predicate(damage_source, predicate, Asker::Source(asker_source))
+            })
+    }
+
     #[cfg(test)]
     pub(crate) fn gain_life(&mut self, player: PlayerId, amount: i32) {
         if amount > 0 {
@@ -326,34 +413,31 @@ impl Game {
         }
     }
 
-    /// The cleanup step (CR 514.2): "until end of turn" effects end and
-    /// "once each turn" limits and "dealt damage this turn" reset.
+    /// The cleanup step (CR 514.2): "until end of turn" and "this turn"
+    /// effects end. Turn history lasts until the turn rolls over.
     pub(crate) fn end_turn_modifiers(&mut self) {
         self.end_turn_effects();
+        // "Until end of turn" control reverting is seen by this turn's delayed
+        // watchers before they expire (CR 514.2, 603.7).
+        self.process_game_events();
         self.expire_turn_cast_grants();
         self.end_skipped_combat_phases(self.active_player());
-        if self
-            .state
-            .delayed_triggers
-            .iter()
-            .any(|trigger| trigger.expiry == DelayedExpiry::ThisTurn)
-        {
+        let active = self.active_player();
+        let round = self.state.turn.own_turn_round(active.0);
+        // CR 603.7b: a wait for "your next turn" ends with that turn, even
+        // one that ended before its end step (CR 725.1).
+        let ends = |trigger: &DelayedTrigger| {
+            trigger.expiry == DelayedExpiry::ThisTurn
+                || trigger.controller == active
+                    && matches!(
+                        trigger.event,
+                        DelayedTriggerEvent::OnTurn { turn, .. } if turn <= round
+                    )
+        };
+        if self.state.delayed_triggers.iter().any(ends) {
             self.state
                 .delayed_triggers_mut()
-                .retain(|trigger| trigger.expiry != DelayedExpiry::ThisTurn);
-        }
-        for index in 0..self.state.permanents.len() {
-            let permanent_id = PermanentId(index);
-            if self.state.permanents[permanent_id]
-                .as_ref()
-                .is_some_and(|permanent| {
-                    permanent.loyalty_activated_this_turn
-                        || !permanent.activated_this_turn.is_empty()
-                        || permanent.damage_history.taken_this_turn()
-                })
-            {
-                self.state.clear_permanent_turn_history(permanent_id);
-            }
+                .retain(|trigger| !ends(trigger));
         }
     }
 }

@@ -748,7 +748,7 @@ pub(super) fn choose_named(env: &mut Env, name: &str) {
     env.step(index as i64).unwrap();
 }
 
-fn battlefield_named(env: &mut Env, player: usize, name: &str) -> usize {
+pub(super) fn battlefield_named(env: &mut Env, player: usize, name: &str) -> usize {
     let game = env.fixture_game_mut();
     game.state
         .zones

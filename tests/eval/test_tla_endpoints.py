@@ -6,6 +6,7 @@ from pathlib import Path
 from etude.eval.query import statsdb
 from etude.eval.records import (
     Benchmark,
+    checkpoint_player,
 )
 from etude.eval.result import Result
 from etude.eval.tournament import evaluating
@@ -82,6 +83,129 @@ def endpoint_deal_result(
         },
         execution={"backend": "torch", "device": device},
     )
+
+
+@pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
+@pytest.mark.parametrize("version", ["tla-v1", "tla-v2", "full-grid"])
+def test_comparison_plan_projects_the_same_pairs_to_jobs_and_reports(
+    trial_records: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preset: Preset,
+    version: str,
+) -> None:
+    controls = trial_cohort(version, preset, monkeypatch).controls(preset)
+    first = controls[0]
+    seeds = (first.seed + 10, first.seed)
+    state = trial_state(
+        *(candidate(first, preset=preset, seed=seed) for seed in seeds), preset=preset
+    )
+    training = trial_training(preset, seeds=seeds)
+
+    def unexpected_io(*args: object, **kwargs: object) -> None:
+        pytest.fail("planning touched evaluation I/O")
+
+    with monkeypatch.context() as patch:
+        for name in (
+            "corpus_input",
+            "trophy_environment",
+            "trophy_heuristic",
+            "statsdb",
+        ):
+            patch.setattr(tla_control, name, unexpected_io)
+        plan = tla_control.plan_comparisons(
+            state, training=training, preset=preset, version=version
+        )
+
+    identities = [
+        (pair.family, pair.candidate.key, getattr(pair.opponent, "name", pair.opponent))
+        for pair in plan.comparisons
+    ]
+    assert len(set(identities)) == len(identities)
+
+    jobs = tla_control.control_evaluations(
+        state, training=training, preset=preset, version=version
+    )
+    line_order = {line.name: index for index, line in enumerate(state.lines)}
+    assert tuple(line.seed for line in state.lines) == seeds[::-1]
+    for job in jobs:
+        order = [line_order[checkpoint.line] for checkpoint in job.checkpoints]
+        assert order == sorted(order)
+
+    prefix = f"{version}-{preset.name}-{NAME}"
+    time_jobs = family_jobs(jobs, "equal-time", prefix=prefix)
+    update_jobs = family_jobs(jobs, "equal-updates", prefix=prefix)
+    assert jobs.index(time_jobs[-1]) < jobs.index(update_jobs[0])
+    families: tuple[tla_control.EndpointFamily, ...] = ("equal-time", "equal-updates")
+    for family, scheduled in zip(families, (time_jobs, update_jobs), strict=True):
+        matches = [call.match for job in scheduled for call in schedule(job, state)]
+        endpoints = [
+            endpoint for endpoint in plan.endpoints if endpoint.family == family
+        ]
+        rows = tla_control.endpoint_results(
+            state,
+            training=training,
+            preset=preset,
+            version=version,
+            family=family,
+            source=trial_records,
+        )
+        assert [(row.seed, row.control) for row in rows] == [
+            (seed, control) for seed in seeds for control in controls
+        ]
+        for endpoint, row in zip(endpoints, rows, strict=True):
+            pair = endpoint.comparison
+            assert pair is not None and any(
+                pair is member for member in plan.comparisons
+            )
+            assert endpoint.missing is None
+            assert (endpoint.seed, endpoint.control) == (row.seed, row.control)
+            assert (row.candidate, row.control_pin) == (
+                pair.candidate.ref,
+                pair.opponent,
+            )
+            players = (checkpoint_player(pair.candidate.ref), pair.opponent)
+            expected = [match for match in matches if match.players == players]
+            assert len(expected) == row.scheduled == tla_control.ENDPOINT_DEALS
+            assert {deal.match.key: deal.match for deal in row.deals} == {
+                match.key: match for match in expected
+            }
+
+
+def test_plan_distinguishes_final_save_shared_update_and_active_time() -> None:
+    control = cohort(COMPARISON).medium[0]
+    run = candidate(control, preset=MEDIUM)
+    run = replace(
+        run,
+        checkpoints=Checkpoints(
+            c.model_copy(
+                update={"at": {**c.at, "training_seconds": c.at["updates"] * 116.7}}
+            )
+            for c in run.checkpoints
+        ),
+    )
+    plan = tla_control.plan_comparisons(
+        trial_state(run),
+        training=trial_training(seeds=(control.seed,)),
+        preset=MEDIUM,
+        version=COMPARISON,
+    )
+    anchor_deals = range(
+        tla_control.ENDPOINT_DEALS, tla_control.ENDPOINT_DEALS + tla_control.DEALS
+    )
+    assert {
+        (pair.family, pair.candidate.at["updates"], pair.deals)
+        for pair in plan.comparisons
+        if pair.family == "anchors"
+        or (pair.family == "heuristic" and len(pair.deals) > tla_control.DEALS)
+    } == {
+        ("heuristic", 800, range(tla_control.ENDPOINT_DEALS)),
+        ("anchors", 800, anchor_deals),
+    }
+    assert {
+        (endpoint.family, endpoint.comparison.candidate.at["updates"])
+        for endpoint in plan.endpoints
+        if endpoint.comparison is not None
+    } == {("equal-time", 300), ("equal-updates", 400)}
 
 
 @pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)

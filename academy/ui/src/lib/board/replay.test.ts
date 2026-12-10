@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
+import { navigation } from '../../../tests/navigation';
 
 import type { BotDecision, Position, RecordedPosition } from '$lib/recording';
 import type { ExperienceFrame, PresentationEvent } from '$lib/types';
@@ -14,11 +13,7 @@ import { boardView } from './view';
 
 const PLAYERS = { you: 'You', opponent: 'Heuristic' };
 
-const FIXTURES = new URL('../../../../../managym/academy/fixtures/', import.meta.url);
-const navigation = (JSON.parse(readFileSync(new URL('choice-navigation-w17-smart-payment.json', FIXTURES), 'utf8')) as {
-  positions: Record<string, { frame: ExperienceFrame }>;
-}).positions;
-const frame = Object.values(navigation).map(position => position.frame).find(candidate => candidate.offers.length >= 3)!;
+const frame = navigation.CHOOSE_TARGET.frame;
 
 function position(kind: Position['kind'], extra: Partial<Position> = {}): Position {
   return { key: `${kind}:${Math.random()}`, kind, turn: 1, phase: 'MAIN', step: 'MAIN', actor: null, automatic: false, can_reveal: false, ...extra };

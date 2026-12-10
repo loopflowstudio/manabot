@@ -1,0 +1,52 @@
+{
+  "name": "transform_a_clock_into_a_blocker",
+  "category": "race",
+  "note": "Keep the Waterbender at five toughness to take the Raider's hit. Spending waterbend now taps both blockers. On the next turn, three Islands fund the five-power attack alongside the Soldier.",
+  "decks": {
+    "hero": {"Earth Kingdom Soldier": 1, "Flexible Waterbender": 1, "Island": 38},
+    "villain": {"Fire Nation Raider": 1, "Plains": 39}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Flexible Waterbender"},
+        {"name": "Earth Kingdom Soldier"},
+        {"name": "Island", "tapped": true},
+        {"name": "Island"}
+      ]
+    },
+    "villain": {
+      "life": 10,
+      "battlefield": [
+        {"name": "Fire Nation Raider", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "attack", "card": "Flexible Waterbender"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Fire Nation Raider"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "block", "card": "Flexible Waterbender", "attacker": "Fire Nation Raider"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "play_land", "card": "Island"},
+    {"kind": "activate", "card": "Flexible Waterbender"},
+    {"kind": "pay"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"},
+    {"kind": "attack", "card": "Flexible Waterbender"}
+  ],
+  "traps": [
+    [{"kind": "activate", "card": "Flexible Waterbender"}]
+  ],
+  "win_by": 3
+}

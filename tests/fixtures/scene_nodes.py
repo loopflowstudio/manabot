@@ -8,8 +8,8 @@ import torch
 from torch import Tensor, nn
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.input import SceneInput
-from manabot.scene.rows import SceneRows
+from manabot.scene.input import ProgramTable, SceneInput
+from manabot.scene.rows import PackedScenes, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
@@ -19,6 +19,19 @@ from managym.decision import DecisionFrame
 from managym.experience_projection import definition_names
 
 type Word = tuple[int, int]
+
+
+def tokens_in_program(table: ProgramTable[Tensor], row: int) -> Tensor:
+    start, end = table.pool_offsets[row : row + 2].tolist()
+    return table.pool_tokens[start:end]
+
+
+def replace_packed(packed: PackedScenes, **tables: np.ndarray) -> PackedScenes:
+    """Rebuild test fixtures with edited native tables."""
+    return PackedScenes.from_tables(
+        packed.handle.tables()
+        | {name: table.tobytes() for name, table in tables.items()}
+    )
 
 
 def reordered_opt_rows(*, card_frames: bool = False) -> SceneRows:
@@ -210,6 +223,19 @@ def columns(scene: _Scene, index: int) -> dict[str, int]:
     return dict(zip((field[0] for field in schema), node.values, strict=True))
 
 
+def mana_remaining(scene: _Scene) -> int:
+    (balance,) = [
+        program
+        for index, node in enumerate(scene.nodes)
+        if node.kind == word("NodeKind", "Player") and columns(scene, index)["payer"]
+        for program in node.programs
+        if program[:1] == [word("field", "remaining")]
+    ]
+    kind, amount = balance[balance.index(word("field", "mana_value")) + 1]
+    assert kind == TOKEN_KINDS["integer"]
+    return amount
+
+
 def printing(names: dict[int, str], scene: _Scene, node: int) -> str:
     definition = scene.nodes[node].definition
     assert definition is not None
@@ -238,9 +264,11 @@ def enable_messages(policy: ScenePolicy) -> None:
 def read_priority(
     policy: ScenePolicy, position: SceneInput[Tensor], pending: int
 ) -> tuple[Tensor, Tensor, Tensor]:
-    """Check both heads' gradients through this occurrence before attention."""
+    """Return turn, actor-diff, and critic features; verify head gradients at pending."""
     inputs: list[Tensor] = []
     prompts: list[Tensor] = []
+    actor_inputs: list[Tensor] = []
+    critic_inputs: list[Tensor] = []
 
     def capture_input(module: nn.Module, args: tuple[Tensor, ...]) -> None:
         inputs.append(args[0])
@@ -250,9 +278,17 @@ def read_priority(
     ) -> None:
         prompts.append(output[position.turn].detach())
 
+    def capture_actor(module: nn.Module, args: tuple[Tensor, ...]) -> None:
+        actor_inputs.append(args[0].detach())
+
+    def capture_critic(module: nn.Module, args: tuple[Tensor, ...]) -> None:
+        critic_inputs.append(args[0].detach())
+
     with (
         policy.blocks[0].register_forward_pre_hook(capture_input),
         policy.norm.register_forward_hook(capture_prompt),
+        policy.score.register_forward_pre_hook(capture_actor),
+        policy.value.register_forward_pre_hook(capture_critic),
     ):
         logits, value = policy(position)
     counter_minus_pass = logits[0] - logits[1]
@@ -261,4 +297,5 @@ def read_priority(
             head, inputs[0], retain_graph=head is counter_minus_pass
         )
         assert gradient[pending].norm() > 0
-    return prompts[0], counter_minus_pass.detach(), value.detach()
+    counter, pass_priority = actor_inputs[0]
+    return prompts[0], counter - pass_priority, critic_inputs[0]

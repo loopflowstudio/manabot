@@ -1,0 +1,2 @@
+{"id":"477a1f53-5cdf-4b45-b584-2e36b31a3fdb","set":"mmq","layout":"normal","name":"Rishadan Port","type_line":"Land","mana_cost":"","colors":[],"oracle_text":"{T}: Add {C}.\n{1}, {T}: Tap target land.","keywords":[]}
+{"id":"dfc0ea8a-62f6-49e8-8eec-9748870bc596","set":"mmq","layout":"normal","name":"Bribery","type_line":"Sorcery","mana_cost":"{3}{U}{U}","colors":["U"],"oracle_text":"Search target opponent's library for a creature card and put that card onto the battlefield under your control. Then that player shuffles.","keywords":[]}

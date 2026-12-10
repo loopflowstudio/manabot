@@ -1,0 +1,324 @@
+[
+  {
+    "key": "ori.boggart_brute",
+    "scryfall_id": "9d735ebf-61a4-4507-9399-6d32c8903ded",
+    "name": "Boggart Brute",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)"
+  },
+  {
+    "key": "ori.demonic_pact",
+    "scryfall_id": "82c04014-91f9-4197-b4b4-f62c4739a5c2",
+    "name": "Demonic Pact",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "DealDamage",
+                    "amount": 4,
+                    "what": {
+                      "select": "Target",
+                      "players": "AnyPlayer",
+                      "zones": ["Battlefield"],
+                      "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                    }
+                  },
+                  {"effect": "GainLife", "amount": 4}
+                ],
+                [{"effect": "Discard", "who": {"Target": {"players": "Opponent"}}, "count": 2}],
+                [{"effect": "DrawCards", "count": 2}],
+                ["LoseGame"]
+              ],
+              "unchosen": true
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, choose one that hasn't been chosen —\n• This enchantment deals 4 damage to any target and you gain 4 life.\n• Target opponent discards two cards.\n• Draw two cards.\n• You lose the game."
+  },
+  {
+    "key": "ori.dwynen_gilt_leaf_daen",
+    "scryfall_id": "91c143a9-c642-425a-a469-a9d158e43c21",
+    "name": "Dwynen, Gilt-Leaf Daen",
+    "mana_cost": "{2}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "attacking": true,
+                    "subtype": "Elf"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Elf"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Reach (This creature can block creatures with flying.)\nOther Elf creatures you control get +1/+1.\nWhenever Dwynen attacks, you gain 1 life for each attacking Elf you control."
+  },
+  {
+    "key": "ori.dwynens_elite",
+    "scryfall_id": "c203722b-3f16-4b6c-9b2e-18169d3f80c9",
+    "name": "Dwynen's Elite",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Elf"
+                },
+                "except": "This"
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [{"effect": "CreateToken", "token": "token.elf_warrior_1_1_g", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, if you control another Elf, create a 1/1 green Elf Warrior creature token."
+  },
+  {
+    "key": "ori.elemental_bond",
+    "scryfall_id": "554a8769-c840-4c9d-9959-b075c174457b",
+    "name": "Elemental Bond",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"min_power": 3, "card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control with power 3 or greater enters, draw a card."
+  },
+  {
+    "key": "ori.harbinger_of_the_tides",
+    "scryfall_id": "94ca53de-cffb-4740-b318-a4ebfb3a31af",
+    "name": "Harbinger of the Tides",
+    "mana_cost": "{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "additional_costs": [{"FlashSurcharge": "{2}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "tapped": true,
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": "Target",
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "You may cast this spell as though it had flash if you pay {2} more to cast it. (You may cast it any time you could cast an instant.)\nWhen this creature enters, you may return target tapped creature an opponent controls to its owner's hand."
+  },
+  {
+    "key": "ori.joraga_invocation",
+    "scryfall_id": "65c89431-0881-4aa6-ac15-d4c13b075273",
+    "name": "Joraga Invocation",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"Restriction": "MustBeBlocked"},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Each creature you control gets +3/+3 until end of turn and must be blocked this turn if able."
+  },
+  {
+    "key": "ori.pyromancers_goggles",
+    "scryfall_id": "1163ce9f-cf22-422e-a4b5-0240b88e2816",
+    "name": "Pyromancer's Goggles",
+    "mana_cost": "{5}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [
+                  {
+                    "effect": {
+                      "spend": "CopySpell",
+                      "spell": {"colors_any": ["Red"], "card_types_any": ["Instant", "Sorcery"]}
+                    }
+                  },
+                  "{R}"
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {R}. When that mana is spent to cast a red instant or sorcery spell, copy that spell and you may choose new targets for the copy."
+  },
+  {
+    "key": "ori.skyraker_giant",
+    "scryfall_id": "c5f0d87a-8f37-4598-9106-c3545dadf6fd",
+    "name": "Skyraker Giant",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["reach"],
+    "text_box": "Reach (This creature can block creatures with flying.)"
+  },
+  {
+    "key": "ori.sphinx_s_tutelage",
+    "scryfall_id": "4d90c3b0-f958-4a15-94a1-9bf1b0a9ac2a",
+    "name": "Sphinx's Tutelage",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You"},
+          "program": [
+            {
+              "effect": "RepeatWhile",
+              "effects": [
+                {"effect": "MillCards", "player": {"Target": {"players": "Opponent"}}, "count": 2}
+              ],
+              "condition": {
+                "if": "ObjectsShareColor",
+                "of": {
+                  "select": "Matching",
+                  "of": "CardsThisWay",
+                  "predicate": {"none_of": [{"card_type": "Land"}]}
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{5}{U}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      }
+    ],
+    "text_box": "Whenever you draw a card, target opponent mills two cards. If two nonland cards that share a color were milled this way, repeat this process.\n{5}{U}: Draw a card, then discard a card."
+  }
+]

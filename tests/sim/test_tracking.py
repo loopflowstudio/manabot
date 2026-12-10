@@ -29,7 +29,6 @@ from manabot.infra.config import (
     SimulationConfig,
 )
 from manabot.policy.protocol import BackendPolicy
-from manabot.reports import training
 from manabot.sim import sim
 from manabot.sim.player import ModelPlayer, RandomPlayer
 from tests.fixtures.training_records import recording
@@ -56,14 +55,16 @@ def test_simulation_admits_exact_etude_checkpoint(
     record.write_text(
         read(directory, "fixture", "producer").checkpoints[0].model_dump_json()
     )
-    retained = Path(unquote(urlsplit(reference.uri).path))
+    retained = Path(unquote(urlsplit(reference.artifact.uri).path))
     if remote:
         storage = DirectoryStorage(tmp_path / "bucket")
         storage.put_file("policy.pt", retained)
-        reference = reference.model_copy(update={"uri": "s3://fixture/policy.pt"})
+        artifact = reference.artifact.model_copy(
+            update={"uri": "s3://fixture/policy.pt"}
+        )
         stored = CheckpointRecord.model_validate_json(record.read_bytes())
         record.write_text(
-            stored.model_copy(update={"artifact": reference}).model_dump_json()
+            stored.model_copy(update={"artifact": artifact}).model_dump_json()
         )
         monkeypatch.setattr(artifacts, "storage_from_uri", lambda _: storage)
         retained = tmp_path / "bucket/policy.pt"
@@ -103,36 +104,6 @@ def test_simulation_records_game_results_in_etude(
     assert list(runs[0].points("game/steps", "games").y) == [3]
     assert list(runs[0].points("evaluation/hero_win_rate", "games").y) == [1]
     assert runs[0].outcome is not None and runs[0].outcome.state == "finished"
-
-
-def test_dashboard_delivery_failure_retries_without_duplicate_rows(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-
-    dashboard = training.Dashboard(
-        run_id="fixture", config={}, summary={}, rows=[{"rl/loss": 0.5}]
-    )
-    destination = DirectoryStorage(tmp_path / "destination")
-    original = destination.put
-
-    def fail(key: str, data: bytes) -> None:
-        raise ConnectionError("offline")
-
-    monkeypatch.setattr(destination, "put", fail)
-    monkeypatch.setattr(training, "storage_from_uri", lambda _: destination)
-    with pytest.raises(RuntimeError, match="delivery incomplete"):
-        training.publish_dashboard(dashboard, tmp_path, destination="fixture")
-    monkeypatch.setattr(destination, "put", original)
-    training.publish_dashboard(dashboard, tmp_path, destination="fixture")
-    copied = read(destination, "manabot-monitoring", dashboard.run_id)
-    assert list(copied.points("rl/loss", "observation").y) == [0.5]
-    settled = [
-        table.row(index)
-        for table in copied.columns
-        for index in range(table.rows)
-        if "projection/row_sha256" in table.row(index).values
-    ]
-    assert len(settled) == 1
 
 
 def test_simulation_encodes_with_the_models_policy_input() -> None:

@@ -61,30 +61,24 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
         )
 
     cards = tmp_path / external_census.CARD_ROOT
-    write(cards / "src/lib.rs", "    managym_cards_a_c::cards,\n")
     write(
-        cards / "sets/a_c/src/lib.rs",
-        '#[path = "../../../src/abc.rs"]\nmod abc;\n    abc::cards(),\n',
+        cards / "data/abc.json",
+        json.dumps(
+            [
+                {
+                    "key": "abc.front_face",
+                    "name": "Front Face",
+                    "inset": {"Prepared": {"name": "Other Spell"}},
+                    "back_face": {"name": "Reverse Face"},
+                }
+            ]
+        ),
     )
-    write(
-        cards / "src/abc.rs",
-        """fn front_face() -> CardDefinition {
-    CardDefinition {
-        key: "abc.front_face",
-        scryfall_id: "a6daac36-775a-4537-817d-ca093af88335",
-        printed: PrintedCharacteristics {
-            name: "Front Face".into(),
-            inset: Some(InsetSpell::Prepared(PrintedCharacteristics {
-                name: "Other Spell".into(),
-            })),
-        },
-        back_face: Some(Box::new(PrintedCharacteristics {
-            name: "Reverse Face".into(),
-        })),
+    write(cards / "data/tokens.json", '[{"key": "token.spirit"}]')
+    assert external_census.catalog_faces(tmp_path) == {
+        "frontface": "abc.front_face",
+        "reverseface": "abc.front_face",
     }
-}
-""",
-    )
     forge_file = "game/RuleTest.java"
     xmage_file = "cards/ReverseFaceTest.java"
     xmage = pin(

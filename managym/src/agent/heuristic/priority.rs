@@ -98,6 +98,7 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
         .as_ref()
         .unwrap_or(&card.characteristics.mana_cost);
     let total = i32::from(offer.route_mana_value.unwrap_or(cost.mana_value));
+    let optional_cost = p.printed.optional_cost();
     // Only the total for an alternative cost is projected.
     let mut price = Price {
         cost: (total == i32::from(cost.mana_value)).then_some(cost),
@@ -139,16 +140,19 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
             .unwrap_or(0);
         price.total += variable_pips * ctx.x;
     }
-    if let Some(kick) = p
-        .printed
-        .optional_cost()
+    // An optional waterbend is generic mana only, so it adds no colored
+    // requirement for `Price` to carry.
+    let mut kicked = false;
+    if let Some(kick) = optional_cost
+        .as_deref()
         .filter(|kick| mana.fits(price, Price::printed(kick)) && ctx.wants_kicker(kick))
     {
         price.total += i32::from(kick.mana_value);
-        price.kicker = Some(kick);
+        price.kicker = p.printed.kicker_mana();
+        kicked = true;
     }
 
-    let effects = p.spell(price.kicker.is_some());
+    let effects = p.spell(kicked);
     let (impact, wait_until_after_combat) = if let Some(top) = board.raw.stack_objects.first() {
         (ctx.response(effects, top), false)
     } else {
@@ -230,7 +234,9 @@ fn land(board: &Board<'_>, available: &Mana) -> Option<usize> {
             let colors = profile.map_or(0, |p| p.mana_colors);
             let tapped = profile.is_some_and(|p| {
                 p.printed.replacement_effects.iter().any(|r| match r {
-                    ReplacementEffect::EntersTapped => true,
+                    ReplacementEffect::EntersTapped {
+                        on: crate::state::card::EntryScope::This,
+                    } => true,
                     ReplacementEffect::EntersTappedUnless(
                         crate::state::card::EntryUnless::Condition(condition),
                     ) => condition
@@ -297,13 +303,22 @@ fn prompt_context<'a, 'b>(
     let source_id = frame
         .and_then(|f| f.source.object)
         .or_else(|| board.raw.action_space.focus.first().copied());
+    let trigger = frame.is_some_and(|f| {
+        f.kind == kind::PLACING_TRIGGER
+            || (f.kind == kind::RESOLUTION && f.inherited_from.is_some() && f.ability.is_some())
+    });
     let key = frame
-        .and_then(|f| f.source.definition)
-        .map(|id| id as i32)
+        .and_then(|f| {
+            if trigger {
+                f.ability_definition()
+            } else {
+                f.source.definition.map(|id| id as i32)
+            }
+        })
         .or_else(|| board.object(source_id?).map(|c| c.registry_key))?;
     let p = profile(key, frame.map_or(0, |f| f.spell_profile))?;
     let effects = match frame {
-        Some(f) if f.kind == kind::PLACING_TRIGGER => p.trigger(f.ability)?,
+        Some(f) if trigger => p.trigger(f.ability)?,
         Some(f) if f.kind == kind::RESOLUTION && f.ability.is_some() => p
             .ability(f.ability)
             .map(|a| &a.effects)
@@ -353,7 +368,7 @@ pub(super) fn pay(board: &Board<'_>) -> Option<usize> {
                 .profile
                 .printed
                 .optional_cost()
-                .is_some_and(|cost| !ctx.wants_kicker(cost))
+                .is_some_and(|cost| !ctx.wants_kicker(&cost))
         {
             return board.first(Action::DeclineChoice);
         }
@@ -371,7 +386,7 @@ pub(super) fn trigger_order(board: &Board<'_>) -> Option<usize> {
         .enumerate()
         .filter_map(|(i, a)| {
             let frame = board.raw.continuation.get(a.continuation_index?)?;
-            let p = profile(frame.source.definition? as i32, 0)?;
+            let p = profile(frame.ability_definition()?, 0)?;
             let ctx = EffectContext {
                 board,
                 profile: p,

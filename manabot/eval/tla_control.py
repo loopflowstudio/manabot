@@ -1,8 +1,8 @@
 """Schedule checkpoint comparisons and build reports for standing TLA trials.
 
-Each tournament shares a checkpoint slot across candidate seeds. At equal
-time, each candidate checkpoint pairs with one pin from every control run.
-The slot seats all candidates paired with the same pin, even at different updates.
+`plan_comparisons` selects whole deal sets and endpoint rows. Etude jobs seat
+all candidates paired with the same pin in a shared slot, even at different
+updates. Endpoint readouts address those same matches directly.
 """
 
 from __future__ import annotations
@@ -11,11 +11,13 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from itertools import islice
 import json
 from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Literal
 
+from etude import Resources
 from etude.checkpoints import CheckpointRecord, CheckpointRef, in_role
 from etude.eval.query import statsdb
 from etude.eval.records import (
@@ -25,10 +27,10 @@ from etude.eval.records import (
     Code,
     Config,
     Environment,
-    Line,
     Match,
     Seating,
-    assemble,
+    as_config,
+    checkpoint_player,
 )
 from etude.report import Curve, Include, Matches, Report, Score
 from etude.storage import Storage
@@ -43,7 +45,6 @@ from manabot.eval.tla_trophy_deals import (
 )
 from manabot.experiment.setup import machine_setup
 from manabot.recipes.tla_trophy_cohort import (
-    Cohort,
     ControlCheckpoint,
     ControlRun,
     HeuristicEvaluation,
@@ -56,11 +57,17 @@ from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
-    from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingJob
+    from etude.jobs import (
+        EvalJob,
+        ExperimentState,
+        TrainingJob,
+        TrainingRunSummary,
+    )
 
 DEALS = 32
 ENDPOINT_DEALS = 160
 TIME_TOLERANCE = 0.15
+DEFAULT_EVAL_RESOURCES = Resources(vram_gb=6, ram_gb=6, vcpus=6)
 type Family = Literal["heuristic", "equal-updates", "equal-time", "anchors"]
 type EndpointFamily = Literal["equal-time", "equal-updates"]
 type EndpointMissing = Literal[
@@ -165,23 +172,50 @@ def equal_update_target(preset: Preset, control: ControlRun) -> int | None:
     )
 
 
-@dataclass(frozen=True)
-class CandidateCheckpoints:
-    line: Line
-    saved: Checkpoints
-    timed: tuple[TimeComparison, ...]
+type Opponent = Literal["heuristic"] | CheckpointPlayer
 
 
 @dataclass(frozen=True)
-class CandidateRoster:
-    candidates: list[CandidateCheckpoints]
-    competing_lines: dict[int, tuple[str, ...]]
+class Comparison[Player: Opponent]:
+    family: Family
+    candidate: CheckpointRecord
+    opponent: Player
+    deals: range
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    family: EndpointFamily
+    seed: int
+    control: ControlRun
+    comparison: Comparison[CheckpointPlayer] | None
+    missing: EndpointMissing | None = None
+    competing_lines: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ComparisonPlan:
+    games: int
+    comparisons: tuple[Comparison[Opponent], ...]
+    endpoints: tuple[Endpoint, ...]
+
+
+def recorded_training_config(run: TrainingRunSummary) -> object:
+    record = run.stored.file if run.stored is not None else None
+    if record is None and run.standing is not None:
+        record = run.standing.record
+    if record is not None and record.config_json is not None:
+        try:
+            return json.loads(record.config_json)
+        except json.JSONDecodeError:
+            pass
+    return None
 
 
 def training_roots[C: BaseModel](
     state: ExperimentState, training: TrainingJob[C]
 ) -> dict[int, set[str]]:
-    """Match the declared config, falling back to smoke only in a smoke store."""
+    """Match stored writers, falling back to smoke only in a smoke store."""
     config = training.config.model_dump(mode="json")
     smoke = (
         training.smoke.model_dump(mode="json") if training.smoke is not None else None
@@ -198,13 +232,9 @@ def training_roots[C: BaseModel](
             or run.continues is not None
         ):
             continue
-        record = run.stored.file if run.stored is not None else None
-        if record is None or record.config_json is None:
+        if run.stored is None or run.stored.file is None:
             continue
-        try:
-            recorded = json.loads(record.config_json)
-        except json.JSONDecodeError:
-            continue
+        recorded = recorded_training_config(run)
         if recorded == config:
             full_roots[seed].add(run.line)
         elif smoke is not None and recorded == smoke:
@@ -213,39 +243,139 @@ def training_roots[C: BaseModel](
     return full_roots or smoke_roots
 
 
-def candidate_roster[C: BaseModel](
+def plan_comparisons[C: BaseModel](
     state: ExperimentState,
-    lines: Sequence[Line],
     *,
     training: TrainingJob[C],
-    controls: Sequence[ControlRun],
-    endpoint: EndpointFamily | None,
-) -> CandidateRoster:
-    """Select checkpoints from a single compatible launch per declared seed."""
+    preset: Preset,
+    version: str,
+) -> ComparisonPlan:
+    """Plan playable pairs in schedule order and endpoint rows in declared seed order."""
     from etude.jobs import Checkpoints
 
-    competing_lines: dict[int, tuple[str, ...]] = {}
-    admitted: set[str] = set()
-    for seed, roots in training_roots(state, training).items():
-        if len(roots) > 1:
-            competing_lines[seed] = tuple(sorted(roots))
-        else:
-            admitted.update(roots)
+    selected = cohort(version)
+    controls = selected.controls(preset)
+    roots = training_roots(state, training)
+    admitted = {
+        root: seed for seed, names in roots.items() if len(names) == 1 for root in names
+    }
+
+    lines = state.lines
+    candidates = [
+        (admitted[root], line)
+        for line in lines
+        if (root := line.name.removesuffix(in_role("", line.role))) in admitted
+    ]
+    scopes = {(line.job, line.role) for _, line in candidates if line.checkpoints}
+    if len(scopes) > 1:
+        raise ValueError(
+            f"{training.name}: select candidate checkpoints from one job and role"
+        )
+    # Etude divides each slot's games across the whole job and role.
+    games = sum((line.job, line.role) in scopes for line in lines)
 
     records = {c.key: c for run in state.runs for c in run.checkpoints}
-    candidates = []
-    for line in lines:
-        # Etude names each role of a root separately and joins its continuations.
-        if line.name.removesuffix(in_role("", line.role)) not in admitted:
-            continue
+    base = range(DEALS)
+    full = range(ENDPOINT_DEALS)
+    top_up = range(DEALS, ENDPOINT_DEALS)
+    stride = 2 * preset.checkpoint_every
+    comparisons: list[Comparison[Opponent]] = []
+    timed: list[tuple[int, TimeComparison]] = []
+    saves_at: dict[float, list[tuple[int, CheckpointRecord]]] = defaultdict(list)
+    final_saves = []
+    for seed, line in candidates:
         saved = Checkpoints(records[ref.key] for ref in line.checkpoints)
-        timed = (
-            ()
-            if endpoint == "equal-updates"
-            else tuple(time_comparisons(saved, controls, ended=line.ended))
+        final = saved.at("updates", preset.updates).last
+        if final is not None:
+            final_saves.append(final)
+        for c in saved:
+            if (update := c.at.get("updates")) is None:
+                continue
+            saves_at[update].append((seed, c))
+            if update >= 0 and update % preset.checkpoint_every == 0:
+                comparisons.append(
+                    Comparison(
+                        "heuristic", c, "heuristic", full if c is final else base
+                    )
+                )
+            elif c is final:
+                comparisons.append(Comparison("heuristic", c, "heuristic", top_up))
+        timed.extend(
+            (seed, pair)
+            for pair in time_comparisons(saved, controls, ended=line.ended)
+            if pair.endpoint or pair.candidate.at["updates"] % stride == 0
         )
-        candidates.append(CandidateCheckpoints(line, saved, timed))
-    return CandidateRoster(candidates, competing_lines)
+
+    # Etude gives the first declaration any pending match shared across families.
+    endpoints_at: dict[
+        tuple[EndpointFamily, int, int], Comparison[CheckpointPlayer]
+    ] = {}
+    for index, control in enumerate(controls):
+        for seed, pair in timed:
+            opponent = control.player(pair.pins[index].updates)
+            comparison = Comparison(
+                "equal-time", pair.candidate, opponent, full if pair.endpoint else base
+            )
+            comparisons.append(comparison)
+            if pair.endpoint:
+                endpoints_at["equal-time", seed, index] = comparison
+
+    for index, control in enumerate(controls):
+        target = equal_update_target(preset, control)
+        for pin in control.checkpoints:
+            update = pin.updates
+            held = saves_at.get(update)
+            if not held:
+                continue
+            endpoint = update == target
+            if not endpoint and update % stride != 0:
+                continue
+            # At the endpoint each seed contributes its last save at this update.
+            selected_saves = dict(held).items() if endpoint else held
+            opponent = control.player(update)
+            for seed, save in selected_saves:
+                comparison = Comparison(
+                    "equal-updates", save, opponent, full if endpoint else base
+                )
+                comparisons.append(comparison)
+                if endpoint:
+                    endpoints_at["equal-updates", seed, index] = comparison
+
+    anchor_deals = range(ENDPOINT_DEALS, ENDPOINT_DEALS + DEALS)
+    comparisons.extend(
+        Comparison("anchors", save, anchor, anchor_deals)
+        for anchor in selected.anchors
+        for save in final_saves
+    )
+    by_seed = dict(candidates)
+    competing = {
+        seed: tuple(sorted(names)) for seed, names in roots.items() if len(names) > 1
+    }
+    endpoints = []
+    families: tuple[EndpointFamily, ...] = ("equal-time", "equal-updates")
+    for family in families:
+        for seed in training.seeds:
+            line = by_seed.get(seed)
+            conflicts = competing.get(seed, ())
+            missing: EndpointMissing
+            if conflicts:
+                missing = "ambiguous-training-line"
+            elif line is None:
+                missing = "no-training-line"
+            elif not line.checkpoints:
+                missing = "no-saved-checkpoint"
+            elif family == "equal-updates":
+                missing = "no-final-update"
+            else:
+                missing = "no-comparable-time" if line.ended else "training-in-progress"
+            for index, control in enumerate(controls):
+                planned = endpoints_at.get((family, seed, index))
+                reason = None if planned else missing
+                endpoints.append(
+                    Endpoint(family, seed, control, planned, reason, conflicts)
+                )
+
+    return ComparisonPlan(games, tuple(comparisons), tuple(endpoints))
 
 
 def control_evaluations[C: BaseModel](
@@ -254,60 +384,20 @@ def control_evaluations[C: BaseModel](
     training: TrainingJob[C],
     preset: Preset,
     version: str,
-    endpoint: EndpointFamily | None = None,
+    resources: Resources | None = DEFAULT_EVAL_RESOURCES,
 ) -> list[EvalJob]:
     """Seat the declared training seeds against the comparison cohort."""
-    selected = cohort(version)
-    controls = selected.controls(preset)
-    lines = state.lines
-    roster = candidate_roster(
-        state,
-        lines,
-        training=training,
-        controls=controls,
-        endpoint=endpoint,
-    )
-    return comparison_jobs(
-        lines,
-        roster.candidates,
-        name=training.name,
-        preset=preset,
-        selected=selected,
-        endpoint=endpoint,
-    )
-
-
-def comparison_jobs(
-    lines: Sequence[Line],
-    candidates: Sequence[CandidateCheckpoints],
-    *,
-    name: str,
-    preset: Preset,
-    selected: Cohort,
-    endpoint: EndpointFamily | None,
-) -> list[EvalJob]:
     from etude.jobs import EvalJob
 
-    scopes = {(c.line.job, c.line.role) for c in candidates if c.saved}
-    if not scopes:
+    plan = plan_comparisons(state, training=training, preset=preset, version=version)
+    if not plan.comparisons:
         return []
-    if len(scopes) != 1:
-        raise ValueError(f"{name}: select candidate checkpoints from one job and role")
-    (scope,) = scopes
-    # Etude divides each slot's games across the whole job and role, including
-    # seed lines that have yet to save a checkpoint.
-    games = sum((line.job, line.role) == scope for line in lines)
-
-    stride = 2 * preset.checkpoint_every
-    controls = selected.controls(preset)
-    checkpoints = [checkpoint for c in candidates for checkpoint in c.saved]
-    timed = [
-        pair
-        for c in candidates
-        for pair in c.timed
-        if pair.endpoint
-        or (endpoint is None and pair.candidate.at["updates"] % stride == 0)
-    ]
+    groups: dict[tuple[Family, str], list[Comparison[Opponent]]] = defaultdict(list)
+    for comparison in plan.comparisons:
+        opponent = comparison.opponent
+        # Pin names distinguish tournaments even when they seat the same artifact.
+        name = opponent.name if isinstance(opponent, CheckpointPlayer) else opponent
+        groups[comparison.family, name].append(comparison)
 
     pools = corpus_input()
     environment = trophy_environment(pools.sha256)
@@ -319,7 +409,7 @@ def comparison_jobs(
         held: Sequence[CheckpointRecord],
         deals: range,
     ) -> EvalJob:
-        tag = family_tag(selected.version, preset, name, family)
+        tag = family_tag(version, preset, training.name, family)
         label = tag
         if isinstance(opponent, CheckpointPlayer):
             label += "-" + opponent.name.replace("/", "-")
@@ -332,7 +422,7 @@ def comparison_jobs(
                 else deal_name(tag, index),
                 players=(CheckpointSlot(), opponent),
                 config=held_out_deal(index),
-                games=games,
+                games=plan.games,
                 tags=(tag,),
                 seeds="every",
             )
@@ -351,76 +441,30 @@ def comparison_jobs(
             inputs=(pools,),
             setup=setup,
             extras=("artifacts", "evaluation"),
+            resources=resources,
             max_hours=1.0 if extended else 0.5,
             max_usd=Decimal("1.30" if extended else "0.65"),
             max_attempts=1,
         )
 
-    def last_saves_at(update: int) -> list[CheckpointRecord]:
-        return [
-            save
-            for candidate in candidates
-            if (save := candidate.saved.at("updates", update).last) is not None
-        ]
-
-    base_deals = range(DEALS)
-    full_deals = range(ENDPOINT_DEALS)
-    extra_deals = range(DEALS, ENDPOINT_DEALS)
     jobs = []
-    endpoints = last_saves_at(preset.updates) if endpoint is None else []
-    if endpoint is None:
-        heuristic = trophy_heuristic(HEURISTIC_VERSION)
-        progress = [
-            c
-            for c in checkpoints
-            if (updates := c.at.get("updates", -1)) >= 0
-            and updates % preset.checkpoint_every == 0
-        ]
-        if progress:
-            jobs.append(job("heuristic", heuristic, progress, base_deals))
-        if endpoints:
-            jobs.append(job("heuristic", heuristic, endpoints, extra_deals))
-
-    # Etude assigns shared matches to the first tournament that requests them.
-    for index, control in enumerate(controls):
-        by_pin: dict[int, list[TimeComparison]] = defaultdict(list)
-        for pair in timed:
-            by_pin[pair.pins[index].updates].append(pair)
-        for update, pairs in by_pin.items():
-            opponent = control.player(update)
-            held = [pair.candidate for pair in pairs]
-            jobs.append(job("equal-time", opponent, held, base_deals))
-            ending = [pair.candidate for pair in pairs if pair.endpoint]
-            if ending:
-                jobs.append(job("equal-time", opponent, ending, extra_deals))
-
-    if endpoint != "equal-time":
-        by_update: dict[float, list[CheckpointRecord]] = defaultdict(list)
-        if endpoint is None:
-            for c in checkpoints:
-                update = c.at.get("updates")
-                if update is not None and update % stride == 0:
-                    by_update[update].append(c)
-        for control in controls:
-            target = equal_update_target(preset, control)
-            for pin in control.checkpoints:
-                if pin.updates == target:
-                    held = last_saves_at(pin.updates)
-                    deals = full_deals
-                else:
-                    held = by_update.get(pin.updates, [])
-                    deals = base_deals
-                if held:
-                    jobs.append(
-                        job("equal-updates", control.player(pin.updates), held, deals)
-                    )
-
-    if endpoints:
-        anchor_deals = range(ENDPOINT_DEALS, ENDPOINT_DEALS + DEALS)
-        jobs.extend(
-            job("anchors", anchor, endpoints, anchor_deals)
-            for anchor in selected.anchors
+    for (family, _), group in groups.items():
+        planned = group[0].opponent
+        opponent = (
+            trophy_heuristic(HEURISTIC_VERSION) if planned == "heuristic" else planned
         )
+        if family in ("heuristic", "equal-time"):
+            # Extend a running tournament without redefining its base seatings.
+            base = [c.candidate for c in group if c.deals.start == 0]
+            top_up = [c.candidate for c in group if c.deals.stop > DEALS]
+            if base:
+                jobs.append(job(family, opponent, base, range(DEALS)))
+            if top_up:
+                jobs.append(job(family, opponent, top_up, range(DEALS, ENDPOINT_DEALS)))
+        else:
+            jobs.append(
+                job(family, opponent, [c.candidate for c in group], group[0].deals)
+            )
     return jobs
 
 
@@ -489,13 +533,14 @@ def read_endpoint_deals(
         """
     rows = db.execute(
         f"""
-        select m.match, m.run, m.execution, {score}
+        select m.match, r.name, m.execution, {score}
         from matches m join runs r using (run)
         {join}
         where r.environment = $environment and m.match in (select unnest($keys::varchar[]))
           and case when $run is null then m.newest = 1
-                   else m.run = $run and m.state = 'done' end
-        group by m.match, m.run, m.execution
+                   else (m.run = $run or r.name = $run) and m.state = 'done' end
+        group by m.match, m.run, r.name, m.execution, m.wall_ms
+        order by m.wall_ms asc, m.run asc
     """,
         {"environment": environment.identity, "keys": keys, "run": run},
     ).fetchall()
@@ -516,29 +561,12 @@ def read_endpoint_deals(
     return deals
 
 
-def seed_endpoint(
-    candidate: CandidateCheckpoints | None,
-    family: EndpointFamily,
-    preset: Preset,
-    control: ControlRun,
-    index: int,
-) -> tuple[CheckpointRef, CheckpointPlayer] | EndpointMissing:
-    """Report no-final-update until the comparison's last update has a save."""
-    if candidate is None:
-        return "no-training-line"
-    if not candidate.saved:
-        return "no-saved-checkpoint"
-    if family == "equal-updates":
-        target = equal_update_target(preset, control)
-        if target is not None:
-            save = candidate.saved.at("updates", target).last
-            if save is not None:
-                return save.ref, control.player(target)
-        return "no-final-update"
-    for pair in candidate.timed:
-        if pair.endpoint:
-            return pair.candidate.ref, control.player(pair.pins[index].updates)
-    return "no-comparable-time" if candidate.line.ended else "training-in-progress"
+def planned_matches(comparison: Comparison[CheckpointPlayer]) -> tuple[Match, ...]:
+    players = (checkpoint_player(comparison.candidate.ref), comparison.opponent)
+    return tuple(
+        Match(players=players, config=as_config(held_out_deal(index)), index=0)
+        for index in comparison.deals
+    )
 
 
 def endpoint_results[C: BaseModel](
@@ -558,80 +586,34 @@ def endpoint_results[C: BaseModel](
     A score and its execution receipt require all four valid scored legs. Read
     from the trial's scoring revision and the same source as its state.
     """
-    selected = cohort(version)
-    controls = selected.controls(preset)
-    lines = state.lines
-    roster = candidate_roster(
-        state,
-        lines,
-        training=training,
-        controls=controls,
-        endpoint=family,
-    )
-    jobs = comparison_jobs(
-        lines,
-        roster.candidates,
-        name=training.name,
-        preset=preset,
-        selected=selected,
-        endpoint=family,
-    )
-    environment = (
-        jobs[0].tournament.environment
-        if jobs
-        else trophy_environment(corpus_input().sha256)
-    )
-    by_seed = {c.line.seed: c for c in roster.candidates}
-    matches: list[Match] = []
-    for job in jobs:
-        resolved, _ = assemble([job.recorded()]).resolve(
-            lines, experiment=state.experiment
-        )
-        matches.extend(scheduled.match for scheduled in resolved.schedule())
-    by_pair: dict[tuple[str, str], list[EndpointDeal]] = defaultdict(list)
+    plan = plan_comparisons(state, training=training, preset=preset, version=version)
+    endpoints = [endpoint for endpoint in plan.endpoints if endpoint.family == family]
+    matches = [
+        match
+        for endpoint in endpoints
+        if endpoint.comparison is not None
+        for match in planned_matches(endpoint.comparison)
+    ]
+    environment = trophy_environment(corpus_input().sha256)
+    delivered = []
     if matches:
         with statsdb(state.experiment, source) as db:
             delivered = read_endpoint_deals(matches, db=db, environment=environment)
-    else:
-        delivered = []
-    for deal in delivered:
-        learner, opponent = deal.match.players
-        assert isinstance(learner, CheckpointPlayer) and isinstance(
-            opponent, CheckpointPlayer
+
+    deals = iter(delivered)
+    return [
+        EndpointResult(
+            seed=endpoint.seed,
+            candidate=pair.candidate.ref if (pair := endpoint.comparison) else None,
+            control=endpoint.control,
+            control_pin=pair.opponent if pair else None,
+            environment=environment,
+            deals=tuple(islice(deals, len(pair.deals))) if pair else (),
+            missing=endpoint.missing,
+            competing_lines=endpoint.competing_lines,
         )
-        by_pair[learner.checkpoint.key, opponent.key].append(deal)
-
-    results = []
-    for seed in training.seeds:
-        competing_lines = roster.competing_lines.get(seed, ())
-        candidate = by_seed.get(seed)
-        for index, control in enumerate(controls):
-            endpoint = (
-                "ambiguous-training-line"
-                if competing_lines
-                else seed_endpoint(candidate, family, preset, control, index)
-            )
-            if isinstance(endpoint, str):
-                checkpoint, pin, deals = None, None, ()
-                missing = endpoint
-            else:
-                checkpoint, pin = endpoint
-                deals = tuple(by_pair[checkpoint.key, pin.key])
-                missing = None
-            results.append(
-                EndpointResult(
-                    seed=seed,
-                    candidate=checkpoint,
-                    control=control,
-                    control_pin=pin,
-                    environment=environment,
-                    deals=deals,
-                    missing=missing,
-                    competing_lines=competing_lines,
-                )
-            )
-
-    return results
+        for endpoint in endpoints
+    ]
 
 
 def heuristic_panel(
@@ -706,7 +688,21 @@ def heuristic_panel(
     return Curve(title=heuristic_title, matches=heuristic), tuple(include)
 
 
-def control_report(name: str, preset: Preset, *, version: str) -> Report:
+def control_report(
+    name: str,
+    preset: Preset,
+    *,
+    version: str,
+    title: str | None = None,
+    summary: str | None = None,
+    tier: str = "experiment",
+    verdict: str | None = None,
+    tags: tuple[str, ...] = (),
+    sources: tuple[str, ...] = (),
+    revisit: tuple[str, ...] = (),
+    lead: object | None = None,
+    body: tuple[object, ...] = (),
+) -> Report:
     from manabot.training.panels import ML, PERF
     from manabot.training.report import head_to_head
 
@@ -718,7 +714,28 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         tag = family_tag(version, preset, name, family)
         return tuple(deal_name(tag, index) for index in range(ENDPOINT_DEALS))
 
+    editorial: dict[str, object] = {}
+    if title is not None:
+        editorial["title"] = title
+    if summary is not None:
+        editorial["summary"] = summary
+    if tier != "experiment":
+        editorial["tier"] = tier
+    if verdict is not None:
+        editorial["verdict"] = verdict
+    if tags:
+        editorial["tags"] = tags
+    if sources:
+        editorial["sources"] = sources
+    if revisit:
+        editorial["revisit"] = revisit
+    if lead is not None:
+        editorial["lead"] = lead
+    if body:
+        editorial["body"] = body
+
     return Report(
+        **editorial,
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(

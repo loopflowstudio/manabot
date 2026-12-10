@@ -1,0 +1,44 @@
+[
+  {
+    "key": "pcy.rhystic_study",
+    "scryfall_id": "3394cefd-a3c6-4917-8f46-234e441ecfb6",
+    "notes": [
+      "The caster decides whether to pay; unpaid, the Study's controller (the caster's opponent in 1v1) may draw."
+    ],
+    "name": "Rhystic Study",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{1}"},
+                  "if_declined": [
+                    {
+                      "effect": "ForPlayer",
+                      "player": "TriggeringPlayersOpponents",
+                      "effects": [
+                        {
+                          "effect": "ChooseOne",
+                          "options": [[{"effect": "DrawCards", "count": 1}], []]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+  }
+]

@@ -15,7 +15,7 @@ import numpy as np
 from manabot.env.observation import step_buffers
 import managym
 from managym.decision import DecisionFrame, PublicCommitment
-from managym.search import FloatArray, regularized_update
+from managym.search import FloatArray, regularized_update, truncated_action_slots
 
 
 @dataclass
@@ -33,7 +33,7 @@ class Node:
 @dataclass(frozen=True)
 class Leaf:
     snapshot: managym.GameSnapshot
-    prior: FloatArray  # Full acting-view policy for the first continuation action.
+    prior: FloatArray  # Retained acting-view policy for the first continuation action.
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,19 @@ class MirrorTree:
     # One effective number of sampled worlds per expanded hero information set.
     effective_worlds: tuple[float, ...]
     shared_sets: int
+    truncated_decisions: int
+    max_shared_prior_delta: float
+
+
+def hero_policy_input(
+    snapshot: managym.GameSnapshot,
+    restore: managym.RestoreOptions,
+    viewer: int,
+    layout: managym.ObservationLayout,
+    action_overflow: str,
+) -> dict[str, tuple[bool, bytes, bytes]]:
+    view = snapshot.restore(restore).observation_for_player(viewer)
+    return managym.encode_observation_batch([view], layout, action_overflow).tables()
 
 
 def back_up(
@@ -83,6 +96,8 @@ def mirror_tree(
     skip_trivial: bool,
     include_own: bool,
     check: Callable[[], None],
+    action_overflow: str = "error",
+    threads: int = 8,
     alpha: float = 0.02,
     beta: float = 1.0,
     pool_hero: bool = False,
@@ -103,7 +118,7 @@ def mirror_tree(
         or not np.all(prior > 0)
     ):
         raise ValueError(
-            "mirror tree requires worlds, positive limits and full root support"
+            "mirror tree requires worlds, positive limits and full retained root support"
         )
     viewer = worlds[0].acting_player
     if viewer not in (0, 1) or any(w.acting_player != viewer for w in worlds):
@@ -118,6 +133,9 @@ def mirror_tree(
     levels: list[list[list[int]]] = []
     effective_worlds: list[float] = []
     shared_sets = 0
+    truncated_decisions = 0
+    action_cap = layout.limits.actions
+    max_shared_prior_delta = 0.0
 
     for ply in range(1, depth + 1):
         check()
@@ -147,16 +165,33 @@ def mirror_tree(
                 expanded.append(members)
             if pool_hero and ply > 1 and node.actor == viewer:
                 mass: dict[int, float] = defaultdict(float)
-                for m in members:
+                reference = None
+                for m, snapshot in group:
                     other = nodes[m].prior
-                    if (
-                        other is None
-                        or not np.array_equal(np.flatnonzero(other), actions)
-                        or not np.allclose(other, weights)
-                    ):
-                        raise ValueError(
-                            "one hero information set must have aligned policy offers"
-                        )
+                    if other is None or other.shape != weights.shape:
+                        raise ValueError("pooled hero offers differ in length")
+                    if not np.array_equal(other, weights):
+                        delta = float(np.max(np.abs(other - weights)))
+                        max_shared_prior_delta = max(max_shared_prior_delta, delta)
+                        if not np.allclose(other, weights):
+                            # The shared policy uses the first member's prior. A
+                            # different batched forward can round the same input
+                            # differently. Check what the hero actually observed.
+                            if reference is None:
+                                reference = hero_policy_input(
+                                    group[0][1],
+                                    restore,
+                                    viewer,
+                                    layout,
+                                    action_overflow,
+                                )
+                            if (
+                                hero_policy_input(
+                                    snapshot, restore, viewer, layout, action_overflow
+                                )
+                                != reference
+                            ):
+                                raise ValueError("pooled hero policy inputs differ")
                     mass[nodes[m].world] += nodes[m].reach
                 effective_worlds.append(
                     sum(mass.values()) ** 2 / sum(v * v for v in mass.values())
@@ -190,7 +225,9 @@ def mirror_tree(
         commands += len(edges)
         deepest = ply
         frontier = []
-        histories: dict[tuple[int, int | PublicCommitment | None, str, str], int] = {}
+        histories: dict[
+            tuple[int, int | PublicCommitment | None, str, str, str], int
+        ] = {}
         can_expand = (budget is None or commands < budget) and ply < depth
         for start in range(0, len(edges), 256):
             check()
@@ -201,10 +238,10 @@ def mirror_tree(
                 skip_trivial=skip_trivial,
                 decision_memory_include_own=include_own,
                 decision_events=layout.policy_history,
-                threads=min(8, n),
+                threads=min(threads, n),
             )
             outcomes = step_buffers(n)
-            vector.set_observation_layout(outcomes, layout)
+            vector.set_observation_layout(outcomes, layout, action_overflow)
             vector.load_slots_into_buffers(
                 [
                     managym.SlotLoad.snapshot(i, snapshot, restore)
@@ -224,6 +261,12 @@ def mirror_tree(
             by_slot: dict[int, tuple[FloatArray, float]] = {}
             if len(live):
                 rows = vector.observation_rows()
+                if action_overflow == "first-legal":
+                    truncated_decisions += len(
+                        truncated_action_slots(
+                            vector, rows, [not done for done in ended], action_cap
+                        )
+                    )
                 batch = rows[0][0]
                 if (
                     len(live) != n
@@ -242,7 +285,9 @@ def mirror_tree(
                     live, priors, values, batch.action_counts, strict=True
                 ):
                     if weights.shape != (count,) or not np.all(weights > 0):
-                        raise ValueError("tree evaluator must cover every legal offer")
+                        raise ValueError(
+                            "tree evaluator must cover every retained offer"
+                        )
                     by_slot[int(slot)] = weights, float(value)
             for slot, (parent, _, action, seen) in enumerate(chunk):
                 ancestor = nodes[parent]
@@ -271,7 +316,7 @@ def mirror_tree(
                     frontier.append((index, snapshot))
                     if pool_hero:
                         branch = snapshot.restore(restore)
-                        view = branch.semantic_viewer_state_hash(viewer)
+                        view = branch.observation_for_player(viewer)
                         # The semantic offers bind actions in order. Exclude the
                         # frame revision and every opponent-private decision frame.
                         legal = ""
@@ -282,7 +327,15 @@ def mirror_tree(
                             legal = json.dumps(
                                 frame.offers, sort_keys=True, separators=(",", ":")
                             )
-                        key = (ancestor.history, seen, view, legal)
+                        # Continuations carry visible facts such as which player
+                        # kept during a mulligan. The board JSON omits them.
+                        key = (
+                            ancestor.history,
+                            seen,
+                            view.toJSON(),
+                            view.continuation_json(),
+                            legal,
+                        )
                         child.history = histories.setdefault(key, len(histories))
                         assert ancestor.prior is not None
                         child.world = ancestor.world
@@ -318,4 +371,6 @@ def mirror_tree(
         leaf_depth_sum / leaves,
         tuple(effective_worlds),
         shared_sets,
+        truncated_decisions,
+        max_shared_prior_delta,
     )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from enum import IntEnum
 import os
 from typing import (
@@ -244,6 +244,8 @@ def decision_memory_names() -> list[tuple[str, int]]:
 def card_definitions_json() -> str:
     """Every catalog definition as the JSON its catalog tokens serialize."""
 
+def definitions_digest(names: Iterable[str]) -> str: ...
+
 def catalog_token_value(name: str) -> int:
     """The catalog's stable token value for a Rust or printed name."""
 
@@ -311,6 +313,15 @@ class GameStateEdit:
     def set_counters(permanent: int, kind: str, count: int) -> GameStateEdit: ...
     @staticmethod
     def set_life(player: int, life: int) -> GameStateEdit: ...
+    @staticmethod
+    def clear_hand(player: int) -> GameStateEdit: ...
+    @staticmethod
+    def move_card(
+        player: int,
+        name: str,
+        to: Literal["hand", "graveyard", "exile", "library_bottom"] = "hand",
+        zone: Literal["library", "hand", "graveyard", "exile"] | None = None,
+    ) -> GameStateEdit: ...
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
@@ -338,7 +349,7 @@ class RestoreOptions:
     def forced_first_action(self) -> int | None: ...
     def __init__(self) -> None: ...
     @staticmethod
-    def _rollout() -> RestoreOptions: ...
+    def _rollout(*, mana_payment: ManaPayment | None = None) -> RestoreOptions: ...
     @staticmethod
     def exact(
         *,
@@ -508,7 +519,7 @@ class Env:
     def winner_index(self) -> Optional[int]: ...
     def action_count(self) -> int: ...
     # Scenario / state-injection helpers — test & measurement harnesses only
-    # (manabot/verify/competency.py). Bypass the rules engine: no events,
+    # (manabot/env/target_practice.py). Bypass the rules engine: no events,
     # no triggers, no costs. Inject at a priority decision, then call
     # scenario_refresh() once.
     def scenario_naming_vocabulary(self) -> list[NameCandidate]:
@@ -769,7 +780,10 @@ class VectorEnv:
         distinct: bool = True,
         *,
         group_sizes: Sequence[int] | None = None,
+        group_weights: Sequence[float] | None = None,
+        same_group_prob: float = 0.0,
     ) -> None: ...
+    def set_group_weights(self, weights: Sequence[float]) -> None: ...
     def current_player_configs(self) -> list[GameSetup]:
         """Current games with resolved open/closed disclosure, never mixed."""
     def current_matchup_indices(self) -> list[tuple[int, int]]: ...
@@ -1051,6 +1065,10 @@ class EventEntityKindEnum(IntEnum):
 class ManaCost:
     hybrid: List[tuple[int, int]]
     monocolored_hybrid: list[int]
+    # W/U/B/R/G pips payable with their color or two life.
+    phyrexian: list[int]
+    # Pips payable with any mana or two life.
+    phyrexian_any: int
     cost: List[int]
     mana_value: int
     # Number of {X} symbols; mana_value counts none of them (CR 202.3e).
@@ -1090,6 +1108,7 @@ class Keywords:
     daybound: bool
     nightbound: bool
     storied: bool
+    shroud: bool
 
 class Player:
     player_index: int
@@ -1113,6 +1132,7 @@ class Player:
     hexproof: bool
     no_maximum_hand_size: bool
     enduring_story: bool
+    speed: int
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
     noncombat_damage_taken_last_turn: int
@@ -1123,12 +1143,17 @@ class Player:
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
+    # Additional end steps still to come this turn (active player only).
+    additional_end_steps: int
     combat_mana: int
     mana: tuple[int, int, int, int, int, int]
     lesson_mana: tuple[int, int, int, int, int, int]
     restricted_mana: List[RestrictedMana]
     pooled_mana_classes: list[PooledManaClass]
     spent_graveyard_types: list[tuple[int, str]]
+    # Each source that dealt this player combat damage this turn, as it was
+    # then: its shown definition's registry key and whether it was legendary.
+    combat_damage_sources: list[tuple[Optional[int], bool]]
     hand_only_until: Optional[int]
     # Continuous effects on this player, in timestamp order.
     effects: list[ContinuousEffect]
@@ -1152,17 +1177,26 @@ class PlayerTurnHistory:
     warped_this_turn: bool
     loyalty_abilities_activated: int
     exhaust_abilities_activated: int
+    speed_trigger_fired: bool
     cards_discarded: int
     cards_from_library_to_graveyard: int
     scried: bool
     surveilled: bool
     proliferated: bool
+    flipped_coin: bool
+    plays_outside_hand: int
+    cards_left_graveyard: int
+    cards_put_into_exile: int
+    tokens_created: int
     plus_one_counters_put_on_creatures: int
+    counters_put_on_creatures: int
     searched_library: bool
     noncombat_damage_taken: int
     combat_damage_taken: int
     equip_abilities_activated: int
     max_attack_batch_power: int
+    combat_phases: int
+    end_steps: int
     life_lost: int
 
 class RestrictedMana:
@@ -1203,7 +1237,19 @@ class CastPermission:
     play_lands: bool
     # Casting with it pays life equal to mana value rather than the mana cost.
     pay_life: bool
+    # This turn the permitted player put a lore counter on the permanent that granted it.
+    put_lore_counter_on_source: bool
+    # Ends as the permitted player's next end step begins.
+    until_your_next_end_step: bool
+    # Playing a card through this grant ends the rest of its group.
+    one_of: bool
     condition: Optional[str]
+    # Added to the cost of a spell cast with it; `cost` does not include it.
+    cost_increase: Optional[ManaCost]
+    # A land played with it enters tapped.
+    lands_enter_tapped: bool
+    # Its card was exiled by warp.
+    warped: bool
 
 class ObservationCharacteristics:
     """Viewer-safe characteristics. P/T and keywords are effective on the battlefield.
@@ -1245,8 +1291,11 @@ class Card:
     from_battlefield_this_turn: bool
     # A graveyard card put there from any zone this turn (input v11).
     put_into_graveyard_this_turn: bool
+    # A graveyard card discarded into the graveyard this turn.
+    discarded_this_turn: bool
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
+    chosen_creature_type: Optional[str]
 
 class SideboardCard:
     candidate_id: int
@@ -1260,10 +1309,8 @@ class ContinuousEffect:
     program: list[tuple[int, int]]
     description: str | None
 
-    # Modification variant: ModifyPt, SetBasePt, AddKeywords, AddSubtypes,
-    # BecomeCreature, Nonlegendary, LoseAllAbilities, Firebending,
-    # CantBeBlocked, CantBlock, ExileIfWouldDie, KeepUnspentMana or
-    # NoMaximumHandSize.
+    # Rule name, including the inner kind of a restriction or replacement
+    # (e.g. ModifyPt, CantBlock, GraveyardInstead, ModifyDamage).
     modification: str
     power: int | None
     toughness: int | None
@@ -1330,8 +1377,17 @@ class Permanent:
     first_strike_participant: bool
     dealt_combat_damage: bool
     exhausted_abilities: int
+    power_up_activations: int
+    phased_out: bool
+    # Designations held, by lowercase name (harnessed, suspected, prepared).
+    designations: list[str]
+    # Class level; 0 is level 1 or not a Class.
+    class_level: int
+    # Modes a modal trigger already chose on this permanent.
+    chosen_modes: list[int]
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
+    counters_put_this_turn: list[str]
     once_each_turn_used: int
     granted_firebending: int
     chosen: str | None
@@ -1352,10 +1408,14 @@ class Permanent:
     face_down: bool
     combat_damage_to_players: list[int]
     damaged_permanents: list[int]
+    crewed_vehicles: list[int]
+    chosen_permanents: list[int]
     ability_resolutions: list[tuple[int, int]]
+    activation_resolutions: list[tuple[int, int]]
     used_abilities: list[int]
     entered_this_turn: bool
     attacked_this_turn: bool
+    kicked: bool
     dealt_damage_this_turn: bool
     # Continuous effects on this permanent, in timestamp order.
     effects: list[ContinuousEffect]
@@ -1447,12 +1507,18 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
-    # A spell cast from a prepared copy; its stack copies are not.
+    # The player or permanent id a Sneak spell enters attacking.
+    @property
+    def sneak_defender(self) -> int | None: ...
+    # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...
     # A spell cast with flashback (exiled as it leaves the stack).
     @property
     def flashback(self) -> bool: ...
+    # The creature type chosen as the spell was cast.
+    @property
+    def chosen_creature_type(self) -> Optional[str]: ...
 
 class EventData:
     event_type: EventTypeEnum
@@ -1520,6 +1586,12 @@ class ClauseTarget:
     clause: int
     division: int
 
+class UnfundedMana:
+    cost: list[int]
+    hybrid: list[list[int]]
+    phyrexian: list[int]
+    phyrexian_any: int
+
 class ContinuationFrame:
     effect_execution: list[tuple[int, int]]
     effect_execution_references: list[VisibleReference]
@@ -1548,6 +1620,9 @@ class ContinuationFrame:
     sacrifice: VisibleReference | None
     cost: list[int] | None
     hybrid: list[list[int]]
+    phyrexian: list[int]
+    phyrexian_any: int
+    mana_remaining: UnfundedMana | None
     lesson: bool
     waterbend: bool
     can_decline: bool

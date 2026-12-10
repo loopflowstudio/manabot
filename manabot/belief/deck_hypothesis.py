@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Literal, Protocol, Self
 
 import numpy as np
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from manabot.belief.deck_belief import (
     DeckBatch,
@@ -120,6 +120,64 @@ class DeckHypothesisModel(Protocol):
         ...
 
 
+class MemberFormat(StrictModel):
+    """Named member card file on a hypothesizer's union card axis."""
+
+    name: str = Field(min_length=1)
+    format_identity: str
+    keys: tuple[str, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_keys(self) -> Self:
+        if len(self.keys) != len(set(self.keys)):
+            raise ValueError("duplicate card keys in deck hypothesis member")
+        return self
+
+
+def member_format(name: str, fmt: Format) -> MemberFormat:
+    cards = format_cards(fmt)
+    return MemberFormat(
+        name=name, format_identity=cards.format_identity, keys=cards.keys
+    )
+
+
+def member_card_masks(
+    keys: Sequence[str], members: Sequence[MemberFormat]
+) -> np.ndarray:
+    """Bind named member files to boolean rows on the union card axis."""
+    if len({m.name for m in members}) != len(members):
+        raise ValueError("duplicate deck hypothesis member names")
+    index = {key: i for i, key in enumerate(keys)}
+    masks = np.zeros((len(members), len(keys)), dtype=bool)
+    for mask, member in zip(masks, members, strict=True):
+        if missing := set(member.keys).difference(index):
+            raise ValueError(
+                f"member {member.name!r} has keys outside the union: {sorted(missing)}"
+            )
+        mask[[index[key] for key in member.keys]] = True
+    return masks
+
+
+class ArchetypeSettings(StrictModel):
+    """Select a color simplex, learned prototypes, or a linear auxiliary control."""
+
+    color: bool = False
+    prototypes: int = Field(default=0, ge=0)
+    bridge: Literal["none", "color", "slot"] = Field(
+        default="none", exclude_if=lambda mode: mode == "none"
+    )
+
+    @model_validator(mode="after")
+    def validate_readout(self) -> Self:
+        if self.prototypes == 1:
+            raise ValueError("a prototype simplex requires at least two prototypes")
+        if self.bridge == "color" and not self.color:
+            raise ValueError("the color logit bridge requires a color readout")
+        if self.bridge == "slot" and not self.prototypes:
+            raise ValueError("the slot logit bridge requires a prototype simplex")
+        return self
+
+
 class OpponentDeckHypothesizerMetadata(StrictModel):
     """Header metadata binding a saved hypothesizer to definition keys and format."""
 
@@ -135,6 +193,22 @@ class OpponentDeckHypothesizerMetadata(StrictModel):
     seed: int = 0
     fit_metrics: dict[str, float] = Field(default_factory=dict)
     definition_keys: tuple[str, ...]
+    members: tuple[MemberFormat, ...] = Field(default=(), exclude_if=lambda v: not v)
+    archetypes: ArchetypeSettings | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    # compatibility: remove in 0.4.0 (cross-set readout headers)
+    @field_validator("archetypes", mode="before")
+    @classmethod
+    def read_fit_settings(cls, value: object) -> object:
+        if isinstance(value, dict) and "aux_only" in value:
+            return {
+                key: setting
+                for key, setting in value.items()
+                if key not in ("aux_only", "stats_weight", "balance_weight")
+            }
+        return value
 
     @model_validator(mode="after")
     def validate_axes(self) -> Self:
@@ -146,6 +220,7 @@ class OpponentDeckHypothesizerMetadata(StrictModel):
             or not set(self.keys).issubset(self.definition_keys)
         ):
             raise ValueError("invalid opponent deck hypothesizer axes or dimensions")
+        member_card_masks(self.keys, self.members)
         return self
 
 
@@ -378,15 +453,18 @@ def rebind_keyed_array(
     saved: np.ndarray,
     saved_keys: Sequence[str],
     target_keys: Sequence[str],
+    *,
+    axis: int = 0,
 ) -> np.ndarray:
-    """Project a saved `[C_saved, ...]` tensor into `target_keys` order; new keys zero."""
-    out = np.zeros((len(target_keys), *saved.shape[1:]), dtype=saved.dtype)
+    """Project a keyed axis into `target_keys` order; new keys are zero."""
+    rows = np.moveaxis(saved, axis, 0)
+    out = np.zeros((len(target_keys), *rows.shape[1:]), dtype=saved.dtype)
     index = {key: i for i, key in enumerate(saved_keys)}
     for dest, key in enumerate(target_keys):
         src = index.get(key)
         if src is not None:
-            out[dest] = saved[src]
-    return out
+            out[dest] = rows[src]
+    return np.moveaxis(out, 0, axis)
 
 
 def sample_random_prefixes(
@@ -426,14 +504,44 @@ def sample_random_prefixes(
     return row_idx, sampled, unseen, r_orig
 
 
+@dataclass(frozen=True, slots=True)
+class SampledDeckBatch:
+    known: np.ndarray
+    residual: np.ndarray
+    capacities: np.ndarray
+    gameplay: list[DeckGameplayContext | None]
+    members: np.ndarray  # int32 [batch]
+
+
+def _sample_games(
+    games: list[GameTrajectory],
+    rng: np.random.Generator,
+    count: int,
+    balance_members: bool,
+) -> list[GameTrajectory]:
+    if not balance_members:
+        return [games[i] for i in rng.integers(len(games), size=count)]
+    groups: dict[int, list[GameTrajectory]] = {}
+    for game in games:
+        groups.setdefault(game.member, []).append(game)
+    members = [groups[member] for member in sorted(groups)]
+    return [
+        members[i][rng.integers(len(members[i]))]
+        for i in rng.integers(len(members), size=count)
+    ]
+
+
 @dataclass
 class DeckHypothesisBuffer:
     """Bounded game-indexed replay buffer over completed closed-decklist games."""
 
     max_games: int
     games: deque[GameTrajectory] = field(default_factory=deque)
+    member_names: tuple[str, ...] = ()
 
     def append(self, trajectory: GameTrajectory) -> None:
+        if not 0 <= trajectory.member < max(1, len(self.member_names)):
+            raise ValueError("game member is outside the buffer's member axis")
         self.games.append(trajectory)
         while len(self.games) > self.max_games:
             self.games.popleft()
@@ -453,16 +561,20 @@ class DeckHypothesisBuffer:
         *,
         batch_size: int,
         trajectory_fraction: float,
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[DeckGameplayContext | None]]:
+        member_masks: np.ndarray | None = None,
+        balance_members: bool = False,
+    ) -> SampledDeckBatch:
         """Sample a mixed batch of live trajectory roots and uniform deck reveals.
 
-        Games are sampled uniformly first so long games do not outweigh short ones.
+        Sample games before roots so long games do not outweigh short ones.
+        Balancing samples represented members uniformly before games in each group.
         """
         if not self.games:
             raise ValueError("cannot sample from an empty deck hypothesis buffer")
         game_list = list(self.games)
-        num_games = len(game_list)
-        games_with_roots = [g for g in game_list if g.roots]
+        games_with_roots = (
+            [g for g in game_list if g.roots] if trajectory_fraction else []
+        )
 
         n_traj = (
             min(batch_size, round(batch_size * trajectory_fraction))
@@ -476,22 +588,22 @@ class DeckHypothesisBuffer:
         res_rows: list[np.ndarray] = []
         taken_rows: list[np.ndarray] = []
         ctx_rows: list[DeckGameplayContext | None] = []
+        member_rows: list[int] = []
 
         if n_traj > 0:
-            pick_games = rng.integers(len(games_with_roots), size=n_traj)
-            for g_idx in pick_games:
-                game = games_with_roots[int(g_idx)]
+            for game in _sample_games(games_with_roots, rng, n_traj, balance_members):
                 root = game.roots[int(rng.integers(len(game.roots)))]
                 known_rows.append(root.known_main)
                 res_rows.append(root.residual_main)
                 taken_rows.append(root.known_main + root.known_sideboard)
                 ctx_rows.append(root.gameplay)
+                member_rows.append(game.member)
 
         if n_unif > 0:
-            pick_games = rng.integers(num_games, size=n_unif)
+            pick_games = _sample_games(game_list, rng, n_unif, balance_members)
             pick_seats = rng.integers(2, size=n_unif)
-            for g_idx, seat in zip(pick_games, pick_seats, strict=True):
-                deck_vec = game_list[int(g_idx)].seat_decks[int(seat)]
+            for game, seat in zip(pick_games, pick_seats, strict=True):
+                deck_vec = game.seat_decks[int(seat)]
                 nz = np.flatnonzero(deck_vec)
                 expanded = np.repeat(nz, deck_vec[nz])
                 total = len(expanded)
@@ -505,12 +617,16 @@ class DeckHypothesisBuffer:
                 res_rows.append(deck_vec - k_vec)
                 taken_rows.append(k_vec)
                 ctx_rows.append(None)
+                member_rows.append(game.member)
 
         known_np = np.stack(known_rows)
         res_np = np.stack(res_rows)
         taken_np = np.stack(taken_rows)
         cap_np = completion_capacities(cards, taken_np, res_np.sum(axis=1))
-        return known_np, res_np, cap_np, ctx_rows
+        members = np.asarray(member_rows, dtype=np.int32)
+        if member_masks is not None:
+            cap_np *= member_masks[members]
+        return SampledDeckBatch(known_np, res_np, cap_np, ctx_rows, members)
 
 
 def save_buffer_npz(buffer: DeckHypothesisBuffer, num_cards: int, path: Path) -> None:
@@ -583,6 +699,13 @@ def save_buffer_npz(buffer: DeckHypothesisBuffer, num_cards: int, path: Path) ->
         ev_cards = np.zeros(0, dtype=np.int16)
         ev_scalars = np.zeros((0, 3), dtype=np.float32)
 
+    member_arrays = {}
+    if buffer.member_names:
+        member_arrays["member_names"] = np.asarray(buffer.member_names)
+    if any(g.member for g in games):
+        member_arrays["game_members"] = np.asarray(
+            [g.member for g in games], dtype=np.int32
+        )
     with atomic_output(path) as handle:
         np.savez(
             handle,
@@ -603,15 +726,33 @@ def save_buffer_npz(buffer: DeckHypothesisBuffer, num_cards: int, path: Path) ->
             ev_actors=ev_actors,
             ev_cards=ev_cards,
             ev_scalars=ev_scalars,
+            **member_arrays,
         )
 
 
-def load_buffer_npz(path: Path, *, max_games: int) -> DeckHypothesisBuffer:
+def load_buffer_npz(
+    path: Path, *, max_games: int, member_names: tuple[str, ...] = ()
+) -> DeckHypothesisBuffer:
     """Restore `DeckHypothesisBuffer` from a portable `.npz` archive (no pickle)."""
     with np.load(path, allow_pickle=False) as data:
         game_keys: list[str] = json.loads(
             data["game_keys_utf8"].tobytes().decode("utf-8")
         )
+        saved_members = (
+            tuple(data["member_names"].tolist()) if "member_names" in data else ()
+        )
+        if saved_members != member_names:
+            raise ValueError("saved deck buffer member names do not match the trainer")
+        game_members = (
+            data["game_members"]
+            if "game_members" in data
+            else np.zeros(len(game_keys), dtype=np.int32)
+        )
+        if (
+            game_members.shape != (len(game_keys),)
+            or ((game_members < 0) | (game_members >= max(1, len(member_names)))).any()
+        ):
+            raise ValueError("invalid game members in saved deck buffer")
         root_offsets = data["root_offsets"]
         seat_decks = data["seat_decks"]
         viewer_seats = data["viewer_seats"]
@@ -662,9 +803,11 @@ def load_buffer_npz(path: Path, *, max_games: int) -> DeckHypothesisBuffer:
                 game_key=game_key,
                 seat_decks=(seat_decks[g_idx, 0].copy(), seat_decks[g_idx, 1].copy()),
                 roots=tuple(roots),
+                member=int(game_members[g_idx]),
             )
         )
     return DeckHypothesisBuffer(
         max_games=max_games,
         games=deque(trajectories[-max_games:], maxlen=max_games),
+        member_names=member_names,
     )

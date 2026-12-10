@@ -4,22 +4,28 @@ from collections.abc import Sequence
 from contextlib import nullcontext
 from dataclasses import replace
 from decimal import Decimal
+import json
+import os
 from pathlib import Path
 from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRecord
-from etude.controller.declarations import read_training_jobs
 from etude.eval.query import statsdb
 from etude.eval.records import Benchmark, Match, assemble
 from etude.eval.result import Result
 from etude.eval.tournament import evaluating
 from etude.experiment import state_of
 from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
+from etude.reconciler.declarations import read_training_jobs
 from etude.records import ArtifactRef
 from etude.train.read import read_all
 import pytest
 
-from experiments import tla_scene_throughput as study, tla_scene_timing as timing
+from experiments import (
+    tla_scene_program_compile as program_compile,
+    tla_scene_throughput as study,
+    tla_scene_timing as timing,
+)
 from experiments.tla_frontier import corpus
 from manabot.backends.torch.compile import compilation_allowed
 from manabot.backends.torch.policy import ActorCritic
@@ -82,6 +88,66 @@ def test_timing_is_one_job_with_alternating_matched_arms(tmp_path: Path) -> None
     assert [arm.execution_rows for arm in probes] == [64, 64, 128, 128, 256, 256, 64]
     assert probes[-1].size == "w160l8" and probes[-1].updates == 5
     assert all(arm.minibatch_rows == 256 for arm in probes)
+
+
+def test_program_compile_probe_replays_only_its_arm_megacache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import torch
+
+    run = Mock(out=tmp_path, seed=61002)
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda: "test GPU")
+    monkeypatch.setattr(program_compile, "track", Mock(return_value=nullcontext(run)))
+    cache_pairs: dict[tuple[str, str], int] = {}
+    private_dirs: set[Path] = set()
+    slots: list[tuple[str, str]] = []
+
+    def measure(config, entrypoint, *, seed, timeout):
+        assert seed == 61002 and entrypoint is program_compile.run_reading
+        settings = config.model_validate_json(config.model_dump_json()).settings
+        assert settings.precision == "bf16" and settings.streams == 16
+        if config.arm == "v11":
+            assert settings.scene is None and settings.v11_model.hidden_dim == 384
+            assert settings.v11_model.attention_layers == 8
+        else:
+            assert (
+                settings.scene is not None and settings.scene.encoder == "transformer"
+            )
+        assert os.environ["MANABOT_COMPILE_CACHE_REMOTE"] == "0"
+        slot = (config.shape, config.arm)
+        slots.append(slot)
+        mega = Path(os.environ["MANABOT_COMPILE_CACHE_DIR"])
+        assert (mega / "mark").exists() == (slot in cache_pairs)
+        mega.mkdir(parents=True, exist_ok=True)
+        (mega / "mark").touch()
+        cache_pairs[slot] = cache_pairs.get(slot, 0) + 1
+        for key in ("TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"):
+            path = Path(os.environ[key])
+            assert not path.exists() and path not in private_dirs
+            path.mkdir()
+            private_dirs.add(path)
+        assert timeout > 0
+        return {
+            "rows": [
+                {
+                    "time/collection": 0.1,
+                    "time/learning": 0.2,
+                    "rows": 10,
+                    "u1_collection_compile/fxgraph_cache_miss": 1,
+                    "numerical/rejected_steps": 2,
+                    "numerical/nonfinite_count": 3,
+                }
+            ]
+        }
+
+    monkeypatch.setattr(program_compile, "measure_run", measure)
+    program_compile.train_probe(program_compile.ProbeConfig())
+    assert len(cache_pairs) == 7 and set(cache_pairs.values()) == {2}
+    assert slots[:7] == slots[7:][::-1]
+    readings = json.loads((tmp_path / "program_compile.json").read_text())["readings"]
+    assert len(readings) == 14
+    assert readings[-1]["u1_collection_compile"] == {"fxgraph_cache_miss": 1}
+    assert readings[-1]["rejected_steps"] == 2 and readings[-1]["nonfinite"] == 3
 
 
 def test_v11_timing_worker_runs_eager_when_cuda_compile_is_enabled(

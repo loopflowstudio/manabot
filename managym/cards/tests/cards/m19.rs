@@ -1,6 +1,6 @@
 //! Tests for cards filed in `src/m19.rs`, in card order.
 
-use crate::support::{game::five_color_setup, inspect::pt_modifications, play::enter_and_settle};
+use crate::support::{game::five_color_setup, inspect::pt_modifications};
 use managym::flow::turn::StepKind;
 
 /// Leonin Vanguard's combat trigger checks for three creatures as it
@@ -24,12 +24,67 @@ fn leonin_vanguard_grows_and_gains_life_with_three_creatures() {
 /// Volley Veteran deals damage equal to its controller's Goblins, itself
 /// included, to target creature an opponent controls.
 #[test]
+fn leonin_vanguard_rechecks_the_threshold_but_keeps_a_resolved_bonus() {
+    use crate::support::{
+        game::{move_card, until_end_of_turn},
+        inspect::card_of,
+        play::settle,
+    };
+    use managym::state::{effect::Modification, zone::ZoneType};
+
+    for (initial, final_count, expected) in [(2, 3, 0), (3, 2, 0), (3, 3, 1)] {
+        let mut s = five_color_setup(&["Leonin Vanguard", "Gray Ogre"]);
+        let vanguard = s.force_permanent_on_battlefield(0, "Leonin Vanguard");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let third = if initial == 3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre")
+        } else {
+            s.force_permanent_on_battlefield(0, "Island")
+        };
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            usize::from(initial == 3)
+        );
+        if initial == 2 {
+            until_end_of_turn(&mut s, third, Modification::BecomeCreature);
+            until_end_of_turn(&mut s, third, Modification::pump(2, 2));
+            assert!(s.game().characteristics(third).is_creature());
+        }
+        if final_count == 2 {
+            let card = card_of(&s, third);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        s.assert_life(0, 20 + expected);
+        let card = card_of(&s, ogre);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(pt_modifications(&s, vanguard), (expected, expected));
+    }
+}
+
+#[test]
 fn volley_veteran_deals_damage_equal_to_your_goblins() {
     use crate::support::inspect::permanent;
     let mut s = five_color_setup(&["Volley Veteran", "Fanatical Firebrand", "Hill Giant"]);
     s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    enter_and_settle(&mut s, "Volley Veteran");
+    use crate::support::{
+        game::move_card,
+        inspect::card_of,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    enter_until_target(&mut s, "Volley Veteran");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let mut changed = s.clone();
+    let firebrand = changed.battlefield_permanents_named(0, "Fanatical Firebrand")[0];
+    let card = card_of(&changed, firebrand);
+    move_card(&mut changed, card, ZoneType::Graveyard);
+    settle(&mut changed);
+    assert_eq!(permanent(&changed, giant).damage, 1);
+    settle(&mut s);
     assert_eq!(permanent(&s, giant).damage, 2);
 }
 
@@ -90,6 +145,26 @@ fn token_producer_lathliss_dragon_queen() {
         let dragon = crate::support::inspect::permanent_named(&s, name);
         assert_eq!(s.game().characteristics(dragon).pt(), (6, 5));
     }
+}
+
+#[test]
+fn lathliss_makes_one_token_for_each_other_dragon_in_her_entry_batch() {
+    let mut s = five_color_setup(&[
+        "Genesis Wave",
+        "Lathliss, Dragon Queen",
+        "Shivan Dragon",
+        "Rapacious Dragon",
+    ]);
+    crate::resolve_genesis_wave_into(
+        &mut s,
+        &[
+            "Lathliss, Dragon Queen",
+            "Shivan Dragon",
+            "Rapacious Dragon",
+        ],
+        6,
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 2);
 }
 
 #[test]
@@ -286,6 +361,30 @@ fn foundations_5f_kargan_dragonrider() {
 }
 
 #[test]
+fn kargan_dragonrider_gaining_flying_does_not_undo_a_block() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enters_battlefield_with_triggers},
+        inspect::{keywords, permanent},
+        play::attack_with,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Kargan Dragonrider", "Shivan Dragon", "Hill Giant"]);
+    let rider = s.force_permanent_on_battlefield(0, "Kargan Dragonrider");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, rider);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rider);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    assert!(s.game().state.combat.as_ref().unwrap().is_blocked(rider));
+    enters_battlefield_with_triggers(&mut s, 0, "Shivan Dragon");
+    assert!(keywords(&s, rider).has(Keyword::Flying));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(permanent(&s, giant).damage, 2);
+    s.assert_life(1, 20);
+}
+
+#[test]
 fn entry_choice_diamond_mare() {
     use crate::support::{
         game::five_color_setup,
@@ -312,12 +411,7 @@ fn entry_choice_each_controller_answers_in_apnap_order() {
     };
     use managym::{
         flow::turn::StepKind,
-        state::{
-            ability::{Effect, PlayerSelector},
-            game_object::PlayerId,
-            mana::Color,
-            zone::ZoneType,
-        },
+        state::{ability::Effect, game_object::PlayerId, mana::Color, zone::ZoneType},
     };
     let mut s =
         crate::support::game::five_color_setup(&["Diamond Mare", "Rise of the Dark Realms"]);
@@ -327,10 +421,14 @@ fn entry_choice_each_controller_answers_in_apnap_order() {
     }
     // A simultaneous return under the owners' control, with seat one active.
     let spell = move_from_library(&mut s, 1, "Rise of the Dark Realms", ZoneType::Hand);
-    let Effect::Move { under, .. } = &mut s.game_mut().state[spell].spell_effects[0] else {
+    let Effect::Move { under, .. } = &mut s.game_mut().state[spell]
+        .spell_effects
+        .effects_mut()
+        .unwrap()[0]
+    else {
         unreachable!()
     };
-    *under = Some(PlayerSelector::Owner);
+    *under = Some(managym::state::ability::EntersUnder::Owner);
     s.set_player_mana_pool(1, "7BB");
     cast_card(&mut s, spell);
     resolve_top(&mut s);
@@ -347,7 +445,7 @@ fn entry_choice_each_controller_answers_in_apnap_order() {
                 .unwrap()
                 .chosen
                 .as_deref(),
-            Some(&managym::state::permanent::EntryChoice::Color(color))
+            Some(&managym::state::permanent::ValueChoice::Color(color))
         );
     }
 }
@@ -407,6 +505,124 @@ fn cr_201_2b_contract_excludes_a_nameless_demon() {
     s.force_permanent_on_battlefield(0, "Rune-Scarred Demon");
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let mut lost_demon = s.clone();
+    let demon = lost_demon.battlefield_permanents_named(0, "Rune-Scarred Demon")[0];
+    let card = crate::support::inspect::card_of(&lost_demon, demon);
+    lost_demon.game_mut().move_object(card, ZoneType::Hand);
+    resolve_top(&mut lost_demon);
+    assert!(!lost_demon.game().is_game_over());
     resolve_top(&mut s);
     s.assert_winner(0);
+}
+
+#[test]
+fn vivien_selects_a_creature_from_four_and_can_destroy_a_flyer() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, pin_top},
+        inspect::{card_of, zone_of},
+        play::{activate, choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Vivien Reid", "Gray Ogre", "Lightning Bolt", "Wind Drake"]);
+    let vivien = enter_battlefield(&mut s, "Vivien Reid");
+    let top = pin_top(
+        &mut s,
+        &["Lightning Bolt", "Gray Ogre", "Forest", "Mountain"],
+    );
+    activate(&mut s, vivien, 0);
+    resolve_top(&mut s);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard {object, ..} if *object == top[0])));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard {object, ..} if *object == top[1]),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = enter_battlefield(&mut s, "Gray Ogre");
+    let flyer = enter_battlefield(&mut s, "Wind Drake");
+    let object = card_of(&s, flyer);
+    activate(&mut s, vivien, 1);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(flyer)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn integrated_vivien_emblem_survives_combat_death_and_opponent_sees_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::counters_of,
+        play::{activate, choose, settle},
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+        },
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{card::Keyword, game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Vivien Reid", "Hill Giant"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    for seat in 0..2 {
+        s.set_player_mana_pool(
+            seat,
+            "CCCCCCCCCCCCCCCCWWWWWWWWUUUUUUUUBBBBBBBBRRRRRRRRGGGGGGGG",
+        );
+    }
+    let vivien = crate::support::game::put_onto_battlefield(&mut s, 0, "Vivien Reid");
+    set_counters(&mut s, vivien, CounterKind::Loyalty, 10);
+    let own_giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let opp_giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, opp_giant);
+
+    // -8 creates Vivien's emblem; Vivien left at 2 loyalty.
+    activate(&mut s, vivien, 2);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, vivien, CounterKind::Loyalty), 2);
+
+    // Opponent attacks Vivien with 3/3 Hill Giant -> Vivien dies!
+    let vivien_obj = s.game().permanent_object(vivien).unwrap();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. } if *permanent == opp_giant && *obj == vivien_obj),
+        );
+    }
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s.game().state.permanents[vivien].is_none());
+    assert_eq!(s.game().characteristics(own_giant).pt(), (5, 5));
+    assert!(s
+        .game()
+        .characteristics(own_giant)
+        .keywords
+        .has(Keyword::Indestructible));
+
+    // Opponent viewer sees the emblem in command zone.
+    let opp_obs = Observation::for_player(s.game(), PlayerId(1));
+    let opp_emblems: Vec<_> = opp_obs
+        .opponent_cards
+        .iter()
+        .filter(|row| row.zone == ZoneType::Command)
+        .collect();
+    assert_eq!(
+        opp_emblems.len(),
+        1,
+        "opponent viewer sees Vivien's emblem after Vivien dies"
+    );
 }

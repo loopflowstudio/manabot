@@ -80,7 +80,7 @@ def shuffle_scene(scene: SceneInput[Tensor], seed: int) -> SceneInput[Tensor]:
         node_kind=scene.node_kind[nodes],
         node_count=scene.node_count[nodes],
         value_nodes=tuple(node_index[group] for group in scene.value_nodes),
-        printed_text=scene.printed_text[nodes],
+        node_card=scene.node_card[nodes],
         edge_source=node_index[scene.edge_source[edges]],
         edge_target=node_index[scene.edge_target[edges]],
         edge_kind=scene.edge_kind[edges],

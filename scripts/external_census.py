@@ -13,9 +13,9 @@ from tempfile import TemporaryDirectory
 import unicodedata
 
 if __package__:
-    from .card_tests import CARD_ROOT, registered_sets
+    from .card_tests import CARD_ROOT, card_sets
 else:
-    from card_tests import CARD_ROOT, registered_sets
+    from card_tests import CARD_ROOT, card_sets
 
 
 LEDGER = Path("managym/tests/fixtures/external_scenarios.jsonl")
@@ -48,14 +48,6 @@ FORGE_SUITES = (
     "gamesimulationtests/util/PerfPatchRulesTest.java",
 )
 
-CARD_KEY = re.compile(
-    r'"(?P<set>[a-z0-9]+)\.(?P<name>[a-z0-9_]+)"\s*,\s*'
-    r'(?:scryfall_id:\s*)?"[\da-f-]{36}"'
-)
-RUST_ITEM = re.compile(r"^\}", re.M)
-BACK_NAME = re.compile(
-    r'(?:\bname:\s*|\b(?:back_face|back_aura|disturbed_aura|night_face)\(\s*)"([^"]+)"'
-)
 JAVA_TOKEN = re.compile(
     r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|//[^\n]*|/\*[\s\S]*?\*/'
 )
@@ -98,40 +90,18 @@ def name_key(name: str) -> str:
 
 
 def catalog_faces(root: Path) -> dict[str, str]:
-    """Map each normalized non-basic face name to its card's front face."""
+    """Map each normalized non-basic face name to its set-qualified catalog key."""
     cards = root / CARD_ROOT
     faces = {}
-    for card_set in registered_sets(cards):
-        source = (cards / "src" / f"{card_set}.rs").read_text(encoding="utf-8")
-        for item in RUST_ITEM.split(source):
-            keys = [
-                match["name"]
-                for match in CARD_KEY.finditer(item)
-                if match["set"] == card_set
-            ]
-            if not keys:
-                continue
-            for key in keys:
-                front = name_key(key)
-                if front not in BASICS:
-                    faces[front] = front
-            if len(keys) != 1:
-                continue
-            # A back face can be inline, made with a constructor, or held in a local.
-            back = item.partition("back_face: Some(Box::new(")[2]
-            if back:
-                variable = re.match(r"(\w+)\)\)", back)
-                if variable:
-                    back = item.split(f"let {variable[1]} = ", 1)[1]
-            elif night := re.search(r'\bnight_face\(\s*"([^"]+)"', item):
-                faces[name_key(night[1])] = name_key(keys[0])
-            if back:
-                name = BACK_NAME.search(back)
-                if name is None:
-                    raise ValueError(
-                        f"Cannot read the back face of {card_set}.{keys[0]}"
-                    )
-                faces[name_key(name[1])] = name_key(keys[0])
+    for card_set in card_sets(cards):
+        rows = json.loads((cards / "data" / f"{card_set}.json").read_text("utf-8"))
+        for row in rows:
+            key = row["key"]
+            front = name_key(key.partition(".")[2])
+            if front not in BASICS:
+                faces[front] = key
+            if back := row.get("back_face"):
+                faces[name_key(back["name"])] = key
     return faces
 
 

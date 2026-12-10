@@ -17,6 +17,8 @@ method; [training](training.md) explains running a recipe.
   [standard methods](#standard-methods-kept-local).
 - Mix fresh games with stored decision continuations:
   [snapshot-aware self-play](#snapshot-aware-self-play).
+- Distill batched closed-deck search targets online:
+  [Search Expert Iteration (ExIt)](#search-expert-iteration-exit).
 - Write your own loop: [a complete self-play loop](#a-complete-self-play-loop).
 
 ## The updates we maintain
@@ -40,9 +42,11 @@ around it. Its learning record selects the update; both live in
   with device work on the calling thread; the epoch joins its preparation
   worker even if an update fails. Use PPO as the baseline a new method must
   beat.
+- **Search-target distillation** (`SearchTargetLearning` in
+  `manabot.training.updates.search_target`) fits a policy and scalar critic
+  to searched decisions. [Search Expert Iteration](#search-expert-iteration-exit)
 
-Both updates run directly on PyTorch (`torch.Tensor`, `torch.device`,
-`Learner`, and `AdmittedRollout`). Pass a `Learner`
+The two on-policy updates run directly on PyTorch. Pass a `Learner`
 (`manabot.backends.torch.learner.Learner`), which holds the model, its Adam
 optimizer, the precision and a profiler, a `RolloutBatch`, and a learning
 record (`manabot.training.learning`). Call them directly to reproduce a
@@ -73,6 +77,35 @@ NumPy keeps the host-side bookkeeping and diagnostics (which rows train,
 minibatch indexes, action-type counts, selection groups). See
 [framework backends](../manabot/backends/README.md#the-torch-backend) for the
 Torch primitives and how MLX Metal evaluation shares the checkpoint container.
+
+### Execution budgets and micro-batching
+
+`Learner` separates the optimizer's logical minibatch (`minibatch_rows`) from
+what one forward pass may hold. `execution_rows` limits rows and defaults to
+`None` (no limit); `execution_nodes` (`32_768`) and `execution_edges`
+(`131_072`) limit Scene graph size. None of them changes `learner_digest` or
+checkpoint compatibility.
+
+`update_damped_iteration` splits each logical minibatch greedily into contiguous
+chunks within all three limits. A row over a graph limit runs alone rather than
+being dropped. Each chunk backpropagates its row-weighted share of the actor and
+critic objectives, and Adam clips and steps once per logical minibatch. Epochs
+reuse the same chunks. A nonfinite loss or gradient in any chunk clears the
+accumulated gradients and raises `NumericalError` without stepping Adam.
+`update_iteration` (PPO) chunks by `execution_rows` only.
+
+Peak CUDA allocation under the default graph caps, replaying 256-row minibatches
+of about 266k nodes and 800k edges with SwiGLU and BF16 (RTX PRO 6000,
+2026-12-10):
+
+| model | default caps | run whole |
+| --- | --- | --- |
+| `w256l12` | 8.5 GiB | 67 GiB |
+| `w384l8` | 10.0 GiB | 78 GiB |
+| `w384l12` | 14.4 GiB | out of memory at 95 GiB |
+
+The caps bound each learner separately, so learners packed on one GPU can each
+reach these peaks.
 
 ## The player's pieces
 
@@ -218,7 +251,7 @@ None of these change the update; call them when you want the numbers.
 | --- | --- | --- |
 | `batch_health(action_data, advantages, selected, *, actor_only)` | `manabot.training.updates.health` | A `NumericalHealth` record for the batch: legal-logit range, underflow, forced rows, zero advantages, rows each head trains on. Pass `batch.action_data`. |
 | `behavior_log_ratio(logs, behavior_logs, actions)` | `manabot.training.updates.health` | A `BehaviorLogRatio` record comparing pre-step learner and stored behavior log-probabilities on the host (`abs_max`, `abs_p99`, `abs_mean` over legal actions and `selected_abs_max` over sampled actions, in nats), masking padding before subtracting. Both damped-policy and PPO updates record it on the first trained logical minibatch before `learner.step` when collection used `learner.agent`. |
-| `OptimizerHealth(health, iteration, profiler=None)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to `gradient_step`) to count completed and rejected steps. `Learner` supplies global and per-module pre-clip gradient norms and pre-step parameter norms (with each object-attention layer split into `attention_0`…`attention_<n-1>`), critic-readout and optional `value_token` gradient norms, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
+| `OptimizerHealth(health, iteration, profiler=None)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to `gradient_step`) to count completed and rejected steps. `Learner` supplies global and per-module pre-clip gradient norms and pre-step parameter norms (with each object-attention layer split into `attention_0`…`attention_<n-1>`), critic-readout (`critic_readout_parameter`: `value_head.`/`value_readout.` on v11, `value.`/`value_node.` on Scene) and optional `value_token` gradient norms, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
 | `clip_fraction(log_ratio, clip)` | `manabot.backends.torch.rl` | The fraction of rows whose likelihood ratio left `1 ± clip`, the record's `clip_fraction`. |
 | `selection_diagnostics(advantages, residuals, selected, boundaries, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). `boundaries` is a `TrajectoryBoundaries` (`manabot.policy.returns`), typically `targets.boundaries` from `compute_batch_targets` or `trajectory_boundaries(batch)` (`manabot.training.rollout.collection`). The other arguments are `[T,E]` host rows (NumPy, or CPU tensors); `action_types` is `batch.selected_action_types(ACTION_TYPE_DIM)` (`manabot.env.observation`). |
 | `combat_probe(policy, batch, *, limit=256, execution_rows=None)` | `manabot.training.combat_probe` | Attack and block declare/decline log-odds (`gap`) and board-edit `shift` metrics on evenly spaced two-offer decisions from `batch`, through `policy.prepare` and `policy.evaluate` ([combat probe](experiment-metrics.md#combat-probe)). |
@@ -244,8 +277,8 @@ choose the reduction, mask and weight.
 | `squared_value_loss(values, targets)`, `categorical_value_loss(value_logits, targets)` | `manabot.backends.torch.rl` | Scalar squared error; cross entropy of `[B,3]` loss/draw/win logits against target mixtures. |
 | `entropy(logs, valid)` | `manabot.backends.torch.rl` | Entropy over valid entries. |
 | `selection_mask(advantages, kind, fraction, minimum)`, `selected_mean(values, selected)` | `manabot.backends.torch.rl` | Keep a top count or inclusive quantile of advantage magnitude; average a per-row term over the mask (zero gradient when empty). |
-| `gradient_step(loss, model, optimizer, max_grad_norm, *, recorder=None)` | `manabot.backends.torch.learner` | Backward, `clip_grad_norm_`, step; returns the pre-clip norm. |
-| `Learner.step(loss, max_grad_norm, *, recorder=None)` | `manabot.backends.torch.learner` | The same guarded backward, clip, and optimizer step on a `Learner`'s policy and Adam optimizer. |
+| `gradient_step(loss, model, optimizer, max_grad_norm, *, recorder=None, separate_critic_clip=False)` | `manabot.backends.torch.learner` | Backward, `clip_grad_norm_` (or independent clipping of `critic_readout_parameter` vs. remaining parameters when `separate_critic_clip=True`), step; returns the global pre-clip norm. |
+| `Learner.step(loss, max_grad_norm, *, recorder=None, separate_critic_clip=False)` | `manabot.backends.torch.learner` | The same guarded backward, clip, and optimizer step on a `Learner`'s policy and Adam optimizer. |
 | `update_ema(averaged, model, rate)` | `manabot.backends.torch.learner` | Moves `averaged`'s parameters toward `model`'s by `1 - rate` and copies buffers. Start from `deepcopy(model)`. |
 
 `gradient_step` raises `NumericalError` (`manabot.backends.torch.rl`) instead of
@@ -357,11 +390,24 @@ uv run etude train snapshot_recipe.py --experiment snap-plr --config '{"plr_perp
 
 `CapturePolicy` captures a root before the chosen action. Set
 `every_n_decisions`, `probability`, or both. By default only fresh decisions
-with at least two legal actions qualify. Use `fresh_only`, `min_legal_actions`
-and `max_captures_per_batch` to change eligibility. An optional
+with at least two legal actions qualify. Use `fresh_only`, `min_legal_actions`,
+`max_captures_per_batch` and `board_filter` to change eligibility. An optional
 `capture_predicate` on `self_play` or `open_collector` receives a
 `CaptureDecision` with the slot, chooser, one-based decision number, native
-legal action count and current branch.
+legal action count, current branch, and — when `board_filter` is set — the
+current `full_turn` and player `life` tuple (`None` otherwise).
+
+The midgame restart arm uses this filter. Both players must have at least
+6 life, and their totals may differ by at most 10.
+
+```python
+BoardFilter(min_full_turn=2, max_full_turn=7, min_lowest_life=6, max_life_diff=10)
+```
+
+A full turn is `(turn + 1) // 2`. Specify at least one bound. The collector
+reads native board metadata for eligible slots while it has room for more
+captures. A custom vector used with a board filter must implement
+`slot_metadata(mask)`. [Midgame and late restart recipe](../experiments/state_reinjection.py)
 
 The replay allowance is `min(replay_fraction, 1 - fresh_floor)` of episode
 starts. An empty bank starts fresh games and accrues no credit. Once the
@@ -390,11 +436,16 @@ Slots consume starts in order. A `None` entry or an exhausted sequence starts
 a fresh game. Siblings with the same cold snapshot ID share one replay per
 allocation. A bank keeps that handle across allocations.
 
-Branches restore exactly by default. To shuffle siblings with common random
-numbers, pass the same `RestoreOptions.shuffle_libraries(seed=...)` to each
-branch's `restore_options`. A direct start may force its first action. If that
-action ends the game, the branch closes with zero sampled decisions. Grouped
-schedules require the policy to choose the opening action.
+Branches restore exactly by default. Set `SnapshotConfig.shuffle_libraries=True`
+to attach an independent `RestoreOptions.shuffle_libraries(seed)` drawn from
+`BatchPlan.rng` to every scheduled branch (a retried branch keeps its seed, and
+seeds remain deterministic across save and resume). On closed decklists,
+`shuffle_libraries` shuffles libraries while keeping the opponent's hidden hand
+fixed. To shuffle direct-start siblings with common random numbers instead, pass
+the same `RestoreOptions.shuffle_libraries(seed=...)` to each branch's
+`restore_options`. A direct start may force its first action. If that action
+ends the game, the branch closes with zero sampled decisions. Grouped schedules
+require the policy to choose the opening action.
 
 ### RLOO baselines, stratified filtering and `PLR⊥`
 
@@ -412,9 +463,27 @@ policy update reports collection and reference KL as unweighted means over
 the trained rows of its last minibatch.
 
 The advantage filter selects eligible rows independently within each
-`episode_source`. Diagnostics in `source_selection` report eligible and
-retained counts per source, plus the threshold and retention rate for nonempty
-sources. `fresh_weight=0` enables discovery-only fresh games. Zero-weight rows
+`episode_source`. Diagnostics in `source_selection` report `eligible`,
+`retained`, and `critic_rows` counts per source, plus the `threshold` and
+`retention_rate` for nonempty sources. On `DampedPolicyLearning`, two optional
+fields (serialized explicitly in `model_dump()`) decouple snapshot critic
+supervision from fresh self-play:
+
+- `snapshot_value_lambda` (default `None`, in `[0, 1]`): when set, snapshot
+  trajectories (`episode_source == 1`) compute their scalar or categorical WDL
+  value targets with this lambda before grouped-root replacement runs, while
+  fresh trajectories keep `value_lambda`. For example, `snapshot_value_lambda=1.0`
+  puts full terminal outcomes on restarted trajectories without changing fresh
+  bootstrapping. A restart cut before terminal still uses its frozen bootstrap.
+- `snapshot_critic_scope` (`"filtered"` default, or `"all"`): under
+  `filter_scope="actor_critic"`, `"all"` sends every positive-weight snapshot
+  row to critic loss regardless of advantage magnitude while leaving actor
+  filtering untouched. That keeps quiet restarts and unanimous `K >= 2` groups
+  (whose leave-one-out advantage is zero) in critic training instead of
+  filtering them out. Under `filter_scope="actor"`, every positive-weight row
+  already trains the critic.
+
+`fresh_weight=0` enables discovery-only fresh games. Zero-weight rows
 still yield scoring signals. Only positive-weight rows participate in filtering,
 PPO standardization and optimizer denominators. An all-zero batch skips Adam
 and EMA and can still commit discoveries.
@@ -432,13 +501,17 @@ or whole episodes (default).
 | `policy_entropy` | Entropy of the behavior policy over legal offers |
 | `action_value_spread` | Maximum minus minimum caller-supplied legal action value |
 | `staleness` | Generations since the last visit, evaluated at draw time |
+| `uniform` | Content-blind uniform draw across bank entries; needs no signal column |
 
-Stored scores halve every `score_half_life` generations. Draws visit new entries
-first. Then every fifth group advances a coverage queue. Other draws choose
-the oldest visit with probability 0.25 and sample by score rank otherwise.
-A full bank evicts the lowest-priority entry, breaking ties by oldest visit
-and then snapshot ID. Built-in staleness evicts by oldest visit and then ID,
-so newly captured roots can enter the bank.
+Stored scores halve every `score_half_life` generations. For scored signals and
+`staleness`, draws visit new entries first, every fifth group advances a
+coverage queue, and other draws choose the oldest visit with probability 0.25
+and sample by score rank otherwise. With `signal="uniform"` (and no custom
+`scorer`), every draw samples uniformly from the bank without score weighting
+or the coverage queue. A full bank evicts the lowest-priority entry, breaking
+ties by oldest visit and then snapshot ID; both `staleness` and `uniform` evict
+by oldest visit and then snapshot ID so survival stays blind to residual size
+and newly captured roots can enter the bank.
 
 Pass a runtime `snapshot_scorer` to `self_play` (or `scorer` to `SnapshotBank`) for a custom priority.
 It receives `EntrySignals(root_signals, episode_signals, age_since_visit)`
@@ -517,6 +590,123 @@ When a branch fails, its `GameAttempt` and `RecordedVectorEnv` failure record
 materialize branch `interventions` lazily so `manabot.training.state.game_errors`
 and `managym.replay` reproduce the failure cold after hot handles are closed.
 [Recovery](training.md#recovery)
+
+## Search Expert Iteration (ExIt)
+
+`search_exit(settings, run, updates=..., max_training_seconds=...)` learns from
+closed-deck games played by the current policy. Its internal `SearchExit`
+settings wrap the base `SelfPlay` recipe, a `SearchTeacher`, a root sampling
+rate (`search_probability`), and `SearchTargetLearning`:
+
+```python
+from manabot.training.loops.search_exit import SearchExit, SearchTeacher, search_exit
+from manabot.training.updates.search_target import SearchTargetLearning
+
+settings = SearchExit(
+    self_play=base,  # closed-deck SelfPlay with a non-recurrent v11 scalar policy
+    teacher=SearchTeacher(
+        worlds=16,              # worlds per retained offer (or set rollouts=... instead)
+        depth=48,               # rollout ply cap
+        turn_horizon=1,         # cut each root's rollouts at root turn + 1 (end of turn)
+        gate="no_mana_payment", # SEARCH_GATES key; skip mana-payment decisions pre-determinization
+        prior_floor=0.01,
+        alpha=0.02,
+        beta=0.05,
+    ),
+    search_probability=0.5,
+    target_learning=SearchTargetLearning(target_beta=0.1),
+    search_streams=64,
+    batch_roots=2048,
+    hybrid_rl_steps=1,          # 0 for pure ExIt; k > 0 interleaves k self-play RL updates
+)
+final_checkpoint = search_exit(settings, run, updates=10_000, max_training_seconds=9000.0)
+```
+
+Each generation collects completed-game search targets, updates the shared Adam
+and EMA state, logs `exit/*`, `labels/*`, `throughput/*`, and `time/*` metrics,
+and publishes checkpoints on the configured cadence. See the
+[experiment recipe](../experiments/search_exit.py) for a full runnable study.
+
+### Closed-deck target generation
+
+A decision qualifies when at least two actions survive `teacher.prior_floor` and
+the largest prior is below 0.98. The loop samples it with
+`search_probability`, then applies `teacher.gate` before snapshotting.
+For example, `"no_mana_payment"` skips payment decisions. The loop reads one
+decision observation per selected root when it needs a gate classification or
+a turn cutoff. `throughput/search_skip_rate` measures sampling skips among
+contested roots and `throughput/gate_skip_rate` measures gate skips among
+sampled roots.
+
+Set either `worlds` (per retained offer) or `rollouts` (a total divided across
+retained offers, rounded up). ExIt draws at least two worlds for split-half
+cross-fitting. The teacher receives the opponent's submitted decklist for
+determinization. Hands and library order remain hidden. Both student and
+rollout observations use closed decklists with `mana_payment="manual"`.
+
+All selected roots in a wave are scored in one batched `rollout_values` call up
+to `teacher.depth` plies. When `teacher.turn_horizon` is set, each root carries
+its own absolute cutoff `bucket.turn_number + teacher.turn_horizon` so mixed-turn
+roots in the same wave stop at their own turn boundary, sign-flipping leaf critic
+estimates whenever the frontier actor differs from the root viewer and scoring
+terminal leaves directly in `{-1, 0, +1}`.
+
+The live game plays an action sampled from the regularized search policy at
+`teacher.beta`. Unselected, gate-skipped, and failed-determinization decisions
+play their raw-policy sample. Each successful search stores the observation,
+prior, retained offer indices, and per-world scores. Once retained and pending
+roots reach `batch_roots`, the collector stops starting games and finishes live
+games through their final decision. Before the quota, a stream starts another
+game only when its completed game contributed labels. With `batch_roots=None`,
+the collector runs just the initial cohort.
+`exit/search_fallbacks` counts unsuccessful determinizations, prefix-overflow
+counters track truncated root and rollout action offers, and the base recipe's
+`GameErrorPolicy` handles game failures.
+
+### Loss, cross-fitting and hybrid interleaving
+
+Before each generation's Adam steps, `update_search_target_iteration` derives
+the policy target at `target_beta` from the stored scores. It redistributes the
+searched actions' prior mass and preserves the other legal actions' probabilities.
+The policy loss combines masked cross-entropy, a log-partition penalty, and an
+optional reverse KL toward the action-type-uniform distribution.
+
+For the critic, each half of the sampled worlds selects a policy and the other
+half scores it. This prevents the noise that favors an action from also raising
+its estimated value. The scalar critic fits a blend of that cross-fitted value
+and the terminal outcome, weighted by `outcome_blend`. The outcome reflects
+the search-mixed acting policy.
+
+Label quality is evaluated by `held_out_q_gain` over disjoint `fit` and `judge`
+world blocks (`(search_policy(fit) - p_raw) @ judge.mean(0)`). Both policies
+are conditioned on the retained offers, and the fitted policy uses
+`target_beta`. During training, `search_target_quality`
+reports symmetrized split-half `labels/held_out_q_gain` and
+`labels/held_out_top_q_gain`, paired top-two gap standard error (median and
+mean), split-half agreement, reproducible overrides, and discarded prior mass
+(`1 - prior[actions].sum()`). If a generation retains zero targets,
+`search_exit_step` skips learning, EMA, and label-quality computation and logs
+counts and timings only.
+
+With `hybrid_rl_steps=k > 0`, each search generation alternates with `k`
+canonical self-play updates on the same Adam. Only the RL updates train the
+critic head. If ExIt takes the first optimizer step, it ramps the learning rate
+over at most `warmup_updates` minibatches. Subsequent hybrid steps share the
+warmed optimizer.
+
+### Active-time stopping, fallbacks and accounting
+
+Both loops stop on the first completed update that reaches the update or
+active-time limit. `training_seconds` includes collection, search, completion
+play, and learning. Compare it with `coordinates/wall_seconds` to see checkpoint
+and setup overhead. ExIt and time-bounded runs save recovery state after each
+update and publish policies on the configured cadence and at the end.
+The `forward` timing includes observation preparation (`prepare`), model
+dispatch and the finite check (`model_and_check`), and result transfer
+(`readback`). `cuda_model` measures the CUDA stream interval for the model
+itself. It overlaps `model_and_check`, whose wall time can also include
+waiting for queued input copies.
+See the [experiment fixtures and two-stage probe](../experiments/README.md#search-expert-iteration-exit-experiment) for runnable examples.
 
 ## Write your own loop
 

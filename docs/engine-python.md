@@ -344,19 +344,21 @@ stopped early these describe the replayed prefix, never the original unknown
 outcome. Reproducing a failed or pending call prints the full native summary
 instead, with seed, stream and generation.
 
-A record opens only in the world that played it. A different world or card
-content is refused, and the message names the recorded and the running
-managym version, world and engine digest, so you know which build to install:
+A record with decision digests (`GameInputs.digests`) or a final digest
+(`GameEnd.digest`) can replay across unrelated card additions. The digest
+binds the definitions in each verified state, including sideboards and tokens
+created during play. A missing deck card prevents replay. A record without
+digests requires the original catalog. The refusal names both builds.
 
 ```text
-record world or cards differ: recorded managym 0.3.2 world w17 cards 5be01c9a2f31… engine 9c0e…; running managym 0.3.4 world w18 cards e07a44d1c8b2… engine 42da…. Open it with managym 0.3.2.
+record cards differ: recorded managym 0.3.2 cards 5be01c9a2f31… engine 9c0e…; running managym 0.3.4 cards e07a44d1c8b2… engine 42da…. Open it with managym 0.3.2.
 ```
 
-The same world on a different engine build (another platform, or a patch that
-left the world alone) opens, says the build differs, and is checked decision by
-decision like any other; if the builds do not play the game alike it stops as
-`diverged` with the same names. To keep a game readable across worlds, write
-its [Arena-style log](#export-an-arena-style-log).
+On a different build, the walker sets `build_differs = True` and checks the
+retained digests as it plays. At the first mismatch it stops as `diverged` and
+names both builds. A verified walk reports the game's recorded ending. To keep
+a game readable across incompatible rules changes, write its
+[Arena-style log](#export-an-arena-style-log).
 
 A record holds the seed and both decks, so it holds both hands. Files use mode
 0600 and directories 0700. Share one as you would share both players' hidden
@@ -532,12 +534,22 @@ at a terminal and skips the board summary.
 `snapshot.to_replay_json()` exports the seed, both decks, chooser and memory
 settings, committed external actions, and ordered branch interventions. It
 retains fingerprints for issued semantic frames so Commands keep their object
-bindings. `GameSnapshot.from_replay_json(raw)` checks the schema, catalog and
-replay checksum, replays the inputs, and verifies the final state digest.
+bindings. The `replay_digest` checksum covers every other field, including
+the writer's `managym_version` and `card_digest`.
 
-`read_record(path)` checks the snapshot replay and its intervention offsets before
-simulation. `walk(record)` then yields the verified decisions and reports
-the first detected divergence if the rules have changed.
+`GameSnapshot.from_replay_json(raw)` checks the schema, checksum, and
+intervention offsets, replays the inputs, then verifies the terminal status
+and `state_digest`. Unrelated catalog additions preserve the digest because
+it binds referenced definitions by stable card key. A missing deck or
+sideboard card fails at setup. A changed definition or rule can surface at
+the first divergent action or the final digest check. Pre-v52 numeric-key
+digests fail the final check. When restore fails after validation and the
+catalogs differ, the error includes the writer's version and catalog digest.
+
+`read_record(path)` validates the snapshot replay before simulation.
+`walk(record)` and Academy Watch verify the final digest and report divergence
+with both builds. A catalog difference sets the walker's `cards_differ` and
+`build_differs` flags and Academy Watch's `build_differs` flag.
 
 Unrecorded operations such as `scenario_*`, hidden-world materialization,
 structured submissions, and external `random_action_index()` calls still
@@ -617,7 +629,8 @@ without requiring default `player_configs`.
   deals the slot's next scheduled seed and advances it by `seed_stride`,
   saturating at the maximum u64; passing an explicit `seed` deals that seed
   instead without advancing the slot's schedule. An explicit setup becomes the
-  default for subsequent fresh loads. With a uniform or training roster, omit
+  default for subsequent fresh loads. With a uniform or
+  [training roster](#weighted-and-matched-group-deck-rosters), omit
   the setup so the roster can draw the decks. Supply `player_policies` (for
   example `("heuristic:64", "agent")`) to override the `VectorEnv`'s policy pair
   for that game; omitting it uses the `VectorEnv`'s default pair, never the
@@ -668,6 +681,44 @@ digest even if the slot stays parked. For branch evidence,
 `RecordedVectorEnv.game_inputs(slot)` joins the original commitments and
 interventions to the attempted suffix on demand. Failure capture and durable
 journaling use the same replay inputs.
+
+### Weighted and matched-group deck rosters
+
+With the buffered `games` vector from the [slot-loading example](#batched-slot-loading-and-snapshots),
+give each format a draw probability and deal both seats from the selected format.
+
+```python
+decks = [
+    managym.PlayerConfig(name, {land: 40}, world=managym.WORLD_SETUP)
+    for name, land in (("fdn-0", "Plains"), ("fdn-1", "Mountain"), ("vow-0", "Island"))
+]
+games.set_training_decks(
+    decks, distinct=False, group_sizes=[2, 1], group_weights=[3, 1], same_group_prob=1.0
+)
+games.reset_all_into_buffers(managym.GameSetup(decks[:2]))
+
+games.set_group_weights([0, 1])
+games.load_slots_into_buffers([managym.SlotLoad.fresh(0)])
+assert [p.name for p in games.current_player_configs()[0]] == ["vow-0", "vow-0"]
+```
+
+`group_sizes` partitions the submitted decks into contiguous, nonempty groups.
+Their sizes must sum to the roster length. Grouped draws require `distinct=False`
+and allow mirrors. Each group gets one nonnegative finite weight, with at least
+one positive weight. The engine normalizes these weights and skips zero-weight
+groups. Omitting weights assigns equal probability to each group.
+
+The first seat draws a group. The second reuses it with probability
+`same_group_prob` (from 0 to 1) and otherwise draws independently. Both seats
+draw uniformly within their selected groups. Omitting weights and using the
+default `same_group_prob=0.0` reproduces the original seeded draws.
+
+`set_group_weights` changes future deals on a grouped roster. In-flight games
+keep their decks. Both setters validate before changing the roster.
+`RecordedVectorEnv` accepts the same weighting arguments and records normalized
+weights and pairing probability under `group-weighted-v1`. Standalone fresh-game
+receipts describe the draw that opened the game. Unweighted draws retain their
+original sampling identity.
 
 ### Counterfactual state edits
 
@@ -931,11 +982,14 @@ the buffered path, not a zero-cost extension. Callbacks execute synchronously
 in the calling producer's Python thread; they must return promptly. Built-in
 native summaries remain the cheaper option when they answer the question.
 
-manabot evaluation also accepts named reducers on `play_cell`. Those hooks run
-inside its existing verification replay, sharing native card facts with audited
-card statistics. Its [evaluation statistics](evaluation.md#custom-statistics-for-every-evaluation-game)
-table aggregates once across all deal blocks; another `reduce()` call is not
-needed to collect the same questions.
+During evaluation replay, `manabot.eval.pairing.settle_leg` runs
+`manabot.eval.behaviour.Play` alongside card capture in one
+`managym.replay.walk` pass. Card capture includes the original deck and sideboard
+even when some cards never enter the game. A token or copy appears only after it
+enters a zone and remains in the capture if it later ceases to exist. To run
+additional custom reducers over retained evaluation games, pass their `GameRecord`s
+to `managym.statistics.reduce`
+([play behaviour and custom statistics](evaluation.md#play-behaviour-and-custom-statistics)).
 
 A record that stops early contributes its verified decisions and no result;
 `CardPerformance` leaves it out of win rates and reports how many games it left

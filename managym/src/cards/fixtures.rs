@@ -5,7 +5,7 @@
 //! world does not support them for deck entry.
 
 use crate::state::{
-    ability::{Effect, EffectValue},
+    ability::{Effect, EffectValue, Modes, Program},
     card::{CardDefinition, CardType, CardTypes, ManaAbility, PrintedCharacteristics},
     mana::{Mana, ManaCost},
 };
@@ -17,10 +17,13 @@ pub(super) fn crossroads_of_destiny() -> CardDefinition {
             name: "Crossroads of Destiny".to_string(),
             mana_cost: Some(ManaCost::parse("1")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::choose_one(vec![
-                vec![Effect::gain_life(3)],
-                vec![Effect::draw_cards(EffectValue::Fixed(1))],
-            ])],
+            spell_effects: Program::Modes(Modes {
+                modes: vec![
+                    vec![Effect::gain_life(3)],
+                    vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                ],
+                ..Default::default()
+            }),
             text_box: "Choose one —\n• You gain 3 life.\n• Draw a card.".into(),
             ..Default::default()
         },
@@ -41,7 +44,7 @@ fn island_face(name: &str) -> PrintedCharacteristics {
 }
 
 /// A modal double-faced card with a sorcery front and a land back
-/// (CR 712.12): one land play or one cast, never both.
+/// (CR 712.8b, 712.9): one land play or one cast, never both.
 pub(super) fn tidal_errand() -> CardDefinition {
     CardDefinition {
         printed: PrintedCharacteristics {
@@ -49,7 +52,7 @@ pub(super) fn tidal_errand() -> CardDefinition {
             modal_back: true,
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             text_box: "Draw a card.".into(),
             ..Default::default()
         },

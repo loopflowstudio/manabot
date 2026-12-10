@@ -87,7 +87,7 @@ pub struct PresentationSink {
     /// Triggers waiting to be put on the stack, by the event that made them.
     trigger_causes: Vec<(TriggerId, FactId)>,
     /// State-based reasons for the batch being performed.
-    rules: Vec<(ObjectEventRef, PresentationRule)>,
+    pub(super) rules: Vec<(ObjectEventRef, PresentationRule)>,
     /// Permanents already told as sacrificed in the current batch so a
     /// simultaneous `PermanentsDied` (finished Saga) does not tell them twice.
     pub(super) sacrificed: Vec<ObjectEventRef>,
@@ -228,7 +228,7 @@ impl Game {
             return;
         }
         // `Game::clone` omits the sink, as for search.
-        let mut position = self.clone();
+        let mut position = self.fork_observed();
         position.clear_published_decision();
         let sink = self.presentation.as_deref_mut().expect("checked above");
         let index = sink.positions.len() as u32;

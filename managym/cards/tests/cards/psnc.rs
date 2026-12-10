@@ -1,8 +1,18 @@
 use crate::support::{
     game::five_color_setup,
     inspect::{counters, permanent_named},
-    play::{cast, settle},
+    play::{cast, enter_and_settle, settle},
 };
+
+#[test]
+fn giada_does_not_replace_her_own_entry_or_count_an_opponents_angel() {
+    let mut s = five_color_setup(&["Giada, Font of Hope", "Angel of Vitality"]);
+    enter_and_settle(&mut s, "Giada, Font of Hope");
+    assert_eq!(counters(&s, permanent_named(&s, "Giada, Font of Hope")), 0);
+    s.force_permanent_on_battlefield(1, "Angel of Vitality");
+    enter_and_settle(&mut s, "Angel of Vitality");
+    assert_eq!(counters(&s, permanent_named(&s, "Angel of Vitality")), 1);
+}
 
 #[test]
 fn giada_counts_existing_angels_for_an_entering_changeling() {
@@ -12,8 +22,10 @@ fn giada_counts_existing_angels_for_an_entering_changeling() {
         "Angel of Vitality",
         "Doubling Season",
     ]);
-    s.force_permanent_on_battlefield(0, "Giada, Font of Hope");
-    s.force_permanent_on_battlefield(0, "Angel of Vitality");
+    enter_and_settle(&mut s, "Giada, Font of Hope");
+    enter_and_settle(&mut s, "Angel of Vitality");
+    assert_eq!(counters(&s, permanent_named(&s, "Giada, Font of Hope")), 0);
+    assert_eq!(counters(&s, permanent_named(&s, "Angel of Vitality")), 1);
     s.force_permanent_on_battlefield(0, "Doubling Season");
     cast(&mut s, "Taurean Mauler");
     settle(&mut s);

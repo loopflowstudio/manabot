@@ -1,0 +1,15 @@
+[
+  "A B",
+  "Card's name",
+  "Dáin",
+  "Keep /* these */ and \"quotes\"",
+  "Linebreak",
+  "No matching suffix",
+  "Nul\u0000",
+  "Part in Friendship",
+  "Raw // string",
+  "Spinner of Souls",
+  "Thrór",
+  "\\u{27}",
+  "one\n\ttwo\r\"three\"'"
+]

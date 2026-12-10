@@ -1,5 +1,6 @@
 use super::*;
 use crate::agent::action::Action;
+use crate::state::ability::{InlineTrigger, TriggerCarrier};
 
 fn resolution_env(card: &str, decision_memory: bool) -> Env {
     let mut env = Env::new(42, false, false).with_decision_memory(decision_memory);
@@ -146,7 +147,11 @@ fn assert_resolving_ability_projection(
             && row[fact::VALUE] == f32::from(marker.0)
             && row[fact::VALUE + 1] == ordinal as f32
     }));
-    crate::scene::tests::check_resolving_ability(game, stack_slot, entry.source_definition_id());
+    crate::scene::tests::check_resolving_ability(
+        game,
+        stack_slot,
+        entry.source_definition_id().unwrap(),
+    );
 }
 
 #[test]
@@ -206,10 +211,10 @@ fn cr_608_emperor_crocodile_state_trigger_waits_until_its_ability_finishes() {
         .scenario_force_battlefield(player, "Emperor Crocodile", true)
         .unwrap();
     let source = game.permanent_object(crocodile).unwrap();
-    let Ability::Triggered { effects, .. } = &mut game.state[source].abilities[0];
+    let Ability::Triggered { program, .. } = &mut game.state[source].abilities[0];
     // Keep the printed condition and identity. Scry lets the resolution
     // suspend, and leaves the condition true after the ability finishes.
-    *effects = vec![Effect::Scry { count: 1 }];
+    *program = vec![Effect::Scry { count: 1 }].into();
     game.collect_waiting_triggers();
     game.collect_waiting_triggers();
     assert_eq!(game.state.pending_triggers.len(), 1);
@@ -224,7 +229,7 @@ fn cr_608_emperor_crocodile_state_trigger_waits_until_its_ability_finishes() {
         assert!(matches!(
             game.state.stack_objects.as_slice(),
             [StackObject::TriggeredAbility(trigger)] if trigger.id == id
-                && trigger.source_ref() == Some(source) && trigger.inline_effects.is_none()
+                && trigger.source_ref() == Some(source) && trigger.inline.is_none()
         ));
         game.collect_waiting_triggers();
         assert!(game.state.pending_triggers.is_empty());
@@ -279,11 +284,14 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
             }),
             known_to,
         }],
-        inline_effects: Some(vec![
-            Effect::MayCast(CastWindow::new(CastFrom::Hand).free()),
-            Effect::Scry { count: 1 },
-            Effect::exile(ObjectSelector::Remembered),
-        ]),
+        inline: Some(Box::new(InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            vec![
+                Effect::MayCast(CastWindow::new(CastFrom::Hand).free()),
+                Effect::Scry { count: 1 },
+                Effect::exile(ObjectSelector::Remembered),
+            ],
+        ))),
         ..PendingTrigger::new(
             TriggerId(0),
             player,
@@ -313,9 +321,12 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
         |action| matches!(action, Action::SelectCard { object, .. } if *object == spell),
     );
     let game = env.game.as_ref().unwrap();
-    let [StackObject::TriggeredAbility(trigger)] = game.state.stack_objects.as_slice() else {
+    let [StackObject::TriggeredAbility(trigger), StackObject::Spell(announced)] =
+        game.state.stack_objects.as_slice()
+    else {
         panic!("the trigger stays on the stack during the cast");
     };
+    assert_eq!(announced.object, game.state.object_of(card));
     let caller = game
         .state
         .cast_caller
@@ -323,13 +334,14 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
         .expect("the cast saves its caller");
     assert_eq!(trigger.remembered, caller.frame.remembered);
     assert_eq!(trigger.remembered[0].object, remembered);
-    assert_resolving_ability_projection(&env, id, 0);
+    assert_resolving_ability_projection(&env, id, 1);
 
     let (sampled, subject) = (0..4)
         .find_map(|seed| {
             let mut branch = game.clone();
             branch.determinize(player, seed).unwrap();
-            let [StackObject::TriggeredAbility(trigger)] = branch.state.stack_objects.as_slice()
+            let [StackObject::TriggeredAbility(trigger), StackObject::Spell(_)] =
+                branch.state.stack_objects.as_slice()
             else {
                 panic!("the sampled occurrence stays on the stack");
             };

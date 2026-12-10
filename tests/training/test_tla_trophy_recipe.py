@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+from etude import Resources
 from etude.carriage import publication
 from etude.run import run_directories
 import pytest
@@ -68,6 +69,7 @@ def test_standing_settings_use_stabilized_w384l8(
         steps=4000, reference_steps=10_000
     )
     assert medium.learning.logit_z_loss == 1e-4
+    assert (medium.learning.ema, medium.learning.ema_warmup) == (0.99, True)
     assert medium.observation.max_facts == 2048
     assert medium.observation.max_stack_objects == 32
     assert medium.observation.max_permanents_per_player == 96
@@ -250,6 +252,31 @@ def test_standing_trial_horizons_and_caps() -> None:
     assert LARGE == Preset("large", 4000, 200, (40902,), 140, Decimal("18.00"), 16)
     (job,) = tla_trial_template.training_jobs()
     assert (job.config.updates, job.config.checkpoint_every) == (800, 100)
+
+
+@pytest.mark.parametrize("resources", [Resources(vram_gb=16, ram_gb=12, vcpus=4), None])
+def test_training_job_resources_do_not_change_run_config(
+    resources: Resources | None,
+) -> None:
+    (standing,) = tla_trial_template.training_jobs()
+    default = tla_trophy.DEFAULT_TRAINING_RESOURCES
+    plain = standing.plain()
+    assert plain.resources == default == Resources(vram_gb=10, ram_gb=9, vcpus=2)
+    assert default.vcpus == tla_trophy.Config().threads
+    assert {item.name: item.value for item in standing.environment} == {
+        "OMP_NUM_THREADS": str(default.vcpus),
+        "MKL_NUM_THREADS": str(default.vcpus),
+    }
+
+    override = tla_trophy.training_job(
+        standing.name,
+        preset=MEDIUM,
+        train=standing.train,
+        config=standing.config,
+        smoke=tla_trophy.smoke_config(tla_trial_template.Config),
+        resources=resources,
+    )
+    assert override.plain() == plain.model_copy(update={"resources": resources})
 
 
 @pytest.mark.parametrize("override", [{"updates": 400}, {"checkpoint_every": 50}])

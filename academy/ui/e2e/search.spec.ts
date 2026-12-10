@@ -63,10 +63,14 @@ for (const theme of ['light', 'dark'] as const) {
     // Later card choices carry the searched policy on the board.
     const counter = page.getByTestId('position-counter');
     const cardPolicy = page.getByTestId('card-policy').first();
+    const next = page.getByRole('button', { name: /^(Next|Continue)$/ });
     for (let step = 0; step < 8 && !(await cardPolicy.isVisible()); step += 1) {
       const beforePosition = (await counter.textContent())!;
-      await page.getByRole('button', { name: /^(Next|Continue)$/ }).click();
+      await next.click();
       await expect(counter).not.toHaveText(beforePosition);
+      // Watch can grow the total before the next board arrives. Inspect the
+      // badge only after the transport is ready on the newly loaded position.
+      await expect(next).toBeEnabled();
     }
     await expect(cardPolicy).toBeVisible();
 

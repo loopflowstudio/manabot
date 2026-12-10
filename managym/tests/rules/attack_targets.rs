@@ -107,6 +107,7 @@ fn unblocked_damage_kills_the_planeswalker_or_is_lost_if_it_left() {
 fn doubled_boulders_choose_separate_defenders_before_either_arrives() {
     let mut s = five_color_setup(&[
         "Gray Ogre",
+        "Bear Cub",
         JACE,
         "Fire Navy Trebuchet",
         "Doubling Season",
@@ -116,7 +117,9 @@ fn doubled_boulders_choose_separate_defenders_before_either_arrives() {
         s.force_permanent_on_battlefield(0, name);
     }
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
     clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, bear);
     let jace = defending_planeswalker(&mut s);
     set_counters(&mut s, jace, CounterKind::Loyalty, 6);
     let object = s.game().permanent_object(jace).unwrap();
@@ -126,9 +129,34 @@ fn doubled_boulders_choose_separate_defenders_before_either_arrives() {
         .unwrap()
         .tapped = true;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let declared = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|a| match a {
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(AttackTarget::Permanent(d)),
+                ..
+            } if *d == object => Some(*permanent),
+            _ => None,
+        })
+        .expect("one creature may be declared against Jace");
+    let held_back = if declared == ogre { bear } else { ogre };
     command(
         &mut s,
-        |a| matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(d)), .. } if *d == object),
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(d)), .. } if *permanent == declared && *d == object),
+    );
+    assert!(s.action_space().actions.iter().any(|a| matches!(
+        a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Player(PlayerId(1))), .. }
+            if *permanent == held_back
+    )));
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(d)), .. } if *d == object
+    )));
+    command(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: None, .. } if *permanent == held_back),
     );
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     for target in [Target::Permanent(jace), Target::Player(PlayerId(1))] {
@@ -142,6 +170,18 @@ fn doubled_boulders_choose_separate_defenders_before_either_arrives() {
     }
     let tokens = s.battlefield_permanents_named(0, "Ballistic Boulder");
     assert_eq!(tokens.len(), 2);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert_eq!(
+        combat.defender(declared),
+        Some(AttackTarget::Permanent(object))
+    );
+    assert_eq!(
+        tokens
+            .iter()
+            .filter(|&&token| combat.defender(token) == Some(AttackTarget::Permanent(object)))
+            .count(),
+        1
+    );
     let life = s.life(1);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     assert_eq!(s.life(1), life - 2);
@@ -163,10 +203,7 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
         clear_summoning_sickness(&mut s, ogre);
         let jace = defending_planeswalker(&mut s);
         let object = card_of(&s, jace);
-        for (attacked_kind, amount) in [
-            (AttackedKind::PlayerOrPlaneswalker, 1),
-            (AttackedKind::Player, 4),
-        ] {
+        for (attacked_kind, amount) in [(AttackedKind::Any, 1), (AttackedKind::Player, 4)] {
             inject_ability(
                 &mut s,
                 object,
@@ -184,9 +221,10 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
                         nth: None,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::GainLife {
+                    program: vec![Effect::GainLife {
                         amount: amount.into(),
-                    }],
+                    }]
+                    .into(),
                 },
             );
         }
@@ -198,7 +236,7 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
         );
         s.advance_to_active_step(0, StepKind::EndOfCombat);
         // Attacking the player fires both triggers (+1 +4) and takes 2 combat damage (+3);
-        // attacking the planeswalker fires only PlayerOrPlaneswalker (+1) and takes 0 damage.
+        // attacking the planeswalker fires only the `Any` trigger (+1) and takes 0 damage.
         assert_eq!(s.life(1) - before, if walker { 1 } else { 3 });
     }
 }

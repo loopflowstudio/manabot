@@ -6,6 +6,7 @@ use crate::{
         ability::DayNight,
         card::CardDefId,
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
+        payment::Toward,
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -116,6 +117,10 @@ pub enum GameEvent {
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// The card left a public zone, excluding face-down exile (CR 400.2,
+        /// 406.3). Face-down battlefield identities are tracked separately.
+        #[serde(skip)]
+        public_source: bool,
         /// Every player saw the card as it moved: it arrived face up in a
         /// public zone, or was shuffled into a library. Only a seen card can
         /// trigger its own discard ability (CR 603.2f).
@@ -161,23 +166,24 @@ pub enum GameEvent {
     /// source.
     AbilityCountered {
         ability: PublicId,
-        #[serde(rename = "source_card")]
-        source_object: ObjectId,
+        #[serde(rename = "source_card", skip_serializing_if = "Option::is_none")]
+        source_object: Option<ObjectId>,
         controller: PlayerId,
         by: Option<ObjectId>,
     },
     /// A triggered ability was put on the stack as `ability`; `attacker` is
     /// the attacking creature whose attack triggered its own ability.
     AbilityTriggered {
-        #[serde(rename = "source_card")]
-        source_object: ObjectId,
+        /// `None` for a player's inherent ability (CR 702.179d).
+        #[serde(rename = "source_card", skip_serializing_if = "Option::is_none")]
+        source_object: Option<ObjectId>,
         controller: PlayerId,
         ability: PublicId,
         #[serde(skip_serializing_if = "Option::is_none")]
         attacker: Option<PermanentId>,
     },
     /// A player activated a loyalty ability (CR 606) once its costs were
-    /// paid (CR 602.2i): its exact source and the loyalty counters that
+    /// paid (CR 602.2b, 601.2i): its exact source and the loyalty counters that
     /// payment removed (none for a [+N] or [0] cost).
     LoyaltyAbilityActivated {
         player: PlayerId,
@@ -186,13 +192,19 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         counters_removed: u32,
     },
-    /// A player activated an ability (CR 602.2i), a mana ability included
+    /// A player activated an ability (CR 602.2b, 601.2i), a mana ability included
     /// (CR 605.3b), of `source_object` as it was at activation.
     /// Trigger-only (`Game::emit_trigger_event`), and emitted only while an
     /// ability watches activations.
     AbilityActivated {
         player: PlayerId,
         source_object: ObjectId,
+        /// An exhaust ability (CR 702.177a).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exhaust: bool,
+        /// The activation on the stack; `None` for a mana ability (CR 605.3b).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stack_ability: Option<PublicId>,
     },
     /// A player drew a card; `nth_this_turn` counts that player's draws
     /// this turn (resets each turn).
@@ -204,6 +216,12 @@ pub enum GameEvent {
     PermanentTapped {
         permanent: PermanentId,
         for_mana: bool,
+        /// The cost this tap paid, when it paid one (crew, saddle, teamwork).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        toward: Option<Toward>,
+        /// It had not become tapped yet this turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// A permanent transitioned from tapped to untapped.
     PermanentUntapped {
@@ -219,6 +237,12 @@ pub enum GameEvent {
     /// 702.21): `by` is a `Target::StackSpell` or `Target::StackAbility`.
     PermanentTargeted {
         permanent: PermanentId,
+        by: Target,
+        by_controller: PlayerId,
+    },
+    /// A player became the target of a spell or ability (CR 115.1).
+    PlayerTargeted {
+        player: PlayerId,
         by: Target,
         by_controller: PlayerId,
     },
@@ -273,10 +297,22 @@ pub enum GameEvent {
         #[serde(skip)]
         trained: bool,
     },
+    /// `by` put `count` (> 0) `kind` counters on a player (CR 122.6).
+    PlayerCountersPut {
+        player: PlayerId,
+        kind: CounterKind,
+        count: i32,
+        by: PlayerId,
+    },
     /// The last `kind` counter left a permanent that had some (CR 702.63a).
     LastCounterRemoved {
         permanent: PermanentId,
         kind: CounterKind,
+    },
+    /// A Class became `level` (CR 717.2a).
+    ClassLevelGained {
+        permanent: PermanentId,
+        level: u8,
     },
     /// A player bent (waterbend, earthbend, firebend or airbend).
     Bent {
@@ -295,6 +331,15 @@ pub enum GameEvent {
     Surveilled {
         player: PlayerId,
     },
+    /// A permanent connived, even when its draw or discard did not happen (CR 701.50f).
+    Connived {
+        player: PlayerId,
+    },
+    /// A player flipped a coin and won or lost the flip (CR 705.2).
+    CoinFlipped {
+        player: PlayerId,
+        won: bool,
+    },
     /// A player searched their library (CR 701.23), whatever it found.
     LibrarySearched {
         player: PlayerId,
@@ -311,13 +356,11 @@ pub enum GameEvent {
         #[serde(skip)]
         cards: Vec<ObjectId>,
     },
-    /// Trigger occurrence for one source across all recipients in a damage batch.
-    SourceDealtDamage {
-        source: ObjectId,
-        amount: i32,
-        /// All of it was combat damage: one combat damage step's batch.
+    /// Cards put into exile in one batch, each with the zone it left. Built
+    /// for trigger matching.
+    CardsExiled {
         #[serde(skip)]
-        combat: bool,
+        cards: Vec<(ObjectId, ZoneType)>,
     },
     /// Trigger occurrence for one permanent dealt damage in a damage batch,
     /// summed across its sources (CR 510.2).
@@ -340,6 +383,8 @@ pub enum GameEvent {
     LandPlayed {
         player: PlayerId,
         land: ObjectId,
+        /// The zone the land was played from (CR 305.1), read before it moves.
+        from: ZoneType,
     },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample
@@ -354,18 +399,38 @@ pub enum GameEvent {
     DeathBatch {
         deaths: Vec<Death>,
     },
+    /// Every event one simultaneous commit emitted, for "one or more"
+    /// triggers (CR 603.2c) that fire once for the whole batch. Built by the
+    /// trigger drain; trigger-only.
+    Simultaneous {
+        events: Vec<GameEvent>,
+    },
+    /// Ends the open simultaneous batch: events emitted after it are a
+    /// separate commit (CR 603.2c), e.g. two taps paid one after the other.
+    /// Trigger-only; the drain consumes it.
+    BatchBreak,
     /// One simultaneous state-based death batch in deterministic object order.
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
     },
-    /// A creature paid a crew cost (CR 702.122b), before the ability resolves.
-    Crews {
+    /// A creature paid a crew or saddle cost (CR 702.122b, 702.171c), before the
+    /// ability resolves; `toward` is `Toward::Crew` or `Toward::Saddle`.
+    CrewsOrSaddles {
         creature: PermanentId,
-        vehicle: PermanentId,
+        target: PermanentId,
+        toward: crate::state::payment::Toward,
     },
     /// A permanent turned over without changing appearance identity (CR 701.27).
     PermanentTransformed {
         permanent: PermanentId,
+    },
+    /// A permanent's controller changed (CR 108.4, 110.2); emitted after the
+    /// new controller is installed, so `from` and `to` are never equal.
+    ControlChanged {
+        object: ObjectId,
+        permanent: PermanentId,
+        from: PlayerId,
+        to: PlayerId,
     },
     TurnStarted {
         player: PlayerId,
@@ -385,6 +450,9 @@ pub enum GameEvent {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
         player: PlayerId,
+        /// The announced X of cycling {X}; 0 for fixed costs.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: u8,
     },
 }
 
@@ -407,23 +475,27 @@ pub enum EventKind {
     CardDrawn,
     PermanentTapped,
     PermanentTargeted,
+    PlayerTargeted,
     AttackersDeclared,
     CombatAttackersDeclared,
     BlockersDeclared,
     CombatDamageDealt,
     CountersPut,
+    PlayerCountersPut,
+    ClassLevelGained,
     Bent,
     Scried,
     LibrarySearched,
+    CoinFlipped,
     CombatDamageToPlayers,
     CombatDamageTotals,
     PermanentsDied,
     TurnStarted,
     StepStarted,
     Surveilled,
+    Connived,
     Proliferated,
     CardsLeftGraveyard,
-    SourceDealtDamage,
     PermanentDealtDamage,
     ExiledCardPlayed,
     LandPlayed,
@@ -431,13 +503,17 @@ pub enum EventKind {
     LoyaltyAbilityActivated,
     AbilityActivated,
     DeathBatch,
+    Simultaneous,
+    BatchBreak,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
     PermanentTransformed,
+    ControlChanged,
     DayNightChanged,
-    Crews,
+    CrewsOrSaddles,
     LastCounterRemoved,
+    CardsExiled,
 }
 
 impl GameEvent {
@@ -457,7 +533,7 @@ impl GameEvent {
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
-            GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
+            GameEvent::CardsExiled { .. } => EventKind::CardsExiled,
             GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
             GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,
             GameEvent::LandPlayed { .. } => EventKind::LandPlayed,
@@ -471,12 +547,16 @@ impl GameEvent {
             GameEvent::LoyaltyAbilityActivated { .. } => EventKind::LoyaltyAbilityActivated,
             GameEvent::AbilityActivated { .. } => EventKind::AbilityActivated,
             GameEvent::DeathBatch { .. } => EventKind::DeathBatch,
+            GameEvent::Simultaneous { .. } => EventKind::Simultaneous,
+            GameEvent::BatchBreak => EventKind::BatchBreak,
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
+            GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
+            GameEvent::PlayerTargeted { .. } => EventKind::PlayerTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,
@@ -484,16 +564,20 @@ impl GameEvent {
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,
+            GameEvent::PlayerCountersPut { .. } => EventKind::PlayerCountersPut,
             GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
+            GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
+            GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
+            GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,
-            GameEvent::Crews { .. } => EventKind::Crews,
+            GameEvent::CrewsOrSaddles { .. } => EventKind::CrewsOrSaddles,
             GameEvent::TurnStarted { .. } => EventKind::TurnStarted,
             GameEvent::StepStarted { .. } => EventKind::StepStarted,
         }

@@ -12,14 +12,16 @@ async function gameOnBoard(page: Page): Promise<string> {
   return (await page.locator('main').getAttribute('data-game'))!;
 }
 
-/** Make one choice (a pass when one is offered) and wait for the board to move. */
+/** Make one choice (a pass when one is offered) and wait for the next stop. */
 async function decide(page: Page): Promise<void> {
-  const offers = page.getByTestId('action-option');
-  await expect(page.locator('[data-testid="action-option"]:enabled').first()).toBeVisible({ timeout: 30_000 });
+  const offers = page.locator('[data-testid="action-option"]:enabled');
+  await expect(offers.first()).toBeVisible({ timeout: 30_000 });
   const seq = await page.locator('main').getAttribute('data-update-seq');
-  const pass = page.locator('[data-testid="action-option"][data-action-type="PRIORITY_PASS_PRIORITY"]');
+  const pass = offers.and(page.locator('[data-action-type="PRIORITY_PASS_PRIORITY"]'));
   await (await pass.count() ? pass.first() : offers.first()).click();
   await expect(page.locator('main')).not.toHaveAttribute('data-update-seq', seq!);
+  // The first update can be a receipt before the opponent and auto-passes finish.
+  await expect(offers.first().or(page.getByTestId('game-result'))).toBeVisible();
 }
 
 /** Eight-card land decks end by native deck-out in a few turns of passing. */

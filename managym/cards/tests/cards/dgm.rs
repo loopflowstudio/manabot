@@ -29,6 +29,7 @@ fn mazes_end_enters_tapped_and_produces_colorless_after_untapping() {
     );
 }
 
+// Release notes: fdn/gates #1 (CR 205.3i)
 #[test]
 fn mazes_end_counts_distinct_gate_names_after_the_search() {
     let gates = [
@@ -46,6 +47,7 @@ fn mazes_end_counts_distinct_gate_names_after_the_search() {
     let mut cards = gates.to_vec();
     cards.extend(["Maze's End", "Herald of Eternal Dawn"]);
     for (distinct, find, protected, wins) in [
+        (8, true, false, false),
         (9, false, false, false),
         (9, true, false, true),
         (10, false, false, true),
@@ -61,16 +63,12 @@ fn mazes_end_counts_distinct_gate_names_after_the_search() {
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.set_player_mana_pool(0, "3");
         activate(&mut s, maze, 1);
-        if s.game().state.stack_objects.is_empty() {
-            pay_rest(&mut s);
-        }
+        pay_rest(&mut s);
         assert_eq!(zone_of(&s, source), Some(ZoneType::Hand));
         if let Some(herald) = herald {
             s.pass_priority();
             cast_card(&mut s, herald);
-            if s.game().state.stack_objects.len() == 1 {
-                pay_rest(&mut s);
-            }
+            pay_rest(&mut s);
             assert_eq!(s.game().state.stack_objects.len(), 2);
             resolve_top(&mut s);
             assert_eq!(zone_of(&s, herald), Some(ZoneType::Battlefield));
@@ -85,6 +83,14 @@ fn mazes_end_counts_distinct_gate_names_after_the_search() {
             assert_eq!(zone_of(&s, selected), Some(ZoneType::Battlefield));
         } else {
             command(&mut s, |action| matches!(action, Action::Decline { .. }));
+        }
+        if find && !wins {
+            assert!(crate::support::inspect::can_play_land(
+                &s,
+                crate::support::inspect::now(&s, source)
+            ));
+            let replayed = play_land(&mut s, "Maze's End");
+            assert!(tapped(&s, replayed));
         }
         assert_eq!(s.game().is_game_over(), wins);
         assert_eq!(s.game().winner_index(), wins.then_some(0));
@@ -164,9 +170,8 @@ fn cr_601_3e_melek_and_garruks_horde_adventure_faces() {
             assert!(s.choose_target(Target::Permanent(big)));
             spend_colorless(&mut s);
             assert_eq!(s.game().state.stack_objects.len(), 2, "Melek also triggers");
-        } else if s.game().state.stack_objects.is_empty() {
-            pay_rest(&mut s);
         }
+        pay_rest(&mut s);
         let spell = top_spell(&s);
         assert_eq!(spell.cast_from, ZoneType::Library);
         assert_eq!(spell.profile, allowed);
@@ -700,38 +705,179 @@ fn cr_401_5_mana_activation_during_cast_leaves_its_new_top_hidden() {
 }
 
 #[test]
-fn melek_reveals_each_card_drawn_between_decisions() {
+fn revealed_library_top_is_updated_after_each_individual_draw() {
     use crate::support::game::pin_top;
     use managym::{agent::observation::Observation, state::game_object::PlayerId};
 
-    for revealed in [false, true] {
-        let mut s = five_color_setup(&["Melek, Izzet Paragon", "Bear Cub"]);
-        if revealed {
-            s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    for source in [None, Some("Melek, Izzet Paragon"), Some("Garruk's Horde")] {
+        let mut s = five_color_setup(&["Melek, Izzet Paragon", "Garruk's Horde"]);
+        if let Some(name) = source {
+            s.force_permanent_on_battlefield(0, name);
         }
-        let [first, second, third] = pin_top(&mut s, &["Bear Cub", "Bear Cub", "Bear Cub"])
+        let [first, second, third] = pin_top(&mut s, &["Island", "Forest", "Plains"])
             .try_into()
             .unwrap();
-        assert_ne!(s.game().state[first].id, s.game().state[second].id);
-        let definition = s.game().state[first].definition_id.0;
+        let definitions = [first, second, third].map(|id| s.game().state[id].definition_id);
         let next_id = s.game().state[third].id.0 as i32;
         s.game_mut().scenario_refresh_priority().unwrap();
+        let cursor = s.game().state.events.len();
         s.game_mut().draw_cards(PlayerId(0), 2);
 
         let observation = Observation::for_player(s.game(), PlayerId(1));
         assert_eq!(
-            observation.opponent.known_hand.get(&definition).copied(),
-            revealed.then_some(2),
+            reveals_since(&s, cursor, PlayerId(0)),
+            if source.is_some() {
+                &definitions[1..]
+            } else {
+                &[]
+            },
         );
+        for definition in &definitions[..2] {
+            assert_eq!(
+                observation.opponent.known_hand.get(&definition.0).copied(),
+                source.map(|_| 1),
+            );
+        }
         assert_eq!(
             observation
                 .opponent_cards
                 .iter()
                 .find(|card| card.zone == ZoneType::Library)
                 .map(|card| card.id),
-            revealed.then_some(next_id),
+            source.map(|_| next_id),
         );
     }
+}
+
+#[test]
+fn melek_copies_a_targetless_sorcery_at_normal_cast_timing() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{can_cast, top_spell},
+        play::{cast, target_opponent},
+    };
+    use managym::state::game_object::{ObjectKind, PlayerId, Target};
+
+    let mut s = five_color_setup(&[
+        "Melek, Izzet Paragon",
+        "Divination",
+        "Lightning Bolt",
+        "Cancel",
+    ]);
+    s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    let divination = pin_top(&mut s, &["Divination"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mut combat = s.clone();
+    combat.advance_to_step(StepKind::BeginningOfCombat);
+    combat.set_player_mana_pool(0, "2U");
+    combat.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&combat, divination));
+    let mut response = s.clone();
+    cast(&mut response, "Lightning Bolt");
+    target_opponent(&mut response);
+    assert!(!can_cast(&response, divination));
+
+    let cancel = force_new_card_in_hand(&mut s, 1, "Cancel");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, divination);
+    pay_rest(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    resolve_top(&mut s);
+    let copy = top_spell(&s);
+    assert_eq!(copy.controller, PlayerId(0));
+    assert_eq!(s.game().state[copy.object].kind(), ObjectKind::Copy);
+    assert!(copy.targets.is_empty());
+    assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 1);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    let target = Target::StackSpell(copy.object);
+    let mut unopposed = s.clone();
+    resolve_top(&mut unopposed);
+    unopposed.assert_zone_size(0, ZoneType::Hand, 2);
+
+    s.pass_priority();
+    cast_card(&mut s, cancel);
+    assert!(s.choose_target(target));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+    s.set_player_mana_pool(0, "2U");
+    let from_hand = move_to_hand(&mut s, "Divination");
+    cast_card(&mut s, from_hand);
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Hand);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn melek_waits_for_fling_payment_then_copies_the_original_sacrifice() {
+    use crate::support::{
+        game::{pin_top, until_end_of_turn},
+        inspect::zone_of,
+        play::{choose, select_card, target_opponent},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::effect::Modification};
+
+    let mut s = five_color_unfunded_setup(&["Melek, Izzet Paragon", "Fling", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let creature = card_of(&s, giant);
+    until_end_of_turn(&mut s, giant, Modification::pump(3, 0));
+    let [fling, _] = pin_top(&mut s, &["Fling", "Forest"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_library_top_visibility(&s, true);
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, fling);
+    assert_library_top_visibility(&s, false);
+    target_opponent(&mut s);
+    assert_library_top_visibility(&s, false);
+    select_card(&mut s, creature);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
+    assert_library_top_visibility(&s, true);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    resolve_top(&mut s);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    s.assert_life(1, 14);
+    resolve_top(&mut s);
+    s.assert_life(1, 8);
+}
+
+#[test]
+fn melek_copies_the_paid_cleave_profile() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{can_cast, top_spell},
+        play::{cast_profile, choose, choose_mode, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+
+    let mut s = five_color_unfunded_setup(&["Melek, Izzet Paragon", "Lantern Flare", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let flare = pin_top(&mut s, &["Lantern Flare"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, flare));
+    s.set_player_mana_pool(0, "4RW");
+    cast_profile(&mut s, flare, SpellProfile::Cleaved);
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(
+        (top_spell(&s).profile, top_spell(&s).x),
+        (SpellProfile::Cleaved, 4)
+    );
+    assert!(top_spell(&s).spent.is_empty());
+    resolve_top(&mut s);
+    assert!(s.game().permanent_object(giant).is_none());
+    s.assert_life(0, 24);
+    settle(&mut s);
 }
 
 /// CR 707.10: Melek's copy of a spell cast from the library top keeps the
@@ -765,4 +911,15 @@ fn melek_copies_an_x_spell_with_the_same_x() {
     assert_eq!(s.game().state.stack_objects.len(), 2, "Melek triggers");
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Hand), 2);
+}
+
+#[test]
+fn unflinching_courage_does_not_duplicate_lifelink() {
+    let mut s = crate::support::game::five_color_setup(&["Unflinching Courage", "Healer's Hawk"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    crate::support::play::cast(&mut s, "Unflinching Courage");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(attacker)));
+    crate::support::play::spend_colorless(&mut s);
+    crate::support::play::settle(&mut s);
+    crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 3);
 }

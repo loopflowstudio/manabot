@@ -4,6 +4,7 @@
 //! exiles, each at size.
 use super::{
     actions, advance_to, before_resolution, first_action, follow, reach, settle, Recipe, Seat,
+    State,
 };
 use managym::{
     agent::{
@@ -17,17 +18,28 @@ use managym::{
     },
 };
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("necro-pay-life", "Necrodominance's end step payment at 16N life, with groups of at most 64 offers"),
-    ("consign-replicate", "Consign to Memory replicated N times against Sol Ring and the prowess triggers of N Monastery Swiftspears; replicate count, original targets and each copy's new targets"),
-    ("flesh-duplicate-vanishing", "N Flesh Duplicates copying N Gray Ogres, then their upkeep time-counter triggers"),
-    ("mind-twist-necro", "Mind Twist for X = N against a hand of 2N + 1 cards whose owner controls Necrodominance, exiling the discarded cards together"),
-    ("splinter-twin-board", "Splinter Twin's Gray Ogre after N activations beside Root Maze and Eye of Ugin; N haste copies and N delayed exiles at the end step"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "necro-pay-life",
+        "Necrodominance's end step payment at 16N life, with groups of at most 64 offers",
+    ),
+    State::new(
+        "consign-replicate",
+        "Consign to Memory replicated N times against Sol Ring and the prowess triggers of N Monastery Swiftspears; replicate count, original targets and each copy's new targets",
+    ),
+    State::new(
+        "flesh-duplicate-vanishing",
+        "N Flesh Duplicates copying N Gray Ogres, then their upkeep time-counter triggers",
+    ),
+    State::new(
+        "mind-twist-necro",
+        "Mind Twist for X = N against a hand of 2N + 1 cards whose owner controls Necrodominance, exiling the discarded cards together",
+    ),
+    State::new(
+        "splinter-twin-board",
+        "Splinter Twin's Gray Ogre after N activations beside Root Maze and Eye of Ugin; N haste copies and N delayed exiles at the end step",
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let seat = &mut seats[0];
@@ -84,10 +96,11 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         .add(&Mana::parse(&pool), None);
 }
 
-pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
+pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     use ActionSpaceKind::*;
     let size = recipe.size;
-    match recipe.state.as_str() {
+    let mut points = vec![("priority".into(), root.fork().unwrap())];
+    let following: Vec<(String, Env)> = match recipe.state.as_str() {
         "necro-pay-life" => {
             let trigger = before_resolution(reach(root, "end-step-trigger"), false);
             let payment = advance_to(follow(&trigger, &[("resolve", 0)]), Modal);
@@ -182,7 +195,9 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             vec![("copies".into(), board), ("end-step".into(), exile)]
         }
         _ => unreachable!(),
-    }
+    };
+    points.extend(following);
+    points
 }
 
 /// Pay with colorless mana, then order and stack every pending trigger,
@@ -213,7 +228,7 @@ fn untap(mut env: Env) -> Env {
     let game = env.fixture_game_mut();
     for permanent in game.state.permanents.iter_mut().flatten() {
         permanent.tapped = false;
-        permanent.summoning_sick = false;
+        permanent.without_continuous_control = false;
     }
     env.scenario_refresh().unwrap();
     env

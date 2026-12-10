@@ -1,34 +1,10 @@
 ---
-requires: a reviewed card batch and the new-card stress shapes under `## Stress shapes` in `scratch/plan.md`
-produces: new-card performance check numbers in `scratch/plan.md` and routing JSON selecting `clean` or `optimize`
+requires: a reviewed card batch and `## Stress shapes` in `.lf/scratch/plan.md`
+produces: branch-scoped performance numbers in `.lf/scratch/plan.md` and routing JSON (`clean` or `optimize`)
 action_style: procedural
 ---
-Run a fast performance check scoped to this branch's new cards and diff, then route to `clean` or `optimize`.
+Verify this branch didn't leave avoidable cost on the table or introduce a superlinear card board, then route `clean` or `optimize`. Don't edit engine code here (adding a missing `bench_states` recipe is fine).
 
-Leave CPU sampling and fix planning to `engine-measure` on the `optimize` path;
-this step only decides whether optimization is needed and bounds its scope.
-
-1. **Check new-card stress states.** Run
-   `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml`
-   on each board under `## Stress shapes` in `scratch/plan.md`. Recover any
-   missing entry from its slice commit. Add a compact new-card recipe when
-   no existing state fits. Compare `calls`, `states` or retired instructions
-   (`/usr/bin/time -l`) across sizes such as `4,8,16` to detect superlinear
-   growth. [Stress states](../../docs/development.md#stress-states)
-   Never induce artificial load or run a stress loop.
-2. **No-regression check vs. branch base.** Build uninstrumented release
-   `bench_steps` and `bench_search` (without `--features benchmark`) for base
-   and candidate on the same machine, confirming identical behavior digests.
-   Use load-invariant retired instructions (`/usr/bin/time -l` or `perf stat`)
-   rather than noisy wall time on a contended host.
-3. **Record numbers and scope in `scratch/plan.md`.** Write the measured
-   numbers, digests and—if routing `optimize`—a short scope note naming only
-   the regressed benchmark or superlinear new-card shape for `engine-measure`
-   to profile and fix (directing pre-existing global hotspots to
-   `engine-performance` Tasks instead of rewriting shared hot paths on a card
-   branch). Don't edit engine code here (adding a missing `bench_states` recipe
-   is fine if committed cleanly).
-
-Return `{"path":"optimize"}` when this branch regressed `bench_steps` or
-`bench_search` retired instructions (>~2% vs. base) or a new card's
-`bench_states` shape scales superlinearly. Otherwise return `{"path":"clean"}`.
+1. **Catch superlinear new-card boards.** Run `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml` ([stress states](../../docs/development.md#stress-states)) across sizes like `4,8,16` on every board under `## Stress shapes` in `.lf/scratch/plan.md`.
+2. **Check non-mechanic boards against branch base.** Compare uninstrumented release `bench_steps` and `bench_search` (no `--features benchmark`) locally on the Mac (`CARGO_BUILD_JOBS=2`) with matching behavior digests; use retired instructions (`/usr/bin/time -l`) on contended hosts, rely on CI `Engine Budget` for paired Linux timing, and **never rent GPUs or Etude GPU hosts for card coverage or CPU Rust benchmarks**. Never induce load.
+3. **Judge with wisdom, not a threshold.** Record numbers in `.lf/scratch/plan.md` and ask two questions: (a) are boards that don't play this batch's mechanics paying for them (hooks, scans, or layer rebuilds that should short-circuit when absent)? (b) does a new-card board scale superlinearly or leave easy headroom on code this branch added? Return `{"path":"optimize"}` whenever either is true — regardless of whether a fixed percentage tripped — and scope `engine-measure` to the branch's overhead (file pre-existing global hotspots under `engine-performance`). Otherwise return `{"path":"clean"}`. When the overhead comes from a CR-shaped type, report the number and the compact encoding it would be traded for; never route `optimize` to a fix that folds two CR concepts into one flag without saying so in `.lf/scratch/plan.md`.

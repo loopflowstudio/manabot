@@ -1,0 +1,251 @@
+[
+  {
+    "key": "roe.battle_rattle_shaman",
+    "scryfall_id": "aa1df08a-ccef-44cf-936a-838e238c27c1",
+    "name": "Battle-Rattle Shaman",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                        "duration": "EndOfTurn"
+                      }
+                    ],
+                    []
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, you may have target creature get +2/+0 until end of turn."
+  },
+  {
+    "key": "roe.evolving_wilds",
+    "scryfall_id": "bc7e0407-fea1-43ef-8580-82271e440bb3",
+    "name": "Evolving Wilds",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "roe.fleeting_distraction",
+    "scryfall_id": "ed843c4d-28b5-4a4c-8bae-8f03f329bf2b",
+    "name": "Fleeting Distraction",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": -1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Target creature gets -1/-0 until end of turn.\nDraw a card."
+  },
+  {
+    "key": "roe.pelakka_wurm",
+    "scryfall_id": "8e732593-0bdc-4dd4-9b07-9aa1a780e6e8",
+    "name": "Pelakka Wurm",
+    "mana_cost": "{4}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 7}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nWhen this creature enters, you gain 7 life.\nWhen this creature dies, draw a card."
+  },
+  {
+    "key": "roe.prophetic_prism",
+    "scryfall_id": "cfb90d44-8cb1-4b83-b2f2-92c19d6304fb",
+    "name": "Prophetic Prism",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, draw a card.\n{1}, {T}: Add one mana of any color."
+  },
+  {
+    "key": "roe.splinter_twin",
+    "scryfall_id": "2f8f22fb-7291-4517-9b15-e98501f2856b",
+    "name": "Splinter Twin",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "AttachedHas",
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateTokenCopy", "of": "This", "exceptions": [{"AddKeywords": ["haste"]}]},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "CreatedThisWay",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature has \"{T}: Create a token that's a copy of this creature, except it has haste. Exile that token at the beginning of the next end step.\""
+  },
+  {
+    "key": "roe.training_grounds",
+    "scryfall_id": "e2cf16f8-6e69-46b3-8453-1d1a2a5670e2",
+    "name": "Training Grounds",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Activated", "source": {"card_type": "Creature"}},
+        "change": {"Reduce": {"amount": {"Generic": 2}, "minimum_mana": 1}}
+      }
+    ],
+    "text_box": "Activated abilities of creatures you control cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana."
+  },
+  {
+    "key": "roe.wall_of_omens",
+    "scryfall_id": "6e3510f5-e450-400b-98ea-341dbf212054",
+    "name": "Wall of Omens",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Wall"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["defender"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Defender\nWhen this creature enters, draw a card."
+  },
+  {
+    "key": "roe.wildheart_invoker",
+    "scryfall_id": "dc8315bf-03af-4f19-92c7-556e486cb099",
+    "name": "Wildheart Invoker",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Shaman"],
+    "power": 4,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "mana_cost": "{8}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"ModifyPt": {"power": 5, "toughness": 5}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{8}: Target creature gets +5/+5 and gains trample until end of turn. (It can deal excess combat damage to the player or planeswalker it's attacking.)"
+  }
+]

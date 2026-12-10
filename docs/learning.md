@@ -353,10 +353,13 @@ keeps rows whose |advantage| is at or above both the batch's 0.75 quantile and
 
 Selection uses magnitude, so strongly bad decisions stay alongside strongly good
 ones. By default, a dropped row leaves both the policy and value losses;
-`filter_scope="actor"` keeps every row for the value loss. Advantages are not
-renormalized after filtering. If nothing survives, the iteration still counts
-but takes no optimizer step. Mixed snapshot batches apply the filter separately
-to eligible fresh and snapshot rows. [Snapshot learning rules](training-loop.md#rloo-baselines-stratified-filtering-and-plr)
+`filter_scope="actor"` keeps every row for the value loss, and
+`snapshot_critic_scope="all"` keeps every positive-weight snapshot row for the
+value loss while keeping fresh filtering under `filter_scope="actor_critic"`.
+Advantages are not renormalized after filtering. If nothing survives, the
+iteration still counts but takes no optimizer step. Mixed snapshot batches apply
+the filter separately to eligible fresh and snapshot rows.
+[Snapshot learning rules](training-loop.md#rloo-baselines-stratified-filtering-and-plr)
 
 These are the last five decisions of a real lost game, from a batch that kept
 81 of 324 rows on an untrained network. `uv run python scripts/inspect_batch.py`
@@ -607,7 +610,13 @@ independent forward pass on its stored observation, with no backpropagation
 through game time. The game's result reaches the weights only as those numbers.
 
 Both losses train one shared encoder. The gradient norm is clipped to 0.267
-before each Adam step.
+before each Adam step. The Scene probe also tested `separate_critic_clip=True`,
+which gives the critic readout and the remaining parameters independent
+`max_grad_norm` limits. The shared encoder and `value_token` belong to the
+second group. When both groups reach the limit, the global post-clip norm is
+`sqrt(2) * max_grad_norm`. The probe found no strength advantage and kept
+global clipping for the screen. [Probe results](../experiments/reports/tla_scene_stabilized.md#probe-at-update-200)
+
 Step sizes depend on the absolute iteration $i$:
 
 $$\text{lr}_i = \mathrm{clip}(0.5\,/\,i^{1.1},\ 5\times10^{-6},\ 10^{-4}) \qquad \tau_i = 0.05\,/\,i^{0.3}$$
@@ -636,10 +645,14 @@ damping decay with the fraction of a declared `horizon` completed
 ## Weights, checkpoints and evaluation
 
 Training keeps two sets of weights. The **raw** weights are the learner, and
-they play the next batch. The **EMA** is an average updated once per iteration
-at 0.999, including iterations the filter emptied. Discovery batches with zero
-sample weight skip both Adam and EMA. A recipe can collect with the
-EMA by setting `behavior="ema-self"`; otherwise it is only an evaluation output.
+they play the next batch. The **EMA** is an average updated once per outer
+iteration, including iterations the filter emptied. `DampedPolicyLearning`
+defaults to `ema=0.99` (~69-update half-life, 100-update effective window)
+with `ema_warmup=True`, ramping from `0.1` on update 1 (the window stays near
+10% of training age) to `0.99` once 890 outer updates have completed ([schedules and clocks](training.md#schedules-and-clocks)).
+Discovery batches with zero sample weight skip both Adam and EMA. A recipe can
+collect with the EMA by setting `behavior="ema-self"`; otherwise it is only an
+evaluation output.
 
 A checkpoint is bound to the meaning of what it reads and chooses: its input
 columns, token names and action kinds, each by name. It keeps loading as cards
@@ -769,6 +782,9 @@ advantages are not renormalized after filtering. Truncation fails rather than
 becoming a draw; opponent actions are traversed, not trained on.
 
 Optional controls: `filter_scope="actor"` keeps all critic rows;
+`snapshot_critic_scope="all"` keeps all positive-weight snapshot rows for the
+critic under `filter_scope="actor_critic"`, and `snapshot_value_lambda` sets a
+separate value-target lambda for snapshot trajectories;
 `policy_lambda_clock`/`value_lambda_clock` select a credit-assignment clock
 (`"decision"`, `"own-turn"`, `"phase-segment"`, `"game-turn"`, `"non-pass"`);
 `selection_lambda_clock` + `selection_lambda` decouple filter ranking from the
@@ -796,7 +812,7 @@ outputs are selected explicitly at arena registration.
 | Optimizer damping, Table S7 | Adam, clip=.2, collection KL=.1, max norm=.267, value weight=1 | Adam betas .9/.999, epsilon 1e-5 (source unspecified) |
 | Schedules, Table S7 | LR clip(.5 / iteration^1.1, 5e-6, 1e-4); tau=.05 / iteration^.3 | One-based iterations; no elapsed-budget substitution; optional LR warmup for trained weights |
 | Batch reuse, S3.4 | One epoch, increasing timestep batches, no shuffle | CPU streams replace 202-step GPU batches of 1536 |
-| EMA, S3.4 | .999 per iteration including empty filter; parameters averaged, buffers copied | Initialized from learner; evaluation output by default, `behavior="ema-self"` opts in |
+| EMA, S3.4 | `ema=0.99` and `ema_warmup=True` by default on `DampedPolicyLearning` (`min(ema, (1 + n) / (10 + n))` per outer iteration, including empty filter); parameters averaged, buffers copied | Departure from .999 to match per-update cadence (~69-update half-life, 100-update window); initialized from learner, warm forks inherit EMA age; evaluation output by default, `behavior="ema-self"` opts in |
 | S3.3 setup learning | Not implemented | MTG has no learned setup |
 | S3.5 belief, S3.7 search | Outside this trainer | See [beside the loop](../README.md#beside-the-loop) |
 | S3.6 network scale | Semantic Agent, small width, float32 on CPU or one GPU | The paper uses an 8-layer width-384 network on GPUs |
@@ -832,8 +848,9 @@ each piece they are made of as a public function.
 | Loss terms | `clipped_surrogate`, `reverse_kl`, `forward_kl`, `policy_logs_and_partition`, `squared_value_loss`, `categorical_value_loss` in [`backends/torch/rl.py`](../manabot/backends/torch/rl.py) |
 | Gradient step, EMA | `gradient_step`, `update_ema` in [`backends/torch/learner.py`](../manabot/backends/torch/learner.py) |
 | Update rule | `update_damped_iteration` in [`training/updates/damped_policy.py`](../manabot/training/updates/damped_policy.py); the PPO control `update_iteration` in [`training/updates/ppo.py`](../manabot/training/updates/ppo.py) |
-| Filter, cast-timing telemetry and per-source diagnostics | [`select_sources`](../manabot/training/updates/selection.py), [`cast_timing`](../manabot/policy/cast_timing.py) |
+| Filter, cast-timing telemetry and per-source diagnostics | [`select_sources`](../manabot/training/updates/selection.py), [`fresh_critic_brier`](../manabot/training/updates/selection.py), [`cast_timing`](../manabot/policy/cast_timing.py) |
 | Offline clock and filter probe | [`scripts/credit_assignment_probe.py`](../scripts/credit_assignment_probe.py), [`eval/credit_assignment_probe.py`](../manabot/eval/credit_assignment_probe.py) |
+| Offline real-game value lens | [`scripts/run_value_lens.py`](../scripts/run_value_lens.py), [`eval/value_lens.py`](../manabot/eval/value_lens.py) |
 | Magnet | `reference_distribution` in [`policy/prepare.py`](../manabot/policy/prepare.py) |
 | Defaults | `DampedPolicyLearning` in [`training/learning.py`](../manabot/training/learning.py), `SelfPlay` in [`training/loops/self_play.py`](../manabot/training/loops/self_play.py) |
 | Behavior pinned by tests | [`tests/training/test_credit_assignment.py`](../tests/training/test_credit_assignment.py) |

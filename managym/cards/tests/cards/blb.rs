@@ -5,6 +5,7 @@ use crate::support::{
     inspect::permanent_named,
     play::{cast, settle, spend_colorless},
 };
+use managym::state::card::ReplacementEffect;
 use managym::{agent::action::Action, state::game_object::Target};
 
 #[test]
@@ -45,6 +46,27 @@ fn savor_makes_food_with_a_real_tap_cost_and_cindermaw_prevents_its_life_gain() 
 }
 
 #[test]
+fn savor_makes_no_food_if_its_only_target_leaves_in_response() {
+    use crate::support::{game::force_new_card_in_hand, inspect::zone_of, play::cast_card};
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Savor", "Gray Ogre", "Unsummon"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    let savor = cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[victim].is_none());
+    assert_eq!(zone_of(&s, savor), Some(ZoneType::Graveyard));
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+}
+
+#[test]
 fn diresight_surveils_two_draws_two_and_loses_two_life() {
     use managym::state::zone::ZoneType;
     let mut s = five_color_setup(&["Diresight"]);
@@ -82,8 +104,15 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
     };
     for auto in [false, true] {
         for branch in ["food", "cards", "mana"] {
-            let mut s = five_color_unfunded_setup(&["Feed the Cycle", "Gray Ogre", "Hill Giant"]);
+            let mut s = five_color_unfunded_setup(&[
+                "Feed the Cycle",
+                "Gray Ogre",
+                "Hill Giant",
+                "Unsummon",
+            ]);
             let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let response = force_new_card_in_hand(&mut s, 1, "Unsummon");
+            s.force_permanent_on_battlefield(1, "Island");
             s.force_permanent_on_battlefield(0, "Swamp");
             s.force_permanent_on_battlefield(0, "Mountain");
             if auto {
@@ -95,6 +124,11 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
             assert!(!can_cast(&s, feed));
 
             s.force_permanent_on_battlefield(0, "Swamp");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let mut mana_only = s.clone();
+            cast_card(&mut mana_only, feed);
+            assert_eq!(mana_only.action_space().kind, ActionSpaceKind::ChooseTarget);
+
             let food = s
                 .game_mut()
                 .create_token("token.food", PlayerId(0))
@@ -118,6 +152,12 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
 
             if branch != "mana" {
                 assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+                assert_eq!(s.action_space().player, Some(PlayerId(0)));
+                assert!(!can_cast(&s, response));
+                assert!(!has_action(&s, |a| matches!(
+                    a,
+                    Action::PassPriority { .. }
+                )));
                 assert_eq!(offered_cards(&s).len(), 2);
                 let mut offered = crate::support::inspect::offered_cards_with_aliases(&s);
                 offered.sort();
@@ -194,9 +234,162 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
                 s.battlefield_permanents_named(0, "Food Token").len(),
                 usize::from(branch != "food")
             );
+            let mut respond = s.clone();
+            respond.pass_priority();
+            assert!(can_cast(&respond, response));
             settle(&mut s);
             assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
         }
+    }
+}
+
+/// Feed the Cycle under Teval with one Swamp and a Food token: forage by
+/// the Food and delve pays {1} only when the graveyard holds a card to
+/// exile. The Food token itself is never such a card (CR 111.8). With three
+/// graveyard cards forage can instead exile all three, but then nothing is
+/// left to delve.
+#[test]
+fn feed_the_cycle_forages_a_food_token_and_delves_another_card() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{can_cast, now, top_spell},
+        play::{cast_card, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::PlayerId,
+            payment::{How, Toward},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Feed the Cycle",
+        "Teval, Arbiter of Virtue",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    let food = s.game().state.permanents[food].as_ref().unwrap().object;
+    let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, feed), "the Food token can't be delved");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, feed));
+    cast_card(&mut s, feed);
+    // Paying {B} instead is not offered: one Swamp can't pay {B}{B}.
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    select_card(&mut s, food);
+    select_card(&mut s, giant);
+    let spell = top_spell(&s);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Sacrificed, Toward::Forage)
+            .collect::<Vec<_>>(),
+        [food]
+    );
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, giant)]
+    );
+    assert_eq!(spell.spent.total(), 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+}
+
+#[test]
+fn feed_the_cycle_delves_its_food_only_if_it_reaches_the_payers_graveyard() {
+    use crate::support::{
+        game::{
+            five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+            until_end_of_turn,
+        },
+        inspect::{can_cast, card_of, now, offered_cards, top_spell},
+        play::{cast_card, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            effect::Modification,
+            game_object::PlayerId,
+            payment::{How, Toward},
+        },
+    };
+
+    for modification in [
+        None,
+        Some(Modification::Control),
+        Some(Modification::replacement(
+            ReplacementEffect::exile_this_instead_of_dying(),
+        )),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Feed the Cycle",
+            "Teval, Arbiter of Virtue",
+            "Copy Artifact",
+            "Gray Ogre",
+        ]);
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+        s.force_permanent_on_battlefield(0, "Swamp");
+
+        let token = s
+            .game_mut()
+            .create_token("token.food", PlayerId(1))
+            .unwrap();
+        let printed = s.game().state[card_of(&s, token)].clone();
+        let owner = usize::from(modification == Some(Modification::Control));
+        let copy = s.force_permanent_on_battlefield(owner, "Copy Artifact");
+        let food = card_of(&s, copy);
+        s.game_mut().state[food].become_copy_of(&printed, &[]);
+        let feeds_delve = modification.is_none();
+        if let Some(effect) = modification {
+            until_end_of_turn(&mut s, copy, effect);
+        }
+
+        let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, feed), feeds_delve);
+        let cards = ["Forest", "Island"].map(|name| plant_in_graveyard(&mut s, 0, name));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, feed);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        select_card(&mut s, food);
+
+        let mut expected = cards.map(|card| now(&s, card)).to_vec();
+        if feeds_delve {
+            expected.push(food);
+        }
+        assert_eq!(offered_cards(&s), expected);
+        let chosen = *expected.last().unwrap();
+        select_card(&mut s, chosen);
+        let receipt = &top_spell(&s).spent;
+        assert_eq!(
+            receipt
+                .contributed(How::Sacrificed, Toward::Forage)
+                .collect::<Vec<_>>(),
+            [food]
+        );
+        assert_eq!(
+            receipt
+                .contributed(How::Exiled, Toward::Delve)
+                .collect::<Vec<_>>(),
+            [now(&s, chosen)]
+        );
     }
 }
 
@@ -261,6 +454,23 @@ fn lunar_convocation_checks_life_history_when_the_end_step_begins() {
     s.assert_life(1, 19);
     assert!(s.battlefield_permanents_named(0, "Bat Token").is_empty());
     assert_eq!(witness(&root), root_witness);
+}
+
+#[test]
+fn lunar_convocation_ignores_gain_and_loss_that_first_happen_during_the_end_step() {
+    use crate::support::play::play_and_settle;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Lunar Convocation", "Cat Collector"]);
+    play_and_settle(&mut s, "Lunar Convocation");
+    s.advance_to_step(StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.set_player_mana_pool(0, "3B");
+    convocation_draw(&mut s);
+    collector_food(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
+    assert!(s.battlefield_permanents_named(0, "Bat Token").is_empty());
 }
 
 #[test]
@@ -386,6 +596,88 @@ fn bakersbane_duo_triggers_once_per_listener_at_committed_spell_payment() {
 }
 
 #[test]
+fn expend_counts_final_payment_instead_of_mana_value() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{now, top_spell},
+        play::{cast_card, choose_mode, play_and_settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    for (spell, paid, mana_value) in [
+        ("Savor", 3, 2),
+        ("Feed the Cycle", 3, 2),
+        ("Think Twice", 3, 2),
+        ("Tolarian Terror", 2, 7),
+    ] {
+        let mut s = five_color_setup(&[
+            "Bakersbane Duo",
+            "Llanowar Elves",
+            "Thalia, Guardian of Thraben",
+            "Gray Ogre",
+            "Savor",
+            "Feed the Cycle",
+            "Think Twice",
+            "Tolarian Terror",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let duo = s.force_permanent_on_battlefield(0, "Bakersbane Duo");
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        play_and_settle(&mut s, "Llanowar Elves");
+        assert_eq!(s.game().state.turn.history[0].mana_spent_casting, 1);
+        let object = match spell {
+            "Think Twice" => {
+                let card = plant_in_graveyard(&mut s, 0, spell);
+                let card = now(&s, card);
+                cast_card(&mut s, card);
+                card
+            }
+            "Feed the Cycle" => {
+                s.game_mut()
+                    .create_token("token.food", managym::state::game_object::PlayerId(0))
+                    .unwrap();
+                let card = cast(&mut s, spell);
+                choose_mode(&mut s, 1); // Pay {B} rather than forage.
+                assert!(s.choose_target(Target::Permanent(victim)));
+                card
+            }
+            "Savor" => {
+                s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+                let card = cast(&mut s, spell);
+                assert!(s.choose_target(Target::Permanent(victim)));
+                card
+            }
+            _ => {
+                for _ in 0..4 {
+                    plant_in_graveyard(&mut s, 0, "Think Twice");
+                }
+                plant_in_graveyard(&mut s, 0, "Savor");
+                cast(&mut s, spell)
+            }
+        };
+        assert_eq!(top_spell(&s).spent.total(), paid, "{spell}");
+        assert_eq!(
+            s.game().state[now(&s, object)]
+                .mana_value_cost()
+                .unwrap()
+                .mana_value,
+            mana_value,
+            "{spell}"
+        );
+        assert_eq!(
+            s.game().state.turn.history[0].mana_spent_casting,
+            1 + u32::from(paid)
+        );
+        settle(&mut s);
+        if paid == 2 {
+            assert_eq!(s.game().characteristics(duo).power, 2, "{spell}");
+            play_and_settle(&mut s, "Llanowar Elves");
+        }
+        assert_eq!(s.game().characteristics(duo).power, 3, "{spell}");
+    }
+}
+
+#[test]
 fn three_tree_mascot_changeling_and_once_per_turn_mana() {
     use crate::support::game::{five_color_unfunded_setup, move_to_hand};
     use crate::support::inspect::{can_cast, permanent_of};
@@ -499,4 +791,59 @@ fn cr_700_14_bark_knuckle_boxer_expends_across_spells() {
     let hand = s.zone_size(0, ZoneType::Hand);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+#[test]
+fn three_tree_mascot_applies_changeling_before_type_and_ability_changes() {
+    use crate::support::{
+        game::{five_color_setup, move_card, move_to_hand, until_end_of_turn},
+        inspect::{permanent_of, top_spell},
+        play::{cast_card, settle},
+    };
+    use managym::state::{
+        card::Keyword, effect::Modification, player::ManaPayment, zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Three Tree Mascot"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let mascot = move_to_hand(&mut s, "Three Tree Mascot");
+    for zone in [ZoneType::Graveyard, ZoneType::Exile, ZoneType::Hand] {
+        let current = move_card(&mut s, mascot, zone);
+        for kind in [
+            "Mouse",
+            "Frog",
+            "Rabbit",
+            "Lizard",
+            "Brushwagg",
+            "Shapeshifter",
+        ] {
+            assert!(
+                s.game().state[current].has_subtype(kind),
+                "{kind} in {zone:?}"
+            );
+        }
+    }
+    cast_card(&mut s, mascot);
+    assert!(s.game().state[top_spell(&s).object].has_subtype("Brushwagg"));
+    settle(&mut s);
+    let mascot = permanent_of(&s, mascot).unwrap();
+    let root = s.snapshot();
+
+    until_end_of_turn(
+        &mut s,
+        mascot,
+        Modification::SetCreatureTypes(vec!["Frog".into()]),
+    );
+    let changed = s.game().characteristics(mascot);
+    assert!(changed.has_subtype("Frog"));
+    assert!(!changed.has_subtype("Mouse"));
+    assert!(!changed.has_subtype("Shapeshifter"));
+    assert!(changed.keywords.has(Keyword::Changeling));
+
+    s.restore(&root);
+    until_end_of_turn(&mut s, mascot, Modification::LoseAllAbilities);
+    let changed = s.game().characteristics(mascot);
+    assert!(!changed.keywords.has(Keyword::Changeling));
+    assert!(changed.has_subtype("Frog"));
+    assert!(changed.has_subtype("Brushwagg"));
 }

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
 from etude.errors import EtudeError
 from etude.identity import run_address
-from etude.run import RunFiles
+from etude.records import RunRecord
 from etude.spec import Input
 from etude.storage import run_directory
 from pydantic import TypeAdapter
@@ -156,7 +156,7 @@ def stored_policy(
             return None
     try:
         _, root = run_directory(None, experiment, run)
-        owner = RunFiles(root).run_file()
+        owner = RunRecord.read(root)
         if (
             owner is None
             or owner.experiment != experiment

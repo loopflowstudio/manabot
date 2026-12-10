@@ -1,0 +1,253 @@
+[
+  {
+    "key": "rtr.azorius_guildgate",
+    "scryfall_id": "984e37df-0734-493a-a958-f519a0c98580",
+    "name": "Azorius Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "rtr.chromatic_lantern",
+    "scryfall_id": "57f4e0f0-13d1-43ed-8d95-13cff94a26e7",
+    "name": "Chromatic Lantern",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "GrantsAnyColorManaAbility", "card_type": "Land"}],
+    "text_box": "Lands you control have \"{T}: Add one mana of any color.\"\n{T}: Add one mana of any color."
+  },
+  {
+    "key": "rtr.desecration_demon",
+    "scryfall_id": "8242fade-754c-4404-b3fb-f3cccf84b3b6",
+    "name": "Desecration Demon",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "optional": true
+                }
+              ]
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {"effect": "Tap", "what": "This"},
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nAt the beginning of each combat, any opponent may sacrifice a creature of their choice. If a player does, tap this creature and put a +1/+1 counter on it."
+  },
+  {
+    "key": "rtr.fencing_ace",
+    "scryfall_id": "a42d3066-f4ec-4d28-83ab-e48141206c72",
+    "name": "Fencing Ace",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["double_strike"],
+    "text_box": "Double strike (This creature deals both first-strike and regular combat damage.)"
+  },
+  {
+    "key": "rtr.golgari_guildgate",
+    "scryfall_id": "8fe2fd1a-f7d3-48b4-bad8-be5ee45d6121",
+    "name": "Golgari Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B} or {G}."
+  },
+  {
+    "key": "rtr.guttersnipe",
+    "scryfall_id": "9d8590ea-512c-4e09-97cc-7f07d0706f2b",
+    "name": "Guttersnipe",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell, this creature deals 2 damage to each opponent."
+  },
+  {
+    "key": "rtr.izzet_guildgate",
+    "scryfall_id": "6951d84f-2d3c-4203-8d31-e08f4bc707f0",
+    "name": "Izzet Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {U} or {R}."
+  },
+  {
+    "key": "rtr.rakdos_guildgate",
+    "scryfall_id": "207048f5-268b-4cdb-b4e7-c8282cac1b28",
+    "name": "Rakdos Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "rtr.rogues_passage",
+    "scryfall_id": "f416e36a-15cb-43c8-b27f-82f65a95ddef",
+    "name": "Rogue's Passage",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"Restriction": "CantBeBlocked"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{4}, {T}: Target creature can't be blocked this turn."
+  },
+  {
+    "key": "rtr.selesnya_guildgate",
+    "scryfall_id": "ff61d4e4-3c8c-48f7-a994-ec2317bbd9a0",
+    "name": "Selesnya Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G} or {W}."
+  }
+]

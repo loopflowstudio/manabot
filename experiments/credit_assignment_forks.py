@@ -140,14 +140,14 @@ class Config(tla_trophy.Config):
     use_pretrained: bool = True
 
 
-def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
+def training_decks() -> UniformDecks:
     groups = [
         read_playable_pools(
             joint.corpus_path(pop), joint.corpus_input(pop).sha256, "train"
         )
         for pop in joint.POPULATIONS
     ]
-    source = UniformDecks(
+    return UniformDecks(
         decks=tuple(deck(pool) for group in groups for pool in group),
         entry_ids=tuple(
             f"{pop}:{pool.id}"
@@ -158,9 +158,12 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
         sampling="uniform-independent-v1",
         decklists="closed",
     )
+
+
+def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
     local = config.device == "cpu"
     return SelfPlay(
-        deck_source=source,
+        deck_source=training_decks(),
         observation=OBSERVATION.model_copy(update={"max_facts": 2048}),
         model=tla_trophy.stabilized_w384l8(),
         learning=config.learning,

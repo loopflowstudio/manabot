@@ -1,0 +1,190 @@
+[
+  {
+    "key": "blb.bakersbane_duo",
+    "scryfall_id": "5309354f-1ff4-4fa9-9141-01ea2f7588ab",
+    "name": "Bakersbane Duo",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Raccoon"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"Expend": 4},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a Food token.\nWhenever you expend 4, this creature gets +1/+1 until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)"
+  },
+  {
+    "key": "blb.bark_knuckle_boxer",
+    "scryfall_id": "582637a9-6aa0-4824-bed7-d5fc91bda35e",
+    "name": "Bark-Knuckle Boxer",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Raccoon", "Berserker"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"Expend": 4},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)"
+  },
+  {
+    "key": "blb.diresight",
+    "scryfall_id": "fada29c0-5293-40a4-b36d-d073ee99e650",
+    "name": "Diresight",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Surveil", "count": 2},
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Surveil 2, then draw two cards. You lose 2 life. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "blb.feed_the_cycle",
+    "scryfall_id": "7e017ff8-2936-4a1b-bece-00004cfbad06",
+    "name": "Feed the Cycle",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"AnyOf": ["Forage", {"Mana": "{B}"}]}}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, forage or pay {B}. (To forage, exile three cards from your graveyard or sacrifice a Food.)\nDestroy target creature or planeswalker."
+  },
+  {
+    "key": "blb.lunar_convocation",
+    "scryfall_id": "a9ee50d4-c878-457b-964d-29c039ce9852",
+    "name": "Lunar Convocation",
+    "mana_cost": "{W}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+                "op": "Gt",
+                "right": 0
+              },
+              {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "You", "count": "LifeLost"},
+                "op": "Gt",
+                "right": 0
+              }
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.bat", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Life": 2}],
+        "mana_cost": "{1}{B}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "At the beginning of your end step, if you gained life this turn, each opponent loses 1 life.\nAt the beginning of your end step, if you gained and lost life this turn, create a 1/1 black Bat creature token with flying.\n{1}{B}, Pay 2 life: Draw a card."
+  },
+  {
+    "key": "blb.savor",
+    "scryfall_id": "1397f689-dca1-4d35-864b-92c5606afb9a",
+    "name": "Savor",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "CreateToken", "token": "token.food", "count": 1}
+    ],
+    "text_box": "Target creature gets -2/-2 until end of turn. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "blb.three_tree_mascot",
+    "scryfall_id": "aaced75b-6e07-457c-8ea2-f74d99710d15",
+    "name": "Three Tree Mascot",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["changeling"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\n{1}: Add one mana of any color. Activate only once each turn."
+  }
+]

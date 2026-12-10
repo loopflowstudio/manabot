@@ -20,11 +20,11 @@ use crate::{
     },
     state::{
         ability::Effect,
-        card::{EntryChoiceKind, GraveyardMover, Redirect, ReplacementEffect},
+        card::{GraveyardMover, ReplacementEffect, ReplacementZone, ValueChoiceKind},
         effect::Modification,
         game_object::{ObjectId, Target},
         mana::Color,
-        permanent::EntryChoice,
+        permanent::ValueChoice,
         subtype::creature_type_names,
         zone::ZoneType,
     },
@@ -33,7 +33,7 @@ use crate::{
 pub(super) fn exile_instead_of_graveyard() -> Result<Program, SceneReadError> {
     program(&ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::This,
-        to: Redirect::Exile,
+        to: ReplacementZone::Exile,
     })
 }
 
@@ -95,22 +95,25 @@ impl Projection<'_> {
     pub(super) fn entry_answer(
         &mut self,
         node: usize,
-        choice: &EntryChoice,
+        choice: &ValueChoice,
     ) -> Result<(), SceneReadError> {
         let (kind, value) = match choice {
-            EntryChoice::Color(color) => (EntryChoiceKind::Color, program(color)?),
-            EntryChoice::CreatureType(kind) => (EntryChoiceKind::CreatureType, program(kind)?),
-            EntryChoice::CardName(name) => (
-                EntryChoiceKind::CardName,
+            ValueChoice::Color(color) => (ValueChoiceKind::Color, program(color)?),
+            ValueChoice::CreatureType(kind) => (ValueChoiceKind::CreatureType, program(kind)?),
+            ValueChoice::CardName(name) => (
+                ValueChoiceKind::CardName,
                 vec![name_word(name, &default_content_pack().name_candidates())],
             ),
-            EntryChoice::Opponent(seat) => {
+            ValueChoice::Opponent(seat) => {
                 let opponent = self.target(Target::Player(*seat));
                 self.edge(node, opponent, answer(AnswerLabel::Opponent));
                 return Ok(());
             }
-            EntryChoice::Parity(parity) => (EntryChoiceKind::Parity, program(parity)?),
-            EntryChoice::Number(_) => return Ok(()),
+            ValueChoice::Parity(parity) => (ValueChoiceKind::Parity, program(parity)?),
+            ValueChoice::CardType(t) => (ValueChoiceKind::NoncreatureCardType, program(t)?),
+            ValueChoice::BasicLandType(s) => (ValueChoiceKind::BasicLandType, program(s)?),
+            // Number is resolution-only; Objects links permanents in standing_edges.
+            ValueChoice::Number(_) | ValueChoice::Objects(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
         terms.extend(value);
@@ -171,7 +174,7 @@ impl Projection<'_> {
         }
         let record = self.game.state.entry_object(object);
         let node = self.node(
-            NodeData::Object(self.live_frame(object, record, || record.keywords)),
+            NodeData::Object(self.live_frame(object, record, record.keywords)),
             Some(record.definition_id),
             Vec::new(),
         );
@@ -284,6 +287,7 @@ impl Projection<'_> {
                 player,
                 kind,
                 delta,
+                ..
             } => (
                 EventWord::CounterChange,
                 program(&(kind, delta))?,
@@ -318,8 +322,14 @@ impl Projection<'_> {
                     let (cause, player) = discard.cause_and_player();
                     source = match (discard, &frame.completion) {
                         (DiscardCause::Effect { source, .. }, _) => source,
-                        (DiscardCause::Cost(_), FrameCompletion::DiscardPayment(payment)) => {
+                        (DiscardCause::Cost(_), FrameCompletion::CostStep { payment, .. }) => {
                             self.game.payment_source_object(&payment.operation)
+                        }
+                        (DiscardCause::Cost(_), FrameCompletion::Paid { payment, .. }) => {
+                            self.game.payment_source_object(&payment.operation)
+                        }
+                        (DiscardCause::Cost(_), FrameCompletion::Activated { ability, .. }) => {
+                            Some(ability.source_object)
                         }
                         _ => source,
                     };
@@ -346,10 +356,15 @@ impl Projection<'_> {
                 definition,
                 controller,
                 count,
+                added,
                 entry,
             } => {
                 let mut terms = token_program(definition)?;
                 terms.extend(program(count)?);
+                for (source, extra) in added.as_deref().into_iter().flatten() {
+                    terms.extend(token_program(source)?);
+                    terms.extend(program(extra)?);
+                }
                 self.entry_terms(entry, &mut terms)?;
                 if self
                     .game
@@ -368,6 +383,18 @@ impl Projection<'_> {
                 EventWord::Draw,
                 program(draw_step)?,
                 Some(self.target(Target::Player(*player))),
+                frame.source(),
+            ),
+            ProposedEvent::Mill { player, count } => (
+                EventWord::Mill,
+                program(count)?,
+                Some(self.target(Target::Player(*player))),
+                frame.source(),
+            ),
+            ProposedEvent::Connive { conniver, .. } => (
+                EventWord::Connive,
+                program(&())?,
+                self.replacement_object(*conniver),
                 frame.source(),
             ),
             ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
@@ -406,7 +433,7 @@ impl Projection<'_> {
         }
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget {
-                target: target @ Target::Permanent(_),
+                target: target @ (Target::Permanent(_) | Target::GraveyardCard(_)),
                 ..
             } => Ok((copy.clone(), Some(view.target(*target)))),
             Action::Decline { .. } => Ok((vec![TextTerm::Decline.word()], None)),
@@ -476,7 +503,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_value(
         &mut self,
-        kind: EntryChoiceKind,
+        kind: ValueChoiceKind,
         scope: NameScope,
         actions: &[Action],
     ) -> Result<(), SceneReadError> {
@@ -487,29 +514,45 @@ impl Projection<'_> {
                 return Err(unsupported(action));
             };
             let operand = match (kind, scope.option(*mode)) {
-                (EntryChoiceKind::Color, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::Color, Some(NameOption::Name(row))) => {
                     program(&Color::COLORS[row])?
                 }
-                (EntryChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
                     program(&creature_type_names()[row])?
                 }
-                (EntryChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
+                (ValueChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
                     let types = creature_type_names();
                     let bounds = (types[group.start], types[group.end - 1]);
                     literal(Some(TextTerm::Group.word()), program(&bounds)?)
                 }
-                (EntryChoiceKind::Opponent, Some(NameOption::Name(_))) => {
+                (ValueChoiceKind::LorwynCreatureType, Some(NameOption::Name(row))) => {
+                    program(&crate::state::subtype::LORWYN_CREATURE_TYPES[row])?
+                }
+                (ValueChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = view.target(Target::Player(view.game.next_player(*player)));
                     return Ok((Program::new(), Some(opponent)));
                 }
-                (EntryChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
                     number(i32::from(min) + row as i32)
                 }
-                (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
-                (EntryChoiceKind::Parity, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
+                (ValueChoiceKind::NoncreatureCardType, Some(NameOption::Name(row))) => {
+                    program(&crate::state::card::CardType::NONCREATURE[row])?
+                }
+                (ValueChoiceKind::BasicLandType, Some(NameOption::Name(row))) => {
+                    program(&crate::state::subtype::BASIC_LAND_TYPES[row])?
+                }
+                // CR 702.136a: row 0 is the +1/+1 counter, row 1 is haste.
+                (ValueChoiceKind::Riot, Some(NameOption::Name(0))) => {
+                    program(&crate::state::permanent::CounterKind::PlusOnePlusOne)?
+                }
+                (ValueChoiceKind::Riot, Some(NameOption::Name(1))) => {
+                    program(&crate::state::card::Keyword::Haste)?
+                }
+                (ValueChoiceKind::Parity, Some(NameOption::Name(row))) => {
                     program(&crate::state::permanent::Parity::ALL[row])?
                 }
-                (EntryChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
+                (ValueChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
                     Some(TextTerm::Group.word()),
                     [number(group.start as i32), number((group.end - 1) as i32)].concat(),
                 ),
@@ -540,15 +583,16 @@ impl Projection<'_> {
                 self.event_prompt(frame)?;
                 self.ask_text.extend(program(&question.kind)?);
             }
-            AfterNaming::Exile { count } => {
+            AfterNaming::Exile { player, count } => {
                 let node = self.resolving_choice(frame, decision)?;
                 let text = effect_program(&[Effect::NameAndExileFromTargetPlayer {
+                    player: player.clone(),
                     count: *count,
-                    artifact_only: scope.artifact_only,
+                    artifact_only: scope.artifact_only(),
                 }])?;
                 let span = self.instruction_span(node, text);
-                if let Some(target) = self.game.present_primary_target(frame) {
-                    let target = self.target(target);
+                if let Some(target) = self.game.selected_player(player, frame) {
+                    let target = self.target(Target::Player(target));
                     self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0);
                 }
             }
@@ -589,8 +633,12 @@ impl Projection<'_> {
         self.event_prompt(frame)?;
         self.ask_term = Some(AskTerm::Replacements);
         self.offers(actions, |view, action| {
-            let Action::ChooseMode { mode, .. } = action else {
-                return Err(unsupported(action));
+            let mode = match action {
+                Action::ChooseMode { mode, .. } => mode,
+                Action::Decline { .. } => {
+                    return Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                }
+                _ => return Err(unsupported(action)),
             };
             let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;
             let mut text = program(&candidate.effect)?;

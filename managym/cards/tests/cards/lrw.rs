@@ -21,6 +21,14 @@ fn token_producer_imperious_perfect() {
 }
 
 #[test]
+fn imperious_perfect_leaving_makes_marked_damage_lethal() {
+    crate::support::cards::lord_departure_makes_marked_damage_lethal(
+        "Imperious Perfect",
+        "Dwynen's Elite",
+    );
+}
+
+#[test]
 fn cr_701_20c_silvergill_can_reveal_an_already_revealed_card() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
@@ -131,89 +139,258 @@ fn silvergill_adept_adds_the_mana_branch_before_cost_reductions() {
     assert_eq!(zones.size(ZoneType::Hand, PlayerId(0)), 1);
 }
 
-mod austere_command {
+use crate::support::{
+    game::{five_color_setup, Scenario},
+    inspect::{card_of, zone_of},
+    play::{cast, choose_mode, settle, spend_colorless},
+};
+use managym::state::{game_object::Target, zone::ZoneType};
+/// Cast Austere Command choosing two bullets (indices from zero).
+fn cast_austere_choosing(s: &mut Scenario, first: usize, second: usize) {
+    cast(s, "Austere Command");
+    choose_mode(s, first);
+    choose_mode(s, second);
+    spend_colorless(s);
+    settle(s);
+}
+
+/// The chosen bullets are followed in printed order (CR 700.2, 608.2c):
+/// destroying enchantments first exiles Necrodominance through its own
+/// replacement, so the creatures the third bullet destroys afterward go
+/// to the graveyard. Shivan Dragon (mana value 6) survives.
+#[test]
+fn austere_command_destroys_in_printed_order() {
+    let mut s = five_color_setup(&[
+        "Austere Command",
+        "Necrodominance",
+        "Gray Ogre",
+        "Shivan Dragon",
+    ]);
+    let necro = s.force_permanent_on_battlefield(0, "Necrodominance");
+    let necro = card_of(&s, necro);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mine = card_of(&s, mine);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs = card_of(&s, theirs);
+    s.force_permanent_on_battlefield(0, "Shivan Dragon");
+
+    cast_austere_choosing(&mut s, 1, 2);
+    assert_eq!(zone_of(&s, necro), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Shivan Dragon").len(), 1);
+    let graveyard = s.game().state.zones.zone_objects(
+        ZoneType::Graveyard,
+        managym::state::game_object::PlayerId(0),
+    );
+    assert!(graveyard
+        .iter()
+        .any(|&object| s.game().state[object].name == "Austere Command"));
+}
+
+#[test]
+fn austere_command_dies_triggers_see_earlier_and_same_mode_deaths_but_not_later_ones() {
+    for (first, second, expected) in [(0, 2, 2), (2, 3, 1)] {
+        let mut s = five_color_setup(&[
+            "Austere Command",
+            "Sephiroth, Fabled SOLDIER",
+            "Juggernaut",
+            "Gray Ogre",
+        ]);
+        let seph = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+        let juggernaut = s.force_permanent_on_battlefield(0, "Juggernaut");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let cards = [seph, juggernaut, ogre].map(|id| card_of(&s, id));
+        cast_austere_choosing(&mut s, first, second);
+        for card in cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+        s.assert_life(0, 20 + expected);
+        s.assert_life(1, 20 - expected);
+    }
+}
+
+/// Banishing Light's exile ends as it leaves (CR 610.3c), so the
+/// Shivan Dragon it held returns while Austere Command is still
+/// resolving and the later "mana value 4 or greater" bullet destroys
+/// it. Bullets that aren't chosen do nothing: Gray Ogre survives.
+#[test]
+fn austere_command_creature_freed_by_an_earlier_bullet_meets_a_later_one() {
+    let mut s = five_color_setup(&[
+        "Austere Command",
+        "Banishing Light",
+        "Shivan Dragon",
+        "Gray Ogre",
+    ]);
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    let dragon = card_of(&s, dragon);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Banishing Light");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    let target = s.battlefield_permanents_named(1, "Shivan Dragon")[0];
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dragon), Some(ZoneType::Exile));
+
+    cast_austere_choosing(&mut s, 1, 3);
+    assert!(s
+        .battlefield_permanents_named(0, "Banishing Light")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Shivan Dragon")
+        .is_empty());
+    assert_eq!(zone_of(&s, dragon), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Nameless Inversion (CR 205.1a, 613.1d): +3/-3 and no creature types, though
+/// the target stays a Changeling card with its keyword.
+#[test]
+fn nameless_inversion_strips_creature_types_but_keeps_changeling() {
     use crate::support::{
-        game::{five_color_setup, Scenario},
-        inspect::{card_of, zone_of},
-        play::{cast, choose_mode, settle, spend_colorless},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
     };
-    use managym::state::{game_object::Target, zone::ZoneType};
+    use managym::state::{game_object::Target, player::ManaPayment};
 
-    /// Cast Austere Command choosing two bullets (indices from zero).
-    fn cast_choosing(s: &mut Scenario, first: usize, second: usize) {
-        cast(s, "Austere Command");
-        choose_mode(s, first);
-        choose_mode(s, second);
-        spend_colorless(s);
-        settle(s);
+    let mut s = five_color_unfunded_setup(&["Nameless Inversion", "Chitinous Graspling"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let graspling = s.force_permanent_on_battlefield(1, "Chitinous Graspling");
+    assert!(s.game().characteristics(graspling).has_subtype("Elf"));
+    let spell = force_new_card_in_hand(&mut s, 0, "Nameless Inversion");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(graspling)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(graspling);
+    assert_eq!((c.power, c.toughness), (6, 1));
+    assert!(!c.has_subtype("Elf"), "all creature types are lost");
+    assert!(
+        c.has_all_creature_types() || c.keywords.has(managym::state::card::Keyword::Changeling)
+    );
+}
+
+/// Crib Swap exiles the creature and its controller receives the changeling token.
+#[test]
+fn crib_swap_exiles_and_gives_the_controller_a_changeling_token() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Crib Swap", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spell = force_new_card_in_hand(&mut s, 0, "Crib Swap");
+    s.set_player_mana_pool(0, "WWW");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert!(s
+        .battlefield_permanents_named(0, "Shapeshifter Token")
+        .is_empty());
+    let tokens = s.battlefield_permanents_named(1, "Shapeshifter Token");
+    assert_eq!(tokens.len(), 1);
+    assert!(s.game().characteristics(tokens[0]).has_subtype("Elf"));
+}
+
+/// A creature type granted after Nameless Inversion resolves still applies (CR 613.7
+/// timestamp): Minsc's {X} ability makes the stripped Dragon a Giant with base X/X.
+#[test]
+fn nameless_inversion_does_not_strip_a_type_granted_later_this_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{activate, cast_card, choose_mode, pay_rest, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Nameless Inversion",
+        "Minsc, Beloved Ranger",
+        "Shivan Dragon",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let minsc = s.force_permanent_on_battlefield(0, "Minsc, Beloved Ranger");
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    assert!(s.game().characteristics(dragon).has_subtype("Dragon"));
+    let spell = force_new_card_in_hand(&mut s, 0, "Nameless Inversion");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(!s.game().characteristics(dragon).has_subtype("Dragon"));
+
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, minsc, 0);
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(dragon);
+    assert!(c.has_subtype("Giant"), "the later grant survives the strip");
+    assert!(!c.has_subtype("Dragon"));
+    assert_eq!((c.power, c.toughness), (7, 1), "base 4/4 plus +3/-3");
+}
+
+/// Crib Swap does nothing when its target is gone: no Shapeshifter is created.
+#[test]
+fn crib_swap_does_nothing_against_an_illegal_target() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::card_of,
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Crib Swap", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let spell = force_new_card_in_hand(&mut s, 0, "Crib Swap");
+    s.set_player_mana_pool(0, "WWW");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    move_card(&mut s, giant_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Shapeshifter Token")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Shapeshifter Token")
+        .is_empty());
+}
+
+/// Springleaf Drum taps itself and an untapped creature, even a
+/// summoning-sick one, for one mana.
+#[test]
+fn springleaf_drum_taps_a_summoning_sick_creature_for_mana() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{card_of, tapped},
+        play::{activate, choose, select_card},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_unfunded_setup(&["Springleaf Drum", "Gray Ogre"]);
+    let drum = s.force_permanent_on_battlefield(0, "Springleaf Drum");
+    clear_summoning_sickness(&mut s, drum);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, drum, 0);
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     }
-
-    /// The chosen bullets are followed in printed order (CR 700.2, 608.2c):
-    /// destroying enchantments first exiles Necrodominance through its own
-    /// replacement, so the creatures the third bullet destroys afterward go
-    /// to the graveyard. Shivan Dragon (mana value 6) survives.
-    #[test]
-    fn destroys_in_printed_order() {
-        let mut s = five_color_setup(&[
-            "Austere Command",
-            "Necrodominance",
-            "Gray Ogre",
-            "Shivan Dragon",
-        ]);
-        let necro = s.force_permanent_on_battlefield(0, "Necrodominance");
-        let necro = card_of(&s, necro);
-        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let mine = card_of(&s, mine);
-        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let theirs = card_of(&s, theirs);
-        s.force_permanent_on_battlefield(0, "Shivan Dragon");
-
-        cast_choosing(&mut s, 1, 2);
-        assert_eq!(zone_of(&s, necro), Some(ZoneType::Exile));
-        assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
-        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
-        assert_eq!(s.battlefield_permanents_named(0, "Shivan Dragon").len(), 1);
-        let graveyard = s.game().state.zones.zone_objects(
-            ZoneType::Graveyard,
-            managym::state::game_object::PlayerId(0),
-        );
-        assert!(graveyard
-            .iter()
-            .any(|&object| s.game().state[object].name == "Austere Command"));
-    }
-
-    /// Banishing Light's exile ends as it leaves (CR 610.3c), so the
-    /// Shivan Dragon it held returns while Austere Command is still
-    /// resolving and the later "mana value 4 or greater" bullet destroys
-    /// it. Bullets that aren't chosen do nothing: Gray Ogre survives.
-    #[test]
-    fn a_creature_freed_by_an_earlier_bullet_meets_a_later_one() {
-        let mut s = five_color_setup(&[
-            "Austere Command",
-            "Banishing Light",
-            "Shivan Dragon",
-            "Gray Ogre",
-        ]);
-        let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
-        let dragon = card_of(&s, dragon);
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
-        cast(&mut s, "Banishing Light");
-        spend_colorless(&mut s);
-        s.pass_priority();
-        s.pass_priority();
-        let target = s.battlefield_permanents_named(1, "Shivan Dragon")[0];
-        assert!(s.choose_target(Target::Permanent(target)));
-        settle(&mut s);
-        assert_eq!(zone_of(&s, dragon), Some(ZoneType::Exile));
-
-        cast_choosing(&mut s, 1, 3);
-        assert!(s
-            .battlefield_permanents_named(0, "Banishing Light")
-            .is_empty());
-        assert!(s
-            .battlefield_permanents_named(1, "Shivan Dragon")
-            .is_empty());
-        assert_eq!(zone_of(&s, dragon), Some(ZoneType::Graveyard));
-        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
-    }
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, drum));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }

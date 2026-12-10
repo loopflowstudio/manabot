@@ -12,7 +12,6 @@ import numpy as np
 
 from manabot.backends.torch.checkpoint import BACKEND
 from manabot.backends.torch.placement import torch_forward_context
-from manabot.data import ROOT, fetch_data, load_manifest
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.eval.agent_loader import validate_eval_precision
@@ -27,17 +26,13 @@ from manabot.eval.credit_assignment_probe import (
     sample_roots,
 )
 from manabot.eval.policy_games import PolicyGame
+from manabot.eval.probe_decks import deck_populations
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.model.world import validate_agent_decks
 from manabot.policy.cast_timing import sampled_pass_timing
 from manabot.policy.protocol import BackendPolicy
-from manabot.recipes.tla_trophy_pools import (
-    POOLS as TLA_POOLS,
-    deck,
-    read_playable_pools,
-)
 from manabot.training.decks import UniformDecks
 from manabot.training.rollout.collection import (
     close_collector,
@@ -47,8 +42,6 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.rollout.numerics import CollectionSession
 import managym
-
-FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
 
 
 def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -109,36 +102,6 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     if args.precision == "bf16" and args.device == "cpu":
         parser.error("bf16 requires --device mps")
     return args
-
-
-def deck_populations(population: str) -> list[tuple[managym.Deck, ...]]:
-    if population == "elemental":
-        pack = "elemental-world-v2"
-        return [
-            tuple(
-                managym.authored_deck_setup(pack, key).deck
-                for key in managym.authored_deck_keys(pack)
-            )
-        ]
-    paths = {"tla": [TLA_POOLS], "fdn": [FDN_POOLS], "tla-fdn": [TLA_POOLS, FDN_POOLS]}[
-        population
-    ]
-    manifest = load_manifest()
-    fetch_data(paths, manifest=manifest)
-    groups = [
-        tuple(
-            deck(pool)
-            for pool in read_playable_pools(
-                ROOT / path, manifest.files[path].sha256, "held_out"
-            )
-        )
-        for path in paths
-    ]
-    if any(len(decks) < 2 for decks in groups):
-        raise ValueError(
-            "each selected held-out population requires two playable decks"
-        )
-    return groups
 
 
 def probe_games(

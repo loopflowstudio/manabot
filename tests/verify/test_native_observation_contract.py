@@ -33,7 +33,6 @@ from manabot.env.observation import (
     PERMANENT_DIM,
     PLAYER_NO_MAXIMUM_HAND_SIZE_INDEX,
     RELATION_THIS_TURN_INDEX,
-    RELATION_VALID_INDEX,
     RELATION_X_INDEX,
     ObservationConfig,
     ObservationSpace,
@@ -267,8 +266,10 @@ def test_encodes_every_observed_permanent_and_card_field() -> None:
     agent = obs.agent
     agent.keeps_red_mana = agent.no_maximum_hand_size = agent.hexproof = True
     agent.enduring_story = True
+    agent.speed = 3
     agent.extra_turns = 2
     agent.additional_combats = 1
+    agent.additional_end_steps = 1
     history = agent.turn_history
     history.attacked = history.land_entered = True
     history.permanents_sacrificed, history.cards_drawn = 3, 2
@@ -322,6 +323,7 @@ def test_encodes_every_observed_permanent_and_card_field() -> None:
             1,
             0,
             0,
+            1,
             1,
         ],
     )
@@ -537,7 +539,8 @@ def test_merchant_food_tap_count_is_the_payment_frame_mode() -> None:
             obs = env.observation_for_player(owner)
             if (
                 sum(
-                    perm.characteristics.name == "Food Token" for perm in obs.agent_permanents
+                    perm.characteristics.name == "Food Token"
+                    for perm in obs.agent_permanents
                 )
                 == food_count
                 and not obs.stack_objects
@@ -574,9 +577,12 @@ def test_merchant_food_tap_count_is_the_payment_frame_mode() -> None:
         obs = env.observation_for_player(actor)
         assert obs.continuation[-1].mode == remaining
         relations = observation_arrays(space, obs)["relations"]
-        valid = relations[relations[:, RELATION_VALID_INDEX] == 1]
-        frame = valid[valid[:, 3] == obs.continuation[-1].kind]
-        assert frame[:, 7].tolist() == [remaining + 1]
+        header = column("relations", "kind")
+        frame = column("relations", "frame")
+        (row,) = relations[
+            (relations[:, header] == 1) & (relations[:, frame] == len(obs.continuation))
+        ]
+        assert row[column("relations", "mode")] == remaining + 1
         decision = capture_text_decision(env)
         assert f"{remaining} tap selections still required" in decision.text
         assert all(
@@ -632,15 +638,22 @@ def test_one_creature_tapped_for_mana_or_to_convoke_renders_both_taps() -> None:
     )
 
     root = env.state_digest()
-    for index, committed in (
-        (0, "Committed to this cost: {G} from Llanowar Elves."),
-        (4, "Committed to this cost: tapped Llanowar Elves to convoke."),
-    ):
+    for index in (0, 4):
         fork = env.clone_env()
         forked = capture_text_decision(fork)
         submit_response(fork, forked, forked.actions[index].reference)
         after = capture_text_decision(fork)
-        assert committed in after.text.splitlines()
+        if index == 0:
+            assert (
+                "Mana to produce: {2}{W} left · {G} floating."
+                in after.text.splitlines()
+            )
+            assert "Committed to this cost:" not in after.text
+        else:
+            assert (
+                "Committed to this cost: tapped Llanowar Elves to convoke."
+                in after.text.splitlines()
+            )
         assert not any("Llanowar Elves" in a.description for a in after.actions)
     assert env.state_digest() == root
 
@@ -725,7 +738,7 @@ def test_scout_s_warning_record_and_minus_counters_reach_text_and_facts() -> Non
     ]
     decision = capture_text_decision(env)
     assert (
-        "the next creature card cast can be cast as though it had flash"
+        "the next creature card played can be played as though it had flash"
         in decision.text
     )
     space = ObservationSpace()

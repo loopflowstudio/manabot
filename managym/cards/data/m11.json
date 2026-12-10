@@ -1,0 +1,169 @@
+[
+  {
+    "key": "m11.ajanis_pridemate",
+    "scryfall_id": "f70d1452-6b61-4c63-841f-4256ac498e9f",
+    "name": "Ajani's Pridemate",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you gain life, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "m11.diminish",
+    "scryfall_id": "298a8e4c-2bcf-4302-bef8-f126fe865f08",
+    "name": "Diminish",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature has base power and toughness 1/1 until end of turn."
+  },
+  {
+    "key": "m11.hoarding_dragon",
+    "scryfall_id": "1f8b6932-e62d-4d38-bd0e-9ab8d4a56762",
+    "name": "Hoarding Dragon",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"card_type": "Artifact"},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [[{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}], []]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you may search your library for an artifact card, exile it, then shuffle.\nWhen this creature dies, you may put the exiled card into its owner's hand."
+  },
+  {
+    "key": "m11.primeval_titan",
+    "scryfall_id": "feee9327-b937-46ba-a2aa-6c015ab6cdd5",
+    "notes": ["\"You may search\": declining skips the search and its shuffle."],
+    "name": "Primeval Titan",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"card_type": "Land"},
+                    "max": 2,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhenever this creature enters or attacks, you may search your library for up to two land cards, put them onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "m11.reassembling_skeleton",
+    "scryfall_id": "a2ec6120-2de0-4166-be85-2d773fa7ebbb",
+    "name": "Reassembling Skeleton",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Skeleton", "Warrior"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{1}{B}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield", "tapped": true}]
+      }
+    ],
+    "text_box": "{1}{B}: Return this card from your graveyard to the battlefield tapped."
+  },
+  {
+    "key": "m11.redirect",
+    "scryfall_id": "60bae44b-c6f2-40bf-a427-aee5cfbdfea9",
+    "name": "Redirect",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChangeTarget",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "may_keep": true
+      }
+    ],
+    "text_box": "You may choose new targets for target spell."
+  }
+]

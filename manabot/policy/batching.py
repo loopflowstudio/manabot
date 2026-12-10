@@ -42,7 +42,7 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
             or row.facts.compact
             or row.attention_columns is not None
             or row.live_index is not None
-            or row.bucket_needs is not None
+            or row.bucketed
             or row.guard is not None
         ):
             raise ValueError("batched inference requires one admitted full layout")
@@ -217,6 +217,7 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
             V11Prepared,
             shifted,
             batch=sum(row.batch for row in rows),
+            bucketed=False,
             binding=first.binding,
             legal_support=all(row.legal_support for row in rows),
             programs=first.programs,

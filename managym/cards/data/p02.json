@@ -1,0 +1,21 @@
+[
+  {
+    "key": "p02.bear_cub",
+    "scryfall_id": "d71abb70-bee5-4823-83dc-db0707023b37",
+    "name": "Bear Cub",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Bear"],
+    "power": 2,
+    "toughness": 2
+  },
+  {
+    "key": "p02.temporal_manipulation",
+    "scryfall_id": "b3964160-79d6-4cdd-8b43-7a8f5dde9da7",
+    "name": "Temporal Manipulation",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "TakeExtraTurn"}],
+    "text_box": "Take an extra turn after this one."
+  }
+]

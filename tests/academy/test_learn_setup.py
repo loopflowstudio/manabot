@@ -48,14 +48,14 @@ def test_session_reveal_evidence_uses_definition_identity(tmp_path: Path) -> Non
         if event["source_kind"] == int(managym.EventEntityKindEnum.DEFINITION)
     ]
     definitions = {
-        definition["card_def_id"]: definition["registry_name"]
+        definition["key"] or definition["registry_name"]: definition["registry_name"]
         for definition in session.env.content_pack_manifest()["definitions"]
     }
     assert len(reveals) == 1
     assert {definitions[event["source_id"]] for event in reveals} == {expected_name}
     for event in reveals:
         assert event["event_type"] == "CARD_REVEALED"
-        assert event["definition_ids"] == [event["source_id"]]
+        assert event["definitions"] == [event["source_id"]]
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -192,8 +192,13 @@ def test_closed_frames_name_only_what_the_viewer_knows(tmp_path: Path) -> None:
     opened = server.GameSession(trace_dir=tmp_path).new_game(
         {"seed": 0, "villain_type": "random"}
     )
-    assert hidden <= set(
+    assert set(
         opened["recovery"]["frame"]["projection"]["definition_names"].values()
+    ) == (
+        set(config.hero_deck)
+        | set(config.hero_sideboard)
+        | set(config.villain_deck)
+        | set(config.villain_sideboard)
     )
     assert opened["recovery"]["frame"]["deck_names"] == {
         "hero": "UR Lessons",

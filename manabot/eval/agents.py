@@ -11,14 +11,16 @@ from functools import lru_cache, partial
 import json
 from pathlib import Path
 from time import perf_counter
-from typing import Any, Literal
+from typing import Any
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer, Code, Match as EtudeMatch, Player
+from etude.records import ArtifactRef
 import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match
+from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EvalTarget,
     clear_backend_cache,
@@ -26,9 +28,8 @@ from manabot.eval.agent_loader import (
     select_device,
 )
 from manabot.infra.config import MatchConfig
-from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.infra.provenance import arena_source_sha256, runtime_fingerprints
 from manabot.model.world import validate_setup_binding
 from manabot.policy.checkpoint import UnsupportedPolicy, read_container, read_metadata
 from manabot.policy.game_input import PolicySpace, v11_decision_rows
@@ -41,18 +42,27 @@ from manabot.policy.inference import (
 from manabot.policy.prepare import Prepared
 from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
 from manabot.scene.rows import SceneSpace
-from manabot.sim.agent import GameChoice, GamePlayer
+from manabot.sim.agent import GameChoice
+from manabot.sim.anchors import RandomMatchupPlayer, ScriptedGreedyPlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
 from manabot.sim.players import CodePlayer, build_code_player
 from manabot.sim.registration import (
-    ETUDE_SAMPLER_SPEC,
     EvalPrecision,
     PlayerRegistration,
-    SearchSemantics,
-    etude_compute_class,
 )
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
+
+
+def local_checkpoint_ref(path: Path) -> CheckpointRef:
+    """Bind a local policy to its bytes, just like a stored checkpoint."""
+    path = path.resolve()
+    return CheckpointRef(
+        address=path.as_uri(),
+        artifact=ArtifactRef(
+            uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -277,6 +287,7 @@ def policy_cache(
     capacity: int = 4,
     *,
     layout: InferenceLayout | None = None,
+    compiled: bool = True,
     profile_inference: bool = False,
 ) -> PolicyCache:
     profiler = Profiler() if profile_inference else None
@@ -286,6 +297,7 @@ def policy_cache(
             load_with_precision,
             device=device,
             layout=layout,
+            compiled=compiled,
             profiler=profiler,
             metrics=metrics,
         ),
@@ -315,10 +327,6 @@ def match_checkpoints(match: EtudeMatch) -> tuple[Path, ...]:
     )
 
 
-def policies_for_match(match: EtudeMatch) -> PolicyCache:
-    return resident_policies(select_device(checkpoints=match_checkpoints(match)))
-
-
 @dataclass(frozen=True)
 class Sampler:
     """One checkpoint seat, with independent action sampling in scalar or vector play."""
@@ -344,14 +352,25 @@ class Sampler:
         )
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
+        return self.choose_native(env._engine, obs, seed, v11_space=env.obs_space)
+
+    def choose_native(
+        self,
+        engine: managym.Env,
+        obs: managym.Observation,
+        seed: int,
+        *,
+        v11_space: ObservationSpace | None = None,
+    ) -> int:
+        """Read a native decision without allocating a second match or encoder."""
         space = self.space
         rows = (
             space.decision_rows(
-                env._engine, obs, blank_decision_memory=self.blank_decision_memory
+                engine, obs, blank_decision_memory=self.blank_decision_memory
             )
             if isinstance(space, SceneSpace)
             else v11_decision_rows(
-                env.obs_space or space,
+                v11_space or space,
                 obs,
                 blank_decision_memory=self.blank_decision_memory,
             )
@@ -424,177 +443,62 @@ class NativeHeuristic:
         return code_choice(HeuristicPlayer(max_actions=self.max_actions))
 
 
+def seat_flag(player: CheckpointPlayer, name: str) -> bool:
+    """A boolean seat option from `Player.config`; only a literal true enables it."""
+    value = player.config.get(name, False)
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be a boolean")
+    return value
+
+
 def blank_decision_memory(player: CheckpointPlayer) -> bool:
-    """Whether the seat declares the memory ablation; only a literal true enables it."""
-    blank = player.config.get("blank_decision_memory", False)
-    if not isinstance(blank, bool):
-        raise ValueError("blank_decision_memory must be a boolean")
-    return blank
+    """Whether the seat declares the memory ablation."""
+    return seat_flag(player, "blank_decision_memory")
 
 
-def checkpoint_player_spec(player: CheckpointPlayer) -> Mapping[str, object]:
-    registration = player.config.get("registration")
-    spec = registration.get("player_spec") if isinstance(registration, dict) else None
-    return spec if isinstance(spec, dict) else {}
-
-
-def checkpoint_sampler(
-    player: CheckpointPlayer,
-    forward: ResidentPolicy,
-    *,
-    registration: PlayerRegistration | None = None,
-) -> Sampler:
-    spec = checkpoint_player_spec(player)
+def checkpoint_sampler(player: CheckpointPlayer, forward: ResidentPolicy) -> Sampler:
+    """Seat a checkpoint; a `local_update` config makes it a pooled-search seat."""
     blank = blank_decision_memory(player)
     if blank and isinstance(forward.inputs.space, SceneSpace):
         raise ValueError("Scene does not support decision-memory ablation")
     search = None
-    if registration is not None and registration.player_spec["kind"] == "local_update":
+    if "local_update" in player.config:
         if not forward.active.supports_search:
             raise ValueError(
                 "local-update seats require observation-only signed values"
             )
-        search = LocalSearchConfig.model_validate(registration.player_spec["config"])
+        search = LocalSearchConfig.model_validate(player.config["local_update"])
     return Sampler(
         checkpoint_key=player.checkpoint.key,
         policy=forward,
-        deterministic=bool(spec.get("deterministic", False)),
-        allow_deck_repetition=bool(spec.get("allow_deck_repetition", False)),
+        deterministic=seat_flag(player, "deterministic"),
+        allow_deck_repetition=seat_flag(player, "allow_deck_repetition"),
         blank_decision_memory=blank,
         search=search,
     )
 
 
 def code_seat(player: Player) -> CodeSeat | NativeHeuristic:
+    """Seat a code player by name; a retained registration blob still seats one."""
     if not isinstance(player, Code):
         raise TypeError(f"unsupported Manabot player {type(player).__name__}")
     if "registration" in player.config:
         registration = PlayerRegistration.model_validate(player.config["registration"])
         return CodeSeat(lambda seed: build_code_player(registration, seed=seed))
+    if player.name == "random":
+        return CodeSeat(lambda seed: RandomMatchupPlayer(seed=seed))
+    if player.name == "scripted_greedy":
+        return CodeSeat(lambda seed: ScriptedGreedyPlayer())
     if player.name != "heuristic":
         raise TypeError(f"Code player {player.name} has no Manabot builder")
     require_heuristic_version(player.config.get("version"))
     return NativeHeuristic(player.config.get("max_actions"))
 
 
-def scalar_players(
-    match: EtudeMatch,
-    *,
-    precision: EvalPrecision = "float32",
-    policies: PolicyCache | None = None,
-) -> list[GamePlayer]:
-    """Verify each checkpoint before loading and keep all seated policies active."""
-    if any(
-        isinstance(player, CheckpointPlayer) and "local_update" in player.config
-        for player in match.players
-    ):
-        raise ValueError("local-update pairing seats require play_pairings")
-    refs = [
-        player.checkpoint
-        for player in match.players
-        if isinstance(player, CheckpointPlayer)
-    ]
-    if not refs:
-        return [code_seat(player) for player in match.players]
-    if policies is None:
-        policies = policies_for_match(match)
-    active = {(policies.read(ref).sha256, precision) for ref in refs}
-    seated: list[GamePlayer] = []
-    for player in match.players:
-        if isinstance(player, CheckpointPlayer):
-            ref = player.checkpoint
-            forward = policies.forward(ref, precision, active=active)
-            seated.append(checkpoint_sampler(player, forward))
-        else:
-            seated.append(code_seat(player))
-    return seated
-
-
-@lru_cache(maxsize=1)
-def pooled_search_source_sha256() -> str:
-    search_source = Path(managym.__file__).with_name("search.py")
-    return canonical_sha256((arena_source_sha256(), file_sha256(search_source)))
-
-
-def registration(
-    player: CheckpointPlayer,
-    *,
-    name: str,
-    match: MatchConfig,
-    content_suite: str,
-    role: Literal["anchor", "incumbent", "challenger"],
-    precision: EvalPrecision = "float32",
-    read: CheckpointReader = read_checkpoint_inputs,
-) -> PlayerRegistration:
-    """Admit local checkpoint bytes and its world without importing a framework.
-
-    A seat declaring `blank_decision_memory` registers the same bytes as a
-    distinct memory-ablation player.
-    """
-    checkpoint = read(player.checkpoint)
-    checkpoint.admit(match, allow_deck_repetition=True)
-    runtime = runtime_fingerprints(
-        match_config=match, observation_space=checkpoint.space
-    )
-    player_spec = dict(ETUDE_SAMPLER_SPEC)
-    search_semantics = None
-    search_seed = None
-    blank = blank_decision_memory(player)
-    if blank and isinstance(checkpoint.space, SceneSpace):
-        raise ValueError("Scene does not support decision-memory ablation")
-    if "local_update" in player.config:
-        if isinstance(checkpoint.space, SceneSpace):
-            raise ValueError("Search does not support Scene checkpoints.")
-        config = LocalSearchConfig.model_validate(player.config["local_update"])
-        if blank:
-            raise ValueError("local-update seats cannot blank decision memory")
-        player_spec = {
-            "kind": "local_update",
-            "config": config.model_dump(),
-            "implementation_source_sha256": pooled_search_source_sha256(),
-        }
-        search_semantics = SearchSemantics(
-            root_prior="two-kl-local-update/v1",
-            leaf_evaluator="frozen-viewer-policy-signed-value/v1",
-        )
-        search_seed = "local-policy-seed-times-1000003-plus-call-mod-2pow63/v1"
-    elif blank:
-        player_spec["blank_decision_memory"] = True
-    return PlayerRegistration(
-        player_id=name,
-        display_name=player.name,
-        role=role,
-        content_suite=content_suite,
-        information_boundary="acting-viewer",
-        observation_abi_sha256=runtime["observation_abi_sha256"],
-        action_abi_sha256=runtime["action_abi_sha256"],
-        matchup_sha256=runtime["matchup_sha256"],
-        player_seed_derivation_id="arena-pair-deal-player-v1",
-        compute_class_id=etude_compute_class(precision),
-        runner_kind="checkpoint",
-        player_spec=player_spec,
-        search_semantics=search_semantics,
-        search_call_seed_derivation_id=search_seed,
-        checkpoint_sha256=checkpoint.sha256,
-        writer_revision=checkpoint.writer_revision,
-        stored_programs=checkpoint.stored_programs,
-        checkpoint_bytes=checkpoint.size_bytes,
-        parameter_count=checkpoint.parameter_count,
-        training_seed=None,
-        artifact_id=f"etude/{checkpoint.sha256}",
-    )
-
-
-def etude_registration(
-    player: PlayerRegistration, *, precision: EvalPrecision = "float32"
-) -> PlayerRegistration:
-    """An execution copy naming the Etude sampler, leaving retained bytes alone."""
-    if player.runner_kind == "code":
-        return player
-    return PlayerRegistration.model_validate(
-        {
-            **player.model_dump(),
-            "compute_class_id": etude_compute_class(precision),
-            "player_spec": dict(ETUDE_SAMPLER_SPEC),
-        }
-    )
+def seat_kind(player: Player) -> str:
+    """The player kind a seat runs, as `OBSERVATION_ONLY_KINDS` names it."""
+    if isinstance(player, CheckpointPlayer):
+        return "local_update" if "local_update" in player.config else "checkpoint"
+    if isinstance(player, Code) and "registration" in player.config:
+        return str(player.config["registration"]["player_spec"]["kind"])
+    return player.name if isinstance(player, Code) else type(player).__name__

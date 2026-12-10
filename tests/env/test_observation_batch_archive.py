@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from manabot.env.match import Match
-from manabot.verify.representation import shared_effect_root
 import managym
+from tests.fixtures.representation import shared_effect_root
 
 
 @pytest.fixture(scope="module")
@@ -20,11 +20,15 @@ def batch() -> managym.ObservationBatch:
     for _ in range(33):
         obs = env.step(0)[0]
         memory = env.decision_memory_counts()[env.current_agent_index()]
-        if obs.turn.turn_number > opening.turn.turn_number and all(memory):
+        if (
+            obs.turn.turn_number > opening.turn.turn_number
+            and all(memory)
+            and obs.stack_objects
+        ):
             break
     else:
         pytest.fail(
-            "Expected a later turn with live rows in every decision memory table"
+            "Expected a later turn with a stack entry and live decision memory rows"
         )
     layout = managym.ObservationLayout(
         policy_history=True,
@@ -45,7 +49,10 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("max_attack_batch_power", "int32")
+    assert [name for name, _, _ in fields[-2:]] == [
+        "flipped_coin",
+        "plays_outside_hand",
+    ]
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -100,9 +107,22 @@ def test_format_one_archive_without_new_limits() -> None:
 
 # Each writer stored a prefix of today's packed row. Keep the suffixes in
 # wire order so the fixture also detects a reordered or renamed column.
+OCCURRENCES = {
+    "agent_player": ("additional_end_steps",),
+    "opponent_player": ("additional_end_steps",),
+    "player_turn_state": (
+        "combat_phases",
+        "end_steps",
+        "flipped_coin",
+        "plays_outside_hand",
+    ),
+}
 TURN_BEFORE_EQUIP = ("equip_abilities_activated", "max_attack_batch_power")
 TURN_BEFORE_COMBAT_DAMAGE = ("combat_damage_taken", *TURN_BEFORE_EQUIP)
-TURN_BEFORE_COUNTERS = ("plus_one_counters_put_on_creatures", *TURN_BEFORE_COMBAT_DAMAGE)
+TURN_BEFORE_COUNTERS = (
+    "plus_one_counters_put_on_creatures",
+    *TURN_BEFORE_COMBAT_DAMAGE,
+)
 TURN_BEFORE_PROLIFERATE = ("proliferated", *TURN_BEFORE_COUNTERS)
 TURN_BEFORE_LAST_TURN_FIELDS = (
     "spells_cast_last_turn",
@@ -133,10 +153,65 @@ FRA_TABLE_SUFFIXES = {
 }
 
 
+def pre_tmt(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
+    suffixes = dict(older)
+    turn = suffixes.get("player_turn_state", ())
+    if "plays_outside_hand" not in turn:
+        suffixes["player_turn_state"] = (*turn, "plays_outside_hand")
+    suffixes["stack"] = (*older.get("stack", ()), "sneak_defender")
+    for key in ("agent_permanents", "opponent_permanents"):
+        suffixes[key] = (*older.get(key, ()), "kicked")
+    return pytest.param(schema, suffixes, id=id)
+
+
+def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
+    suffixes = {"relations": ("mana_remaining",)}
+    suffixes.update(
+        (key, (*older.get(key, ()), *OCCURRENCES.get(key, ())))
+        for key in older.keys() | OCCURRENCES.keys()
+    )
+    return pre_tmt(schema, suffixes, id=id)
+
+
 @pytest.mark.parametrize(
-    ("schema", "added_fields"),
+    ("schema", "suffixes"),
     [
         pytest.param(
+            "584a0ab4a79bfa7f9bc63cd35a8d978f3519a6b3f628b0cd6258fa999b579043",
+            {"player_turn_state": ("plays_outside_hand",)},
+            id="pre-plays-outside-hand",
+        ),
+        pre_tmt(
+            "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
+            {},
+            id="pre-tmt-1",
+        ),
+        pre_tmt(
+            "7c65ddb043154e3c2dae530cabfb9c6e4cdd1e39578d4df46a6b0ce4fa249cd1",
+            {},
+            id="pre-counter-put-facts",
+        ),
+        pre_tmt(
+            "ecdc3b4b37ae8548c587aa52748c6b5e562503e97d8bdc8601fedc3a3348f18b",
+            {"player_turn_state": ("flipped_coin",)},
+            id="pre-flipped-coin",
+        ),
+        pre_tmt(
+            "a55ed29157d50f9017821852d3c38d98a84e811af0c24b8090e34ea5e843a61c",
+            {"relations": ("mana_remaining",)},
+            id="pre-mana-remaining",
+        ),
+        pre_tmt(
+            "01b52e6527f79fc325177b99bb564aae29d8567d0196fc4625724342c16da5b5",
+            {"relations": ("mana_remaining",), "player_turn_state": ("flipped_coin",)},
+            id="pre-coin-and-mana-remaining",
+        ),
+        before_occurrences(
+            "881f44c61f973f89aa400d3c4c2db8dfdfa15b742ddf53bb9f6caa7b2eccfee2",
+            {},
+            id="pre-turn-occurrences",
+        ),
+        before_occurrences(
             "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7",
             {
                 **FRA_TABLE_SUFFIXES,
@@ -163,12 +238,12 @@ FRA_TABLE_SUFFIXES = {
             },
             id="pre-fra",
         ),
-        pytest.param(
+        before_occurrences(
             "3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28",
             {**FRA_TABLE_SUFFIXES, "player_turn_state": TURN_BEFORE_LAST_TURN_FIELDS},
             id="fra",
         ),
-        pytest.param(
+        before_occurrences(
             "af9b62781fe2a9588ed776bc070ed2c2225bb8d46c62b4e8fc369024e6b3ed60",
             {
                 **DAY_NIGHT,
@@ -177,12 +252,16 @@ FRA_TABLE_SUFFIXES = {
             },
             id="pre-vow-and-proliferate",
         ),
-        pytest.param(
+        before_occurrences(
             "df9ded6e1356188c0b90f4cbde667b44f9cb1854accdccc5664796f5668364df",
-            {**STORY, **PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_PROLIFERATE},
+            {
+                **STORY,
+                **PERMANENT_SUFFIXES,
+                "player_turn_state": TURN_BEFORE_PROLIFERATE,
+            },
             id="pre-proliferate",
         ),
-        pytest.param(
+        before_occurrences(
             "90bfdfa6122573b6cbaef97a382586207f4a3242170ff9c0fd46e03a3fae6e13",
             {
                 **DAY_NIGHT,
@@ -191,12 +270,12 @@ FRA_TABLE_SUFFIXES = {
             },
             id="pre-vow",
         ),
-        pytest.param(
+        before_occurrences(
             "e126e507e9dc554e4f121a8563c6fb0394a29e7b03b979fe135a2bfb6a15bf73",
             {**STORY, **PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_COUNTERS},
             id="pre-counters",
         ),
-        pytest.param(
+        before_occurrences(
             "c990e2eb9ef1fa7b5562e021e94747b255f529ac73950e980146b094adbcc8aa",
             {
                 **STORY,
@@ -205,12 +284,12 @@ FRA_TABLE_SUFFIXES = {
             },
             id="pre-attached-player-and-combat-damage",
         ),
-        pytest.param(
+        before_occurrences(
             "d211a69815147b61a304fc10cb0d208de911448765f3f76b02acaa252284ee0d",
             {**STORY, "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
             id="pre-combat-damage",
         ),
-        pytest.param(
+        before_occurrences(
             "dcd2612b1a4a1160dea665298ffe7979b50ff03769aada7bdd7538ffbc44c220",
             {**STORY, **PERMANENT_SUFFIXES},
             id="pre-attached-player",
@@ -220,7 +299,7 @@ FRA_TABLE_SUFFIXES = {
 def test_archive_reads_historical_v11_rows(
     batch: managym.ObservationBatch,
     schema: str,
-    added_fields: dict[str, tuple[str, ...]],
+    suffixes: dict[str, tuple[str, ...]],
 ) -> None:
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.
@@ -229,9 +308,9 @@ def test_archive_reads_historical_v11_rows(
     expected = batch.tables()
     for key, (seat_axis, offsets, values) in sorted(expected.items()):
         payload.extend(offsets)
-        if key in added_fields:
+        if key in suffixes:
             fields = batch.layout.csr_fields[key]
-            suffix = added_fields[key]
+            suffix = suffixes[key]
             assert tuple(name for name, _, _ in fields[-len(suffix) :]) == suffix
             dtype = np.dtype([(name, kind) for name, kind, _ in fields])
             stride = dtype.itemsize

@@ -1,7 +1,7 @@
 """A self-contained HTML card data page in the layout of 17Lands' Card Data.
 
 `write_page` computes `card_data` for the base selection and for every
-combination of subject, opponent, position, deck and opponent deck that has
+combination of subject, opponent, seat, deck and opponent deck that has
 retained games, including exclusions, in one pass over the experiment's card
 rollups (`card_variants`), and writes each combination's columns without
 building per-card records. It embeds the results so the page's filters switch
@@ -85,7 +85,7 @@ def page_data(
         "runs": variants[(ALL,) * len(DIMENSIONS)].data.runs if variants else (),
         "subjects": sorted({row[0] for row in present}),
         "opponents": sorted({row[1] for row in present}),
-        "positions": sorted({row[2] for row in present}),
+        "seats": sorted({row[2] for row in present}),
         "decks": sorted({row[3] for row in present}),
         "opponent_decks": sorted({row[4] for row in present}),
         "metric_version": METRIC_VERSION,
@@ -199,7 +199,7 @@ select { max-width: 100%; }
   <section class="filters" aria-label="Filters">
     <label>Subject <select id="subject"></select></label>
     <label>Opponent <select id="opponent"></select></label>
-    <label>Position <select id="position"></select></label>
+    <label>Seat <select id="seat"></select></label>
     <label>Deck <select id="deck"></select></label>
     <label>Opponent deck <select id="opponent_deck"></select></label>
     <label>Card <input id="search" type="search" placeholder="Search names"></label>
@@ -228,7 +228,7 @@ select { max-width: 100%; }
     ["# GIH", 7, "count", true], ["GIH WR", 8, "rate"], ["95% CI", 9, "ci"],
     ["# GNS", 11, "count", true], ["GNS WR", 12, "rate"], ["IWD", 13, "pp"],
   ];
-  const filters = ["subject", "opponent", "position", "deck", "opponent_deck"];
+  const filters = ["subject", "opponent", "seat", "deck", "opponent_deck"];
   let sortIndex = 8, descending = true;
   const $ = (id) => document.getElementById(id);
   const options = (id, values, labels, allLabel) => {
@@ -238,7 +238,7 @@ select { max-width: 100%; }
   };
   options("subject", data.subjects, null, "All subjects");
   options("opponent", data.opponents, null, "All opponents");
-  options("position", data.positions, { play: "On the play", draw: "On the draw" }, "Play and draw");
+  options("seat", data.seats, { play: "On the play", draw: "On the draw" }, "Play and draw");
   options("deck", data.decks, null, "All decks");
   options("opponent_deck", data.opponent_decks, null, "All opponent decks");
   const pct = (v) => v == null ? "—" : (100 * v).toFixed(1) + "%";

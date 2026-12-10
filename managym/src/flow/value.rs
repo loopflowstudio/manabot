@@ -8,6 +8,7 @@ use crate::state::{
         PlayerSelector, ValueNeeds,
     },
     game_object::{PlayerId, Target},
+    mana::Colors,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -34,7 +35,37 @@ pub(super) trait ValueEnv {
     fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         self.game().player_quantity(player, quantity)
     }
+    fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize;
+    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize;
+    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
+}
+
+impl Game {
+    /// Devotion (CR 700.5): the symbols of `colors` in the mana costs of the
+    /// player's permanents, read from their copiable faces. Back faces,
+    /// face-down permanents and tokens that aren't copies have no mana cost.
+    fn devotion(&self, player: PlayerId, colors: &Colors) -> i32 {
+        self.iter_battlefield_permanents(player)
+            .map(|id| self.live_permanent(id).object)
+            .filter(|&object| !self.state[object].is_face_down())
+            .filter_map(|object| self.copiable_printed(object).mana_cost.as_ref())
+            .map(|cost| cost.symbols_of(colors) as i32)
+            .sum()
+    }
+}
+
+/// Recognize a color count over the controller's entire battlefield.
+pub(super) fn color_count_predicate(
+    of: &ObjectSelector,
+    property: ObjectProperty,
+    aggregate: Aggregate,
+) -> Option<&CardPredicate> {
+    if property != ObjectProperty::Colors || aggregate != Aggregate::Distinct {
+        return None;
+    }
+    of.as_each_you_control()
+        .filter(|predicate| **predicate == CardPredicate::default())
 }
 
 pub(super) fn evaluate_value(env: &impl ValueEnv, value: &EffectValue) -> i32 {
@@ -81,6 +112,11 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                     .count() as i32,
             )
         }
+        EffectValue::Devotion { who, colors } => Some(
+            env.players(who)?
+                .map(|player| env.game().devotion(player, colors))
+                .sum(),
+        ),
         EffectValue::Player { who, quantity } => Some(
             env.players(who)?
                 .map(|player| env.player_quantity(player, *quantity))
@@ -100,6 +136,13 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                 ),
             )
         }
+        EffectValue::DistinctPermanentNames(predicate) => {
+            Some(env.distinct_permanent_names(predicate) as i32)
+        }
+        EffectValue::PermanentsEnteredThisTurn { predicate, another } => {
+            Some(env.entered_permanents(predicate, *another) as i32)
+        }
+        EffectValue::AttackedThisTurn(predicate) => Some(env.attacked_creatures(predicate) as i32),
         _ => env.atom(value),
     }
 }
@@ -112,9 +155,12 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
         ArithmeticOp::Mul => left * right,
         ArithmeticOp::DivDown if right > 0 => left.div_euclid(right),
         ArithmeticOp::DivUp if right > 0 => (left + right - 1).div_euclid(right),
-        ArithmeticOp::DivDown | ArithmeticOp::DivUp => 0,
+        ArithmeticOp::Rem if right > 0 => left.rem_euclid(right),
+        ArithmeticOp::DivDown | ArithmeticOp::DivUp | ArithmeticOp::Rem => 0,
         ArithmeticOp::Min => left.min(right),
         ArithmeticOp::Max => left.max(right),
+        ArithmeticOp::Pow if right < 0 => 0,
+        ArithmeticOp::Pow => left.saturating_pow(right as u32),
     };
     amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
@@ -123,8 +169,16 @@ impl Game {
     pub(super) fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         match quantity {
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
+            PlayerQuantity::Speed => self.state.players[player.0].speed as i32,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,
             PlayerQuantity::CardsInHand => self.hand_size(player),
+            PlayerQuantity::CardsInLibrary => {
+                self.state.zones.size(ZoneType::Library, player) as i32
+            }
+            PlayerQuantity::CardsInGraveyard => {
+                self.state.zones.size(ZoneType::Graveyard, player) as i32
+            }
+            PlayerQuantity::TurnsTaken => self.state.turn.own_turn_round(player.0) as i32,
             PlayerQuantity::CreaturesAttackedThisTurn => {
                 if self.active_player() == player {
                     self.state.turn.attacks_this_turn.len() as i32
@@ -134,6 +188,18 @@ impl Game {
             }
         }
     }
+}
+
+pub(super) fn matches_mana_value(
+    exact: Option<i32>,
+    max: Option<i32>,
+    read: impl FnOnce() -> i32,
+) -> bool {
+    if exact.is_none() && max.is_none() {
+        return true;
+    }
+    let value = read();
+    exact.is_none_or(|exact| value == exact) && max.is_none_or(|max| value <= max)
 }
 
 /// A chain of Matching selectors filters one underlying selection.
@@ -148,7 +214,7 @@ pub(super) fn matches_selection(
     mut selector: &ObjectSelector,
     matches: &impl Fn(&CardPredicate) -> bool,
 ) -> bool {
-    while let ObjectSelector::Matching { of, predicate } = selector {
+    while let ObjectSelector::Matching { of, predicate, .. } = selector {
         if !matches(predicate) {
             return false;
         }
@@ -180,11 +246,12 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
     use crate::agent::ability_description::value_tests::effect_value_witnesses;
 
     let each_with_bound = ObjectSelector::Each {
-        of: crate::state::ability::Scope::BATTLEFIELD,
-        predicate: CardPredicate::default(),
+        clause: crate::state::ability::ObjectClause::permanent(CardPredicate::default()),
+        controller: None,
         except: None,
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),
         exact_mana_value: None,
+        max_toughness: None,
     };
     let extra = [
         ObjectSelector::Affected.count(),
@@ -237,6 +304,13 @@ mod tests {
             (DivUp, 5, -2, 0),
             (Min, 13, 10, 10),
             (Max, -5, 0, 0),
+            (Pow, 2, 0, 1),
+            (Pow, 2, -1, 0),
+            (Pow, 2, 5, 32),
+            (Pow, 2, 31, i32::MAX),
+            (Pow, -2, 63, i32::MIN),
+            (Pow, -2, 65, i32::MIN),
+            (Pow, -2, 64, i32::MAX),
         ] {
             assert_eq!(arithmetic(op, left, right), expected, "{op:?}");
         }

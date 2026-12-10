@@ -17,6 +17,7 @@ use managym::{
     },
     state::{
         ability::{Effect, ObjectSelector, TargetSpec},
+        card::SpellProfile,
         game_object::{ObjectId, PermanentId, PlayerId},
         payment::{How, Toward},
         player::ManaPayment,
@@ -154,7 +155,7 @@ impl Scenario {
         let direct = |action: &Action| matches!(action, Action::ChooseTarget { target: t, .. } if *t == target);
         let alias_object = match target {
             Target::Permanent(id) => self.game.state.permanents[id].as_ref().map(|p| p.object),
-            Target::GraveyardCard(obj) => Some(obj),
+            Target::GraveyardCard(obj) | Target::ExiledCard(obj) => Some(obj),
             _ => None,
         };
         let index = match alias_object {
@@ -368,12 +369,44 @@ pub fn choose_entry_value(s: &mut Scenario, value: &str) {
                 let range = offer
                     .label
                     .strip_prefix("Names ")
+                    .or_else(|| offer.label.strip_prefix("Nonland names "))
+                    .or_else(|| offer.label.strip_prefix("Artifact names "))
                     .or_else(|| offer.label.strip_prefix("Types "));
                 range
                     .and_then(|r| r.split_once(" through "))
                     .is_some_and(|(lo, hi)| lo <= value && value <= hi)
             })
             .unwrap_or_else(|| panic!("missing {value} in {:?}", frame.offers));
+        s.step_action(group);
+    }
+}
+
+/// Follow the published labels through a (possibly grouped) life payment.
+pub fn pay_life(s: &mut Scenario, amount: u32) {
+    loop {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(index) = frame
+            .offers
+            .iter()
+            .position(|offer| offer.label == format!("Pay {amount} life"))
+        {
+            s.step_action(index);
+            return;
+        }
+        let group = frame
+            .offers
+            .iter()
+            .position(|offer| {
+                offer
+                    .label
+                    .strip_prefix("Pay ")
+                    .and_then(|r| r.strip_suffix(" life"))
+                    .and_then(|r| r.split_once(" through "))
+                    .is_some_and(|(lo, hi)| {
+                        lo.parse::<u32>().unwrap() <= amount && amount <= hi.parse::<u32>().unwrap()
+                    })
+            })
+            .unwrap_or_else(|| panic!("missing {amount} in {:?}", frame.offers));
         s.step_action(group);
     }
 }
@@ -516,11 +549,23 @@ pub fn tap_for_mana(s: &mut Scenario, source: PermanentId) {
 }
 
 /// Finish a manual payment whose remaining choices do not matter: pay, then
-/// spend the first unit offered until the spell is cast.
+/// spend the first unit offered until the spell is cast (CR 601.2i) or the
+/// ability is put onto the stack. A spell is on the stack from its
+/// announcement (CR 601.2a), so a cast is read from the turn's casts. Does
+/// nothing when automatic payment already finished.
 pub fn pay_rest(s: &mut Scenario) {
-    let stack = s.game().state.stack_objects.len();
+    let progress = |s: &Scenario| {
+        let turn = &s.game().state.turn;
+        let casts: usize = turn.casts.this_turn.iter().map(Vec::len).sum();
+        (s.game().state.stack_objects.len(), casts)
+    };
+    let (stack, casts) = progress(s);
     for _ in 0..32 {
-        if s.game().state.stack_objects.len() > stack {
+        if s.game().pending_choice.is_none() && s.game().state.suspended_decision.is_none() {
+            return;
+        }
+        let (now_stack, now_casts) = progress(s);
+        if now_stack > stack || now_casts > casts {
             return;
         }
         let pay = s
@@ -552,11 +597,23 @@ pub fn target_opponent(s: &mut Scenario) {
 
 /// Move player 0's library copy into the hand through the zone-change
 /// authority and cast that copy. Returns the card's object once the action
-/// returns: the spell, or the hand card while a casting choice is pending.
+/// returns: the spell, including while a casting choice is pending.
 pub fn cast(s: &mut Scenario, name: &str) -> ObjectId {
     let id = move_to_hand(s, name);
     let actual = cast_card_returning(s, id);
     now(s, actual)
+}
+
+pub fn earthbend_forest(s: &mut Scenario) -> PermanentId {
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    cast(s, "Badgermole Cub");
+    spend_colorless(s);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(s);
+    assert!(s.game().characteristics(forest).is_animated);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    forest
 }
 
 pub fn cast_clone_as(s: &mut Scenario, creature: PermanentId) -> ObjectId {
@@ -599,6 +656,28 @@ pub fn castable(s: &mut Scenario, id: ObjectId) -> bool {
 /// Play player 0's library copy of a land with the ordinary land action.
 pub fn play_land(s: &mut Scenario, name: &str) -> PermanentId {
     let id = move_to_hand(s, name);
+    let i = find_object_action(
+        s,
+        id,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+        |a| matches!(a, Action::PlayLand { .. }),
+    );
+    let actual = match s.action_space().actions[i] {
+        Action::PlayLand { object, .. } => object,
+        _ => id,
+    };
+    s.step_action(i);
+    s.game()
+        .state
+        .permanent_of(now(s, actual))
+        .expect("land entered")
+}
+
+/// Play `player`'s library copy of a land with the ordinary land action;
+/// the player must hold priority in their own main phase.
+pub fn play_land_as(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
+    let id = crate::game::force_new_card_in_hand(s, player, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
     let i = find_object_action(
         s,
         id,
@@ -915,6 +994,15 @@ pub fn move_and_settle(s: &mut Scenario, id: ObjectId, zone: ZoneType) -> Object
 // Passing and resolving
 // ---------------------------------------------------------------------------
 
+/// Pay Colossus Hammer's equip cost and resolve the attachment.
+pub fn equip_hammer(s: &mut Scenario, hammer: PermanentId, target: PermanentId) {
+    s.set_player_mana_pool(0, "8");
+    activate(s, hammer, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(s);
+    settle(s);
+}
+
 /// Player 0 casts a Lightning Bolt at `target` (floating {R} when its pool
 /// is empty) and both players pass, so it resolves; triggers it causes wait
 /// for the caller.
@@ -933,9 +1021,10 @@ pub fn bolt(s: &mut Scenario, target: PermanentId) {
 pub fn flicker_permanent(s: &mut Scenario, target: PermanentId) {
     let spell = move_to_hand(s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
+        Effect::exile(ObjectSelector::target(TargetSpec::creature())),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
-    ];
+    ]
+    .into();
     cast_card(s, spell);
     if s.action_space().kind == ActionSpaceKind::ChooseTarget {
         assert!(s.choose_target(Target::Permanent(target)));
@@ -1089,7 +1178,7 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::ability()),
+                what: ObjectSelector::target(TargetSpec::ability()),
                 exile_if: None,
             }],
             ..Default::default()
@@ -1100,12 +1189,26 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
     settle(s);
 }
 
+/// Refresh priority and collect the offered spell profiles for this card.
+pub fn cast_profiles(s: &mut Scenario, object: ObjectId) -> Vec<SpellProfile> {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let object = now(s, object);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object: offered,
+                profile,
+                ..
+            } if *offered == object => Some(*profile),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Select a printed spell on the card's current appearance.
-pub fn cast_profile(
-    s: &mut Scenario,
-    object: ObjectId,
-    profile: managym::state::card::SpellProfile,
-) {
+pub fn cast_profile(s: &mut Scenario, object: ObjectId, profile: SpellProfile) {
     s.game_mut().scenario_refresh_priority().unwrap();
     let object = now(s, object);
     let i = find_object_action(
@@ -1118,4 +1221,81 @@ pub fn cast_profile(
         |action| matches!(action, Action::CastSpell { profile: offered, .. } if *offered == profile),
     );
     s.step_action(i);
+}
+
+/// Flush real zone-move triggers from a constructed position before passing.
+pub fn stack_departures(s: &mut Scenario) {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+}
+
+/// Play the two-color shockland `name`: paying 2 life it enters untapped and
+/// pays a spell of either of its colors, declining it enters tapped. Its two
+/// land types are real while it stays nonbasic.
+pub fn shockland_pays_life_or_enters_tapped(name: &str, types: [&str; 2], colors: &str) {
+    let spells = [
+        ('W', "Healer's Hawk"),
+        ('U', "Wind Drake"),
+        ('B', "Typhoid Rats"),
+        ('R', "Raging Goblin"),
+        ('G', "Llanowar Elves"),
+    ];
+    for paid in [true, false] {
+        for (color, spell) in spells {
+            let mut s = five_color_setup(&[name, spell]);
+            let id = move_to_hand(&mut s, name);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            choose(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+            );
+            pay_or_decline(&mut s, paid);
+            let land = crate::inspect::permanent_named(&s, name);
+            assert_eq!(s.life(0), if paid { 18 } else { 20 }, "{name}");
+            assert_eq!(tapped(&s, land), !paid, "{name}");
+            let characteristics = s.game().characteristics(land);
+            assert!(types.iter().all(|t| characteristics.has_subtype(t)));
+            assert!(
+                s.game().state[card_of(&s, land)].supertypes.is_empty(),
+                "{name} is nonbasic"
+            );
+            // Wind Drake is {2}{U}: the pool pays its generic part.
+            s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+            let id = move_to_hand(&mut s, spell);
+            assert_eq!(
+                castable(&mut s, id),
+                paid && colors.contains(color),
+                "{name} for {color}"
+            );
+        }
+    }
+}
+
+/// An effect that puts the shockland `name` onto the battlefield tapped still
+/// offers the 2 life, and it stays tapped either way.
+pub fn shockland_put_tapped_stays_tapped_when_paid(name: &str) {
+    for paid in [true, false] {
+        let mut s = five_color_setup(&[name, "Splendid Reclamation"]);
+        crate::game::plant_in_graveyard(&mut s, 0, name);
+        cast(&mut s, "Splendid Reclamation");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, paid);
+        let land = crate::inspect::permanent_named(&s, name);
+        assert_eq!(s.life(0), if paid { 18 } else { 20 }, "{name}");
+        assert!(tapped(&s, land), "{name}");
+    }
+}
+
+fn pay_or_decline(s: &mut Scenario, pay: bool) {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(s, |a| {
+        if pay {
+            matches!(a, Action::PayCost { .. })
+        } else {
+            matches!(a, Action::Decline { .. })
+        }
+    });
 }

@@ -5,12 +5,10 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from manabot.infra.config import (
-    ModelConfig,
-    cuda_bf16_model_supported,
-)
+from manabot.infra.config import ModelConfig, cuda_bf16_model_supported
 from manabot.infra.schema import Strict
 from manabot.policy.credit_clock import Clock
+from manabot.scene.config import SceneConfig
 
 BatchClosure = Literal["exact-quota", "complete-games"]
 
@@ -157,6 +155,7 @@ class DampedPolicyLearning(Strict):
     gradient: Literal["damped_policy"]
     policy_lambda: float = Field(default=0.5, ge=0, le=1)
     value_lambda: float = Field(default=0.8, ge=0, le=1)
+    snapshot_value_lambda: float | None = Field(default=None, ge=0, le=1)
     policy_lambda_clock: Clock = "decision"
     value_lambda_clock: Clock = "decision"
     selection_lambda: float | None = Field(default=None, ge=0, le=1)
@@ -164,6 +163,7 @@ class DampedPolicyLearning(Strict):
     advantage_scale: float = Field(default=1.0, gt=0, allow_inf_nan=False)
     filter_kind: Literal["quantile", "top_count"] = "quantile"
     filter_scope: Literal["actor_critic", "actor"] = "actor_critic"
+    snapshot_critic_scope: Literal["filtered", "all"] = "filtered"
     filter_stratify: Literal["none", "action_type"] = "none"
     advantage_quantile: float = Field(default=0.75, ge=0, le=1)
     root_actor_weight: float = Field(default=1.0, ge=0)
@@ -183,11 +183,12 @@ class DampedPolicyLearning(Strict):
     tau_scale: float = Field(default=0.05, ge=0)
     tau_power: float = Field(default=0.3, ge=0)
     max_grad_norm: float = Field(default=0.267, gt=0)
+    separate_critic_clip: bool = False
     max_log_ratio: float | None = Field(default=None, gt=0)
     minibatch_rows: int | None = Field(default=None, ge=1, strict=True)
     epochs: int = Field(default=1, ge=1)
-    ema: float | None = Field(default=0.999, ge=0, lt=1)
-    ema_warmup: bool = False
+    ema: float | None = Field(default=0.99, ge=0, lt=1)
+    ema_warmup: bool = True
     iteration_schedule: IterationSchedule | None = None
     decision_schedule: LearnerDecisionSchedule | None = None
 
@@ -244,7 +245,7 @@ TrainingDevice = Literal["cpu", "mps", "cuda"]
 
 def recommended_training_precision(
     device: TrainingDevice,
-    model: ModelConfig,
+    model: ModelConfig | SceneConfig,
 ) -> Precision:
     """Use bf16 for compatible CUDA models and float32 on CPU and MPS."""
     if device not in ("cpu", "mps", "cuda"):
@@ -252,3 +253,12 @@ def recommended_training_precision(
     if device == "cuda" and cuda_bf16_model_supported(model):
         return "bf16"
     return "float32"
+
+
+def ema_decay(learning: Learning | DampedPolicyLearning, completed_updates: int) -> float:
+    """Decay for the next EMA blend; warmup ramps from 0.1 over the EMA's own age."""
+    if learning.ema is None:
+        raise ValueError("EMA decay requires an EMA rate")
+    if learning.ema_warmup:
+        return min(learning.ema, (1 + completed_updates) / (10 + completed_updates))
+    return learning.ema

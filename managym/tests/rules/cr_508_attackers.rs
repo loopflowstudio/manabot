@@ -116,10 +116,11 @@ fn cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger() {
                 Per::Object,
             ),
             intervening_if: None,
-            effects: vec![Effect::at_end_of_combat(
+            program: vec![Effect::at_end_of_combat(
                 ObjectSelector::Triggering,
                 vec![Effect::destroy(ObjectSelector::Remembered)],
-            )],
+            )]
+            .into(),
         },
     );
     clear_summoning_sickness(&mut s, bear);
@@ -187,7 +188,11 @@ fn cr_508_8_phased_out_attacker_counts_only_in_its_combat() {
         .state
         .turn
         .additional_combats
-        .push(AdditionalCombat { attackers: None });
+        .push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+            after_main: false,
+        });
     s.advance_to_step(DeclareAttackers);
     s.declare_attack();
     s.set_player_mana_pool(0, "2W");

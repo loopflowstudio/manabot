@@ -92,7 +92,7 @@ fn doubling_season_doubles_upkeep_counters_and_tokens_from_spending_them() {
         .push(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::put_counters(ObjectSelector::This, kind, 1)],
+            program: vec![Effect::put_counters(ObjectSelector::This, kind, 1)].into(),
         });
     s.game_mut().state[object]
         .activated_abilities
@@ -217,11 +217,13 @@ fn cast_chandra_with_additive_counter_replacement(season: bool) -> (Scenario, Ob
     s.game_mut().state[card]
         .replacement_effects
         .push(ReplacementEffect::ModifyCounters {
+            controlled_by: managym::state::ability::Actor::You,
             effects_only: false,
             kind: None,
             predicate: CardPredicate::default(),
             multiplier: 1,
             additional: 1,
+            who: managym::state::ability::Actor::AnyPlayer,
         });
     let spell = cast(&mut s, "Chandra, Torch of Defiance");
     (s, spell)
@@ -269,9 +271,7 @@ fn guardian_of_vitu_ghazi_can_activate_airship_engine_room_before_convoking() {
             &mut s,
             |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == convoker),
         );
-        if s.game().state.stack_objects.is_empty() {
-            pay_rest(&mut s);
-        }
+        pay_rest(&mut s);
         let spent = &top_spell(&s).spent;
         assert_eq!(spent.total(), 7);
         assert_eq!(spent.amounts()[Color::Blue as usize], 1);
@@ -463,9 +463,7 @@ fn cr_702_51b_siege_wurm_convokes_after_heartless_summoning() {
             s.step_action(index);
         }
     }
-    if s.game().state.stack_objects.is_empty() {
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     let spent = &top_spell(&s).spent;
     assert_eq!(spent.total(), 2);
     assert_eq!(
@@ -502,4 +500,264 @@ fn last_gasp_is_a_fra_reprint_and_reduces_both_power_and_toughness() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// Dark Confidant reveals the top card at upkeep, puts it into hand without
+/// counting as a draw, loses life equal to its mana value (with X=0 for {X}
+/// spells), and does nothing on an empty library.
+#[test]
+fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{hand, zone_of},
+        play::resolve_everything,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            ability::{Ability, Actor, Effect, TriggerCondition},
+            game_object::PlayerId,
+        },
+    };
+
+    // 1) Normal card (Hill Giant, MV 4): moves to hand without firing draw triggers, loses 4 life.
+    let mut s = five_color_setup(&["Dark Confidant", "Hill Giant", "Choco-Comet", "Forest"]);
+    let bob = s.force_permanent_on_battlefield(0, "Dark Confidant");
+    // Attach a "Whenever you draw a card, gain 10 life" trigger to confirm this is NOT a draw.
+    let bob_obj = card_of(&s, bob);
+    s.game_mut().state[bob_obj]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::Draws {
+                who: Actor::You,
+                nth: None,
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(10)].into(),
+        });
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let top_giant = pin_top(&mut s, &["Hill Giant"])[0];
+    let life_before = s.life(0);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, top_giant), Some(ZoneType::Hand));
+    assert_eq!(
+        s.life(0),
+        life_before - 4,
+        "lost 4 life for Hill Giant and draw trigger did NOT fire"
+    );
+
+    // 2) Rulings ee8b9edf995b / 15c4f089f0cb: {X} in mana cost counts as 0 (Choco-Comet {X}{R}{R} -> MV 2).
+    s.advance_to_active_step(1, StepKind::Main);
+    let top_comet = pin_top(&mut s, &["Choco-Comet"])[0];
+    let life_before = s.life(0);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, top_comet), Some(ZoneType::Hand));
+    assert_eq!(
+        s.life(0),
+        life_before - 2,
+        "Choco-Comet {{X}}{{R}}{{R}} has MV 2 (X=0)"
+    );
+
+    // 3) Land has MV 0 -> 0 life lost.
+    s.advance_to_active_step(1, StepKind::Main);
+    let top_land = pin_top(&mut s, &["Forest"])[0];
+    let life_before = s.life(0);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, top_land), Some(ZoneType::Hand));
+    assert_eq!(s.life(0), life_before, "land costs 0 life");
+
+    // 4) Empty library: trigger resolves safely, 0 life lost, game does not end.
+    s.advance_to_active_step(1, StepKind::Main);
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .to_vec();
+    for object in library {
+        s.game_mut().move_object(object, ZoneType::Exile);
+    }
+    let life_before = s.life(0);
+    let hand_before = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert!(
+        !s.game().is_game_over(),
+        "empty library does not lose game at upkeep"
+    );
+    assert_eq!(s.life(0), life_before);
+    assert_eq!(hand(&s, 0).len(), hand_before);
+}
+
+#[test]
+fn doubling_season_multiplies_counters_and_tapped_attacking_tokens() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent, permanent_of, tapped},
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+
+    for n in 1..=3 {
+        let mut s = five_color_setup(&[
+            "Doubling Season",
+            "Fire Navy Trebuchet",
+            "Gray Ogre",
+            "Chandra, Torch of Defiance",
+        ]);
+        for _ in 0..n {
+            s.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        s.force_permanent_on_battlefield(0, "Fire Navy Trebuchet");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let chandra = cast(&mut s, "Chandra, Torch of Defiance");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let chandra = permanent_of(&s, chandra).unwrap();
+        assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 4 << n);
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        let boulders = s.battlefield_permanents_named(0, "Ballistic Boulder");
+        assert_eq!(boulders.len(), 1 << n);
+        assert!(boulders
+            .iter()
+            .all(|id| tapped(&s, *id) && permanent(&s, *id).attacking));
+    }
+}
+
+/// Farseek finds only Plains, Island, Swamp or Mountain cards, and the land
+/// enters tapped.
+#[test]
+fn farseek_fetches_a_tapped_non_green_basic_and_ignores_forests() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_cards_with_aliases, permanent_named, tapped},
+        play::{cast_owned, select_card, settle},
+    };
+    let mut s = five_color_setup(&["Farseek", "Forest", "Mountain"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Farseek");
+    for _ in 0..30 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    let offered = offered_cards_with_aliases(&s);
+    let names: Vec<_> = offered
+        .iter()
+        .map(|&card| s.game().state[card].name.clone())
+        .collect();
+    assert!(names.iter().all(|name| name != "Forest"), "{names:?}");
+    assert!(!names.is_empty());
+    let pick = *offered
+        .iter()
+        .find(|&&card| s.game().state[card].name == "Mountain")
+        .unwrap();
+    select_card(&mut s, pick);
+    settle(&mut s);
+    let mountain = permanent_named(&s, "Mountain");
+    assert!(tapped(&s, mountain));
+}
+
+/// A nonbasic land with a listed basic land type is a legal Farseek find.
+#[test]
+fn farseek_offers_a_nonbasic_land_with_a_listed_land_type() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, offered_cards_with_aliases},
+        play::cast_owned,
+    };
+    let mut s = five_color_setup(&["Farseek", "Theorist's Sanctum"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Farseek");
+    for _ in 0..30 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    let sanctum = library_card(&s, 0, "Theorist's Sanctum");
+    assert!(offered_cards_with_aliases(&s).contains(&sanctum));
+}
+
+#[test]
+fn overgrown_tomb_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Overgrown Tomb",
+        ["Swamp", "Forest"],
+        "BG",
+    );
+}
+
+#[test]
+fn overgrown_tomb_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Overgrown Tomb");
+}
+
+#[test]
+fn temple_garden_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Temple Garden",
+        ["Forest", "Plains"],
+        "GW",
+    );
+}
+
+#[test]
+fn temple_garden_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Temple Garden");
+}
+
+#[test]
+fn sacred_foundry_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Sacred Foundry",
+        ["Mountain", "Plains"],
+        "RW",
+    );
+}
+
+#[test]
+fn sacred_foundry_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Sacred Foundry");
+}
+
+#[test]
+fn watery_grave_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Watery Grave",
+        ["Island", "Swamp"],
+        "UB",
+    );
+}
+
+#[test]
+fn watery_grave_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Watery Grave");
 }

@@ -1,0 +1,46 @@
+{
+  "name": "get_reach_before_declarations",
+  "category": "combat_tricks",
+  "note": "Pillar Launch untaps the Raider before blocks, giving it reach to survive and stop the only attacker. Passing gives the opponent a free hit in the air.",
+  "decks": {
+    "hero": {"Fire Nation Raider": 1, "Forest": 38, "Pillar Launch": 1},
+    "villain": {"Glider Kids": 1, "Plains": 39}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Pillar Launch"],
+      "battlefield": [
+        {"name": "Fire Nation Raider"},
+        {"name": "Forest"}
+      ]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [
+        {"name": "Glider Kids", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "cast", "card": "Pillar Launch"},
+    {"kind": "target", "side": "hero", "card": "Fire Nation Raider"},
+    {"kind": "block", "card": "Fire Nation Raider", "attacker": "Glider Kids"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Forest"},
+    {"kind": "attack", "card": "Fire Nation Raider"}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 3
+}

@@ -23,7 +23,7 @@ from pydantic import (
 import managym
 from managym._managym import _keyword_names
 from managym.decision import Observation
-from managym.experience import RetargetSubjectView
+from managym.experience import ManaProgressView, RetargetSubjectView, UInt8
 
 
 class CaptureModel(BaseModel):
@@ -35,6 +35,10 @@ class ManaCost(CaptureModel):
     mana_value: int
     hybrid: list[list[int | str]] = []
     monocolored_hybrid: list[int] = []
+    phyrexian: list[UInt8] = Field(
+        default_factory=lambda: [0] * 5, min_length=5, max_length=5
+    )
+    phyrexian_any: UInt8 = 0
     spend_on_lesson: bool = False
     # Number of {X} symbols, omitted when zero; mana_value counts none of them.
     x: int = 0
@@ -144,6 +148,10 @@ class Continuation(CaptureModel):
     targets: list[DecisionTarget]
     reserved_sacrifice: DecisionObject | None
     mana_cost: str | None
+    mana_progress: ManaProgressView | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    life_cost: int | None = Field(default=None, exclude_if=lambda value: value is None)
     chosen_mode: int | None
     pending: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     # `source` is a spell or activated ability being announced: on the stack by

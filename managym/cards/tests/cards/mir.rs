@@ -166,3 +166,58 @@ fn cr_704_4_maro_reads_its_controllers_hand_in_each_zone() {
     assert_eq!(s.game().object_pt(card_of(&s, on_board)), (3, 3));
     assert_eq!(s.game().characteristics(on_board).pt(), (3, 3));
 }
+
+/// Quirion Elves taps for {G} or for one mana of the color chosen as it
+/// entered.
+#[test]
+fn quirion_elves_taps_for_green_or_its_chosen_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent_of,
+        play::{activate, cast, choose_entry_value, resolve_top, settle},
+    };
+    use managym::state::mana::Mana;
+    for (index, expected) in [(0, "G"), (1, "R")] {
+        let mut s = five_color_setup(&["Quirion Elves"]);
+        s.set_player_mana_pool(0, "1G");
+        let spell = cast(&mut s, "Quirion Elves");
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Red");
+        settle(&mut s);
+        let elves = permanent_of(&s, spell).expect("entered");
+        clear_summoning_sickness(&mut s, elves);
+        s.set_player_mana_pool(0, "");
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, elves, index);
+        settle(&mut s);
+        let pool = &s.game().state.players[0].mana_pool;
+        assert_eq!(pool.total(), 1);
+        let want: managym::state::mana::ManaPool = Mana::parse(expected).into();
+        assert_eq!(pool.mana, want.mana, "ability {index}");
+    }
+}
+
+#[test]
+fn maro_survives_an_empty_hand_during_balins_resolution() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, hand, zone_of},
+        play::{cast, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Maro", "Balin, Loremaster"]);
+    let maro = s.force_permanent_on_battlefield(0, "Maro");
+    let permanent_card = card_of(&s, maro);
+    let discard = force_new_card_in_hand(&mut s, 0, "Mountain");
+    cast(&mut s, "Balin, Loremaster");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(zone_of(&s, permanent_card), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().characteristics(maro).pt(), (1, 1));
+}

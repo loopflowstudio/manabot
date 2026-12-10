@@ -1,0 +1,27 @@
+{
+  "name": "air_nomad_exact_damage",
+  "category": "lethal",
+  "note": "Include both flyers when the enchantment turns their combined three power into five damage.",
+  "decks": {
+    "hero": {"Air Nomad Legacy": 1, "Cat-Owl": 1, "First-Time Flyer": 1, "Plains": 37},
+    "villain": {"Plains": 39, "Water Tribe Rallier": 1}
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [{"name": "Cat-Owl"}, {"name": "First-Time Flyer"}, {"name": "Air Nomad Legacy"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Water Tribe Rallier"}],
+      "life": 6
+    }
+  },
+  "win": [
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "target", "side": "hero", "card": "Cat-Owl"}
+  ],
+  "traps": [
+    [{"kind": "decline"}]
+  ],
+  "win_by": 1
+}

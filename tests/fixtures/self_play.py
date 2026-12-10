@@ -1,8 +1,14 @@
 """Small Torch self-play runs and checkpoints for learner and continuation tests."""
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+import os
+from pathlib import Path
+from unittest.mock import patch
 
+from etude.train.state import RestoredState, read_state
+from etude.train.tracking import Stopped, TrainingRun
 import numpy as np
+import pytest
 import torch
 
 from manabot.backends.torch.collection import CollectionSession
@@ -12,6 +18,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.policy.checkpoint import PolicyCheckpoint, from_torch_state
 from manabot.recipes import baseline
+from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import SelfPlay
 from manabot.training.rollout.collection import (
     RolloutBatch,
@@ -20,6 +27,7 @@ from manabot.training.rollout.collection import (
     open_collector,
 )
 import managym
+from tests.fixtures.training_records import recording
 
 
 def bounded_self_play() -> SelfPlay:
@@ -40,6 +48,57 @@ def same_arrays(
     assert left.keys() == right.keys()
     for name, array in left.items():
         np.testing.assert_array_equal(array, right[name], strict=True, err_msg=name)
+
+
+def attempt(root: Path, *, resume: bool = False) -> TrainingRun:
+    return recording(
+        experiment="test",
+        run="portable",
+        seed=19,
+        clocks=loop.CLOCKS,
+        directory=root / "track",
+        resume=resume,
+    )
+
+
+def latest(root: Path) -> RestoredState:
+    saved = read_state(root / "out/state")
+    assert saved is not None
+    return saved
+
+
+def train(
+    root: Path,
+    settings: SelfPlay,
+    *,
+    updates: int,
+    resume: bool = False,
+) -> Path:
+    with (
+        patch.dict(os.environ, ETUDE_OUT=str(root / "out")),
+        attempt(root, resume=resume) as run,
+    ):
+        return loop.self_play(settings, run, updates=updates)
+
+
+def stop_after(root: Path, settings: SelfPlay, update: int) -> None:
+    stop = root / "stop"
+    with (
+        patch.dict(os.environ, ETUDE_OUT=str(root / "out"), ETUDE_STOP_FILE=str(stop)),
+        pytest.raises(Stopped),
+        attempt(root) as run,
+    ):
+        steps = run.steps
+
+        def request_stop(clock: str, *, to: int) -> Iterator[int]:
+            for current in steps(clock, to=to):
+                yield current
+                if current == update:
+                    stop.touch()
+
+        with patch.object(run, "steps", request_stop):
+            loop.self_play(settings, run, updates=update + 1)
+    assert latest(root).record.at["updates"] == update
 
 
 def captured_rollout() -> tuple[PolicyCheckpoint, RolloutBatch]:

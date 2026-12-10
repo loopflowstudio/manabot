@@ -22,3 +22,11 @@ fn token_producer_corsair_captain() {
     assert_eq!(s.game().characteristics(pirate).pt(), (3, 3));
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+#[test]
+fn corsair_captain_leaving_makes_marked_damage_lethal() {
+    crate::support::cards::lord_departure_makes_marked_damage_lethal(
+        "Corsair Captain",
+        "Swab Goblin",
+    );
+}

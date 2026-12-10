@@ -32,6 +32,17 @@ def test_public_api_matches_snapshot() -> None:
     )
 
 
+def test_definitions_digest_accepts_an_iterable_of_references() -> None:
+    from managym import definitions_digest
+
+    names = ("Mountain", "Gray Ogre", "token.treasure")
+    digest = definitions_digest(name for name in names)
+    assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    assert definitions_digest((*reversed(names), "Mountain")) == digest
+    with pytest.raises(ValueError, match="unknown card definition: No such card"):
+        definitions_digest(["Mountain", "No such card"])
+
+
 def test_native_format_requires_published_methods_at_runtime(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -232,3 +243,27 @@ def test_record_requires_a_readable_baseline(
     assert main() == 1
     assert "Restore tests/public_api.json" in capsys.readouterr().err
     assert (path.read_bytes() if path.exists() else None) == contents
+
+
+def test_native_module_all_exposes_no_private_symbols() -> None:
+    """Private PyO3 functions use setattr so _managym.__all__ stays public-only."""
+    import managym
+
+    leaked = [
+        name
+        for name in getattr(managym._managym, "__all__", ())
+        if name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
+    ]
+    assert leaked == [], f"Private symbols leaked into managym._managym.__all__: {leaked}"
+
+    pattern = re.compile(r"\.add_function\s*\(\s*wrap_pyfunction!\s*\(\s*_")
+    violations = [
+        f"{path.relative_to(ROOT)}:{lineno}: {line.strip()}"
+        for path in sorted((ROOT / "managym/src/python").rglob("*.rs"))
+        for lineno, line in enumerate(path.read_text().splitlines(), start=1)
+        if pattern.search(line)
+    ]
+    assert violations == [], (
+        "Register private PyO3 functions with m.setattr instead of m.add_function:\n"
+        + "\n".join(violations)
+    )

@@ -1,0 +1,20 @@
+[
+  {
+    "key": "atq.feldons_cane",
+    "scryfall_id": "bb6af436-bcfd-4d47-a1aa-e84b587a725a",
+    "name": "Feldon's Cane",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Exiled"}
+        ],
+        "mana_cost": "{0}",
+        "effects": ["ShuffleGraveyardIntoLibrary"]
+      }
+    ],
+    "text_box": "{T}, Exile this artifact: Shuffle your graveyard into your library."
+  }
+]

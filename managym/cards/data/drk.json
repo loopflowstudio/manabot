@@ -1,0 +1,22 @@
+[
+  {
+    "key": "drk.ball_lightning",
+    "scryfall_id": "c1ba83ab-83f5-421d-bba1-0f925870b5c8",
+    "name": "Ball Lightning",
+    "mana_cost": "{R}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 6,
+    "toughness": 1,
+    "keywords": ["haste", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nHaste (This creature can attack and {T} as soon as it comes under your control.)\nAt the beginning of the end step, sacrifice this creature."
+  }
+]

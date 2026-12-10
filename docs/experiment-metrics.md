@@ -109,23 +109,21 @@ updates = updates_from_run(read(runs_dir, experiment, run_id))
 
 ## Evaluation
 
-Win fraction counts wins over all valid games; draws are not wins. The source
-monitor also retains score (win + half draw) and draw fractions. Latest evaluation
-is checkpoint status, not a ranking of variants. Each row identifies the original
-checkpoint's updates/transitions, training-time lag, opponent and completed/planned
-game counts. Incomplete or failed evaluation attempts cannot supply rates.
+Win fraction counts wins over all valid games; draws are not wins. Evaluation
+tables (`plays`) also retain score (win + half draw) and draw outcomes. Latest
+evaluation is checkpoint status, not a ranking of variants. Incomplete or failed
+evaluation attempts cannot supply rates.
 
-The saved 95% percentile interval resamples complete four-leg deals, retaining
+The 95% percentile interval resamples complete four-leg deals, retaining
 both deck and seat assignments. It conditions on one checkpoint and does not
 measure training-seed uncertainty. One deal can yield a zero-width interval,
-including in the tiny demo; this does not establish precision. Monitoring deals
-are inspected development evidence, not the scientific held-out endpoint cohort.
+including in the tiny demo; this does not establish precision.
 
-A `MonitorResult` (`monitor.json`) retains raw game rows, score/draw
-intervals, protocol, artifact digest and opponent identity;
-`python -m manabot.reports.training --evaluations` publishes saved results as
-Etude curves ([training](training.md#checkpoint-evaluation)). Report paired independent-seed effects under the scientific
-protocol before making a method claim; never pool games as independent fits.
+Etude stores `plays`, `behaviour`, and card tables alongside gzipped
+`GameEvidence` blobs, and `uv run etude report ...` renders evaluation curves
+([training](training.md#checkpoint-evaluation)). Report paired independent-seed
+effects under the scientific protocol before making a method claim; never pool
+games as independent fits.
 
 ## Comparisons
 
@@ -253,6 +251,11 @@ The report totals these only where both are present, names the record count, and
 separately counts explicit skips and records without a loss. Missing retention is
 unavailable, never zero. Optimizer exposures can differ from selected rows because
 recipes can reuse rows or select actor and critic samples differently.
+`source_selection/<source>/eligible`,
+`source_selection/<source>/retained`, and `source_selection/<source>/critic_rows`
+track each source's (`fresh` or `snapshot`) eligible rows, actor-retained rows,
+and rows reaching critic loss (which diverge when `filter_scope="actor"` or
+`snapshot_critic_scope="all"`).
 
 `actor_advantage_abs_mean` records the mean absolute policy advantage on the
 rows retained for the actor, multiplied by `advantage_scale`. Damped updates
@@ -457,6 +460,25 @@ castable spell** (`cast_timing/main1/advantage_mean` and
 `cast_timing/main1/retention_rate`) immediately after **Retained rows** and
 ahead of the per-module norm charts.
 
+## Fresh critic Brier
+
+Damped-policy updates log `fresh_critic_brier/overall` and each populated
+`fresh_critic_brier/decile_0` through `decile_9` using collection-time
+predictions. Each score is the mean squared error between the predicted win
+probability `clip((V + 1) / 2, 0, 1)` and the observed outcome (loss 0, draw
+0.5, win 1).
+
+Each fresh same-seat trajectory with a terminal win, draw or loss contributes
+one mean overall and one to each decile it visits. Progress runs from its
+first collected decision to its terminal decision. A singleton falls in
+decile 0. With exact quotas, a terminal segment may start partway through a
+game. Snapshot rows and bootstrapped tails contribute nothing. Updates with
+no qualifying trajectories omit these metrics.
+
+Brier includes variance from future draws and policy sampling. The offline
+[real-game value lens](evaluation.md#real-game-value-lens) estimates that
+variance on fixed held-out roots.
+
 ## Checkpoint behaviour against the heuristic
 
 Read the eleven curves beside **Score against the heuristic** in the Elemental,
@@ -483,35 +505,14 @@ curves count declared creatures that died in combat while their opposing
 combatant survived (for attackers, all their blockers survived). The denominator
 includes forced blocks and excludes blocks forbidden by menace. A block
 that prevents lethal damage can count. **Turns per game** gives the game
-length behind these rates. See the [measurement definitions](evaluation.md#custom-statistics-for-every-evaluation-game)
+length behind these rates. See the [measurement definitions](evaluation.md#play-behaviour-and-custom-statistics)
 for mana availability, combat deaths and replay coverage.
 
 ## Self-play
 
-A run's self-play outcomes, pooled into windows of updates:
-
-```python
-from etude.train.read import read
-from manabot.reports.self_play import self_play_points
-from manabot.reports.update_metrics import updates_from_run
-
-updates = updates_from_run(read(runs_dir, experiment, run_id))
-points = self_play_points(list(updates.values()), window_updates=100)
-points[0]
-```
-
-```text
-SelfPlayPoint(update=100, deck='7d663f0e…', opponent_deck='fc948195…', seat=0, wins=212, losses=187, draws=1)
-```
-
-`window_updates` defaults to 100 and must be a positive integer; use 1 to
-inspect individual updates. Each point holds joint deck, opposing deck,
-native seat (0 is on the play), win/loss/draw counts and the window's last
-update.
-
 Self-play deck and play/draw win rates describe the training distribution, not
 playing strength. The panels plot completed outcomes in non-overlapping
-training-update windows. Each game contributes one
+training-update windows from the run's Etude metrics. Each game contributes one
 observation on the play (seat 0, the engine's first player) and one on the draw
 (seat 1). A drawn game counts in the denominator but not as a win. Rates weight
 completed games, not updates or stream allocations.

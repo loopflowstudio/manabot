@@ -1,0 +1,200 @@
+[
+  {
+    "key": "lrw.austere_command",
+    "scryfall_id": "8ee73fe8-d52b-43bb-ab91-5545192be676",
+    "notes": ["Chosen modes resolve in printed order (CR 700.2d)."],
+    "name": "Austere Command",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Artifact"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Enchantment"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature", "max_mana_value": 3}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature", "min_mana_value": 4}
+              }
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater."
+  },
+  {
+    "key": "lrw.crib_swap",
+    "scryfall_id": "a9044585-4d44-42fb-ad7b-e0e224fbc502",
+    "notes": ["The controller as the creature last existed on the battlefield."],
+    "name": "Crib Swap",
+    "mana_cost": "{2}{W}",
+    "types": ["Instant", "Kindred"],
+    "subtypes": ["Shapeshifter"],
+    "keywords": ["changeling"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.shapeshifter_1_1_changeling", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nExile target creature. Its controller creates a 1/1 colorless Shapeshifter creature token with changeling."
+  },
+  {
+    "key": "lrw.imperious_perfect",
+    "scryfall_id": "706fce74-fed9-4bf7-949d-7df6bef29238",
+    "name": "Imperious Perfect",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{G}",
+        "effects": [{"effect": "CreateToken", "token": "token.elf_warrior_1_1_g", "count": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Elf"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Elves you control get +1/+1.\n{G}, {T}: Create a 1/1 green Elf Warrior creature token."
+  },
+  {
+    "key": "lrw.nameless_inversion",
+    "scryfall_id": "94b4e4d2-2358-48d2-9a2a-3d17afea28f5",
+    "name": "Nameless Inversion",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant", "Kindred"],
+    "subtypes": ["Shapeshifter"],
+    "keywords": ["changeling"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 3, "toughness": -3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetCreatureTypes": []},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nTarget creature gets +3/-3 and loses all creature types until end of turn."
+  },
+  {
+    "key": "lrw.silvergill_adept",
+    "scryfall_id": "9e07a38a-2d88-4b01-9634-f24cbc8d96d6",
+    "name": "Silvergill Adept",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [
+      {"Pay": {"AnyOf": [{"cost": "Reveal", "subtype": "Merfolk"}, {"Mana": "{3}"}]}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, reveal a Merfolk card from your hand or pay {3}.\nWhen this creature enters, draw a card."
+  },
+  {
+    "key": "lrw.springleaf_drum",
+    "scryfall_id": "fa8b09d0-fbd2-4441-9d87-02450412e0db",
+    "name": "Springleaf Drum",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Tap": [{"predicate": {"card_type": "Creature"}}, "Printed"]}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Tap an untapped creature you control: Add one mana of any color."
+  }
+]

@@ -55,7 +55,8 @@
 use std::collections::HashSet;
 
 use super::{
-    Color, Mana, ManaCost, Obligation, PaymentModel, PaymentStep, SourcePolicy, SourceReservation,
+    Color, Mana, ManaCost, Obligation, PaymentModel, PaymentQuery, PaymentStep, SourcePolicy,
+    SourceReservation,
 };
 
 /// The most follow-up costs one payment is judged against.
@@ -491,9 +492,8 @@ impl<'a> Chooser<'a> {
         followup: &ManaCost,
     ) -> bool {
         model.tapped(taps.iter().copied().chain(reserved)).payable(
-            leftover.clone(),
-            vec![Obligation::mana(followup.clone())],
-            SourcePolicy::FixedOnly,
+            PaymentQuery::new(leftover, &[Obligation::mana(followup.clone())])
+                .with_policy(SourcePolicy::FixedOnly),
         )
     }
 
@@ -923,7 +923,7 @@ mod tests {
     use super::{PaymentProbe, Reluctance, Stage, TapChoice, CHECKS, LEFTOVERS, SPEND_STATES};
     use crate::flow::mana::{
         tests::{source, tapping_ability, SEARCHED},
-        ChosenObjects, ManaActivation, Obligation, PaymentModel, SourcePolicy,
+        ChosenObjects, ManaActivation, Obligation, PaymentModel, PaymentQuery, SourcePolicy,
     };
     use crate::state::{
         game_object::PermanentId,
@@ -932,6 +932,7 @@ mod tests {
 
     fn lands(outputs: &[&str]) -> PaymentModel<'static> {
         PaymentModel {
+            scan: None,
             coupled: None,
             sources: outputs
                 .iter()
@@ -940,6 +941,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .into(),
             life: super::super::tests::life_budget(20),
+            life_colors: 0,
             cache: None,
         }
     }
@@ -1060,22 +1062,24 @@ mod tests {
         assert_eq!(choice.taps, [0, 1, 2]);
         assert_eq!((choice.checks, choice.followups), (0, 0));
         assert!(choice.searches <= 3 && searched <= 3);
-        assert!(model.tapped(choice.taps.iter().copied()).payable(
-            Mana::parse("RRG"),
-            vec![pay("1G"), pay("R")],
-            SourcePolicy::All,
-        ));
+        assert!(model
+            .tapped(choice.taps.iter().copied())
+            .payable(PaymentQuery::new(
+                &Mana::parse("RRG"),
+                &[pay("1G"), pay("R")]
+            ),));
         // A tail the pool already covers lets the surplus go, and the saved
         // cost is still payable from the board that leaves.
         let tail = [pay("G")];
         let model = lands(&["R", "R", "G", "G"]);
         let (choice, _) = choose(&model, "1G", &tail, None);
         assert_eq!(choice.taps, [0, 2]);
-        assert!(model.tapped(choice.taps.iter().copied()).payable(
-            Mana::parse("RG"),
-            vec![pay("1G"), pay("G")],
-            SourcePolicy::All,
-        ));
+        assert!(model
+            .tapped(choice.taps.iter().copied())
+            .payable(PaymentQuery::new(
+                &Mana::parse("RG"),
+                &[pay("1G"), pay("G")]
+            ),));
         // An exact pool asks nothing.
         let (choice, searched) = choose(&lands(&["G", "G", "G"]), "G", &[pay("GG")], None);
         assert_eq!((choice.taps, choice.searches, searched), (vec![0], 0, 0));

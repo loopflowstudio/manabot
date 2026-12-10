@@ -83,9 +83,20 @@ fn cityscape_leveler_cast_trigger_names_its_spell_on_the_stack_as_source() {
     let (StackObject::Spell(spell), trigger) = (&stack[0], &stack[1]) else {
         panic!("the spell is under its cast trigger");
     };
+    let StackObject::TriggeredAbility(cast_trigger) = trigger else {
+        panic!("expected the printed cast trigger");
+    };
+    assert!(cast_trigger.inline.is_none());
+    assert_eq!(cast_trigger.ability_index, 0);
     let spell = spell.object;
     let key = format!("stack_source:{}", trigger.id().0);
     let observation = Observation::for_player(s.game(), PlayerId(0));
+    let description = observation.stack_objects[0].description.as_deref().unwrap();
+    assert!(
+        description.starts_with("Cityscape Leveler — When you cast this spell:"),
+        "{description}"
+    );
+    assert!(observation.continuation[0].program.is_empty());
     let shown = observation
         .stack_objects
         .iter()
@@ -134,9 +145,13 @@ fn powerstone_mana_pays_for_artifact_spells_but_not_nonartifact_spells() {
     ] {
         let mut s = five_color_unfunded_setup(&["Cityscape Leveler", "Gray Ogre"]);
         s.force_card_in_hand(0, name);
-        s.game_mut()
+        let stone = s
+            .game_mut()
             .create_token("token.powerstone", PlayerId(0))
             .expect("powerstone");
+        let face = s.game().characteristics(stone);
+        assert!(face.types.is_artifact());
+        assert!(face.subtypes.iter().any(|subtype| subtype == "Powerstone"));
         s.set_player_mana_pool(0, pool);
         s.game_mut().scenario_refresh_priority().unwrap();
         let object = find_owned_card(&s, 0, name);
@@ -156,6 +171,7 @@ fn unearthed_cityscape_leveler_has_haste_and_is_exiled_instead_of_destroyed() {
     spend_colorless(&mut s);
     settle_targeting(&mut s, Target::Player(PlayerId(1)));
     let leveler = permanent_named(&s, "Cityscape Leveler");
+    assert!(powerstones(&s, 0).is_empty() && powerstones(&s, 1).is_empty());
     assert!(s
         .game()
         .characteristics(leveler)
@@ -171,6 +187,33 @@ fn unearthed_cityscape_leveler_has_haste_and_is_exiled_instead_of_destroyed() {
 }
 
 #[test]
+fn unearthed_cityscape_leveler_does_not_return_a_card_that_left_the_graveyard() {
+    use crate::support::{
+        game::move_card,
+        play::{settle, target_opponent},
+    };
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Cityscape Leveler", "Lightning Bolt"]);
+    let object = plant_in_graveyard(&mut s, 0, "Cityscape Leveler");
+    activate_card(&mut s, object, 0);
+    spend_colorless(&mut s);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::ActivatedAbility(_)]
+    ));
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    move_card(&mut s, object, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    assert!(s
+        .battlefield_permanents_named(0, "Cityscape Leveler")
+        .is_empty());
+}
+
+#[test]
 fn unearthed_cityscape_leveler_is_exiled_at_the_next_end_step() {
     let mut s = five_color_setup(&["Cityscape Leveler"]);
     let object = plant_in_graveyard(&mut s, 0, "Cityscape Leveler");
@@ -178,7 +221,25 @@ fn unearthed_cityscape_leveler_is_exiled_at_the_next_end_step() {
     spend_colorless(&mut s);
     settle_targeting(&mut s, Target::Player(PlayerId(1)));
     assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    let leveler = permanent_named(&s, "Cityscape Leveler");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        leveler,
+        managym::state::effect::Modification::LoseAllAbilities,
+    );
     s.advance_to_step(StepKind::End);
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let description = obs
+        .stack_objects
+        .last()
+        .unwrap()
+        .description
+        .as_deref()
+        .unwrap();
+    assert!(
+        description.starts_with("Cityscape Leveler — delayed ability:"),
+        "{description}"
+    );
     settle_targeting(&mut s, Target::Player(PlayerId(1)));
     assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
 }
@@ -329,4 +390,412 @@ fn demolition_field_destroys_nonbasic_and_lets_both_players_search_untapped_basi
     let our_perm = crate::support::inspect::permanent_of(&s, our_basic).unwrap();
     assert!(!tapped(&s, their_perm));
     assert!(!tapped(&s, our_perm));
+}
+
+/// Giant Cindermaw is a 4/3 trampler, and while it is on the battlefield no
+/// player gains life: a lifelinker's damage gains nothing, and gaining resumes
+/// once it leaves.
+#[test]
+fn giant_cindermaw_stops_life_gain_while_on_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        play::{attack_with, enter_and_settle},
+    };
+    crate::printed_creature_combat("Giant Cindermaw", 4, 3, &[Keyword::Trample]);
+    for (maw_leaves, life) in [(false, 20), (true, 21)] {
+        let mut s = five_color_setup(&["Giant Cindermaw", "Healer's Hawk"]);
+        let maw = enter_and_settle(&mut s, "Giant Cindermaw");
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        clear_summoning_sickness(&mut s, hawk);
+        if maw_leaves {
+            move_card(&mut s, maw, ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, hawk);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 19);
+        s.assert_life(0, life);
+    }
+}
+
+#[test]
+fn deadly_riposte_does_not_gain_life_when_its_target_untaps() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, resolve_top, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Deadly Riposte", "Hill Giant", "Emerald Charm", "Bear Cub"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    // The spare target keeps target selection explicit.
+    let spare = s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.game_mut().state.permanents[spare]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    cast(&mut s, "Deadly Riposte");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "G");
+    let charm = force_new_card_in_hand(&mut s, 1, "Emerald Charm");
+    cast_card(&mut s, charm);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_top(&mut s);
+    assert!(!permanent(&s, giant).tapped);
+    settle(&mut s);
+    assert_eq!(permanent(&s, giant).damage, 0);
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn demolition_field_searches_for_an_indestructible_target_but_not_an_illegal_one() {
+    use crate::support::{
+        game::{move_card, until_end_of_turn},
+        inspect::{card_of, library_card},
+        play::{activate, choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::Keywords, effect::Modification, player::ManaPayment},
+    };
+
+    let mut s = five_color_setup(&["Demolition Field", "Azorius Guildgate"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let field = s.force_permanent_on_battlefield(0, "Demolition Field");
+    let gate = s.force_permanent_on_battlefield(1, "Azorius Guildgate");
+    let target = card_of(&s, gate);
+    until_end_of_turn(
+        &mut s,
+        gate,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    activate(&mut s, field, 0);
+    assert!(s.choose_target(Target::Permanent(gate)));
+    let mut illegal = s.clone();
+    move_card(&mut illegal, target, ZoneType::Hand);
+    crate::support::play::resolve_top(&mut illegal);
+    assert_eq!(illegal.action_space().kind, ActionSpaceKind::Priority);
+    assert!(illegal.game().state.stack_objects.is_empty());
+    assert!(illegal.battlefield_permanents_named(1, "Island").is_empty());
+    assert!(illegal.battlefield_permanents_named(0, "Forest").is_empty());
+
+    for (player, name) in [(1, "Island"), (0, "Forest")] {
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(s.action_space().player, Some(PlayerId(player)));
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        let basic = library_card(&s, player, name);
+        select_card(&mut s, basic);
+        assert_eq!(zone_of(&s, basic), Some(ZoneType::Battlefield));
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn giant_cindermaw_prevents_life_gain_but_not_the_rest_of_the_spell() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast_card, settle},
+    };
+    use managym::state::{
+        ability::{Effect, EffectValue, PlayerQuantity, PlayerSelector},
+        player::ManaPayment,
+    };
+
+    for fixed_total in [false, true] {
+        let mut s = five_color_setup(&["Giant Cindermaw", "Sorin's Thirst", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Giant Cindermaw");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        let thirst = move_to_hand(&mut s, "Sorin's Thirst");
+        if fixed_total {
+            // CR 119.5: setting life to 25 means gaining the difference.
+            let life = EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal);
+            let gain = Effect::gain_life(EffectValue::Fixed(25).minus(life));
+            let gain_instruction = s.game_mut().state[thirst]
+                .spell_effects
+                .effects_mut()
+                .unwrap()
+                .last_mut()
+                .unwrap();
+            assert!(matches!(gain_instruction, Effect::GainLife { .. }));
+            *gain_instruction = gain;
+        }
+        let mut without = s.clone();
+        let maw = permanent_named(&without, "Giant Cindermaw");
+        let source = crate::support::inspect::card_of(&without, maw);
+        crate::support::game::move_card(&mut without, source, ZoneType::Hand);
+        for (branch, life) in [
+            (&mut s, 20),
+            (&mut without, if fixed_total { 25 } else { 22 }),
+        ] {
+            cast_card(branch, thirst);
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+            settle(branch);
+            assert_eq!(zone_of(branch, card), Some(ZoneType::Graveyard));
+            branch.assert_life(0, life);
+        }
+    }
+}
+
+#[test]
+fn unearthed_cityscape_leveler_keeps_its_replacement_after_the_delayed_trigger_is_countered() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Cityscape Leveler", "Consign to Memory"]);
+    let object = plant_in_graveyard(&mut s, 0, "Cityscape Leveler");
+    activate_card(&mut s, object, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    let [StackObject::TriggeredAbility(trigger)] = s.game().state.stack_objects.as_slice() else {
+        panic!("expected the unearth delayed trigger");
+    };
+    let target = Target::StackAbility(trigger.id);
+    let consign = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
+    s.set_player_mana_pool(1, "U");
+    s.pass_priority();
+    cast_card(&mut s, consign);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(target));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    move_card(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}
+
+#[test]
+fn copying_a_tapped_powerstone_makes_an_untapped_copy_with_the_same_mana() {
+    use crate::support::{
+        game::{set_counters, until_end_of_turn},
+        inspect::tapped,
+        play::{choose, choose_mode, settle, tap_for_mana},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            effect::Modification,
+            mana::{Mana, ManaRestriction},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&["Sublime Epiphany"]);
+    let stone = s
+        .game_mut()
+        .create_token("token.powerstone", PlayerId(0))
+        .unwrap();
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "4UU");
+    tap_for_mana(&mut s, stone);
+    assert!(tapped(&s, stone));
+    until_end_of_turn(&mut s, stone, Modification::BecomeCreature);
+    set_counters(&mut s, stone, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sublime Epiphany");
+    choose_mode(&mut s, 3);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(stone)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let copy = s
+        .battlefield_permanents_named(0, "Powerstone Token")
+        .into_iter()
+        .find(|&id| id != stone)
+        .unwrap();
+    assert!(!tapped(&s, copy));
+    assert!(!s.game().characteristics(copy).is_creature());
+    s.set_player_mana_pool(0, "");
+    tap_for_mana(&mut s, copy);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::restricted_to(ManaRestriction::ExceptNonartifactSpells, [0, 0, 0, 0, 0, 1],)
+    );
+}
+
+#[test]
+fn flickering_unearthed_cityscape_leveler_ends_both_unearth_effects() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, now},
+        play::{resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Cityscape Leveler", "Flickering Hound", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Flickering Hound");
+    let object = plant_in_graveyard(&mut s, 0, "Cityscape Leveler");
+    activate_card(&mut s, object, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let old = permanent_named(&s, "Cityscape Leveler");
+    let old_object = card_of(&s, old);
+    cast(&mut s, "Llanowar Elves");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(old)));
+    resolve_top(&mut s);
+    let new = now(&s, object);
+    assert_ne!(old_object, new);
+    assert_eq!(zone_of(&s, new), Some(ZoneType::Battlefield));
+    settle(&mut s);
+
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, new), Some(ZoneType::Battlefield));
+    move_card(&mut s, new, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, new), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn powerstone_mana_pays_for_artifact_and_creature_activations_and_ward() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{card_of, zone_of},
+        play::{activate, cast_card, choose, settle, tap_for_mana},
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Swiftfoot Boots",
+        "Spectral Sailor",
+        "Dragonfly Swarm",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+    let stone = s
+        .game_mut()
+        .create_token("token.powerstone", PlayerId(0))
+        .unwrap();
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    let sailor = s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    let swarm = s.force_permanent_on_battlefield(1, "Dragonfly Swarm");
+    let swarm_card = card_of(&s, swarm);
+    clear_summoning_sickness(&mut s, sailor);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, stone);
+    activate(&mut s, boots, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(sailor)));
+    }
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, boots).attached_object(),
+        Some(card_of(&s, sailor))
+    );
+
+    s.game_mut().state.permanents[stone]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.set_player_mana_pool(0, "2U");
+    let before = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, sailor, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, before + 1);
+    assert!(
+        permanent(&s, stone).tapped,
+        "Powerstone paid part of the draw activation"
+    );
+
+    s.game_mut().state.permanents[stone]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.set_player_mana_pool(0, "R");
+    let bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(swarm)));
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert!(permanent(&s, stone).tapped, "Powerstone paid the ward fee");
+    assert_eq!(zone_of(&s, swarm_card), Some(ZoneType::Graveyard));
+}
+
+/// Loran's entry may destroy an artifact or enchantment (nothing else), and
+/// its tap ability draws for its controller and the targeted opponent.
+#[test]
+fn loran_destroys_an_artifact_on_entry_then_taps_for_a_shared_draw() {
+    use crate::support::{
+        inspect::hand,
+        play::{activate, cast, choose, settle, target_opponent},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+    let mut s = five_color_setup(&["Loran of the Third Path", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Loran of the Third Path");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(
+        s.battlefield_permanents_named(1, "Gray Ogre")[0]
+    )));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ring),
+    );
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    let loran = s.battlefield_permanents_named(0, "Loran of the Third Path")[0];
+    crate::support::game::clear_summoning_sickness(&mut s, loran);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+    activate(&mut s, loran, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), mine + 1);
+    assert_eq!(hand(&s, 1).len(), theirs + 1);
+}
+
+/// With no artifact or enchantment to destroy, Loran's entry trigger puts no
+/// target on the stack and the game proceeds (CR 603.3d).
+#[test]
+fn loran_with_no_artifact_or_enchantment_enters_without_a_target() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Loran of the Third Path", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Loran of the Third Path");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Loran of the Third Path")
+            .len(),
+        1
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// With no legal opponent to target (CR 602.2b, 115.2), Loran's tap ability
+/// is not offered: it cannot be activated and nobody draws.
+#[test]
+fn loran_cannot_activate_while_the_only_opponent_has_hexproof() {
+    use crate::support::play::{cast, settle};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Loran of the Third Path", "Crystal Barricade"]);
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    cast(&mut s, "Loran of the Third Path");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let loran = s.battlefield_permanents_named(0, "Loran of the Third Path")[0];
+    crate::support::game::clear_summoning_sickness(&mut s, loran);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateAbility { permanent, .. } if *permanent == loran
+    )));
 }

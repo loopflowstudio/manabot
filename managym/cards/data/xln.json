@@ -1,0 +1,317 @@
+[
+  {
+    "key": "xln.bishops_soldier",
+    "scryfall_id": "d954677c-2de6-440a-90d0-bab2e0c8b4af",
+    "name": "Bishop's Soldier",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "text_box": "Lifelink (Damage dealt by this creature also causes you to gain that much life.)"
+  },
+  {
+    "key": "xln.captain_lannery_storm",
+    "scryfall_id": "5ab86a8a-7a0a-473e-9a97-da2fe0ab866c",
+    "name": "Captain Lannery Storm",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Treasure"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhenever Captain Lannery Storm attacks, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever you sacrifice a Treasure, Captain Lannery Storm gets +1/+0 until end of turn."
+  },
+  {
+    "key": "xln.crushing_canopy",
+    "scryfall_id": "a66b0e45-e585-44f3-8d2b-e887330ba138",
+    "name": "Crushing Canopy",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "keyword": "flying",
+                "card_type": "Creature"
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Enchantment"}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment."
+  },
+  {
+    "key": "xln.dive_down",
+    "scryfall_id": "b33e493e-1aef-43b3-9716-52158b002430",
+    "name": "Dive Down",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "modification": {"ModifyPt": {"power": 0, "toughness": 3}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature you control gets +0/+3 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "xln.new_horizons",
+    "scryfall_id": "15b12c75-1248-4c81-90cf-28e341a885cf",
+    "name": "New Horizons",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "AttachedHas",
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 2}]
+      }
+    ],
+    "text_box": "Enchant land\nWhen this Aura enters, put a +1/+1 counter on target creature you control.\nEnchanted land has \"{T}: Add two mana of any one color.\""
+  },
+  {
+    "key": "xln.pirate_s_cutlass",
+    "scryfall_id": "b3e7e871-19cf-486d-bacb-1499fe066974",
+    "name": "Pirate's Cutlass",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Attach",
+              "attachment": "This",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Pirate"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 1}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, attach it to target Pirate you control.\nEquipped creature gets +2/+1.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "xln.rivers_rebuke",
+    "scryfall_id": "fda8ef30-bbfa-4857-9750-0dd0def8b13f",
+    "name": "River's Rebuke",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "controller": "TargetPlayer"
+        },
+        "to": "Hand"
+      }
+    ],
+    "text_box": "Return all nonland permanents target player controls to their owner's hand."
+  },
+  {
+    "key": "xln.settle_the_wreckage",
+    "scryfall_id": "9cbd346e-098a-4cf6-a72f-468376fd2e8f",
+    "notes": [
+      "\"That many\" counts every exiled creature, tokens included. Not searching leaves their library unshuffled."
+    ],
+    "name": "Settle the Wreckage",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+          "controller": "TargetPlayer"
+        },
+        "to": "Exile"
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "Target",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": {"value": "Objects", "of": "Moved"},
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ],
+              []
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "xln.sorcerous_spyglass",
+    "scryfall_id": "85506a24-8d60-475c-9f43-65994caca7d4",
+    "name": "Sorcerous Spyglass",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
+        "kind": "CantActivateNonmanaAbilities"
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": "CardName", "look_at_opponent_hand": true}
+    ],
+    "text_box": "As this artifact enters, look at an opponent's hand, then choose any card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
+  },
+  {
+    "key": "xln.storm_fleet_spy",
+    "scryfall_id": "f7c33ef4-60bb-4f95-92a5-7abedaac6767",
+    "name": "Storm Fleet Spy",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"if": "AttackedThisTurn"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Raid — When this creature enters, if you attacked this turn, draw a card."
+  }
+]

@@ -1,7 +1,7 @@
 // scenario_tests.rs
 // Tests for the scenario / state-injection surface (flow/scenario.rs,
-// agent::env scenario_* passthroughs). This is the substrate of the Python
-// competency harness (manabot/verify/competency.py): construct an exact
+// agent::env scenario_* passthroughs). This is the substrate of Python
+// harnesses (manabot/env/target_practice.py): construct an exact
 // mid-game position, refresh the action space, and play from it.
 
 use std::collections::BTreeMap;
@@ -66,6 +66,7 @@ fn observation_preserves_committed_card_move_zones() {
             controller: PlayerId(1),
             face_down: false,
             discarded: false,
+            public_source: true,
             visible: true,
         }],
     );
@@ -213,8 +214,8 @@ fn ready_flag_controls_summoning_sickness() {
 
     let ready_perm = game.state.permanents[ready].as_ref().unwrap();
     let sick_perm = game.state.permanents[sick].as_ref().unwrap();
-    assert!(!ready_perm.summoning_sick);
-    assert!(sick_perm.summoning_sick);
+    assert!(!ready_perm.without_continuous_control);
+    assert!(sick_perm.without_continuous_control);
 }
 
 /// Injected lands count toward castability after a refresh: Counterspell in

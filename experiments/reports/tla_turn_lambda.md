@@ -1,191 +1,89 @@
-# Own-turn trace decay on TLA trophies
+# Counting turns changed which decisions the actor learned from
 
-**Exploratory report, Stage 1 in progress.** On training seed `40902`, the own-turn policy arm retained `27.5%` of pass-priority decisions over updates `11–20`, compared with `16.8%` for the control and `16.9%` for higher per-decision policy λ. Under the same global top-quartile filter, the own-turn arm retained `12.9%` of terminal decisions and `18.6%` of blocker declarations, down from `73.1%` and `43.3%` in the control. Full-batch critic explained variance over that window was `0.920` with own-turn policy decay and `0.914` in the control.
+On the early TLA runs, counting trace decay by own turns raised
+pass-priority retention from **16.8% to 27.5%**. More passes fit into the
+same actor budget, but fewer blockers and game-ending decisions made the
+cut. No held-out games had scored at this snapshot, so we do not yet
+know whether the policy waits for better casts or plays stronger Magic.
 
-The two candidates took `37.7–40.0%` less active time per update over updates `1–20` and used PR #700's teacher-forward optimization. The control predates that optimization, which confounds equal-time comparisons. The December 3, 00:20 UTC snapshot had zero held-out games. Update-100 evaluation on `mini-r2` will measure playing strength, cast timing and critic calibration before Stage 2 selection. Nine Stage 1 arms still await Colab placement or admission.
+## Why change the clock?
 
-## Question
+With the control's policy λ of 0.50 per decision, eight mechanical
+decisions attenuate a later surprise to 1/256 of its weight. Own-turn
+decay at 0.50 keeps that weight within a round, from the player's own
+turn through the opponent's reply, then halves it on the next own-turn
+start. The higher per-decision arm (λ = 0.85) asks whether a longer
+horizon is enough without changing how time is counted.
 
-On the stabilized `w384l8` TLA trophy self-play stack with policy-only kickstarting, does counting policy or critic trace decay (λ) in **own-turn rounds** rather than per mechanical decision:
+The three arms below share the stabilized `w384l8` TLA trophy recipe
+and a single training seed. All keep the critic at 0.80 per decision,
+use policy-only kickstarting with a 200-update fade, and give the actor
+the global top quartile of absolute advantages. The critic trains on
+all rows.
 
-1. Improve held-out playing strength head-to-head against the incumbent per-decision recipe and against the `native-v4` heuristic at matched updates and matched active training time?
-2. Reduce Main 1 spell-casting impatience—increasing Main 2 and opponent-turn casting when both casting and passing are legal—without hurting critic calibration or playing strength?
-3. Benefit further from softening the global actor advantage filter from top-quartile (`0.75`) to top-half (`0.50`) if an own-turn setting advances past screening?
+## Where the actor budget went
 
-The motivation is credit attenuation across multi-decision turns. At the incumbent per-decision policy λ = `0.50`, eight mechanical decisions inside one turn carry only `0.50^8 = 1/256` of a later surprise. At λ = `0.50` per own turn, all decisions within one round (own Main 1, combat, own Main 2, and the following opponent turn) keep weight `1.0`, and decay applies only when the learning seat starts a new own turn (including extra turns), so crossing two own-turn starts carries `0.25`. Including a higher per-decision policy arm (`0.85`) separates horizon length from the turn-based clock unit.
+| Rows retained, updates 11–20 | Decision λ 0.50 | Decision λ 0.85 | Own-turn λ 0.50 |
+| --- | ---: | ---: | ---: |
+| Pass priority | 16.8% (25,665 / 152,807) | 16.9% (23,104 / 136,855) | 27.5% (31,270 / 113,878) |
+| Cast spell | 25.3% | 27.9% | 27.0% |
+| Declare attacker | 32.3% | 29.5% | 22.9% |
+| Declare blocker | 43.3% | 34.3% | 18.6% |
+| Last decision of the game | 73.1% | 31.5% | 12.9% |
+| Decisions at least five steps from game end | 23.7% | 24.7% | 25.7% |
 
-Stage 1 and Stage 2 are exploratory screening and branching stages. Stage 3 confirmation requires committing a finding paragraph (finalist, expected numeric effect, refuting result, strongest confound, matching clocks, remaining cap, and paired deals) before scoring its first confirmation game.
+Higher per-decision λ kept more passes on the identical first rollout
+(16.9% vs 12.6% in the control), but that difference was gone by updates
+11–20. Own-turn decay still kept 27.0% of passes in updates 21–24.
 
-## Method
+The own-turn sums lifted the absolute-advantage cutoff to 0.365 at
+update 20, against 0.074 for the control and 0.208 for higher
+per-decision λ. With a fixed row budget, accumulated surprises earlier
+in a game compete with single terminal errors. Only 8.9% of terminal
+blocker declarations made the cut in the own-turn arm, compared with
+66.5% in the control. More pass examples may help spell timing, but
+the loss of combat examples is a reason to measure play directly.
 
-### Model, recipe, and own-turn clock
+## What happened in self-play
 
-All arms are declared in [`experiments/tla_turn_lambda.py`](../tla_turn_lambda.py) and share the stabilized `w384l8` scalar-critic architecture: width `384`, `8` attention layers, `6` heads, FFN width `1536`, focus FiLM, stream normalization, QK normalization, and logit z-loss `0.0001`. CUDA training uses BF16, one epoch, and 256-row minibatches. The critic trains on every row; the actor keeps the global top quartile of absolute advantage (`advantage_quantile=0.75`, subject to the `0.01` floor). Both seats sample TLA trophy decks independently from the same training split.
+Over updates 11–20, own-turn self-play games averaged 149.0 decisions
+against 174.8 for the control and 166.2 for higher per-decision λ.
+Entropy was higher (0.684 vs 0.585 and 0.587), and the attack log-odds
+gap at update 20 widened to 2.21 from 1.54 and 1.58. Full-batch critic
+explained variance was 0.920, 0.914 and 0.912 for own-turn, control
+and higher per-decision respectively. These are training diagnostics.
+Shorter games and more retained passes do not establish better held-out
+cast timing or better critic calibration.
 
-Every stage is a prefix of the same planned 400-update schedule. Policy-only kickstarting from the frozen `w160l8` update-2000 teacher (`tla_trophies_colab_500k_v2/w160l8@40902`) starts at `policy_weight=0.2` and fades linearly to exact `0.0` over `200` updates (`value_weight=0.0`). Every job saves raw checkpoints every `50` updates. Rollout collection records the acting seat's round for each decision. `DampedPolicyLearning` configures `policy_lambda_clock` and `value_lambda_clock` independently (`"decision"` or `"own-turn"`). Both default to `"decision"` and each estimator uses the round count only when its clock is set to `"own-turn"`.
+| L4 pace, updates 1–20 | Seconds/update | Games/hour | Milliseconds/decision | Teacher seconds/update |
+| --- | ---: | ---: | ---: | ---: |
+| Control | 297.3 | 3,200 | 6.19 | 159.8 |
+| Decision λ 0.85 | 185.3 | 5,133 | 3.97 | 42.1 |
+| Own-turn λ 0.50 | 178.4 | 5,364 | 4.01 | 40.8 |
 
-### Adaptive three-stage sweep
+The candidate revisions skipped teacher forwards on rows excluded from
+actor loss. The control predates that optimization, so the measured
+37.7–40.0% drop in active time per update does not establish a speedup
+from changing λ. No numerical faults were recorded. At this snapshot
+the launcher showed $12.60 committed against a $25.00 cap, not final
+spend.
 
-| Sweep family | Arms | Policy trace decay | Critic trace decay |
-| --- | ---: | --- | --- |
-| Per-decision control and horizon check | 2 | 0.50 or 0.85 per decision | 0.80 per decision |
-| Own-turn policy decay | 4 | 0.30, 0.50, 0.70, or 0.85 per own turn | 0.80 per decision |
-| Own-turn critic decay | 3 | 0.50 per decision | 0.50, 0.70, or 0.85 per own turn |
-| Own-turn policy and critic decay | 3 | 0.30, 0.50, or 0.70 per own turn | 0.50, 0.80, or 0.85 per own turn (paired) |
+## What would change the default?
 
-1. **Stage 1 — Screen to update 100 (1,200 scheduled updates).** Train all 12 arms on seed `40902` in shared Colab slots (`colab-l4-4x-s2` or `colab-g4-s4` within the `$25.00` experiment limit). Rank the 11 candidates by head-to-head score against the matched control and retain at most five candidates plus control. Break unresolved adjacent ties using paired `native-v4` score, then cast-timing patience and critic calibration. Keep both single-clock families represented when their strongest members are competitive, using an optional update-150 extension (`+50` updates per selected arm) only if needed to resolve which family survives.
-2. **Stage 2 — Extend and branch to update 300.** Continue the control and the strongest two survivors from their saved end-of-run state via `etude continue` (restoring optimizer, collector, counters, and absolute kickstart schedule). Use a fourth slot to combine the strongest policy-only and critic-only settings by branching from the selected policy-only parent, comparing it against the parent's unchanged continuation. If that combination already won Stage 1, use the branch slot to lower `advantage_quantile` to `0.50` and measure pass-priority retention directly. Record parent run, branch point, settings, and clocks. Select one finalist for confirmation, or end the sweep as exploratory if none merits more training.
-3. **Stage 3 — Fresh-seed confirmation to update 400 (1,600 fresh updates).** Before the first confirmation score, commit a finding paragraph naming the finalist, prediction, refutation, confound, clocks, remaining cap, and paired deals. Train the finalist and control from scratch on both independent seeds `57201` and `57202` on matched hardware and revision, reporting each seed's paired result alongside the pooled result.
+Keep per-decision traces and the existing filter for now. Start with
+equal-update head-to-head at update 100 on the same 32 crossed TLA
+deals. Measure casting when both cast and pass are legal in Main 1,
+Main 2 and the opponent's turn, and read those rates alongside critic
+calibration and combat play. Lower own-turn λ (0.30) or a softer actor
+filter are useful follow-ups if lost combat examples appear to matter.
 
-### Separating skill, deck strength, rules, exposure, and compute
+Revisit the default after matched-hardware, same-revision runs on
+fresh seeds at update 400. Look for better play, or similar strength
+with better cast timing and no loss of calibration at acceptable cost.
 
-- **Policy-only evaluation (no search):** All held-out games evaluate raw sampled checkpoints with no search assistance, scored on the owned `mini-r2` pool (`$0.00` marginal rental cost).
-- **Deck strength and seat order:** Every comparison uses the same 32 held-out TLA trophy deck pairs (deal seeds `40900–40931`) played in four crossed seat/deck legs (128 games per seed per checkpoint), cancelling deck strength and play/draw order within each deal. Differences are paired by deal with deal-clustered uncertainty intervals; independent training seeds are the replication unit for any method claim. All invalid, truncated, or missing games stay in the denominator as missing.
-- **Rules invariance:** Game rules are unchanged relative to the incumbent. The own-turn clock adds only a per-seat integer round counter to rollouts, and cast-timing counts are read-only evaluation reducers.
-- **Exposure and clocks:** Comparisons report matched updates alongside actual learner decisions and active training seconds. Equal-time head-to-head comparisons reuse the matched-update games when active training seconds agree within 15% of the longer run, and otherwise pair against the nearest bracketing control checkpoint within the same 15% tolerance. Because Stage 1 candidates include PR #700 (`037af29bc`, skipping teacher forwards on unselected actor rows) while the Stage 1 control began before it, equal-update comparisons keep the same training objective and equal-time comparisons are confounded by PR #700's speedup until matched in Stage 3.
-- **Patience and actor retention:** On priority decisions where both casting a spell and passing priority are legal, report casts divided by offers separately for own Main 1, own Main 2, and the opponent's turn, plus Main 1's share of own main-phase casts, pooling counts and showing denominators. Measure actual actor retention from training `selection_groups`, summing retained and eligible rows over terminal-distance bins separately by decision type.
-- **Critic calibration:** At each promotion read, run the frozen MTG-566 value-calibration probe (`1a9d996c4`) on the first 16 held-out deals per checkpoint (four crossed self-play games per deal), converting scalar value `V` to win probability `(V + 1) / 2` and comparing Brier score and 20-bin expected calibration error by deal, alongside game coverage, truncated games, and decision-row counts.
+## Evidence
 
-## Results
-
-### 1. Held-out playing strength (vs incumbent control and `native-v4`)
-
-No held-out games have been played yet because zero arms have reached the update-100 screen. The control has delivered its raw update-50 checkpoint (`2,442,049` learner transitions at `15,185.3` active training seconds), which provides an intermediate equal-time bracket once the faster PR #700 candidates reach update `100`.
-
-### 2. Actor pass retention, horizon shift, and cast timing
-
-Held-out cast timing (Main 1 vs Main 2 and opponent-turn cast rates) and the MTG-566 critic-calibration probe await update-100 checkpoints. Sealed training `selection_groups` on seed `40902` now cover both the **identical update-1 rollout batch** (`59,006` eligible rows, `14,752` retained before policies diverge) and the **matured-critic window** (updates `11–20`, where every arm's critic explained variance exceeds `0.90`, `404,930–466,212` rows per arm), plus `68` sealed updates (`3,346,094` rows) for the control.
-
-Three patterns stand out once the critic matures:
-
-- **Per-decision control suppresses passes persistently.** Across all `68` sealed updates (`3,346,094` eligible rows), `Pass priority` stays at **`17.1%`** (`197,760 / 1,156,843`) versus **`28.2%`** for `Cast spell` (`−11.1 pp` pass-minus-cast gap, widening to `17.2%` vs `29.6%` across updates `51–68`), while `Declare blocker` reaches **`39.0%`** (`40.5%` across updates `51–68`).
-- **Raising per-decision λ alone does not hold pass retention.** On update `1`, raising per-decision policy λ to `0.85` lifted `Pass priority` from `12.6%` to `16.9%` (`+4.3 pp`), and averaged `20.5%` across updates `1–5`. Once the critic matured over updates `11–20`, `Pass priority` reverted to **`16.9%`** (`23,104 / 136,855`)—indistinguishable from control's **`16.8%`** (`25,665 / 152,807`)—with `Cast spell` at **`27.9%`** (`−11.0 pp` gap). Updates `21–22` confirmed the reversion (`17.5%` pass vs `29.0%` cast).
-- **Own-turn policy decay sustains pass retention by inverting the horizon gradient.** Over updates `11–20`, own-turn policy λ = `0.50` kept **`27.5%`** of `Pass priority` rows (`31,270 / 113,878`, **`+10.7 pp`** vs control and **`+10.6 pp`** vs higher per-decision λ; `27.0%` in updates `21–24`), matching `Cast spell` (`27.0%`). Because unattenuated within-turn sums raise the global top-quartile `|A|` threshold (`0.365` at update `20` vs `0.074` control and `0.208` higher per-decision), earlier decisions (`5+` steps before game end) carry larger accumulated advantages than single-step terminal TD errors on already-decided final turns. Across all action types in updates `11–20`, terminal-decision retention fell from **`73.1%`** in control and **`31.5%`** in higher per-decision λ to **`12.9%`** under own-turn decay (`5.7×` below control), while far-from-end (`5+`) pass retention rose from `15.9%` to **`27.9%`**. That fixed-budget trade pulled `Declare blocker` retention down from **`43.3%`** in control to **`18.6%`** (`8.9%` on terminal blockers vs `66.5%` in control) and `Declare attacker` from `32.3%` to `22.9%` (`12.1%` on terminal attackers vs `75.6%`).
-
-| Row slice (global top-quartile actor budget = `25.0%`) | Control, update 1 identical batch | Higher per-decision policy (0.85), update 1 identical batch | Own-turn policy (0.50), update 1 identical batch | Control, updates 11–20 (`466,212` rows) | Higher per-decision policy (0.85), updates 11–20 (`443,170` rows) | Own-turn policy (0.50), updates 11–20 (`404,930` rows) | Control, updates 1–68 (`3,346,094` rows) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Pass priority | `12.6%` | `16.9%` | `20.7%` | `16.8%` (`25,665 / 152,807`) | `16.9%` (`23,104 / 136,855`) | `27.5%` (`31,270 / 113,878`) | `17.1%` (`197,760 / 1,156,843`) |
-| Cast spell | `32.6%` | `16.6%` | `18.9%` | `25.3%` (`13,143 / 51,949`) | `27.9%` (`14,333 / 51,448`) | `27.0%` (`13,006 / 48,195`) | `28.2%` (`100,852 / 357,847`) |
-| Play land | `13.2%` | `17.1%` | `13.7%` | `19.2%` (`7,750 / 40,294`) | `27.6%` (`11,101 / 40,288`) | `21.9%` (`8,604 / 39,323`) | `24.8%` (`67,457 / 272,029`) |
-| Declare attacker | `15.8%` | `23.4%` | `27.4%` | `32.3%` (`20,075 / 62,194`) | `29.5%` (`17,205 / 58,305`) | `22.9%` (`11,683 / 50,959`) | `29.0%` (`130,889 / 450,977`) |
-| Declare blocker | `12.7%` | `20.5%` | `21.4%` | `43.3%` (`8,920 / 20,600`) | `34.3%` (`6,889 / 20,088`) | `18.6%` (`3,069 / 16,477`) | `39.0%` (`56,217 / 144,342`) |
-| Terminal decisions (all types, last before game end) | `100.0%` | `100.0%` | `99.8%` | `73.1%` (`3,903 / 5,336`) | `31.5%` (`1,682 / 5,332`) | `12.9%` (`700 / 5,434`) | `53.9%` (`19,479 / 36,158`) |
-| Late decisions (all types, 1–4 before game end) | `65.1%` | `99.4%` | `97.5%` | `39.7%` (`8,463 / 21,344`) | `29.1%` (`6,201 / 21,328`) | `15.8%` (`3,426 / 21,736`) | `30.3%` (`43,800 / 144,632`) |
-| Earlier decisions (all types, 5+ before game end) | `22.8%` | `21.6%` | `21.7%` | `23.7%` (`104,191 / 439,532`) | `24.7%` (`102,912 / 416,510`) | `25.7%` (`97,175 / 377,760`) | `24.4%` (`773,277 / 3,165,304`) |
-
-### 3. Training pace, numerical stability, and compute cost
-
-All three active runs recorded zero numerical faults (`0` nonfinite values, `0` rejected steps, `0` skipped steps, `0` legal-probability underflows, `0` empty actor batches) across `68` updates (`3,346,094` transitions, `18,079` games) for control, `22` updates (`1,026,582` transitions, `5,825` games) for higher per-decision policy λ, and `24` updates (`1,045,536` transitions, `6,399` games) for own-turn policy λ.
-
-The early critic concern on own-turn policy λ (`0.50`) cleared as training progressed. Because `MinibatchReadback` logs the update's final optimizer step, single-update `value_loss` and `teacher_policy_kl` jitter on small tail minibatches (producing both the update-5 `0.1555` spike and occasional `0.000` teacher-KL tail rows). Across updates `11–20`, full-batch critic explained variance averaged **`0.920`** under own-turn policy decay (vs **`0.914`** in control and **`0.912`** in higher per-decision λ), mean update value loss averaged **`0.0196`** (vs `0.0201` and `0.0288`), and reserved CUDA memory stayed flat at `10.32` GiB (`4.56–6.94` GiB peak allocated, well within the L4's 24 GiB). Two behavioral training signals in the own-turn arm still warrant watching through update `100`: self-play games shortened to **`149.0`** decisions/game across updates `11–20` (`139.3` at update `23`, vs `174.8` in control and `166.2` in higher per-decision λ), and policy entropy (`0.684` vs `0.585` and `0.587`) plus the combat probe's attack log-odds gap (`2.21` at update `20` vs `1.54` control and `1.58` higher per-decision λ, with `0.0%` saturation in all arms) ran higher.
-
-Across matched updates `1–20` on shared two-slot Colab L4s, PR #700's actor-only teacher forwarding reduced active time per update by **`37.7%`** for higher per-decision λ (`185.3` s/update, `5,133` games/hour, `3.97` ms/decision) and **`40.0%`** for own-turn policy λ (`178.4` s/update, `5,364` games/hour, `4.01` ms/decision—slightly fewer transitions per update because games were shorter) relative to the pre-PR #700 control (`297.3` s/update, `3,200` games/hour, `6.19` ms/decision). Teacher-forward time dropped `74%` (`159.8` s/update down to `40.8–42.1` s/update, `22.7–22.9%` of active time vs `53.7%` in control). Across all `68` sealed updates, the control averaged `306.1` s/update (`3,127` games/hour, `6.22` ms/decision); at that pace, its remaining `31` updates from live update `69` need `~2.64` active hours, running past its `2026-12-03 02:07 UTC` worker deadline and requiring one resume under the same run ID. At `~160–175` s/update over recent updates, both L4 candidates need `~3.5–3.8` hours to reach update `100`, fitting well inside their `2026-12-03 11:55 UTC` rental window.
-
-| Active arm (shared Colab L4, seed `40902`) | Sealed window | Pace (`s/update`) | Throughput (`games/hr`) | Cost (`ms/decision`) | Teacher forward share | Critic EV (start → end) | Advantage std (mean) | Numerical faults |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Per-decision control (`0.50` / `0.80`, pre-PR #700) | Updates `1–20` | `297.3` | `3,200` | `6.19` | `53.7%` (`159.8` s/u) | `0.356 → 0.922` | `0.105` | `0` |
-| Higher per-decision policy (`0.85` / `0.80`, PR #700) | Updates `1–20` | `185.3` (`−37.7%`) | `5,133` | `3.97` | `22.7%` (`42.1` s/u) | `0.356 → 0.907` | `0.190` | `0` |
-| Own-turn policy (`0.50` round / `0.80` dec, PR #700) | Updates `1–20` | `178.4` (`−40.0%`) | `5,364` | `4.01` | `22.9%` (`40.8` s/u) | `0.356 → 0.915` | `0.350` | `0` |
-| Per-decision control (`0.50` / `0.80`, pre-PR #700) | Updates `1–68` | `306.1` | `3,127` | `6.22` | `53.8%` (`164.7` s/u) | `0.356 → 0.938` | `0.117` | `0` |
-| Higher per-decision policy (`0.85` / `0.80`, PR #700) | Updates `1–22` | `184.9` | `5,155` | `3.96` | `22.7%` (`41.9` s/u) | `0.356 → 0.900` | `0.194` | `0` |
-| Own-turn policy (`0.50` round / `0.80` dec, PR #700) | Updates `1–24` | `174.0` | `5,517` | `3.99` | `22.9%` (`39.9` s/u) | `0.356 → 0.909` | `0.351` | `0` |
-
-## What they support
-
-- **Implementation checks and GPU stability:** All 17 GitHub Actions checks passed on software PR head `11f1354b7`; 139 focused training and evaluation tests passed on the experiment branch; the public API snapshot matched; and local CPU continuation plus 32-deal job selection passed offline. On GPU, all three active `w384l8` runs completed `22–68` updates (`1.03M–3.35M` transitions each) with zero numerical faults, flat memory after warmup, and `0.90–0.94` critic explained variance.
-- **Clock unit vs horizon length for pass retention:** Simply raising per-decision policy λ to `0.85` does not sustain pass-priority retention once the critic matures (`16.9%` over updates `11–20`, matching control's `16.8%`). Switching to own-turn policy decay (`0.50` per own turn) sustains `27.0–27.5%` pass retention through update `24`—at the documented cost of dropping terminal-decision retention from `73.1%` to `12.9%` and `Declare blocker` retention from `43.3%` to `18.6%` under the global top-quartile `|A|` filter.
-- **Throughput attribution:** The `35–36%` drop in milliseconds per decision (`6.19 → 3.97–4.01` ms/decision over updates `1–20`) tracks the `74%` drop in measured teacher-forward time from PR #700 (`159.8 → 40.8–42.1` s/update), while own-turn policy's slightly faster per-update clock (`178.4` vs `185.3` s/update) also reflects shorter self-play games (`168.0` vs `177.0` decisions/game).
-- **What cannot be concluded:** Zero held-out games have been played. Training telemetry cannot settle whether own-turn policy decay's combination of higher pass retention (`27.5%`) and sharply lower terminal/blocker retention (`12.9%` / `18.6%`) helps or hurts held-out playing strength, held-out Main 1 / Main 2 / opponent-turn cast timing, or critic calibration—nor how lower own-turn policy λ (`0.30`), own-turn critic decay, or a softer actor filter (`advantage_quantile=0.50`) compare.
-
-## Recommendation
-
-1. **Keep the incumbent default unchanged.** Per-decision λ (`0.50` policy, `0.80` critic) and global top-quartile actor filtering remain the default until held-out Stage 1–3 evidence is collected and reviewed.
-2. **Finish the three active L4 arms to update `100` and unblock remaining Stage 1 arms.** Check the control's saved state around its `2026-12-03 02:07 UTC` worker deadline and resume `tla_turn_lambda/control@40902` under its existing run ID (raising `max_attempts` from `1` so the same-ID resume is accepted) if it stops short of update `100`. Fill freed Colab slots through the end of their rentals within the `$25.00` experiment limit once Etude admits per-job-uncapped quotes (prioritizing lower own-turn policy λ = `0.30`, which may preserve pass retention with less terminal-decision starvation, alongside the queued own-turn critic arms).
-3. **Score update `100` on owned `mini-r2` with equal updates primary.** After each eligible checkpoint lands, run policy-only 32-deal evaluation (`128` games per matchup, keeping any missing games in the denominator) plus the frozen MTG-566 calibration probe. Use equal-update head-to-head as the primary Stage 1 ranking because the control predates PR #700's throughput speedup; inspect whether own-turn policy's shorter games and lower blocker retention hurt held-out combat or late-game play.
-4. **Enforce the `$25.00` cap at every promotion.** Verify live quotes and remaining headroom before Stage 2 and Stage 3; if fresh-seed confirmation on matched hardware and revision cannot fit within the remaining budget, close the sweep as exploratory and keep the incumbent.
-5. **What would change this recommendation:** Only replicated fresh-seed Stage 3 evidence (seeds `57201` and `57202` at update `400` on matched hardware and revision, paired across the 32 crossed deals) showing a clear playing-strength gain—or matched strength with substantially better cast patience and unharmed critic calibration at acceptable compute cost—would justify changing the default trace clock or actor filter.
-
-## Caveats
-
-- **Exploratory early telemetry (zero held-out games):** All comparisons across arms currently come from updates `1–24` on a single seed (`40902`) while kickstarting is at `0.176–0.200`. Early actor retention cannot substitute for held-out playing strength, cast-timing rates, or critic calibration.
-- **Terminal-decision and blocker starvation under own-turn decay:** Because global top-quartile `|A|` compares single-step terminal errors against multi-turn accumulated sums, own-turn policy λ = `0.50` retains only `12.9%` of terminal decisions (`8.9%` of terminal blockers, `18.6%` of all blockers) once critic explained variance exceeds `0.90`. Until update-100 held-out games are scored, it is unknown whether this hurts lethal/blocking accuracy and whether lower own-turn λ (`0.30`) or softer filtering (`0.50`) is needed.
-- **PR #700 throughput confound on equal-time comparisons:** Stage 1 candidates include PR #700 (`037af29bc`), which saves `~35–36%` per decision (`38–40%` per update) relative to the pre-PR #700 control. Matched-update comparisons keep the same training objective, but equal-time comparisons against this Stage 1 control mix trace-clock effects with teacher-forward speed and separate shared rentals. Stage 3 confirmation must run control and finalist on the same revision and hardware.
-- **Worker-window tightness and single-attempt declaration:** At `306.1` seconds/update on the shared two-slot L4 (`colab-l4-4x-s2-6cbfb10af1ab`, co-tenant `tla_fdn_champion/w384l8@65501`), control needs `~2.64` more active hours from live update `69` against a `2026-12-03 02:07 UTC` worker deadline, so it will likely stop near updates `88–90` and require a same-ID resume from its latest state snapshot (`save-00000049` or newer) with a higher attempt allowance.
-- **Blocked admission for nine Stage 1 arms:** Colab refused the four-arm G4 acquisition with HTTP 503, and Etude currently requires a per-job `max_usd` cap on L4 submissions even with the `$25.00` experiment limit set. This blocks the nine unstarted arms. [Etude admission task](loopflow://etude/task/9865bd)
-- **Early teacher overlap and shared history:** Stage 1 stops halfway through the 200-update linear kickstart fade, while every arm still receives teacher pull; an early screen leader can lose its edge once kickstarting reaches zero. Stage 2 continuations share seed `40902`'s update-100 weights and optimizer state; only Stage 3's fresh runs (`57201`, `57202`) provide independent replication.
-- **Behavioral timing confounds:** Shifts in Main 1, Main 2, or opponent-turn cast rates can arise from changes in spell availability, curve, or game length (such as own-turn policy's shorter `149.0`-decision games) rather than better timing, and must always be read beside paired strength, pooled denominators, draws, and critic calibration on the same deals.
-
-## Appendix: Run ledger, receipts, and launch commands
-
-### Dated change log
-
-- **2026-12-02 (local CPU check, commits `11f1354b7` / `80c0c4f03`):** A local CPU smoke run with the trophy corpus and `w160l8@40902` u2000 teacher saved `u1`. A child continuation restored its optimizer and collector, switched `value_lambda_clock` from `own-turn` to `decision`, and saved `u2`. Etude's offline evaluation check selected the parent's `u1` and the child's `u2` for 32 deals each. These were unscored execution checks (`$0.00`).
-- **2026-12-02 18:05 UTC (quote and merge check, commit `ace24b666`):** Etude quoted `USD 2.80` for the first two `u100` arms (`control` and `decision-085`, seed `40902`) sharing the existing Colab L4 (`colab-l4-4x-s2`). Etude reported zero training and evaluation runs and `USD 0.00` committed against the `USD 25.00` experiment limit. Ordinary merge of [PR #706](https://github.com/loopflowstudio/manabot/pull/706) returned HTTP 405 because GitHub still expected `Tests Result`, even though the check passed on head `11f1354b7` in [CI run `46933725081`](https://github.com/loopflowstudio/manabot/actions/runs/46933725081). Auto-merge is enabled.
-- **2026-12-02 18:09 UTC (report verification):** Re-checked Etude and GitHub state: `etude runs --experiment tla_turn_lambda` returned `0` runs, `etude limits` confirmed `$0.00 of $25.00 committed`, `colab-l4-4x-s2-6cbfb10af1ab` remained available (rented until `2026-12-03 14:45 UTC`), and PR #706 remained open (`mergeable: true`, `mergeable_state: blocked`, `auto_merge` squash enabled) with all 17 check-runs on `11f1354b75d38993c83144eb4a6397ab4cc0bca7` (`Tests Result` included) completed with `success`.
-- **2026-12-02 18:30 UTC (Stage 1 launch):** The immediate launch encountered a busy scheduler lock and recorded no run. Queuing the same control succeeded on `colab-l4-4x-s2-6cbfb10af1ab`, alongside `tla_fdn_champion/w384l8@65501`. Etude reported update 1. The L4 is a shared, existing rental.
-- **2026-12-02 18:59 UTC (control telemetry):** Etude's sealed u1–u5 rows recorded 279,417 learner transitions in 1,743.84 active training seconds, with zero nonfinite values, rejected steps or skipped steps. R2 listed the raw u0 policy. At the observed pace u100 would take about 9.7 active hours, longer than the worker window ending December 3 at 02:07 UTC. A new G4 quote had no price until assignment. No additional machine was rented.
-- **2026-12-02 19:09 UTC (report refresh from R2 sealed blocks):** Read sealed updates `1–7` of `tla_turn_lambda/control@40902` (attempt `55dc128b4ac1`) from `r2://manabot/jobs/tla_turn_lambda/`: `1,818` completed training games, `368,704` learner transitions, `1,444` optimizer steps in `2,278.67` active training seconds (`325.5` s/update average; `267.4` s/update across u6–7 as games shortened from `228.7` to `167.8` decisions/game; `1,221.11` s in `teacher_forward`), with zero numerical faults. Confirmed R2 state snapshot `out/state/save-00000005` and raw u0 checkpoint (`c6c258ce...`). Live Etude status reported update `8` (`~0.88 CU` / `~$0.09` accrued, `$1.80` of `$25.00` committed); PR #706 remained open. No new run was started.
-- **2026-12-02 23:05 UTC:** The named G4 acquisition (`colab-g4-s4-e08c7e5055ab`) ended without a rental after Colab returned HTTP 503. The two candidate runs below share the new L4 through Etude. The immediate paired launch encountered a scheduler lock, then queueing the same pair succeeded. Candidate source includes PR #700 (`037af29bc`), which skips teacher forwards on rows excluded from the actor loss. The change preserves the update objective. Its realized timing in this sweep will come from each run's active seconds.
-- **2026-12-02 23:13 UTC:** Etude admitted the three value-only arms and the central combined arm together on the G4 supply. Its acquisition log records repeated HTTP 503 responses. Before the four workers start, neither the machine timer nor a transient `renting` status establishes an allocation. The two L4s have four occupied slots, including one from the FDN experiment. Keep Colab rentals through their windows. Future Colab jobs omit individual dollar limits, with the USD 25 aggregate limit still in force. The live scheduler rejected an uncapped quote for `policy-070` on `colab-l4-4x-s2` before placement. [Etude admission task](loopflow://etude/task/9865bd) · [Etude immediate-launch lock task](loopflow://etude/task/93ff2a)
-- **2026-12-02 23:33 UTC (report refresh from R2 sealed blocks across three active arms):** Read sealed R2 metric blocks for `control@40902` (`u1–u59`: `15,683` games, `2,891,825` transitions, `17,974.28` active s; `u50` raw checkpoint `852b7493...` delivered at `15,185.31` s; state snapshot `save-00000041`), `decision-085@40902` (attempt `33ef47f85b63`, `u1–u5`: `1,296` games, `263,572` transitions, `1,089.04` active s; `save-00000002`), and `policy-050@40902` (attempt `6e7fea72bffa`, `u1–u5`: `1,288` games, `274,796` transitions, `1,142.88` active s; `save-00000002`). Zero numerical faults across all three runs; `0` held-out games scored. Live Etude status reported `control@40902` at u60 (`~6.00 CU` / `~$0.60`), `decision-085@40902` at u7 (`~0.62 CU` / `~$0.06`), `policy-050@40902` at u6 (`~0.62 CU` / `~$0.06`), and the four G4 arms (`value-050`, `value-070`, `value-085`, `both-050-080`) in transient `renting` on `colab-g4-s4-1ddc592febf9` (`starting`, rented until `2026-12-03 11:47 UTC`, CU rate unobserved, no worker confirmed started). Experiment commitment remained `$12.60 of $25.00`. Five Stage 1 candidates (`policy-030`, `policy-070`, `policy-085`, `both-030-050`, `both-070-085`) remain unadmitted. No new run was started.
-- **2026-12-02 (publication sync):** The evaluation definition now fingerprints the shared held-out scorer after its move on `main`. All 32 schedules resolve to the same deck pairs and crossed seating. The queue selects declared milestones and successful endpoints. A failed run's earlier checkpoint can still serve as a matched-time control. Remaining screen arms use the pre-sync revision with PR #700 and the updated Colab admission settings.
-- **2026-12-03 00:11 UTC.** At committed revision `f60846d81159c30fc64cc9e2c283c52757651e60`, Etude rejected both a new L4 submission for `policy-070@40902` and an L4 resubmission of `value-050@40902` with `--resume` before placement. Both required a per-job `max_usd`. Four arms retained their G4 queue entries, five awaited admission, and Etude reported $12.60 committed against $25.00. R2 held raw policies through u50 for control and u0 for both active candidates. [Etude admission task](loopflow://etude/task/9865bd)
-- **2026-12-03 00:20 UTC (report refresh from R2 sealed blocks through matched updates 1–20):** Read sealed R2 metric blocks for `control@40902` (`u1–u68`: `18,079` games, `3,346,094` transitions, `20,812.15` active s; `u50` raw checkpoint `852b7493...`; state snapshot `save-00000049`), `decision-085@40902` (`u1–u22`: `5,825` games, `1,026,582` transitions, `4,067.51` active s; `save-00000011`), and `policy-050@40902` (`u1–u24`: `6,399` games, `1,045,536` transitions, `4,175.58` active s; `save-00000011`). Over matched matured-critic updates `11–20`, `decision-085` reverted to `16.9%` pass retention (control `16.8%`), while `policy-050` held `27.5%` pass retention, resolved its early critic lag (`EV=0.920`, mean `value_loss=0.0196`), and dropped terminal-decision retention from `73.1%` to `12.9%` (`Declare blocker` `43.3% → 18.6%`). Zero numerical faults and `0` held-out games across all arms. Live Etude status reported `control@40902` at u69 (`~6.91 CU` / `~$0.69`), `decision-085@40902` at u23 (`~1.70 CU` / `~$0.17`), `policy-050@40902` at u24 (`~1.70 CU` / `~$0.17`), and the four G4 arms queued after HTTP 503 (`$12.60 of $25.00` committed). No new run was started.
-
-### Run ledger and identities
-
-| Item | Identifier / commit | Cost (USD) | Notes |
-| --- | --- | ---: | --- |
-| Stage 1 control | `tla_turn_lambda/control@40902` (attempt `55dc128b4ac1`) at `f4986ef3964f23a749e6fb0ece2282eb3ada4ed3` | `$1.80` committed (`~$0.69` accrued at u69; final pending) | Running on `colab-l4-4x-s2-6cbfb10af1ab`; sealed u1–u68, live u69; `u50` raw checkpoint and `save-00000049` in R2 |
-| Stage 1 higher per-decision policy λ | `tla_turn_lambda/decision-085@40902` (attempt `33ef47f85b63`) at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | `$1.80` committed (`~$0.17` accrued at u23; final pending) | Running on `colab-l4-4x-s2-4ba83352fc2f`; sealed u1–u22, live u23; `u0` raw checkpoint (`b704258c...`) and `save-00000011` in R2 |
-| Stage 1 own-turn policy λ | `tla_turn_lambda/policy-050@40902` (attempt `6e7fea72bffa`) at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | `$1.80` committed (`~$0.17` accrued at u24; final pending) | Running on `colab-l4-4x-s2-4ba83352fc2f`; sealed u1–u24, live u24; `u0` raw checkpoint (`3c65c38f...`) and `save-00000011` in R2 |
-| Stage 1 value-050 | `tla_turn_lambda/value-050@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | `$1.80` committed (`$0.00` accrued) | Queued on G4 after HTTP 503 |
-| Stage 1 value-070 | `tla_turn_lambda/value-070@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | `$1.80` committed (`$0.00` accrued) | Queued on G4 after HTTP 503 |
-| Stage 1 value-085 | `tla_turn_lambda/value-085@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | `$1.80` committed (`$0.00` accrued) | Queued on G4 after HTTP 503 |
-| Stage 1 both-050-080 | `tla_turn_lambda/both-050-080@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | `$1.80` committed (`$0.00` accrued) | Queued on G4 after HTTP 503 |
-| Unadmitted Stage 1 arms (5) | `policy-030`, `policy-070`, `policy-085`, `both-030-050`, `both-070-085` (target revision `f60846d81159c30fc64cc9e2c283c52757651e60`) | `$0.00` committed | Awaiting Etude per-job-uncapped Colab admission |
-| Experiment commitment total | `tla_turn_lambda` (7 admitted, 0 finished, 0 held-out evals) | `$12.60` committed of `$25.00` | Launcher-reported experiment limit state; final run costs pending completion |
-| Control u0 raw policy | `r2://manabot/jobs/tla_turn_lambda/control@40902/out/policies/00000000-raw.safetensors` | — | SHA-256 `c6c258ce9ca6b6deeb8483be7952ddcfcb1080af4937bd03d13bd77e13cc16cf` (`106,746,722` bytes) |
-| Control u50 raw policy | `r2://manabot/jobs/tla_turn_lambda/control@40902/out/policies/00000050-raw.safetensors` | — | SHA-256 `852b74936e6f81b1def207cb55d7be262f72038f90ad54a2f4be9ca010426605` (`106,746,770` bytes; `2,442,049` transitions, `15,185.31` s) |
-| Candidate u0 raw policies | `decision-085@40902` / `policy-050@40902` `out/policies/00000000-raw.safetensors` | — | SHA-256 `b704258cce7dba21d306b46b57234f5a2859f68c3b419692fa9601178a341069` and `3c65c38f2afed6c6edaed3bc2c38ed5dc1fdd3899a203157558e593900c2c52d` (`106,746,722` bytes each) |
-| Software PR branch (`jack/mtg-572-own-turn-clock`) | `11f1354b75d38993c83144eb4a6397ab4cc0bca7` | `$0.00` | [PR #706](https://github.com/loopflowstudio/manabot/pull/706), [CI `46933725081`](https://github.com/loopflowstudio/manabot/actions/runs/46933725081) |
-| Experiment design commit | `80c0c4f032b8785752351925f9fa6dce07eb4fa3` | `$0.00` | Added `experiments/tla_turn_lambda.py` and initial report |
-| Pre-launch quote commit | `ace24b6665b176dd3736c9205cb8a52562af78a3` | `$0.00` | Recorded `$2.80` Colab L4 quote and PR #706 block |
-| Frozen teacher checkpoint | `r2://manabot/jobs/tla_trophies_colab_500k_v2/w160l8@40902/out/policies/00002000-raw.safetensors` | — | SHA-256 `26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37` (`27,688,498` bytes) |
-| Frozen MTG-566 calibration probe | `1a9d996c4eec333ce17bed6cb7974303554e804c` | — | `experiments/value_calibration.py` |
-| Active Colab L4 rentals | `colab-l4-4x-s2-6cbfb10af1ab`, `colab-l4-4x-s2-4ba83352fc2f` | — | L4, 2 slots each; rented until `2026-12-03 14:45 UTC` (`~17.66 CU` / `~$1.77`, worker deadline `02:07 UTC`) and `2026-12-03 11:55 UTC` (`~3.84 CU` / `~$0.38`) |
-| G4 acquisitions | `colab-g4-s4-e08c7e5055ab`, `colab-g4-s4-1ddc592febf9`, `colab-g4-s4-86ae07b30e8f` | — | Repeated Colab HTTP 503 refusals; no G4 machine acquired |
-| Evaluation pool | `mini-r2` (owned) | `$0.00` | Policy-only 32-deal evaluation (`DEALS=32`) |
-
-### Launch and continuation commands
-
-The original declarations specified 12 hours and USD 1.80 per screen job, and 22 hours and USD 4.00 per confirmation job. The seven admitted screen runs used the original caps. Subsequent declarations keep the time bounds and one attempt, omit individual dollar caps and use the stored USD 25 experiment limit.
-
-The Stage 1 quote pins the training source to `f60846d81`, which removes individual job caps from the candidates' launch revision. A single-job quote can request a fresh rental even when two jobs quoted together fit the existing L4. The training launch uses the Etude experiment limit set with `--max-usd`. Submit the evaluation command when a promotion checkpoint is available.
-
-```sh
-uv run etude limit set tla_turn_lambda --max-usd 25
-doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --revision f60846d81159c30fc64cc9e2c283c52757651e60 --stage screen --job policy-070 --seed 40902 --updates 100 --checkpoint-every 50 --rent colab-l4-4x-s2 --source r2://manabot/jobs --quote
-doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --stage evaluate --pool mini-r2 --source r2://manabot/jobs
-```
-
-Stage 2 unchanged continuation and value-clock branch examples (substitute the Stage 1 winner and value λ):
-
-```sh
-uv run etude continue --run tla_turn_lambda/policy-050@40902 --until updates=300
-uv run etude continue --run tla_turn_lambda/policy-050@40902 --until updates=300 --config '{"value_lambda_clock":"own-turn","value_lambda":0.7}'
-```
-
-Stage 3 fresh-seed confirmation quote/launch (run `--job control` and `--job finalist` separately; add `--winner-advantage-quantile 0.5` if the filtered branch wins):
-
-```sh
-doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --stage confirm --job finalist --winner-policy-clock own-turn --winner-policy-lambda 0.5 --winner-value-clock own-turn --winner-value-lambda 0.7 --updates 400 --checkpoint-every 50 --rent colab-l4-4x-s2 --source r2://manabot/jobs --quote
-```
-
-Frozen MTG-566 value-calibration probe on `mini-r2` (fixed-lambda filtering simulations inside the probe are separate from actual training `selection_groups` retention counts):
-
-```sh
-git fetch origin 1a9d996c4eec333ce17bed6cb7974303554e804c
-git show 1a9d996c4:experiments/value_calibration.py > /tmp/tla_value_calibration.py
-PYTHONPATH=. uv run --extra mlx python /tmp/tla_value_calibration.py run --checkpoint "$checkpoint" --out-dir "$output" --held-out-deals 16 --roots-early 0 --roots-mid 0 --rollouts 0 --seed 202601
-```
+[Experiment declaration](../tla_turn_lambda.py) ·
+[Own-turn clock PR](https://github.com/loopflowstudio/manabot/pull/706).
+The readout uses sealed control, higher-decision and own-turn runs
+through updates 68, 22 and 24 respectively.

@@ -72,6 +72,19 @@ describe('promptLine', () => {
     expect(promptLine(paying, boardView(paying, PLAYERS))).toBe(promptLine(pay, boardView(pay, PLAYERS)));
   });
 
+  it('shows the native balance without recomputing it from the pool', () => {
+    const pay = structuredClone(frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!);
+    const context = pay.projection.decision_context!;
+    context.mana_cost = '{1}{R}';
+    context.mana_progress = { remaining: '{1}', floating: '{R}' };
+    const view = boardView(pay, PLAYERS);
+    expect(promptLine(pay, view)).toContain('{1} left · {R} floating');
+    expect(primaryLabel(pay, view)?.text).toBe('Auto pay {1}');
+    delete context.mana_progress;
+    expect(promptLine(pay, view)).toMatch(/^Pay \{1\}\{R\}/);
+    expect(primaryLabel(pay, view)?.text).toBe('Auto pay {1}{R}');
+  });
+
   it('names a tap-pays choice, a mana color, combat damage and replacement order by what they ask, other modal choices as modes', () => {
     const pay = frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!;
     const modal = (stage: string): ExperienceFrame => ({ ...pay, action_space: 'MODAL', projection: { ...pay.projection,
@@ -83,7 +96,10 @@ describe('promptLine', () => {
     expect(line(modal('assign_combat_damage'))).toBe('Assign combat damage');
     expect(line(modal('choose_creature_type'))).toBe('Choose a creature type');
     expect(line(modal('order_replacement'))).toBe('Choose which replacement applies next');
-    expect(line(modal('target_shares'))).toBe('Divide among targets for Appeal to Eirdu');
+    const may = modal('order_replacement');
+    may.offers = [may.offers[0], { ...may.offers[0], action_type: 'DECLINE_CHOICE' }];
+    expect(line(may)).toBe("Apply this replacement, or don't");
+    expect(line(modal('divide'))).toBe('Divide among targets for Appeal to Eirdu');
     expect(line(modal('entry_choice'))).toBe('Choose as Appeal to Eirdu enters');
     expect(line(modal('order_entry_choices'))).toBe('Choose which entering permanent to decide next');
     expect(line(modal('partition_piles'))).toBe('Put each card into the face-up or face-down pile (Appeal to Eirdu)');

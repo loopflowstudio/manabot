@@ -165,7 +165,7 @@ def test_replay_stops_where_the_stored_track_differs(tmp_path: Path) -> None:
     assert not read["can_reveal"]
 
 
-def test_a_game_from_another_card_set_opens_from_its_stored_track(
+def test_played_replay_verifies_digests_across_card_catalogs(
     tmp_path: Path,
 ) -> None:
     _, attempt = played(tmp_path)
@@ -174,9 +174,31 @@ def test_a_game_from_another_card_set_opens_from_its_stored_track(
         "content_digest": "another-card-set",
         "world_version": "another-world",
     }
-    recording = Recording(
-        "game", attempt.trace, RetainedAttempt(attempt.trace, json.dumps(world))
-    )
+    trace = attempt.trace
+    assert trace["final_digest"]
+    assert all(event["digest"] for event in trace["events"])
+    # A shifted catalog ID does not change the state the board describes.
+    for board in (trace["events"][0]["observation"], trace["final_observation"]):
+        assert board["definition_names"]
+        board["definition_names"] = {
+            str(int(key) + 1): name for key, name in board["definition_names"].items()
+        }
+    replayed = Recording("game", trace, RetainedAttempt(trace, json.dumps(world)))
+    assert replayed.read("latest")["views_stopped"] is None
+    assert replayed.views is not None and replayed.views.stop is not None
+    assert replayed.views.stop.status == "complete"
+
+    first = trace["events"][0]
+    first["digest"] = "changed-definition"
+    divergent = Recording("game", trace, RetainedAttempt(trace, json.dumps(world)))
+    assert "record cards differ" in divergent.read("after:0")["views_stopped"]
+    assert divergent.views is not None and divergent.views.stop is not None
+    assert divergent.views.stop.index == 0
+    assert not divergent.read("after:0")["can_reveal"]
+
+    # An older prefix remains catalog-bound even if resumed steps have digests.
+    del first["digest"]
+    recording = Recording("game", trace, RetainedAttempt(trace, json.dumps(world)))
     read = recording.read("after:0")
     assert read["observation"] == recording._board(recording.by_key["after:0"])
     assert read["views_stopped"] and "another-world" in read["views_stopped"]

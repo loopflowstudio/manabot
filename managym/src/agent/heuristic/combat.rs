@@ -9,7 +9,7 @@ use super::{
 use crate::{
     agent::observation::PermanentData,
     cards::content_pack::default_content_pack,
-    flow::turn::StepKind,
+    flow::{resolution::matches_source_quality, turn::StepKind},
     state::{
         card::{CardDefId, CardType, Keyword, Restriction, SourceQuality},
         mana::Color,
@@ -82,24 +82,28 @@ impl<'a> Fighter<'a> {
     }
 
     fn protected_from(self, source: Self) -> bool {
-        self.body.protection_from.iter().any(|name| {
-            SourceQuality::from_wire_name(name).is_some_and(|quality| match quality {
-                SourceQuality::Everything => true,
-                SourceQuality::ChosenColor => false,
-                SourceQuality::Color(color) => source.colors & color.bit() != 0,
-                SourceQuality::CardType(kind) => match kind {
-                    CardType::Creature => value::is_creature(source.body),
-                    CardType::Artifact => source.body.card_types.is_artifact,
-                    CardType::Land => source.body.card_types.is_land,
-                    CardType::Enchantment => source.body.card_types.is_enchantment,
-                    CardType::Planeswalker => source.body.card_types.is_planeswalker,
-                    CardType::Battle => source.body.card_types.is_battle,
-                    CardType::Kindred => source.body.card_types.is_kindred,
-                    CardType::Instant | CardType::Sorcery => false,
-                },
-                SourceQuality::Subtype(subtype) => has_subtype(source.body, subtype),
+        let body = source.body;
+        let has_type = |kind| match kind {
+            CardType::Creature => value::is_creature(body),
+            CardType::Artifact => body.card_types.is_artifact,
+            CardType::Land => body.card_types.is_land,
+            CardType::Enchantment => body.card_types.is_enchantment,
+            CardType::Planeswalker => body.card_types.is_planeswalker,
+            CardType::Battle => body.card_types.is_battle,
+            CardType::Kindred => body.card_types.is_kindred,
+            CardType::Instant | CardType::Sorcery => false,
+        };
+        self.body
+            .protection_from
+            .iter()
+            .filter_map(|name| SourceQuality::from_wire_name(name))
+            .any(|quality| {
+                // Every fight weighed here is between opposing creatures.
+                quality == SourceQuality::Opponents
+                    || matches_source_quality(quality, source.colors, has_type, |name| {
+                        has_subtype(body, name)
+                    })
             })
-        })
     }
 
     fn can_block(self, attacker: Self) -> bool {
@@ -759,11 +763,14 @@ fn returns_next_turn(board: &Board<'_>, p: &PermanentData) -> bool {
         && !attached_restriction(board, p.id, Restriction::CantAttackOrBlock)
         && (!p.tapped
             || (p.counters.get("stun").copied().unwrap_or(0) == 0
-                && !p
-                    .effects
-                    .iter()
-                    .any(|e| e.modification == "DoesntUntap" && e.duration != "EndOfTurn")
-                && !attached_restriction(board, p.id, Restriction::DoesntUntap)))
+                && !p.effects.iter().any(|e| {
+                    matches!(
+                        e.modification.as_str(),
+                        "DoesntUntap" | "CantBecomeUntapped"
+                    ) && !matches!(e.duration.as_str(), "EndOfTurn" | "EndOfCombat")
+                })
+                && !attached_restriction(board, p.id, Restriction::DoesntUntap)
+                && !attached_restriction(board, p.id, Restriction::CantBecomeUntapped)))
 }
 
 fn declared_attack(p: Fighter<'_>) -> Attack<'_> {
@@ -806,6 +813,17 @@ mod tests {
         let fights = best_blocks(&attacks, &blockers, &defense, &mut 0, |_, _| true);
         assert_eq!(fights[11].blockers[0].body.id, 13);
         assert_eq!(exchange(&fights, &defense).player_damage, 11);
+    }
+
+    #[test]
+    fn heuristic_protection_from_colorless_reads_the_blockers_colors() {
+        let mut attacker = creature(1, 10, 3, 3);
+        attacker.protection_from = vec!["colorless".into()];
+        let mut blocker = creature(2, 20, 2, 2);
+        blocker.colors = Some(vec![]);
+        assert!(!Fighter::new(&blocker).can_block(Fighter::new(&attacker)));
+        blocker.colors = Some(vec!["red".into()]);
+        assert!(Fighter::new(&blocker).can_block(Fighter::new(&attacker)));
     }
 
     /// Katilda's protection from Vampires reads the blocker's subtypes as

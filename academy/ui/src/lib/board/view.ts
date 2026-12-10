@@ -24,7 +24,7 @@ import type {
   StackEntryView,
 } from '$lib/types';
 import { badgesOf } from './badges';
-import { targetNamer } from './recent';
+import { subjectNamer } from './recent';
 
 // ———————————————————————————————————————— Types
 
@@ -93,6 +93,8 @@ export interface StackItem {
    *  ("you", a player, a permanent or another entry), so a replayed stop
    *  names what was there then. */
   targets: string[];
+  /** The player or planeswalker a sneaked creature spell will enter attacking. */
+  sneakDefender?: string;
   offers: PlacedOffer[];
   /** The spell or ability the person is casting or activating now: on the
    *  stack by the rules while its targets and costs are chosen. */
@@ -418,7 +420,7 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
   const { agent, opponent } = frame.projection;
   const players = [agent, opponent];
   // Rows speak to the viewing seat: its own targets read "you".
-  const targets = targetNamer(frame, { you: 'You', opponent: names.opponent });
+  const subjectName = subjectNamer(frame, { you: 'You', opponent: names.opponent });
   const cards = [...agent.stack, ...opponent.stack];
   // `projection.stack_objects` is already top-first (managym observation.rs iterates stack_objects.rev()).
   const entries = frame.projection.stack_objects ?? [];
@@ -429,14 +431,22 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
     ? entries.map(entry => {
       const card = spellCard(entry, entries, cards);
       const offers = [...offersAt({ kind: 'stack', id: entry.id }), ...(card ? offersAt({ kind: 'object', id: card.id }) : [])];
-      return { entry, card, source: abilitySource(entry, sources), targets: targets(entry), offers };
+      const sneakDefender = entry.sneak_defender ? subjectName(entry.sneak_defender) : undefined;
+      return { entry, card, source: abilitySource(entry, sources), targets: (entry.targets ?? []).map(subjectName), sneakDefender, offers };
     })
     : cards.map(card => ({ entry: { id: -card.id - 1, kind: 'spell', controller: card.owner_id, label: card.name }, card,
       source: null, targets: [], offers: offersAt({ kind: 'object', id: card.id }) })).reverse();
   const announced = announcement(frame);
   if (announced) {
     const { source, kind } = announced;
-    // A spell's card is drawn here rather than in its zone (hand, graveyard, exile); an ability's source stays where it is.
+    // A spell is on the stack from its announcement (CR 601.2a): its own row says it is still being cast.
+    const stacked = kind === 'spell' ? items.find(item => item.entry.kind === 'spell' && item.card?.id === source.display_id) : undefined;
+    if (stacked) {
+      stacked.announcing = kind;
+      return items;
+    }
+    // A recording made before spells were announced onto the stack draws the card here rather than in its zone
+    // (hand, graveyard, exile); an ability's source stays where it is.
     const card = kind === 'spell' ? inspectableCards(players).find(candidate => candidate.id === source.display_id) ?? null : null;
     const entry: StackEntryView = { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,
       ...(kind === 'activated_ability' ? { source_permanent: source.display_id, source_object: source.display_id } : {}) };
@@ -457,9 +467,9 @@ export function possessive(name: string): string {
   return /s$/i.test(name) ? `${name}'` : `${name}'s`;
 }
 
-/** How a spell was cast, when its exit differs: "prepared" (its copies are not), "flashback". */
-export function stackProvenance(entry: StackEntryView): string[] {
-  return [entry.from_prepared && 'prepared', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
+/** Stack badges for prepare-spell identity and the flashback exit replacement. */
+export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
+  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback', entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`].filter((tag): tag is string => Boolean(tag));
 }
 
 /**

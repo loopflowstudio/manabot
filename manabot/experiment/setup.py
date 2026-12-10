@@ -14,6 +14,7 @@ def machine_setup(extras: str) -> str:
     setup once per attempt, and attempts sharing a machine share `$HOME/.cargo`, so
     a `flock` serializes the toolchain install. `uv sync` stays outside it: each
     attempt has its own source directory, and uv and cargo lock their own caches.
+    The longer uv lock wait lets packed attempts share large CUDA wheel downloads.
     Linux machines supply `flock`; macOS has none, so a local attempt installs
     unserialized.
     """
@@ -27,5 +28,5 @@ def machine_setup(extras: str) -> str:
         f"{TOOLCHAIN_ENV}\n"
         f"rustup toolchain install {RUST_TOOLCHAIN} --profile minimal\n"
         '} 9>"$HOME/.manabot-rust-setup.lock"\n'
-        f"uv sync --locked --python 3.13{extras}\n"
+        f"UV_LOCK_TIMEOUT=1200 uv sync --locked --python 3.13{extras}\n"
     )

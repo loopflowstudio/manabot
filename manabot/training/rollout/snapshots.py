@@ -18,7 +18,7 @@ from types import TracebackType
 from typing import Literal, Protocol, Self
 
 import numpy as np
-from pydantic import ConfigDict, Field, TypeAdapter
+from pydantic import ConfigDict, Field, TypeAdapter, model_validator
 
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.schema import Strict
@@ -60,6 +60,41 @@ def release_cached_handle(cached: CachedHandle | None) -> None:
         release_handles(owner, [handle])
 
 
+class BoardFilter(Strict):
+    model_config = ConfigDict(frozen=True)
+
+    min_full_turn: int | None = Field(default=None, ge=0)
+    max_full_turn: int | None = Field(default=None, ge=0)
+    min_lowest_life: int | None = None
+    max_life_diff: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> Self:
+        if all(value is None for value in self.model_dump().values()):
+            raise ValueError("board filter requires at least one bound")
+        if (
+            self.min_full_turn is not None
+            and self.max_full_turn is not None
+            and self.min_full_turn > self.max_full_turn
+        ):
+            raise ValueError("board filter minimum full turn exceeds maximum")
+        return self
+
+    def matches(self, decision: "CaptureDecision") -> bool:
+        turn, life = decision.full_turn, decision.life
+        return (
+            turn is not None
+            and life is not None
+            and (self.min_full_turn is None or turn >= self.min_full_turn)
+            and (self.max_full_turn is None or turn <= self.max_full_turn)
+            and (self.min_lowest_life is None or min(life) >= self.min_lowest_life)
+            and (
+                self.max_life_diff is None
+                or abs(life[0] - life[1]) <= self.max_life_diff
+            )
+        )
+
+
 class CapturePolicy(Strict):
     model_config = ConfigDict(frozen=True)
 
@@ -68,6 +103,12 @@ class CapturePolicy(Strict):
     min_legal_actions: int = Field(default=2, ge=1)
     max_captures_per_batch: int | None = Field(default=None, ge=0)
     fresh_only: bool = True
+    board_filter: BoardFilter | None = None
+
+    def eligible(self, decision: "CaptureDecision") -> bool:
+        return decision.legal_actions >= self.min_legal_actions and (
+            not self.fresh_only or decision.branch is None
+        )
 
 
 class SnapshotConfig(Strict):
@@ -88,9 +129,11 @@ class SnapshotConfig(Strict):
         "policy_entropy",
         "action_value_spread",
         "staleness",
+        "uniform",
     ] = "critic_residual"
     signal_scope: Literal["root", "episode"] = "episode"
     capture: CapturePolicy = Field(default_factory=CapturePolicy)
+    shuffle_libraries: bool = False
     seed: int = 0
     max_group_retries: int = Field(default=1, ge=0)
 
@@ -104,6 +147,8 @@ class CaptureDecision:
     branch: SnapshotBranch | None
     episode: int
     obs_row: int
+    full_turn: int | None = None
+    life: tuple[int, int] | None = None
 
 
 CapturePredicate = Callable[[CaptureDecision], bool]
@@ -231,11 +276,18 @@ class BatchPlan:
             1 - Fraction(str(self.config.fresh_floor)),
         )
         self.coverage = deque(self.scheduler.coverage)
+        self.uniform_keys = (
+            sorted(self.entries)
+            if self.config.signal == "uniform" and bank.scorer is None
+            else []
+        )
         self.unvisited = deque(
             sorted(
                 (k for k, e in self.entries.items() if not e.visits),
                 key=self.visit_order,
             )
+            if not self.uniform_keys
+            else ()
         )
         self.pending: deque[SnapshotBranch] = deque()
         self.completed_episodes = 0
@@ -282,7 +334,9 @@ class BatchPlan:
         return self.entries[key].last_visit_generation, key
 
     def _draw(self) -> SnapshotEntry:
-        if self.unvisited:
+        if self.uniform_keys:
+            key = self.rng.choice(self.uniform_keys)
+        elif self.unvisited:
             key = self.unvisited.popleft()
         elif (self.scheduler.groups + 1) % 5 == 0:
             if not self.coverage:
@@ -326,6 +380,11 @@ class BatchPlan:
                         group,
                         index,
                         self.config.snapshot_weight,
+                        restore_options=managym.RestoreOptions.shuffle_libraries(
+                            self.rng.getrandbits(63)
+                        )
+                        if self.config.shuffle_libraries
+                        else None,
                     )
                 )
         options = self.pending[0].restore_options if self.pending else None
@@ -367,10 +426,10 @@ class BatchPlan:
         policy = self.config.capture
         if policy.every_n_decisions is None and not policy.probability:
             return
-        # Stop before requesting another native decision or consuming another RNG draw.
-        limit = policy.max_captures_per_batch
         eligible = (d for d in decisions if self.wants_capture(d, predicate))
         selected = {}
+        # Check the cap before advancing the lazy metadata reads or capture RNG.
+        limit = policy.max_captures_per_batch
         while limit is None or self.capture_count < limit:
             decision = next(eligible, None)
             if decision is None:
@@ -406,8 +465,11 @@ class BatchPlan:
     ) -> bool:
         policy = self.config.capture
         if (
-            (policy.fresh_only and decision.branch is not None)
-            or decision.legal_actions < policy.min_legal_actions
+            not policy.eligible(decision)
+            or (
+                policy.board_filter is not None
+                and not policy.board_filter.matches(decision)
+            )
             or (predicate is not None and not predicate(decision))
         ):
             return False
@@ -497,8 +559,11 @@ def score_entry(
     scorer: SnapshotScorer | None,
     age: int,
 ) -> float:
-    if config.signal == "staleness" and scorer is None:
-        return float(age)
+    if scorer is None:
+        if config.signal == "uniform":
+            return 0.0
+        if config.signal == "staleness":
+            return float(age)
     roots = sorted(sample.roots)
     # A branch root may itself have triggered capture. Count each packed
     # decision once even when the receipt reaches it through both paths.
@@ -529,8 +594,15 @@ class SnapshotBank:
         self.config = config.model_copy(deep=True)
         self.scorer = scorer
         rng = random.Random(config.seed).getstate()
+        identity = config.model_dump(mode="json")
+        # Preserve saved bank identities when the new capture and restore
+        # settings leave scheduling unchanged.
+        if config.capture.board_filter is None:
+            del identity["capture"]["board_filter"]
+        if not config.shuffle_libraries:
+            del identity["shuffle_libraries"]
         self._state = SnapshotBankState(
-            config_digest=canonical_sha256(config.model_dump(mode="json")),
+            config_digest=canonical_sha256(identity),
             scheduler=SchedulerState(rng=rng, capture_rng=rng),
         )
         self._hot: dict[int, CachedHandle] = {}
@@ -628,7 +700,8 @@ class SnapshotBank:
             if values is not None and values.shape != (receipt.row_count,):
                 raise ValueError("snapshot signals differ from packed row count")
         selected = getattr(signals, config.signal, None)
-        if self.scorer is None and config.signal != "staleness" and selected is None:
+        unscored = self.scorer is None and config.signal in ("staleness", "uniform")
+        if self.scorer is None and not unscored and selected is None:
             raise ValueError(f"snapshot signal {config.signal} unavailable")
         generation = base.generation + 1
         entries = {e.snapshot_id: e for e in base.entries}
@@ -676,12 +749,9 @@ class SnapshotBank:
         if excess > 0:
 
             def eviction_order(entry: SnapshotEntry) -> tuple[float, int, int]:
-                # Age prioritizes replay, but a newly discovered root needs a
-                # chance to be drawn before eviction from a full staleness bank.
+                # Unscored banks evict by visit order, including insertions.
                 priority = (
-                    0.0
-                    if config.signal == "staleness" and self.scorer is None
-                    else entry.priority(config, generation, self.scorer)
+                    0.0 if unscored else entry.priority(config, generation, self.scorer)
                 )
                 return priority, entry.last_visit_generation, entry.snapshot_id
 

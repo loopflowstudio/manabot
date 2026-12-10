@@ -14,9 +14,11 @@ use crate::{
     state::{
         card::{CardDefId, ObjectDefinition, StaticAbility},
         deck::Deck,
+        subtype::is_basic_land_type,
     },
 };
 
+pub mod collation;
 pub mod constructed;
 pub mod limited;
 
@@ -31,9 +33,12 @@ pub struct Available {
 struct Axis {
     /// Deck entries the world supports; tokens, back faces and fixtures are not.
     eligible: Vec<bool>,
-    /// Eligible basic lands from printed characteristics, never a name allowlist.
+    /// The basic land station (MTR 7.3): eligible non-snow basic lands with a
+    /// basic land type, from printed characteristics, never a name allowlist.
+    /// Wastes and snow basics are basic but come only from a Limited pool.
     basics: Vec<bool>,
-    /// Basic lands and cards whose printed ability lifts the Constructed cap (CR 113.6n).
+    /// Every eligible basic land (CR 100.2a), Wastes included, and cards whose
+    /// printed ability lifts the Constructed cap (CR 113.6n).
     unlimited: Vec<bool>,
 }
 
@@ -51,9 +56,14 @@ fn axis() -> &'static Axis {
                 if !eligible[id.0 as usize] {
                     return (false, false);
                 }
-                let basic = card.supertypes.iter().any(|s| s == "basic") && card.types.is_land();
-                let unlimited = basic || card.statics.contains(&StaticAbility::AnyNumberInDeck);
-                (basic, unlimited)
+                let supertype = |name: &str| card.supertypes.iter().any(|s| s == name);
+                let basic_land = supertype("basic") && card.types.is_land();
+                let station = basic_land
+                    && !supertype("snow")
+                    && card.subtypes.iter().any(|s| is_basic_land_type(s));
+                let unlimited =
+                    basic_land || card.statics.contains(&StaticAbility::AnyNumberInDeck);
+                (station, unlimited)
             })
             .unzip();
         Axis {
@@ -82,7 +92,8 @@ pub(crate) fn eligible_cards() -> impl Iterator<Item = &'static ObjectDefinition
         .filter_map(|(card, &eligible)| eligible.then_some(card))
 }
 
-/// Which cards a pool does not limit, over the card axis.
+/// The basic land station over the card axis: cards a Limited pool does not
+/// limit and `include_basics` admits (MTR 7.3).
 pub fn basics() -> &'static [bool] {
     &axis().basics
 }

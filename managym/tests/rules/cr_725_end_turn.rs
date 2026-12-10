@@ -7,22 +7,22 @@ use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
 fn destroy_creatures_and_artifacts_then_end_turn(s: &mut Scenario) {
     use crate::support::play::cast_card;
     use managym::state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectClause, ObjectSelector},
         card::CardType,
         predicate::CardPredicate,
     };
 
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::destroy(ObjectSelector::each(
-            Scope::BATTLEFIELD,
+        Effect::destroy(ObjectSelector::each(ObjectClause::permanent(
             CardPredicate {
                 card_types_any: vec![CardType::Creature, CardType::Artifact],
                 ..Default::default()
             },
-        )),
+        ))),
         Effect::EndTheTurn,
-    ];
+    ]
+    .into();
     cast_card(s, spell);
     resolve_top(s);
 }
@@ -55,7 +55,7 @@ fn cr_725_1f_death_during_end_the_turn_opens_cleanup_priority() {
     s.game_mut().state[ring]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::creature()),
+            StaticScope::all(CardPredicate::creature()),
             None,
             vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Indestructible,
@@ -108,7 +108,7 @@ fn cr_725_1d_ending_the_turn_during_cleanup_starts_a_new_cleanup() {
     s.game_mut().state[ring]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::creature()),
+            StaticScope::all(CardPredicate::creature()),
             None,
             vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Indestructible,

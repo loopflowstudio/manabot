@@ -1,0 +1,115 @@
+[
+  {
+    "key": "frf.flamewake_phoenix",
+    "scryfall_id": "fefd5848-9fe1-4129-a5d7-e51606bf76ef",
+    "name": "Flamewake Phoenix",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Phoenix"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"}
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "min_power": 4,
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{R}"},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "AttacksEachCombat"}],
+    "text_box": "Flying, haste\nThis creature attacks each combat if able.\nFerocious — At the beginning of combat on your turn, if you control a creature with power 4 or greater, you may pay {R}. If you do, return this card from your graveyard to the battlefield."
+  },
+  {
+    "key": "frf.humble_defector",
+    "scryfall_id": "4bb0c13f-6cea-48b4-a5c8-2c0cfcfea7fd",
+    "name": "Humble Defector",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"own_turn_only": true},
+        "effects": [
+          {"effect": "DrawCards", "count": 2},
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "GainControl",
+                "player": "Target",
+                "what": "This",
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn."
+  },
+  {
+    "key": "frf.valorous_stance",
+    "scryfall_id": "65998e94-15a0-41f1-8288-730b957f81df",
+    "name": "Valorous Stance",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "min_toughness": 4,
+                "card_type": "Creature"
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Target creature gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)\n• Destroy target creature with toughness 4 or greater."
+  }
+]

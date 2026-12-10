@@ -1,55 +1,11 @@
 ---
 extends: concept-review
 ---
-## ML architecture and RL review
+## ML architecture and RL
 
-Record each finding, its exact code site or metric, and a concrete recommended
-fix on the review page for `realign`. Do not edit code during review.
+Catch silent confounds and broken RL invariants before GPU budget is spent, and judge candidate strength honestly on held-out deals. Update `## Review targets` in `.lf/scratch/plan.md` directly and return `advance|iterate|blocked`; do not edit production code.
 
-1. **Baseline parity diff before paid GPU runs.** Compare the proposed or
-   changed policy/belief/search architecture line by line against the incumbent
-   baseline (`manabot/backends/torch/policy.py`, `semantic_cards.py`,
-   `managym/src/agent/observation_layout.rs`, and the frontier recipe). Check:
-   - Compare visible board facts and legal choices. Before adding a card-specific
-     offer kind, trace the same choice on two cards. Show how both encode the
-     instruction and its legal targets, or identify the player-visible difference.
-   - Card representation: avoid per-card ID shortcuts (`self.cards`) unless
-     explicitly justified; prefer shared program encodings and check how
-     `TokenKind::DefinitionRef` resolves.
-   - Projections, heads, activations, and initialization gains: per-node
-     `ProjectionLayer` vs. single linear, per-stream normalization when summing
-     variable numbers of programs/streams, policy head `layer_init(...,
-     gain=0.01)` vs. default uniform init, critic pooling and MLP capacity
-     (e.g., count-weighted mean over all nodes vs. a linear stub over 2 nodes).
-   - Program encoder (`gru` vs. `transformer`), trunk depth, and learning rate.
-   Every difference from the baseline must be classified as either an
-   **intentional hypothesis** or an **accidental/unprincipled confound** to fix
-   before spending GPU budget.
-
-2. **On-policy RL and training-loop invariants.**
-   - Verify rollout collection and learner updates compute the **exact same
-     policy function** on identical inputs and weights. Flag any unrecorded
-     stochasticity in `.train()` (such as `nn.Dropout` active across collection
-     and learning) that corrupts importance ratios, `clip`, or `collection_kl`.
-   - Check gradient flow through zero-initialized residual/message branches,
-     separate fan-in degree normalization for wide offer sets, exact stacking
-     invariance (`stacked == unstacked` in logits, value, and gradients), and
-     jagged-SDPA / BF16 shape bounds.
-   - Check strict viewer safety: zero hidden-card or private-legality leakage
-     (belief encoders must drop `offered` edges and never read action-space
-     size).
-
-3. **Judge strength on held-out deals.** Compare candidate and incumbent head to
-   head and against a common heuristic on the same seat-swapped deals. Default
-   to 50 or more deals per seed and checkpoint. Mark smaller panels preliminary.
-   For card representations, use saved early checkpoints to test learning speed
-   and a held-out set with unseen cards to test transfer. If one model size gives
-   inconclusive results and the feature adds overhead, keep it opt-in with no
-   extra work when disabled so other sizes and encoders can be compared.
-   If the candidate trails, check training and evaluation code, profiles and
-   checkpoints for confounds before a paid rerun.
-
-4. **Shared contracts and boundaries.** Verify `uv run python
-   scripts/public_api.py check`, `tests/test_package_boundaries.py`, and that
-   exploratory model/belief capabilities stay off `PUBLIC_MODULES` and keep
-   clean deletion boundaries beside v11.
+- **Eliminate accidental confounds against the incumbent.** Diff changed policy, belief, or search code line by line against `manabot/backends/torch/policy.py`, `semantic_cards.py`, `managym/src/agent/observation_layout.rs`, and the frontier recipe. Every difference must be an **intentional hypothesis** or a confound to fix before GPU spend — check card encodings (`TokenKind::DefinitionRef` over `self.cards` shortcuts; trace two cards before adding a card-specific offer kind), projections/norm/init (`ProjectionLayer`, per-stream norm, `layer_init(..., gain=0.01)`, critic pooling/MLP capacity), encoder (`gru` vs. `transformer`), depth, and learning rate.
+- **Verify on-policy RL and viewer safety.** Collection and learner must compute the exact same policy function in `.train()` (flag unrecorded `nn.Dropout` corrupting ratios, `clip`, or `collection_kl`). Check zero-init residual gradient flow, fan-in degree normalization, `stacked == unstacked` (logits, value, gradients), jagged-SDPA/BF16 shapes, and viewer safety (belief encoders drop `offered` edges and never read action-space size).
+- **Judge strength on paired held-out deals.** Compare candidate vs. incumbent head-to-head and against a common heuristic with swapped seats (`>= 50` deals per seed and checkpoint; label smaller panels preliminary). For card representations, check early learning and unseen-card transfer. Bring a best-guess recommendation for approval that weighs strength intervals, speed, memory, scaling, prior runs, and theory. Keep inconclusive features that add overhead opt-in with no cost when off. When trailing, audit code, profiles, and checkpoints for confounds before a paid rerun.
+- **Keep exploratory code off published contracts.** Verify `uv run python scripts/public_api.py check`, `tests/test_package_boundaries.py`, and clean deletion beside v11 (nothing exploratory in `PUBLIC_MODULES`).

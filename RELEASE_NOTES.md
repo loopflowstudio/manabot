@@ -1,16 +1,16 @@
-# v0.3.2
+# v0.3.3
 
 ## managym
 
-- Full Innistrad: Crimson Vow (`VOW`), Reality Fracture (`FRA`, including Special Guests and `Limited.of_boosters(["fra"])` Play Boosters), the remaining Foundations (`FDN`) Special Guests, and initial Hobbit (`HOB`) card batches are playable, adding daybound/nightbound, Blood tokens, exploit, cleave, disturb, training, player Auras, amass, and alternative casting and attachment rules.
-- All 278 Comprehensive Rules worked examples are accounted for in engine tests. Resolving stack abilities continue through their final step (CR 608.2), empty declare-blockers and combat-damage steps are skipped when nothing attacks, Delve mana payment no longer hangs on graveyard-reading boards, and the default observation fact limit is raised to 2,048.
-- Runtime v11 program tokens are derived from exhaustive witnesses and double-faced copy records omit overridden back faces, preventing missing-vocabulary failures during self-play and evaluation.
-- Academy batches search across worlds with Quick and Thorough presets, records public between-decision game history, and validates WebSocket origins.
+- Card coverage doubles past 3,270 playable cards (71% of post-rotation Standard), completing The Hobbit (`HOB`), Final Fantasy (`FIN`, including melds and Sagas), Marvel Super Heroes (`MSH`), Spider-Man (`SPM`), and Teenage Mutant Ninja Turtles (`TMT`, including `PZA` and 17Lands-fit boosters), alongside substantial Aetherdrift (`DFT`), Lorwyn Eclipsed (`ECL`), Secrets of Strixhaven (`SOS`), and Edge of Eternities (`EOE`) batches — adding Sneak, Class levels, Speed, Crew/Saddle, Exhaust, Warp, Station, Blight, Vivid, Job select, Phyrexian mana, Prepared, Converge, Opus, Web-slinging, and seeded per-set booster collation.
+- All card, token, emblem, and meld definitions move from 17 Rust crates into authoring JSON files under `managym/cards/data/` compiled into zero-copy binary blobs at build time, speeding up cold catalog startup and halving rules-type rebuild times with identical world digests.
+- Major rules unification and search speedups: CR-faithful `AlternativeCost`, `AdditionalCost`, and `ManaPaymentAssists` separation, direct permanent status and designation fields (`phased_out`, `class_level`, `designations`), copy-on-write `Game::clone_branch`, narrowed `TrackedState` invalidation, pre-bucketed interchangeable-object pruning, automatic mana payment in search rollouts, and stable replay/receipt fingerprints across unrelated card additions.
+- Academy displays blocker thresholds, power-up counts, and player effects on the board, and Scene observations surface graveyard cards discarded this turn.
 
 ## manabot
 
-- Torch is the training backend (CUDA self-play enables Inductor `torch.compile`, aligned `bf16`, and fused Adam by default; MLX stays available for fast Apple Silicon evaluation), and evaluation, search, and Academy share one fixed-weight policy path.
-- Self-play keeps warm-Adam learner milestones by default and forks them cleanly across card additions and token renames or removals. `UniformDecks` supports balanced multi-set deck sampling via `group_sizes`, and saved runs record full settings and inputs for reproducible recovery.
-- Adds the Scene policy input with card rules stats and disclosed sideboards, per-update peak VRAM reporting, and exact-build replay for failed self-play games.
+- Scene policy batch preparation moves into Rust (~10× faster than NumPy), card rules encode in a single batched pass per forward, and CUDA BF16 collection and learning compile Scene's program encoder and board scorer; Apple Silicon evaluation and Academy run Scene checkpoints directly on MLX Metal.
+- Self-play supports scheduled deck mixes (`group_weights`, `same_group_prob`) without restarting training, warm-forking Scene checkpoints with preserved Adam state and EMA age (`DampedPolicyLearning` EMA default `0.99`), and optional SwiGLU backbone and critic clipping stabilization.
+- Evaluation consolidates onto one vector runner, adds a 115-position proof-checked tactics benchmark, headless Forge AI cross-engine refereeing, end-of-turn search teacher scoring, and Etude SDK `0.7.0`.
 
-`manabot==0.3.2` installs the matching `managym==0.3.2` engine.
+`manabot==0.3.3` installs the matching `managym==0.3.3` engine.

@@ -10,7 +10,7 @@ import numpy as np
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.observation import ACTION_TYPE_DIM
 import managym
-from managym._managym import _Scene, _scene
+from managym._managym import _PackedScenes, _Scene, _scene
 
 if TYPE_CHECKING:
     from manabot.env.failures import RecordedVectorEnv
@@ -92,7 +92,7 @@ class SceneSpace:
         mask = active.tolist()
 
         with env.guard_decision_rows(slots, mask):
-            tables, errors = env.native._scene_rows(
+            packed, errors = env.native._scene_rows(
                 mask,
                 self.settings.max_actions,
                 self.settings.action_overflow,
@@ -104,71 +104,93 @@ class SceneSpace:
         if failures:
             active[list(failures)] = False
             slots = slots[active[slots]]
-        batch = PackedScenes.from_tables(tables)
+        batch = PackedScenes(packed)
         rows = tuple(
             batch.row(i) for i in np.searchsorted(np.flatnonzero(active), slots)
         )
         return SceneRows(rows, self.settings.max_actions), failures
 
 
-def scene_table(data: bytes, fields: str, *, real: tuple[str, ...] = ()) -> np.ndarray:
-    dtype = [(name, "=f4" if name in real else "=i4") for name in fields.split()]
-    return np.frombuffer(data, dtype=np.dtype(dtype))
+def _scene_dtype(fields: str, *, real: tuple[str, ...] = ()) -> np.dtype:
+    return np.dtype(
+        [(name, "=f4" if name in real else "=i4") for name in fields.split()]
+    )
+
+
+_SCENES = _scene_dtype(
+    "node_start node_end edge_start edge_end action_start action_end turn holder viewer flags"
+)
+_NODES = _scene_dtype(
+    "kind value definition program_start program_end value_start value_end count",
+    real=("count",),
+)
+_EDGES = _scene_dtype(
+    "source target kind value slot program start end label_kind label_value literal offered"
+)
 
 
 @dataclass(frozen=True)
 class PackedScenes:
     """Immutable native tables, shared by the decisions that reference them."""
 
-    scenes: np.ndarray
-    nodes: np.ndarray
-    values: np.ndarray
-    node_programs: np.ndarray
-    edges: np.ndarray
-    actions: np.ndarray
-    program_offsets: np.ndarray
-    tokens: np.ndarray
+    handle: _PackedScenes
 
     @classmethod
     def from_scenes(cls, scenes: Sequence[_Scene]) -> "PackedScenes":
-        return cls.from_tables(_Scene.pack(scenes))
+        return cls(_Scene.pack(scenes))
 
     @classmethod
     def from_tables(cls, tables: Mapping[str, bytes]) -> "PackedScenes":
-        return cls(
-            scene_table(
-                tables["scenes"],
-                "node_start node_end edge_start edge_end action_start action_end "
-                "turn holder viewer flags",
-            ),
-            scene_table(
-                tables["nodes"],
-                "kind value definition program_start program_end value_start value_end count",
-                real=("count",),
-            ),
-            np.frombuffer(tables["values"], dtype=np.int32),
-            np.frombuffer(tables["node_programs"], dtype=np.int32),
-            scene_table(
-                tables["edges"],
-                "source target kind value slot program start end label_kind label_value literal offered",
-            ),
-            np.frombuffer(tables["actions"], dtype=np.int32).reshape(-1, 2),
-            np.frombuffer(tables["program_offsets"], dtype=np.int32),
-            np.frombuffer(tables["tokens"], dtype=np.int32).reshape(-1, 2),
+        return cls(_PackedScenes.from_bytes(dict(tables)))
+
+    @cached_property
+    def scenes(self) -> np.ndarray:
+        return np.frombuffer(self.handle.table_view("scenes"), dtype=_SCENES)
+
+    @cached_property
+    def nodes(self) -> np.ndarray:
+        return np.frombuffer(self.handle.table_view("nodes"), dtype=_NODES)
+
+    @cached_property
+    def values(self) -> np.ndarray:
+        return np.frombuffer(self.handle.table_view("values"), dtype=np.int32)
+
+    @cached_property
+    def node_programs(self) -> np.ndarray:
+        return np.frombuffer(self.handle.table_view("node_programs"), dtype=np.int32)
+
+    @cached_property
+    def edges(self) -> np.ndarray:
+        return np.frombuffer(self.handle.table_view("edges"), dtype=_EDGES)
+
+    @cached_property
+    def actions(self) -> np.ndarray:
+        return np.frombuffer(self.handle.table_view("actions"), dtype=np.int32).reshape(
+            -1, 2
+        )
+
+    @cached_property
+    def program_offsets(self) -> np.ndarray:
+        return np.frombuffer(self.handle.table_view("program_offsets"), dtype=np.int32)
+
+    @cached_property
+    def tokens(self) -> np.ndarray:
+        return np.frombuffer(self.handle.table_view("tokens"), dtype=np.int32).reshape(
+            -1, 2
         )
 
     def row(self, index: int) -> "SceneRow":
-        return SceneRow(self, self.scenes[index])
-
-    def program(self, index: int) -> tuple[tuple[int, int], ...]:
-        start, end = self.program_offsets[index : index + 2]
-        return tuple(map(tuple, self.tokens[start:end].tolist()))
+        return SceneRow(self, range(len(self.scenes))[index])
 
 
 @dataclass(frozen=True)
 class SceneRow:
     batch: PackedScenes
-    bounds: np.void
+    index: int
+
+    @property
+    def bounds(self) -> np.void:
+        return self.batch.scenes[self.index]
 
     @property
     def card_frames(self) -> bool:
@@ -193,17 +215,33 @@ class SceneRow:
 
     @property
     def nodes(self) -> np.ndarray:
-        return self.batch.nodes[self.bounds["node_start"] : self.bounds["node_end"]]
+        bounds = self.bounds
+        return self.batch.nodes[bounds["node_start"] : bounds["node_end"]]
 
     @property
     def edges(self) -> np.ndarray:
-        return self.batch.edges[self.bounds["edge_start"] : self.bounds["edge_end"]]
+        bounds = self.bounds
+        return self.batch.edges[bounds["edge_start"] : bounds["edge_end"]]
 
     @property
     def action_metadata(self) -> np.ndarray:
-        return self.batch.actions[
-            self.bounds["action_start"] : self.bounds["action_end"]
-        ]
+        bounds = self.bounds
+        return self.batch.actions[bounds["action_start"] : bounds["action_end"]]
+
+    @property
+    def action_count(self) -> int:
+        bounds = self.bounds
+        return int(bounds["action_end"] - bounds["action_start"])
+
+    @property
+    def node_count(self) -> int:
+        bounds = self.bounds
+        return int(bounds["node_end"] - bounds["node_start"])
+
+    @property
+    def edge_count(self) -> int:
+        bounds = self.bounds
+        return int(bounds["edge_end"] - bounds["edge_start"])
 
 
 @dataclass(frozen=True)
@@ -230,7 +268,17 @@ class SceneRows:
 
     @cached_property
     def action_counts(self) -> np.ndarray:
-        return np.asarray([len(row) for row in self.action_metadata], dtype=np.int32)
+        return np.fromiter(
+            (row.action_count for row in self.scenes), np.int32, len(self)
+        )
+
+    @cached_property
+    def node_counts(self) -> np.ndarray:
+        return np.fromiter((row.node_count for row in self.scenes), np.int64, len(self))
+
+    @cached_property
+    def edge_counts(self) -> np.ndarray:
+        return np.fromiter((row.edge_count for row in self.scenes), np.int64, len(self))
 
     def check_action_support(self) -> None:
         counts = self.action_counts

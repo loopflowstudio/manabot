@@ -61,7 +61,8 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
     choose(env, "(Bolt Bend)")
     aimed = observe(env)
     initial = env.decision_observation()
-    top, bottom = initial.stack_objects
+    # Bolt Bend is on the stack while its target is chosen (CR 601.2a).
+    _bend, top, bottom = initial.stack_objects
     assert top.source_permanent_id == bottom.source_permanent_id
     invoker, ogre, giant = (
         next(p.id for p in initial.agent_permanents if p.characteristics.name == name)
@@ -79,7 +80,8 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
     assert not torch.isclose(logits[0], logits[1])
     rows = [focused_target(offer) for offer in offer_edges(aimed)]
     assert prepared.edge_target[prepared.offer_edges].tolist() == rows
-    assert set(columns(aimed, row)["stack_depth"] for row in rows) == {1, 2}
+    # Bolt Bend is the top of the stack; the abilities lie under it.
+    assert set(columns(aimed, row)["stack_depth"] for row in rows) == {2, 3}
     source = links(aimed, rows[0], "Source")
     assert len(source) == 1 and source == links(aimed, rows[1], "Source")
     assert printing(names, aimed, source[0]) == "Wildheart Invoker"
@@ -92,10 +94,10 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
 
     for action, row in zip(prepared.actions, rows, strict=True):
         assert focused_target(offer_edges(aimed)[action]) == row
-        depth = columns(aimed, row)["stack_depth"]
-        expected = (giant, ogre)[depth - 1]
+        below = columns(aimed, row)["stack_depth"] - 2
+        expected = (giant, ogre)[below]
         [target_row] = links(aimed, row, "Target")
-        assert printing(names, aimed, target_row) == original_targets[2 - depth]
+        assert printing(names, aimed, target_row) == original_targets[1 - below]
         branch = env.clone_env()
         branch.step(action)
         pay(branch)
@@ -104,7 +106,7 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
             top.stack_object_id,
             bottom.stack_object_id,
         ]
-        assert bend.targets[0].stack_object_id == abilities[depth - 1].stack_object_id
+        assert bend.targets[0].stack_object_id == abilities[below].stack_object_id
         resolve(branch)
 
         retarget = observe(branch)
@@ -122,7 +124,7 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
             retarget, subject, "Target"
         )
         [inherited] = links(retarget, subject, "InheritedTarget")
-        assert printing(names, retarget, inherited) == original_targets[2 - depth]
+        assert printing(names, retarget, inherited) == original_targets[1 - below]
         [resolving] = links(retarget, retarget.ask.holder, "Resolves")
         assert printing(names, retarget, resolving) == "Bolt Bend"
         assert all(
@@ -171,8 +173,6 @@ def test_pending_copy_keeps_its_own_targets_until_committing() -> None:
     actor = env.decision_observation().agent.player_index
     names = definition_names(env)
     choose(env, "(Teach by Example)")
-    choose(env, "Choose {U} for {U/R}")
-    choose(env, "Choose {R} for {U/R}")
     resolve(env)
     choose(env, "(Arc Trail)")
     choose(env, "(Gray Ogre)")
@@ -252,7 +252,6 @@ def test_pending_copy_reads_the_face_after_the_original_leaves() -> None:
     env.scenario_force_card_in_hand(1 - actor, "Counterspell")
     env.scenario_refresh()
     choose(env, "(Teach by Example)")
-    choose(env, "Choose {U} for {U/R}")
     resolve(env)
     choose(env, "(Lightning Bolt)")
     choose(env, "Target Opponent")

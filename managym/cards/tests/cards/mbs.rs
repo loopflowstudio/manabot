@@ -87,6 +87,70 @@ fn massacre_wurm_drains_the_controller_of_each_opposing_creature_that_dies() {
 }
 
 #[test]
+fn massacre_wurm_shrinks_only_creatures_present_when_its_trigger_resolves() {
+    use crate::support::{game::enters_battlefield_with_triggers, play::stack_departures};
+    let mut s = five_color_setup(&["Massacre Wurm", "Hill Giant"]);
+    let early = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enters_battlefield_with_triggers(&mut s, 0, "Massacre Wurm");
+    stack_departures(&mut s);
+    settle(&mut s);
+    let late = s.force_permanent_on_battlefield(1, "Hill Giant");
+    assert_eq!(s.game().characteristics(early).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(late).pt(), (3, 3));
+}
+
+#[test]
+fn massacre_wurm_sees_simultaneous_deaths_but_not_before_a_lethal_loss_ends_the_game() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with_group, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::player::ManaPayment,
+    };
+    let mut s = five_color_setup(&[
+        "Massacre Wurm",
+        "Gray Ogre",
+        "Runeclaw Bear",
+        "Day of Judgment",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let wurm = s.force_permanent_on_battlefield(0, "Massacre Wurm");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut wiped = s.clone();
+    cast(&mut wiped, "Day of Judgment");
+    settle(&mut wiped);
+    assert!(wiped.game().state.permanents[wurm].is_none());
+    assert!(wiped.game().state.permanents[ogre].is_none());
+    wiped.assert_life(1, 18);
+
+    let unblocked = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    s.game_mut().state.players[0].life = 2;
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    for id in [ogre, unblocked] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    attack_with_group(&mut s, &[ogre, unblocked]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. } if *blocker == wurm && *attacker == ogre),
+    );
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    assert_eq!(s.game().winner_index(), Some(1));
+    use managym::flow::event::{DamageTarget, GameEvent};
+    assert!(s.game().state.events.iter().any(|event| {
+        matches!(event, GameEvent::DamageDealt {
+            target: DamageTarget::Permanent(target), amount: 6, combat: true, ..
+        } if *target == ogre)
+    }));
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_life(1, 20);
+}
+
+#[test]
 fn slagstorm_mode_damages_each_creature_or_each_player_in_one_batch() {
     use crate::support::inspect::permanent;
     use managym::state::player::ManaPayment;
@@ -112,4 +176,25 @@ fn slagstorm_mode_damages_each_creature_or_each_player_in_one_batch() {
     settle(&mut s);
     assert_eq!(permanent(&s, ogre).damage, 0);
     assert_eq!((s.life(0), s.life(1)), (17, 17));
+}
+
+#[test]
+fn countered_black_sun_s_zenith_goes_to_the_graveyard_without_shrinking_creatures() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{counters_of, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Black Sun's Zenith", "Counterspell", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let zenith = force_new_card_in_hand(&mut s, 0, "Black Sun's Zenith");
+    cast_card(&mut s, zenith);
+    choose_mode(&mut s, 1);
+    crate::counter_pending_spell(&mut s, zenith, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, zenith), Some(ZoneType::Graveyard));
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 0);
 }

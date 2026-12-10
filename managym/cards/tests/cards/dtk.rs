@@ -103,6 +103,57 @@ fn dragonlords_servant_reduces_only_dragon_spells() {
     assert_eq!(top_spell(&s).spent.total(), 4);
 }
 
+#[test]
+fn dragonlords_servant_reduces_alternative_and_additional_generic_costs() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, castable},
+    };
+    use managym::state::{
+        ability::Condition,
+        card::{AdditionalCost, AlternativeCost},
+        mana::ManaCost,
+        player::ManaPayment,
+    };
+    for kicker in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Dragonlord's Servant", "Shivan Dragon"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Dragonlord's Servant");
+        let dragon = force_new_card_in_hand(&mut s, 0, "Shivan Dragon");
+        if kicker {
+            // A purely colored baseline makes the kicker's generic part the
+            // only mana the discount could remove.
+            s.game_mut().state[dragon].mana_cost = Some(ManaCost::parse("{R}{R}"));
+            s.game_mut().state[dragon]
+                .additional_costs
+                .push(AdditionalCost::Kicker(
+                    managym::state::ability::PaymentCost::Mana(ManaCost::parse("{1}")),
+                ));
+        } else {
+            s.game_mut().state[dragon]
+                .alternative_costs
+                .push(AlternativeCost::pay_mana(
+                    ManaCost::parse("{1}{R}{R}"),
+                    Condition::YourTurn,
+                ));
+        }
+        s.set_player_mana_pool(0, "5R");
+        assert!(!castable(&mut s, dragon));
+        s.set_player_mana_pool(0, "RR");
+        cast_card(&mut s, dragon);
+        if kicker {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.total(), 2);
+        assert_eq!(
+            s.game().state[spell.object].mana_value_with_x(0),
+            if kicker { 2 } else { 6 }
+        );
+    }
+}
+
 /// Inspiring Call draws one card for each creature its caster controls with
 /// a +1/+1 counter and makes exactly those creatures indestructible.
 #[test]
@@ -133,6 +184,10 @@ fn inspiring_call_draws_for_and_protects_creatures_with_counters() {
     ] {
         assert_eq!(keywords(&s, id).has(Keyword::Indestructible), protected);
     }
+    set_counters(&mut s, first, CounterKind::PlusOnePlusOne, 0);
+    set_counters(&mut s, plain, CounterKind::PlusOnePlusOne, 1);
+    assert!(keywords(&s, first).has(Keyword::Indestructible));
+    assert!(!keywords(&s, plain).has(Keyword::Indestructible));
 }
 
 #[test]
@@ -184,6 +239,49 @@ fn surrak_sums_signed_power_and_rechecks_after_targeting() {
 }
 
 #[test]
+fn formidable_activation_checks_power_only_when_activated() {
+    use crate::support::{
+        game::{set_counters, until_end_of_turn},
+        inspect::{can_activate, card_of},
+        play::activate,
+    };
+    use managym::state::{
+        ability::{Ability, Effect},
+        card::{ActivatedAbilityDefinition, ActivationRestrictions},
+        effect::Modification,
+        permanent::CounterKind,
+    };
+    let name = "Surrak, the Hunt Caller";
+    let mut s = five_color_setup(&[name, "Gray Ogre"]);
+    let surrak = s.force_permanent_on_battlefield(0, name);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let Ability::Triggered { intervening_if, .. } =
+        &s.game().state[card_of(&s, surrak)].abilities[0];
+    let ability = ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions {
+            condition: intervening_if.clone(),
+            ..Default::default()
+        },
+        effects: vec![Effect::gain_life(1)],
+        ..Default::default()
+    };
+    // Use the printed threshold in the activation restriction, not its trigger condition.
+    until_end_of_turn(
+        &mut s,
+        surrak,
+        Modification::GrantActivated(Box::new(ability)),
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, surrak));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, surrak, 0);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 0);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+#[test]
 fn impact_tremors_triggers_for_each_goblin() {
     use crate::support::{
         inspect::card_of,
@@ -222,7 +320,7 @@ fn impact_tremors_triggers_for_each_goblin() {
         assert!(stack
             .iter()
             .all(|item| matches!(item, StackObject::TriggeredAbility(_))
-                && item.source_object() == card_of(&s, tremors)));
+                && item.source_object() == Some(card_of(&s, tremors))));
         let mut fork = s.clone();
         resolve_top(&mut fork);
         fork.assert_life(1, 19);
@@ -240,6 +338,13 @@ fn impact_tremors_triggers_for_each_goblin() {
             branch.assert_life(1, 20 - count as i32);
         }
     }
+}
+
+#[test]
+fn impact_tremors_sees_creatures_entering_in_its_own_batch() {
+    let mut s = five_color_setup(&["Genesis Wave", "Impact Tremors", "Gray Ogre"]);
+    crate::resolve_genesis_wave_into(&mut s, &["Impact Tremors", "Gray Ogre", "Gray Ogre"], 3);
+    s.assert_life(1, 18);
 }
 
 #[test]
@@ -345,6 +450,8 @@ fn savage_ventmaw_mana_survives_until_cleanup() {
         "expected end-of-turn spend label in {labels:?}"
     );
 
+    let object = crate::support::inspect::card_of(&s, ventmaw);
+    crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Hand);
     s.advance_to_step(StepKind::PostcombatMain);
     let pool = &s.game().state.players[0].mana_pool;
     assert_eq!(pool.total(), 6);
@@ -353,4 +460,20 @@ fn savage_ventmaw_mana_survives_until_cleanup() {
     // Empties at cleanup (next turn has 0 mana).
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+#[test]
+fn clone_legion_copies_enter_before_essence_can_replace_the_others() {
+    let mut s = five_color_setup(&["Clone Legion", "Gray Ogre", "Essence of the Wild"]);
+    s.force_permanent_on_battlefield(1, "Essence of the Wild");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Clone Legion");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Essence of the Wild")
+            .len(),
+        1
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }

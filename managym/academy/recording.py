@@ -31,7 +31,7 @@ from managym.academy.trace import (
 from managym.experience import PresentationEvent
 from managym.experience_projection import decision_surface_view, redact_observation
 from managym.recording import GameEnd, GameInputs, GameRecord, PlayerSetup
-from managym.replay import ReplayStop, walk
+from managym.replay import RecordedDecision, ReplayStop, walk
 
 # Native decision-context stages that continue announcing a spell, ability, or
 # choice-of-color mana tap (`managym/src/decision_context.rs`): the move is
@@ -41,7 +41,7 @@ ANNOUNCING_STAGES = frozenset(
         "payment",
         "additional_cost",
         "targets",
-        "target_shares",
+        "divide",
         "mode",
         "announcement",
         "mana_color",
@@ -60,6 +60,8 @@ RESOLVING_STAGES = frozenset(
         "order_library_bottom",
         "order_library_top",
         "order_spell_copies",
+        "as_enters_exile",
+        "as_enters_sacrifice",
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
@@ -192,6 +194,10 @@ def record_of(attempt: RetainedAttempt) -> GameRecord:
     world = json.loads(attempt.world_json)
     ending = trace["end_reason"]
     setup = config.to_rust()
+    events = trace["events"]
+    # A resumed legacy prefix leaves gaps that GameInputs.digests cannot represent.
+    has_step_digests = all(event.get("digest") is not None for event in events)
+    final_digest = trace.get("final_digest") if has_step_digests else None
     return GameRecord(
         mode="scalar",
         operation="step",
@@ -204,10 +210,15 @@ def record_of(attempt: RetainedAttempt) -> GameRecord:
                         setup, setup.mana_floats, setup.mana_payment, strict=True
                     )
                 ],
-                actions=[event["action"] for event in trace["events"]],
-                end=GameEnd(status="complete", winner=trace["winner"])
+                actions=[event["action"] for event in events],
+                digests=[event["digest"] for event in events]
+                if has_step_digests
+                else [],
+                end=GameEnd(
+                    status="complete", winner=trace["winner"], digest=final_digest
+                )
                 if ending == "game_over"
-                else GameEnd(status="interrupted", reason=ending),
+                else GameEnd(status="interrupted", reason=ending, digest=final_digest),
             )
         ],
         identities={
@@ -259,9 +270,9 @@ def recorded_build(world_json: str) -> str:
 class ReplayedViews:
     """Each seat's board at the positions of a played game, by re-executing it.
 
-    Invariant: a board is exposed only after every step before it re-executed
-    to the stored acting board and action description, and the final board
-    also to the stored final board and result. The walk advances only as far
+    A board is exposed after the walk verifies its state and the preceding steps.
+    We also compare action descriptions and, within the same card catalog,
+    stored boards. The walk advances only as far
     as a read asks (`board`), so opening a long game costs nothing up front.
     `person[i]` and `opponent[i]` are the boards before event `i`; a verified
     game has one more, after its last event. Opponent boards exist only for an
@@ -287,7 +298,7 @@ class ReplayedViews:
         except REEXECUTION_ERRORS as error:
             self._diverge(type(error).__name__)
         else:
-            self._decisions = iter(self._walker)
+            self._decisions = self._walker.run(before=self._verify_decision)
 
     def _seat_at(self, index: int | None) -> int:
         if self.seat_swaps:
@@ -319,41 +330,42 @@ class ReplayedViews:
         """Verify and keep one more position; False once the walk has stopped."""
         if self.stop is not None:
             return False
-        index = len(self.person)
-        env = self._walker.env
         try:
-            if index == len(self.events):
-                if next(self._decisions, None) is not None or self._walker.stop is None:
-                    return self._diverge("the game continues past its stored track")
-                if self._walker.stop.status == "diverged":
-                    return self._diverge(self._walker.stop.reason or "diverged")
-                seat = self._seat_at(None)
-                final = decision_surface_view(env, seat)
-                if final != self.final:
-                    return self._diverge("the final board differs")
-                self._keep(final, None, env, seat, index)
-                self.stop = self._walker.stop
-                return False
-            event = self.events[index]
-            observation = self._walker.observation
-            seat = self._seat_at(index)
-            actor = acting_seat(event, seat)
-            if observation.game_over or int(observation.agent.player_index) != actor:
-                return self._diverge("another player acts")
-            acting = decision_surface_view(env, actor)
-            if acting != event["observation"]:
-                return self._diverge("the board differs")
-            # The board before this step is verified whatever its action does.
-            self._keep(acting if actor == seat else None, acting, env, seat, index)
-            if not step_matches(observation, event, seat):
-                return self._diverge("the action differs")
-            if next(self._decisions, None) is None:
-                stop = self._walker.stop
-                return self._diverge(stop.reason if stop and stop.reason else "stopped")
-            return True
+            if next(self._decisions, None) is not None:
+                return True
+            stop = self._walker.stop
+            assert stop is not None
+            if stop.status == "diverged":
+                return self._diverge(stop.reason or "diverged")
+            seat = self._seat_at(None)
+            env = self._walker.env
+            final = decision_surface_view(env, seat)
+            if not self._walker.cards_differ and final != self.final:
+                return self._diverge("the final board differs")
+            self._keep(final, None, env, seat, len(self.events))
+            self.stop = stop
+            return False
         except REEXECUTION_ERRORS as error:
             # Native errors may name private cards: keep only the kind.
             return self._diverge(type(error).__name__)
+
+    def _verify_decision(self, decision: RecordedDecision) -> None:
+        index = decision.index
+        event = self.events[index]
+        observation = decision.observation
+        seat = self._seat_at(index)
+        actor = acting_seat(event, seat)
+        if observation.game_over or int(observation.agent.player_index) != actor:
+            raise ValueError("another player acts")
+        env = self._walker.env
+        acting = decision_surface_view(env, actor)
+        # Native definition IDs in the board can shift when the catalog changes.
+        if not self._walker.cards_differ and acting != event["observation"]:
+            raise ValueError("the board differs")
+        # The board before this step is verified whatever its action does.
+        self._keep(acting if actor == seat else None, acting, env, seat, index)
+        if not step_matches(observation, event, seat):
+            raise ValueError("the action differs")
 
     def _keep(
         self,

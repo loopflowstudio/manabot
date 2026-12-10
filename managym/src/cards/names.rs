@@ -48,18 +48,21 @@ pub struct NameVocabulary {
     entries: Vec<NameCandidate>,
     #[serde(skip)]
     artifacts: Vec<usize>,
+    #[serde(skip)]
+    nonlands: Vec<usize>,
 }
 
 impl NameVocabulary {
     /// Bind an already validated source. This enforces representation invariants,
     /// not Oracle legality; provenance and the accepted universe belong to callers.
     pub fn new(entries: Vec<NameCandidate>) -> Arc<Self> {
-        Self::with_artifacts(entries, &BTreeSet::new())
+        Self::with_subsets(entries, &BTreeSet::new(), &BTreeSet::new())
     }
 
-    pub(super) fn with_artifacts(
+    pub(super) fn with_subsets(
         mut entries: Vec<NameCandidate>,
         artifact_names: &BTreeSet<&str>,
+        nonland_names: &BTreeSet<&str>,
     ) -> Arc<Self> {
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         assert!(!entries.is_empty(), "empty naming vocabulary");
@@ -79,10 +82,16 @@ impl NameVocabulary {
             .enumerate()
             .filter_map(|(row, entry)| artifact_names.contains(entry.name.as_str()).then_some(row))
             .collect();
+        let nonlands = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(row, entry)| nonland_names.contains(entry.name.as_str()).then_some(row))
+            .collect();
         Arc::new(Self {
             digest,
             entries,
             artifacts,
+            nonlands,
         })
     }
 
@@ -114,14 +123,31 @@ impl NameVocabulary {
 /// Most options a naming prompt offers. Larger scopes publish groups first.
 pub const NAME_BRANCHING: usize = 64;
 
-/// A span of eligible names in sorted order. Artifact scopes index the
-/// catalog's artifact subset while published offers use global catalog rows.
+/// Which catalog names a naming prompt may offer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+pub enum NameFilter {
+    #[default]
+    Any,
+    /// Artifact card names.
+    ArtifactOnly,
+    /// Names of cards that are not lands (CR 201.4).
+    Nonland,
+}
+
+impl NameFilter {
+    fn is_any(&self) -> bool {
+        *self == Self::Any
+    }
+}
+
+/// A span of eligible names in sorted order. Filtered scopes index the
+/// catalog's matching subset while published offers use global catalog rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct NameScope {
     pub start: usize,
     pub end: usize,
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub artifact_only: bool,
+    #[serde(skip_serializing_if = "NameFilter::is_any")]
+    pub filter: NameFilter,
 }
 
 /// One option of a naming prompt: a narrower group, or a vocabulary row.
@@ -132,6 +158,14 @@ pub enum NameOption {
 }
 
 impl NameScope {
+    pub fn artifact_only(&self) -> bool {
+        self.filter == NameFilter::ArtifactOnly
+    }
+
+    pub fn nonland_only(&self) -> bool {
+        self.filter == NameFilter::Nonland
+    }
+
     pub fn len(&self) -> usize {
         self.end - self.start
     }
@@ -186,7 +220,7 @@ impl NameScope {
             NameOption::Group(NameScope {
                 start: self.start + index * len / count,
                 end: self.start + (index + 1) * len / count,
-                artifact_only: self.artifact_only,
+                filter: self.filter,
             })
         })
     }
@@ -198,7 +232,7 @@ impl NameVocabulary {
         NameScope {
             start: 0,
             end: self.len(),
-            artifact_only: false,
+            filter: NameFilter::Any,
         }
     }
 
@@ -206,7 +240,15 @@ impl NameVocabulary {
         NameScope {
             start: 0,
             end: self.artifacts.len(),
-            artifact_only: true,
+            filter: NameFilter::ArtifactOnly,
+        }
+    }
+
+    pub(crate) fn nonland_scope(&self) -> NameScope {
+        NameScope {
+            start: 0,
+            end: self.nonlands.len(),
+            filter: NameFilter::Nonland,
         }
     }
 
@@ -217,10 +259,10 @@ impl NameVocabulary {
     }
 
     fn catalog_row(&self, scope: NameScope, row: usize) -> usize {
-        if scope.artifact_only {
-            self.artifacts[row]
-        } else {
-            row
+        match scope.filter {
+            NameFilter::Any => row,
+            NameFilter::ArtifactOnly => self.artifacts[row],
+            NameFilter::Nonland => self.nonlands[row],
         }
     }
 

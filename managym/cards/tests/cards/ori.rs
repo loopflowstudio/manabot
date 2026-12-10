@@ -1,4 +1,8 @@
 //! Tests for cards filed in `src/ori.rs`, in card order.
+use crate::support::inspect::card_of;
+use crate::support::play::settle;
+use managym::flow::turn::StepKind;
+use managym::state::card::Restriction;
 
 use crate::support::{
     game::{five_color_setup, Scenario},
@@ -11,7 +15,12 @@ use managym::state::{
 
 #[test]
 fn elemental_bond_draws_for_a_creature_with_power_three_or_more() {
-    let mut s = five_color_setup(&["Elemental Bond", "Gray Ogre", "Craw Wurm"]);
+    let mut s = five_color_setup(&[
+        "Elemental Bond",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Anthem of Champions",
+    ]);
     s.force_permanent_on_battlefield(0, "Elemental Bond");
     s.game_mut().scenario_refresh_priority().unwrap();
     let hand = s.zone_size(0, ZoneType::Hand);
@@ -19,6 +28,9 @@ fn elemental_bond_draws_for_a_creature_with_power_three_or_more() {
     s.assert_zone_size(0, ZoneType::Hand, hand);
     enter_and_settle(&mut s, "Craw Wurm");
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    s.force_permanent_on_battlefield(0, "Anthem of Champions");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
 }
 
 /// Pyromancer's Goggles copies a red instant its mana paid for, once, with
@@ -62,7 +74,7 @@ fn pyromancers_goggles_copies_a_red_instant_its_mana_paid_for() {
         assert!(matches!(unit.effect, Some(SpendEffect::CopySpell { .. })));
         assert_eq!(trigger.controller, PlayerId(0));
         assert_eq!(
-            trigger.source_identity.object(),
+            trigger.source_identity.unwrap().object(),
             card_of(&s, goggles),
             "{case}"
         );
@@ -102,9 +114,7 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
         cast_card(&mut s, reversal);
         if !auto && s.game().state.stack_objects.is_empty() {
             tap_for_mana(&mut s, goggles);
-            if s.game().state.stack_objects.is_empty() {
-                pay_rest(&mut s);
-            }
+            pay_rest(&mut s);
         }
         assert!(tapped(&s, goggles), "auto={auto}");
         assert_eq!(s.game().state.stack_objects.len(), 1, "auto={auto}");
@@ -126,7 +136,7 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
     tap_for_mana(&mut s, mountain);
-    while s.game().state.stack_objects.is_empty() {
+    while s.game().state.turn.casts.this_turn[0].is_empty() {
         let frame = s.game().semantic_decision_frame().unwrap();
         let plain = frame
             .offers
@@ -185,7 +195,9 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
             );
             assert_eq!(fork.game().state.players[0].mana_pool.total(), 1);
         }
-        assert!(s.game().state.stack_objects.is_empty());
+        // The announced Bolt is on the stack (CR 601.2a) but not yet cast.
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert!(s.game().state.turn.casts.this_turn[0].is_empty());
     }
 }
 
@@ -319,6 +331,12 @@ fn exhausted_pact_keeps_its_history_until_it_leaves() {
     for mode in 0..4 {
         s.advance_to_active_step(0, StepKind::Upkeep);
         assert_eq!(s.action_space().actions.len(), 4 - mode);
+        if mode == 3 {
+            assert!(matches!(
+                s.action_space().actions.as_slice(),
+                [managym::agent::action::Action::ChooseMode { mode: 3, .. }]
+            ));
+        }
         choose_mode(&mut s, mode);
         if mode < 2 {
             target_opponent(&mut s);
@@ -354,7 +372,9 @@ fn exhausted_pact_keeps_its_history_until_it_leaves() {
 fn countered_pact_mode_stays_used_when_the_permanent_is_stolen() {
     use crate::support::{
         game::force_new_card_in_hand,
-        play::{cast_card, choose_mode, counter_stacked_ability, resolve_top, settle},
+        play::{
+            cast_card, choose_mode, counter_stacked_ability, resolve_top, settle, target_opponent,
+        },
     };
     use managym::{
         agent::action::Action,
@@ -365,9 +385,35 @@ fn countered_pact_mode_stays_used_when_the_permanent_is_stolen() {
         },
     };
 
-    let mut s = five_color_setup(&["Demonic Pact", "Gray Ogre", "Agent of Treachery"]);
+    let mut s = five_color_setup(&[
+        "Demonic Pact",
+        "Gray Ogre",
+        "Agent of Treachery",
+        "Crystal Barricade",
+    ]);
     let pact = s.force_permanent_on_battlefield(0, "Demonic Pact");
     s.advance_to_active_step(0, StepKind::Upkeep);
+    let mut target_lost = s.clone();
+    choose_mode(&mut target_lost, 1);
+    target_opponent(&mut target_lost);
+    force_new_card_in_hand(&mut target_lost, 1, "Forest");
+    let wall = target_lost.force_permanent_on_battlefield(1, "Crystal Barricade");
+    let wall = card_of(&target_lost, wall);
+    let hand = target_lost.zone_size(1, ZoneType::Hand);
+    settle(&mut target_lost);
+    target_lost.assert_zone_size(1, ZoneType::Hand, hand);
+    target_lost
+        .game_mut()
+        .move_object(wall, ZoneType::Graveyard);
+    target_lost.advance_to_active_step(1, StepKind::Upkeep);
+    target_lost.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(target_lost.action_space().actions.len(), 3);
+    assert!(!target_lost
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. })));
+
     choose_mode(&mut s, 2);
     let hand = s.zone_size(0, ZoneType::Hand);
     s.pass_priority();
@@ -400,18 +446,41 @@ fn countered_pact_mode_stays_used_when_the_permanent_is_stolen() {
 /// another Elf; an opponent's Elf does not count.
 #[test]
 fn dwynens_elite_makes_an_elf_warrior_with_another_elf() {
-    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast_card, enter_and_settle, resolve_top},
+    };
+    use managym::state::player::ManaPayment;
     let mut s = five_color_setup(&["Dwynen's Elite", "Llanowar Elves"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.force_permanent_on_battlefield(1, "Llanowar Elves");
     enter_and_settle(&mut s, "Dwynen's Elite");
     assert!(s
         .battlefield_permanents_named(0, "Elf Warrior Token")
         .is_empty());
-    enter_and_settle(&mut s, "Dwynen's Elite");
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Elf Warrior Token").len(),
-        1
-    );
+    let first = s.battlefield_permanents_named(0, "Dwynen's Elite")[0];
+    let first_card = card_of(&s, first);
+    let second = move_to_hand(&mut s, "Dwynen's Elite");
+    cast_card(&mut s, second);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    for keep in [true, false] {
+        let mut branch = s.clone();
+        if !keep {
+            branch
+                .game_mut()
+                .move_object(first_card, ZoneType::Graveyard);
+        }
+        settle(&mut branch);
+        assert_eq!(
+            branch
+                .battlefield_permanents_named(0, "Elf Warrior Token")
+                .len(),
+            usize::from(keep)
+        );
+    }
 }
 
 /// Each offered prefix must extend to an optimum. With three attackers and
@@ -512,7 +581,11 @@ fn joraga_invocation_counts_overlapping_lure_and_flying_requirements() {
     for lure in [false, true] {
         let mut line = s.clone();
         if lure {
-            until_end_of_turn(&mut line, ground, Modification::MustBeBlockedByAllAble);
+            until_end_of_turn(
+                &mut line,
+                ground,
+                Modification::Restriction(Restriction::MustBeBlockedByAllAble),
+            );
         }
         line.advance_to_active_step(0, StepKind::DeclareAttackers);
         while line.action_space().kind == ActionSpaceKind::DeclareAttacker {
@@ -561,6 +634,13 @@ fn dwynen_counts_attacking_elves_including_a_changeling() {
     }
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with_group(&mut s, &[dwynen, mauler]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let mut fewer_attackers = s.clone();
+    fewer_attackers
+        .game_mut()
+        .move_object(card_of(&s, mauler), ZoneType::Graveyard);
+    settle(&mut fewer_attackers);
+    fewer_attackers.assert_life(0, 21);
     settle(&mut s);
     s.assert_life(0, 22);
 }
@@ -806,4 +886,314 @@ fn sphinx_s_tutelage_stops_at_a_short_library() {
         s.assert_zone_size(1, ZoneType::Graveyard, remaining);
         assert!(!s.game().is_game_over());
     }
+}
+
+/// A resolving effect supplies the timing of its casts (CR 608.2g), so Etali's
+/// free combat cast of Harbinger owes no flash surcharge even with {2} open.
+#[test]
+fn harbinger_cast_by_a_resolving_effect_owes_no_flash_surcharge() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{now, top_spell},
+        play::{attack_with, choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_unfunded_setup(&["Etali, Primal Storm", "Harbinger of the Tides"]);
+    let etali = s
+        .game_mut()
+        .scenario_force_battlefield(PlayerId(0), "Etali, Primal Storm", true)
+        .unwrap();
+    let harbinger = pin_top(&mut s, &["Harbinger of the Tides"])[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, etali);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    s.set_player_mana_pool(0, "2");
+    let harbinger = now(&s, harbinger);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == harbinger),
+    );
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(top_spell(&s).object, now(&s, harbinger));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
+
+#[test]
+fn harbinger_requires_its_surcharge_only_for_its_own_flash_permission() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{can_cast, top_spell, zone_of},
+        play::{cast_profile, choose, fork_choosing, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::cast_permission::PlayRoute,
+        state::{card::SpellProfile, game_object::Target},
+    };
+    let mut root = five_color_unfunded_setup(&[
+        "Harbinger of the Tides",
+        "Gray Ogre",
+        "Omniscience",
+        "High Fae Trickster",
+    ]);
+    root.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    root.advance_to_active_step(0, StepKind::Upkeep);
+    let ogre = root.force_permanent_on_battlefield(1, "Gray Ogre");
+    let other = root.force_permanent_on_battlefield(1, "Gray Ogre");
+    root.game_mut().state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let target = card_of(&root, ogre);
+    let card = move_from_library(&mut root, 0, "Harbinger of the Tides", ZoneType::Hand);
+    root.set_player_mana_pool(0, "UU");
+    root.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&root, card));
+    root.set_player_mana_pool(0, "2UU");
+    let mut paid = root.clone();
+    cast_profile(&mut paid, card, SpellProfile::Front);
+    assert_eq!(top_spell(&paid).spent.total(), 4);
+    pass_until(&mut paid, ActionSpaceKind::ChooseTarget);
+    assert!(!paid.choose_target(Target::Permanent(other)));
+    assert!(paid.choose_target(Target::Permanent(ogre)));
+    crate::support::play::resolve_top(&mut paid);
+    let mut declined = paid.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, target), Some(ZoneType::Battlefield));
+    select_card(&mut paid, target);
+    settle(&mut paid);
+    assert_eq!(zone_of(&paid, target), Some(ZoneType::Hand));
+
+    root.force_permanent_on_battlefield(0, "Omniscience");
+    root.set_player_mana_pool(0, "2");
+    root.game_mut().scenario_refresh_priority().unwrap();
+    let free = |a: &Action| matches!(a,Action::CastSpell{object,route:Some(PlayRoute::Static { kind: None, .. }),..} if *object==card);
+    let forced = fork_choosing(&root, free);
+    assert_eq!(top_spell(&forced).spent.total(), 2);
+
+    // With another flash permission the player can choose either price.
+    root.force_permanent_on_battlefield(0, "High Fae Trickster");
+    root.game_mut().scenario_refresh_priority().unwrap();
+    let optional = fork_choosing(&root, free);
+    for (pay, price) in [(true, 2), (false, 0)] {
+        let branch = fork_choosing(&optional, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        assert_eq!(top_spell(&branch).spent.total(), price);
+        assert!(!top_spell(&branch).kicked);
+    }
+}
+
+/// Boggart Brute's menace means a lone creature cannot block it, but two can.
+#[test]
+fn boggart_brute_needs_two_blockers() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for blockers in [1, 2] {
+        let mut s = five_color_setup(&["Boggart Brute", "Gray Ogre"]);
+        let brute = s.force_permanent_on_battlefield(0, "Boggart Brute");
+        clear_summoning_sickness(&mut s, brute);
+        for _ in 0..blockers {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, brute);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let offered = s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        if blockers == 1 {
+            assert!(!offered || s.action_space().kind != ActionSpaceKind::DeclareBlocker);
+        } else {
+            assert!(offered);
+        }
+    }
+}
+
+#[test]
+fn pyromancers_goggles_copies_each_spent_unit_and_keeps_x_after_departures() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{permanent, top_spell, zone_of},
+        play::{cast, choose_mode, resolve_top, tap_for_mana},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Pyromancer's Goggles",
+        "Emerald Charm",
+        "Rolling Thunder",
+        "Counterspell",
+        "Disenchant",
+        "Hill Giant",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3G");
+    let goggles = s.force_permanent_on_battlefield(0, "Pyromancer's Goggles");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, goggles);
+    cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(goggles)));
+    resolve_top(&mut s);
+    tap_for_mana(&mut s, goggles);
+
+    let thunder = cast(&mut s, "Rolling Thunder");
+    let player = Target::Player(PlayerId(1));
+    let creature = Target::Permanent(giant);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(player));
+    assert!(s.choose_target(creature));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    choose_mode(&mut s, 2);
+    // Skip the trigger-order decision, preserving the response window above both triggers.
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    let original = top_spell(&s).object;
+    for counter in [false, true] {
+        let mut branch = s.clone();
+        // The artifact can leave before either copy trigger resolves.
+        branch.set_player_mana_pool(0, "1W");
+        cast(&mut branch, "Disenchant");
+        assert!(branch.choose_target(Target::Permanent(goggles)));
+        resolve_top(&mut branch);
+        assert!(branch.game().state.permanents[goggles].is_none());
+        if counter {
+            branch.set_player_mana_pool(0, "UU");
+            cast(&mut branch, "Counterspell");
+            assert!(branch.choose_target(Target::StackSpell(original)));
+            resolve_top(&mut branch);
+            assert_eq!(zone_of(&branch, thunder), Some(ZoneType::Graveyard));
+        }
+        for i in 1..=2 {
+            resolve_top(&mut branch);
+            // Keep one slot and change the other. Its assigned share stays fixed.
+            assert!(branch.choose_target(Target::Player(PlayerId(0))));
+            assert!(branch.take_action_by_type(ActionType::DeclineChoice));
+            assert_eq!(top_spell(&branch).x, 3);
+            assert_eq!(top_spell(&branch).target_divisions, [2, 1]);
+            resolve_top(&mut branch);
+            assert_eq!(branch.life(0), 20 - 2 * i);
+            assert_eq!(permanent(&branch, giant).damage, i);
+            assert_eq!(branch.life(1), 20);
+        }
+        settle(&mut branch);
+        assert_eq!(branch.life(1), if counter { 20 } else { 18 });
+    }
+}
+
+#[test]
+fn pyromancers_goggles_copies_a_targetless_spell() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, resolve_top, tap_for_mana},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Pyromancer's Goggles", "Brass's Bounty"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "6");
+    let goggles = s.force_permanent_on_battlefield(0, "Pyromancer's Goggles");
+    s.force_permanent_on_battlefield(0, "Island");
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, goggles);
+    cast(&mut s, "Brass's Bounty");
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}
+
+#[test]
+fn pact_omits_a_mode_with_no_legal_target_and_removes_the_trigger_if_none_remain() {
+    use crate::support::play::{choose_mode, target_opponent};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Demonic Pact",
+        "Crystal Barricade",
+        "Herald of Eternal Dawn",
+    ]);
+    s.force_permanent_on_battlefield(0, "Demonic Pact");
+    s.force_permanent_on_battlefield(0, "Herald of Eternal Dawn");
+    let wall = s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    for mode in [0, 2, 3] {
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. })));
+        choose_mode(&mut s, mode);
+        if mode == 0 {
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+        }
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+    }
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    // When targeting the opponent is legal again, the unchosen mode is required.
+    let wall = card_of(&s, wall);
+    s.game_mut().move_object(wall, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    choose_mode(&mut s, 1);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn menace_stays_blocked_when_both_declared_blockers_leave_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::card_of,
+        play::attack_with,
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Boggart Brute", "Gray Ogre", "Hill Giant"]);
+    let brute = s.force_permanent_on_battlefield(0, "Boggart Brute");
+    let blockers =
+        ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(1, name));
+    clear_summoning_sickness(&mut s, brute);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, brute);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.declare_block();
+    for blocker in blockers {
+        let object = card_of(&s, blocker);
+        move_card(&mut s, object, ZoneType::Hand);
+    }
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 20);
 }

@@ -1,0 +1,62 @@
+{
+  "name": "untap_for_a_second_block",
+  "category": "combat_tricks",
+  "note": "Untap both grounded attackers with Footwork. Declining the second target leaves one attacker unblocked and lethal.",
+  "decks": {
+    "hero": {"Fancy Footwork": 1, "Fire Nation Raider": 1, "Glider Kids": 1, "Plains": 36, "Water Tribe Rallier": 1},
+    "villain": {"Fire Nation Raider": 1, "Plains": 38, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Fancy Footwork"],
+      "battlefield": [
+        {"name": "Glider Kids", "tapped": true},
+        {"name": "Fire Nation Raider"},
+        {"name": "Water Tribe Rallier"},
+        {"name": "Plains"},
+        {"name": "Plains"},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry", "tapped": true},
+        {"name": "Fire Nation Raider", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Water Tribe Rallier"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "attack", "card": "Rough Rhino Cavalry"},
+    {"kind": "cast", "card": "Fancy Footwork"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "target", "side": "hero", "card": "Fire Nation Raider"},
+    {"kind": "target", "side": "hero", "card": "Water Tribe Rallier"},
+    {"kind": "block", "card": "Water Tribe Rallier", "attacker": "Fire Nation Raider"},
+    {"kind": "block", "card": "Fire Nation Raider", "attacker": "Rough Rhino Cavalry"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "target", "side": "hero", "card": "Glider Kids"}],
+    [{"kind": "target", "side": "hero", "card": "Water Tribe Rallier"}]
+  ],
+  "traps": [
+    [
+      {"kind": "target", "card": "Fire Nation Raider", "side": "hero"},
+      {"kind": "decline"}
+    ]
+  ],
+  "win_by": 3
+}

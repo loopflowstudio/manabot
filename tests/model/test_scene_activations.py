@@ -228,7 +228,11 @@ def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
 
 
 def check_discard_receipt(
-    scene: _Scene, names: dict[int, str], subject_name: str, card_name: str
+    scene: _Scene,
+    names: dict[int, str],
+    subject_name: str,
+    card_name: str,
+    zone: managym.ZoneEnum = managym.ZoneEnum.GRAVEYARD,
 ) -> None:
     subject = about(scene)
     assert printing(names, scene, subject) == subject_name
@@ -238,7 +242,7 @@ def check_discard_receipt(
         if edge.source == subject and answer(edge, "discarded")
     ]
     assert printing(names, scene, paid) == card_name
-    assert columns(scene, paid)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
+    assert columns(scene, paid)["zone"] == int(zone) + 1
 
 
 @pytest.mark.parametrize(
@@ -288,12 +292,11 @@ def test_discard_activation_pays_before_drawing(
         picked.add(card)
         branch = env.clone_env()
         branch.step(prepared.actions[offer.offered])
-        assert (
-            branch.observation_for_player(actor).agent.zone_counts[
-                managym.ZoneEnum.HAND
-            ]
-            == 2
-        )
+        # The chosen card is discarded once mana abilities are done (CR
+        # 601.2g-h, 602.2b); with no mana owed that is at once.
+        assert branch.observation_for_player(actor).agent.zone_counts[
+            managym.ZoneEnum.HAND
+        ] == (3 if legendary_only else 2)
         if legendary_only:
             paying = observe(branch)
             assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
@@ -301,11 +304,11 @@ def test_discard_activation_pays_before_drawing(
                 paying.nodes[about(paying)].programs[0]
                 == scene.nodes[subject].programs[0]
             )
-            check_discard_receipt(paying, names, name, card)
+            check_discard_receipt(paying, names, name, card, managym.ZoneEnum.HAND)
             choose(branch, "(Island)")
             spending = observe(branch)
             assert ask_text(spending)[0] == word("variant", "CostComponent::Mana")
-            check_discard_receipt(spending, names, name, card)
+            check_discard_receipt(spending, names, name, card, managym.ZoneEnum.HAND)
             position = activation_policy.prepare(spending)
             spend_logits, _ = activation_policy(position)
             assert spend_logits.shape == (2,) and spend_logits.isfinite().all()
@@ -363,7 +366,7 @@ def test_discarded_card_stays_linked_to_thrill_of_possibility(
 
 
 @torch.no_grad()
-def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
+def test_clue_uses_its_card_rules_program_and_pays_before_drawing() -> None:
     env = priority_root(("Forecasting Fortune Teller",), ("Island",) * 4)
     choose(env, "Forecasting Fortune Teller")
     resolve(env)
@@ -376,8 +379,8 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     clue = scene.nodes[source].definition
     assert clue is not None and definition_names(env)[clue] == "Clue Token"
     policy = ScenePolicy(32, 4).eval()
-    _, printed = policy.vocabulary.catalog.printed[clue]
-    assert tuple(literal_parts(activate)[0].text) == printed
+    _, rules = policy.vocabulary.catalog.card_rules[clue]
+    assert tuple(literal_parts(activate)[0].text) == rules
     position = policy.prepare(scene)
     assert clue in position.programs.card_definitions
     logits, value = policy(position)
@@ -398,7 +401,7 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     ability = stacked.nodes[about(stacked)]
     assert ability.kind == word("NodeKind", "Effect") and ability.definition == clue
     (body,) = ability.programs
-    assert any(printed[i : i + len(body)] == tuple(body) for i in range(len(printed)))
+    assert any(rules[i : i + len(body)] == tuple(body) for i in range(len(rules)))
     resolve(env)
     after = env.observation_for_player(seat)
     assert after.agent.zone_counts[managym.ZoneEnum.HAND] == hand + 1
@@ -459,7 +462,7 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     policy = ScenePolicy(32, 4).eval()
     assert (
         tuple(literal_parts(activate)[0].text)
-        in policy.vocabulary.catalog.printed[definition]
+        in policy.vocabulary.catalog.card_rules[definition]
     )
     position = policy.prepare(scene)
     assert definition in position.programs.card_definitions
@@ -573,7 +576,7 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
             assert discard.nodes[edge.source].kind == word("NodeKind", "Effect")
             assert printing(names, discard, edge.source) == kaito
             (effect,) = discard.nodes[edge.source].programs
-            for token in ("Modification::CantBeBlocked", "EffectDuration::EndOfTurn"):
+            for token in ("Restriction::CantBeBlocked", "EffectDuration::EndOfTurn"):
                 assert (
                     TOKEN_KINDS["variant"],
                     managym.catalog_token_value(token),

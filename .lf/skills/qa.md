@@ -3,12 +3,6 @@ extends: builtin
 ---
 ## In this repository
 
-Keep workloads, even one large board, outside tests ([TESTING.md](../../TESTING.md)).
-Keep runs, builds and `ETUDE_HOME` under ignored `.runs/`. Build the extension
-once after Rust edits. Check Limited legality changes against retained trophy
-decks, including sideboards, both with and without their recorded pools.
-
-When `MATCH_STATE_HASH_VERSION` changes, replay the live Academy fixtures with
-`uv run --extra dev python scripts/refresh_academy_fixtures.py` and verify the
-current [conformance fixtures](../../conformance/README.md). Check that recorded
-commands still reach the expected decisions before recording new digests.
+- Keep runs, builds, and `ETUDE_HOME` under ignored `.runs/`; never induce load ([TESTING.md](../../TESTING.md)). Build the native extension once after Rust edits.
+- When `MATCH_STATE_HASH_VERSION`, rules behavior, or a card referenced by Academy demos or conformance matchups changes, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, verify [conformance fixtures](../../conformance/README.md), and re-record the three canonical receipts in place with `./scripts/record-conformance` (never add suffixed copies). Adding unrelated cards leaves them unchanged.
+- When updating `.lf/qa/<surface>.md`, edit existing `##` sections in place with current commands only — never append per-Task diaries or `.runs/` script paths, and stay within the byte cap in `tests/infra/test_context_docs.py`.

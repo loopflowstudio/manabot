@@ -5,6 +5,9 @@ on:
     - cron: '17 10 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 # Keep one active nightly/manual run and at most one pending replacement.
 concurrency:
   group: macos-integration-nightly
@@ -22,3 +25,32 @@ jobs:
     uses: ./.github/workflows/academy-integration.yml
     with:
       runner: macos-latest
+
+  report:
+    needs: [integration, academy-integration]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.13'
+      - name: Publish the macOS integration summary
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_ALERT_OWNERS: ${{ vars.NIGHTLY_ALERT_OWNERS }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+          ACADEMY_RESULT: ${{ needs.academy-integration.result }}
+        run: |
+          uv run --no-project --python 3.13 python scripts/nightly_report.py \
+            --workflow macos-nightly.yml --title "macOS Integration" \
+            --job "Integration=$INTEGRATION_RESULT" --job "Academy Integration=$ACADEMY_RESULT" \
+            --summary-md target/macos-nightly/summary.md

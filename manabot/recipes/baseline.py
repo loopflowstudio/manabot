@@ -76,9 +76,7 @@ def train(config: BaselineConfig) -> None:
         self_play(inputs, run, updates=config.updates)
 
 
-def evaluate(
-    config: BaselineConfig, directory: Path, *, seed: int, seconds: float = 1680
-) -> "BaselineReport":
+def evaluate(config: BaselineConfig, directory: Path, *, seed: int) -> "BaselineReport":
     """Evaluate the initial and endpoint policies on the nightly paired-deal cohort."""
     from manabot.backends.torch.checkpoint import BACKEND
     from manabot.verify.learning_regression import report_recipe
@@ -89,6 +87,5 @@ def evaluate(
         seed=seed,
         updates=config.updates,
         deals=BASELINE_DEALS,
-        seconds=seconds,
         backend=BACKEND,
     )

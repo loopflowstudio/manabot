@@ -3,14 +3,9 @@ extends: builtin
 ---
 ## In this repository
 
-When a test or lint can catch a recurring failure, put the fix there and
-remove prose that repeats the check. Put rules that need judgment in the
-deepest `AGENTS.md` that covers the affected code.
-When adding a guide, link it in root and add a sibling `CLAUDE.md -> AGENTS.md`
-symlink. Keep root within 18,000 bytes and each scoped guide within 23,000
-bytes. When a scoped guide nears its limit, split it by directory.
+Follow the enforcement hierarchy in order:
+1. **Default or template:** When a finding establishes a better default (hardware, hyperparameters, precision, recipe, or workflow), update the single-source-of-truth code default, recipe, or template — never leave it only in a report or guide.
+2. **Executable check:** When a test, lint, or type check can catch a recurring failure, add it to CI and delete prose that repeats it.
+3. **Scoped prose (last resort):** Put irreducible judgment rules in the deepest `AGENTS.md` covering that path — never put domain-specific single-PR rules in repo-wide `.lf/skills/*.md`.
 
-Experiment reports and [the ledger](../../experiments/ledger.tsv) preserve
-knowledge for future trials. Update a lever's row when its standing changes.
-Verified wins move the standing recipe forward when they are integrated into
-the applicable default.
+Link any new `AGENTS.md` from root and add a sibling `CLAUDE.md -> AGENTS.md` symlink. Stay within the byte budgets in `tests/infra/test_context_docs.py`, and update [experiments/ledger.tsv](../../experiments/ledger.tsv) whenever a tested lever's standing changes.

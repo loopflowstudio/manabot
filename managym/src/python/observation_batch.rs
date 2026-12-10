@@ -290,7 +290,7 @@ pub(super) fn freeze(
 ) -> ObservationBatch {
     let tables = {
         let schema = layout.borrow(py);
-        rows.tables
+        rows.into_tables()
             .into_iter()
             .map(|(key, table)| {
                 let stride = schema.packed[&key].stride;
@@ -559,6 +559,9 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(_enable_public_facts, m)?,
     )?;
     m.setattr("_public_groups", wrap_pyfunction!(_public_groups, m)?)?;
-    m.add_function(wrap_pyfunction!(_restore_observation_batch, m)?)?;
+    m.setattr(
+        "_restore_observation_batch",
+        wrap_pyfunction!(_restore_observation_batch, m)?,
+    )?;
     m.add_function(wrap_pyfunction!(encode_observation_batch, m)?)
 }

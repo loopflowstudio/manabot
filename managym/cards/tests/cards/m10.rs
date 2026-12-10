@@ -34,6 +34,10 @@ fn elvish_archdruid_adds_green_for_each_elf_off_the_stack() {
                     .unwrap()
             })
             .collect();
+        let opposing_elf = s
+            .game_mut()
+            .create_token("token.elf_warrior_1_1_g", PlayerId(1))
+            .unwrap();
         match case {
             "nonmana abilities lost" => {
                 until_end_of_turn(&mut s, druid, Modification::LoseNonManaAbilities)
@@ -50,6 +54,8 @@ fn elvish_archdruid_adds_green_for_each_elf_off_the_stack() {
             token_pt,
             "{case}: lord bonus"
         );
+        assert_eq!(s.game().characteristics(druid).pt(), (2, 2));
+        assert_eq!(s.game().characteristics(opposing_elf).pt(), (1, 1));
         assert_eq!(
             s.game().characteristics(druid).activated_abilities.len(),
             1,
@@ -80,6 +86,7 @@ fn mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell() {
         "Consider",
         "Foggy Swamp Spirit Keeper",
         "Lightning Bolt",
+        "Counterspell",
     ]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     let adder = s.force_permanent_on_battlefield(0, "Mold Adder");
@@ -109,6 +116,17 @@ fn mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell() {
     let keeper = force_new_card_in_hand(&mut s, 1, "Foggy Swamp Spirit Keeper");
     cast_card(&mut s, keeper);
     assert_eq!(s.game().state.stack_objects.len(), 2, "one trigger");
+    let mut countered = s.clone();
+    countered.set_player_mana_pool(0, "UU");
+    crate::counter_pending_spell(&mut countered, keeper, 0);
+    assert_eq!(countered.game().state.stack_objects.len(), 1);
+    pass_until(&mut countered, ActionSpaceKind::PayOrNot);
+    assert!(countered.take_action_by_type(ActionType::PayCost));
+    settle(&mut countered);
+    assert_eq!(
+        counters_of(&countered, adder, CounterKind::PlusOnePlusOne),
+        2
+    );
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::PayCost));
     settle(&mut s);
@@ -123,6 +141,7 @@ fn mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell() {
 #[test]
 fn foundations_spell_essence_scatter() {
     crate::check_counterspell("Essence Scatter", "Gray Ogre", "Sol Ring");
+    crate::check_counterspell("Essence Scatter", "Solemn Simulacrum", "Sol Ring");
 }
 
 #[test]
@@ -153,23 +172,60 @@ fn cr_613_5_honor_of_the_pure_reads_the_layer_five_color() {
 #[test]
 fn cr_613_6_act_of_treason_changes_control_and_grants_haste() {
     use crate::support::{
-        game::five_color_setup,
-        inspect::{keywords, permanent, tapped},
-        play::{attack_with, cast, settle, spend_colorless},
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, keywords, permanent, permanent_of, tapped},
+        play::{attack_with, cast, cast_card, settle, spend_colorless},
     };
     use managym::{
         flow::turn::StepKind,
         state::{card::Keyword, game_object::PlayerId},
     };
 
-    let mut s = five_color_setup(&["Act of Treason", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Act of Treason",
+        "Gray Ogre",
+        "Bear Cub",
+        "Blanchwood Armor",
+        "Basilisk Collar",
+    ]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let sword = s.force_permanent_on_battlefield(1, "Basilisk Collar");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "4G");
+    let aura = force_new_card_in_hand(&mut s, 1, "Blanchwood Armor");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let aura = permanent_of(&s, aura).unwrap();
+    crate::support::play::activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    // A legal target need not be tapped or controlled by an opponent.
+    s.set_player_mana_pool(0, "2R");
+    let mut own = s.clone();
+    cast(&mut own, "Act of Treason");
+    assert!(own.choose_target(Target::Permanent(cub)));
+    spend_colorless(&mut own);
+    settle(&mut own);
+    assert!(keywords(&own, cub).has(Keyword::Haste));
+
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
     cast(&mut s, "Act of Treason");
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+    for attachment in [aura, sword] {
+        assert_eq!(permanent(&s, attachment).controller, PlayerId(1));
+        assert_eq!(
+            permanent(&s, attachment).attached_object(),
+            Some(card_of(&s, ogre))
+        );
+    }
     assert!(!tapped(&s, ogre));
     assert!(keywords(&s, ogre).has(Keyword::Haste));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -195,4 +251,24 @@ fn elvish_archdruid_dying_drops_a_damaged_elf_below_lethal() {
     settle(&mut s);
     assert!(s.game().state.permanents[druid].is_none());
     assert!(s.game().state.permanents[elf].is_none());
+}
+
+/// Divination draws its controller two cards.
+#[test]
+fn divination_draws_two_cards() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Divination"]);
+    cast(&mut s, "Divination");
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand + 2
+    );
+}
+
+/// Runeclaw Bear is a vanilla 2/2.
+#[test]
+fn runeclaw_bear_is_a_vanilla_two_two() {
+    crate::printed_creature_combat("Runeclaw Bear", 2, 2, &[]);
 }

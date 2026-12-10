@@ -27,10 +27,8 @@ from manabot.infra.config import (
     RewardConfig,
 )
 from manabot.infra.identity import canonical_sha256, file_sha256
-from manabot.sim.evaluation_records import audit_view, finalize_game, stored_game
-from manabot.sim.native_game import execute_game
 from manabot.sim.registration import PlayerRegistration, SearchSemantics
-from manabot.sim.replay import replay_games
+from manabot.sim.replay import verify_record
 from manabot.sim.search import local_update
 from manabot.sim.search.flat_mc import make_player
 from manabot.sim.search.local_update import LocalUpdateTeacher
@@ -44,6 +42,7 @@ from managym._managym import AgentError
 from managym.decision import Observation
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
 from managym.search import regularized_update
+from tests.fixtures.registered_game import play_registered
 
 
 def test_zero_prior_floor_preserves_receipt_config_digest() -> None:
@@ -287,45 +286,20 @@ def test_arena_uses_exact_range_lifecycle_and_replays(
         source_sha256=identity,
         player_spec={"kind": "random"},
     )
-    games = []
     for leg in range(2):
         registrations = [candidate, opponent] if leg == 0 else [opponent, candidate]
-        game = dict(
-            match_id=f"fixture-{leg}",
-            deal_seed=93,
-            leg=leg,
-            match_hypers=small_match().model_dump(),
-            seat_players=[p.player_id for p in registrations],
-            player_seeds={p.player_id: 7 for p in registrations},
-            decisions=[],
-            integrity=dict(
-                private_exposures=0, root_mutations=0, illegal_actions=0, truncations=0
-            ),
-        )
-        messages: list[tuple[str, object]] = []
-        execute_game(
-            game,
+        game = play_registered(
             registrations,
-            {candidate.player_id: str(teacher.likelihood.checkpoint)},
-            1000,
-            messages.append,
-            backend_factory=lambda: TORCH_BACKEND,
+            str(teacher.likelihood.checkpoint),
+            small_match(),
+            deal_seed=93,
+            player_seed=7,
         )
-        assert game.get("terminated"), game.get("failure")
-        assert any("local_update_receipt" in decision for decision in game["decisions"])
-        finalize_game(game)
-        record = stored_game(game)
-        projected = audit_view(record)["decisions"]
-        assert [
-            {
-                k: v
-                for k, v in row.items()
-                if k not in {"pre_state_digest", "post_state_digest"}
-            }
-            for row in projected
-        ] == game["decisions"]
-        games.append(record)
-    assert replay_games(games).passed
+        end = game.record.games[0].end
+        assert end is not None and end.status == "complete"
+        assert game.receipts
+        receipt, _ = verify_record(game.record, failed=False)
+        assert receipt.passed, receipt
 
 
 def attach_learned_sampler(

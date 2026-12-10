@@ -40,7 +40,7 @@ fn root() -> (Env, PermanentId) {
                 name: "Urborg witness".into(),
                 types: CardTypes::new([CardType::Land]),
                 statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {
-                    scope: StaticScope::All(CardPredicate {
+                    scope: StaticScope::all(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
                     }),

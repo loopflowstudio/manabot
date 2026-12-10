@@ -19,6 +19,7 @@ from tests.fixtures.scene_nodes import (
     columns,
     focused_target,
     literal_parts,
+    mana_remaining,
     offer_edges,
     printing,
     relation,
@@ -166,6 +167,7 @@ def test_turn_face_up_reveals_before_spending_and_keeps_the_permanent() -> None:
             if prompt == "ResolutionPayment"
             else "CostComponent::Mana",
         )
+        assert mana_remaining(paying) == 0
         occurrence = about(paying)
         assert [word("EventWord", "TurnsFaceUp")] in paying.nodes[occurrence].programs
         (source,) = [

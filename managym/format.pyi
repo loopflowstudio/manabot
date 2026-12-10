@@ -10,6 +10,32 @@ import numpy as np
 
 from . import CardPool, Deck, DeckIssue
 
+class BoosterCollation:
+    """One set's Play Booster: realistic seeded packs and sealed pools.
+
+    Foils are ordinary cards. A set with cards not yet authored is absent from
+    ``sets()`` and ``of_set`` raises ``ValueError`` naming them."""
+    @staticmethod
+    def sets() -> list[str]:
+        """Set codes ``of_set`` opens: those with every card authored."""
+    @staticmethod
+    def of_set(set_code: str, *, arena: bool = False) -> BoosterCollation:
+        """The paper Play Booster (Arena's with ``arena=True``) of a complete set."""
+    @property
+    def set(self) -> str: ...
+    @property
+    def arena(self) -> bool: ...
+    @property
+    def pack_size(self) -> int: ...
+    @property
+    def cards(self) -> np.ndarray:
+        """Cards a pack can hold, bool ``[cards]``."""
+    def open_packs(self, seed: int, count: int) -> list[CardPool]:
+        """Packs ``0..count`` of ``seed``; pack ``i`` depends on ``(seed, i)`` only,
+        so a draft is ``open_packs(seed, seats * rounds)``."""
+    def open_sealed(self, seed: int, packs: int = 6) -> CardPool:
+        """Packs ``0..packs`` of ``seed`` merged into one pool."""
+
 class Limited:
     """Limited rules: at least 40 main-deck cards, basics free, no copy limit.
 
@@ -30,7 +56,8 @@ class Limited:
         """Legal cards with no format copy limit, bool ``[cards]``."""
     @property
     def basics(self) -> np.ndarray:
-        """Basic lands supported by the world (unlimited by any pool), bool ``[cards]``."""
+        """The basic land station: supported non-snow basic lands with a basic land
+        type, unlimited by any pool (MTR 7.3), bool ``[cards]``. Wastes comes from the pool."""
     @property
     def min_cards(self) -> int: ...
     @property
@@ -110,7 +137,8 @@ class Constructed:
         """Legal cards with no copy limit, including printed exceptions, bool ``[cards]``."""
     @property
     def basics(self) -> np.ndarray:
-        """Basic lands supported by the world, bool ``[cards]``."""
+        """Basic lands ``include_basics`` admits: supported non-snow basic lands with a
+        basic land type, bool ``[cards]``. List Wastes in ``cards`` to admit it."""
     @property
     def min_cards(self) -> int: ...
     @property

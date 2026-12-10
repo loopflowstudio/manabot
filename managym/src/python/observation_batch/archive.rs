@@ -9,8 +9,8 @@ use crate::agent::{
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, permanent, player, relation, turn_state,
-        ArrayLayout, ObservationLayoutConfig, Storage,
+        detail, effect, fact, history, member, name, permanent, player, relation, stack,
+        turn_state, ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
     },
     observation_limits::ObservationLimits,
 };
@@ -123,9 +123,91 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // Every earlier writer predates the enduring story player column, the
+    // The newest writers appended the plays-outside-hand turn column.
+    let mut layout = layout.clone();
+    truncate_columns(
+        &mut layout,
+        "player_turn_state",
+        turn_state::PLAYS_OUTSIDE_HAND,
+    )?;
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    // TMT 1 appended the stack sneak defender and permanent kicked columns.
+    truncate_columns(&mut layout, "stack", stack::SNEAK_DEFENDER)?;
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut layout, key, permanent::KICKED)?;
+    }
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    // Counter-put facts were appended after every earlier writer's schema.
+    let facts = layout.arrays.get_mut("facts").unwrap();
+    facts
+        .row_kinds
+        .remove(&(FactKind::CounterPutThisTurn as u8));
+    facts.row_kind_names.remove("counter_put_this_turn");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::CombatDamageSource as u16,
+    };
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    let layout = &layout;
+    // The coin and mana balance columns were appended independently.
+    let mut before_coin = layout.clone();
+    truncate_columns(
+        &mut before_coin,
+        "player_turn_state",
+        turn_state::FLIPPED_COIN,
+    )?;
+    if writer_schema == schema(&before_coin) {
+        return Ok(before_coin);
+    }
+    let mut before_balance = layout.clone();
+    truncate_columns(&mut before_balance, "relations", relation::MANA_REMAINING)?;
+    if writer_schema == schema(&before_balance) {
+        return Ok(before_balance);
+    }
+    let mut before_occurrences = before_coin;
+    truncate_columns(
+        &mut before_occurrences,
+        "relations",
+        relation::MANA_REMAINING,
+    )?;
+    if writer_schema == schema(&before_occurrences) {
+        return Ok(before_occurrences);
+    }
+    // Older writers also predate additional end steps, turn occurrences,
+    // crew relations and combat damage source facts.
+    let relations = before_occurrences.arrays.get_mut("relations").unwrap();
+    relations.row_kinds.remove(&13);
+    relations.row_kinds.remove(&12);
+    let kind = &mut relations.columns[relation::KIND].value;
+    kind.kind = ValueKind::Category { size: 11 };
+    kind.range = "1..11; 0 padding";
+    let facts = before_occurrences.arrays.get_mut("facts").unwrap();
+    facts
+        .row_kinds
+        .remove(&(FactKind::CombatDamageSource as u8));
+    facts.row_kind_names.remove("combat_damage_source");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::ChosenParity as u16,
+    };
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut before_occurrences, key, player::ADDITIONAL_END_STEPS)?;
+    }
+    truncate_columns(
+        &mut before_occurrences,
+        "player_turn_state",
+        turn_state::COMBAT_PHASES,
+    )?;
+    if writer_schema == schema(&before_occurrences) {
+        return Ok(before_occurrences);
+    }
+    // Every writer before that predates the enduring story player column, the
     // equip activation and attack power turn columns and chosen parity facts.
-    let mut before_story = layout.clone();
+    let mut before_story = before_occurrences;
     let facts = before_story.arrays.get_mut("facts").unwrap();
     facts.row_kinds.remove(&(FactKind::ChosenParity as u8));
     facts.row_kind_names.remove("chosen_parity");
@@ -501,6 +583,9 @@ fn validate_game(tables: &Tables, game: usize, saved: &ObservationLayout) -> PyR
                     }
                 }
                 Join::Object(col, base) => {
+                    if col >= table.columns.len() {
+                        continue;
+                    }
                     for row in table.rows(game) {
                         object(table.integer(row, col), base)?;
                     }

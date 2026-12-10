@@ -1,0 +1,165 @@
+[
+  {
+    "key": "grn.affectionate_indrik",
+    "scryfall_id": "b4c8ddc1-d95c-499f-b1d1-f608f8f07b02",
+    "name": "Affectionate Indrik",
+    "mana_cost": "{5}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": "This",
+              "predicate": {"card_type": "Creature"},
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Fight",
+                  "first": "Selected",
+                  "second": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Creature"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may have it fight target creature you don't control. (Each deals damage equal to its power to the other.)"
+  },
+  {
+    "key": "grn.burglar_rat",
+    "scryfall_id": "e9f7f218-fd2a-4233-8753-065ddc314f2d",
+    "name": "Burglar Rat",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Discard", "who": "EachOpponent"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, each opponent discards a card."
+  },
+  {
+    "key": "grn.circuitous_route",
+    "scryfall_id": "5a970429-6369-4422-a343-00b30267f09d",
+    "name": "Circuitous Route",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"any_of": [{"supertype": "basic", "card_type": "Land"}, {"subtype": "Gate"}]},
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "grn.healer_s_hawk",
+    "scryfall_id": "3313bd5c-b657-47a3-822a-dd0d9165492a",
+    "name": "Healer's Hawk",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Bird"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying", "lifelink"],
+    "text_box": "Flying\nLifelink (Damage dealt by this creature also causes you to gain that much life.)"
+  },
+  {
+    "key": "grn.midnight_reaper",
+    "scryfall_id": "5e122fe0-51c5-404d-a7b9-3d161a426c35",
+    "notes": ["Includes its own death (CR 603.10a)."],
+    "name": "Midnight Reaper",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Knight"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a nontoken creature you control dies, this creature deals 1 damage to you and you draw a card."
+  },
+  {
+    "key": "grn.swiftblade_vindicator",
+    "scryfall_id": "285c4d9e-0f22-49a8-b68c-150fd0d4b617",
+    "name": "Swiftblade Vindicator",
+    "mana_cost": "{W}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["vigilance", "trample", "double_strike"],
+    "text_box": "Double strike (This creature deals both first-strike and regular combat damage.)\nVigilance (Attacking doesn't cause this creature to tap.)\nTrample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)"
+  },
+  {
+    "key": "grn.thousand_year_storm",
+    "scryfall_id": "270a0863-7d07-43f0-925d-a8ce0383a1cb",
+    "name": "Thousand-Year Storm",
+    "mana_cost": "{4}{U}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [
+            {
+              "effect": "Repeat",
+              "count": {
+                "value": "SpellsCastBeforeTriggering",
+                "who": "You",
+                "spells": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              "then": "CopyTriggeringObject"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell, copy it for each other instant and sorcery spell you've cast before it this turn. You may choose new targets for the copies."
+  }
+]

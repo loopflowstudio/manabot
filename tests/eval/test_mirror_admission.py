@@ -1,19 +1,15 @@
 """Exact authored-roster admission for out-of-training mirror evaluation."""
 
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
-from manabot.eval.match import MatchupMode, play_cell
-from manabot.eval.results import EvaluationRow
 from manabot.infra.config import MatchConfig
 from manabot.model.world import checkpoint_world, validate_agent_setup
 from manabot.sim.matchup import selected_decks, selected_match
 from managym import Env
-from tests.eval.test_evaluation_match import selected_players
 
 
 def test_selected_leg_layout_preserves_cross_setups() -> None:
@@ -66,41 +62,3 @@ def test_authored_mirrors_keep_the_catalog_manifest_and_strict_roster() -> None:
                 validate_agent_setup(
                     agent, Match(changed).to_rust(), allow_deck_repetition=True
                 )
-
-
-@pytest.mark.parametrize("mode", ["mirrors", "all"])
-def test_mirror_arena_plays_all_seats_and_replays(
-    tmp_path: Path, mode: MatchupMode
-) -> None:
-    key, (first, second) = selected_players()
-    rows, _, replay = play_cell(
-        key=key,
-        player_a=first,
-        player_b=second,
-        deal_seeds=(1913131102,),
-        out_dir=tmp_path,
-        matchup_mode=mode,
-    )
-    legs = range(8) if mode == "all" else range(4, 8)
-    assert {row["leg"] for row in rows} == set(legs)
-    assert {(tuple(row["seat_decks"]), row["player_a_seat"]) for row in rows} == {
-        (selected_decks(leg), leg % 2) for leg in legs
-    }
-    assert all(EvaluationRow.model_validate(row).valid for row in rows)
-    assert replay["passed"]
-
-
-def test_mirror_checkpoint_requires_explicit_admission(tmp_path: Path) -> None:
-    key, (first, second) = selected_players()
-    # Copy only to test the call's rejection before a worker/checkpoint is opened.
-    checkpoint = first.model_copy(update={"runner_kind": "checkpoint"})
-    with pytest.raises(ValueError, match="explicit checkpoint"):
-        play_cell(
-            key=key,
-            player_a=checkpoint,
-            player_b=second,
-            deal_seeds=(131,),
-            out_dir=tmp_path,
-            matchup_mode="mirrors",
-        )
-    assert not list(tmp_path.iterdir())

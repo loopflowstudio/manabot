@@ -13,19 +13,26 @@ reinstalls the saved streams and RNGs.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from functools import partial
+import math
 import os
 from pathlib import Path
 import random
+from shutil import which
+from statistics import fmean
+import subprocess
 from tempfile import TemporaryDirectory
+from threading import Event, Thread
 from time import perf_counter
-from typing import Annotated, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, cast
+from urllib.parse import quote
 from uuid import uuid4
 
-from etude.records import Clock
+from etude.records import RUNNING_HOURS, Clock, RunRecord
+from etude.stopping import Stopped
 from etude.train.records import Time
 from etude.train.state import RestoredState, SavedState, read_state
 from etude.train.tracking import TrainingRun
@@ -76,6 +83,11 @@ from manabot.model.world import (
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.inference import InferenceLayout
+from manabot.scene.checkpoint import (
+    SceneCheckpoint,
+    read_scene_checkpoint,
+    scene_metadata,
+)
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
 from manabot.training.combat_probe import combat_probe
@@ -83,12 +95,18 @@ from manabot.training.corpus import (
     log_corpus_outcomes,
     log_corpus_setup,
 )
+from manabot.training.deck_schedule import (
+    DeckSchedule,
+    active_group_weights,
+    active_stage,
+)
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     BatchClosure,
     DampedPolicyLearning,
     Learning,
     Precision,
+    ema_decay,
 )
 from manabot.training.rollout.collection import (
     Collector,
@@ -98,7 +116,9 @@ from manabot.training.rollout.collection import (
     close_collector,
     collect,
     no_operation,
-    open_collector,
+    open_weighted_collector,
+    set_group_weights,
+    take_deck_exposure,
 )
 from manabot.training.rollout.matchups import Curriculum, elemental_roster
 from manabot.training.rollout.snapshot_vector import (
@@ -133,7 +153,9 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.incidents import save_incident
 from manabot.training.state.learner_checkpoint import (
+    AdmittedLearner,
     export_learner_milestone,
+    learner_fork_error,
     read_pretrained_learner,
     restore_pretrained_learner,
 )
@@ -155,7 +177,6 @@ from manabot.training.state.training_setup import (
     AdmittedSetup,
     Behavior,
     admitted_setup,
-    collection_settings,
     resume_setup,
     setup_payload,
 )
@@ -171,6 +192,9 @@ from manabot.training.updates.ppo import update_iteration
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 import managym
+
+if TYPE_CHECKING:
+    from manabot.training.loops.search_exit import SearchExit
 
 # Offsets that separate a run seed's random streams (see the module docstring).
 COLLECTION_SEED = 10_000
@@ -201,9 +225,12 @@ class SelfPlay(BaseModel):
     world: str | None = Field(default=None, exclude_if=lambda value: value is None)
     match: MatchConfig | None = None
     deck_source: UniformDecks | None = None
+    deck_schedule: DeckSchedule | None = None
     observation: ObservationConfig = ObservationConfig()
-    model: ModelConfig = ModelConfig()
     scene: SceneConfig | None = None
+    model: ModelConfig | None = Field(
+        default_factory=lambda data: ModelConfig() if data["scene"] is None else None,
+    )
     learning: Learning | DampedPolicyLearning
     behavior: Behavior = "current-self"
     streams: int = Field(default=4, ge=2)
@@ -222,7 +249,8 @@ class SelfPlay(BaseModel):
     threads: int = Field(default=1, ge=1)
     # Rows per forward in collection, bootstrap and learning. They bound how
     # many decision-memory prefixes are materialized at once, independently of
-    # streams and of the optimizer's logical minibatch; None runs groups whole.
+    # streams and of the optimizer's logical minibatch; None sets no row limit.
+    # Damped-policy Scene learning also splits by graph size (see `Learner`).
     collection_rows: int | None = Field(default=None, ge=1)
     bootstrap_rows: int | None = Field(default=None, ge=1)
     learner_rows: int | None = Field(default=None, ge=1)
@@ -239,8 +267,8 @@ class SelfPlay(BaseModel):
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
     checkpoint_weights: Literal["ema", "raw"] = "ema"
-    # Keep Adam state for families that can fork after the rolling save advances.
-    checkpoint_learner: bool = Field(default_factory=lambda data: data["scene"] is None)
+    # Keep Adam state so a run can fork after the rolling save advances.
+    checkpoint_learner: bool = True
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
@@ -260,15 +288,28 @@ class SelfPlay(BaseModel):
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
+        model = self.model
+        if (model is None) == (self.scene is None):
+            raise ValueError("self-play requires exactly one policy architecture")
         if isinstance(self.learning, Learning) and self.learning.horizon is None:
             raise ValueError("PPO self-play requires a learning horizon")
         if (self.match is None) == (self.deck_source is None):
             raise ValueError("self-play needs exactly one match or deck source")
-        if self.model.value_kind == "categorical_wdl" and not isinstance(
-            self.learning, DampedPolicyLearning
+        if self.deck_schedule is not None and (
+            self.deck_source is None
+            or self.deck_source.sampling != "uniform-independent-v1"
+            or len(self.deck_source.group_sizes) != len(self.deck_schedule.groups)
+        ):
+            raise ValueError(
+                "deck_schedule requires an independent deck source with matching groups"
+            )
+        if (
+            model is not None
+            and model.value_kind == "categorical_wdl"
+            and not isinstance(self.learning, DampedPolicyLearning)
         ):
             raise ValueError("categorical outcome training requires damped_policy")
-        if self.model.belief_count_buckets:
+        if model is not None and model.belief_count_buckets:
             raise ValueError("self-play does not produce belief inputs")
         if self.precision == "tf32" and self.device != "cuda":
             raise ValueError("precision tf32 requires CUDA")
@@ -285,7 +326,11 @@ class SelfPlay(BaseModel):
                 raise ValueError("games_per_stream requires complete games")
             if self.snapshot is not None:
                 raise ValueError("snapshot collection requires complete games")
-            if self.model.recent_events and self.learning_seats == "both":
+            if (
+                model is not None
+                and model.recent_events
+                and self.learning_seats == "both"
+            ):
                 raise ValueError(
                     "recent_events with both learning seats requires complete games "
                     "(exact quota cut reads carry no event history)"
@@ -300,7 +345,7 @@ class SelfPlay(BaseModel):
             if self.behavior != "current-self":
                 raise ValueError("elemental-uniform requires current-self")
             elemental_roster(Match(root_match(self)))
-            if self.model.world != "elemental-world-v2":
+            if model is None or model.world != "elemental-world-v2":
                 raise ValueError(
                     "elemental-uniform requires complete Elemental policy input"
                 )
@@ -316,12 +361,14 @@ class SelfPlay(BaseModel):
                     "a deck source requires current-self and no curriculum"
                 )
             self.deck_source.check()
-            if self.model.world != managym.WORLD_SETUP:
+            if model is not None and model.world != managym.WORLD_SETUP:
                 raise ValueError(
                     "a deck source requires the complete world policy vocabulary"
                 )
-        if self.model.recent_events and (
-            self.model.world is None or not 1 <= self.observation.max_events <= 32
+        if (
+            model is not None
+            and model.recent_events
+            and (model.world is None or not 1 <= self.observation.max_events <= 32)
         ):
             raise ValueError("recent events require a world and 1..32 event rows")
         memory = (
@@ -330,7 +377,7 @@ class SelfPlay(BaseModel):
             self.observation.max_decision_references,
             self.observation.max_decision_members,
         )
-        if self.model.decision_memory != "none" and not all(memory):
+        if model is not None and model.decision_memory != "none" and not all(memory):
             raise ValueError("decision memory requires all four decision capacities")
         if memory[0] and None in (
             self.collection_rows,
@@ -353,6 +400,8 @@ class SelfPlay(BaseModel):
             if isinstance(self.learning, DampedPolicyLearning)
             else None
         )
+        if self.scene is not None and self.teacher is not None:
+            raise ValueError("Scene training does not support a teacher checkpoint")
         if self.teacher is not None and kickstart is None:
             raise ValueError(
                 "teacher checkpoint requires DampedPolicyLearning with kickstart"
@@ -379,24 +428,23 @@ class SelfPlay(BaseModel):
                 raise ValueError(
                     f"{name} co-training requires run_settings.record_games > 0"
                 )
-        if self.hand_belief is not None:
-            self.hand_belief.encoder_config(self.model)
         if self.scene is not None:
-            if self.checkpoint_learner:
-                raise ValueError(
-                    "checkpoint_learner=True requires a learner milestone fork reader. "
-                    "Scene has no fork reader. Set checkpoint_learner=False for Scene."
-                )
-            if self.model.recent_events or self.model.decision_memory != "none":
-                raise ValueError("Scene training requires history to be disabled")
-            if self.pretrained is not None or self.teacher is not None:
-                raise ValueError("Scene training requires fresh weights")
             if self.deck_belief is not None or self.hand_belief is not None:
                 raise ValueError("Scene training has no belief co-training")
-        self.observation = self.observation.model_copy(
-            update={"policy_history_version": 1 if self.model.recent_events else 0}
-        )
+            SceneSpace.from_config(self.observation, card_frames=self.scene.card_frames)
+        else:
+            assert model is not None
+            if self.hand_belief is not None:
+                self.hand_belief.encoder_config(model)
+            self.observation = self.observation.model_copy(
+                update={"policy_history_version": int(model.recent_events)}
+            )
         return self
+
+    @property
+    def v11_model(self) -> ModelConfig:
+        assert self.model is not None
+        return self.model
 
 
 def root_match(settings: SelfPlay) -> MatchConfig:
@@ -424,7 +472,7 @@ def collection_layout(settings: SelfPlay) -> InferenceLayout | None:
         return None
     return InferenceLayout.fastest(
         settings.device,
-        settings.model.attention_on,
+        settings.v11_model.attention_on,
         rows=settings.streams,
     )
 
@@ -466,7 +514,7 @@ def self_play_collector(
             )
         if (
             settings.snapshot.signal == "wdl_entropy"
-            and settings.model.value_kind != "categorical_wdl"
+            and (settings.scene or settings.v11_model).value_kind != "categorical_wdl"
         ):
             raise ValueError(
                 "wdl_entropy requires a categorical_wdl critic or a custom scorer"
@@ -479,7 +527,8 @@ def self_play_collector(
         )
     elif settings.snapshot is not None and snapshot_bank is None:
         snapshot_bank = SnapshotBank(settings.snapshot, scorer=snapshot_scorer)
-    collector = open_collector(
+    schedule = settings.deck_schedule
+    collector = open_weighted_collector(
         SceneSpace.from_config(
             settings.observation, card_frames=settings.scene.card_frames
         )
@@ -495,6 +544,8 @@ def self_play_collector(
         record_attempt=record_attempt,
         operation=operation,
         deck_source=settings.deck_source,
+        group_weights=active_group_weights(schedule, start + 1) if schedule else None,
+        same_group_prob=schedule.same_group_prob if schedule else 0.0,
         snapshot=snapshot,
         snapshot_vector=snapshot_vector,
         snapshot_bank=snapshot_bank,
@@ -506,7 +557,10 @@ def self_play_collector(
             precision=settings.precision,
             layout=collection_layout(settings),
         ),
-        **collection_settings(settings),
+        learning_seats=settings.learning_seats,
+        batch_closure=settings.batch_closure,
+        games_per_stream=settings.games_per_stream,
+        matchup_curriculum=settings.matchup_curriculum,
     )
 
     collector.profiler.enabled = True
@@ -531,6 +585,10 @@ class Counts(BaseModel):
     idle_stream_steps: int = 0
     optimizer_updates: int = 0
     optimizer_exposures: int = 0
+    # Updates the restored parent EMA already averaged over; set only by a warm fork.
+    ema_update_offset: int | None = Field(
+        default=None, ge=0, exclude_if=lambda value: value is None
+    )
     # compatibility: remove in 0.4.0 (implicit training saves)
     # Before the admitted setup carried the contract, counts held the readings.
     readings: dict[str, list[str]] | None = Field(
@@ -552,6 +610,9 @@ class Counts(BaseModel):
     teacher_sha256: str | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    search_exit_sha256: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     def coordinates(self) -> dict[str, int | float]:
         """Cumulative work published in policy files and update metrics."""
@@ -564,8 +625,14 @@ class Counts(BaseModel):
                 "producing_run",
                 "snapshot_bank",
                 "teacher_sha256",
+                "search_exit_sha256",
+                "ema_update_offset",
             }
         )
+
+    def ema_updates(self) -> int:
+        """Updates the EMA has lived through, including a forked parent's."""
+        return self.updates + (self.ema_update_offset or 0)
 
 
 def clocks(counts: Counts) -> dict[str, float]:
@@ -602,11 +669,17 @@ def load_published_policy(
         raise ValueError(f"{role} checkpoint uses Scene; this run requires v11")
     if mismatch := policy_input_mismatch(published_space, space):
         raise ValueError(f"{role} policy has another observation config ({mismatch})")
+    validate_policy_decks(settings, policy)
+    return policy
+
+
+def validate_policy_decks(
+    settings: SelfPlay, policy: ActorCritic | ScenePolicy
+) -> None:
     if settings.deck_source is not None:
         validate_agent_decks(policy, settings.deck_source.players())
     else:
         validate_agent_setup(policy, Match(root_match(settings)).to_rust())
-    return policy
 
 
 def teacher_policy(
@@ -626,7 +699,7 @@ def teacher_policy(
     if (
         kickstart is not None
         and kickstart.value_weight > 0
-        and settings.model.value_kind == "categorical_wdl"
+        and settings.v11_model.value_kind == "categorical_wdl"
         and teacher.config.value_kind != "categorical_wdl"
     ):
         raise ValueError(
@@ -672,21 +745,35 @@ def create(
     settings: SelfPlay,
     *,
     seed: int,
-    checkpoint: PolicyCheckpoint | None = None,
+    fork: AdmittedLearner | None = None,
 ) -> tuple[Learner[ActorCritic | ScenePolicy], ActorCritic | ScenePolicy | None]:
     """Fresh weights from `seed` (or the pretrained policy), EMA a copy, fresh Adam."""
     agent: ActorCritic | ScenePolicy
+    source = fork.checkpoint if fork is not None else settings.pretrained
     if settings.scene is not None:
-        seed_torch(seed)
-        agent = runtime.create_scene_policy(
-            SceneSpace.from_config(
-                settings.observation, card_frames=settings.scene.card_frames
-            ),
-            settings.scene,
+        space = SceneSpace.from_config(
+            settings.observation, card_frames=settings.scene.card_frames
         )
+        seed_torch(seed)
+        try:
+            if isinstance(source, Path):
+                record = scene_metadata(source)
+                if record is None:
+                    raise ValueError("pretrained checkpoint must use the Scene input")
+                source = read_scene_checkpoint(source, record)
+            assert source is None or isinstance(source, SceneCheckpoint)
+            agent = runtime.create_scene_policy(
+                space, settings.scene, pretrained=source
+            )
+            if source is not None:
+                validate_policy_decks(settings, agent)
+        except (KeyError, TypeError, ValueError) as error:
+            if fork is None:
+                raise
+            raise learner_fork_error(fork.source, error) from error
     else:
         space = ObservationSpace(settings.observation)
-        source = checkpoint or settings.pretrained
+        assert source is None or isinstance(source, (Path, PolicyCheckpoint))
         published = (
             load_published_policy(settings, space, role="pretrained", source=source)
             if source is not None
@@ -695,7 +782,7 @@ def create(
         seed_torch(seed)
         agent = runtime.create_policy(
             space,
-            settings.model,
+            settings.v11_model,
             pretrained=published,
         )
     learner = Learner(
@@ -907,11 +994,7 @@ def learn(
             targets=targets,
         )
     if ema is not None and metrics.get("skipped") != "zero sample weight":
-        assert settings.learning.ema is not None
-        decay = settings.learning.ema
-        if settings.learning.ema_warmup:
-            decay = min(decay, (1 + counts.updates) / (10 + counts.updates))
-        update_ema(ema, learner.agent, decay)
+        update_ema(ema, learner.agent, ema_decay(settings.learning, counts.ema_updates()))
     return metrics
 
 
@@ -982,7 +1065,7 @@ def step(
                 )
                 if (
                     isinstance(learner.agent, ActorCritic)
-                    and settings.model.decision_memory != "none"
+                    and settings.v11_model.decision_memory != "none"
                 ):
                     metrics["decision_memory"] = learner.agent.memory_gates()
                 runtime.synchronize(device)
@@ -1078,6 +1161,23 @@ def step(
             "execution/precision": settings.precision,
         }
     )
+    if (schedule := settings.deck_schedule) is not None:
+        row["deck_schedule/stage"] = active_stage(schedule, counts.updates)
+        pairs, decisions_by_group = take_deck_exposure(collector)
+        groups = [quote(group, safe="") for group in schedule.groups]
+        starts = [0] * len(groups)
+        for (first, second), count in pairs.items():
+            starts[first] += count
+            starts[second] += count
+        for index, (group, weight) in enumerate(
+            zip(groups, active_group_weights(schedule, counts.updates), strict=True)
+        ):
+            row[f"deck_schedule/weight/{group}"] = weight
+            row[f"deck_schedule/started/{group}"] = starts[index]
+            row[f"deck_schedule/decisions/{group}"] = decisions_by_group[index]
+        for first, a in enumerate(groups):
+            for second, b in enumerate(groups):
+                row[f"deck_schedule/pairs/{a}/{b}"] = pairs[first, second]
     # The next window includes work between updates, including checkpoints.
     runtime.reset_peak_memory(device)
     return row
@@ -1097,6 +1197,61 @@ def resource_metrics(device: str) -> dict[str, float | int]:
     if (peak := runtime.vram_peak_bytes(device)) is not None:
         values["coordinates/vram_peak_bytes"] = peak
     return values
+
+
+@contextmanager
+def sample_resources(device: str) -> Iterator[dict[str, float | int]]:
+    """Sample this process tree's RSS and shared GPU utilization during a cell."""
+    process = psutil.Process()
+    stop = Event()
+    gpu_samples: list[float] = []
+    nvidia_smi = which("nvidia-smi") if device == "cuda" else None
+    result: dict[str, float | int] = {}
+
+    def rss() -> int:
+        total = process.memory_info().rss
+        for child in process.children(recursive=True):
+            try:
+                total += child.memory_info().rss
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return total
+
+    peak = rss()
+
+    def sample() -> None:
+        nonlocal peak
+        while not stop.is_set():
+            peak = max(peak, rss())
+            if nvidia_smi:
+                try:
+                    output = subprocess.check_output(
+                        [
+                            nvidia_smi,
+                            "--query-gpu=utilization.gpu",
+                            "--format=csv,noheader,nounits",
+                        ],
+                        text=True,
+                        stderr=subprocess.DEVNULL,
+                        timeout=1,
+                    )
+                    gpu_samples.append(float(output.splitlines()[0]))
+                except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+                    pass
+            stop.wait(0.5)
+
+    thread = Thread(target=sample, name="training-resource-sampler")
+    thread.start()
+    try:
+        yield result
+    finally:
+        stop.set()
+        thread.join()
+        result["peak_process_tree_rss_bytes"] = max(peak, rss())
+        if device == "cuda":
+            result["gpu_utilization_samples"] = len(gpu_samples)
+            if gpu_samples:
+                result["shared_gpu_utilization_mean_pct"] = fmean(gpu_samples)
 
 
 # ---------------------------------------------------------------------------
@@ -1148,18 +1303,12 @@ class FreshRun:
 
 
 @contextmanager
-def self_play_games(
+def game_attempts(
     settings: SelfPlay,
     run: RunLocation,
     counts: Counts,
-    *,
-    snapshot: CollectorSnapshot | None = None,
-    snapshot_vector: SnapshotVector | SnapshotVectorFactory | None = None,
-    snapshot_bank: SnapshotBank | None = None,
-    snapshot_scorer: SnapshotScorer | None = None,
-    capture_predicate: CapturePredicate | None = None,
-) -> Iterator[Collector]:
-    """Scope native streams, append-only game ledgers and failure capture."""
+) -> Iterator[tuple[CaptureScope, RecordAttempt | None, GameErrorState]]:
+    """Share one append-only error ledger and failure scope across game sources."""
     failures = CaptureScope(
         run.out / "failures",
         lambda: {"seed": run.seed, "update": counts.updates, "out": str(run.out)},
@@ -1176,6 +1325,23 @@ def self_play_games(
             return append_attempt(ledger, errors, attempt, failures.context())
 
     with capture_scope(failures):
+        yield failures, record_attempt, errors
+
+
+@contextmanager
+def self_play_games(
+    settings: SelfPlay,
+    run: RunLocation,
+    counts: Counts,
+    *,
+    snapshot: CollectorSnapshot | None = None,
+    snapshot_vector: SnapshotVector | SnapshotVectorFactory | None = None,
+    snapshot_bank: SnapshotBank | None = None,
+    snapshot_scorer: SnapshotScorer | None = None,
+    capture_predicate: CapturePredicate | None = None,
+) -> Iterator[Collector]:
+    """Scope native streams, append-only game ledgers and failure capture."""
+    with game_attempts(settings, run, counts) as (failures, record_attempt, errors):
         collector = self_play_collector(
             settings,
             seed=run.seed,
@@ -1213,17 +1379,29 @@ def resume_training(
     inherited_staging: Path | None = None,
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
+    search_exit_sha256: str | None = None,
 ) -> tuple[Counts, RestoredContinuation | None]:
     """Register the counts and admit saved tensors before opening the collector."""
     counts = Counts()
     restored: RestoredContinuation | None = None
-    model = settings.model.checkpoint_payload()
+    model = (
+        asdict(settings.scene)
+        if settings.scene is not None
+        else settings.v11_model.checkpoint_payload()
+    )
     learning = settings.learning.model_dump(mode="json")
     agent = learner.agent
     if admission is not None:
         assert setup is not None
         admitted = admission.settings
-        resume_model(ModelConfig.from_checkpoint(admitted["model"]), settings.model)
+        if admitted.get("scene") != settings.scene:
+            raise ValueError("saved Scene architecture differs from this run")
+        if settings.scene is None:
+            if "model" not in admitted:
+                raise ValueError("saved v11 training attempt has no model")
+            resume_model(
+                ModelConfig.from_checkpoint(admitted["model"]), settings.v11_model
+            )
         resume_observation(
             ObservationConfig.from_checkpoint(admitted["observation"]),
             settings.observation,
@@ -1256,10 +1434,21 @@ def resume_training(
                 f"resume from the revision that started the run ({written_by})"
             )
         if counts.model is not None:
-            resume_model(ModelConfig.from_checkpoint(counts.model), settings.model)
+            if settings.scene is None:
+                resume_model(
+                    ModelConfig.from_checkpoint(counts.model), settings.v11_model
+                )
+            elif "width" in counts.model:
+                if SceneConfig(**counts.model) != settings.scene:
+                    raise ValueError("saved Scene architecture differs from this run")
+            # compatibility: remove in 0.4.0 (Scene v11 model companion)
+            # Early Scene saves carried a v11 model in counts. The attempt
+            # above binds their Scene configuration, and restore checks tensors.
         resume_teacher(counts.teacher_sha256, teacher_sha256, updates=counts.updates)
         if counts.learning is not None:
             resume_learning(counts.learning, learning)
+        if counts.search_exit_sha256 != search_exit_sha256:
+            raise ValueError("resumed ExIt settings differ from the saved run")
         restored = restore_continuation(
             saved,
             learner=learner,
@@ -1286,6 +1475,7 @@ def resume_training(
     counts.model = model
     counts.learning = learning
     counts.teacher_sha256 = teacher_sha256
+    counts.search_exit_sha256 = search_exit_sha256
     return counts, restored
 
 
@@ -1308,7 +1498,7 @@ def hand_trainer(
     return hand_prediction_fit.create_hand_prediction_trainer(
         settings.hand_belief,
         learner.agent.observation_space,
-        settings.model,
+        settings.v11_model,
         seed=seed,
         device=settings.device,
     )
@@ -1319,6 +1509,7 @@ def self_play(
     run: TrainingRun,
     *,
     updates: int,
+    max_training_seconds: float | None = None,
     kind: str | None = None,
     recipe: str | None = None,
     snapshot_vector: SnapshotVector | SnapshotVectorFactory | None = None,
@@ -1326,16 +1517,67 @@ def self_play(
     snapshot_scorer: SnapshotScorer | None = None,
     capture_predicate: CapturePredicate | None = None,
 ) -> Path:
-    """Train to the target. A supplied bank seeds a fresh run.
+    """Train to the update target or active-time limit. A bank seeds a fresh run.
 
     Resume uses the saved roots and scheduler with the supplied runtime scorer.
     The collector releases cached handles before closing its vector.
     """
-    settings = SelfPlay.model_validate(settings.model_dump())
+    return run_training(
+        settings,
+        run,
+        updates=updates,
+        max_training_seconds=max_training_seconds,
+        kind=kind,
+        recipe=recipe,
+        snapshot_vector=snapshot_vector,
+        snapshot_bank=snapshot_bank,
+        snapshot_scorer=snapshot_scorer,
+        capture_predicate=capture_predicate,
+    )
+
+
+def run_training(
+    config: SelfPlay | SearchExit,
+    run: TrainingRun,
+    *,
+    updates: int,
+    max_training_seconds: float | None,
+    kind: str | None = None,
+    recipe: str | None = None,
+    snapshot_vector: SnapshotVector | SnapshotVectorFactory | None = None,
+    snapshot_bank: SnapshotBank | None = None,
+    snapshot_scorer: SnapshotScorer | None = None,
+    capture_predicate: CapturePredicate | None = None,
+) -> Path:
+    """Own Etude recovery, optimizer and publication for both update schedules."""
+    # Recipes use model_copy, which skips validation. Admit the whole objective once.
+    config = type(config).model_validate(config.model_dump())
+    if isinstance(config, SelfPlay):
+        settings, search_exit = config, None
+    else:
+        settings, search_exit = config.self_play, config
     runtime.admit_execution(settings.device)
     if updates < 1:
         raise ValueError("updates must be positive")
-    declaration = run.files.run_file()
+    if max_training_seconds is not None and (
+        not math.isfinite(max_training_seconds) or max_training_seconds <= 0
+    ):
+        raise ValueError("max_training_seconds must be positive and finite")
+    search_digest = (
+        canonical_sha256(search_exit.model_dump(mode="json", exclude={"self_play"}))
+        if search_exit is not None
+        else None
+    )
+    has_rl = search_exit is None or search_exit.hybrid_rl_steps > 0
+    rl_settings = settings
+    if search_exit is not None and has_rl:
+        learning = settings.learning
+        assert isinstance(learning, DampedPolicyLearning)
+        # The first ExIt generation has already warmed the shared Adam.
+        rl_settings = settings.model_copy(
+            update={"learning": learning.model_copy(update={"warmup_updates": 0})}
+        )
+    declaration = RunRecord.read(run.files.root)
     address = declaration.id if declaration is not None else None
     admission = training_admission(record_directory(run.out, address))
     saved = read_state(run.out / "state")
@@ -1366,7 +1608,7 @@ def self_play(
         learner, ema = create(
             loading,
             seed=run.seed,
-            checkpoint=fork.checkpoint if fork is not None else None,
+            fork=fork,
         )
         setup = admitted_setup(settings, learner.agent, policies.references())
         belief_trainer = deck_trainer(settings, seed=run.seed)
@@ -1388,6 +1630,7 @@ def self_play(
             inherited_staging=Path(staging) / "save" if staging is not None else None,
             deck_belief=belief_trainer,
             hand_belief=hands,
+            search_exit_sha256=search_digest,
         )
         learning_fork = None
         if restored is None:
@@ -1414,7 +1657,15 @@ def self_play(
         )
 
         coordinates = {"updates": counts.updates, **clocks(counts)}
-        if coordinates.keys() - {clock.name for clock in run.clocks}:
+        if settings.scene is not None:
+            run.log(
+                {
+                    "model/parameters": learner.agent.parameter_count,
+                    "model/feedforward_dim": settings.scene.feedforward_dim,
+                },
+                **coordinates,
+            )
+        elif coordinates.keys() - {clock.name for clock in run.clocks}:
             # An implicit track declares clocks on use. Record the starting
             # position without advancing the first step or publishing a policy.
             run.log(**coordinates)
@@ -1422,20 +1673,43 @@ def self_play(
         if target < 0 or not float(target).is_integer():
             raise ValueError("steps requires whole positions and a whole target")
         rng = np.random.default_rng(run.seed + MINIBATCH_SEED + counts.updates)
-        with self_play_games(
-            settings,
-            run,
-            counts,
-            snapshot=restored.host.collector if restored is not None else None,
-            snapshot_vector=snapshot_vector,
-            snapshot_bank=snapshot_bank,
-            snapshot_scorer=snapshot_scorer,
-            capture_predicate=capture_predicate,
-        ) as collector:
+        with ExitStack() as games:
+            snapshot = restored.host.collector if restored is not None else None
+            if restored is not None and (snapshot is not None) != has_rl:
+                raise ValueError("saved on-policy streams differ from this run")
+            if has_rl:
+                collector = games.enter_context(
+                    self_play_games(
+                        settings,
+                        run,
+                        counts,
+                        snapshot=snapshot,
+                        snapshot_vector=snapshot_vector,
+                        snapshot_bank=snapshot_bank,
+                        snapshot_scorer=snapshot_scorer,
+                        capture_predicate=capture_predicate,
+                    )
+                )
+                numerics = collector.numerics
+                errors, record_attempt = (
+                    collector.game_error_state,
+                    collector.record_attempt,
+                )
+            else:
+                collector = None
+                _, record_attempt, errors = games.enter_context(
+                    game_attempts(settings, run, counts)
+                )
+                numerics = CollectionSession(
+                    device=settings.device,
+                    seed=run.seed + COLLECTION_SEED + counts.updates,
+                    precision=settings.precision,
+                    layout=collection_layout(settings),
+                )
             if restored is not None:
                 restore_host_rng(restored.host, rng)
                 if restored.sampling is not None:
-                    state.restore_sampling(collector.numerics, restored.sampling)
+                    state.restore_sampling(numerics, restored.sampling)
 
             write_run_record(
                 settings,
@@ -1446,6 +1720,7 @@ def self_play(
                 settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=int(target),
+                layout=numerics.layout,
                 address=address,
                 kind=kind,
                 recipe=recipe,
@@ -1465,7 +1740,7 @@ def self_play(
             counts.readings = None
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
                 publish_milestone()
-            if counts.updates == 0:
+            if counts.updates == 0 and collector is not None:
                 log_corpus_setup(
                     run,
                     collector,
@@ -1487,6 +1762,7 @@ def self_play(
                     counts=counts,
                     settings=settings,
                     collector=collector,
+                    numerics=numerics,
                     rng=rng,
                     setup=setup,
                 )
@@ -1494,25 +1770,66 @@ def self_play(
                     deck_hypothesis_fit.save_trainer_state(belief_trainer, folder)
 
             run.save(export=export)
+            if (
+                max_training_seconds is not None
+                and counts.training_seconds >= max_training_seconds
+            ):
+                return publish_milestone()
             first_update = counts.updates + 1
-            for update in run.steps("updates", to=updates):
-                row = step(
-                    settings,
-                    learner,
-                    ema,
-                    collector,
-                    counts,
-                    rng,
-                    out=run.out,
-                    settings_digest=settings_digest,
-                    **({"teacher": teacher} if teacher is not None else {}),
-                    **(
-                        {"deck_belief": belief_trainer}
-                        if belief_trainer is not None
-                        else {}
-                    ),
-                    **({"hand_belief": hands} if hands is not None else {}),
+
+            def check_stop() -> None:
+                if run.should_stop:
+                    raise Stopped()
+
+            # Etude saves on its own cadence and update target. Time-bounded
+            # runs can end on any completed update, which must be recoverable.
+            save_options = (
+                {"save_every": 1}
+                if max_training_seconds is not None or search_exit is not None
+                else {}
+            )
+            for update in run.steps("updates", to=updates, **save_options):
+                search_update = search_exit is not None and (
+                    (update - 1) % (1 + search_exit.hybrid_rl_steps) == 0
                 )
+                row: dict[str, object]
+                if search_exit is not None and search_update:
+                    from manabot.training.loops.search_exit import search_exit_step
+
+                    metrics, errors = search_exit_step(
+                        search_exit,
+                        cast(Learner[ActorCritic], learner),
+                        cast(ActorCritic | None, ema),
+                        counts,
+                        rng,
+                        seed=run.seed + COLLECTION_SEED + update - 1,
+                        check=check_stop,
+                        game_errors=errors,
+                        record_attempt=record_attempt,
+                    )
+                    row = dict(metrics)
+                    if collector is not None:
+                        collector.game_error_state = errors
+                else:
+                    assert collector is not None
+                    row = step(
+                        rl_settings,
+                        learner,
+                        ema,
+                        collector,
+                        counts,
+                        rng,
+                        out=run.out,
+                        settings_digest=settings_digest,
+                        **({"teacher": teacher} if teacher is not None else {}),
+                        **(
+                            {"deck_belief": belief_trainer}
+                            if belief_trainer is not None
+                            else {}
+                        ),
+                        **({"hand_belief": hands} if hands is not None else {}),
+                    )
+                    errors = collector.game_error_state
                 if teacher is not None and not kickstart_active(settings, counts):
                     teacher = None
                 if update == first_update and restored is not None:
@@ -1522,11 +1839,24 @@ def self_play(
                     row["run/kind"] = kind
                 if recipe is not None:
                     row["run/recipe"] = recipe
+                row["coordinates/wall_seconds"] = 3600 * run.at(RUNNING_HOURS)
                 run.log(row, **clocks(counts))
-                log_corpus_outcomes(run, collector, **clocks(counts))
+                if collector is not None and not search_update:
+                    log_corpus_outcomes(run, collector, **clocks(counts))
+                if (schedule := settings.deck_schedule) is not None:
+                    assert collector is not None
+                    # Export opens settled slots for the next update.
+                    set_group_weights(
+                        collector, active_group_weights(schedule, update + 1)
+                    )
                 run.save()
                 if is_checkpoint(settings, update):
                     publish_milestone()
+                if (
+                    max_training_seconds is not None
+                    and counts.training_seconds >= max_training_seconds
+                ):
+                    break
                 if (
                     settings.learner_transitions is not None
                     and counts.learner_transitions >= settings.learner_transitions
@@ -1569,7 +1899,7 @@ def fresh_iteration(settings: SelfPlay, *, seed: int, out: Path) -> FreshIterati
         learner, ema = create(
             loading,
             seed=seed,
-            checkpoint=fork.checkpoint if fork is not None else None,
+            fork=fork,
         )
         setup = admitted_setup(settings, learner.agent, policies.references())
         learning_fork = restore_pretrained_learner(
@@ -1599,6 +1929,7 @@ def fresh_iteration(settings: SelfPlay, *, seed: int, out: Path) -> FreshIterati
                 settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=1,
+                layout=collector.numerics.layout,
                 learning_fork=learning_fork,
             )
             row = step(

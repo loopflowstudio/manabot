@@ -34,6 +34,47 @@ class DeckArmMetrics:
     calibration_bins: tuple[CalibrationBin, ...] | None
 
 
+@dataclass(frozen=True, slots=True)
+class PairedDelta:
+    nats_per_draw: float
+    ci95: tuple[float, float]
+
+
+def paired_bootstrap_delta(
+    differences: np.ndarray,
+    residual_cards: np.ndarray,
+    pool_ids: Sequence[str],
+    *,
+    draws: int = 2000,
+    seed: int = 0,
+) -> PairedDelta:
+    """Resample paired draft pools, keeping their reveal rows together.
+
+    Inputs are paired per-row NLL differences (averaged across seeds if applicable) and
+    unknown copy counts, so the estimate weights every unknown card equally.
+    """
+    _, indexes = np.unique(pool_ids, return_inverse=True)
+    pool_delta = np.bincount(indexes, weights=differences)
+    pool_cards = np.bincount(indexes, weights=residual_cards)
+    total = pool_cards.sum()
+    if not total > 0 or draws < 1 or not np.isfinite(pool_delta).all():
+        raise ValueError("paired delta requires finite losses, unknown cards and draws")
+    rng = np.random.default_rng(seed)
+    samples = []
+    for start in range(0, draws, 128):
+        selected = rng.integers(
+            len(pool_cards), size=(min(128, draws - start), len(pool_cards))
+        )
+        cards = pool_cards[selected].sum(axis=1)
+        supported = cards > 0
+        samples.append(pool_delta[selected[supported]].sum(axis=1) / cards[supported])
+    samples = np.concatenate(samples)
+    if not len(samples):
+        raise ValueError("no bootstrap draw included unknown cards")
+    lo, hi = np.quantile(samples, [0.025, 0.975])
+    return PairedDelta(float(pool_delta.sum() / total), (float(lo), float(hi)))
+
+
 def score_deck_arm(
     belief: ExactDeckDensity,
     reveals: Sequence[DeckReveal],

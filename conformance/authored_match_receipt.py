@@ -4,25 +4,22 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from conformance.authority_probe import ConformanceGameSession
+from conformance.authority_probe import ConformanceGameSession, definition_keys
 from manabot.semantic.learning import PROGRAM_KINDS
 import managym
 from managym.academy.server import DecisionContext, GameSession
 from managym.experience import InteractionOffer
 
 ROOT = Path(__file__).parents[1]
-DEFAULT_RECEIPT_PATH = (
-    ROOT / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0.json"
-)
 AUTHORITY_RECEIPT_PATH = (
-    ROOT
-    / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-valakut-other-mountains.json"
+    ROOT / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0.json"
 )
 FIXED_TIME = "2026-11-24T00:00:00+00:00"
 MATCH_SEED = 0
@@ -105,61 +102,63 @@ class DeterministicServerOfferPolicy:
         return int(offer["id"])
 
 
-def _json_bytes(value: object) -> bytes:
-    return (
-        json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
-    ).encode("utf-8")
-
-
-def _program_index() -> tuple[
-    dict[int, list[dict[str, Any]]], dict[str, dict[str, Any]]
-]:
+def _program_index() -> tuple[dict[str, list[str]], dict[str, dict[str, Any]]]:
     """Name every program of the world's catalog from the engine's own tokens.
 
     A program is one span of ``managym.catalog_tokens``: each triggered,
     mana, triggered-mana and activated ability, plus the spell. Its key is
     ``<definition key>.<kind>.<ordinal within the definition>``.
     """
-    pool = managym.content_pool(managym.WORLD_SETUP)
     catalog = managym.catalog_tokens()
     kind_names = {value: name for name, value in PROGRAM_KINDS.items()}
-    definitions = {int(row["card_def_id"]): row for row in pool["definitions"]}
     offsets = catalog["definition_program_offsets"]
-    by_definition: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    by_definition: dict[str, list[str]] = defaultdict(list)
     by_key: dict[str, dict[str, Any]] = {}
-    for definition_index in sorted(definitions):
-        definition = definitions[definition_index]
+    for definition_index, definition in definition_keys().items():
         start, stop = offsets[definition_index], offsets[definition_index + 1]
         for ordinal, program_index in enumerate(
             catalog["definition_program_rows"][start:stop]
         ):
             first = catalog["program_offsets"][program_index]
             kind = kind_names[catalog["token_value"][first]]
-            row = {
-                "program_index": int(program_index),
-                "key": f"{definition['key']}.{kind}.{ordinal}",
+            key = f"{definition}.{kind}.{ordinal}"
+            by_key[key] = {
+                "key": key,
                 "kind": kind,
-                "definition_index": definition_index,
-                "definition_key": str(definition["key"]),
-                "registry_name": str(definition["registry_name"]),
+                "definition_key": definition,
+                "registry_name": catalog["registry_names"][definition_index],
             }
-            by_definition[definition_index].append(row)
-            by_key[row["key"]] = row
+            by_definition[definition].append(key)
     return dict(by_definition), by_key
 
 
-def _validate_manifest(manifest: dict[str, Any]) -> None:
-    pool = managym.content_pool(managym.WORLD_SETUP)
-    if manifest["content_digest"] != pool["content_digest"]:
-        raise RuntimeError("authored content digest drifted from the native pool")
-    names = {
-        int(row["card_def_id"]): row["registry_name"] for row in pool["definitions"]
+def _match_definitions(session: ConformanceGameSession) -> dict[str, str]:
+    root = session.checkpoints[0]
+    keys = definition_keys()
+    included = {
+        key
+        for transition in session.authority_transitions
+        for key in transition.encountered_definitions
     }
-    actual = {
-        int(row["card_def_id"]): row["registry_name"] for row in manifest["definitions"]
+    for viewer in (0, 1):
+        player = json.loads(root.semantic_observation_json(viewer))["viewer_state"][
+            "agent"
+        ]
+        included.update(
+            keys[int(identity)]
+            for field in ("main_counts", "sideboard_counts")
+            for identity in player[field]
+        )
+    definitions = json.loads(managym.card_definitions_json())
+    return {
+        key: hashlib.sha256(
+            json.dumps(
+                definitions[identity], sort_keys=True, separators=(",", ":")
+            ).encode()
+        ).hexdigest()
+        for identity, key in keys.items()
+        if key in included
     }
-    if actual != names:
-        raise RuntimeError("authored registry binding drifted from the native pool")
 
 
 def _player_witness(player: dict[str, Any]) -> dict[str, Any]:
@@ -202,7 +201,6 @@ def _terminal_witness(
         "terminal": bool(projection["game_over"]),
         "winner": frame["winner"],
         "revision": int(frame["revision"]),
-        "frame_hash": str(frame["frame_hash"]),
         "state_digest": session.env.state_digest(),
         "turn": deepcopy(projection["turn"]),
         "players": players,
@@ -241,8 +239,6 @@ def play_fixed_authored_match(
             "villain_type": "random",
             "seed": seed,
             "auto_pass": False,
-            # Pin the stops echoed in the retained authority receipt's frame_hash
-            # (auto_pass=False keeps stops inert during the match).
             "stops": {"my": ["main1", "main2"], "opponent": ["end_step"]},
         }
     )
@@ -287,7 +283,7 @@ def play_fixed_authored_match(
 
 def _ledger(
     session: ConformanceGameSession,
-    programs_by_definition: dict[int, list[dict[str, Any]]],
+    programs_by_definition: dict[str, list[str]],
 ) -> tuple[list[dict[str, Any]], dict[str, set[int]]]:
     transitions = session.authority_transitions
     events = session.trace.events
@@ -329,9 +325,9 @@ def _ledger(
 
         encountered_programs = sorted(
             {
-                program["key"]
-                for definition_id in transition.encountered_definition_ids
-                for program in programs_by_definition.get(definition_id, [])
+                program
+                for definition in transition.encountered_definitions
+                for program in programs_by_definition.get(definition, ())
             }
         )
         for key in encountered_programs:
@@ -374,7 +370,7 @@ def _ledger(
                     "0": transition.viewer_presentation_events[0],
                     "1": transition.viewer_presentation_events[1],
                 },
-                "encountered_definition_ids": transition.encountered_definition_ids,
+                "encountered_definitions": transition.encountered_definitions,
                 "encountered_programs": encountered_programs,
             }
         )
@@ -384,20 +380,13 @@ def _ledger(
 def generate_authored_match_receipt() -> dict[str, Any]:
     programs_by_definition, programs_by_key = _program_index()
     session, terminal_frame = play_fixed_authored_match(automatic_source_payments=True)
-    if session.env is None:
-        raise RuntimeError("authored authority environment is unavailable")
-    manifest = session.env.content_pack_manifest()
-    _validate_manifest(manifest)
     ledger, program_revisions = _ledger(session, programs_by_definition)
 
     encountered_programs = []
-    for key, revisions in sorted(
-        program_revisions.items(),
-        key=lambda item: programs_by_key[item[0]]["program_index"],
-    ):
-        row = deepcopy(programs_by_key[key])
-        row["encountered_revisions"] = sorted(revisions)
-        encountered_programs.append(row)
+    for key, revisions in sorted(program_revisions.items()):
+        encountered_programs.append(
+            {**programs_by_key[key], "encountered_revisions": sorted(revisions)}
+        )
 
     prompt_families = Counter(row["prompt_family"] for row in ledger)
     offer_families = Counter(
@@ -426,7 +415,7 @@ def generate_authored_match_receipt() -> dict[str, Any]:
                 "hero_seed": POLICY_SEED,
                 "villain_seed": POLICY_SEED,
             },
-            "content_pack_manifest": manifest,
+            "match_definitions": _match_definitions(session),
             "asset_pack": terminal_frame["asset_pack"],
             "content_hash": terminal_frame["content_hash"],
             "asset_manifest_hash": terminal_frame["asset_manifest_hash"],
@@ -451,18 +440,9 @@ def generate_authored_match_receipt() -> dict[str, Any]:
     }
 
 
-def write_or_check_authored_match_receipt(
-    path: Path = AUTHORITY_RECEIPT_PATH,
-    *,
-    check: bool,
-) -> None:
-    generated = _json_bytes(generate_authored_match_receipt())
-    if check:
-        if not path.exists() or path.read_bytes() != generated:
-            raise RuntimeError(
-                "authored match receipt is stale; regenerate with "
-                "`uv run --extra dev python scripts/generate_authored_match_receipt.py`"
-            )
-        return
+def write_receipt_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(generated)
+    with TemporaryDirectory(dir=path.parent) as directory:
+        staged = Path(directory) / "receipt.tmp"
+        staged.write_bytes(data)
+        staged.replace(path)

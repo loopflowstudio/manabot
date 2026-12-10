@@ -16,7 +16,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from manabot import managym
+if __package__:
+    from .cards.limited_sheets import bonus_cards, load_collation
+else:
+    from cards.limited_sheets import bonus_cards, load_collation
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "managym/cards/tests/fixtures"
 _INVENTORY_SHA256 = "334e003532fcc4d3426086da033a02356715faeb7c892279978ba40a394a327d"
@@ -84,36 +87,23 @@ def check_allocation(fixtures: Path = _FIXTURES) -> list[InventoryCard]:
     return inventory
 
 
-class BonusSheetCard(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    collector_number: str
-    card_name: str
-    tle_printing_id: UUID
-
-
-def bonus_sheet(
-    inventory: list[InventoryCard], fixtures: Path = _FIXTURES
-) -> list[InventoryCard]:
-    """The inventory rows printed on the bonus sheet, in collector order."""
-    rows = [
-        BonusSheetCard.model_validate_json(line)
-        for line in (fixtures / "tle-bonus-sheet.jsonl").read_bytes().splitlines()
-    ]
-    by_name = {card.card_name: card for card in inventory}
-    if [row.collector_number for row in rows] != [str(n) for n in range(1, 62)] or any(
-        row.card_name not in by_name
-        or by_name[row.card_name].tle_printing_id != row.tle_printing_id
-        for row in rows
-    ):
+def bonus_sheet(inventory: list[InventoryCard]) -> list[InventoryCard]:
+    """The inventory rows selected by the TLA collation's bonus sheet."""
+    ids = bonus_cards(load_collation("tla")).keys()
+    by_id = {str(card.oracle_id): card for card in inventory}
+    if len(ids) != 61:
+        raise ValueError(f"TLA collation must have 61 TLE bonus cards, got {len(ids)}")
+    if missing := ids - by_id.keys():
         raise ValueError(
-            "TLE bonus sheet must be collector numbers 1-61 of the inventory"
+            f"TLA bonus cards missing from TLE inventory: {sorted(missing)}"
         )
-    return [by_name[row.card_name] for row in rows]
+    return [card for oid, card in by_id.items() if oid in ids]
 
 
 def catalog_issues(inventory: list[InventoryCard]) -> list[str]:
     """Check actual definitions, first-printing identities and token row presence."""
+    from manabot import managym
+
     pool = managym.content_pool("world")["definitions"]
     by_name = {row["registry_name"]: row for row in pool}
     key_counts = Counter(row["key"] for row in pool)

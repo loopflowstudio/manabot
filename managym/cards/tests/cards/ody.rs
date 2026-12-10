@@ -86,7 +86,7 @@ fn cr_118_12_standstill_does_not_draw_after_exile() {
     let artifact = s.force_permanent_on_battlefield(0, "Forest");
     let source = card_of(&s, artifact);
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
-        effects: vec![Effect::exile(ObjectSelector::Target(
+        effects: vec![Effect::exile(ObjectSelector::target(
             managym::state::ability::TargetSpec::permanent(
                 managym::state::predicate::CardPredicate {
                     card_type: Some(managym::state::card::CardType::Enchantment),
@@ -359,7 +359,7 @@ fn heartbeat_modal_land() -> (crate::support::game::Scenario, PermanentId) {
 }
 
 #[test]
-fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
+fn heartbeat_bonuses_leave_original_and_bonus_mana_in_the_pool_until_spending() {
     let (mut s, citadel) = heartbeat_modal_land();
     s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
     s.set_player_mana_pool(0, "U");
@@ -371,7 +371,9 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
     choose_mode(&mut s, 0); // Produce {U}{R}.
     choose_mode(&mut s, 1); // First Heartbeat adds {R}.
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UURR"));
-    assert!(s.game().state.stack_objects.is_empty());
+    // Only the announced spell is on the stack (CR 601.2a); it is not cast.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s.game().state.turn.casts.this_turn[0].is_empty());
     assert_eq!(mana_modes(&s), [0, 1]);
     choose_mode(&mut s, 0); // Second Heartbeat adds {U}.
 
@@ -382,9 +384,12 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
         spent.iter().map(|unit| unit.color).collect::<Vec<_>>(),
         [Color::Blue as u8, Color::Red as u8]
     );
-    assert!(spent
-        .iter()
-        .all(|unit| unit.source.is_some_and(|origin| origin.object == source)));
+    // The oldest blue was already floating before the cast. Red came from
+    // the Citadel, which produced it before Heartbeat added another red.
+    assert!(spent[0].source.is_none());
+    assert!(spent[1]
+        .source
+        .is_some_and(|origin| origin.object == source));
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUR"));
 }
 
@@ -559,6 +564,30 @@ fn cr_701_24c_recoup_exiles_zenith_and_still_shuffles() {
     assert!(after != before, "the library must still shuffle");
 }
 
+#[test]
+fn cr_601_2c_flashback_spell_cannot_target_itself_in_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{cast, cast_card, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Recoup", "Black Sun's Zenith"]);
+    let zenith = plant_in_graveyard(&mut s, 0, "Black Sun's Zenith");
+    let recoup = plant_in_graveyard(&mut s, 0, "Recoup");
+    cast(&mut s, "Recoup");
+    assert!(s.choose_target(Target::GraveyardCard(recoup)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, recoup);
+    assert!(
+        !s.choose_target(Target::GraveyardCard(recoup)),
+        "the spell being cast has left the graveyard"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(zenith)));
+}
+
 /// Player 0 casts `target`, then Syncopate with X = `x` on it, and Syncopate
 /// resolves with `spare` colorless left: the stop is the spell's
 /// controller's pay-{X}-or-not decision. Each payment uses an exact pool.
@@ -628,4 +657,23 @@ fn syncopate_cannot_exile_an_uncounterable_spell() {
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Howlpack Piper").len(), 1);
+}
+
+#[test]
+fn standstill_sacrifices_only_for_the_first_trigger_to_resolve() {
+    use crate::support::play::{resolve_top, target_opponent};
+    let mut s = five_color_setup(&["Standstill", "Lightning Bolt"]);
+    let standstill = s.force_permanent_on_battlefield(0, "Standstill");
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    for _ in 0..2 {
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 4);
+    let hand = s.zone_size(1, ZoneType::Hand);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[standstill].is_none());
+    s.assert_zone_size(1, ZoneType::Hand, hand + 3);
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, hand + 3);
 }

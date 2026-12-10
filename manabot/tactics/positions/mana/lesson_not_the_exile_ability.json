@@ -1,0 +1,32 @@
+{
+  "name": "lesson_not_the_exile_ability",
+  "category": "mana",
+  "note": "Spend the combat mana on removal instead of exiling the top card, while there is still time to free the flyer.",
+  "decks": {
+    "hero": {"Firebending Lesson": 1, "First-Time Flyer": 1, "Mountain": 37, "Zuko, Exiled Prince": 1},
+    "villain": {"Glider Kids": 1, "Plains": 38, "Serpent of the Pass": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Firebending Lesson"],
+      "battlefield": [{"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 4}}, {"name": "Zuko, Exiled Prince"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Glider Kids", "damage": 1}, {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 1}}],
+      "life": 5
+    }
+  },
+  "prelude": [
+    {"kind": "attack", "card": "Zuko, Exiled Prince"},
+    {"kind": "attack", "card": "First-Time Flyer"}
+  ],
+  "win": [
+    {"kind": "cast", "card": "Firebending Lesson"},
+    {"kind": "target", "side": "villain", "card": "Glider Kids"},
+    {"kind": "block", "card": "Serpent of the Pass", "attacker": "Zuko, Exiled Prince"}
+  ],
+  "traps": [
+    [{"kind": "activate", "card": "Zuko, Exiled Prince"}]
+  ],
+  "win_by": 1
+}

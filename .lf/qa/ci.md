@@ -41,3 +41,14 @@ Read when CI fails, a test fails locally, or the change touches CI or test timin
   Empty input selects every job; `--only <job>` rejects an unknown name with
   exit 1. `test_all_test_files_are_covered_by_ci_workflows` checks that each
   test file's selected jobs include a workflow that runs it.
+- Judge Q&A closure: `test_real_catalog_judge_qa_ledger_is_closed` runs
+  `judge_qa_census.py check` offline on the real checkout. Probe by deleting one
+  line of `managym/tests/fixtures/judge_qa.jsonl`; the failure must list
+  `missing ledger rows: 1` and the question URL. Restore the file afterwards.
+- A float comparison that fails only on some runners or after a card-set PR is
+  often a weight draw: adding catalog rows re-rolls seeded test models. Replay
+  other draws with a `-p` plugin under `.runs/` that wraps `torch.manual_seed`
+  to add an offset, and run the base and HEAD test on the same offsets.
+- CI's `Training tests` job runs locally with its command from
+  `manabot-integration.yml` and `-n 4`; add `--with boto3` to `uv run` when the
+  checkout lacks it.

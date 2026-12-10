@@ -94,10 +94,11 @@ fn flesh_duplicate_is_sacrificed_when_another_effect_removes_its_last_counters()
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-            effects: vec![Effect::RemoveAllCounters {
+            program: vec![Effect::RemoveAllCounters {
                 from: ObjectSelector::This,
                 kind: Some(CounterKind::Time),
-            }],
+            }]
+            .into(),
         },
     );
     s.advance_to_active_step(0, StepKind::End);

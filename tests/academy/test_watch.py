@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import closing
+import json
 from pathlib import Path
 from typing import Any
 
@@ -230,32 +231,20 @@ def test_arena_import_keeps_source_and_rejects_tampering(
 ) -> None:
     import copy
 
-    from manabot.eval.match import play_cell
     from manabot.sim.replay import read_trace
     from managym.academy.watch import import_game
-    from tests.eval.arena_fixture import arena_fixture
+    from scripts.release.academy_replay_smoke import write_example_trace
+    from tests.fixtures.evaluation_record import evaluation_record
 
     monkeypatch.setattr(server.trace_store, "TRACES_DIR", tmp_path / "academy")
-    contract = arena_fixture()
-    _, trace, receipt = play_cell(
-        key=contract.key,
-        player_a=contract.anchors[0],
-        player_b=contract.anchors[1],
-        deal_seeds=(777,),
-        out_dir=tmp_path / "arena",
-    )
-    assert receipt["passed"]
-    source = read_trace(Path(trace["path"]))[0]
-    assert source.get("failure") is None
-    canonical = import_game(source["record"])
-    assert canonical["finished"] and canonical["count"] == len(source["decisions"])
+    record = json.loads(evaluation_record(tmp_path / "arena").read_text())
+    canonical = import_game(record)
+    assert canonical["finished"] and canonical["stop"] == "complete"
     assert recording_index(canonical["id"])["source_kind"] == "evaluation"
     # The historical Command envelope remains a reader contract of its own.
-    from manabot.infra.identity import canonical_sha256
-
-    source.pop("record")
-    source.pop("game_trace_sha256")
-    source["game_trace_sha256"] = canonical_sha256(source)
+    trace = tmp_path / "game.commands.jsonl.gz"
+    write_example_trace(trace)
+    (source,) = read_trace(trace)
     original = copy.deepcopy(source)
     result = import_game(source)
     assert source == original

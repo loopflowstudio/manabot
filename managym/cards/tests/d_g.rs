@@ -42,5 +42,7 @@ mod fut;
 mod gpt;
 #[path = "cards/grn.rs"]
 mod grn;
+#[path = "cards/gs1.rs"]
+mod gs1;
 #[path = "cards/gtc.rs"]
 mod gtc;

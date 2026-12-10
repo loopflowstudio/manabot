@@ -1,0 +1,47 @@
+{
+  "name": "double_block_beats_menace",
+  "category": "blocking",
+  "note": "Double-block the Inspector and take the Raider's hit. The Inspector's death puts the opponent in range of the remaining flyer.",
+  "decks": {
+    "hero": {"Earth Kingdom Soldier": 1, "First-Time Flyer": 1, "Plains": 37, "Sokka, Lateral Strategist": 1},
+    "villain": {"Callous Inspector": 1, "Fire Nation Raider": 1, "Plains": 38}
+  },
+  "setup": {
+    "hero": {
+      "life": 5,
+      "battlefield": [
+        {"name": "Earth Kingdom Soldier"},
+        {"name": "Sokka, Lateral Strategist", "counters": {"plus_one_plus_one": 1}},
+        {"name": "First-Time Flyer", "tapped": true, "counters": {"plus_one_plus_one": 1}}
+      ]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [
+        {"name": "Callous Inspector", "counters": {"plus_one_plus_one": 4}},
+        {"name": "Fire Nation Raider"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "attack", "card": "Callous Inspector"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "block", "card": "Sokka, Lateral Strategist", "attacker": "Callous Inspector"},
+    {"kind": "mode", "mode": 5},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"}
+  ],
+  "traps": [
+    [{"kind": "block", "card": "Sokka, Lateral Strategist", "attacker": "Fire Nation Raider"}],
+    [{"kind": "decline"}]
+  ],
+  "win_by": 3
+}

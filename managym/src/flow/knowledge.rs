@@ -58,6 +58,16 @@ impl LibraryTopAnnouncement {
 }
 
 impl Game {
+    /// A private choice among the top `count` cards hides what the public
+    /// remembers there; the decklist keeps the printings already seen.
+    pub(super) fn forget_public_library_prefix(&mut self, owner: PlayerId, count: usize) {
+        self.remember_library_decklist(owner);
+        self.state
+            .known_library_mut(owner)
+            .public
+            .retain(|position, _| *position >= count);
+    }
+
     /// Whether this library appearance is revealed, by a continuous
     /// library-top effect (CR 401.6) or by the resolving instruction
     /// (CR 701.20a). Reordering it ends that appearance (CR 701.20d).
@@ -262,13 +272,7 @@ impl Game {
         let result = accept(self);
         if result.is_err() {
             self.abort_announcement(kind);
-        } else if matches!(
-            kind,
-            Announcement::Spell
-                | Announcement::Ability
-                | Announcement::Land
-                | Announcement::Foretell
-        ) {
+        } else {
             // CR 104.4b: a successful priority action breaks a pass loop.
             self.state.priority_mut().clear_loop_watch();
         }
@@ -395,9 +399,15 @@ impl Game {
         };
         let current = match top {
             Some(object) if shown_before(object) => {
-                let renewed = self.state.renew_library_appearance(owner, object);
+                let appearance = self.latest_appearance(object).expect("library top");
+                let transition = self.renew_library_appearance(owner, appearance);
+                let renewed = transition.arrival.into_id();
                 if let Some(announcement) = self.state.library_top_announcement_mut() {
-                    announcement.renew_top(owner, object, renewed);
+                    announcement.renew_top(
+                        owner,
+                        transition.departed.expect("renewed library top").id(),
+                        renewed,
+                    );
                 }
                 Some(renewed)
             }
@@ -485,6 +495,14 @@ impl Game {
                     facts.extend(self.library_positions_of(owner, objects));
                 }
             }
+        }
+        let pending: Vec<_> = self
+            .inspected_library_movers(viewer)
+            .into_iter()
+            .filter(|object| self.state.zones.contains(*object, ZoneType::Library, owner))
+            .collect();
+        if !pending.is_empty() {
+            facts.extend(self.library_positions_of(owner, &pending));
         }
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions() {

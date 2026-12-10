@@ -125,6 +125,19 @@ fn manifest_dread_restores_both_private_commands() {
             game.state.zones.zone_of(manifested),
             Some(ZoneType::Battlefield)
         );
+        let card = &game.state[manifested];
+        assert!(card.is_face_down());
+        assert!(card.mana_cost.is_none());
+        assert_eq!(card.mana_value_with_x(0), 0);
+        let characteristics =
+            game.characteristics(game.lookup_current_permanent(manifested).unwrap());
+        assert!(characteristics.types.is_creature());
+        assert_eq!(characteristics.colors, Default::default());
+        assert!(characteristics.subtypes.is_empty());
+        assert!(characteristics.triggered_abilities.is_empty());
+        assert!(characteristics.activated_abilities.is_empty());
+        assert!(characteristics.static_abilities.is_empty());
+        assert_eq!(characteristics.keywords, Default::default());
         assert!(game.execute_semantic_command(&cmd).is_err());
         let pass = game
             .action_space()
@@ -171,6 +184,10 @@ fn manifest_dread_resolves_with_one_or_zero_library_cards() {
         resolve_top(&mut s);
         let view = Observation::for_player(s.game(), PlayerId(1));
         assert_eq!(view.opponent_permanents.len(), remaining);
+        if remaining == 1 {
+            assert_anonymous_manifest(&view);
+            assert!(view.opponent_permanents[0].face_down);
+        }
         assert!(library(&s, 0).is_empty());
         assert!(s.game().state.suspended_decision.is_none());
         assert!(view
@@ -178,6 +195,182 @@ fn manifest_dread_resolves_with_one_or_zero_library_cards() {
             .iter()
             .any(|c| c.zone == ZoneType::Graveyard && c.characteristics.name == "Manifest Dread"));
     }
+}
+
+#[test]
+fn turning_a_manifest_face_up_keeps_attachments_and_tap_state_without_entering() {
+    use crate::support::{
+        inspect::{hand, now, permanent, permanent_named},
+        play::{cast, choose, equip_hammer, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    for protected in [false, true] {
+        let mut s = five_color_setup(&[
+            "Manifest Dread",
+            "Inspiring Overseer",
+            "Colossus Hammer",
+            "Witness Protection",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "Manifest Dread");
+        let [overseer, _] = pin_top(&mut s, &["Inspiring Overseer", "Forest"])
+            .try_into()
+            .unwrap();
+        resolve_top(&mut s);
+        select_card(&mut s, overseer);
+        let object = now(&s, overseer);
+        let permanent_id = s.game().lookup_current_permanent(object).unwrap();
+        let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+        equip_hammer(&mut s, hammer, permanent_id);
+        s.set_player_mana_pool(0, "2WU");
+        let protection = protected.then(|| {
+            cast(&mut s, "Witness Protection");
+            assert!(s.choose_target(Target::Permanent(permanent_id)));
+            settle(&mut s);
+            assert!(s.game().characteristics(permanent_id).abilities_lost);
+            permanent_named(&s, "Witness Protection")
+        });
+        s.game_mut().state.permanents[permanent_id]
+            .as_mut()
+            .unwrap()
+            .tapped = protected;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let life = s.life(0);
+        let before = hand(&s, 0);
+        choose(
+            &mut s,
+            |action| matches!(action, Action::TurnFaceUp { object: chosen, .. } if *chosen == object),
+        );
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            u16::from(!protected)
+        );
+        assert_eq!(s.game().permanent_object(permanent_id), Some(object));
+        assert_eq!(permanent(&s, permanent_id).tapped, protected);
+        assert!(!s.game().state[object].is_face_down());
+        assert_eq!(s.game().state[object].name, "Inspiring Overseer");
+        for attachment in [Some(hammer), protection].into_iter().flatten() {
+            assert_eq!(permanent(&s, attachment).attached_object(), Some(object));
+        }
+        assert_eq!(
+            s.game().characteristics(permanent_id).power,
+            if protected { 11 } else { 12 }
+        );
+        assert_eq!(s.life(0), life);
+        assert_eq!(hand(&s, 0), before);
+    }
+}
+
+#[test]
+fn nameless_manifests_do_not_share_a_name() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Maelstrom Pulse", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let cards = pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    let objects: Vec<_> = cards
+        .iter()
+        .map(|card| s.game_mut().manifest(*card, PlayerId(0)))
+        .collect();
+    let target = s.game().lookup_current_permanent(objects[0]).unwrap();
+    assert!(objects.iter().all(|o| s.game().state[*o].name.is_empty()));
+    cast(&mut s, "Maelstrom Pulse");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn bouncing_a_manifest_reveals_its_printing_to_the_opponent() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::{flow::event::GameEvent, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Unsummon", "Gray Ogre"]);
+    let owner = PlayerId(0);
+    let opponent = PlayerId(1);
+    s.game_mut().state.disclosure = DecklistDisclosure::Open;
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    let definition = s.game().state[card].definition_id;
+    let object = s.game_mut().manifest(card, owner);
+    let target = s.game().lookup_current_permanent(object).unwrap();
+    let before = Observation::for_player(s.game(), opponent);
+    assert_anonymous_manifest(&before);
+    s.game_mut().take_observation_events();
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+
+    let events = s.game_mut().take_observation_events();
+    let reveal = events
+        .iter()
+        .position(|event| matches!(event,
+            GameEvent::CardRevealed { owner: PlayerId(0), definition: shown } if *shown == definition
+        ))
+        .expect("CR 708.9 reveals the card even when the destination is hidden");
+    assert!(matches!(events[reveal + 1], GameEvent::CardMoved {
+        departed: Some(departed), to: ZoneType::Hand, ..
+    } if departed == object));
+    assert_eq!(s.game().state.players[owner.0].known_hand[&definition], 1);
+    let after = Observation::for_player(s.game(), opponent);
+    assert!(after
+        .opponent_cards
+        .iter()
+        .all(|card| card.zone != ZoneType::Hand));
+    assert_eq!(
+        after.opponent.unseen_counts.unwrap()[&definition.0] + 1,
+        before.opponent.unseen_counts.unwrap()[&definition.0]
+    );
+}
+
+#[test]
+fn turning_a_manifest_face_up_can_invalidate_a_spell_target() {
+    use crate::support::{
+        inspect::{top_spell, zone_of},
+        play::{cast, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    let mut s = five_color_setup(&["Cruel Alliance", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2B");
+    let card = pin_top(&mut s, &["Hill Giant"])[0];
+    let manifest = s.game_mut().manifest(card, PlayerId(0));
+    let target = Target::Permanent(s.game().lookup_current_permanent(manifest).unwrap());
+    cast(&mut s, "Cruel Alliance");
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert!(s.choose_target(target)); // A face-down creature has mana value zero.
+    let mut still_face_down = s.clone();
+    resolve_top(&mut still_face_down);
+    assert_eq!(zone_of(&still_face_down, card), Some(ZoneType::Exile));
+
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |action| matches!(action, Action::TurnFaceUp { object, .. } if *object == manifest),
+    );
+    assert_eq!(top_spell(&s).targets, [target]);
+    assert_eq!(s.game().state[manifest].mana_value_with_x(0), 4);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
 }
 
 #[test]
@@ -206,7 +399,7 @@ fn two_generations_copy_only_the_manifested_face() {
             !s.game().state.permanents[target]
                 .as_ref()
                 .unwrap()
-                .manifested
+                .entered_face_down
         );
         assert!(managym::cards::content_pack::default_content_pack()
             .object_row(object)
@@ -371,6 +564,9 @@ fn manifested_cecil_reveals_in_place_between_two_ember_island_copies() {
     let original = s.game_mut().manifest(cards[0], player);
     s.game_mut().manifest(cards[1], player);
     let target = s.game().lookup_current_permanent(original).unwrap();
+    s.game_mut()
+        .transform_permanent(target, managym::flow::zones::TransformCause::Instruction);
+    assert!(s.game().state[original].is_face_down());
     set_counters(&mut s, target, CounterKind::PlusOnePlusOne, 1);
     let copy = |s: &mut Scenario| {
         cast(s, "Ember Island Production");
@@ -623,27 +819,37 @@ fn a_face_down_creature_trading_in_combat_names_only_its_permanent() {
 }
 
 #[test]
-fn a_face_down_permanent_bounced_to_hand_names_no_card() {
+fn a_face_down_permanent_bounced_to_hand_hides_the_arriving_slot() {
     use crate::support::game::move_card;
     use managym::agent::observation::{EventEntityKind, EventType};
     let rows = [("Gray Ogre", "Forest"), ("Forest", "Gray Ogre")].map(|(hidden, other)| {
         let mut s = five_color_setup(&["Gray Ogre"]);
         let cards = pin_top(&mut s, &[hidden, "Plains", other]);
+        let definition = s.game().state[cards[0]].definition_id;
         let object = s.game_mut().manifest(cards[0], PlayerId(0));
         s.game_mut().take_observation_events();
         move_card(&mut s, object, ZoneType::Hand);
         let events = s.game_mut().take_observation_events();
         s.game_mut().scenario_refresh_priority().unwrap();
         let rows = Observation::new(s.game(), &events).recent_events;
-        let moved = rows
-            .iter()
-            .find(|row| row.event_type == EventType::CardMoved as i32)
-            .expect("bounce");
+        let [revealed, moved] = rows.as_slice() else {
+            panic!("expected one reveal and one move, got {rows:?}");
+        };
+        assert_eq!(revealed.event_type, EventType::CardRevealed as i32);
         assert_eq!(
-            (moved.source_kind, moved.source_id),
-            (EventEntityKind::None as i32, -1)
+            (
+                revealed.source_kind,
+                revealed.source_id,
+                revealed.source_incarnation
+            ),
+            (EventEntityKind::Definition as i32, definition.0 as i32, -1)
         );
-        rows
+        assert_eq!(moved.event_type, EventType::CardMoved as i32);
+        assert_eq!(
+            (moved.source_kind, moved.source_id, moved.source_incarnation),
+            (EventEntityKind::None as i32, -1, -1)
+        );
+        moved.clone()
     });
     assert_eq!(rows[0], rows[1]);
 }
@@ -704,7 +910,7 @@ fn granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing() 
             .activated_abilities
             .push(ActivatedAbilityDefinition {
                 effects: vec![Effect::Counter {
-                    what: ObjectSelector::Target(TargetSpec::ability()),
+                    what: ObjectSelector::target(TargetSpec::ability()),
                     exile_if: None,
                 }],
                 ..Default::default()

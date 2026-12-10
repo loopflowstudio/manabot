@@ -1,14 +1,12 @@
-# Narrow code fork for card coverage: cohort-sliced build, unified concept/card
-# review + realign, targeted new-card performance gate, final compress, then
-# ship-review and deliver.
+# Build cards by cohort, then compress, check performance and QA the code that ships.
 - loop:
     - card-batch
     - loop:
         - loop:
             - cmd: sync
             - card-implement           # one cohort slice; updates scratch/plan.md and decides: next slice or review
-        - card-review                  # read-only review (extends concept-review); writes scratch/concept-review.html
-        - realign                      # reconciles findings into scratch/plan.md and decides: fix pass or advance
+        - card-review
+    - compress                         # before measuring, so the gate and QA see the code that ships
     - xor:
         router: card-perf              # fast check: new-card bench_states scaling + base no-regression check
         paths:
@@ -17,7 +15,7 @@
           optimize:
             graph: engine-optimization
             description: Branch regressed bench_steps/bench_search or a new card's stress state scales superlinearly
-    - compress
+    - qa                               # seeded games that put the batch's cards in play
     - review-and-publish
     - interactive: ship-review
 - graph: deliver

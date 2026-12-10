@@ -1,10 +1,12 @@
 """Standing TLA trials seat eligible checkpoints on the frozen comparison grid."""
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
+from etude import Resources
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
@@ -171,6 +173,30 @@ def test_queued_seed_counts_toward_the_slot_game_quota() -> None:
     assert Counter(c.checkpoint for c in schedule(heuristic, state)) == {
         run.checkpoints[-1].key: 32
     }
+
+
+@pytest.mark.parametrize("resources", [Resources(vram_gb=8, ram_gb=8, vcpus=9), None])
+def test_eval_resources_do_not_change_matches(resources: Resources | None) -> None:
+    state = trial_state(candidate(cohort(COMPARISON).medium[0], end=100))
+    standing = tla_trial_template.eval_jobs(state)
+    default = tla_control.DEFAULT_EVAL_RESOURCES
+    assert standing
+    assert default == Resources(vram_gb=6, ram_gb=6, vcpus=6)
+    # Etude's CUDA lane defaults to one worker per three allocated vCPUs, up to four.
+    assert default.vcpus is not None and min(4, default.vcpus // 3) == 2
+
+    overrides = tla_control.control_evaluations(
+        state,
+        training=trial_training(),
+        preset=MEDIUM,
+        version=COMPARISON,
+        resources=resources,
+    )
+    for original, override in zip(standing, overrides, strict=True):
+        original_job = original.lower(state, lines=state.lines)
+        override_job = override.lower(state, lines=state.lines)
+        assert original_job.resources == default
+        assert override_job == original_job.model_copy(update={"resources": resources})
 
 
 def test_trial_uses_its_comparison_for_evaluations_and_report(
@@ -357,16 +383,24 @@ def test_same_preset_etude_continue_preserves_checkpoints_in_the_learner_line(
     )
 
 
-def test_evaluator_rejects_mixed_checkpoint_roles() -> None:
+@pytest.mark.parametrize(
+    "entry_point",
+    [
+        tla_control.plan_comparisons,
+        tla_control.control_evaluations,
+        tla_control.endpoint_results,
+    ],
+)
+def test_comparisons_reject_mixed_checkpoint_roles(
+    entry_point: Callable[..., object],
+) -> None:
     first, second = (candidate(control) for control in cohort(COMPARISON).medium)
     ema = second.checkpoints[-1].model_copy(update={"role": "ema"})
     state = trial_state(
         first, replace(second, checkpoints=Checkpoints((*second.checkpoints, ema)))
     )
     with pytest.raises(ValueError, match="one job and role"):
-        tla_control.control_evaluations(
-            state, training=trial_training(), preset=MEDIUM, version=COMPARISON
-        )
+        entry_point(state, training=trial_training(), preset=MEDIUM, version=COMPARISON)
 
 
 def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:

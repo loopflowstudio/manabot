@@ -88,6 +88,9 @@ jobs:
           enable-cache: false
 
       # Run every test of every binary, retaining the ci profile's timeouts.
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path managym/Cargo.toml --all -- --check
+
       - name: Rust tests
         id: rust-tests
         run: uv run --no-project python scripts/verify_plan.py rust-suite
@@ -143,6 +146,11 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --python 3.13 --no-default-groups --group play-runtime --extra dev
+
+      - name: Lint Python
+        run: |
+          uv run --python 3.13 --no-default-groups --group play-runtime \
+            --extra dev ruff check manabot/ tests/ scripts/
 
       - name: Run unit tests
         run: |
@@ -205,10 +213,10 @@ jobs:
       - name: Build Python extension
         run: uv run --python 3.13 --extra play maturin develop --release --manifest-path managym/Cargo.toml --features python
 
-      - name: Check Academy protocol drift and compatibility deadlines
+      - name: Check Academy protocol drift, compatibility deadlines and module hygiene
         run: |
           uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -q
-          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines -q
+          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines tests/infra/test_module_hygiene.py -q
 
       - name: Certify Rust and Python
         run: |
@@ -263,6 +271,18 @@ jobs:
             --report target/semantic-conformance/ability-coverage.json \
             --failure-dir target/semantic-conformance/coverage-failures
 
+      # Cards the full sweep flagged. The step fails only on execution failures
+      # or step timeouts (Krenko's wide-board timeout); Felidar's attribution is
+      # pinned by a unit test, and Firebrand and Lantern are correct fizzles.
+      - name: Run ability coverage regression canary
+        if: success() || failure()
+        run: |
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost \
+            --seed 24301 --max-commands 128 \
+            --report target/semantic-conformance/ability-coverage-canary.json \
+            --failure-dir target/semantic-conformance/canary-failures
+
       - name: Preserve ability coverage report and replay seeds
         if: always()
         uses: actions/upload-artifact@v4
@@ -271,6 +291,8 @@ jobs:
           path: |
             target/semantic-conformance/ability-coverage.json
             target/semantic-conformance/coverage-failures/*.json
+            target/semantic-conformance/ability-coverage-canary.json
+            target/semantic-conformance/canary-failures/*.json
           if-no-files-found: ignore
 
   frontend:
@@ -312,10 +334,10 @@ jobs:
           uv run --no-sync maturin develop --release --manifest-path managym/Cargo.toml --features python
           uv pip install --python .venv/bin/python --no-deps --editable .
 
-      - name: Check Academy protocol drift and compatibility deadlines
+      - name: Check Academy protocol drift, compatibility deadlines and module hygiene
         run: |
           uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -q
-          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines -q
+          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines tests/infra/test_module_hygiene.py -q
 
       - name: Install frontend and Chromium
         working-directory: academy/ui

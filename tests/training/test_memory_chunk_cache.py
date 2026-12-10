@@ -26,6 +26,7 @@ from manabot.policy.prepare import Tables
 from manabot.policy.spans import ObservationSelection
 from tests.fixtures.layouts import layout
 from tests.fixtures.memory_rows import memory_rows, retained
+from tests.fixtures.same_function import assert_same_function
 from tests.model.test_decision_memory import _two_reference_input, policy
 from tests.training.memory_chunks import (
     capacities,
@@ -63,27 +64,7 @@ def test_chunk_cache_preserves_native_features_outputs_and_gradients() -> None:
         np.testing.assert_array_equal(
             array_fields(actual, np.ndarray)[name], values, err_msg=name
         )
-    outputs = []
-    gradients = []
-    for prepared in (expected, actual):
-        model.zero_grad(set_to_none=True)
-        logits, value = model.forward_distribution(on_device(prepared, "cpu"))
-        (logits.sum() + value.sum()).backward()
-        outputs.append((logits.detach(), value.detach()))
-        gradients.append(
-            {
-                name: p.grad.clone()
-                for name, p in model.named_parameters()
-                if p.grad is not None
-            }
-        )
-    for a, b in zip(*outputs, strict=True):
-        torch.testing.assert_close(a, b, atol=2e-6, rtol=2e-5)
-    assert gradients[0].keys() == gradients[1].keys()
-    for name in gradients[0]:
-        torch.testing.assert_close(
-            gradients[0][name], gradients[1][name], atol=2e-5, rtol=2e-4
-        )
+    assert_same_function(model, expected, actual)
     # Cache warmup preserves results; a different vocabulary must be admitted.
     warm = model.prepare(selected, inference=True, layout=rows)
     for name, values in array_fields(actual, np.ndarray).items():

@@ -1,7 +1,6 @@
 """Terminal release-stack authority evidence for the selected authored match."""
 
 import json
-from pathlib import Path
 
 from conformance.authored_match_receipt import (
     AUTHORITY_RECEIPT_PATH,
@@ -9,6 +8,7 @@ from conformance.authored_match_receipt import (
     _program_index,
     generate_authored_match_receipt,
 )
+from scripts.refresh_academy_fixtures import NAVIGATION
 
 
 def test_release_stack_authored_match_receipt_is_terminal_and_authoritative() -> None:
@@ -57,6 +57,12 @@ def test_release_stack_authored_match_receipt_is_terminal_and_authoritative() ->
     assert encountered
     assert encountered <= admitted
 
+    match_definitions = checked["identity"]["match_definitions"]
+    assert {
+        program["definition_key"] for program in checked["encountered_typed_programs"]
+    } <= set(match_definitions)
+    assert "fin.a_realm_reborn" not in match_definitions
+
     terminal = checked["terminal_witness"]
     assert terminal["terminal"] is True
     assert terminal["winner"] in (0, 1)
@@ -65,14 +71,13 @@ def test_release_stack_authored_match_receipt_is_terminal_and_authoritative() ->
 
 
 def test_automatic_source_payments_preserve_strategic_random_stream() -> None:
-    fixture = json.loads(
-        (
-            Path(__file__).parents[2]
-            / "managym/academy/fixtures/choice-navigation-w17-smart-payment.json"
-        ).read_text()
-    )["positions"]
+    fixture = json.loads(NAVIGATION.read_text())["positions"]
     policy = DeterministicServerOfferPolicy(0, automatic_source_payments=True)
-    payment = fixture["PAY_OR_NOT"]["frame"]["offers"]
+    payment = [
+        offer
+        for offer in fixture["PAY_OR_NOT"]["frame"]["offers"]
+        if offer["label"] in {"Tap Forest for {G}", "Pay the cost"}
+    ]
     assert (
         policy.choose(payment, actor=0, revision=0, prompt_family="PAY_OR_NOT")[
             "action_type"

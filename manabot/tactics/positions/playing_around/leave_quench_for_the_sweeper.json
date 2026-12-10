@@ -1,0 +1,92 @@
+{
+  "name": "leave_quench_for_the_sweeper",
+  "category": "playing_around",
+  "note": "Keep both Islands untapped for It'll Quench Ya! through the opponent's turn. Either attacker can deal lethal on its own, but deploying Otter-Penguin lets Ruinous Waterbending destroy all of them.",
+  "decks": {
+    "hero": {
+      "Avatar Enthusiasts": 1,
+      "Island": 36,
+      "It'll Quench Ya!": 1,
+      "Otter-Penguin": 1,
+      "Pirate Peddlers": 1
+    },
+    "villain": {
+      "Ruinous Waterbending": 1,
+      "Swamp": 39
+    }
+  },
+  "setup": {
+    "hero": {
+      "hand": [
+        "Otter-Penguin",
+        "It'll Quench Ya!"
+      ],
+      "battlefield": [
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Avatar Enthusiasts",
+          "tapped": true
+        },
+        {
+          "name": "Pirate Peddlers",
+          "tapped": true
+        }
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {
+          "name": "Swamp"
+        },
+        {
+          "name": "Swamp"
+        },
+        {
+          "name": "Swamp"
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Pirate Peddlers"
+    },
+    {
+      "kind": "attack",
+      "card": "Avatar Enthusiasts"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Otter-Penguin"
+      }
+    ]
+  ],
+  "win_by": 3
+}

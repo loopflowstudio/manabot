@@ -11,6 +11,7 @@ use managym::agent::observation_layout::{permanent, player};
 use managym::agent::observation_rows::InputRows;
 use managym::cards::tokens::{name_value, TokenKind};
 use managym::flow::turn::StepKind;
+use managym::state::card::ReplacementEffect;
 use managym::state::card::{Keyword, Keywords};
 use managym::state::effect::Modification;
 use managym::state::game_object::PlayerId;
@@ -114,6 +115,69 @@ fn drogskol_reaver_draws_once_in_each_damage_step() {
         s.pass_priority();
     }
     assert_eq!(s.current_step(), StepKind::EndOfCombat);
+}
+
+#[test]
+fn drogskol_reaver_draws_for_each_lifelink_source_not_each_damage_recipient() {
+    use crate::support::{
+        game::combat_priority_setup,
+        play::{attack_with_group, choose},
+    };
+
+    for trample in [false, true] {
+        let mut s = combat_priority_setup(&["Drogskol Reaver", "Healer's Hawk"]);
+        let reaver = s.force_permanent_on_battlefield(0, "Drogskol Reaver");
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        let hawk_blocker = s.force_permanent_on_battlefield(1, "Healer's Hawk");
+        for id in [reaver, hawk] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        if trample {
+            until_end_of_turn(
+                &mut s,
+                reaver,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+            );
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let before = hand(&s, 0).len();
+        attack_with_group(&mut s, &[reaver, hawk]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareBlocker {
+            blocker, attacker: Some(attacker), ..
+        } if *blocker == hawk_blocker && *attacker == reaver)
+        });
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(hand(&s, 0).len(), before + if trample { 3 } else { 2 });
+        s.assert_life(0, if trample { 27 } else { 24 });
+        s.assert_life(1, if trample { 14 } else { 19 });
+    }
+}
+
+#[test]
+fn drogskol_reaver_draws_once_for_one_gain_of_any_size() {
+    use crate::support::play::play_and_settle;
+    let mut s = five_color_setup(&["Drogskol Reaver", "Dazzling Angel", "Gray Ogre", "Fumigate"]);
+    let reaver = s.force_permanent_on_battlefield(0, "Drogskol Reaver");
+    until_end_of_turn(
+        &mut s,
+        reaver,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    s.force_permanent_on_battlefield(0, "Dazzling Angel");
+    let before = hand(&s, 0).len();
+    play_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(0, 21);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    s.set_player_mana_pool(0, "3WW");
+    cast(&mut s, "Fumigate");
+    settle(&mut s);
+    s.assert_life(0, 25);
+    assert_eq!(hand(&s, 0).len(), before + 2);
 }
 
 #[test]
@@ -294,11 +358,16 @@ fn cr_707_8a_afflicted_deserter_token_copies_both_faces_and_orientation() {
     );
 
     s.advance_to_active_step(0, StepKind::Main);
+    let other_artifact = s.force_permanent_on_battlefield(1, "Rusted Sentinel");
     s.set_player_mana_pool(0, "2UU");
     cast(&mut s, "Rite of Replication");
     assert!(s.choose_target(Target::Permanent(deserter)));
     spend_colorless(&mut s);
-    settle(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.permanents[other_artifact].is_some());
+    s.assert_life(1, 17);
 
     let token = s
         .battlefield_permanents_named(0, "Werewolf Ransacker")
@@ -323,18 +392,21 @@ fn cr_707_8a_afflicted_deserter_token_copies_both_faces_and_orientation() {
 fn thalia_taxes_noncreature_spells_of_both_players() {
     use crate::support::game::force_new_card_in_hand;
     use crate::support::play::castable;
-    let mut s = five_color_setup(&["Thalia, Guardian of Thraben", "Lightning Bolt", "Gray Ogre"]);
-    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
-    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    s.set_player_mana_pool(0, "R");
-    assert!(!castable(&mut s, bolt), "{{R}} plus Thalia's {{1}}");
-    s.set_player_mana_pool(0, "1R");
-    assert!(castable(&mut s, bolt));
-    s.set_player_mana_pool(0, "2R");
-    assert!(castable(&mut s, ogre), "creature spells are untaxed");
-    s.set_player_mana_pool(0, "1R");
-    assert!(!castable(&mut s, ogre));
+    for thalias_controller in [0, 1] {
+        let mut s =
+            five_color_setup(&["Thalia, Guardian of Thraben", "Lightning Bolt", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(thalias_controller, "Thalia, Guardian of Thraben");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "R");
+        assert!(!castable(&mut s, bolt), "{{R}} plus Thalia's {{1}}");
+        s.set_player_mana_pool(0, "1R");
+        assert!(castable(&mut s, bolt));
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, ogre), "creature spells are untaxed");
+        s.set_player_mana_pool(0, "1R");
+        assert!(!castable(&mut s, ogre));
+    }
 }
 
 /// Huntmaster cast on its controller's turn stays front face up through the
@@ -396,7 +468,10 @@ fn huntmaster_transforms_by_the_spells_cast_last_turn() {
 #[test]
 fn werewolf_ransacker_damages_the_controller_of_a_destroyed_token() {
     use crate::support::play::{choose_mode, enter_and_settle};
-    use managym::state::game_object::Target;
+    use managym::{
+        flow::event::GameEvent,
+        state::{game_object::Target, stack_object::StackObject},
+    };
 
     let mut s = five_color_setup(&["Afflicted Deserter", "Pia, Determined Rebuilder"]);
     let deserter = s.force_permanent_on_battlefield(1, "Afflicted Deserter");
@@ -404,18 +479,69 @@ fn werewolf_ransacker_damages_the_controller_of_a_destroyed_token() {
     let [thopter] = s.battlefield_permanents_named(0, "Thopter Token")[..] else {
         panic!("Pia made one Thopter");
     };
+    let token = card_of(&s, thopter);
 
     s.advance_to_active_step(1, StepKind::Upkeep);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     let deserter_card = card_of(&s, deserter);
     assert_eq!(s.game().state[deserter_card].name, "Werewolf Ransacker");
     assert!(s.choose_target(Target::Permanent(thopter)));
-    pass_until(&mut s, ActionSpaceKind::Modal);
+    let [StackObject::TriggeredAbility(trigger)] = s.game().state.stack_objects.as_slice() else {
+        panic!("Ransacker's triggered ability is on the stack");
+    };
+    assert_eq!(trigger.targets, [Target::Permanent(thopter)]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     choose_mode(&mut s, 0);
     settle(&mut s);
+    assert!(s.drain_events().iter().any(|event| matches!(
+        event,
+        GameEvent::CardMoved { departed: Some(id), to: ZoneType::Graveyard, .. } if *id == token
+    )));
     assert!(s.game().state.permanents[thopter].is_none());
     s.assert_life(0, 17);
     s.assert_life(1, 20);
+}
+
+#[test]
+fn werewolf_ransacker_does_not_damage_if_the_artifact_avoids_the_graveyard() {
+    use crate::support::{inspect::zone_of, play::choose_mode};
+    use managym::state::game_object::Target;
+
+    for (replacement, mode, destination) in [
+        (None, 1, ZoneType::Battlefield),
+        (
+            Some(Modification::AddKeywords(Keywords::of(&[
+                Keyword::Indestructible,
+            ]))),
+            0,
+            ZoneType::Battlefield,
+        ),
+        (
+            Some(Modification::replacement(
+                ReplacementEffect::exile_this_instead_of_dying(),
+            )),
+            0,
+            ZoneType::Exile,
+        ),
+    ] {
+        let mut s = five_color_setup(&["Afflicted Deserter", "Rusted Sentinel"]);
+        s.force_permanent_on_battlefield(0, "Afflicted Deserter");
+        let artifact = s.force_permanent_on_battlefield(1, "Rusted Sentinel");
+        let object = card_of(&s, artifact);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(artifact)));
+        if let Some(modification) = replacement {
+            until_end_of_turn(&mut s, artifact, modification);
+        }
+        resolve_top(&mut s);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(destination));
+        s.assert_life(1, 20);
+    }
 }
 
 /// Two spells cast in one turn transform Werewolf Ransacker back at the next

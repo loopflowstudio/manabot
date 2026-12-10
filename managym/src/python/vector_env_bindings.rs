@@ -24,7 +24,7 @@ use crate::{
         action::AgentError,
         env::{Env, HandSnapshot},
         observation::Observation,
-        observation_encoder::{ActionOverflow, ObservationEncoderConfig},
+        observation_encoder::{ActionOverflow, ObservationEncodeError, ObservationEncoderConfig},
         observation_rows::PackedRows,
         player_policy::PlayerPolicy,
         rollout_pool::RolloutPool,
@@ -89,13 +89,12 @@ impl PackedWriters {
     fn append(
         &self,
         slot: usize,
-        obs: &Observation,
-        config: &ObservationEncoderConfig,
+        encode: impl FnOnce(&mut PackedRows) -> Result<(), ObservationWriteError>,
     ) -> Result<(), ObservationWriteError> {
         self.chunks[self.ranges.owner(slot)]
             .lock()
             .unwrap()
-            .append(slot, obs, config)
+            .append(slot, encode)
     }
 
     fn finish(self) -> Result<PackedWrites, ObservationWriteError> {
@@ -133,10 +132,9 @@ impl PackedWrites {
     fn append(
         &mut self,
         slot: usize,
-        obs: &Observation,
-        config: &ObservationEncoderConfig,
+        encode: impl FnOnce(&mut PackedRows) -> Result<(), ObservationWriteError>,
     ) -> Result<(), ObservationWriteError> {
-        self.rows.append(obs, config)?;
+        encode(&mut self.rows)?;
         self.slots.push(slot);
         Ok(())
     }
@@ -149,7 +147,7 @@ impl PackedWrites {
         }
         let mut order: Vec<_> = (0..self.slots.len()).collect();
         order.sort_unstable_by_key(|&index| self.slots[index]);
-        for (key, table) in &mut self.rows.tables {
+        for (key, table) in self.rows.tables_mut() {
             let groups = if table.seat_axis { 2 } else { 1 };
             let stride = layout.packed[key].stride;
             let mut offsets = Vec::with_capacity(table.offsets.len());
@@ -419,14 +417,12 @@ impl PyVectorEnv {
         let writer = PackedWriters::new(&layout.borrow(py), self.inner.slot_ranges());
         let (infos, outcomes, writes) = py
             .allow_threads(|| {
-                let (infos, outcomes) = self.inner.step_with_writer(
-                    &actions,
-                    None,
-                    |slot, obs, reward, done, cut| {
-                        writer.append(slot, obs, &config)?;
-                        Ok::<_, ObservationWriteError>((reward, done, cut))
-                    },
-                )?;
+                let (infos, outcomes) =
+                    self.inner
+                        .step_packed(&actions, None, |slot, obs, reward, done, cut| {
+                            writer.append(slot, |rows| Ok(obs.append_to(rows, &config)?))?;
+                            Ok::<_, ObservationWriteError>((reward, done, cut))
+                        })?;
                 Ok((infos, outcomes, writer.finish()?))
             })
             .map_err(map_write_error)?;
@@ -480,14 +476,14 @@ impl PyVectorEnv {
     }
 
     #[pyo3(signature = (active, capacity, action_overflow, card_frames=false))]
-    fn _scene_rows<'py>(
+    fn _scene_rows(
         &mut self,
-        py: Python<'py>,
+        py: Python<'_>,
         active: Vec<bool>,
         capacity: usize,
         action_overflow: &str,
         card_frames: bool,
-    ) -> PyResult<(Bound<'py, PyDict>, Vec<(usize, String, String)>)> {
+    ) -> PyResult<(crate::PackedScenesHandle, Vec<(usize, String, String)>)> {
         if capacity == 0 {
             return Err(PyValueError::new_err(
                 "Scene action capacity must be positive",
@@ -512,7 +508,7 @@ impl PyVectorEnv {
                 Ok((batch, errors))
             })
             .map_err(map_write_error)?;
-        Ok((batch.tables(py)?, errors))
+        Ok((batch.into(), errors))
     }
 
     fn observation_rows(&self, py: Python<'_>) -> PyResult<Vec<(Py<ObservationBatch>, usize)>> {
@@ -543,8 +539,10 @@ impl PyVectorEnv {
         let inner = &mut self.inner;
         let (reads, writes) = py
             .allow_threads(move || {
-                let reads = inner.read_observations_for_players(&players, |slot, obs| {
-                    writer.append(slot, obs, &config)
+                let reads = inner.read_player_slots(&players, |slot, env, player| {
+                    writer.append(slot, |rows| {
+                        env.append_observation_for_player(player, rows, &config)
+                    })
                 })?;
                 Ok((reads, writer.finish()?))
             })
@@ -564,7 +562,7 @@ impl PyVectorEnv {
         self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.scenario_naming_vocabulary_into(|index, obs| {
                 write_buffers
-                    .write_encoded_row(index, obs, 0.0, false, false, &config)
+                    .write_encoded_row(index, 0.0, false, false, |rows| rows.append(obs, &config))
                     .map_err(AgentError::from)
             })?;
             Ok(vec![InfoDict::new(); inner.len()])
@@ -692,12 +690,17 @@ impl PyVectorEnv {
                     }
                 }
             }
-            let (infos, _) = inner.step_with_writer(
+            let (infos, _) = inner.step_packed(
                 &actions,
                 active.as_deref(),
                 |env_index, obs, reward, terminated, truncated| {
-                    write_buffers
-                        .write_encoded_row(env_index, obs, reward, terminated, truncated, &config)
+                    write_buffers.write_encoded_row(
+                        env_index,
+                        reward,
+                        terminated,
+                        truncated,
+                        |rows| obs.append_to(rows, &config),
+                    )
                 },
             )?;
             Ok(infos)
@@ -733,19 +736,29 @@ impl PyVectorEnv {
             .map_err(map_agent_err)
     }
 
-    #[pyo3(signature = (decks, distinct=true, *, group_sizes=None))]
+    #[pyo3(signature = (decks, distinct=true, *, group_sizes=None, group_weights=None, same_group_prob=0.0))]
     fn set_training_decks(
         &mut self,
         decks: Vec<PyPlayerConfig>,
         distinct: bool,
         group_sizes: Option<Vec<usize>>,
+        group_weights: Option<Vec<f64>>,
+        same_group_prob: f64,
     ) -> PyResult<()> {
         self.inner
             .set_training_decks_with_groups(
                 decks.into_iter().map(PlayerConfig::from).collect(),
                 distinct,
                 group_sizes.as_deref().unwrap_or_default(),
+                group_weights.as_deref().unwrap_or_default(),
+                same_group_prob,
             )
+            .map_err(map_agent_err)
+    }
+
+    fn set_group_weights(&mut self, weights: Vec<f64>) -> PyResult<()> {
+        self.inner
+            .set_group_weights(&weights)
             .map_err(map_agent_err)
     }
 
@@ -846,12 +859,14 @@ impl PyVectorEnv {
             for index in 0..inner.len() {
                 buffers.write_step_state(index, 0.0, false, false)?;
             }
-            let infos = inner.step_isolated_with_writer(
+            let infos = inner.step_isolated_packed(
                 &actions,
                 &active,
                 recover_capacity,
                 |index, obs, reward, done, truncated| {
-                    buffers.write_encoded_row(index, obs, reward, done, truncated, &config)
+                    buffers.write_encoded_row(index, reward, done, truncated, |rows| {
+                        obs.append_to(rows, &config)
+                    })
                 },
             )?;
             Ok(infos)
@@ -861,7 +876,9 @@ impl PyVectorEnv {
     fn reset_seeds_into_buffers(&mut self, py: Python<'_>, seeds: Vec<u64>) -> PyResult<()> {
         self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.reset_seeds_with_writer(seeds, |index, obs, reward, terminated, truncated| {
-                write_buffers.write_encoded_row(index, obs, reward, terminated, truncated, &config)
+                write_buffers.write_encoded_row(index, reward, terminated, truncated, |rows| {
+                    rows.append(obs, &config)
+                })
             })
         })
     }
@@ -1005,7 +1022,8 @@ impl PyVectorEnv {
                     |pending, result, obs| {
                         if let (Some(rows), Some(obs)) = (&mut pending.rows, obs) {
                             let started = Instant::now();
-                            let encoded = rows.append(result.slot, obs, &config);
+                            let encoded =
+                                rows.append(result.slot, |rows| Ok(rows.append(obs, &config)?));
                             encoding += started.elapsed().as_nanos() as u64;
                             encoded?;
                         }
@@ -1400,7 +1418,9 @@ impl SendWriteBuffers<'_> {
         config: &ObservationEncoderConfig,
     ) -> Result<(), ObservationWriteError> {
         match obs {
-            Some(obs) => self.write_encoded_row(slot, obs, 0.0, terminal, false, config),
+            Some(obs) => {
+                self.write_encoded_row(slot, 0.0, terminal, false, |rows| rows.append(obs, config))
+            }
             None => self
                 .write_step_state(slot, 0.0, false, false)
                 .map_err(ObservationWriteError::from),
@@ -1423,15 +1443,14 @@ impl SendWriteBuffers<'_> {
     fn write_encoded_row(
         &self,
         env_index: usize,
-        observation: &Observation,
         reward: f64,
         terminated: bool,
         truncated: bool,
-        config: &ObservationEncoderConfig,
+        encode: impl FnOnce(&mut PackedRows) -> Result<(), ObservationEncodeError>,
     ) -> Result<(), ObservationWriteError> {
         if let Some(rows) = self.rows {
             let started = Instant::now();
-            let encoded = rows.append(env_index, observation, config);
+            let encoded = rows.append(env_index, |rows| Ok(encode(rows)?));
             self.encoding_nanos
                 .fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
             encoded?;

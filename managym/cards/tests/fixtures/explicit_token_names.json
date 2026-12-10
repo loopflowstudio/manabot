@@ -1,15 +1,27 @@
 {
   "token.ajanis_pridemate": "Ajani's Pridemate",
+  "token.angelo": "Angelo",
   "token.axe": "Axe",
   "token.ballistic_boulder": "Ballistic Boulder",
   "token.boo": "Boo",
   "token.cadet": "Cadet",
+  "token.darkstar": "Darkstar",
+  "token.doombot": "Doombot",
   "token.komas_coil": "Koma's Coil",
   "token.lotus": "Lotus",
   "token.marit_lage": "Marit Lage",
   "token.mowu": "Mowu",
+  "token.mutavault": "Mutavault",
+  "token.munitions": "Munitions",
   "token.scion_of_the_deep": "Scion of the Deep",
   "token.stone_boulder": "Stone Boulder",
+  "token.the_tiger_god": "The Tiger God",
   "token.tarmogoyf": "Tarmogoyf",
-  "token.zeppelin": "Zeppelin"
+  "token.zeppelin": "Zeppelin",
+  "token.redwing": "Redwing",
+  "token.galactus": "Galactus",
+  "token.the_void": "The Void",
+  "token.sturdy_shield": "Sturdy Shield",
+  "token.zabu": "Zabu",
+  "token.moloid": "Moloid"
 }

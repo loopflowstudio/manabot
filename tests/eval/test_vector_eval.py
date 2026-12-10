@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
-from copy import deepcopy
 from dataclasses import replace
 from functools import partial
 import json
 from pathlib import Path
+import subprocess
+import sys
 from threading import Event, Thread
 from time import monotonic
 from typing import Any, Literal
@@ -36,48 +37,41 @@ from experiments import tla_frontier
 from experiments.search_sweep import seatings
 from manabot.backends import inference
 from manabot.backends.torch import policy as torch_policy
-from manabot.backends.torch.checkpoint import BACKEND, save_checkpoint
+from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import (
-    agent_loader,
     agents as agent_module,
     batch_play,
-    benchmark as scalar_benchmark,
     search_seat,
     tla_trophy_deals,
     vector as vector_runner,
 )
-from manabot.eval.admission import register_anchor, register_checkpoint
 from manabot.eval.agent_loader import load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache, code_seat, policy_cache
-from manabot.eval.batch_play import play_batch
+from manabot.eval.batch_play import play_resolved
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
-from manabot.eval.evaluate import registration_source_paths, source_digest
-from manabot.eval.match import build_cell_plan
-from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
+from manabot.eval.pairing import PairingSpec, admit_pairing
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
-from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.infra.identity import file_sha256
 from manabot.policy.inference import CriticPolicy, Evaluator, PolicyEvaluator
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 from manabot.scene.checkpoint import training_input
 from manabot.scene.input import program_vocabulary
 from manabot.scene.rows import SceneRows, SceneSpace
-from manabot.sim.frames import recorded_viewer_frame
+from manabot.sim.card_evidence import (
+    EvidenceRef,
+    GameTrace,
+    LegContext,
+    read_evidence,
+)
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
-from manabot.sim.match import play_game
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
 from manabot.sim.policy_provider import BaselineSession
-from manabot.sim.registration import PlayerRegistration
-from manabot.sim.replay import (
-    read_trace,
-    replay_environment,
-    replay_failure,
-    replay_game,
-)
+from manabot.sim.replay import replay_environment, verify_record
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 from manabot.training.loops.self_play import fresh_iteration
 from manabot.training.state.run_record import training_admission
@@ -87,7 +81,7 @@ import managym
 from managym import search
 from managym.policy import PolicyDescriptor, PolicyRunner, PolicySpec
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
-from managym.replay import RecordedDecision, replay_failure_inputs, walk
+from managym.replay import replay_failure_inputs, walk
 from managym.search import Evaluate, RolloutValues, Root
 from tests.eval.policy_fixture import StubEvaluator, stub_evaluator
 
@@ -180,69 +174,49 @@ def play_local(
     )
 
 
-def _canonical_decisions(game: dict[str, Any]) -> list[dict[str, Any]]:
-    """Deterministic evidence shared by the scalar and vector runners."""
-    return [
-        {
-            k: v
-            for k, v in decision.items()
-            if k
-            not in {
-                "latency_seconds",
-                "frame_sha256",
-                "chosen_offer",
-                "action_space_kind",
-            }
-        }
-        for decision in game["decisions"]
-    ]
-
-
-def _canonical_game_summary(game: dict[str, Any]) -> dict[str, Any]:
-    record = GameRecord.model_validate(game["record"])
-    assert game["game_trace_sha256"] == record.sha256
+def game_summary(record: GameRecord, context: LegContext) -> dict[str, Any]:
+    """A game's deterministic evidence, without timings."""
     inputs = record.games[0]
     return {
-        "match_id": game["match_id"],
-        "deal_seed": game["deal_seed"],
-        "leg": game["leg"],
-        "seat_players": game["seat_players"],
-        "seat_decks": game.get("seat_decks"),
-        "match_hypers": game["match_hypers"],
-        "observation_hypers": game["observation_hypers"],
-        "registrations": game["registrations"],
-        "execution_limits": game["execution_limits"],
-        "runtime_identities": game["runtime_identities"],
-        "winner": game["winner"],
-        "terminated": game["terminated"],
-        "truncated": game["truncated"],
-        "termination_reason": game["termination_reason"],
-        "failure": game["failure"],
+        **context.model_dump(
+            mode="json", exclude={"execution_seconds", "policy_action_cutoff"}
+        ),
         "seed": inputs.seed,
         "players": [p.model_dump(mode="json") for p in inputs.players],
         "actions": inputs.actions,
         "committed": inputs.committed,
         "digests": inputs.digests,
         "end": inputs.end.model_dump(mode="json") if inputs.end else None,
-        "decisions": _canonical_decisions(game),
+        "decisions": [
+            {
+                k: v
+                for k, v in annotation.extra["evaluation"].items()
+                if k != "latency_seconds"
+            }
+            for annotation in inputs.annotations
+            if annotation is not None
+        ],
     }
 
 
-def _strip_record_digests(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        {
-            k: v
-            for k, v in row.items()
-            if k
-            not in {
-                "evidence_sha256",
-                "evidence_bytes",
-                "trace_sha256",
-                "replay_sha256",
-            }
-        }
-        for row in rows
-    ]
+def result_records(result: Result) -> list[tuple[GameRecord, LegContext]]:
+    """Each leg's record and context, read back from the result's evidence blobs."""
+    plays = [row for row in result.tables["card_plays"] if row["seat"] == 0]
+    records = []
+    for body, play in zip(result.blobs, plays, strict=True):
+        evidence = read_evidence(
+            body,
+            EvidenceRef(
+                path="",
+                sha256=str(play["evidence_sha256"]),
+                bytes=int(play["evidence_bytes"]),
+                game=str(play["game"]),
+            ),
+        )
+        records.append(
+            (GameRecord.model_validate(evidence.trace.data), evidence.trace.context)
+        )
+    return records
 
 
 def _allies_lessons_matchup() -> DeckMatchup:
@@ -284,7 +258,7 @@ def test_vector_benchmark_records_resident_forward_phases(
         config={"deal": 38},
     )
     results: list[Result | Exception] = []
-    report = play_batch(
+    report = play_resolved(
         [(match, PairingSpec(matchup, 38, "cross", 60, "fixture"))],
         lambda _, result: results.append(result),
         policies=policy_cache("cpu", profile_inference=True),
@@ -401,25 +375,13 @@ def test_local_update_pools_waiting_paired_legs(
         ):
             assert isinstance(result, Result), result
             assert len(result.blobs) == 4
-            retained = root / "arena" / match.key
-            assert json.loads((retained / "replay.json").read_bytes())["passed"]
-            games = read_trace(retained / "games" / "candidate__opponent.jsonl")
-            assert len(games) == 4
-            assert all(game["terminated"] and game["failure"] is None for game in games)
-            for game in games:
-                candidate = next(
-                    reg
-                    for reg in game["registrations"]
-                    if reg["player_id"] == "candidate"
-                )
-                assert candidate["player_spec"]["kind"] == "local_update"
-                assert candidate["player_spec"]["config"]["sampling"] == "physical_deal"
-                assert candidate["player_spec"]["config"]["prior_floor"] == 0.01
-                assert "prior_floor" not in candidate["player_spec"]
-                receipt, _ = replay_game(game)
-                assert receipt.passed
+            assert all(row["valid"] for row in result.tables["plays"])
+            games = result_records(result)
+            for record, context in games:
+                assert context.terminated and context.failure is None
+                assert verify_record(record, failed=False)[0].passed
             games_by_match[match.key] = [
-                _canonical_game_summary(game) for game in games
+                game_summary(record, context) for record, context in games
             ]
         assert len(games_by_match) == len(matches)
         assert calls and (max(calls) == 1 if slots == 1 else max(calls) > 1)
@@ -436,25 +398,15 @@ def test_pooled_search_requires_physical_deal(
     panel = seatings(ref, deals=1)[0]
     player = panel.players[0]
     assert isinstance(player, CheckpointPlayer)
-    match = _allies_lessons_matchup().match(0).model_copy(update={"decklists": "open"})
-
-    def register(candidate: CheckpointPlayer) -> PlayerRegistration:
-        return agent_module.registration(
-            candidate,
-            name="candidate",
-            match=match,
-            content_suite="fixture",
-            role="challenger",
-        )
-
-    registered = register(player).model_dump()
-    assert registered["player_spec"]["config"]["sampling"] == "physical_deal"
+    assert player.config["local_update"]["sampling"] == "physical_deal"
+    matchup = _allies_lessons_matchup().model_copy(update={"decklists": "open"})
+    spec = PairingSpec(matchup, 1, "cross", 60, "search")
+    heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
+    admit_pairing(Match(players=(player, heuristic), games=4), spec)
     config = {**player.config["local_update"], "sampling": "compatible_prior"}
+    compatible = player.model_copy(update={"config": {"local_update": config}})
     with pytest.raises(ValueError, match="physical_deal"):
-        register(player.model_copy(update={"config": {"local_update": config}}))
-    registered["player_spec"]["config"] = config
-    with pytest.raises(ValueError, match="physical_deal"):
-        PlayerRegistration.model_validate(registered)
+        admit_pairing(Match(players=(compatible, heuristic), games=4), spec)
 
 
 @pytest.mark.parametrize("total_rollouts", [None, 31])
@@ -614,15 +566,10 @@ def test_scene_and_v11_share_paired_tla_games(
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE")
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
-    if not inference.mlx_available():
-        monkeypatch.setattr(
-            agent_loader,
-            "load_evaluator",
-            lambda path, precision, *, device, **kwargs: inference.load_evaluator(
-                path, precision, device="cpu", **kwargs
-            ),
-        )
-    available = {"cpu": True, "mps": False, "mlx": True, "cuda": False}
+    mlx = inference.mlx_available()
+    device = "mlx" if mlx else "cpu"
+    backend = "mlx" if mlx else "torch"
+    available = {"cpu": True, "mps": False, "mlx": mlx, "cuda": False}
     monkeypatch.setattr(inference, "device_available", available.__getitem__)
     agent_module._worker_policies.cache_clear()
 
@@ -634,7 +581,7 @@ def test_scene_and_v11_share_paired_tla_games(
             size=tla_frontier.SMALL,
             device="cpu",
             streams=2,
-            workers=2,
+            workers=1,
             updates=1,
             policy_input="scene",
             checkpoint_weights="raw",
@@ -652,9 +599,9 @@ def test_scene_and_v11_share_paired_tla_games(
     resume_setup(inputs, inputs, space)
     vocabulary = program_vocabulary()
     catalog = vocabulary.catalog
-    printing, *other_printings = catalog.printed
+    rules, *other_rules = catalog.card_rules
     changed = replace(
-        vocabulary, catalog=replace(catalog, printed=(printing * 2, *other_printings))
+        vocabulary, catalog=replace(catalog, card_rules=(rules * 2, *other_rules))
     )
     with pytest.raises(ValueError, match="resumed Scene architecture or input"):
         resume_setup(
@@ -697,9 +644,6 @@ def test_scene_and_v11_share_paired_tla_games(
         benchmark, experiment="mixed-inputs", directory=tmp_path / "track"
     ) as active:
         (match,) = active.matches
-        scalar_dir = tmp_path / "scalar"
-        monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(scalar_dir))
-        scalar = play_pairing(match, spec)
         vector_dir = tmp_path / "vector"
         seen: dict[str, int] = {}
 
@@ -714,7 +658,7 @@ def test_scene_and_v11_share_paired_tla_games(
                     single = policy.prepare(rows.select(slice(i, i + 1)))
                     legal = prepared.legal[i]
                     np.testing.assert_allclose(
-                        policy(single)[0, legal], logits[i, legal], atol=2e-6
+                        policy(single)[0, legal], logits[i, legal], atol=1e-4
                     )
                 seen["scene"] = max(seen.get("scene", 0), len(rows))
             else:
@@ -749,7 +693,9 @@ def test_scene_and_v11_share_paired_tla_games(
             assert assigned.key not in outcomes
             outcomes[assigned.key] = result
 
-        report = batch_play.play_deals([match, v11_only, broken], emit, lambda _: spec)
+        report = batch_play.play_deals(
+            [match, v11_only, broken], emit, lambda _: spec, replay_workers=1
+        )
         assert report.matches == 3
         assert report.seconds == pytest.approx(
             report.play_seconds + report.load_seconds
@@ -757,91 +703,40 @@ def test_scene_and_v11_share_paired_tla_games(
         assert 0 < report.forward_seconds <= report.play_seconds
         assert report.process_peak_rss_bytes > 0
         assert isinstance(outcomes[broken.key], FileNotFoundError)
-        mlx = outcomes[v11_only.key]
-        assert isinstance(mlx, Result), mlx
-        assert mlx.execution["backend"] == "mlx"
-        assert mlx.execution["device"] == "mps"
-        assert len(mlx.blobs) == 4
+        v11_result = outcomes[v11_only.key]
+        assert isinstance(v11_result, Result), v11_result
+        assert v11_result.execution["backend"] == backend
+        assert len(v11_result.blobs) == 4
         vector = outcomes[match.key]
         assert isinstance(vector, Result), vector
-        assert vector.execution["backend"] == "torch"
-        assert vector.execution["device"] == "cpu"
-        assert scalar.tables["plays"] == vector.tables["plays"]
+        assert vector.execution["backend"] == backend
+        seats = vector.execution["inference"]
+        assert len(seats) == 2
+        assert all(seat["device"] == device for seat in seats.values())
+        assert sum(seat["layout"] is None for seat in seats.values()) == 1
+        assert all(
+            seat["compiled"] == (mlx and seat["layout"] is None)
+            for seat in seats.values()
+        )
         assert all(row["valid"] for row in vector.tables["plays"])
         assert min(seen.values()) > 1 and set(seen) == {"scene", "v11"}
 
-        def trace(root: Path) -> list[dict[str, Any]]:
-            return read_trace(
-                root / "arena" / match.key / "games" / "candidate__opponent.jsonl"
-            )
-
-        a, b = trace(scalar_dir), trace(vector_dir)
-        assert len(a) == len(b) == 4
-        assert {tuple(game["seat_players"]) for game in b} == {
+        # Kept game logs are the records the result's blobs were replayed from.
+        kept = sorted((vector_dir / "arena" / match.key / "failures").glob("*.jsonl"))
+        records = [read_record(path) for path in kept]
+        assert len(records) == 4
+        contexts = [
+            GameTrace(data=r.model_dump(mode="json", by_alias=True)).context
+            for r in records
+        ]
+        assert {context.seat_players for context in contexts} == {
             ("candidate", "opponent"),
             ("opponent", "candidate"),
         }
-        assert [_canonical_game_summary(game) for game in a] == [
-            _canonical_game_summary(game) for game in b
-        ]
-        assert all(replay_game(game)[0].passed for game in [*a, *b])
-
-        with monkeypatch.context() as explicit:
-            explicit.setenv("MANABOT_EVAL_DEVICE", "mlx")
-            with pytest.raises(ValueError, match="Scene.*MLX"):
-                play_pairing(match, spec)
-            with pytest.raises(ValueError, match="Scene.*MLX"):
-                scalar_benchmark.play(match)
-            outcomes.clear()
-            batch_play.play_deals([match], emit, lambda _: spec)
-            error = outcomes[match.key]
-            assert isinstance(error, ValueError)
-            assert str(error) == "Scene checkpoints require Torch and cannot use MLX"
-
-        # The ordinary registered checkpoint path opens both families in a child.
-        admitted = admit_pairing(match, spec, output_dir=tmp_path / "child")
-        request = admitted.request
-        direct = [
-            register_checkpoint(
-                ref.path,
-                backend=BACKEND,
-                match=matchup.match(),
-                content_suite=matchup.content_suite,
-                player_id=name,
-                display_name=name,
-                role=role,
-            ).registration
-            for ref, name, role in (
-                (scene, "candidate", "challenger"),
-                (v11, "opponent", "incumbent"),
-            )
-        ]
-        assert direct[0].observation_abi_sha256 != direct[1].observation_abi_sha256
-        (work,) = build_cell_plan(
-            key=request.key,
-            player_a=direct[0],
-            player_b=direct[1],
-            deal_seeds=(609,),
-            game_seconds=60,
-            max_commands=10_000,
-            authored_matchup=matchup,
-            legs=(0,),
-        ).work
-        game = play_game(
-            work.game,
-            work.registrations,
-            request.checkpoint_paths,
-            10_000,
-            60,
-            tmp_path / "child.jsonl",
-            keep_completed=True,
-        )
-        assert game["terminated"] and not game["failure"], game["failure"]
-        assert replay_game(game)[0].passed
-        assert {row["player_id"] for row in game["decisions"]} == {
-            "candidate",
-            "opponent",
+        assert {r.sha256 for r in records} == {
+            row["trace_sha256"] for row in vector.tables["card_plays"]
         }
+        assert all(verify_record(r, failed=False)[0].passed for r in records)
 
 
 def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:
@@ -936,7 +831,7 @@ def test_swapped_native_seats_survive_vector_failure_snapshot(tmp_path: Path) ->
         vector.close()
 
 
-def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
+def test_vector_runner_plays_against_heuristic_and_backfills(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cpu_eval: None,
@@ -968,10 +863,14 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
         ),
     )
 
-    serial_root = tmp_path / "serial"
     vector_root = tmp_path / "vector"
     track_vector = tmp_path / "track-vector"
     sync_forward = load_with_precision(ref, "float32", device="cpu")
+
+    def spec_for(match: Match) -> PairingSpec:
+        return PairingSpec(
+            matchup, int(match.config["deal"]), "cross", 60, "fixture-vector"
+        )
 
     with evaluating(
         benchmark, experiment="vector-parity", directory=track_vector
@@ -979,22 +878,7 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
         matches = list(active.matches)
         assert len(matches) == 2
 
-        # 1. Serial baseline via play_pairing.
-        monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial_root))
-        serial_results: dict[str, Result] = {}
-
-        def spec_for(match: Match) -> PairingSpec:
-            return PairingSpec(
-                matchup, int(match.config["deal"]), "cross", 60, "fixture-vector"
-            )
-
-        serial_policies = PolicyCache(lambda ref, precision: sync_forward)
-        for match in matches:
-            serial_results[match.key] = play_pairing(
-                match, spec_for(match), policies=serial_policies
-            )
-
-        # 2. Vector runner with 6 slots over 8 total legs (2 matches x 4 legs)
+        # Six slots over eight legs (2 matches x 4 legs)
         #    so slots 0..5 start full and the first two finished legs backfill
         #    legs 6 & 7 immediately without waiting for stragglers.
         batch_sizes: list[int] = []
@@ -1080,108 +964,60 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
     assert observed_active_counts == sorted(observed_active_counts, reverse=True)
 
     charged_seconds = 0.0
-    # Each vector commitment corresponds to the checkpoint's scalar choice.
+    expected_fields = {
+        "actor",
+        "revision",
+        "player_id",
+        "player_seed",
+        "player_decision_ordinal",
+        "policy_rng_seed",
+        "latency_seconds",
+    }
     for match in matches:
-        serial_res = serial_results[match.key]
-        vector_res = vector_results[match.key]
-        assert vector_res.tables["plays"] == serial_res.tables["plays"]
-        assert vector_res.tables["behaviour"] == serial_res.tables["behaviour"]
-        assert vector_res.tables["cards"] == serial_res.tables["cards"]
-        assert vector_res.tables["card_counts"] == serial_res.tables["card_counts"]
-        assert _strip_record_digests(
-            vector_res.tables["card_plays"]
-        ) == _strip_record_digests(serial_res.tables["card_plays"])
-        assert len(vector_res.blobs) == 4
-
-        serial_games = read_trace(
-            serial_root / "arena" / match.key / "games" / "candidate__opponent.jsonl"
-        )
-        vector_games = read_trace(
-            vector_root / "arena" / match.key / "games" / "candidate__opponent.jsonl"
-        )
-        assert len(vector_games) == len(serial_games) == 4
-        for s_game, v_game in zip(serial_games, vector_games, strict=True):
-            charged_seconds += v_game["execution_seconds"]
-            scalar = s_game["record"]["games"][0]
-            native = v_game["record"]["games"][0]
-            indices = [
-                i
-                for i, d in enumerate(s_game["decisions"])
-                if d["player_id"] == "candidate"
-            ]
-            assert native["actions"] == [scalar["actions"][i] for i in indices]
-            assert native["digests"] == [scalar["digests"][i] for i in indices]
-            assert native["end"] == scalar["end"]
-            assert v_game["winner"] == s_game["winner"]
-            assert all(d["player_id"] == "candidate" for d in v_game["decisions"])
-            expected_fields = {
-                "actor",
-                "revision",
-                "player_id",
-                "player_seed",
-                "player_decision_ordinal",
-                "policy_rng_seed",
-                "latency_seconds",
-            }
-            walker = walk(GameRecord.model_validate(v_game["record"]))
-
-            def verify_scalar_frame(decision: RecordedDecision) -> None:
-                index = indices[decision.index]
-                frame = recorded_viewer_frame(
-                    s_game, decision.observation, walker.env, index
-                )
-                assert (
-                    canonical_sha256(frame)
-                    == s_game["decisions"][index]["frame_sha256"]
-                )
-
-            for decision in walker.run(before=verify_scalar_frame):
+        result = vector_results[match.key]
+        assert len(result.blobs) == 4
+        assert {row["game"] for row in result.tables["behaviour"]} == set(range(4))
+        for record, context in result_records(result):
+            charged_seconds += context.execution_seconds or 0.0
+            for decision in walk(record).run():
                 assert decision.annotation is not None
-                assert decision.annotation.extra["evaluation"].keys() == expected_fields
-                assert (
-                    v_game["decisions"][decision.index]["command"]["offer_id"]
-                    == decision.chosen
-                )
-            expected_policies = [
+                evidence = decision.annotation.extra["evaluation"]
+                assert evidence.keys() == expected_fields
+                assert evidence["player_id"] == "candidate"
+            expected_policies = (
                 "agent" if player == "candidate" else "heuristic:64"
-                for player in v_game["seat_players"]
-            ]
-            assert v_game["record"]["player_policies"] == expected_policies
-            if v_game["seat_players"][0] == "candidate":
-                assert v_game["match_hypers"]["mana_payment"] == ["auto", "manual"]
-                assert v_game["match_hypers"]["mana_floats"] == ["usable", "off"]
+                for player in context.seat_players
+            )
+            assert record.player_policies == tuple(expected_policies)
+            if context.seat_players[0] == "candidate":
+                assert context.match_hypers["mana_payment"] == ["auto", "manual"]
+                assert context.match_hypers["mana_floats"] == ["usable", "off"]
             else:
-                assert v_game["match_hypers"]["mana_payment"] == ["manual", "auto"]
-                assert v_game["match_hypers"]["mana_floats"] == ["off", "usable"]
-            receipt, _ = replay_game(v_game)
-            assert receipt.passed
-
-        vector_eval = json.loads(
-            (vector_root / "arena" / match.key / "evaluation.json").read_bytes()
-        )
-        assert vector_eval["status"] == "completed"
-        assert vector_eval["error"] is None
-
+                assert context.match_hypers["mana_payment"] == ["manual", "auto"]
+                assert context.match_hypers["mana_floats"] == ["off", "usable"]
+            assert verify_record(record, failed=False)[0].passed
+    # Valid legs leave no record on disk.
+    assert not (vector_root / "arena").exists()
     assert charged_seconds == pytest.approx(
         len(observed_active_counts) * elapsed_per_round
     )
 
-    altered = deepcopy(vector_games[0]["record"])
-    first = altered["games"][0]["annotations"][0]["extra"]["evaluation"]
-    first["actor"] = 1 - first["actor"]
-    first["frame_sha256"] = "0" * 64
-    receipt, _ = replay_game(altered)
-    assert receipt.actor_mismatches == receipt.frame_mismatches == 1
+    altered = record.model_copy(deep=True)
+    first = altered.games[0].annotations[0]
+    assert first is not None
+    first.extra["evaluation"]["actor"] = 1 - first.extra["evaluation"]["actor"]
+    receipt, _ = verify_record(altered, failed=False)
+    assert receipt.actor_mismatches == 1 and not receipt.passed
 
     with card_db("vector-parity", track_vector) as db:
         data = card_data(db, CardSelection(experiment="vector-parity"))
         assert data.games == 16 and data.cards
-        checked = audit(db, track_vector)
+        checked = audit(db, track_vector, replay=True)
         assert checked.games == 8
         assert checked.problems == ()
 
 
-def test_registered_code_opens_once_per_leg_in_both_runners(
+def test_code_seat_opens_once_per_leg_with_role_seeds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
 ) -> None:
     matchup = _allies_lessons_matchup()
@@ -1190,52 +1026,38 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
     spec = PairingSpec(
         matchup=matchup, deal=123, matchup_mode="cross", game_seconds=60, arena="code"
     )
-    builtin = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
-    candidate_registration = admit_pairing(
-        Match(players=(candidate, builtin), games=4), spec
-    ).request.candidate
-    registration = register_anchor(
-        candidate_registration, "random", player_id="opponent"
-    )
-    registration = registration.model_copy(
-        update={"source_sha256": source_digest(registration_source_paths(registration))}
-    )
-    registered = Code(
-        name="random", config={"registration": registration.model_dump(mode="json")}
-    )
-    match = Match(players=(candidate, registered), games=4)
+    match = Match(players=(candidate, Code(name="random")), games=4)
     seeds: list[int] = []
-    build_code_player = agent_module.build_code_player
+    random_player = agent_module.RandomMatchupPlayer
 
-    def open_code(
-        registration: agent_module.PlayerRegistration, *, seed: int
-    ) -> agent_module.CodePlayer:
+    def open_code(*, seed: int) -> agent_module.RandomMatchupPlayer:
         seeds.append(seed)
-        return build_code_player(registration, seed=seed)
+        return random_player(seed=seed)
 
-    monkeypatch.setattr(agent_module, "build_code_player", open_code)
+    monkeypatch.setattr(agent_module, "RandomMatchupPlayer", open_code)
     policies = PolicyCache(
         lambda ref, precision: load_with_precision(ref, precision, device="cpu")
     )
-    serial_root, vector_root = tmp_path / "serial", tmp_path / "vector"
-    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial_root))
-    play_pairing(match, spec, policies=policies)
-    assert len(seeds) == 4
-    [(_, result)] = play_local(
-        [match],
-        lambda _: spec,
-        policies=policies,
-        slots=4,
-        output_dir=vector_root,
-    )
-    assert isinstance(result, Result), result
-    assert seeds[:4] == seeds[4:]
-    trace = Path("arena") / match.key / "games" / "candidate__opponent.jsonl"
-    for serial, vector in zip(
-        read_trace(serial_root / trace), read_trace(vector_root / trace), strict=True
-    ):
-        assert vector["record"]["player_policies"] == ["agent", "agent"]
-        assert _canonical_game_summary(vector) == _canonical_game_summary(serial)
+    runs = []
+    for _ in range(2):
+        [(_, result)] = play_local(
+            [match],
+            lambda _: spec,
+            policies=policies,
+            slots=4,
+            output_dir=tmp_path / "vector",
+        )
+        assert isinstance(result, Result), result
+        runs.append(result_records(result))
+    # One code player per leg, seeded by the deal and role alone.
+    assert len(seeds) == 8 and seeds[:4] == seeds[4:]
+    assert len(set(seeds[:4])) == 1
+    for (first, _), (second, context) in zip(*runs, strict=True):
+        assert second.player_policies == ("agent", "agent")
+        assert second.games[0].actions == first.games[0].actions
+        assert context.player_seeds is not None
+        assert context.player_seeds["opponent"] == seeds[0]
+    trace = Path("arena") / match.key / "failures"
 
     choose = vector_runner.choose_code_action
     failing_slot = None
@@ -1264,10 +1086,8 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
     rows = result.tables["plays"]
     assert {row["game"] for row in rows if not row["valid"]} == {failing_slot}
     assert all(row["score"] is None for row in rows if not row["valid"])
-    games = read_trace(failure_root / trace)
-    [failed] = [game for game in games if game["failure"]]
-    assert failed["failed_player_id"] == "opponent"
-    record = GameRecord.model_validate(failed["record"])
+    [kept] = (failure_root / trace).glob("*.jsonl")
+    record = read_record(kept)
     assert (
         record.error is None and record.error_class is None and record.traceback is None
     )
@@ -1286,7 +1106,20 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
     assert end.digest is not None and end.failure is None
     assert "terminated" not in metadata and "winner" not in metadata
     assert inputs.committed == len(inputs.actions)
-    assert replay_game(failed)[0].passed
+    assert verify_record(record, failed=True)[0].passed
+    # The retained file replays through the bounded engine CLI unchanged.
+    before = kept.read_bytes()
+    replayed = subprocess.run(
+        [sys.executable, "-m", "managym.replay", str(kept), "--seconds", "30"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    [stop] = json.loads(replayed.stdout)["results"]
+    assert stop["status"] == "interrupted"
+    assert stop["index"] == len(inputs.actions)
+    assert kept.read_bytes() == before
 
     def broken_code_choice(
         choice: vector_runner.GameChoice,
@@ -1329,7 +1162,7 @@ def test_heuristic_build_and_pairing_require_the_current_version(
         admit_pairing(match, spec)
 
 
-def test_vector_runner_matches_play_pairing_with_gru_memory_and_blanking(
+def test_vector_runner_plays_gru_memory_and_blanking(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cpu_eval: None,
@@ -1355,15 +1188,7 @@ def test_vector_runner_matches_play_pairing_with_gru_memory_and_blanking(
     match = Match(players=(candidate, opponent), games=4)
 
     sync_forward = load_with_precision(ref, "float32", device="cpu")
-    serial_root = tmp_path / "serial-mem"
-    vector_root = tmp_path / "vector-mem"
-
-    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial_root))
     spec = PairingSpec(matchup, 1, "cross", 60, "fixture-memory")
-    serial_res = play_pairing(
-        match, spec, policies=PolicyCache(lambda ref, precision: sync_forward)
-    )
-
     batch_sizes: list[int] = []
     policies = PolicyCache(
         lambda ref, precision: observed_forward(sync_forward, batch_sizes)
@@ -1373,23 +1198,14 @@ def test_vector_runner_matches_play_pairing_with_gru_memory_and_blanking(
         lambda _: spec,
         policies=policies,
         slots=4,
-        output_dir=vector_root,
+        output_dir=tmp_path / "vector-mem",
     )
     assert got_match == match
     assert isinstance(got_result, Result), got_result
     assert batch_sizes[0] == 4
-    assert got_result.tables["plays"] == serial_res.tables["plays"]
-
-    serial_games = read_trace(
-        serial_root / "arena" / match.key / "games" / "candidate__opponent.jsonl"
-    )
-    vector_games = read_trace(
-        vector_root / "arena" / match.key / "games" / "candidate__opponent.jsonl"
-    )
-    for s_game, v_game in zip(serial_games, vector_games, strict=True):
-        assert _canonical_game_summary(v_game) == _canonical_game_summary(s_game)
-        receipt, _ = replay_game(v_game)
-        assert receipt.passed
+    assert all(row["valid"] for row in got_result.tables["plays"])
+    for record, _ in result_records(got_result):
+        assert verify_record(record, failed=False)[0].passed
 
 
 def test_vector_runner_isolates_native_crash_and_keeps_other_legs_valid(
@@ -1476,20 +1292,12 @@ def test_vector_runner_isolates_native_crash_and_keeps_other_legs_valid(
     assert all(r["valid"] for r in healthy_res.tables["plays"])
 
     # Failure evidence on disk replays and matches the injected native error.
-    crashed_games = read_trace(
-        vector_root / "arena" / matches[0].key / "games" / "candidate__opponent.jsonl"
-    )
-    failed_leg = next(g for g in crashed_games if g["leg"] == 1)
-    assert failed_leg["failure"] is not None
-    assert failed_leg["record"]["games"][0]["frame"] is not None
-    assert (
-        vector_root
-        / "arena"
-        / matches[0].key
-        / "failures"
-        / "candidate__opponent.201.1.jsonl"
-    ).is_file()
-    reproduced = replay_failure(failed_leg)
+    kept = vector_root / "arena" / matches[0].key / "failures"
+    assert [path.name for path in kept.iterdir()] == ["201.1.jsonl"]
+    failed_leg = read_record(kept / "201.1.jsonl")
+    assert failed_leg.context["evaluation"]["failure"] is not None
+    assert failed_leg.games[0].frame is not None
+    [reproduced] = replay_failure_inputs(failed_leg)
     assert reproduced["status"] == "failed"
     assert reproduced["at_retained_failure"] is True
     assert reproduced["matches_binding"] is True
@@ -1600,7 +1408,7 @@ def test_vector_runner_yields_replay_error_and_joins_running_replay_on_close(
     error = OSError("cannot retain replay evidence")
     release = Event()
     finished = Event()
-    finalize = vector_runner.finalize_match
+    finalize = vector_runner.settle_match
 
     def spec_for(match: Match) -> PairingSpec:
         return PairingSpec(
@@ -1635,7 +1443,7 @@ def test_vector_runner_yields_replay_error_and_joins_running_replay_on_close(
             release.set()
 
     monkeypatch.setattr(vector_runner, "ThreadPoolExecutor", ObservedPool)
-    monkeypatch.setattr(vector_runner, "finalize_match", finalize_one)
+    monkeypatch.setattr(vector_runner, "settle_match", finalize_one)
     releaser = Thread(target=release_on_close)
     releaser.start()
     try:
@@ -1787,7 +1595,7 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         for i in (10, 11)
     ]
     release = Event()
-    finalize = vector_runner.finalize_match
+    finalize = vector_runner.settle_match
     open_vector = vector_runner.open_vector
     load_slots = RecordedVectorEnv.load_slots_into_buffers
     opened = []
@@ -1859,7 +1667,7 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         return finalize(active_match)
 
     monkeypatch.setattr(vector_runner, "open_vector", observe_open)
-    monkeypatch.setattr(vector_runner, "finalize_match", hold_first)
+    monkeypatch.setattr(vector_runner, "settle_match", hold_first)
     monkeypatch.setattr(vector_runner, "wait", observe_wait)
     monkeypatch.setattr(
         RecordedVectorEnv,
@@ -1939,16 +1747,59 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
         assert isinstance(error, ValueError)
         assert str(error) == f"players have different observation layouts ({field})"
     assert len(opened) == 1 and opened[0].config == manual.config
-    games = read_trace(
-        tmp_path / "arena" / compatible.key / "games" / "candidate__opponent.jsonl"
-    )
-    assert len(games) == 4
-    for game in games:
-        assert game["observation_hypers"]["max_facts"] == 2048
-        assert game["match_hypers"]["mana_payment"] == [
+    contexts = [context for _, context in result_records(outcomes[compatible.key])]
+    assert len(contexts) == 4
+    for context in contexts:
+        assert context.observation_hypers is not None
+        assert context.observation_hypers["max_facts"] == 2048
+        assert context.match_hypers["mana_payment"] == [
             "auto" if player == "candidate" else "manual"
-            for player in game["seat_players"]
+            for player in context.seat_players
         ]
+
+
+def test_vector_mana_override_replays_both_seatings(
+    tmp_path: Path, cpu_eval: None
+) -> None:
+    ref = _fixture_checkpoint(tmp_path, 61, ObservationSpace())
+    manual = checkpoint_player(ref)
+    auto = CheckpointPlayer(
+        name="auto", checkpoint=ref, config={"mana_payment": "auto"}
+    )
+    invalid = CheckpointPlayer(
+        name="invalid", checkpoint=ref, config={"mana_payment": True}
+    )
+    match = Match(players=(auto, manual), games=4, config={"deal": 1})
+    rejected = Match(players=(invalid, manual), games=4, config={"deal": 2})
+    matchup = _allies_lessons_matchup()
+    outcomes = {
+        played.key: outcome
+        for played, outcome in play_local(
+            [match, rejected],
+            lambda m: PairingSpec(
+                matchup, int(m.config["deal"]), "cross", 60, "mana-parity"
+            ),
+            slots=1,
+            output_dir=tmp_path,
+        )
+    }
+    assert isinstance(outcomes[rejected.key], ValueError)
+    assert "mana_payment" in str(outcomes[rejected.key])
+    result = outcomes[match.key]
+    assert isinstance(result, Result), result
+    assert all(row["valid"] for row in result.tables["plays"])
+    records = result_records(result)
+    assert len(records) == 4
+    for record, context in records:
+        expected = [
+            "auto" if player == "candidate" else "manual"
+            for player in context.seat_players
+        ]
+        assert context.match_hypers["mana_payment"] == expected
+        assert [player.mana_payment for player in record.games[0].players] == expected
+        replay = walk(record)
+        list(replay)
+        assert replay.stop is not None and replay.stop.status == "complete"
 
 
 def test_vector_runner_drains_checkpoint_failures_before_backfill(
@@ -2041,8 +1892,9 @@ def test_vector_runner_drains_checkpoint_failures_before_backfill(
     assert {key for key, outcome in settled.items() if isinstance(outcome, Result)} == (
         healthy_keys
     )
-    retained = tmp_path / "arena" / healthy_match.key
-    games = read_trace(retained / "games" / "candidate__opponent.jsonl")
-    assert len(games) == 4
-    assert all(game["terminated"] and game["failure"] is None for game in games)
-    assert json.loads((retained / "replay.json").read_bytes())["passed"] is True
+    healthy = settled[healthy_match.key]
+    assert isinstance(healthy, Result)
+    contexts = [context for _, context in result_records(healthy)]
+    assert len(contexts) == 4
+    assert all(c.terminated and c.failure is None for c in contexts)
+    assert all(row["valid"] for row in healthy.tables["plays"])

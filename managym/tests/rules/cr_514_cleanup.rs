@@ -4,7 +4,7 @@ use managym::{
     state::effect::Modification,
 };
 
-use crate::support::{game::*, play::resolve_top};
+use crate::support::{game::*, inspect::card_of, play::resolve_top};
 
 /// Gray Ogre (2/2) with 1 non-lethal damage, positioned before cleanup.
 /// Needs 3 Mountains (2R cost), so we play one land per turn for 3 turns.
@@ -99,4 +99,42 @@ fn cr_514_3a_cleanup_grants_priority_after_a_legend_choice() {
     assert_eq!(s.current_step(), StepKind::Cleanup);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 514.3a — cleanup priority is still the same turn, so "this turn" facts
+/// about damage taken and abilities used still hold.
+#[test]
+fn cr_514_3a_turn_history_holds_during_cleanup_priority() {
+    use crate::support::play::{activate, offers_ability, settle};
+    use managym::state::{
+        ability::Effect,
+        card::{ActivatedAbilityDefinition, ActivationRestrictions},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Rhys the Redeemed", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Rhys the Redeemed");
+    let other = s.force_permanent_on_battlefield(0, "Rhys the Redeemed");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(&mut s, other, Modification::Nonlegendary);
+    let object = card_of(&s, ogre);
+    s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        effects: vec![Effect::gain_life(1)],
+        restrictions: ActivationRestrictions::once_each_turn(),
+        ..Default::default()
+    }];
+    let permanent = s.game_mut().state.permanents[ogre].as_mut().unwrap();
+    permanent.damage = 1;
+    permanent.history.record_taken();
+    activate(&mut s, ogre, 0);
+    settle(&mut s);
+
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    s.step_action(0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+
+    let history = s.game().state.permanents[ogre].as_ref().unwrap().history;
+    assert!(history.taken_this_turn());
+    assert!(!offers_ability(&mut s, ogre, 0));
 }

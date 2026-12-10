@@ -37,7 +37,7 @@ runs track under its stem:
 
 ```sh
 uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 \
-    --hours 11.9 --usd-per-run 9 --rent l4
+    --hours 11.9 --usd-per-run 9 --rent l40s
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs     # play what is new
 uv run etude report experiments/elemental.py --source r2://manabot/jobs --open  # draw what it played
 ```
@@ -58,15 +58,14 @@ eval checkpoint-pairs: 24 new, 0 running, 0 failed, running elemental/evals-1a2b
 Each tournament keeps its own results below that run, keyed by tournament and
 match as before, so reports and `statsdb` queries read them unchanged. The
 run's hour and dollar limits are the sums of its jobs', and `--max-usd` admits
-it as one run. Declare a plain synchronous `play(match)` for one match at a
-time, or `play_batch(matches, emit)` to play a wave of deals through the
+it as one run. Maintained benchmarks declare `play_batch(matches, emit)` calling
+`manabot.eval.batch_play.play_deals` to play waves of deals through the
 vectorized runner and emit each outcome as it finishes. Etude owns the
 persistent worker pool, checkpoint-locality bucketing and retries, and passes
 `ETUDE_EVAL_DEVICE` to each worker. Workers load and cache their own
-checkpoints in `manabot.eval.agents.PolicyCache` (`resident_policies()` for
-batched deals, `scalar_players(match)` for scalar deals), and each experiment
-declares precision on its deals (for example `Deal.precision` in
-`experiments/tla_trophies.py`) rather than on an agent set. The
+checkpoints in `manabot.eval.agents.PolicyCache` (`resident_policies()`), and
+each experiment declares precision on its deals (for example `Deal.precision`
+in `experiments/tla_trophies.py`) rather than on an agent set. The
 [loader](evaluation.md#etude-evaluation) maps `Prepared` rows to float32
 masked logits, while each worker owns host preparation, capacity-bounded
 residency and seeded sampling. New evaluation
@@ -89,26 +88,20 @@ EXP-70 lands. A seat names a checkpoint from any experiment, by its policy
 (`PolicyKey(experiment=..., job=..., seed=..., role=...)`, or `experiment=` on
 a relative seat such as `Final`) or by an outside address.
 
-Use the repository's locked Etude revision for these commands
-([development dependency](development.md#environment-and-commands)). Launch,
-status and eval commands keep their state in one launcher database,
-`~/.etude/launcher.sqlite`. Nothing creates or migrates it implicitly: after
-the locked revision moves, and before the first launch from a new home, say so:
+Use the repository's locked Etude revision (`etude-sdk>=0.7.0,<0.8`, locked to
+`0.7.0`) for these commands
+([development dependency](development.md#environment-and-commands)). Launches
+and queue state run against the hosted Etude Server (`https://server.etude.gg`,
+configured via `ETUDE_SERVER_URL`/`ETUDE_SERVER_KEY`):
 
 ```sh
-uv run etude database status     # which migrations are applied and pending; changes nothing
-uv run etude database upgrade    # backs the file up, then applies them
+uv run etude check experiments/tla_trial_template.py
 uv run etude status
 ```
 
-Until then a command that needs the database refuses and names the upgrade.
-Machines already running keep running through an upgrade. This machine's
-historical launcher files have already been consolidated. Keep older clients
-confined to isolated homes; their different files would split the live ledger.
-Recovery snapshots remain evidence, not operational databases.
 `etude report` and `etude launch --quote` rent nothing; a report reads the job
-store and needs no launcher database. To leave `~/.etude` untouched, give a
-fixture command its own home: `ETUDE_HOME=$(mktemp -d) uv run etude ...`.
+store directly. To isolate local fixture runs from `~/.etude`, give them their
+own home: `ETUDE_HOME=$(mktemp -d) uv run etude ...`.
 
 When a provider declines to make a machine, a launch fails with the provider's
 words and records no run. A queued run keeps the reason in `etude status` and
@@ -166,16 +159,21 @@ hand. The report's job is to make that easy:
 
 - **Lead with the plain answer:** the effect, its uncertainty and what it
   means for the question.
-- **Compare against the incumbent, not against a bar.** What we run today is
-  the default. A new backend, layout or technique has to justify its cost
-  (code to keep, complexity, dollars) with an advantage where the work spends
-  its time. Say how large the advantage is and where it appears and
-  disappears: batch size, width, device, phase.
+- **Make the best guess from full context, not against a bar.** Often the
+  control is no more established than the trial. Weigh effect and uncertainty
+  together with memory, speed, scaling ceiling, maintenance cost, and theory,
+  and say where the advantage appears and disappears (batch size, width,
+  device, phase). Examples: Transformer vs. packed GRU (`52.25%`
+  `[50.00, 54.49]`, `2.1` vs. `13.5 GiB` VRAM, higher ceiling) → pick
+  Transformer; actor-only filtering (`+3.33 pp` `[−4.33, +11.33]` at
+  `1.45×` wall time) → keep opt-in; `card_frames` at `w160l8` (`46.7%` /
+  `47.5%` plus prep cost) → leave off.
 - **Separate what the numbers support from what they do not:** one host, a
   replayed update, a noise floor measured from a repeat run, how many seeds.
-- **Recommend, with the reasoning, as a recommendation,** and name what would
-  change it. Adopt, keep as a switch, drop and measure more are all
-  legitimate outcomes, and inconclusive is a result.
+- **Bring a recommendation for final approval,** with the reasoning and what
+  would change it — never default to the control only because a high bar was
+  missed. Adopt, keep as a switch, drop, and measure more are all legitimate
+  outcomes, and inconclusive is a result.
 
 - **Adopt wins in the default.** Change the shared configuration when every
   recipe can inherit the improvement. For a gain specific to a workload or
@@ -362,7 +360,8 @@ experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs
 training  2 runs, up to 88 machine-hours, $12.00
   tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
   tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
-next: etude launch experiments/tla_trial_template.py --quote
+next: etude run experiments/tla_trial_template.py
+GPU quote: etude run experiments/tla_trial_template.py --gpu NAME --quote
 ```
 
 Set the experiment's spending ceiling, quote and launch training, play the
@@ -389,9 +388,20 @@ unplayed per-deal seating (about 320 for a fresh trial); the curves follow
 below them.
 
 `tla_trophy.training_job` fills the preset's seeds, caps, thread environment
-variables, corpus input, machine setup, and extras, and raises `ValueError` if
-`config.updates` or `config.checkpoint_every` disagree with the preset. Pass
-`seeds=(...)` only when running multi-seed release-candidate verification.
+variables, corpus input, machine setup and extras. It checks that
+`config.updates` and `config.checkpoint_every` match the preset. Override
+`seeds` only for multi-seed release-candidate verification.
+
+| Standing builder | VRAM (GiB) | Host RAM (GiB) | vCPUs |
+|---|---:|---:|---:|
+| `tla_trophy.training_job` | 10 | 9 | 2 |
+| `control_evaluations` | 6 | 6 | 6 |
+
+On a 16-vCPU RTX PRO 6000, the training share fits six runs with 64 GiB of
+host RAM or eight with 128 GiB. A 48 GiB L40S fits four. The evaluation share
+allows up to two CUDA workers. Both builders accept `resources=Resources(...)`
+to change placement independently of the run config and resume identity.
+Use `resources=None` to reserve a whole machine for an isolated timing probe.
 
 ### Presets
 
@@ -733,12 +743,41 @@ confirm the new supplying run and that all four legs now score.
 
 ## Writing a report
 
+Write every report for a peer researcher catching up on what we tried and what changed—not as a pre-registration compliance sheet. As a rough guide (not a rigid template), answer:
+
+- What was this experiment trying to learn?
+- What were the main results (effects, uncertainty, and cost)?
+- Beyond the numbers, how did gameplay or model behavior change?
+- Why did what worked work, and why did what failed fail?
+- What do we recommend going forward, and what would make us revisit?
+
+Avoid opening with procedural boilerplate ("Frozen u400 prediction", commit hashes, or run IDs); keep provenance in an appendix or collapsed `Snippet`. Put up to **one hero figure** (`Report.lead`) with a plain caption at the top before deeper prose, and splice supporting interactive charts into the Markdown via `markdown_file("reports/<name>.md", slots={...})`.
+
+### Report tiers (experiments, digests, milestones)
+
+Following Marin's hierarchy of individual research notes, experiment digests, and model retrospectives, every `Report` declares its `tier`:
+
+| Tier | Role | Lineage |
+| --- | --- | --- |
+| `experiment` (default) | One ablation, screen, benchmark, or probe | Automatically linked back (`Part of`) to any digest or milestone that cites it |
+| `digest` | Batch synthesis combining related experiments (for example, *Scene Architecture Digest* or *Imperfect-Information Search Digest*) | Declares `sources=("exp_a", "exp_b", ...)` plus `Include(...)` for combined live charts |
+| `milestone` | Era retrospective summarizing multiple digests into the current state of play (for example, *From Elemental to Full-Set TLA*) | Declares `sources=("digest_a", "digest_b", ...)` |
+
+Query published reports, tiers, and revisit triggers directly from Etude Server:
+
+```sh
+uv run etude reports --tier digest
+uv run etude reports --revisit "value head" --verdict rejected --json
+uv run etude publish notebook experiments/tla_scene_encoder_2x2.py --repo loopflowstudio/manabot-notebooks
+```
+
 An experiment's `report()` returns an Etude `Report`. Build it from
 `manabot.training.report`, which knows how manabot jobs are named and which
 comparisons a training study asks, beside `PERF` and `ML` from
 `manabot.training.panels` (or `self_play_report()` for a recipe or training-only
-file with no evaluations of its own), and add only what is specific to the
-experiment. The frontier study's report is four questions:
+file with no evaluations of its own), and add editorial metadata (`title`,
+`summary`, `tier`, `verdict`, `tags`, `revisit`, `lead`, `body`) plus what is
+specific to the experiment. The frontier study's report is four questions:
 
 ```python
 from etude.report import Report, Score

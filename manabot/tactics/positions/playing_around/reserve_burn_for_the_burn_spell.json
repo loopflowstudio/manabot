@@ -1,0 +1,81 @@
+{
+  "name": "reserve_burn_for_the_burn_spell",
+  "category": "playing_around",
+  "note": "Attack for lethal and keep Lightning Strike ready. Respond to their Strike with yours, or send yours at them when Firebending Lesson targets the Raider. Casting Lightning Strike first lets theirs finish you in response.",
+  "decks": {
+    "hero": {
+      "Fire Nation Raider": 1,
+      "Lightning Strike": 1,
+      "Mountain": 38
+    },
+    "villain": {
+      "Firebending Lesson": 1,
+      "Lightning Strike": 1,
+      "Mountain": 38
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 3,
+      "hand": [
+        "Lightning Strike"
+      ],
+      "battlefield": [
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Fire Nation Raider"
+        }
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Mountain"
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Fire Nation Raider"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Lightning Strike"
+      },
+      {
+        "kind": "target",
+        "side": "villain",
+        "player": true
+      }
+    ]
+  ],
+  "win_by": 1
+}

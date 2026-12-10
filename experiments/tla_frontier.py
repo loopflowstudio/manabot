@@ -10,7 +10,7 @@ size on the current self-play loop with policy input v11.
 `training_jobs()` declares one wall-bounded job per size,
 `eval_jobs(state)` plays the comparisons below and `report()` draws them.
 
-    uv run etude launch experiments/tla_frontier.py --revision COMMIT --rent l4
+    uv run etude launch experiments/tla_frontier.py --revision COMMIT --rent l40s
     uv run etude report experiments/tla_frontier.py --source r2://manabot/jobs --open
 
 `etude launch` reads both declarations: typed again once checkpoints are
@@ -73,7 +73,7 @@ from etude.eval.records import (
     Seating,
     checkpoint_player,
 )
-from etude.eval.result import Row, Tables
+from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.launch import client
 from etude.records import ArtifactRef
@@ -84,19 +84,12 @@ from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict, Field
 
 from experiments import tla_frontier
-from manabot.eval.agents import (
-    CheckpointReader,
-    policies_for_match,
-    registration,
-    scalar_players,
-)
-from manabot.eval.evaluation import EvaluationRequest, evaluate
-from manabot.eval.models import EvaluationKey
+from manabot.eval.batch_play import play_deals
+from manabot.eval.pairing import PairingSpec
 from manabot.eval.tla_trophy_deals import HEURISTIC, trophy_heuristic
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import StrictModel, canonical_sha256
-from manabot.infra.provenance import runtime_fingerprints, source_bundle_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.runtime import regime_tag
 from manabot.recipes.tla_trophy_cohort import (
@@ -104,14 +97,10 @@ from manabot.recipes.tla_trophy_cohort import (
     Preset,
 )
 from manabot.scene.config import SceneConfig
-from manabot.scene.rows import SceneSpace
 from manabot.sim.heuristic import (
-    HEURISTIC_COMPUTE_CLASS,
     HEURISTIC_VERSION,
-    heuristic_source_paths,
 )
 from manabot.sim.matchup import DeckMatchup
-from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning, IterationSchedule
 from manabot.training.panels import ML, PERF
@@ -155,7 +144,6 @@ V11_U50_ANCHOR = CheckpointPlayer(
 # The executed w64 run's saved record. Only its `deck_source`, the 134-deck
 # corpus, is read (`corpus`); every other setting is stated in this file.
 CORPUS = ROOT / "experiments/regimes/tla-frontier-c5fba4-w64.json"
-GAMES_PER_PAIR = 4
 # Etude divides the rental's CPUs between game processes. At cpu32's
 # USD0.96/hour, these hours and Etude's 15-minute setup allowance fit the pass ceiling.
 EVALUATION_HOURS = 1.75
@@ -296,12 +284,15 @@ def corpus() -> UniformDecks:
     return UniformDecks.model_validate(json.loads(CORPUS.read_bytes())["deck_source"])
 
 
-def model(size: SizeLabel) -> ModelConfig:
-    network = (
+def network_shape(size: SizeLabel) -> dict[str, int]:
+    return (
         {"hidden_dim": 64, "attention_layers": 2, "num_attention_heads": 4}
         if size == SMALL
         else PROTOCOL.large.model_dump(exclude={"expected_updates"})
     )
+
+
+def model(size: SizeLabel) -> ModelConfig:
     return ModelConfig(
         world="world",
         value_kind="scalar",
@@ -311,7 +302,7 @@ def model(size: SizeLabel) -> ModelConfig:
         belief_card_vocab_size=0,
         belief_owner_role_vocab_size=2,
         belief_hidden_zone_vocab_size=7,
-        **network,
+        **network_shape(size),
     )
 
 
@@ -385,23 +376,21 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
         raise ValueError("milestones must fall on the export cadence")
     from manabot.training.loops.self_play import SelfPlay
 
-    network = model(config.size)
-    scene = (
-        SceneConfig(
-            network.hidden_dim,
-            network.num_attention_heads,
-            network.attention_layers,
+    scene = None
+    if config.policy_input == "scene":
+        shape = network_shape(config.size)
+        scene = SceneConfig(
+            shape["hidden_dim"],
+            shape["num_attention_heads"],
+            shape["attention_layers"],
             encoder="gru",
             card_frames=config.card_frames,
         )
-        if config.policy_input == "scene"
-        else None
-    )
     capped = scene is not None or compare_inputs
     return SelfPlay(
         deck_source=corpus(),
         observation=OBSERVATION,
-        model=network,
+        model=model(config.size) if scene is None else None,
         scene=scene,
         learning=learning(config.size),
         behavior="current-self",
@@ -1173,14 +1162,14 @@ def pass_name(name: str) -> str:
 def evaluation_jobs(
     name: str, env: Environment, matchups: Sequence[Seating]
 ) -> list[EvalJob]:
-    """One rented pass of `play` over `matchups`, none without any."""
+    """One rented pass of `play_batch` over `matchups`, none without any."""
     if not matchups:
         return []
     return [
         EvalJob(
             # Etude discovers this file with runpy; callbacks need an importable
             # module identity even when eval_jobs itself came from <run_path>.
-            play=tla_frontier.play,
+            play_batch=tla_frontier.play_batch,
             tournament=Benchmark(
                 name=pass_name(name), environment=env, seatings=tuple(matchups)
             ),
@@ -1212,148 +1201,30 @@ def deck_matchup(source: UniformDecks, protocol: Protocol, pair: Pair) -> DeckMa
     )
 
 
-def _registration(
-    player: CheckpointPlayer | Code,
-    name: Literal["candidate", "opponent"],
-    matchup: DeckMatchup,
-    observation: ObservationConfig,
-    *,
-    read: CheckpointReader,
-) -> tuple[PlayerRegistration, Path | None]:
-    setup = matchup.match()
-    role: Literal["challenger", "anchor"] = (
-        "challenger" if name == "candidate" else "anchor"
-    )
-    if isinstance(player, Code):
-        if player.config != {**HEURISTIC, "version": HEURISTIC_VERSION}:
-            raise ValueError("heuristic support differs from frontier protocol")
-        # Code players read no policy input; their ABI fields name the fresh space.
-        fingerprints = runtime_fingerprints(match_config=setup)
-        return PlayerRegistration(
-            player_id=name,
-            display_name=player.name,
-            role=role,
-            world="w17",
-            content_suite=matchup.content_suite,
-            information_boundary="acting-viewer",
-            observation_abi_sha256=fingerprints["observation_abi_sha256"],
-            action_abi_sha256=fingerprints["action_abi_sha256"],
-            matchup_sha256=canonical_sha256(setup.model_dump(mode="json")),
-            player_seed_derivation_id="arena-pair-deal-player-v1",
-            compute_class_id=HEURISTIC_COMPUTE_CLASS,
-            runner_kind="code",
-            player_spec=player.config,
-            source_sha256=source_bundle_sha256(heuristic_source_paths()),
-        ), None
-    path = player.checkpoint.path
-    checkpoint = read(player.checkpoint)
-    space = checkpoint.space
-    matches = (
-        space.settings == SceneSpace.from_config(observation).settings
-        if isinstance(space, SceneSpace)
-        else space.config == observation
-    )
-    if not matches:
-        raise ValueError("checkpoint observation differs from frontier protocol")
-    return registration(
-        player,
-        name=name,
-        match=setup,
-        content_suite=matchup.content_suite,
-        role=role,
-        read=read,
-    ), path
-
-
-def play(match: Match[Pair]) -> Tables:
-    """One sampled pair/deal, four policy/deck/seat legs, with failure denominators."""
-    policies = policies_for_match(match)
-    agents = scalar_players(match, policies=policies)
+def pairing_spec(match: Match[Pair]) -> PairingSpec:
+    """One sampled pair/deal: four policy/deck/seat legs on the vector runner."""
     protocol = PROTOCOL
     pair = Pair.model_validate(match.config)
     if pair not in protocol.pairs:
         raise ValueError("evaluation conditions differ from frozen schedule")
-    matchup = deck_matchup(corpus(), protocol, pair)
-    candidate, candidate_path = _registration(
-        match.players[0], "candidate", matchup, OBSERVATION, read=policies.read
+    for player in match.players:
+        if isinstance(player, Code) and player.config != {
+            **HEURISTIC,
+            "version": HEURISTIC_VERSION,
+        }:
+            raise ValueError("heuristic support differs from frontier protocol")
+    return PairingSpec(
+        matchup=deck_matchup(corpus(), protocol, pair),
+        deal=pair.deal,
+        matchup_mode="cross",
+        game_seconds=protocol.game_seconds,
+        arena="tla-frontier-c5fba4-agents-v1",
+        max_commands=protocol.max_commands,
     )
-    opponent, opponent_path = _registration(
-        match.players[1], "opponent", matchup, OBSERVATION, read=policies.read
-    )
-    paths = {
-        name: str(path)
-        for name, path in (("candidate", candidate_path), ("opponent", opponent_path))
-        if path is not None
-    }
-    key = EvaluationKey(
-        world="w17",
-        content_suite=matchup.content_suite,
-        viewer_boundary="acting-viewer",
-        arena_version="tla-frontier-c5fba4-agents-v1",
-        rating_model_version="unrated",
-        rating_prior_sha256=canonical_sha256({}),
-        anchor_cohort_sha256=canonical_sha256(opponent.model_dump(mode="json")),
-        evaluation_compute_envelope_id=ETUDE_COMPUTE_CLASS,
-    )
-    retained = Path(os.environ["ETUDE_OUTPUT_DIR"]) / "arena" / match.key
-    out_dir = retained
-    result = evaluate(
-        EvaluationRequest(
-            key=key,
-            candidate=candidate,
-            opponent=opponent,
-            checkpoint_paths=paths,
-            deal_seeds=(pair.deal,),
-            authored_matchup=matchup,
-            game_seconds=protocol.game_seconds,
-            max_commands=protocol.max_commands,
-            bootstrap_seed=protocol.bootstrap_seed,
-            purpose="tla-frontier-fixed-corpus",
-        ),
-        out_dir=out_dir,
-        agents=dict(
-            zip(
-                ("candidate", "opponent"),
-                agents,
-                strict=True,
-            )
-        ),
-    )
-    by_leg = {row.leg: row for row in result.rows}
-    rows: list[Row] = []
-    for leg in range(GAMES_PER_PAIR):
-        row = by_leg.get(leg)
-        valid = row is not None and row.valid
-        score = row.score_a if valid else None
-        actions = row.policy_action_counts if row else None
-        decks = matchup.decks(leg)
-        for seat in (0, 1):
-            game_seat = (leg + seat) % 2
-            rows.append(
-                {
-                    "seat": seat,
-                    "game": leg,
-                    "game_seat": game_seat,
-                    "deck": decks[game_seat],
-                    "opponent_deck": decks[1 - game_seat],
-                    "deal_seed": pair.deal,
-                    "corpus_sha256": protocol.corpus_sha256,
-                    "score": score if seat == 0 or score is None else 1 - score,
-                    "valid": valid,
-                    "attempted": row is not None,
-                    "terminated": row.terminated if row else False,
-                    "truncated": row.truncated if row else False,
-                    "failure": row.failure if row else result.error or "missing game",
-                    "seconds": row.game_seconds if row else None,
-                    # The game's, repeated on each seat like `seconds`. A game
-                    # killed at its limit returns no count.
-                    "policy_decisions": actions.decisions if actions else None,
-                    "policy_dropped_actions": actions.dropped_actions
-                    if actions
-                    else None,
-                }
-            )
-    return {"games": rows}
+
+
+def play_batch(matches: Sequence[Match[Pair]], emit: Emit[Pair]) -> None:
+    play_deals(matches, emit, pairing_spec)
 
 
 def report() -> Report:
@@ -1366,7 +1237,7 @@ def report() -> Report:
     jobs = {_regime_id(label): model(label) for label in SIZES}
     small, large = jobs
     return Report(
-        score=Score(table="games", value="score", reference=0.5, unit="games"),
+        score=Score(table="plays", value="score", reference=0.5, unit="games"),
         clock="updates",
         labels=job_labels(
             {small: ("Small", jobs[small]), large: ("Large", jobs[large])}

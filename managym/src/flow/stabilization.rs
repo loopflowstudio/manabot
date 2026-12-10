@@ -26,6 +26,7 @@ impl Game {
 
         loop {
             self.refresh_control();
+            self.prune_lost_control_play_grants();
             self.sync_day_night();
             self.sync_enduring_story();
             self.refresh_visible_cards();
@@ -94,7 +95,7 @@ impl Game {
             !view
                 .activated_abilities
                 .iter()
-                .any(|ability| ability.acquired == Some(key))
+                .any(|ability| ability.acquired.is_some_and(|grant| grant.key == key))
                 && !view
                     .triggered_abilities
                     .iter()
@@ -108,7 +109,7 @@ impl Game {
                 .filter(|link| !lost(self, link))
                 .cloned()
                 .collect();
-            self.state.exile_links = kept;
+            *self.state.exile_links_mut() = kept;
         }
     }
 }

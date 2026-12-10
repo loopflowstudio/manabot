@@ -2,8 +2,6 @@
 
 from collections.abc import Callable
 from functools import cache
-import json
-from pathlib import Path
 from typing import cast
 
 import numpy as np
@@ -400,15 +398,6 @@ def test_tla_booster_format_includes_exactly_the_main_set_and_bonus_sheet() -> N
         for row in managym.set_cards(["tla"])
         if row["eligibility"] == "eligible"
     }
-    fixture = (
-        Path(__file__).resolve().parents[2]
-        / "managym/cards/tests/fixtures/tle-bonus-sheet.jsonl"
-    )
-    bonus = {
-        json.loads(line)["card_name"]
-        for line in fixture.read_text(encoding="utf-8").splitlines()
-    }
-    assert len(tla) == 286 and len(bonus) == 61 and tla.isdisjoint(bonus)
     fmt = Limited.of_boosters(["tla"])
     assert (fmt.min_cards, fmt.max_copies, fmt.max_sideboard) == (40, None, None)
     np.testing.assert_array_equal(fmt.cards, fmt.unlimited)
@@ -423,13 +412,37 @@ def test_tla_booster_format_includes_exactly_the_main_set_and_bonus_sheet() -> N
     decks = _rows({}, *named)
     copies, can_stop = fmt.available(decks)
     cards = fmt.cards
-    assert {name for name, i in ids.items() if cards[i]} == tla | bonus
+    limited = {name for name, i in ids.items() if cards[i]}
+    bonus = limited - tla
+    tle = {row["registry_name"] for row in managym.set_cards(["tle"])}
+    assert len(tla) == 286 and tla <= limited
+    assert len(bonus) == 61 and bonus <= tle
+    assert "Force of Negation" in bonus
     np.testing.assert_array_equal(copies[0], cards.astype(np.int32) * 60)
     assert list(can_stop) == list(fmt.legal(decks)) == [False, False, True, True]
     assert fmt.issues({"Force of Negation": 60}) == []
     assert not cards[ids["Aang, Air Nomad"]]
     with pytest.raises(ValueError, match="1000-card resource limit"):
         managym.CardPool(dict.fromkeys(tla | bonus, 60))
+
+
+def test_wastes_is_unlimited_in_constructed_but_off_the_basic_land_station() -> None:
+    wastes = _card_ids()["Wastes"]
+    assert "Wastes" not in Limited.basic_cards()
+    assert not Limited().basics[wastes]
+    for code in ("tla", "fdn", "fra"):
+        assert not Limited.of_boosters([code]).cards[wastes]
+        assert not Constructed.of_sets([code]).cards[wastes]
+    fmt = Constructed(["Wastes"])
+    assert fmt.cards[wastes] and fmt.unlimited[wastes]
+    assert fmt.legal(_rows({"Wastes": 60}))[0]
+    pool = managym.CardPool({"Wastes": 2})
+    copies, _ = Limited().available(_rows({}), pools=_rows({"Wastes": 2}))
+    assert copies[0, wastes] == 2
+    assert [
+        issue.card_name
+        for issue in Limited().issues({"Wastes": 3, "Forest": 37}, pool=pool)
+    ] == ["Wastes"]
 
 
 def test_limited_booster_sets_report_missing_indexes() -> None:
@@ -441,22 +454,16 @@ def test_limited_booster_sets_report_missing_indexes() -> None:
 
 
 def test_fdn_booster_format_includes_exactly_the_foundations_special_guests() -> None:
-    fixture = (
-        Path(__file__).resolve().parents[2]
-        / "managym/cards/tests/fixtures/fdn-spg-bonus-sheet.jsonl"
-    )
-    bonus = {
-        json.loads(line)["card_name"]
-        for line in fixture.read_text(encoding="utf-8").splitlines()
-    }
     ids = _card_ids()
     fdn = Limited.of_boosters(["fdn"])
     limited = fdn.cards
     constructed = Constructed.of_sets(["fdn"]).cards
     limited_cards = {name for name, i in ids.items() if limited[i]}
     constructed_cards = {name for name, i in ids.items() if constructed[i]}
-    assert len(bonus) == 10
-    assert limited_cards - constructed_cards == bonus
+    bonus = limited_cards - constructed_cards
+    spg = {row["registry_name"] for row in managym.set_cards(["spg"])}
+    assert len(bonus) == 10 and bonus <= spg
+    assert "Condemn" in bonus
     assert len(limited_cards & constructed_cards) == 276
     assert len(limited_cards) == 286
     assert fdn.issues({"Forest": 30, **dict.fromkeys(bonus, 1)}) == []

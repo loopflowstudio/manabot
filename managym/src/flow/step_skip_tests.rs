@@ -7,6 +7,8 @@ use crate::{
     agent::action::Action,
     flow::{combat::AttackTarget, game::Game, turn::StepKind},
     state::{
+        ability::{Actor, TurnStep},
+        card::{ReplacementEffect, Skipped},
         effect::{Affected, EffectDuration, Modification},
         game_object::PlayerId,
         player::PlayerConfig,
@@ -81,7 +83,10 @@ fn passing_in_the_main_phase_leads_past_skipped_combat() {
         None,
         PlayerId(0),
         [Affected::Player(PlayerId(0))],
-        Modification::SkipsCombatPhasesNextTurn,
+        Modification::replacement(ReplacementEffect::Skip {
+            who: Actor::You,
+            what: Skipped::CombatPhases,
+        }),
         EffectDuration::Indefinite,
     );
     assert_passes_to(&mut game, StepKind::PostcombatMain);
@@ -114,5 +119,47 @@ fn passing_after_declaration_predicts_the_next_combat_step() {
         (removed, StepKind::DeclareBlockers),
     ] {
         assert_passes_to(&mut game, expected);
+    }
+}
+
+#[test]
+fn an_attackerless_declaration_keeps_derived_caches() {
+    let mut game = necrodominance_game();
+    pass_until(&mut game, |game| at(game, 0, StepKind::BeginningOfCombat));
+    let board = game.layer_board();
+    let index = game.trigger_index();
+
+    pass_until(&mut game, |game| at(game, 0, StepKind::DeclareAttackers));
+    assert!(game
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attack_targets
+        .is_empty());
+    assert!(std::sync::Arc::ptr_eq(&board, &game.layer_board()));
+    assert!(std::sync::Arc::ptr_eq(&index, &game.trigger_index()));
+}
+
+/// CR 103.8a names whoever plays first, not a seat.
+#[test]
+fn the_starting_player_skips_the_first_draw_step_from_either_seat() {
+    let deck = BTreeMap::from([("Swamp".to_string(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        716,
+        false,
+    );
+    game.keep_opening_hands();
+    assert_eq!(game.step_after_passes(), StepKind::Main);
+
+    let draw = Skipped::Step(TurnStep::Draw);
+    for starting in [PlayerId(0), PlayerId(1)] {
+        game.state.turn.active_player = starting;
+        assert!(game.skips(starting, draw));
+        assert!(!game.skips(PlayerId(1 - starting.0), draw));
     }
 }

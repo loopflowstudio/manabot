@@ -1,0 +1,107 @@
+[
+  {
+    "key": "gpt.godless_shrine",
+    "scryfall_id": "be010c2f-06db-47e3-80bd-df3f2a21ca34",
+    "name": "Godless Shrine",
+    "types": ["Land"],
+    "subtypes": ["Plains", "Swamp"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {W} or {B}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+  },
+  {
+    "key": "gpt.mortify",
+    "scryfall_id": "3b2c5187-71c7-4801-8a76-339c67322d35",
+    "name": "Mortify",
+    "mana_cost": "{1}{W}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Enchantment"]
+        }
+      }
+    ],
+    "text_box": "Destroy target creature or enchantment."
+  },
+  {
+    "key": "gpt.shattering_spree",
+    "scryfall_id": "d6dcff21-5900-43c4-a38b-cdc19c704ce4",
+    "name": "Shattering Spree",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Replicate": "{R}"}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_types_any": ["Artifact"]}
+      }
+    ],
+    "text_box": "Replicate {R} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nDestroy target artifact."
+  },
+  {
+    "key": "gpt.steam_vents",
+    "scryfall_id": "054f2276-2dd5-43da-bb26-c57c560861fe",
+    "name": "Steam Vents",
+    "types": ["Land"],
+    "subtypes": ["Island", "Mountain"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {U} or {R}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+  },
+  {
+    "key": "gpt.stomping_ground",
+    "scryfall_id": "a2773d8f-f906-475d-aaff-b7ca3b01f188",
+    "name": "Stomping Ground",
+    "types": ["Land"],
+    "subtypes": ["Mountain", "Forest"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {R} or {G}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+  }
+]

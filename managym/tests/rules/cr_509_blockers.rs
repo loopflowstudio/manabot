@@ -147,10 +147,11 @@ fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
                 }),
             },
             intervening_if: None,
-            effects: vec![Effect::at_end_of_combat(
+            program: vec![Effect::at_end_of_combat(
                 ObjectSelector::Triggering,
                 vec![Effect::destroy(ObjectSelector::Remembered)],
-            )],
+            )]
+            .into(),
         },
     );
     clear_summoning_sickness(&mut s, bear);
@@ -225,7 +226,7 @@ fn cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers() {
                     by,
                 },
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             },
         );
         s.advance_to_step(StepKind::DeclareAttackers);
@@ -276,7 +277,7 @@ fn cr_509_3_blocks_distinguishes_plain_and_per_attacker_triggers() {
                     attacker: predicate,
                 },
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             },
         );
         s.advance_to_step(StepKind::DeclareAttackers);
@@ -338,7 +339,7 @@ fn effect_block_fixture() -> (Scenario, [PermanentId; 2], PermanentId) {
     .map(|condition| Ability::Triggered {
         condition,
         intervening_if: None,
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     })
     .collect();
 
@@ -418,7 +419,7 @@ fn cr_509_effect_block_captures_all_four_forms_once_per_occurrence() {
 #[test]
 fn cr_509_orphaned_blocker_stays_blocking_and_changes_the_hash() {
     use crate::support::play::{choose, settle};
-    use managym::{agent::action::Action, state::effect::Modification};
+    use managym::agent::action::Action;
 
     let (mut s, [departing, other], blocker) = effect_block_fixture();
     choose(&mut s, |action| {
@@ -426,7 +427,7 @@ fn cr_509_orphaned_blocker_stays_blocking_and_changes_the_hash() {
         Action::DeclareBlocker { attacker: Some(attacker), .. } if *attacker == departing)
     });
     settle(&mut s);
-    until_end_of_turn(&mut s, departing, Modification::PhasedOut);
+    s.game_mut().phase_out([departing]);
     let combat = s.game().state.combat.as_ref().unwrap();
     assert!(combat.is_blocking(blocker));
     assert!(!combat.attacker_to_blockers.contains_key(&departing));
@@ -581,9 +582,7 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
         inspect::card_of,
         play::{pass_until, resolve_top},
     };
-    use managym::state::ability::{
-        EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec,
-    };
+    use managym::state::ability::{ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec};
 
     let (mut s, [attacker, source], blocker) = effect_block_fixture();
     let source_card = card_of(&s, source);
@@ -594,18 +593,15 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
             by: Some(CardPredicate::creature()),
         },
         intervening_if: None,
-        effects: vec![Effect::TargetClause {
+        program: vec![Effect::TargetClause {
             requirement: TargetRequirement::one(spec.clone()),
             effects: vec![
                 Effect::exile(ObjectSelector::Triggering),
-                Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::TriggeringPlayer,
-                    amount: EffectValue::Fixed(3),
-                },
-                Effect::put_counters(ObjectSelector::Target(spec), CounterKind::PlusOnePlusOne, 1),
+                Effect::deal_damage(3, ObjectSelector::Players(PlayerSelector::TriggeringPlayer)),
+                Effect::put_counters(ObjectSelector::target(spec), CounterKind::PlusOnePlusOne, 1),
             ],
-        }],
+        }]
+        .into(),
     }];
     let blocker_card = card_of(&s, blocker);
     s.decline_block();

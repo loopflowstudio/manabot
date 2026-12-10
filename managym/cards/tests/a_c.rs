@@ -32,8 +32,12 @@ mod bok;
 mod bro;
 #[path = "cards/c13.rs"]
 mod c13;
+#[path = "cards/c14.rs"]
+mod c14;
 #[path = "cards/c15.rs"]
 mod c15;
+#[path = "cards/c16.rs"]
+mod c16;
 #[path = "cards/c17.rs"]
 mod c17;
 #[path = "cards/c19.rs"]

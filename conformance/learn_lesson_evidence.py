@@ -12,13 +12,16 @@ from tempfile import TemporaryDirectory
 from conformance.authored_match_parity import (
     ROOT,
     _canonical_bytes,
-    _checkpoint,
     _equal,
-    _run_engine,
+    _live_checkpoints,
     _sha256,
-    _source_manifest,
+    _verify_engine,
 )
-from conformance.authored_match_receipt import _ledger, play_fixed_authored_match
+from conformance.authored_match_receipt import (
+    AUTHORITY_RECEIPT_PATH,
+    _ledger,
+    play_fixed_authored_match,
+)
 from conformance.authority_probe import ConformanceGameSession
 import managym
 from managym.academy.recording import Recording
@@ -28,7 +31,24 @@ MAX_COMMANDS = 10_000
 
 
 def source_identity():
-    files = {row["path"]: row for row in _source_manifest()["files"]}
+    paths = {
+        AUTHORITY_RECEIPT_PATH.relative_to(ROOT).as_posix(),
+        "content/semantic/current/setups.json",
+        "content/semantic/current/learning_schema.json",
+        "managym/Cargo.lock",
+        "managym/Cargo.toml",
+        "managym/state/Cargo.toml",
+        "managym/cards/Cargo.toml",
+        "scripts/verify-authored-match-parity",
+        "tests/academy/test_authored_match_parity.py",
+        "tests/model/test_world.py",
+        "tests/model/test_semantic_cards.py",
+        "tests/semantic/test_learn_contract.py",
+        "tests/academy/test_learn_setup.py",
+        "tests/academy/test_learn_evidence.py",
+        "pyproject.toml",
+        "uv.lock",
+    }
     for folder in (
         "conformance",
         "manabot/model",
@@ -38,24 +58,28 @@ def source_identity():
         "manabot/sim",
         "managym",
     ):
-        for path in (ROOT / folder).rglob("*.py"):
-            relative = path.relative_to(ROOT).as_posix()
-            files[relative] = {"path": relative, "sha256": _sha256(path.read_bytes())}
-    for relative in (
-        "content/semantic/current/learning_schema.json",
-        "tests/model/test_world.py",
-        "tests/model/test_semantic_cards.py",
-        "tests/semantic/test_learn_contract.py",
-        "tests/academy/test_learn_setup.py",
-        "tests/academy/test_learn_evidence.py",
-        "pyproject.toml",
-        "uv.lock",
-    ):
-        files[relative] = {
-            "path": relative,
-            "sha256": _sha256((ROOT / relative).read_bytes()),
-        }
-    rows = [files[key] for key in sorted(files)]
+        paths.update(
+            path.relative_to(ROOT).as_posix() for path in (ROOT / folder).rglob("*.py")
+        )
+    paths.update(
+        path.relative_to(ROOT).as_posix()
+        for folder in (
+            "src",
+            "state/src",
+            "cards/src",
+        )
+        for path in (ROOT / "managym" / folder).rglob("*")
+        if path.suffix == ".rs" or path.name == "Cargo.toml"
+    )
+    paths.add("managym/cards/build.rs")
+    paths.update(
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / "managym/cards/data").glob("*.json")
+    )
+    rows = [
+        {"path": path, "sha256": _sha256((ROOT / path).read_bytes())}
+        for path in sorted(paths)
+    ]
     return {"files": rows, "sha256": _sha256(_canonical_bytes(rows))}
 
 
@@ -112,10 +136,7 @@ def verify_attempt(result):
         {**row, "command": command} for row, command in zip(tape, commands, strict=True)
     ]
     for surface, commands in (("headless", tape), ("replay", replay_tape)):
-        actual, _ = _run_engine(surface, commands, config=config, decision_memory=True)
-        _equal(
-            surface, 0, "all_checkpoints", result["checkpoints"], actual["checkpoints"]
-        )
+        _verify_engine(surface, commands, result["checkpoints"], config=config)
 
 
 def attempt(seed, reverse):
@@ -133,16 +154,7 @@ def attempt(seed, reverse):
             result["tape"] = tape
             result["config"] = asdict(session.trace.config)
             result["recording"] = session.attempt_store.load(session.match_id)
-            result["checkpoints"] = [_checkpoint(session.checkpoints[0], "live", 0, [])]
-            for ordinal, transition in enumerate(session.authority_transitions):
-                root = (
-                    session.env
-                    if ordinal + 1 == len(tape)
-                    else session.checkpoints[ordinal + 1]
-                )
-                result["checkpoints"].append(
-                    _checkpoint(root, "live", ordinal + 1, transition.semantic_events)
-                )
+            result["checkpoints"] = _live_checkpoints(session)
             result["status"] = "passed"
             verify_attempt(result)
         except Exception as error:

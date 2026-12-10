@@ -1,0 +1,46 @@
+{
+  "name": "make_the_ally_fly_before_blocks",
+  "category": "combat_tricks",
+  "note": "Give the Rallier flying before blockers. Two flyers overload reach. Pumping the Kids leaves the grounded Rallier available to the Raider.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Plains": 37, "Water Tribe Rallier": 1, "Yip Yip!": 1},
+    "villain": {"Fire Nation Raider": 1, "Plains": 38, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Yip Yip!"],
+      "battlefield": [
+        {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {"name": "Walltop Sentries"},
+        {"name": "Fire Nation Raider"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "Water Tribe Rallier"}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Yip Yip!"},
+    {"kind": "target", "side": "hero", "card": "Water Tribe Rallier"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Yip Yip!"},
+      {"kind": "target", "card": "Glider Kids", "side": "hero"}
+    ],
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

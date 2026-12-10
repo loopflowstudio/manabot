@@ -1,167 +1,102 @@
 #!/usr/bin/env python3
-"""Refresh the Scryfall conformance fixture for printed faces and meld results.
+"""Refresh the printing-ID Scryfall snapshot for the native world catalog.
 
-Usage: uv run scripts/refresh_card_fixture.py
-
-Reads printed names from the native world pool (`managym.content_pool`),
-resolves them against Scryfall's Oracle Cards bulk data (one download using
-https://scryfall.com/docs/api/bulk-data), and
-rewrites managym/tests/fixtures/scryfall_cards.json. The cargo conformance test
-(managym/tests/conformance_tests.rs) checks the snapshot for printed card faces
-and meld results. Rebuild the extension after card changes so the pool is current.
+Rebuild the extension after catalog changes. By default, fetch printings from
+Scryfall; use --bulk with a local Default Cards .jsonl.gz to refresh offline.
 """
 
 from __future__ import annotations
 
-import gzip
-import io
+import argparse
+from collections import defaultdict
 import json
 from pathlib import Path
-import re
 import sys
-import urllib.request
 
-from managym import content_pool
+import managym
+from managym.cards.tests.cards.check_scryfall import SNAPSHOT, printing_rows, printings
+
+if __package__:
+    from .cards.printing_records import SET_CODE, write_printing_rows
+else:
+    from cards.printing_records import SET_CODE, write_printing_rows
 
 REPO = Path(__file__).resolve().parent.parent
-WORLD_POOL = "world"
-FIXTURE = REPO / "managym" / "tests" / "fixtures" / "scryfall_cards.json"
-
-USER_AGENT = "manabot-research/0.1 (jackstah@gmail.com)"
-BULK_INDEX = "https://api.scryfall.com/bulk-data"
-
-# Fields we snapshot per card. They are compared against registrations by the
-# cargo conformance test (managym/tests/conformance_tests.rs).
-FIELDS = [
+FACE_FIELDS = (
     "name",
-    "mana_cost",
     "type_line",
+    "mana_cost",
+    "colors",
+    "color_indicator",
     "power",
     "toughness",
-    "keywords",
+    "loyalty",
+    "defense",
     "oracle_text",
-    "colors",
-]
+)
 
 
-def registered_names() -> list[str]:
-    """Printed faces have unique registry names. The pool orders them by name."""
-    return [
-        row["registry_name"]
-        for row in content_pool(WORLD_POOL)["definitions"]
-        if not row["fixture"] and row["kind"] in ("card", "back_face", "meld_result")
-    ]
+def snapshot_face(face: dict) -> dict:
+    return {field: face[field] for field in FACE_FIELDS if field in face}
 
 
-def http_get(url: str) -> bytes:
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "application/json",
-            "Accept-Encoding": "gzip",
-        },
+def snapshot_printing(card: dict) -> dict:
+    snapshot = {
+        "id": card["id"],
+        "set": card["set"],
+        "layout": card["layout"],
+        **snapshot_face(card),
+        "keywords": card["keywords"],
+    }
+    if "card_faces" in card:
+        snapshot["card_faces"] = [snapshot_face(face) for face in card["card_faces"]]
+    return snapshot
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "--bulk", type=Path, help="local Scryfall Default Cards .jsonl.gz"
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        data = resp.read()
-        if resp.headers.get("Content-Encoding") == "gzip":
-            data = gzip.GzipFile(fileobj=io.BytesIO(data)).read()
-        return data
-
-
-def face_keywords(card_keywords: list[str], text: str) -> list[str]:
-    """The card's keywords that this face prints.
-
-    Scryfall lists keywords on the whole card. An ability such as Photon's
-    hexproof belongs only to the face that prints it, in a keyword line: a
-    line that is a comma-separated run of keywords. A keyword granted in a
-    sentence ("Enchanted creature has flying, lifelink, ...") is not the
-    face's own.
-    """
-    if not card_keywords:
-        return []
-    any_keyword = "|".join(re.escape(keyword) for keyword in card_keywords)
-    return [
-        keyword
-        for keyword in card_keywords
-        if re.search(
-            rf"^(?:(?:{any_keyword})\b[^,\n]*, )*{re.escape(keyword)}(?=\b|$)",
-            text,
-            re.IGNORECASE | re.MULTILINE,
-        )
-    ]
-
-
-def oracle_cards() -> dict[str, dict]:
-    """Download the Oracle-Cards bulk file and index by exact card name."""
-    index = json.loads(http_get(BULK_INDEX))
-    entry = next(item for item in index["data"] if item["type"] == "oracle_cards")
-    size_mb = entry.get("size", entry.get("compressed_size", 0)) / 1e6
-    print(
-        f"downloading oracle_cards bulk data ({size_mb:.0f} MB, updated {entry.get('updated_at')})..."
-    )
-    if "download_uri" in entry:
-        cards = json.loads(http_get(entry["download_uri"]))
-    else:
-        # Scryfall now publishes bulk files as gzipped JSON Lines only.
-        data = http_get(entry["jsonl_download_uri"])
-        if data[:2] == b"\x1f\x8b":
-            data = gzip.decompress(data)
-        cards = [json.loads(line) for line in data.splitlines() if line.strip()]
-    print(f"bulk data: {len(cards)} oracle cards")
-    by_name: dict[str, dict] = {}
-    for card in cards:
-        if card.get("layout") in (
-            "token",
-            "double_faced_token",
-            "emblem",
-            "art_series",
-            "front_card",
-        ):
-            continue
-        if card.get("layout") in ("adventure", "prepare"):
-            # These layouts register one physical card under its front name.
-            # A face's null field (prepare faces print no colors) leaves
-            # the card's value in place.
-            front = {k: v for k, v in card["card_faces"][0].items() if v is not None}
-            by_name.setdefault(front["name"], card | front)
-        if card.get("layout") in ("modal_dfc", "transform"):
-            for face in card["card_faces"]:
-                keywords = face_keywords(
-                    card.get("keywords", []), face.get("oracle_text", "")
-                )
-                by_name.setdefault(face["name"], card | face | {"keywords": keywords})
-        by_name.setdefault(card["name"], card)
-    return by_name
-
-
-def main() -> int:
-    names = registered_names()
-    by_name = oracle_cards()
-    print(f"{len(names)} registered printed names")
-
-    cards: dict[str, dict] = {}
-    missing: list[str] = []
-    for name in names:
-        card = by_name.get(name)
-        if card is None:
-            missing.append(name)
-            print(f"  {name}: NOT FOUND on Scryfall")
-            continue
-        cards[name] = {field: card.get(field) for field in FIELDS}
-        if "loyalty" in card:
-            cards[name]["loyalty"] = card["loyalty"]
-
-    FIXTURE.parent.mkdir(parents=True, exist_ok=True)
-    FIXTURE.write_text(
-        json.dumps(dict(sorted(cards.items())), indent=2, ensure_ascii=False) + "\n"
-    )
-    print(f"wrote {FIXTURE} ({len(cards)} cards)")
-    if missing:
-        print("\nNOT on Scryfall (register invented cards as rules fixtures):")
-        for name in missing:
-            print(f"  - {name}")
+    args = parser.parse_args(argv)
+    rows = printing_rows(managym.content_pool(managym.WORLD_SETUP)["definitions"])
+    ids = {row["scryfall_id"] for row in rows}
+    try:
+        cards = printings(ids, args.bulk)
+    except (OSError, ValueError, EOFError, KeyError, TypeError) as error:
+        print(f"{args.bulk}: cannot read bulk printings: {error}", file=sys.stderr)
         return 1
+    missing = sorted(
+        (row["key"] or row["registry_name"], row["scryfall_id"])
+        for row in rows
+        if row["scryfall_id"] not in cards
+    )
+    if missing:
+        for label, printing_id in missing:
+            print(f"{label}: missing Scryfall printing {printing_id}", file=sys.stderr)
+        return 1
+
+    records: dict[str, dict[str, str]] = defaultdict(dict)
+    for printing_id in sorted(ids):
+        card = snapshot_printing(cards[printing_id])
+        set_code = card["set"]
+        if not isinstance(set_code, str) or not SET_CODE.fullmatch(set_code):
+            print(f"{printing_id}: invalid Scryfall set {set_code!r}", file=sys.stderr)
+            return 1
+        records[set_code][printing_id] = json.dumps(
+            card, ensure_ascii=False, separators=(",", ":")
+        )
+
+    directory = REPO / SNAPSHOT
+    directory.mkdir(parents=True, exist_ok=True)
+    paths = set()
+    for set_code, shard in sorted(records.items()):
+        path = directory / f"{set_code}.jsonl"
+        paths.add(path)
+        write_printing_rows(path, shard, lambda line: json.loads(line)["id"])
+    for stale in sorted(set(directory.glob("*.jsonl")) - paths):
+        stale.unlink()
+    print(f"wrote {SNAPSHOT} ({len(ids)} printings across {len(paths)} sets)")
     return 0
 
 

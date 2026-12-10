@@ -1,0 +1,1 @@
+{"card":"s99.grim_tutor","published_at":"2020-06-23","ruling_hash":"70203b7194f1","status":"tested","test":"cards::s99::grim_tutor_requires_a_card_choice_and_puts_it_into_hand_privately","summary":"Grim Tutor puts the selected card into hand without revealing its identity."}

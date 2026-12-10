@@ -1,0 +1,82 @@
+{
+  "name": "pay_for_the_counter",
+  "category": "playing_around",
+  "note": "Cast Lightning Strike with two Mountains up to pay for It'll Quench Ya!, or wait; spending mana on Iroh's Demonstration first loses to the counter.",
+  "decks": {
+    "hero": {
+      "Iroh's Demonstration": 1,
+      "Lightning Strike": 1,
+      "Mountain": 38
+    },
+    "villain": {
+      "Island": 38,
+      "It'll Quench Ya!": 1,
+      "Otter-Penguin": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "hand": [
+        "Iroh's Demonstration",
+        "Lightning Strike"
+      ],
+      "battlefield": [
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Mountain"
+        }
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Otter-Penguin"
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 2,
+  "allow_prefixes": [
+    [
+      {
+        "kind": "pass"
+      }
+    ]
+  ],
+  "win": [
+    {
+      "kind": "cast",
+      "card": "Lightning Strike"
+    },
+    {
+      "kind": "target",
+      "side": "villain",
+      "player": true
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Iroh's Demonstration"
+      }
+    ]
+  ],
+  "win_by": 1
+}

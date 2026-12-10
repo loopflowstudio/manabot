@@ -3,47 +3,10 @@ extends: concept-review
 ---
 ## Card coverage
 
-Record each finding, its narrow reproduction and the affected file or symbol
-on the review page for `realign`. When the inherited concept pass skips,
-run the cross-consumer checks below and rewrite the page only if one fails.
+Judge the batch against three outcomes: CR-faithful behavior tested against other engines' real edge cases, orthogonal shared primitives, and clean cross-consumer contracts. Update `## Review targets` in `.lf/scratch/plan.md` directly and return `advance|iterate|blocked`; even when the inherited concept pass skips, run the cross-consumer checks below and rewrite the page only if one fails.
 
-1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
-   fields, v11 observation columns, learning tokens, Commands, offers and
-   Academy prompts against the Comprehensive Rules. Verify new marks and
-   restriction badges on the affected card in a rendered Academy board.
-   When combat rules expose a gap in grouped declarations, trace both attack
-   requirements and restrictions through the grouped decision API and Academy draft.
-   Flag broken replay/forks, missing stale rejection, viewer-privacy leaks,
-   silent choice truncation or frozen input-version drift. For competing legal
-   spends, check automatic spending order (most restricted applicable mana first),
-   manual choices and the receipt's split between committed and floating mana.
-   When a card introduces X to a cost the heuristic scores, vary the announced X
-   and check that the heuristic reads the same amount the engine charges.
-2. **Inward composability.** Trace an authored card through each changed
-   mechanism and a second caller where one exists. Identify who owns its caches
-   and where work grows with board size. Check the plan's stress shapes for `card-perf`.
-   Flag card-specific engine dispatch, duplicated rules state, adapters,
-   fused multi-axis variants and obsolete predecessors. For each new option,
-   identify a card or required rules interaction that needs it. If none does,
-   recommend cutting the option and the code that handles it.
-3. **Check the fit of borrowed mechanisms.** Apply the engine constraints in
-   [card-batch](card-batch.md) to the implementation. Look for missed interactions,
-   scaling costs and rules spread across owners. For a missed interaction, give
-   `realign` the source scenario and expected outcome for a directed Rust test.
-4. **Simplification and deletion.** Check the branch diff for duplicated
-   helpers, dead code, unnecessary indirection, leftover scaffolding and stale
-   tests, listing the deepest obsolete owner first.
-   Apply the inherited disposition rule to cost flag bags, parallel value
-   or layer algebras, duplicate cast-free verbs and hand-paired keyword lists.
-5. **Workspace cross-consumer checks.** Read the recorded
-   [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)
-   and run only the missing or stale checks from that list. Run the affected
-   [card test roots](../../managym/cards/tests/cards/README.md) together with
-   `CARGO_BUILD_JOBS=2`. For engine or state changes, run the relevant rules,
-   conformance or scenario filters. If frozen conformance fails, replay the
-   recorded choices and compare outcomes before refreshing evidence. Identify
-   the first changed behavior or explain which recorded identities moved.
-
-   Also check `tests/model/test_pinned_pilot.py`, Academy fixture/schema parity and
-   `uv run python scripts/public_api.py check` when those surfaces changed.
-   Skip full games and training checks.
+- **Other engines' tests:** Tests that only confirm the implementer's reading of a card are not enough. Check that each shared mechanism and batch card reproduces the scenarios Phase, Forge, and XMage test for it ([card-batch](card-batch.md) lists where); put any missing scenario (source and expected outcome) in `## Review targets`.
+- **Rulings:** Require `oracle_rulings_ledger` and `uv run --no-project python scripts/rulings_census.py --set <set>` to pass for the batch. Before signing off on a mechanic or set, also check the release-note ledger and closing PR count table. Read each ruling and the CR against its referenced scenario, and confirm any ignored reproducer fails for its filed bug. Report both ledgers' counts as applicable and list fixed or filed divergences in the PR ([card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)).
+- **Rules fidelity & outward contracts:** Check changed rules types, offers, payment behavior (auto spends most restricted mana first; manual keeps real choices), combat declarations, and active-consumer projection — require every new mechanic's live runtime state to be visible in `Observation`, `Scene`, `text_observation`, and `Academy` (board/card/prompt), plus `known_decklist` for hidden info (leave legacy `v11` frozen). Flag broken replay/forks, viewer-privacy leaks, silent choice truncation, or frozen input drift.
+- **Orthogonal primitives & deletion:** Trace an authored card and a second caller through each changed mechanism; check cache ownership, board scaling, and `## Stress shapes`. Cut card-specific dispatch, duplicated rules state, adapters, fused multi-axis variants, and dead helpers — deepest obsolete owner first. Name the one CR rule each new or changed variant and field stands for; flag any that stands for two, restates a concept another type owns, stores a consequence where the CR fact is at hand, or cites a rule that does not say what it claims. Accept a compact encoding only with its hot path named; when aligning would cost Engine Budget or frozen vocabulary, record a flagged trade under `## Review targets` rather than blocking the batch.
+- **Cross-consumer checks:** Run missing or stale [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks) and affected [card test roots](../../managym/cards/tests/cards/README.md) (`CARGO_BUILD_JOBS=2`). Replay recorded choices to pinpoint any conformance failure before re-recording the canonical receipts in place with `./scripts/record-conformance` (never add suffixed receipt copies); check `tests/model/test_pinned_pilot.py`, Academy fixtures, and `uv run python scripts/public_api.py check` when those surfaces moved. Run `uv run --no-project python scripts/judge_qa_census.py check` (reads the committed index offline) to list questions newly qualified by the batch's cards or cleared `needs` slugs, and add those rows with witnesses in the same PR. On a Limited-set closing PR, verify `scripts/cards/coverage.py report --set <set> --close <set>` exits 0 (both collation and trophy-corpus gates), `tests/training/test_trophy_corpora.py` passes with `<set>` in `CLOSED_LIMITED_SETS`, and the PR body includes the `scripts/cards/validate_collation.py --table --set <set>` table and trophy-corpus playable/total pool counts.

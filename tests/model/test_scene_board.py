@@ -5,12 +5,12 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.scene.input import SceneInput
-from manabot.verify.representation import advance_to_next_turn
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
+from tests.fixtures.representation import advance_to_next_turn
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -253,8 +253,11 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
         ]
         focus = focused_target(cast_offer)
         assert printing(names, cast, focus) == card
-        (_, permission) = literal_parts(cast_offer)
-        assert permission.word == word("field", "permission")
+        (permission,) = [
+            part
+            for part in literal_parts(cast_offer)
+            if part.word == word("field", "permission")
+        ]
         (may_cast,) = [
             edge
             for edge in cast.edges
@@ -430,11 +433,11 @@ def test_banishing_light_holds_the_exiled_card_until_it_leaves(
     assert names[scene.nodes[link.target].definition] == "Gray Ogre"
     assert columns(scene, link.target)["zone"] == int(managym.ZoneEnum.EXILE) + 1
     position = local_policy.prepare(scene)
-    printed = position.printed_text.clone()
-    printed[link.target] = 0
+    card_rows = position.node_card.clone()
+    card_rows[link.target] = 0
     programs = local_policy.encode_programs(position.programs)
     intact, blank = local_policy.encode_scenes(
-        [position, replace(position, printed_text=printed)], programs
+        [position, replace(position, node_card=card_rows)], programs
     )
     assert not torch.allclose(intact.nodes[link.source], blank.nodes[link.source])
 

@@ -1,0 +1,93 @@
+[
+  {
+    "key": "chk.heartbeat_of_spring",
+    "scryfall_id": "6be3ba05-dce0-463b-bfe6-d51df63cc1a8",
+    "name": "Heartbeat of Spring",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "triggered_mana_abilities": [{"predicate": {"card_type": "Land"}, "output": "OneProducedType"}],
+    "text_box": "Whenever a player taps a land for mana, that player adds one mana of any type that land produced."
+  },
+  {
+    "key": "chk.myojin_of_nights_reach",
+    "scryfall_id": "13a295b0-535e-4c2d-879d-62603d1f2f1b",
+    "name": "Myojin of Night's Reach",
+    "mana_cost": "{5}{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 5,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "divinity", "count": 1}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DiscardHand", "who": "EachOpponent"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "divinity"}},
+          "op": "Ge",
+          "right": 1
+        },
+        "keywords": ["indestructible"]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "divinity",
+        "count": 1,
+        "condition": {"if": "CastFrom", "zone": "Hand", "owner": "You"}
+      }
+    ],
+    "text_box": "Myojin of Night's Reach enters with a divinity counter on it if you cast it from your hand.\nMyojin of Night's Reach has indestructible as long as it has a divinity counter on it.\nRemove a divinity counter from Myojin of Night's Reach: Each opponent discards their hand."
+  },
+  {
+    "key": "chk.otherworldly_journey",
+    "scryfall_id": "a293db52-49f2-4a9c-8ee0-054d994b7299",
+    "name": "Otherworldly Journey",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "subtypes": ["Arcane"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Exile"
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+        "frequency": "Once",
+        "expiry": "Never",
+        "remember": "Moved",
+        "program": [
+          {
+            "effect": "Move",
+            "what": "Remembered",
+            "to": "Battlefield",
+            "under": "Owner",
+            "with_counter": {"kind": "plus_one_plus_one"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it."
+  },
+  {
+    "key": "chk.time_stop",
+    "scryfall_id": "f968c5e9-12a8-4542-90b4-84e0238fa375",
+    "name": "Time Stop",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": ["EndTheTurn"],
+    "text_box": "End the turn. (Exile all spells and abilities, including this spell. The player whose turn it is discards down to their maximum hand size. Damage heals and \"this turn\" and \"until end of turn\" effects end.)"
+  }
+]

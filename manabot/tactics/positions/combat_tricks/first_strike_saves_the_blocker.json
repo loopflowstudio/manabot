@@ -1,0 +1,162 @@
+{
+  "name": "first_strike_saves_the_blocker",
+  "category": "combat_tricks",
+  "note": "Give the blocking Soldier first strike and lifelink. The life from first-strike damage keeps the unblocked menace hit from being lethal.",
+  "decks": {
+    "hero": {
+      "Earth Kingdom Soldier": 1,
+      "Enter the Avatar State": 1,
+      "Glider Kids": 1,
+      "Plains": 37
+    },
+    "villain": {
+      "Callous Inspector": 1,
+      "Fire Nation Raider": 1,
+      "Plains": 38
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": [
+        "Enter the Avatar State"
+      ],
+      "battlefield": [
+        {
+          "name": "Glider Kids"
+        },
+        {
+          "name": "Earth Kingdom Soldier",
+          "counters": {
+            "plus_one_plus_one": 2
+          }
+        },
+        {
+          "name": "Plains"
+        }
+      ]
+    },
+    "villain": {
+      "life": 7,
+      "battlefield": [
+        {
+          "name": "Fire Nation Raider",
+          "tapped": true
+        },
+        {
+          "name": "Callous Inspector",
+          "tapped": true,
+          "counters": {
+            "plus_one_plus_one": 2
+          }
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Callous Inspector"
+    },
+    {
+      "kind": "attack",
+      "card": "Fire Nation Raider"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "block",
+      "card": "Earth Kingdom Soldier",
+      "attacker": "Fire Nation Raider"
+    },
+    {
+      "kind": "decline"
+    }
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {
+      "kind": "cast",
+      "card": "Enter the Avatar State"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "card": "Earth Kingdom Soldier"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "play_land",
+      "card": "Plains"
+    },
+    {
+      "kind": "attack",
+      "card": "Earth Kingdom Soldier"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Enter the Avatar State"
+      },
+      {
+        "kind": "target",
+        "card": "Glider Kids",
+        "side": "hero"
+      }
+    ],
+    [
+      {
+        "kind": "pass"
+      }
+    ]
+  ],
+  "win_by": 3
+}

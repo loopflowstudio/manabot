@@ -21,13 +21,17 @@ export interface PtProvenance {
 
 const DURATIONS: Record<string, string> = {
   EndOfTurn: 'until end of turn',
+  EndOfCombat: 'until end of combat',
   UntilYourNextTurn: 'until your next turn',
+  YourNextUntapStep: 'through its exerter\'s next untap step',
   WhileYouControlSource: 'while its source is controlled',
   WhileSourceOnBattlefield: 'while its source remains on the battlefield',
 };
 
 export function effectLabel(effect: ContinuousEffect): string {
-  const duration = DURATIONS[effect.duration];
+  const duration = effect.duration.startsWith('WhileAffectedHasCounter(')
+    ? 'while it has the counter'
+    : DURATIONS[effect.duration];
   return [effect.source ?? 'An effect', duration].filter(Boolean).join(', ');
 }
 
@@ -107,15 +111,21 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     }
     const rest: string[] = [];
     if (grant.cost != null) rest.push(`for ${grant.cost}`);
+    if (grant.cost_increase != null) rest.push(`which costs ${grant.cost_increase} more to cast`);
+    if (grant.lands_enter_tapped) rest.push('a land played this way enters tapped');
+    if (grant.warped) rest.push('warped');
     if (grant.on_adventure) rest.push('as the permanent spell only');
     if (grant.this_turn && !grant.flashback) rest.push('this turn only');
     if (grant.through_next_turn) rest.push('until the end of their next turn');
+    if (grant.until_your_next_end_step) rest.push('until their next end step');
+    if (grant.one_of) rest.push('only one of its group');
     if (grant.own_turn_only) rest.push('during their own turn only');
     if (grant.after_turn != null) rest.push(`only after turn ${grant.after_turn}`);
     if (grant.flash) rest.push('as though it had flash');
     if (grant.any_mana) rest.push('spending mana of any type');
     if (grant.waterbend) rest.push('paying generic mana by waterbending');
     if (grant.pay_life) rest.push('paying life equal to its mana value instead of its mana cost');
+    if (grant.put_lore_counter_on_source) rest.push('a lore counter was put on its source this turn');
     if (grant.foretold) rest.push('foretold, face down');
     if (grant.face_down) rest.push('face down, seen only while it may be played');
     if (grant.prepared) rest.push('as a prepared copy kept while linked to its source');

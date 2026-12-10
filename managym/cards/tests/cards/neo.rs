@@ -8,7 +8,7 @@ use crate::support::{
 use managym::{
     agent::action::Action,
     state::{
-        card::CardType,
+        card::{CardType, CardTypes},
         game_object::ObjectId,
         mana::{Mana, SpendingContext, SpendingObject},
         permanent::CounterKind,
@@ -95,7 +95,16 @@ fn entry_choice_secluded_courtyard() {
             assert_eq!(
                 restriction.allows(&SpendingContext::Activate {
                     zone,
-                    source: SpendingObject::new(["Elf"], false, creature)
+                    source: SpendingObject::new(
+                        ["Elf"],
+                        false,
+                        &if creature {
+                            CardTypes::new([CardType::Creature])
+                        } else {
+                            CardTypes::new([CardType::Artifact])
+                        },
+                    ),
+                    equip: false,
                 }),
                 creature
             );
@@ -144,4 +153,80 @@ fn entry_choice_courtyard_prices_the_creature_ability_in_its_zone() {
     assert!(!offers_ability(&mut s, koi, 1));
     s.game_mut().state.permanents[koi].as_mut().unwrap().tapped = false;
     assert!(offers_ability(&mut s, koi, 1));
+}
+
+#[test]
+fn a_land_with_no_entry_choice_makes_no_spendable_colored_mana() {
+    let mut s = five_color_setup(&["Uncharted Haven", "Secluded Courtyard", "Llanowar Elves"]);
+    // These appearances have no entry choice, as after the Zhao interaction above.
+    let haven = s.force_permanent_on_battlefield(0, "Uncharted Haven");
+    let courtyard = s.force_permanent_on_battlefield(0, "Secluded Courtyard");
+    let elf = move_to_hand(&mut s, "Llanowar Elves");
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    activate(&mut s, haven, 0);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
+    activate(&mut s, courtyard, 0);
+    choose_mode(&mut s, 4);
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 1);
+    assert!(!castable(&mut s, elf));
+    let restriction = s.game().state.players[0].mana_pool.mana().classes()[0]
+        .0
+        .restriction
+        .as_ref()
+        .unwrap();
+    assert!(!restriction.allows(&SpendingContext::Activate {
+        zone: ZoneType::Battlefield,
+        source: SpendingObject::new(["Elf"], false, &CardTypes::new([CardType::Creature])),
+        equip: false,
+    }));
+}
+
+#[test]
+fn virus_beetle_gives_the_opponent_a_private_mandatory_discard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{offered_cards, zone_of},
+        play::{cast, fork_selecting, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::game_object::PlayerId,
+    };
+
+    let mut s = five_color_setup(&["Virus Beetle", "Gray Ogre", "Sol Ring"]);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let ring = force_new_card_in_hand(&mut s, 1, "Sol Ring");
+    let own_card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Virus Beetle");
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let choices = offered_cards(&s);
+    assert_eq!(choices.len(), 2);
+    assert!(choices.contains(&ogre) && choices.contains(&ring));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+    assert!(Observation::for_player(s.game(), PlayerId(0))
+        .action_space
+        .actions
+        .is_empty());
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(1))
+            .action_space
+            .actions
+            .len(),
+        2
+    );
+    for (discard, keep) in [(ogre, ring), (ring, ogre)] {
+        let mut branch = fork_selecting(&s, discard);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, discard), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&branch, keep), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&branch, own_card), Some(ZoneType::Hand));
+    }
 }

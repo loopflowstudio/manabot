@@ -23,16 +23,18 @@ from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import card_evaluation as evaluation, card_metrics, cards as cards_cli
 from manabot.eval.card_evaluation import (
-    card_tables,
+    CardEvaluationSpec,
+    card_benchmark,
+    deal_spec,
     evaluate_cards,
     verification_spec,
 )
 from manabot.eval.card_metrics import (
     CARD_ROLLUPS,
     CardGame,
+    game_card_tables,
     normalize,
     reduce_cards,
-    trace_card_tables,
 )
 from manabot.eval.card_page import page_data, write_page
 from manabot.eval.card_query import (
@@ -46,20 +48,25 @@ from manabot.eval.card_query import (
     card_variants,
     load_game,
 )
-from manabot.eval.card_schedule import CardConditions, admit_card_runtime
-from manabot.eval.match import play_cell
+from manabot.eval.card_schedule import (
+    RUNTIME_FIELDS,
+    CardConditions,
+    admit_card_game,
+    admit_card_runtime,
+)
+from manabot.eval.pairing import PARTICIPANTS, admit_pairing
 from manabot.infra.config import MatchConfig, ModelConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.sim.card_evidence import (
+    EvidenceRef,
     GameEvidence,
     GameTrace,
-    capture_verified_game,
+    encode_evidence,
     read_evidence,
     retain_evidence,
 )
 from manabot.sim.matchup import selected_decks
-from manabot.sim.registration import PlayerRegistration
 from manabot.sim.replay import ReplayReceipt
 from managym.card_capture import CapturedCards
 from tests.fixtures.evaluation_callbacks import bridge_callbacks
@@ -182,8 +189,7 @@ def _scheduled_fixture(
     """Synthetic metric facts with explicit schedule provenance; no replay claim."""
     conditions = CardConditions.model_validate(match.config)
     game = card_fixture(deal=conditions.deal, leg=leg)
-    names = tuple(player.name for player in match.players)
-    seats = names if leg % 2 == 0 else names[::-1]
+    seats = PARTICIPANTS if leg % 2 == 0 else PARTICIPANTS[::-1]
     matrix = conditions.authored_matchup
     decks = matrix.decks(leg) if matrix else selected_decks(leg)
     setup = (
@@ -230,7 +236,6 @@ def _fixture_play(
     """A `play` that keeps synthetic games for every leg as blobs, edited per leg."""
 
     def play(match: Match) -> Result:
-        root = Path(evaluation.os.environ["MANABOT_CARD_OUTPUT"])
         games = []
         for leg in range(8):
             game = _scheduled_fixture(match, leg, runtime)
@@ -238,13 +243,39 @@ def _fixture_play(
                 raw = game.model_dump(mode="json", by_alias=True)
                 raw.update(change[leg])
                 game = _rebind_fixture(raw)
-            games.append((retain_evidence(root, game), game))
+            games.append((encode_evidence(game), game))
         return Result(
-            tables=card_tables(match, games),
-            blobs=[(root / ref.path).read_bytes() for ref, _ in games],
+            tables=_fixture_tables(match, [(ref, game) for (_, ref), game in games]),
+            blobs=[body for (body, _), _ in games],
         )
 
     return play
+
+
+def _fixture_tables(
+    match: Match, games: Sequence[tuple[EvidenceRef, GameEvidence]]
+) -> dict[str, list[dict[str, Any]]]:
+    """Card tables of synthetic games, each admitted against its match."""
+    tables: dict[str, list[dict[str, Any]]] = {}
+    for ref, game in games:
+        participants = admit_card_game(game, match)
+        for name, rows in game_card_tables(ref, game, participants).items():
+            tables.setdefault(name, []).extend(rows)
+    return tables
+
+
+def _fixture_cards(
+    spec: CardEvaluationSpec, directory: Path, play: Callable[[Match], Result]
+) -> None:
+    """Store `play`'s results under the card benchmark `evaluate_cards` declares."""
+    with evaluating(
+        card_benchmark(spec),
+        experiment=spec.experiment,
+        directory=directory,
+        resume=True,
+        run=spec.run,
+    ) as active:
+        active.play(play)
 
 
 @pytest.mark.parametrize("native_column", ["absent", "mixed", "corrupt"])
@@ -270,8 +301,7 @@ def test_audit_preserves_card_position_before_game_seat_column(
                 row["game_seat"] = 1 if row["on_play"] else 0
         return result
 
-    monkeypatch.setattr(evaluation, "play_card_match", play)
-    evaluate_cards(spec, tmp_path)
+    _fixture_cards(spec, tmp_path, play)
     with card_db(spec.experiment, tmp_path) as db:
         result = audit(db, tmp_path)
     assert result.games == 8
@@ -387,45 +417,16 @@ def test_draws_zero_denominator_and_missing_facts_are_explicit(tmp_path: Path) -
         CapturedCards.model_validate(raw)
 
 
-@pytest.mark.parametrize(
-    ("corruption", "error"),
-    [
-        ("games", "eight legs per deal"),
-        ("participants", "eight legs per deal"),
-        ("name", "participant differs from registration"),
-    ],
-)
-def test_execution_rejects_invalid_participant_schedule(
-    corruption: str, error: str
-) -> None:
+@pytest.mark.parametrize("corruption", ["games", "participants"])
+def test_execution_rejects_invalid_participant_schedule(corruption: str) -> None:
     spec = verification_spec(8)
-    entrants = tuple(
-        Code(
-            name=player.player_id,
-            config={"registration": player.model_dump(mode="json")},
-        )
-        for player in spec.players
-    )
+    match = card_benchmark(spec).seatings[0].matches()[0]
     if corruption == "participants":
-        entrants = entrants[:1]
-    elif corruption == "name":
-        entrants = (
-            entrants[0].model_copy(update={"name": "other-player"}),
-            entrants[1],
-        )
-    match = Match(
-        players=entrants,
-        games=4 if corruption == "games" else 8,
-        config=CardConditions(
-            deal=spec.deals[0],
-            key=spec.key,
-            authored_matchup=spec.authored_matchup,
-            game_seconds=spec.game_seconds,
-            max_commands=spec.max_commands,
-        ).model_dump(mode="json"),
-    )
-    with pytest.raises(ValueError, match=error):
-        evaluation.play_card_match(match)
+        match = match.model_copy(update={"players": match.players[:1]})
+    else:
+        match = match.model_copy(update={"games": 4, "index": None})
+    with pytest.raises(ValueError, match="two players and every declared leg"):
+        admit_pairing(match, deal_spec(match))
 
 
 def test_native_evaluation_resumes_delivers_and_audits(tmp_path: Path) -> None:
@@ -433,9 +434,7 @@ def test_native_evaluation_resumes_delivers_and_audits(tmp_path: Path) -> None:
     source = tmp_path / "source"
     result = evaluate_cards(spec, source)
     assert result.played == 1
-    selection = CardSelection(
-        experiment=spec.experiment, subjects=(spec.players[0].player_id,)
-    )
+    selection = CardSelection(experiment=spec.experiment, subjects=(spec.players[0],))
     with card_db(spec.experiment, source) as db:
         data = card_data(db, selection)
         assert data.cards and sum(data.opponents.values()) == 8
@@ -448,9 +447,8 @@ def test_native_evaluation_resumes_delivers_and_audits(tmp_path: Path) -> None:
         run, game_id = db.execute(
             "select run, game from card_plays order by game limit 1"
         ).fetchone()
-        # Capture leaves every command, frame, state and outcome unchanged.
         game = load_game(db, source, run, game_id)
-        assert capture_verified_game(game.trace) == game
+        assert game.trace.is_record and game.game == game_id
     resumed = evaluate_cards(spec, source)
     assert resumed.played == 0
     # Ordinary Etude delivery carries the evidence with the tables.
@@ -473,15 +471,12 @@ def test_all_excluded_games_have_no_card_rates(
     spec = verification_spec(8)
     assert spec.authored_matchup is not None
     runtime = runtime_fingerprints(match_config=spec.authored_matchup.match())
-    monkeypatch.setattr(
-        evaluation,
-        "play_card_match",
+    _fixture_cards(
+        spec,
+        tmp_path,
         _fixture_play(runtime, {leg: {"outcome": outcome} for leg in range(8)}),
     )
-    evaluate_cards(spec, tmp_path)
-    selection = CardSelection(
-        experiment=spec.experiment, subjects=(spec.players[0].player_id,)
-    )
+    selection = CardSelection(experiment=spec.experiment, subjects=(spec.players[0],))
     with card_db(spec.experiment, tmp_path) as db:
         # Etude omits a column when every retained value is null.
         assert "win" not in {
@@ -496,7 +491,7 @@ def test_all_excluded_games_have_no_card_rates(
         page = page_data(db, selection)
         assert page["runs"] == data.runs
         assert page["subjects"] == sorted(data.subjects.values())
-        assert page["positions"] == ["draw", "play"]
+        assert page["seats"] == ["draw", "play"]
         for field in ("opponents", "decks", "opponent_decks"):
             assert page[field]
         variants = page["variants"]
@@ -538,19 +533,16 @@ def test_failed_games_are_exclusions_and_failed_matches_are_counted(
             raise RuntimeError("interrupted fixture")
         return fixture(match)
 
-    monkeypatch.setattr(evaluation, "play_card_match", play)
     with pytest.raises(Exception, match="match_failed"):
-        evaluate_cards(spec, tmp_path)
-    selection = CardSelection(
-        experiment=spec.experiment, subjects=(spec.players[0].player_id,)
-    )
+        _fixture_cards(spec, tmp_path, play)
+    selection = CardSelection(experiment=spec.experiment, subjects=(spec.players[0],))
     with card_db(spec.experiment, tmp_path) as db:
         data = card_data(db, selection)
     # The crash and timeout leave six eligible games of their deal, not zero.
     assert data.games == 6 and data.excluded == {"crash": 1, "timeout": 1}
     assert data.failed_matches == 1
-    retried = evaluate_cards(spec, tmp_path)
-    assert retried.played == 1
+    _fixture_cards(spec, tmp_path, play)
+    assert calls == 3
     with card_db(spec.experiment, tmp_path) as db:
         data = card_data(db, selection)
     assert data.games == 12 and data.failed_matches == 0
@@ -565,9 +557,7 @@ def test_runs_pool_into_their_experiment_and_filters_narrow_them(
     spec = verification_spec(8)
     assert spec.authored_matchup is not None
     runtime = runtime_fingerprints(match_config=spec.authored_matchup.match())
-    monkeypatch.setattr(
-        evaluation, "play_card_match", _fixture_play(runtime, {2: {"outcome": "crash"}})
-    )
+    fixture = _fixture_play(runtime, {2: {"outcome": "crash"}})
     commits = iter(["1" * 40, "2" * 40, "3" * 40])
     for run, deals, experiment in (
         ("first", (1,), spec.experiment),
@@ -576,13 +566,14 @@ def test_runs_pool_into_their_experiment_and_filters_narrow_them(
     ):
         commit = next(commits)
         monkeypatch.setattr(card_metrics, "source_commit", lambda c=commit: c)
-        evaluate_cards(
+        _fixture_cards(
             spec.model_copy(
                 update={"run": run, "deals": deals, "experiment": experiment}
             ),
             tmp_path,
+            fixture,
         )
-    subject = spec.players[0].player_id
+    subject = spec.players[0]
     with card_db(spec.experiment, tmp_path) as db:
         pooled = card_data(
             db, CardSelection(experiment=spec.experiment, subjects=(subject,))
@@ -594,7 +585,7 @@ def test_runs_pool_into_their_experiment_and_filters_narrow_them(
             CardSelection(
                 experiment=spec.experiment,
                 subjects=(subject,),
-                opponents=(spec.players[1].player_id,),
+                opponents=(spec.players[1],),
             ),
         )
         assert opponent.model_dump(exclude={"selection"}) == pooled.model_dump(
@@ -636,7 +627,6 @@ def test_runs_pool_into_their_experiment_and_filters_narrow_them(
         ("seat", "seat/deck assignment"),
         ("deck_label", "seat/deck assignment"),
         ("deck_setup", "seat/deck assignment"),
-        ("observation_abi_sha256", "runtime setup/ABI"),
         ("matchup_sha256", "runtime setup/ABI"),
     ],
 )
@@ -646,23 +636,7 @@ def test_each_game_is_admitted_against_its_schedule(
     spec = verification_spec(8)
     assert spec.authored_matchup is not None
     runtime = runtime_fingerprints(match_config=spec.authored_matchup.match())
-    match = Match(
-        players=tuple(
-            Code(
-                name=p.player_id,
-                config={"registration": p.model_dump(mode="json")},
-            )
-            for p in spec.players
-        ),
-        games=8,
-        config=CardConditions(
-            deal=spec.deals[0],
-            key=spec.key,
-            authored_matchup=spec.authored_matchup,
-            game_seconds=spec.game_seconds,
-            max_commands=spec.max_commands,
-        ).model_dump(mode="json"),
-    )
+    match = card_benchmark(spec).seatings[0].matches()[0]
     raw = _scheduled_fixture(match, 1, runtime).model_dump(mode="json", by_alias=True)
     if corruption == "deal":
         raw["deal"] += 1
@@ -677,7 +651,7 @@ def test_each_game_is_admitted_against_its_schedule(
         raw["trace"]["data"]["runtime_identities"][corruption] = "b" * 64
     game = _rebind_fixture(raw)
     with pytest.raises(ValueError, match=error):
-        card_tables(match, [(retain_evidence(tmp_path, game), game)])
+        admit_card_game(game, match)
 
 
 @pytest.mark.parametrize(
@@ -688,7 +662,7 @@ def test_audit_binds_games_to_their_declared_runtime(field: str) -> None:
     spec = verification_spec(8)
     assert spec.authored_matchup is not None
     runtime = runtime_fingerprints(match_config=spec.authored_matchup.match())
-    identity = {key: runtime[key] for key in evaluation.RUNTIME_FIELDS}
+    identity = {key: runtime[key] for key in RUNTIME_FIELDS}
     if field == "world":
         # An environment and its games declared before the world label was
         # removed carry it, and are still held to it.
@@ -699,23 +673,7 @@ def test_audit_binds_games_to_their_declared_runtime(field: str) -> None:
         files=canonical_sha256(identity),
         config={**identity, "capture_version": 1, "metric_version": "gih-copies-v1"},
     )
-    match = Match(
-        players=tuple(
-            Code(
-                name=p.player_id,
-                config={"registration": p.model_dump(mode="json")},
-            )
-            for p in spec.players
-        ),
-        games=8,
-        config=CardConditions(
-            deal=spec.deals[0],
-            key=spec.key,
-            authored_matchup=spec.authored_matchup,
-            game_seconds=spec.game_seconds,
-            max_commands=spec.max_commands,
-        ).model_dump(mode="json"),
-    )
+    match = card_benchmark(spec).seatings[0].matches()[0]
     game = _scheduled_fixture(match, 0, runtime)
     admit_card_runtime(game, environment)
     raw = game.model_dump(mode="json", by_alias=True)
@@ -755,33 +713,7 @@ def test_tiny_checkpoint_match_captures_verified_native_facts(tmp_path: Path) ->
         path,
         player_configs=EnvMatch(spec.authored_matchup.match()).to_rust(),
     )
-    candidate = PlayerRegistration.model_validate(
-        {
-            **spec.players[0].model_dump(),
-            "runner_kind": "checkpoint",
-            "source_sha256": None,
-            "role": "challenger",
-            "checkpoint_sha256": file_sha256(path),
-            "checkpoint_bytes": path.stat().st_size,
-            "parameter_count": sum(p.numel() for p in agent.parameters()),
-            "training_seed": 23,
-            "artifact_id": "untrained-fixture-23",
-            "evidence_class": "fixture",
-            "player_spec": {
-                "kind": "checkpoint",
-                "deterministic": False,
-                "device": "cpu",
-                "batch_size": 1,
-                "allow_deck_repetition": True,
-            },
-        }
-    )
-    spec = spec.model_copy(
-        update={
-            "players": (candidate, spec.players[1]),
-            "checkpoints": {candidate.player_id: path},
-        }
-    )
+    spec = spec.model_copy(update={"players": (str(path), "random")})
     evaluate_cards(spec, tmp_path / "evaluation")
     with card_db(spec.experiment, tmp_path / "evaluation") as db:
         # The checkpoint digest selects the subject, as an artifact would.
@@ -993,7 +925,7 @@ def test_card_page_keeps_excluded_choices_in_a_mixed_cohort(tmp_path: Path) -> N
         assert page["runs"] == ("run",)
         assert page["subjects"] == ["subject"]
         assert page["opponents"] == ["rival"]
-        assert page["positions"] == ["draw", "play"]
+        assert page["seats"] == ["draw", "play"]
         assert page["decks"] == page["opponent_decks"] == ["green", "red"]
         variants = page["variants"]
         assert isinstance(variants, dict)
@@ -1043,77 +975,8 @@ def test_card_page_with_no_matching_games(
         "runs",
         "subjects",
         "opponents",
-        "positions",
+        "seats",
         "decks",
         "opponent_decks",
     ):
         assert data[field] == []
-
-
-def test_any_evaluation_can_deliver_card_data_beside_its_own_tables(
-    tmp_path: Path,
-) -> None:
-    """An eval that calls `play_cell` itself adds card tables with one call."""
-    spec = verification_spec(8)
-    first, second = spec.players
-    root = tmp_path / "scratch"
-
-    def play(match: Match) -> Result:
-        out = root / "games" / match.key
-        out.mkdir(parents=True)
-        rows, trace, _ = play_cell(
-            key=spec.key,
-            player_a=first,
-            player_b=second,
-            deal_seeds=(int(match.config["deal"]),),
-            out_dir=out,
-            game_seconds=spec.game_seconds,
-            max_commands=spec.max_commands,
-            authored_matchup=spec.authored_matchup,
-            matchup_mode="all",
-            legs=(0, 1),
-            card_evidence_dir=root,
-        )
-        own = {"games": [{"seat": 0, "score": float(r["score_a"] or 0)} for r in rows]}
-        cards = trace_card_tables(root, trace, (first.player_id, second.player_id))
-        return Result(tables={**own, **cards.tables}, blobs=cards.blobs)
-
-    with evaluating(
-        Environment(name="grid", files="a" * 64),
-        experiment="grid-like",
-        matches=[
-            Match(
-                players=(
-                    Code(name=first.player_id),
-                    Code(name=second.player_id),
-                ),
-                config={"deal": spec.deals[0]},
-            )
-        ],
-        run="grid",
-        directory=tmp_path,
-    ) as active:
-        active.play(play)
-    with card_db("grid-like", tmp_path) as db:
-        data = card_data(
-            db, CardSelection(experiment="grid-like", subjects=(first.player_id,))
-        )
-        assert data.games + sum(data.excluded.values()) == 2 and data.cards
-        assert {r[0] for r in db.execute("show tables").fetchall()} >= {
-            "games",
-            "card_plays",
-        }
-        assert not list(root.rglob("*.json.gz")), "handed-over evidence remains"
-        checked = audit(db, tmp_path)
-        assert (checked.games, checked.problems) == (2, ())
-        row = db.execute(
-            "select path from duckdb_databases() where database_name = current_database()"
-        ).fetchone()
-        assert row is not None and row[0] is not None
-        db_path = str(row[0])
-    with duckdb.connect(db_path) as writable:
-        writable.execute("update card_counts set gih_copies = gih_copies + 1")
-    with card_db("grid-like", tmp_path) as db:
-        assert len(audit(db, tmp_path).problems) == 2
-    with pytest.raises(ValueError, match="card_evidence_dir"):
-        trace_card_tables(root, {}, (first.player_id, second.player_id))

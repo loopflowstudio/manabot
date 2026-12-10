@@ -32,6 +32,7 @@ from manabot.policy.spans import ObservationSelection
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.choice_inputs import reorder_offers
 import managym
+from tests.fixtures.naming import root_span
 from tests.fixtures.observation_rows import observation_arrays, vector_arrays
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 from tests.model.prepared_routes import device_input
@@ -291,7 +292,8 @@ def test_catalog_naming_large_support_learns_and_rejects_wrong_binding(
     values = _acting_input(root, space)
     raw = root.observation_for_player(0)
     groups = [action.name_group for action in raw.action_space.actions]
-    assert len(groups) == -(-len(catalog) // managym.NAME_BRANCHING)
+    span, prompts = root_span(len(catalog))
+    assert len(groups) == -(-len(catalog) // span)
     model = ActorCritic(space, ModelConfig(hidden_dim=16, attention_on=False))
     tensors = _acting(root)
     logits, _ = model(device_input(model, tensors))
@@ -327,20 +329,25 @@ def test_catalog_naming_large_support_learns_and_rejects_wrong_binding(
         np.testing.assert_array_equal(published[key][0], expected, err_msg=key)
     frame = json.loads(root.semantic_decision_frame_json())
     assert json.loads(vector.semantic_decision_frames_json()[0]) == frame
+    # Descend to the prompt that names catalog entry 512, comparing both routes.
     leaf = root.clone_env()
-    group_command = _command(frame, target, "large-group")
-    leaf.step_semantic_command(group_command)
-    vector.step_into_buffers([target])
-    leaf_frame = json.loads(leaf.semantic_decision_frame_json())
-    assert json.loads(vector.semantic_decision_frames_json()[0]) == leaf_frame
-    leaf_values = _acting_input(leaf, space)
-    published = _published(vector, space)
-    for key, expected in leaf_values.items():
-        np.testing.assert_array_equal(published[key][0], expected, err_msg=key)
+    while True:
+        row, is_leaf = _offer_toward(leaf, catalog[512].name)
+        if is_leaf:
+            break
+        frame = json.loads(leaf.semantic_decision_frame_json())
+        group_command = _command(frame, row, "large-group")
+        leaf.step_semantic_command(group_command)
+        vector.step_into_buffers([row])
+        leaf_frame = json.loads(leaf.semantic_decision_frame_json())
+        assert json.loads(vector.semantic_decision_frames_json()[0]) == leaf_frame
+        leaf_values = _acting_input(leaf, space)
+        published = _published(vector, space)
+        for key, expected in leaf_values.items():
+            np.testing.assert_array_equal(published[key][0], expected, err_msg=key)
     with pytest.raises(Exception, match="revision|stale"):
         leaf.step_semantic_command(group_command)
     leaf_tensors = _acting(leaf)
-    row = 512 - first
     assert leaf_values["name_candidates"][row, 0] == 513
     model.zero_grad()
     trained = _supervised_step(model, leaf_tensors, row)
@@ -368,7 +375,7 @@ def test_catalog_naming_large_support_learns_and_rejects_wrong_binding(
             # Group navigation changes the pending prompt and nothing else.
             assert branch.state_digest() != before
             assert not branch.observation_for_player(0).opponent.main_counts
-        assert len(commands) == 2
+        assert len(commands) == prompts
         replay = root.clone_env()
         for command in commands:
             replay.step_semantic_command(command)
@@ -761,7 +768,7 @@ def test_equal_rule_names_learn_opposite_public_preferences(
     with patch.object(
         model.name_candidates,
         "public_definitions",
-        side_effect=lambda programs, *, bucketed: programs,
+        side_effect=lambda programs: programs,
     ):
         indistinguishable, _ = model(device_input(model, paired()))
         torch.testing.assert_close(

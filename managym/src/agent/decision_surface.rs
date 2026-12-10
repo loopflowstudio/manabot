@@ -255,7 +255,7 @@ impl Game {
                         self.object_event_ref(object)?;
                         bindings.push((offer, 1, candidate, object));
                     }
-                    Target::GraveyardCard(object) => {
+                    Target::GraveyardCard(object) | Target::ExiledCard(object) => {
                         self.state.live(object)?;
                     }
                     Target::StackSpell(_) | Target::StackAbility(_) => {
@@ -450,7 +450,7 @@ impl Game {
         let [requirement] = requirements.as_ref() else {
             return None;
         };
-        (card.optional_cost().is_none()
+        (!card.has_cast_choice()
             && requirement.spec.is_any_target()
             && requirement.min == 1
             && requirement.max == 1)

@@ -1,0 +1,54 @@
+[
+  {
+    "key": "mh3.consign_to_memory",
+    "scryfall_id": "bc95af55-d1dd-4fe6-adb0-3ad6db20d986",
+    "name": "Consign to Memory",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Replicate": "{1}"}],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {
+          "select": "Target",
+          "zones": ["Stack"],
+          "none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}],
+          "abilities": {"kind": "Triggered"}
+        }
+      }
+    ],
+    "text_box": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell."
+  },
+  {
+    "key": "mh3.necrodominance",
+    "scryfall_id": "ffc0109c-f939-4424-820e-d6e60cacd794",
+    "name": "Necrodominance",
+    "mana_cost": "{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "ChooseValue",
+              "kind": "LifeToPay",
+              "effects": [{"effect": "DrawCards", "count": "ChosenNumber"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": {"Set": 5}}}],
+    "replacement_effects": [
+      {"replace": "Skip", "who": "You", "what": {"Step": "Draw"}},
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"whose": {"owned_by": "You"}, "include_tokens": true}},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead."
+  }
+]

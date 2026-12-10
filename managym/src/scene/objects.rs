@@ -1,7 +1,7 @@
 //! Visible cards, remembered zone facts and the remaining disclosed deck pool.
 use super::{
-    answer, nodes::POOL_ZONE, program, AnswerLabel, CardFrame, EdgeKind, NodeData, ObjectNode,
-    Projection, SceneReadError,
+    answer, nodes::POOL_ZONE, program, runtime_facts, AnswerLabel, CardFrame, EdgeKind, NodeData,
+    ObjectNode, Projection, SceneReadError,
 };
 use crate::{
     agent::{action::Action, observation::visit_visible_cards},
@@ -9,7 +9,7 @@ use crate::{
     flow::decision::{Decision, SelectionOrigin},
     state::{
         card::{CardDefId, Keywords, PrintedCharacteristics},
-        game_object::{Object, ObjectId, PlayerId},
+        game_object::{Object, ObjectId, ObjectKind, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -25,6 +25,8 @@ impl Projection<'_> {
         });
         let mut shown_hand = BTreeMap::<CardDefId, u32>::new();
         let mut preparations = Vec::new();
+        let mut counters = Vec::new();
+        let mut emblem_choices = Vec::new();
         visit_visible_cards(game, &visible, |object, zone| {
             if matches!(zone, ZoneType::Battlefield | ZoneType::Stack) {
                 return;
@@ -42,10 +44,32 @@ impl Projection<'_> {
                 _ => {}
             }
             let node = self.live_card(object, Some(zone));
+            if let Some(object_counters) = game.state.object_counters.get(&object) {
+                counters.push((node, object_counters));
+            }
+            if let Some(choice) = record.emblem_choice() {
+                emblem_choices.push((node, choice));
+            }
+            if zone == ZoneType::Graveyard {
+                runtime_facts::graveyard_card_programs(
+                    &game.state.turn,
+                    object,
+                    self.reads,
+                    &mut self.nodes[node].programs,
+                );
+            }
             if let Some(source) = game.preparation_source(object) {
                 preparations.push((node, object, source));
             }
         });
+        for (node, choice) in emblem_choices {
+            self.entry_answer(node, choice)?;
+        }
+        for (node, counters) in counters {
+            for counter in counters.iter() {
+                self.nodes[node].programs.push(program(&counter)?);
+            }
+        }
         for link in &game.state.exile_links {
             if game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile) {
                 if let Some(&holder) = self.cards.get(&link.source) {
@@ -132,11 +156,15 @@ impl Projection<'_> {
             return node;
         }
         let record = self.game.state.entry_object(object);
+        let mut data = self.live_frame(object, record, record.keywords);
+        data.is_token = matches!(record.kind(), ObjectKind::Token | ObjectKind::Copy).into();
+        data.face_down =
+            (zone == Some(ZoneType::Exile) && self.game.is_face_down_in_exile(object)).into();
         let node = self.zone_card(
             zone.map_or(0, |zone| zone as i32 + 1),
             record.owner,
             Some(record.definition_id),
-            self.live_frame(object, record, || record.keywords),
+            data,
         );
         self.cards.insert(object, node);
         node
@@ -146,7 +174,7 @@ impl Projection<'_> {
         &self,
         object: ObjectId,
         record: &Object,
-        keywords: impl FnOnce() -> Keywords,
+        keywords: Keywords,
     ) -> ObjectNode {
         if !self.card_frames {
             return ObjectNode::default();
@@ -163,7 +191,7 @@ impl Projection<'_> {
                 ..CardFrame::new(
                     &record.types,
                     record.is_legendary(),
-                    keywords(),
+                    keywords,
                     game.object_mana_value(object),
                 )
             },
@@ -242,18 +270,20 @@ impl Projection<'_> {
                         }
                     }
                 }
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: SelectionOrigin::OutsideGame,
                     selected,
                     player,
                     ..
                 } if *player == self.viewer => {
+                    // A search of the library and outside the game offers
+                    // both: library cards keep their zone.
                     for &object in selected {
-                        self.live_card(object, None);
+                        self.live_card(object, game.state.zones.zone_of(object));
                     }
                     for action in actions {
                         if let Action::SelectCard { object, .. } = action {
-                            self.live_card(*object, None);
+                            self.live_card(*object, game.state.zones.zone_of(*object));
                         }
                     }
                 }

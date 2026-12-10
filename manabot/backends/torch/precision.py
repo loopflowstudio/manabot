@@ -2,6 +2,7 @@
 
 BF16 applies to the forward pass. Callers read outputs and accumulate learning
 terms in float32, and weights and optimizer state keep their original dtype.
+Packed cuDNN GRUs run their recurrence in float32 during BF16 training.
 """
 
 from contextlib import AbstractContextManager, nullcontext
@@ -14,10 +15,12 @@ _PROCESS_TF32 = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.all
 
 
 def apply_matmul_precision(precision: str) -> None:
-    """Set the TF32 switches a stage runs under: on for tf32, else the process's own."""
+    """Set the TF32 switches for the stage's declared precision."""
     matmul, cudnn = (True, True) if precision == "tf32" else _PROCESS_TF32
     torch.backends.cuda.matmul.allow_tf32 = matmul
-    torch.backends.cudnn.allow_tf32 = cudnn
+    # TF32 amplifies batch-shape rounding in packed cuDNN GRUs. A cache miss
+    # and a full learner bank can then straddle BF16 rounding boundaries.
+    torch.backends.cudnn.allow_tf32 = cudnn and precision != "bf16"
 
 
 def validate_precision(precision: str, device: torch.device) -> None:

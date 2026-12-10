@@ -1,11 +1,10 @@
-"""The prepared spell belongs to its exact source until cast. Codie copies its face."""
+"""A prepared copy belongs to its exact source until cast. Codie copies the prepare spell."""
 
 from dataclasses import replace
 
 import pytest
 import torch
 
-from manabot.scene.input import SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
@@ -39,7 +38,6 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
         ("Codie, Ravenous Codex", "Forest") + ("Mountain",) * 6 + ("Island",) * 2,
     )
     choose(env, f"({creatures[0]})")
-    choose(env, "Choose {R} for {R/G}")
     resolve(env)
     choose(env, f"({creatures[1]})")
     resolve(env)
@@ -76,7 +74,7 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
         (link,) = [a for a in scene.edges if relation(a, "Source")]
         assert scene.nodes[link.target].definition == kept_printing
         assert [columns(scene, i)["stack_depth"] for i in (copy, original)] == [1, 2]
-        assert [columns(scene, i)["from_prepared"] for i in (copy, original)] == [0, 1]
+        assert all(columns(scene, i)["from_prepared"] for i in (copy, original))
         assert all(columns(scene, i)["is_copy"] for i in (copy, original))
         assert scene.nodes[copy].programs == scene.nodes[original].programs == [body]
         choose(env, "Pass priority")
@@ -165,10 +163,12 @@ def copy_pair() -> tuple[_Scene, _Scene]:
         scene = observe(branch)
         top, copy = spells(scene)
         assert about(scene) == top and columns(scene, top)["is_copy"] == 0
-        assert (
-            columns(scene, copy)["is_copy"]
-            and not columns(scene, copy)["from_prepared"]
-        )
+        assert columns(scene, copy)["is_copy"]
+        assert columns(scene, copy)["from_prepared"]
+        viewer = branch.current_agent_index()
+        assert viewer is not None
+        _, restored_copy = branch.observation_for_player(viewer).stack_objects
+        assert restored_copy.from_prepared and restored_copy.mana_spent == 0
         pair.append(scene)
     left, right = pair
     _, occurrence = spells(left)
@@ -185,42 +185,22 @@ def test_lower_copy_program_reaches_counter_or_pass(
     copy_pair: tuple[_Scene, _Scene],
 ) -> None:
     policy = seeded_policy()
-
-    def read_features(
-        position: SceneInput[torch.Tensor], copy: int
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        features: list[torch.Tensor] = []
-
-        def capture(module: torch.nn.Module, args: tuple[torch.Tensor, ...]) -> None:
-            features.append(args[0].detach())
-
-        # Check what each head can read before its learned scalar projection.
-        # read_priority also checks that both outputs depend on the copy row.
-        with (
-            policy.score.register_forward_pre_hook(capture),
-            policy.value.register_forward_pre_hook(capture),
-        ):
-            prompt, _, _ = read_priority(policy, position, copy)
-        actor, critic = features
-        counter, pass_priority = actor
-        return prompt, counter - pass_priority, critic
-
     readings = []
     for scene in copy_pair:
         _, copy = spells(scene)
         position = policy.prepare(scene)
         # Both copies retain their creature's catalog join. Isolate the
         # lower spell's effect text at an otherwise identical priority choice.
-        printed = position.printed_text.clone()
-        printed[copy] = 0
-        isolated = replace(position, printed_text=printed)
+        card_rows = position.node_card.clone()
+        card_rows[copy] = 0
+        isolated = replace(position, node_card=card_rows)
         blank = isolated.node_text.clone()
         blank[isolated.text_node == copy] = 0
         readings.append(
             (
-                read_features(position, copy),
-                read_features(isolated, copy),
-                read_features(replace(isolated, node_text=blank), copy),
+                read_priority(policy, position, copy),
+                read_priority(policy, isolated, copy),
+                read_priority(policy, replace(isolated, node_text=blank), copy),
             )
         )
     left, right = readings

@@ -296,7 +296,8 @@ fn playing_a_plain_land_for_turn_stays_interchangeable_for_manual_payment() {
         .permanents
         .iter()
         .flatten()
-        .any(|p| p.summoning_sick && p.entered_this_turn(mountains.state.turn.turn_number)));
+        .any(|p| p.without_continuous_control
+            && p.entered_this_turn(mountains.state.turn.turn_number)));
     cast(&mut mountains);
     assert!(mountains.pending_choice.is_none());
     assert_eq!(untapped(&mountains), ["Mountain"]);
@@ -458,9 +459,10 @@ fn a_dual_paying_generic_mana_skips_only_equivalent_colors() {
         .position(|label| label == "Tap Kyoshi Village for {G}/{W}")
         .unwrap();
     game.step(dual).unwrap();
-    assert_eq!(owed(&game), "{1}");
+    assert_eq!(owed(&game), "{2}{R}");
     assert_eq!(taps(&game).len(), 2);
-    assert_eq!(committed(&game).len(), 2);
+    assert!(committed(&game).is_empty());
+    assert_eq!(game.state.players[0].mana_pool.total(), 2);
 }
 
 #[test]
@@ -1094,11 +1096,10 @@ fn tap(game: &mut Game, land: &str) {
     game.step(index).unwrap();
 }
 
-/// CR 601.2g-h: mana a payer makes while paying a cost pays toward it as it
-/// is made. The owed cost ticks down, the unit joins the receipt with its
-/// source and the decision names it, as a convoke tap does.
+/// CR 601.2g-h: mana abilities fill the pool without paying the spell.
+/// The full price and empty receipt remain until spending begins.
 #[test]
-fn mana_made_while_paying_commits_to_the_cost() {
+fn mana_made_while_paying_stays_in_the_pool_until_spending() {
     let mut game = game(&["Mountain", "Mountain", "Forest", "Forest"]);
     cast(&mut game);
     assert_eq!(owed(&game), "{2}{R}");
@@ -1114,13 +1115,13 @@ fn mana_made_while_paying_commits_to_the_cost() {
         "{labels:?}"
     );
     tap(&mut game, "Forest");
-    assert_eq!(owed(&game), "{1}{R}");
-    assert_eq!(committed(&game), ["{G} from Forest"]);
-    assert_eq!(game.state.players[0].mana_pool, Mana::default());
-    // A red unit pays the red pip, which leaves the most that can pay the rest.
+    assert_eq!(owed(&game), "{2}{R}");
+    assert!(committed(&game).is_empty());
+    assert_eq!(game.state.players[0].mana_pool, Mana::parse("G"));
     tap(&mut game, "Mountain");
-    assert_eq!(owed(&game), "{1}");
-    assert_eq!(committed(&game), ["{G} from Forest", "{R} from Mountain"]);
+    assert_eq!(owed(&game), "{2}{R}");
+    assert!(committed(&game).is_empty());
+    assert_eq!(game.state.players[0].mana_pool, Mana::parse("GR"));
 
     // A fork at the last tap finishes once each way.
     for last in ["Mountain", "Forest"] {
@@ -1130,10 +1131,14 @@ fn mana_made_while_paying_commits_to_the_cost() {
         let receipt = spell_receipt(&fork, "Gray Ogre");
         let colors: Vec<u8> = receipt.mana().iter().map(|unit| unit.color).collect();
         let third = if last == "Forest" { GREEN } else { RED };
-        assert_eq!(colors, [GREEN, RED, third]);
+        assert_eq!(colors[0], RED);
+        assert_eq!(
+            colors.iter().filter(|&&color| color == GREEN).count(),
+            1 + usize::from(third == GREEN)
+        );
         assert_eq!(untapped(&fork).len(), 1);
         assert_eq!(fork.state.players[0].mana_pool, Mana::default());
-        assert_eq!(owed(&game), "{1}");
+        assert_eq!(owed(&game), "{2}{R}");
     }
 }
 
@@ -1155,6 +1160,7 @@ fn required_sol_ring_can_leave_a_mountain_or_floating_mana() {
     if game.pending_choice.is_some() {
         pay_cost(&mut game);
     }
+    finish_spending(&mut game);
     assert_eq!(spell_receipt(&game, "Gray Ogre").total(), 3);
     assert!(untapped(&game).is_empty());
     assert_eq!(game.state.players[0].mana_pool, Mana::parse("C"));
@@ -1176,23 +1182,39 @@ fn surplus_of_mana_made_while_paying_floats() {
     cast(&mut game);
     tap(&mut game, "Mountain");
     tap(&mut game, "Forest");
-    assert_eq!(owed(&game), "{1}");
-    // The Sol Ring's {C} paid the last {1}: the Ogre is cast, the surplus
-    // floats.
+    assert_eq!(owed(&game), "{2}{R}");
     tap(&mut game, "Sol Ring");
-    assert!(game.pending_choice.is_none());
-    assert_eq!(untapped(&game), ["Mountain"]);
-    assert_eq!(
-        spell_receipt(&game, "Gray Ogre").amounts(),
-        [0, 0, 0, 1, 1, 1]
-    );
-    assert_eq!(game.state.players[0].mana_pool, Mana::parse("C"));
+    assert_eq!(game.state.players[0].mana_pool, Mana::parse("RG2"));
+    assert!(committed(&game).is_empty());
+    pay_cost(&mut game);
+    // Choosing colorless first still leaves a real choice for the second
+    // generic pip. The earlier Forest mana was not earmarked for the cost.
+    let spend_color = |game: &mut Game, symbol: &str| {
+        let label = format!("Spend {{{symbol}}} (expires at step end)");
+        let index = payment_labels(game)
+            .iter()
+            .position(|offer| *offer == label)
+            .unwrap_or_else(|| panic!("missing {label}"));
+        game.step(index).unwrap();
+    };
+    spend_color(&mut game, "C");
+    for (spend, float, amounts) in [
+        ("G", "C", [0, 0, 0, 1, 1, 1]),
+        ("C", "G", [0, 0, 0, 1, 0, 2]),
+    ] {
+        let mut fork = game.clone();
+        spend_color(&mut fork, spend);
+        assert!(fork.pending_choice.is_none());
+        assert_eq!(untapped(&fork), ["Mountain"]);
+        assert_eq!(spell_receipt(&fork, "Gray Ogre").amounts(), amounts);
+        assert_eq!(fork.state.players[0].mana_pool, Mana::parse(float));
+    }
 }
 
-/// Mana that can pay nothing still owed stays in the pool, and the cost
-/// does not move.
+/// A payer can produce more usable units than the cost requires.
+/// Only the selected units leave the pool when the cost is paid.
 #[test]
-fn mana_made_while_paying_that_cannot_pay_floats() {
+fn excess_mana_can_float_even_when_it_could_pay_the_cost() {
     // A spare Mountain keeps priority a real choice after the cast.
     let mut game = game(&["Mountain", "Mountain", "Forest", "Forest", "Forest"]);
     game.mana_floats = [ManaFloats::All, ManaFloats::Off];
@@ -1200,12 +1222,13 @@ fn mana_made_while_paying_that_cannot_pay_floats() {
     cast(&mut game);
     tap(&mut game, "Forest");
     tap(&mut game, "Forest");
-    assert_eq!(owed(&game), "{R}");
+    assert_eq!(owed(&game), "{2}{R}");
     tap(&mut game, "Forest");
-    assert_eq!(owed(&game), "{R}");
-    assert_eq!(game.state.players[0].mana_pool, Mana::parse("G"));
-    assert_eq!(committed(&game).len(), 2);
+    assert_eq!(owed(&game), "{2}{R}");
+    assert_eq!(game.state.players[0].mana_pool, Mana::parse("GGG"));
+    assert!(committed(&game).is_empty());
     tap(&mut game, "Mountain");
+    pay_cost(&mut game);
     assert!(game.pending_choice.is_none());
     assert_eq!(
         spell_receipt(&game, "Gray Ogre").amounts(),
@@ -1238,7 +1261,7 @@ fn a_payment_ends_when_its_last_unit_comes_from_a_mana_ability() {
     cast(&mut game);
     tap(&mut game, "Mountain");
     tap(&mut game, "Forest");
-    assert_eq!(owed(&game), "{1}");
+    assert_eq!(owed(&game), "{2}{R}");
     let activate = game
         .action_space()
         .unwrap()
@@ -1271,6 +1294,18 @@ fn a_payment_ends_when_its_last_unit_comes_from_a_mana_ability() {
     assert_eq!(game.state.players[0].mana_pool.total(), 0);
 }
 
+fn finish_spending(game: &mut Game) {
+    while game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .all(|action| matches!(action, Action::ChooseMode { .. }))
+    {
+        game.step(0).unwrap();
+    }
+}
+
 fn pay_cost(game: &mut Game) {
     let index = game
         .action_space()
@@ -1283,7 +1318,7 @@ fn pay_cost(game: &mut Game) {
 }
 
 #[test]
-fn surplus_sources_follow_the_existing_payment_actions() {
+fn surplus_sources_stay_available_only_with_manual_floats() {
     let mut off = game(&["Mountain", "Mountain", "Forest"]);
     off.state.players[0].mana_pool = Mana::parse("2").into();
     let mut on = off.clone();
@@ -1297,14 +1332,21 @@ fn surplus_sources_follow_the_existing_payment_actions() {
         on.action_space().unwrap().actions,
         usable.action_space().unwrap().actions
     );
-    let ordinary = &off.action_space().unwrap().actions;
-    assert_eq!(taps(&off).len(), 1);
-    assert_eq!(
-        &on.action_space().unwrap().actions[..ordinary.len()],
-        ordinary
-    );
-    assert_eq!(taps(&on).last(), Some(&(ordinary.len(), "Forest".into())));
-    assert_eq!(on.action_space().unwrap().actions.len(), ordinary.len() + 1);
+    // Without float offers, either Mountain supplies the only missing pip.
+    assert!(off.pending_choice.is_none());
+    assert_eq!(spell_receipt(&off, "Gray Ogre").total(), 3);
+    assert_eq!(untapped(&off), ["Forest", "Mountain"]);
+
+    // With float offers, the player can still produce surplus green first.
+    let offered: Vec<_> = taps(&on).into_iter().map(|(_, name)| name).collect();
+    assert!(offered.contains(&"Mountain".to_string()));
+    assert!(offered.contains(&"Forest".to_string()));
+    assert!(on
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
 }
 
 #[test]
@@ -1331,7 +1373,7 @@ fn usable_priority_requires_a_spend_or_a_trigger_on_that_source() {
             subject: TriggerSubject::This,
         },
         intervening_if: None,
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     });
     game.scenario_refresh_priority().unwrap();
     let offers = taps(&game);
