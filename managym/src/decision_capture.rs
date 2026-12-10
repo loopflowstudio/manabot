@@ -189,23 +189,16 @@ impl Game {
                     .filter_map(|key| u32::try_from(key).ok()),
             );
         }
-        for effects in [&agent.agent.effects, &agent.opponent.effects]
-            .into_iter()
-            .chain(
-                agent
-                    .agent_permanents
-                    .iter()
-                    .chain(&agent.opponent_permanents)
-                    .map(|permanent| &permanent.effects),
-            )
-        {
-            ids.extend(
-                effects
-                    .iter()
-                    .filter_map(|effect| effect.source_registry_key)
-                    .filter_map(|key| u32::try_from(key).ok()),
-            );
-        }
+        // The shared projection covers every resolved effect, including those
+        // on stack spells, which no player or permanent row lists.
+        ids.extend(
+            agent
+                .shared_effects
+                .iter()
+                .flatten()
+                .filter_map(|record| record.effect.source_registry_key)
+                .filter_map(|key| u32::try_from(key).ok()),
+        );
         for frame in &agent.continuation {
             ids.extend(frame.source.definition);
             for target in &frame.targets {
@@ -346,6 +339,81 @@ mod tests {
         /// The Gray Ogre that went to hand and back to the library twice
         /// first, so its card is four zone moves older.
         Churned,
+    }
+
+    /// A stack spell's effect appears on no player or permanent row, so its
+    /// definition binds only through the shared projection, even when the
+    /// source card is hidden.
+    #[test]
+    fn a_stack_spell_effect_binds_its_hidden_source_definition() {
+        use crate::{
+            agent::action::Action,
+            state::{
+                effect::{Affected, EffectDuration, Modification},
+                player::{DecklistDisclosure, GameSetup},
+                stack_object::StackObject,
+                zone::ZoneType,
+            },
+        };
+        // Closed decklists keep the opponent's library out of the definitions.
+        let deck = |land: &str| BTreeMap::from([(land.into(), 36), ("Lightning Bolt".into(), 4)]);
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("a", deck("Mountain")),
+            PlayerConfig::new("b", [("Island".into(), 40)].into()),
+        ]);
+        setup.decklists = DecklistDisclosure::Closed.into();
+        let mut game = Game::new(setup, 23, false);
+        game.keep_opening_hands();
+        let caster = PlayerId(0);
+        game.scenario_force_card_in_hand(caster, "Lightning Bolt")
+            .unwrap();
+        game.scenario_force_battlefield(caster, "Mountain", true)
+            .unwrap();
+        game.scenario_refresh_priority().unwrap();
+        let cast = (0..32)
+            .find_map(|_| {
+                let actions = &game.action_space().unwrap().actions;
+                if let Some(index) = actions
+                    .iter()
+                    .position(|action| matches!(action, Action::CastSpell { .. }))
+                {
+                    return Some(index);
+                }
+                game.step(0).unwrap();
+                None
+            })
+            .expect("a cast offer");
+        game.step(cast).unwrap();
+        let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
+            panic!("expected an announced Bolt");
+        };
+        let spell = spell.object;
+        let hidden = *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(1))
+            .iter()
+            .next()
+            .unwrap();
+        let viewer = PlayerId(game.semantic_decision_frame().unwrap().actor as usize);
+        let before = game.capture_decision(viewer, 0).unwrap().definitions;
+        game.apply_continuous(
+            Some(hidden),
+            caster,
+            [Affected::Object(spell)],
+            Modification::DamageCantBePrevented,
+            EffectDuration::EndOfTurn,
+        );
+        let capture = game.capture_decision(viewer, 0).unwrap();
+        let records = capture.observation.viewer_state["shared_effects"]
+            .as_array()
+            .unwrap();
+        let [record] = records.as_slice() else {
+            panic!("expected one shared effect, got {records:?}");
+        };
+        let key = record["effect"]["source_registry_key"].as_u64().unwrap() as u32;
+        assert!(!before.contains_key(&key));
+        assert!(capture.definitions.contains_key(&key));
     }
 
     /// Player 0 cycles a Gray Ogre through its hand, manifests `hidden` and
