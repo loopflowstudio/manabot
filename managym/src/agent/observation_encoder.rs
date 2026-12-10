@@ -1969,7 +1969,7 @@ mod tests {
             }
             let decision = &game.state.suspended_decision.as_ref().unwrap().decision;
             assert!(if modal {
-                matches!(decision, Decision::Modal { .. })
+                matches!(decision, Decision::ChooseOption { .. })
             } else {
                 matches!(decision, Decision::OrderReplacement { .. })
             });

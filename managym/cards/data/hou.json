@@ -5,9 +5,8 @@
     "name": "Abrade",
     "mana_cost": "{1}{R}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -28,7 +27,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact."
   },
   {

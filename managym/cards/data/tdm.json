@@ -218,10 +218,7 @@
         "mana_cost": "{3}{U}",
         "types": ["Instant"],
         "subtypes": ["Omen"],
-        "spell_effects": [
-          {"effect": "DrawCards", "count": 3},
-          {"effect": "Discard", "what": {"Players": "You"}}
-        ],
+        "spell_effects": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard"}],
         "text_box": "Draw three cards, then discard a card. (Then shuffle this card into its owner's library.)"
       }
     },
@@ -501,7 +498,7 @@
         "types": ["Sorcery"],
         "subtypes": ["Omen"],
         "spell_effects": [
-          {"effect": "Discard", "what": {"Players": "You"}},
+          {"effect": "Discard"},
           {
             "effect": "If",
             "condition": {"if": "CardsThisWayMatch"},

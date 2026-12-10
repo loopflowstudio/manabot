@@ -21616,7 +21616,7 @@ fn canyon_crawler_food_is_an_artifact_and_can_only_be_sacrificed_once() {
 // Release notes: tla/food #3 (CR 608.2b)
 #[test]
 fn canyon_crawler_food_trigger_fails_if_its_fixture_target_leaves() {
-    use managym::state::ability::{Ability, TargetSpec, TriggerProgram};
+    use managym::state::ability::{Ability, Program, TargetSpec};
     for remove_target in [false, true] {
         let mut s = five_color_setup(&["Canyon Crawler", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -21625,7 +21625,7 @@ fn canyon_crawler_food_trigger_fails_if_its_fixture_target_leaves() {
         // TLA's printed Food-making abilities don't target. Put the real
         // trigger's Food instruction behind a required target for this case.
         let Ability::Triggered { program, .. } = &mut s.game_mut().state[crawler].abilities[0];
-        let TriggerProgram::Effects(effects) = program else {
+        let Program::Effects(effects) = program else {
             panic!("nonmodal trigger")
         };
         effects.insert(

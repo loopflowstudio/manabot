@@ -2391,7 +2391,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 out.target("counter on decline", target);
             }
         }
-        Decision::ChoosePaymentX { .. } | Decision::Modal { .. } => {
+        Decision::ChoosePaymentX { .. } | Decision::ChooseOption { .. } => {
             out.decision_instructions(decision);
         }
         Decision::ChooseObject {
@@ -3258,7 +3258,8 @@ mod tests {
         game.state[spell].spell_effects = vec![Effect::GainLife {
             amount: ObjectSelector::Paid(How::Tapped)
                 .property(ObjectProperty::ManaValue, Aggregate::Sum),
-        }];
+        }]
+        .into();
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
             frame: EffectFrame {

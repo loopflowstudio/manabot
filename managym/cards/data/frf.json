@@ -85,9 +85,8 @@
     "name": "Valorous Stance",
     "mana_cost": "{1}{W}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -110,7 +109,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Target creature gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)\n• Destroy target creature with toughness 4 or greater."
   }
 ]

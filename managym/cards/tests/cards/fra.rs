@@ -10185,11 +10185,13 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
 
     s.set_player_mana_pool(0, "3");
     let equipment = move_to_hand(&mut s, "Fireshrieker");
-    s.game_mut().state[equipment].spell_effects.push(
-        managym::state::ability::Effect::declare_target(TargetRequirement::one(
-            TargetSpec::creature_you_control(),
-        )),
-    );
+    s.game_mut().state[equipment]
+        .spell_effects
+        .effects_mut()
+        .unwrap()
+        .push(managym::state::ability::Effect::declare_target(
+            TargetRequirement::one(TargetSpec::creature_you_control()),
+        ));
     // Check each alternative separately, then their union without the turn limit.
     for condition in conditions {
         let mut branch = s.clone();

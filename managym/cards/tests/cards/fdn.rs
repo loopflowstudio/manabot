@@ -1,7 +1,7 @@
 //! Foundations behavior through ordinary activation, payment and combat.
 use crate::support::cards::cant_block_sources;
 use managym::state::ability::DamageKind;
-use managym::state::ability::TriggerProgram;
+use managym::state::ability::Program;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 
@@ -957,7 +957,8 @@ fn counter_ability(
     s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
         what: ObjectSelector::target(TargetSpec::ability()),
         exile_if: None,
-    }];
+    }]
+    .into();
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(s, instant);
@@ -2026,15 +2027,19 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
         }
         let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
         let target = || ObjectSelector::target(TargetSpec::spell());
-        s.game_mut().state[counter].spell_effects.push(Effect::If {
-            condition: Condition::compare(
-                target().property(ObjectProperty::ManaSpent, Aggregate::Sum),
-                CompareOp::Lt,
-                target().property(ObjectProperty::ManaValue, Aggregate::Sum),
-            ),
-            then: vec![Effect::gain_life(1)],
-            otherwise: Vec::new(),
-        });
+        s.game_mut().state[counter]
+            .spell_effects
+            .effects_mut()
+            .unwrap()
+            .push(Effect::If {
+                condition: Condition::compare(
+                    target().property(ObjectProperty::ManaSpent, Aggregate::Sum),
+                    CompareOp::Lt,
+                    target().property(ObjectProperty::ManaValue, Aggregate::Sum),
+                ),
+                then: vec![Effect::gain_life(1)],
+                otherwise: Vec::new(),
+            });
         cast(&mut s, "Tolarian Terror");
         let spell = top_spell(&s).object;
         for viewer in 0..2 {
@@ -2996,7 +3001,7 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                 2,
             )),
-            program: TriggerProgram::Modes(Modes {
+            program: Program::Modes(Modes {
                 modes: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(5)]],
                 min: 0,
                 up_to: None,
@@ -3143,6 +3148,8 @@ fn goblin_negotiation_creates_a_goblin_for_each_excess_damage() {
         if later_player_damage {
             s.game_mut().state[spell]
                 .spell_effects
+                .effects_mut()
+                .unwrap()
                 .insert(1, Effect::deal_damage(1, ObjectSelector::you()));
         }
         cast_card(&mut s, spell);
@@ -8480,7 +8487,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        program: TriggerProgram::Modes(Modes {
+        program: Program::Modes(Modes {
             modes: vec![
                 vec![return_creature(Some(4))],
                 vec![return_creature(None)],

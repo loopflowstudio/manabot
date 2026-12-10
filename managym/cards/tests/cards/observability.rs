@@ -37,7 +37,7 @@ use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
 use managym::flow::zones::TransformCause;
-use managym::state::ability::Modes;
+use managym::state::ability::{EntersUnder, Modes, Program};
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -613,7 +613,6 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::TargetOwner => "PlayerSelector::TargetOwner",
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Declining => "PlayerSelector::Declining",
-        PlayerSelector::Owner => "PlayerSelector::Owner",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
     }
@@ -633,7 +632,6 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::TargetOwner,
         PlayerSelector::Accepting,
         PlayerSelector::Declining,
-        PlayerSelector::Owner,
         PlayerSelector::EnchantedPlayer,
         PlayerSelector::SourceOwner,
     ]
@@ -1001,7 +999,8 @@ effect_variants! {
     RevealLibraryTop,
     PutTopCardsInHand,
     Learn,
-    Modal,
+    ChooseOne,
+    DiscardCards,
     CounterUnlessPays,
     Earthbend,
     AddMana,
@@ -1179,8 +1178,11 @@ fn effect_witnesses() -> Vec<Effect> {
             who: PlayerSelector::EachOpponent,
         },
         Effect::Discard {
-            what: ObjectSelector::target(TargetSpec::opponent()),
+            who: PlayerSelector::target(TargetSpec::opponent()),
             count: 2.into(),
+        },
+        Effect::DiscardCards {
+            what: ObjectSelector::Selected,
         },
         Effect::Reveal {
             what: ObjectSelector::Selected,
@@ -2709,7 +2711,7 @@ fn tokens_of(definition: &ObjectDefinition) -> Vec<(TokenKind, i32)> {
 fn spell(effects: Vec<Effect>) -> ObjectDefinition {
     ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
-        spell_effects: effects,
+        spell_effects: effects.into(),
         ..Default::default()
     })
 }
@@ -3016,7 +3018,7 @@ fn every_condition_reaches_the_learning_tokens() {
 #[test]
 fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
     use managym::cards::{content_pack::default_content_pack, tokens::rules_tokens};
-    use managym::state::ability::{TriggerProgram, TriggerRuleBody};
+    use managym::state::ability::{Program, TriggerRuleBody};
     let pack = default_content_pack();
     let effects = vec![Effect::discard()];
     let plain = TriggerRuleBody::new(effects.clone());
@@ -3031,7 +3033,7 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
 
     let modal = TriggerRuleBody {
         intervening_if: Some(Condition::attacked_this_turn()),
-        program: TriggerProgram::Modes(Modes {
+        program: Program::Modes(Modes {
             modes: vec![effects, vec![Effect::Scry { count: 1 }]],
             ..Default::default()
         }),
@@ -3042,8 +3044,8 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
         (TokenKind::Field, "intervening_if"),
         (TokenKind::Variant, "Condition::AttackedThisTurn"),
         (TokenKind::Field, "effects"),
-        (TokenKind::Variant, "TriggerProgram::Modes"),
-        (TokenKind::Structure, "/TriggerProgram::Modes"),
+        (TokenKind::Variant, "Program::Modes"),
+        (TokenKind::Structure, "/Program::Modes"),
     ] {
         assert!(tokens.contains(&(kind as u16, name_value(name))), "{name}");
     }
@@ -3264,7 +3266,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             tapped: false,
             transformed: false,
             attacking: false,
-            under: Some(player),
+            under: Some(EntersUnder::Player(player)),
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
@@ -3616,7 +3618,8 @@ fn adventure_learning_tokens_encode_damage_without_printed_identity() {
         panic!("Smaug has an Adventure")
     };
     let spell = std::sync::Arc::make_mut(spell);
-    spell.spell_effects[0] = Effect::deal_damage(4, ObjectSelector::target(TargetSpec::creature()));
+    spell.spell_effects.effects_mut().unwrap()[0] =
+        Effect::deal_damage(4, ObjectSelector::target(TargetSpec::creature()));
     assert_ne!(original, definition_tokens(&card, pack).unwrap());
 }
 
@@ -8189,11 +8192,10 @@ fn tiered_prices_reach_the_learning_tokens() {
     let card = card_definition("Fire Magic");
     let mut stripped = card.clone();
     let printed = Arc::make_mut(&mut stripped.printed);
-    for effect in &mut printed.spell_effects {
-        if let Effect::Modal(rule) = effect {
-            rule.costs.clear();
-        }
-    }
+    let Program::Modes(rule) = &mut printed.spell_effects else {
+        panic!("a Tiered spell has modes");
+    };
+    rule.costs.clear();
     assert_ne!(tokens_of(&card), tokens_of(&stripped));
 }
 

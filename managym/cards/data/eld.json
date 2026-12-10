@@ -391,9 +391,8 @@
     "name": "Return of the Wildspeaker",
     "mana_cost": "{4}{G}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -437,7 +436,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Draw cards equal to the greatest power among non-Human creatures you control.\n• Non-Human creatures you control get +3/+3 until end of turn."
   },
   {

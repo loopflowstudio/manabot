@@ -26,8 +26,8 @@ use crate::{
             effect_target_requirements, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
             AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
-            SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerEvent,
-            TriggerProgram, TriggerRule, TriggerSubject, TurnStep,
+            Program, SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition,
+            TriggerEvent, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, CardType, PrintedCharacteristics},
@@ -1352,7 +1352,7 @@ impl Game {
                 // A wholly optional once-per-turn ability stops triggering
                 // after its option is taken. Unlike "triggers only once,"
                 // matching the event does not itself spend the use.
-                let once_on_use = matches!(program, TriggerProgram::Effects(effects)
+                let once_on_use = matches!(program, Program::Effects(effects)
                     if matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]));
                 if (once || once_on_use) && self.once_each_turn_spent(key) {
                     continue;

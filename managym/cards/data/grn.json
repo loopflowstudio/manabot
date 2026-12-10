@@ -50,7 +50,7 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Discard", "what": {"Players": "EachOpponent"}}]
+          "program": [{"effect": "Discard", "who": "EachOpponent"}]
         }
       }
     ],

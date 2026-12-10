@@ -1847,7 +1847,7 @@ impl<'a> ReferenceCensus<'a> {
             | Decision::SearchNamed { .. }
             | Decision::DistributeCounters { .. }
             | Decision::DiscardFromRevealedHand { .. }
-            | Decision::Modal { .. }
+            | Decision::ChooseOption { .. }
             | Decision::Learn { .. } => {}
             Decision::Discard { selected, .. } => {
                 for &object in selected {
@@ -3034,7 +3034,7 @@ impl Game {
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }
             | Decision::OpponentSplitsRevealed { .. }
-            | Decision::Modal { .. }
+            | Decision::ChooseOption { .. }
             | Decision::Learn { .. }
             | Decision::Retarget { .. } => false,
         }

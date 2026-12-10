@@ -27,8 +27,8 @@ use crate::{
         ability::{
             Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind,
             DamageRecipientFilter, Effect, EffectValue, HistoryTurn, KeywordAction, ObjectProperty,
-            ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector, SpellTargetFilter,
-            TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep,
+            ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector, Program,
+            SpellTargetFilter, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
             AbilityRating, CardDefId, CardType, EntryChoiceKind, InsetSpell, Keyword,
@@ -611,7 +611,7 @@ fn transforming_chapter(front: &PrintedCharacteristics) -> Option<u8> {
         .filter_map(|ability| {
             let Ability::Triggered {
                 condition: TriggerCondition::Chapter { chapter },
-                program: TriggerProgram::Effects(effects),
+                program: Program::Effects(effects),
                 ..
             } = ability
             else {

@@ -121,7 +121,8 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
             ..TargetRequirement::one(TargetSpec::creature())
         },
         effects: vec![Effect::tap(ObjectSelector::ClauseTarget(0))],
-    }];
+    }]
+    .into();
     assert!(!castable(&mut s, spell));
     let other = s.force_permanent_on_battlefield(0, "Bear Cub");
     cast_card(&mut s, spell);
@@ -150,7 +151,8 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
             })),
             effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(index))],
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .into();
     cast_card(&mut s, spell);
     for _ in 0..2 {
         assert!(s.choose_target(Target::Permanent(land)));
@@ -779,7 +781,8 @@ fn cr_601_3a_even_mana_value_prohibition_checks_announced_x() {
     s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
         EffectValue::X,
         ObjectSelector::target(TargetSpec::any_target()),
-    )];
+    )]
+    .into();
     s.set_player_mana_pool(0, "RRRRR");
     cast_card(&mut s, spell);
     let mut values: Vec<_> = s
@@ -877,7 +880,8 @@ fn cr_601_3_cost_reduction_alone_grants_no_permission_but_rides_on_one() {
             until: PlayDuration::ThisTurn,
             terms: Box::new(PlayTerms::default()),
         },
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "2U");
     for card in [mine, theirs, their_hand] {
         assert!(!castable(&mut s, card));
@@ -925,7 +929,8 @@ fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
             until: PlayDuration::ThisTurn,
             terms: Box::new(PlayTerms::default()),
         },
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "2UR");
     assert!(!castable(&mut s, bolt));
     cast_card(&mut s, spell);
@@ -965,7 +970,7 @@ fn cr_601_2c_an_opponent_chooses_a_spell_target() {
     s.force_permanent_on_battlefield(1, "Hill Giant");
     s.force_card_in_hand(0, "Lightning Bolt");
     let spell = crate::support::inspect::owned_card(&s, 0, "Lightning Bolt");
-    s.game_mut().state[spell].spell_effects = vec![creature_chosen_by_an_opponent()];
+    s.game_mut().state[spell].spell_effects = vec![creature_chosen_by_an_opponent()].into();
     // `cast` by name could pick an unmodified copy.
     cast_card(&mut s, spell);
 

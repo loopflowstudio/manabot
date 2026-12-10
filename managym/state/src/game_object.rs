@@ -1272,14 +1272,16 @@ impl PrintedCharacteristics {
         if !self.has_subtype("Aura") {
             return None;
         }
-        self.spell_effects.iter().find_map(|effect| match effect {
-            Effect::Attach {
-                attachment: ObjectSelector::This,
-                what,
-                ..
-            } => what.declared_target(),
-            _ => None,
-        })
+        self.spell_effects
+            .in_modes(&[])
+            .find_map(|effect| match effect {
+                Effect::Attach {
+                    attachment: ObjectSelector::This,
+                    what,
+                    ..
+                } => what.declared_target(),
+                _ => None,
+            })
     }
 }
 

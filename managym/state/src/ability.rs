@@ -29,16 +29,16 @@ pub enum Ability {
         #[serde(skip_serializing_if = "Option::is_none")]
         intervening_if: Option<Condition>,
         #[serde(rename = "effects")]
-        program: TriggerProgram,
+        program: Program,
     },
 }
 
 impl Ability {
-    pub fn enters(effects: impl Into<TriggerProgram>) -> Self {
+    pub fn enters(effects: impl Into<Program>) -> Self {
         Self::when_enters(TriggerSubject::This, effects)
     }
 
-    pub fn when_enters(subject: TriggerSubject, effects: impl Into<TriggerProgram>) -> Self {
+    pub fn when_enters(subject: TriggerSubject, effects: impl Into<Program>) -> Self {
         Self::Triggered {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject,
@@ -267,7 +267,8 @@ impl Ability {
     }
 }
 
-/// Programs of triggered abilities choose modes during placement, not resolution.
+/// What a spell or triggered ability does. CR 700.2 modes are chosen as it is
+/// put on the stack (CR 601.2b, 603.3c), never as it resolves.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -277,30 +278,37 @@ impl Ability {
     Eq,
     crate::walk::Walk,
 )]
-pub enum TriggerProgram {
+#[author(default)]
+pub enum Program {
     #[author(bare)]
     Effects(Vec<Effect>),
     Modes(Modes),
 }
 
-impl From<Vec<Effect>> for TriggerProgram {
+impl Default for Program {
+    fn default() -> Self {
+        Self::Effects(Vec::new())
+    }
+}
+
+impl From<Vec<Effect>> for Program {
     fn from(effects: Vec<Effect>) -> Self {
         Self::Effects(effects)
     }
 }
 
-impl serde::Serialize for TriggerProgram {
+impl serde::Serialize for Program {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Effects(effects) => effects.serialize(serializer),
             Self::Modes(modes) => {
-                serializer.serialize_newtype_variant("TriggerProgram", 1, "Modes", modes)
+                serializer.serialize_newtype_variant("Program", 1, "Modes", modes)
             }
         }
     }
 }
 
-impl TriggerProgram {
+impl Program {
     pub fn modes(&self) -> Option<&Modes> {
         match self {
             Self::Effects(_) => None,
@@ -315,7 +323,34 @@ impl TriggerProgram {
         }
     }
 
-    pub fn all_effects(&self) -> impl Iterator<Item = &Effect> {
+    /// Whether it does nothing: no instructions and no modes.
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Self::Effects(effects) if effects.is_empty())
+    }
+
+    /// The instruction list of a program without modes, for editing.
+    pub fn effects_mut(&mut self) -> Option<&mut Vec<Effect>> {
+        match self {
+            Self::Effects(effects) => Some(effects),
+            Self::Modes(_) => None,
+        }
+    }
+
+    /// The unconditional instructions, or the chosen bullets in order.
+    pub fn in_modes<'a, 'm>(
+        &'a self,
+        chosen: &'m [usize],
+    ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
+        let (effects, modes) = match self {
+            Self::Effects(effects) => (effects.as_slice(), None),
+            Self::Modes(modes) => (&[][..], Some(modes)),
+        };
+        effects
+            .iter()
+            .chain(modes.into_iter().flat_map(|modes| modes.selected(chosen)))
+    }
+
+    pub fn all_effects(&self) -> impl Iterator<Item = &Effect> + Clone {
         let lists = match self {
             Self::Effects(effects) => std::slice::from_ref(effects),
             Self::Modes(modes) => modes.modes.as_slice(),
@@ -332,11 +367,11 @@ impl TriggerProgram {
 #[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct TriggerRuleBody {
     pub intervening_if: Option<Condition>,
-    pub program: TriggerProgram,
+    pub program: Program,
 }
 
 impl TriggerRuleBody {
-    pub fn new(program: impl Into<TriggerProgram>) -> Self {
+    pub fn new(program: impl Into<Program>) -> Self {
         Self {
             intervening_if: None,
             program: program.into(),
@@ -347,7 +382,7 @@ impl TriggerRuleBody {
 impl serde::Serialize for TriggerRuleBody {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        if let (None, TriggerProgram::Effects(effects)) = (&self.intervening_if, &self.program) {
+        if let (None, Program::Effects(effects)) = (&self.intervening_if, &self.program) {
             return effects.serialize(serializer);
         }
         let mut body = serializer.serialize_struct(
@@ -376,7 +411,7 @@ pub struct InlineTrigger {
 }
 
 impl InlineTrigger {
-    pub fn new(event: TriggerEvent, program: impl Into<TriggerProgram>) -> Self {
+    pub fn new(event: TriggerEvent, program: impl Into<Program>) -> Self {
         Self {
             event,
             body: TriggerRuleBody::new(program),
@@ -400,7 +435,7 @@ impl InlineTrigger {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TriggerRule<'a> {
     pub event: TriggerEvent<&'a TriggerCondition>,
-    pub program: &'a TriggerProgram,
+    pub program: &'a Program,
     pub intervening_if: Option<&'a Condition>,
 }
 
@@ -412,11 +447,11 @@ impl<'a> TriggerRule<'a> {
     /// Target clauses belong to the program selected at placement.
     pub fn target_requirements(self, chosen: Option<&[usize]>) -> Cow<'a, [TargetRequirement]> {
         match (self.program, chosen) {
-            (TriggerProgram::Effects(effects), _) => effect_target_requirements(effects),
-            (TriggerProgram::Modes(modes), Some(chosen)) => {
+            (Program::Effects(effects), _) => effect_target_requirements(effects),
+            (Program::Modes(modes), Some(chosen)) => {
                 effect_target_requirements(modes.selected(chosen))
             }
-            (TriggerProgram::Modes(_), None) => Cow::Borrowed(&[]),
+            (Program::Modes(_), None) => Cow::Borrowed(&[]),
         }
     }
 
@@ -425,8 +460,8 @@ impl<'a> TriggerRule<'a> {
         TriggerRuleBody {
             intervening_if: self.intervening_if.cloned(),
             program: match (self.program, chosen) {
-                (TriggerProgram::Modes(modes), Some(chosen)) => {
-                    TriggerProgram::Effects(modes.selected(chosen).cloned().collect())
+                (Program::Modes(modes), Some(chosen)) => {
+                    Program::Effects(modes.selected(chosen).cloned().collect())
                 }
                 _ => self.program.clone(),
             },
@@ -441,9 +476,7 @@ impl<'a> TriggerRule<'a> {
         self.intervening_if
             .is_some_and(|condition| condition.reads(read))
             || match (self.program, chosen) {
-                (TriggerProgram::Modes(modes), Some(chosen)) => {
-                    read.in_effects(modes.selected(chosen))
-                }
+                (Program::Modes(modes), Some(chosen)) => read.in_effects(modes.selected(chosen)),
                 _ => self.program.reads(read),
             }
     }
@@ -2227,15 +2260,29 @@ pub enum PlayerSelector {
     Accepting,
     /// Players who declined the enclosing each-player choice.
     Declining,
-    /// The owner of the object an instruction moves ("under its owner's
-    /// control"); only [`Effect::Move`] reads it.
-    Owner,
     /// The player the source Aura enchants, as it is or last existed
     /// ("enchanted player", CR 303.4, 702.5d).
     EnchantedPlayer,
     /// The owner of the resolving ability's source, as it is or last existed
     /// ("Gandalf's owner", CR 108.3).
     SourceOwner,
+}
+
+/// Whose control a moved card enters under, when not the resolving player's.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum EntersUnder {
+    /// "under its owner's control" (CR 108.3): each moved card's own owner.
+    Owner,
+    Player(PlayerSelector),
 }
 
 impl PlayerSelector {
@@ -2252,7 +2299,6 @@ impl PlayerSelector {
             | Self::TargetOwner
             | Self::Accepting
             | Self::Declining
-            | Self::Owner
             | Self::EnchantedPlayer
             | Self::SourceOwner => Needs::FRAME,
         }
@@ -2274,8 +2320,7 @@ impl PlayerSelector {
             | Self::TargetController
             | Self::TargetOwner
             | Self::Accepting
-            | Self::Declining
-            | Self::Owner => false,
+            | Self::Declining => false,
         }
     }
 
@@ -2307,7 +2352,6 @@ impl PlayerSelector {
             | Self::TargetOwner
             | Self::Accepting
             | Self::Declining
-            | Self::Owner
             | Self::EnchantedPlayer
             | Self::SourceOwner => None,
         }
@@ -4120,7 +4164,7 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none", default)]
         attacking_player: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        under: Option<PlayerSelector>,
+        under: Option<EntersUnder>,
         #[serde(skip_serializing_if = "Option::is_none")]
         with_counter: Option<EntryCounters>,
         /// CR 611.2e: continuous effects that apply to each entrant as it
@@ -4313,14 +4357,19 @@ pub enum Effect {
     SelectTargetRequirement {
         index: usize,
     },
-    /// The player `what` names discards `count` cards, chosen by them.
-    /// `Selected` instead discards those already chosen cards, whoever holds
-    /// them, as one event; `count` is not read.
+    /// The player `who` names discards `count` cards, chosen by them.
     Discard {
-        what: ObjectSelector,
+        #[author(default = PlayerSelector::You)]
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
         #[author(default = EffectValue::Fixed(1))]
         #[serde(skip_serializing_if = "is_fixed_one")]
         count: EffectValue,
+    },
+    /// Discard the already chosen cards `what` names, whoever holds them, as
+    /// one event. Only cards in a hand can be discarded (CR 701.9a).
+    DiscardCards {
+        what: ObjectSelector,
     },
     /// Discard the selected hands as one simultaneous event.
     DiscardHand {
@@ -4632,7 +4681,7 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none")]
         x: Option<Box<EffectValue>>,
         #[serde(rename = "effects")]
-        program: TriggerProgram,
+        program: Program,
     },
     /// "If [condition], [then]; otherwise, [otherwise]", asked as this
     /// instruction resolves (CR 608.2c), of the resolving player and frame.
@@ -4783,7 +4832,7 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         x: Option<Box<EffectValue>>,
         #[serde(rename = "effects")]
-        program: TriggerProgram,
+        program: Program,
     },
     /// Resolving player gains `amount` life, read as the instruction
     /// resolves.
@@ -4874,8 +4923,12 @@ pub enum Effect {
     /// Learn, without a sideboard (1v1 constructed): "You may discard a
     /// card. If you do, draw a card."
     Learn,
-    /// At spell level, announce before targets. A nested choice resolves in place.
-    Modal(Modes),
+    /// The resolving player picks one option as the instruction is followed
+    /// (CR 608.2d) or as a mana ability resolves (CR 605.3b). These are not
+    /// CR 700.2 modes, which live on [`Program::Modes`].
+    ChooseOne {
+        options: Vec<Vec<Effect>>,
+    },
     /// "Counter [the spell or ability] unless its controller pays [cost]."
     /// `what` names the one spell or ability acted on: a `Target` spec
     /// (It'll Quench Ya!, whose target requirement is inferred from it) or
@@ -6336,7 +6389,6 @@ impl Effect {
                 condition.reads(read)
             }
             Self::DealDamage { by, .. } => by.is_none() && read == ContextRead::SourceObject,
-            Self::Modal(modes) => modes.reads_header(read),
             // The reflexive program resolves later with its own selection;
             // it keeps this resolution's other context, and an announced X
             // only when it captures none of its own.
@@ -6378,6 +6430,7 @@ impl Effect {
             | Self::SelectCards { .. }
             | Self::SelectTargetRequirement { .. }
             | Self::Discard { .. }
+            | Self::DiscardCards { .. }
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
@@ -6443,7 +6496,8 @@ impl Effect {
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddSpellEntryCounters { .. }
-            | Self::MoveCounters { .. } => false,
+            | Self::MoveCounters { .. }
+            | Self::ChooseOne { .. } => false,
         }
     }
 
@@ -6493,7 +6547,6 @@ impl Effect {
             Self::WhenYouDo { x, .. }
             | Self::CreateDelayedTrigger { x, .. }
             | Self::CounterUnlessPays { x, .. } => x.as_deref().and_then(f),
-            Self::Modal(modes) => modes.up_to.as_ref().and_then(f),
             Self::PutCounters { amount, .. }
             | Self::DealDamage { amount, .. }
             | Self::LoseLife { amount, .. }
@@ -6600,7 +6653,9 @@ impl Effect {
             | Self::ShuffleIntoLibrary { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
-            | Self::AddManaPerColor { .. } => None,
+            | Self::AddManaPerColor { .. }
+            | Self::DiscardCards { .. }
+            | Self::ChooseOne { .. } => None,
         }
     }
 
@@ -6680,7 +6735,7 @@ impl Effect {
             | Self::ExileUntil { effects, .. }
             | Self::ChooseValue { effects, .. }
             | Self::MayOnceEachTurn { effects } => effects.iter().find_map(f),
-            Self::Modal(Modes { modes, .. }) => modes.iter().flatten().find_map(f),
+            Self::ChooseOne { options } => options.iter().flatten().find_map(f),
             // Delayed and reflexive programs resolve as their own abilities.
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
@@ -6708,6 +6763,7 @@ impl Effect {
             | Self::MillUntil { .. }
             | Self::SelectTargetRequirement { .. }
             | Self::Discard { .. }
+            | Self::DiscardCards { .. }
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
@@ -6846,7 +6902,7 @@ impl Effect {
             | Effect::Counter { what: selector, .. }
             | Effect::CounterUnlessPays { what: selector, .. }
             | Effect::Earthbend { what: selector, .. }
-            | Effect::Discard { what: selector, .. }
+            | Effect::DiscardCards { what: selector }
             | Effect::Reveal { what: selector }
             | Effect::Remember { what: selector }
             | Effect::RecordSourceChoice { what: selector }
@@ -6922,7 +6978,7 @@ impl Effect {
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
             | Self::Learn
-            | Self::Modal(_)
+            | Self::ChooseOne { .. }
             | Self::AddMana { .. }
             | Self::AddOneColorManaValue { .. }
             | Self::AddManaCombination { .. }
@@ -6930,7 +6986,8 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
-            | Self::MayCast(_) => None,
+            | Self::MayCast(_)
+            | Self::Discard { .. } => None,
         }
     }
 
@@ -6939,7 +6996,8 @@ impl Effect {
         mut f: impl FnMut(&'a PlayerSelector) -> Option<T>,
     ) -> Option<T> {
         match self {
-            Self::DiscardHand { who }
+            Self::Discard { who, .. }
+            | Self::DiscardHand { who }
             | Self::DrawCards { who, .. }
             | Self::Sacrifice { who, .. }
             | Self::ExchangeLifeTotals { with: who }
@@ -6964,9 +7022,12 @@ impl Effect {
                 under,
                 attach_to,
                 ..
-            } => [attacking_player, under]
-                .into_iter()
-                .flatten()
+            } => attacking_player
+                .iter()
+                .chain(match under {
+                    Some(EntersUnder::Player(who)) => Some(who),
+                    Some(EntersUnder::Owner) | None => None,
+                })
                 .find_map(&mut f)
                 .or_else(|| match attach_to {
                     Some(AttachHost::Player(player)) => f(player),
@@ -6994,7 +7055,7 @@ impl Effect {
             | Self::SelectCards { .. }
             | Self::TargetClause { .. }
             | Self::SelectTargetRequirement { .. }
-            | Self::Discard { .. }
+            | Self::DiscardCards { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
@@ -7055,7 +7116,7 @@ impl Effect {
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
             | Self::Learn
-            | Self::Modal(_)
+            | Self::ChooseOne { .. }
             | Self::CounterUnlessPays { .. }
             | Self::Earthbend { .. }
             | Self::AddMana { .. }
@@ -7087,14 +7148,11 @@ impl Effect {
         Some((clause, except, optional))
     }
 
-    pub fn choose_one(modes: Vec<Vec<Effect>>) -> Self {
-        Self::Modal(Modes {
-            modes,
-            ..Default::default()
-        })
+    pub fn choose_one(options: Vec<Vec<Effect>>) -> Self {
+        Self::ChooseOne { options }
     }
 
-    /// One immediate mana output per mode, preserving the authored color order.
+    /// One immediate mana output per option, preserving the authored color order.
     pub fn mana_choice(outputs: impl IntoIterator<Item = Mana>) -> Self {
         Self::choose_one(
             outputs
@@ -7108,7 +7166,7 @@ impl Effect {
         Self::mana_choice(["W", "U", "B", "R", "G"].map(Mana::parse))
     }
 
-    /// "Add one mana of any color": one mode per color, W through G, each
+    /// "Add one mana of any color": one option per color, W through G, each
     /// restricted to `spend` when set (CR 106.6).
     pub fn one_mana_of_any_color(spend: Option<ManaRestriction>) -> Self {
         Self::mana_choice((0..5).map(|slot| {
@@ -7285,6 +7343,7 @@ impl Effect {
             | Self::TargetClause { .. }
             | Self::SelectTargetRequirement { .. }
             | Self::Discard { .. }
+            | Self::DiscardCards { .. }
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
@@ -7343,7 +7402,7 @@ impl Effect {
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
-            | Self::Modal(_)
+            | Self::ChooseOne { .. }
             | Self::Earthbend { .. }
             | Self::AddMana { .. }
             | Self::AddOneColorManaValue { .. }
@@ -7377,8 +7436,6 @@ impl Effect {
         match self {
             Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
             Effect::OwnerPutsIntoLibrary { target, .. } => target.as_deref(),
-            // Modes are chosen before targets.
-            Effect::Modal(_) => None,
             _ => self.find_child_effect(Effect::declared_target),
         }
     }
@@ -7394,7 +7451,6 @@ impl Effect {
         }
         match self {
             Effect::TargetClause { .. } | Effect::OwnerPutsIntoLibrary { .. } => true,
-            Effect::Modal(_) => false,
             _ => self
                 .find_child_effect(|effect| effect.reads_target().then_some(()))
                 .is_some(),
@@ -7739,7 +7795,7 @@ impl Effect {
     /// "Discard a card."
     pub fn discard() -> Self {
         Effect::Discard {
-            what: ObjectSelector::you(),
+            who: PlayerSelector::You,
             count: 1.into(),
         }
     }
@@ -7914,7 +7970,7 @@ impl Effect {
 
     /// The second move follows the appearance produced by exile.
     pub fn exile_and_return_transformed(
-        under: Option<PlayerSelector>,
+        under: Option<EntersUnder>,
         with_counter: Option<CounterKind>,
     ) -> Vec<Effect> {
         vec![
@@ -7952,7 +8008,7 @@ impl Effect {
             tapped,
             with_counter,
             entry_modifications: Vec::new(),
-            under: Some(PlayerSelector::Owner),
+            under: Some(EntersUnder::Owner),
             transformed: false,
             attacking: false,
             linked: None,
@@ -8880,13 +8936,11 @@ mod tests {
 
     #[test]
     fn only_selected_trigger_modes_and_the_intervening_condition_read_mana_sources() {
-        use super::{
-            Condition, ContextRead, Effect, Modes, TriggerEvent, TriggerProgram, TriggerRule,
-        };
+        use super::{Condition, ContextRead, Effect, Modes, Program, TriggerEvent, TriggerRule};
 
         let sources = ContextRead::TriggeringSpellManaSources;
         let condition = Condition::TriggeringSpellManaFrom(Default::default());
-        let program = TriggerProgram::Modes(Modes {
+        let program = Program::Modes(Modes {
             modes: vec![
                 vec![Effect::CopyTriggeringObject],
                 vec![Effect::If {
@@ -9026,8 +9080,7 @@ mod tests {
     #[test]
     fn effects_report_values_durations_and_deferred_programs() {
         use super::{
-            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector,
-            TriggerProgram,
+            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector, Program,
         };
         use crate::effect::{CopyException, Modification};
         use crate::permission::{PlayDuration, PlayTerms};
@@ -9096,7 +9149,7 @@ mod tests {
         assert!(!Effect::Learn.reads(R::SourceObject));
         assert!(Effect::MayOnceEachTurn { effects: vec![] }.reads(R::SourceRecordedState));
         let modal = |unchosen| {
-            Effect::Modal(Modes {
+            Program::Modes(Modes {
                 unchosen,
                 ..Modes::default()
             })
@@ -9107,7 +9160,7 @@ mod tests {
         // A reflexive trigger keeps its program's reads but not the selection.
         let when_you_do = |x| Effect::WhenYouDo {
             x,
-            program: TriggerProgram::Effects(vec![Effect::until_end_of_turn(
+            program: Program::Effects(vec![Effect::until_end_of_turn(
                 ObjectSelector::Selected,
                 Modification::ModifyPt {
                     power: EffectValue::X,

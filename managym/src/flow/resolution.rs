@@ -1,6 +1,6 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::AbilitySet;
-use crate::state::ability::{InlineTrigger, ObjectClause, TriggerEvent, TriggerProgram};
+use crate::state::ability::{EntersUnder, InlineTrigger, ObjectClause, Program, TriggerEvent};
 use crate::state::permission::PlayDuration;
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
@@ -33,7 +33,7 @@ use crate::{
             effect_target_requirements, Ability, Aggregate, AttachHost, BoundController, CastFrom,
             CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
             DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileViewer, LibraryEnd,
-            LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector, PlayerSelector,
+            LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector, PlayerSelector,
             PropertyValue, TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
         },
         binding::ZoneSelection,
@@ -2135,11 +2135,6 @@ impl Game {
             }
             PlayerSelector::TargetController => self.controller_of_target(frame?.primary_target()),
             PlayerSelector::TriggeringController => self.controller_of_target(frame?.context),
-            // Owner names a moved card's owner at its Move site, never a set of players.
-            PlayerSelector::Owner => {
-                frame?;
-                None
-            }
         };
         Some([player, None].into_iter().flatten())
     }
@@ -2677,8 +2672,8 @@ impl Game {
                 }
                 let controller = match under {
                     None => Some(frame.controller),
-                    Some(PlayerSelector::Owner) => None,
-                    Some(selector) => Some(self.selected_player(selector, frame)?),
+                    Some(EntersUnder::Owner) => None,
+                    Some(EntersUnder::Player(who)) => Some(self.selected_player(who, frame)?),
                 };
                 // "Attached to target opponent" or "to target creature":
                 // nothing to attach to once that target is no longer legal.
@@ -2918,9 +2913,9 @@ impl Game {
                 if *optional {
                     modes.push(Vec::new());
                 }
-                Some(Decision::Modal {
+                Some(Decision::ChooseOption {
                     player: frame.controller,
-                    modes,
+                    options: modes,
                 })
             }
             Effect::Destroy { what } => {
@@ -3355,11 +3350,10 @@ impl Game {
                 None
             }
             // Cards already picked, one per chooser or more, leave together.
-            Effect::Discard {
-                what: what @ ObjectSelector::Selected,
-                ..
-            } => {
-                let cards = self.select(what, frame);
+            Effect::DiscardCards { what } => {
+                let mut cards = self.select(what, frame);
+                // Only a card in a hand can be discarded (CR 701.9a).
+                cards.retain(|&card| self.state.zones.zone_of(card) == Some(ZoneType::Hand));
                 frame.this_way.clear();
                 frame.batch = Some(self.discard_batch(
                     EventBinding::ThisWay,
@@ -3368,18 +3362,16 @@ impl Game {
                 ));
                 None
             }
-            Effect::Discard { what, count } => {
+            Effect::Discard { who, count } => {
                 frame.this_way.clear();
                 let count = self.effect_value(count, frame);
                 if count <= 0 {
                     return None;
                 }
-                let affected = self.resolve_affected(what, frame);
+                let affected: Vec<PlayerId> = self.selected_players(who, frame).collect();
                 let mut waiting = [self.active_player(), self.non_active_player()]
                     .into_iter()
-                    .filter(|&player| {
-                        affected.contains(&Affected::Player(player)) && self.hand_size(player) > 0
-                    });
+                    .filter(|&player| affected.contains(&player) && self.hand_size(player) > 0);
                 let player = waiting.next()?;
                 match waiting.next() {
                     None => Some(Decision::Discard {
@@ -3400,9 +3392,8 @@ impl Game {
                             unchosen: Vec::new(),
                             discard_in_place: true,
                         },
-                        vec![Effect::Discard {
+                        vec![Effect::DiscardCards {
                             what: ObjectSelector::Selected,
-                            count: 1.into(),
                         }],
                         frame,
                     ),
@@ -3976,9 +3967,9 @@ impl Game {
                         ],
                     });
                 }
-                Some(Decision::Modal {
+                Some(Decision::ChooseOption {
                     player: self.state[object_id].owner,
-                    modes: vec![first, vec![bottom]],
+                    options: vec![first, vec![bottom]],
                 })
             }
             Effect::MayLookAtWhileExiled {
@@ -4638,9 +4629,9 @@ impl Game {
                 {
                     return None;
                 }
-                Some(Decision::Modal {
+                Some(Decision::ChooseOption {
                     player: frame.controller,
-                    modes: vec![
+                    options: vec![
                         vec![Effect::exile_linked(
                             ObjectSelector::Triggering,
                             LinkedExile::WithSource,
@@ -4663,9 +4654,9 @@ impl Game {
                         }]
                     })
                     .collect();
-                (!modes.is_empty()).then_some(Decision::Modal {
+                (!modes.is_empty()).then_some(Decision::ChooseOption {
                     player: frame.controller,
-                    modes,
+                    options: modes,
                 })
             }
             Effect::HaveAbilitiesOf { definition } => {
@@ -4913,8 +4904,8 @@ impl Game {
                 {
                     let env = GameValueEnv::resolving(self, frame);
                     let lists = match &mut program {
-                        TriggerProgram::Effects(effects) => std::slice::from_mut(effects),
-                        TriggerProgram::Modes(modes) => modes.modes.as_mut_slice(),
+                        Program::Effects(effects) => std::slice::from_mut(effects),
+                        Program::Modes(modes) => modes.modes.as_mut_slice(),
                     };
                     for instruction in lists.iter_mut().flatten() {
                         if let Effect::Move {
@@ -5134,13 +5125,13 @@ impl Game {
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),
-            Effect::Modal(Modes { modes, .. }) => {
-                if modes.is_empty() {
+            Effect::ChooseOne { options } => {
+                if options.is_empty() {
                     return None;
                 }
-                Some(Decision::Modal {
+                Some(Decision::ChooseOption {
                     player: frame.controller,
-                    modes: modes.clone(),
+                    options: options.clone(),
                 })
             }
             Effect::CounterUnlessPays {
@@ -5219,7 +5210,7 @@ impl Game {
                             tapped: true,
                             transformed: false,
                             attacking: false,
-                            under: Some(PlayerSelector::Owner),
+                            under: Some(EntersUnder::Owner),
                             with_counter: None,
                             entry_modifications: Vec::new(),
                             linked: None,

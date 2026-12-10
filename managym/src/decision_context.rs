@@ -1126,7 +1126,7 @@ impl Game {
                     "name_card",
                     "Choose a card name from this group of the installed naming vocabulary.",
                 ),
-                Decision::Modal { .. } => {
+                Decision::ChooseOption { .. } => {
                     ("resolution_mode", "Choose a mode for the resolving effect.")
                 }
                 Decision::Discard { .. } => (

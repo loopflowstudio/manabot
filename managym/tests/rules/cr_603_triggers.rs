@@ -1,4 +1,4 @@
-use managym::state::ability::{TriggerProgram, TriggerRuleBody};
+use managym::state::ability::{Program, TriggerRuleBody};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::{
@@ -396,7 +396,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        program: TriggerProgram::Modes(Modes {
+        program: Program::Modes(Modes {
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement {
@@ -451,7 +451,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             ObjectSelector::each_you_control(CardPredicate::creature()).count(),
             2,
         )),
-        program: TriggerProgram::Modes(Modes {
+        program: Program::Modes(Modes {
             modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
             min: 0,
             up_to: None,
@@ -639,7 +639,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
         controller: PlayerId(0),
         source_identity: AbilitySource::new(object, Some(object)),
         remembered: Vec::new(),
-        effects: DelayedEffects::new(TriggerProgram::Modes(Modes {
+        effects: DelayedEffects::new(Program::Modes(Modes {
             modes: vec![
                 vec![Effect::gain_life(1)],
                 vec![
@@ -702,15 +702,15 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
     use serde_json::Value;
 
     #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Program {
+    enum Placement {
         Spell,
         Trigger,
         Stack,
         Resolution,
     }
-    use Program::{Resolution, Spell, Stack, Trigger};
+    use Placement::{Resolution, Spell, Stack, Trigger};
 
-    fn check_program_field(value: &Value, field: &str, program: Program, name: &str) {
+    fn check_program_field(value: &Value, field: &str, program: Placement, name: &str) {
         for (key, child) in value.as_object().expect("program fields") {
             check(child, if key == field { program } else { Resolution }, name);
         }
@@ -718,7 +718,7 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
 
     // Walk the serialized rules so buried grants and trigger creators begin
     // their own programs, even inside a resolution-only instruction.
-    fn check(value: &Value, program: Program, name: &str) {
+    fn check(value: &Value, program: Placement, name: &str) {
         match value {
             Value::Array(items) => {
                 for item in items {
@@ -737,10 +737,7 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
                             check_program_field(child, "effects", Trigger, name);
                         }
                         "spell_effects" => check(child, Spell, name),
-                        "Modes" if program == Trigger => {
-                            check_program_field(child, "modes", Stack, name);
-                        }
-                        "Modal" if program == Spell => {
+                        "Modes" if matches!(program, Trigger | Spell) => {
                             check_program_field(child, "modes", Stack, name);
                         }
                         "activated_abilities" => {

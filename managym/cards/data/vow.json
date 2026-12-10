@@ -6,9 +6,8 @@
     "name": "Aim for the Head",
     "mana_cost": "{2}{B}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -34,7 +33,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Exile target Zombie.\n• Target opponent exiles two cards from their hand."
   },
   {
@@ -430,8 +429,11 @@
               "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
               "if_declined": [
                 {
-                  "effect": "Modal",
-                  "modes": [[{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}], []]
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}],
+                    []
+                  ]
                 }
               ]
             }
@@ -2393,7 +2395,9 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-          "program": [{"effect": "Modal", "modes": [[{"effect": "MillCards", "count": 2}], []]}]
+          "program": [
+            {"effect": "ChooseOne", "options": [[{"effect": "MillCards", "count": 2}], []]}
+          ]
         }
       },
       {
@@ -2706,8 +2710,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -3436,8 +3440,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -4226,8 +4230,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -4253,8 +4257,8 @@
             "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
             "program": [
               {
-                "effect": "Modal",
-                "modes": [
+                "effect": "ChooseOne",
+                "options": [
                   [{"effect": "AddMana", "mana": "{W}"}],
                   [{"effect": "AddMana", "mana": "{U}"}],
                   [{"effect": "AddMana", "mana": "{B}"}],
@@ -5215,8 +5219,8 @@
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -5309,8 +5313,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -6741,9 +6745,8 @@
     "name": "Markov Retribution",
     "mana_cost": "{2}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -6861,7 +6864,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one or both —\n• Creatures you control get +1/+0 until end of turn.\n• Target Vampire you control deals damage equal to its power to another target creature."
   },
   {
@@ -8185,8 +8188,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -8728,8 +8731,8 @@
           },
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "ApplyContinuous",
@@ -8993,8 +8996,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -9440,10 +9443,7 @@
       "activated_abilities": [
         {
           "mana_cost": "{3}{U}",
-          "effects": [
-            {"effect": "DrawCards", "count": 2},
-            {"effect": "Discard", "what": {"Players": "You"}}
-          ]
+          "effects": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
         }
       ],
       "statics": [
@@ -9737,8 +9737,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -9801,8 +9801,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]
@@ -9932,7 +9932,7 @@
       {
         "effect": "OptionalPayment",
         "cost": {"cost": "DiscardMatching", "supertype": "basic", "card_type": "Land"},
-        "if_declined": [{"effect": "Discard", "what": {"Players": "You"}, "count": 2}]
+        "if_declined": [{"effect": "Discard", "count": 2}]
       }
     ],
     "text_box": "Draw three cards. Then discard two cards unless you discard a basic land card."
@@ -10754,8 +10754,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "AddMana",
@@ -11013,8 +11013,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -11489,8 +11489,8 @@
           "condition": {"when": "Dies", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",

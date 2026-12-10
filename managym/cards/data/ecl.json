@@ -1341,7 +1341,7 @@
                 {
                   "effect": "ForPlayer",
                   "player": "EachOpponent",
-                  "effects": [{"effect": "Discard", "what": {"Players": "You"}}]
+                  "effects": [{"effect": "Discard"}]
                 }
               ]
             }
@@ -1580,8 +1580,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -1626,8 +1626,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "AddMana",
@@ -2326,7 +2326,7 @@
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Blight": 1}],
         "mana_cost": "{0}",
         "effects": [
-          {"effect": "Discard", "what": {"Players": "You"}},
+          {"effect": "Discard"},
           {
             "effect": "If",
             "condition": {"if": "CardsThisWayMatch"},
@@ -3426,9 +3426,8 @@
     "mana_cost": "{2}{W}",
     "types": ["Instant"],
     "additional_costs": [{"Optional": {"Blight": 2}}],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -3455,7 +3454,7 @@
         ],
         "when_kicked": "ChooseAll"
       }
-    ],
+    },
     "text_box": "As an additional cost to cast this spell, you may blight 2. (You may put two -1/-1 counters on a creature you control.)\nChoose one. If this spell's additional cost was paid, choose both instead.\n• Destroy target artifact or enchantment.\n• Destroy target creature with mana value 3 or greater."
   },
   {
@@ -4492,10 +4491,7 @@
     "mana_cost": "{3}{U}{U}",
     "types": ["Instant"],
     "mana_assists": ["Convoke"],
-    "spell_effects": [
-      {"effect": "DrawCards", "count": 3},
-      {"effect": "Discard", "what": {"Players": "You"}}
-    ],
+    "spell_effects": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard"}],
     "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDraw three cards, then discard a card."
   },
   {
@@ -4728,10 +4724,7 @@
             "op": "Ge",
             "right": 2
           },
-          "program": [
-            {"effect": "DrawCards", "count": 2},
-            {"effect": "Discard", "what": {"Players": "You"}}
-          ]
+          "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
         }
       },
       {

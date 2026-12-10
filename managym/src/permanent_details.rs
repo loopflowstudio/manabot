@@ -1,6 +1,6 @@
 //! Academy reads effective battlefield abilities from the same layered objects
 //! as combat. Public permanent ids join these details to either viewer's rows.
-use crate::state::ability::TriggerProgram;
+use crate::state::ability::Program;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
@@ -106,7 +106,7 @@ fn keyword_label(ability: &Ability) -> Option<String> {
     let Ability::Triggered {
         condition,
         intervening_if: None,
-        program: TriggerProgram::Effects(effects),
+        program: Program::Effects(effects),
     } = ability
     else {
         return None;

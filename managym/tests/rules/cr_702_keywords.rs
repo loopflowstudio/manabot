@@ -4,7 +4,10 @@ use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     flow::turn::StepKind,
     state::{
-        ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject},
+        ability::{
+            Ability, Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
+            TriggerSubject,
+        },
         card::{Keyword, Keywords},
         effect::Modification,
         game_object::{PermanentId, PlayerId, Target},
@@ -1019,7 +1022,8 @@ fn cr_702_26b_phased_out_creature_is_omitted_from_draw_count() {
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::draw_cards(
         ObjectSelector::each_you_control(CardPredicate::creature()).count(),
-    )];
+    )]
+    .into();
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
     let hand = s.zone_size(0, ZoneType::Hand);
@@ -1116,7 +1120,7 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
         // Use the targeting and discard of the planeswalker's loyalty ability.
         s.game_mut().state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             effects: vec![Effect::Discard {
-                what: ObjectSelector::target(TargetSpec::player()),
+                who: PlayerSelector::target(TargetSpec::player()),
                 count: 1.into(),
             }],
             ..Default::default()

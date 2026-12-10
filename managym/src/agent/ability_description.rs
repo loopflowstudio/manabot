@@ -1,7 +1,7 @@
 //! Human descriptions derived from the same ability/effect definitions that resolve.
 //! Offers, public stack inspection and text capture share this projection. It never
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
-use crate::state::ability::{TriggerEvent, TriggerProgram, TriggerRuleBody};
+use crate::state::ability::{Program, TriggerEvent, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration};
 
 use crate::cards::content_pack::default_content_pack;
@@ -12,11 +12,11 @@ use crate::state::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, EntryCounters, Except, ExileViewer, HistoryTurn, KeywordAction, LibraryEnd,
-        LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
-        PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind,
-        TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
-        TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
+        EffectValue, EntersUnder, EntryCounters, Except, ExileViewer, HistoryTurn, KeywordAction,
+        LibraryEnd, LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+        StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+        TriggerRule, TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
     card::{
         BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
@@ -189,10 +189,10 @@ pub(super) fn trigger_body_description(body: &TriggerRuleBody) -> String {
     }
 }
 
-fn trigger_program_description_in(triggering: TriggerText, program: &TriggerProgram) -> String {
+fn trigger_program_description_in(triggering: TriggerText, program: &Program) -> String {
     match program {
-        TriggerProgram::Effects(effects) => effects_description_in(triggering, effects),
-        TriggerProgram::Modes(modes) => modes_description(triggering, modes),
+        Program::Effects(effects) => effects_description_in(triggering, effects),
+        Program::Modes(modes) => modes_description(triggering, modes),
     }
 }
 
@@ -2034,7 +2034,6 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::Target(target) => triggering
             .chosen(target)
             .unwrap_or_else(|| "target player".into()),
-        PlayerSelector::Owner => "its owner".into(),
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
         PlayerSelector::SourceOwner => "this object's owner".into(),
     }
@@ -2250,10 +2249,13 @@ fn describe_selector(
 
 /// A selector as the subject of a sentence.
 fn selector_subject(triggering: TriggerText, selector: &ObjectSelector) -> String {
-    let mut text = match selector {
+    capitalized(match selector {
         ObjectSelector::Triggering => "It".to_string(),
         other => selector_description(triggering, other),
-    };
+    })
+}
+
+fn capitalized(mut text: String) -> String {
     if let Some(first) = text.get(..1) {
         text.replace_range(..1, &first.to_uppercase());
     }
@@ -2269,7 +2271,7 @@ fn move_description(
     tapped: bool,
     transformed: bool,
     attacking: Option<Option<&PlayerSelector>>,
-    under: Option<&PlayerSelector>,
+    under: Option<&EntersUnder>,
     with_counter: Option<&EntryCounters>,
     linked: Option<LinkedExile>,
 ) -> String {
@@ -2314,9 +2316,9 @@ fn move_description(
             }
             match under {
                 None => {}
-                Some(PlayerSelector::Owner) if returns_itself => {}
-                Some(PlayerSelector::Owner) => text.push_str(" under its owner's control"),
-                Some(player) => text.push_str(&format!(
+                Some(EntersUnder::Owner) if returns_itself => {}
+                Some(EntersUnder::Owner) => text.push_str(" under its owner's control"),
+                Some(EntersUnder::Player(player)) => text.push_str(&format!(
                     " under the control of {}",
                     player_description(triggering, player)
                 )),
@@ -3312,10 +3314,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
         DiscardHand { who } => format!("Discard the entire hand of {}", player_description(triggering, who)),
-        Discard { what: ObjectSelector::Players(PlayerSelector::You), count: EffectValue::Fixed(1) } => "Discard a card".into(),
-        Discard { what: ObjectSelector::Selected, .. } => "Discard the chosen cards".into(),
-        Discard { what, count: EffectValue::Fixed(1) } => format!("{} discards 1 card", selector_subject(triggering, what)),
-        Discard { what, count } => format!("{} discards {} cards", selector_subject(triggering, what), value_description(triggering.targeting_only(), count)),
+        Discard { who: PlayerSelector::You, count: EffectValue::Fixed(1) } => "Discard a card".into(),
+        Discard { who: PlayerSelector::You, count } => format!("Discard {} cards", value_description(triggering.targeting_only(), count)),
+        Discard { who, count: EffectValue::Fixed(1) } => format!("{} discards 1 card", capitalized(player_description(triggering, who))),
+        Discard { who, count } => format!("{} discards {} cards", capitalized(player_description(triggering, who)), value_description(triggering.targeting_only(), count)),
+        DiscardCards { what: ObjectSelector::Selected } => "Discard the chosen cards".into(),
+        DiscardCards { what } => format!("Discard {}", selector_description(triggering, what)),
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
@@ -3381,7 +3385,14 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::Owner => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
-        Modal(modes) => modes_description(triggering, modes),
+        ChooseOne { options } => format!(
+            "Choose one — {}",
+            options
+                .iter()
+                .map(|option| effects_description_in(triggering, option))
+                .collect::<Vec<_>>()
+                .join("; or ")
+        ),
         Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
         Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering.targeting_only(), count)),
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
@@ -4958,7 +4969,7 @@ mod tests {
             .definition(catalog.definition_id("Cruel Calculations").unwrap())
             .unwrap()
             .printed;
-        let one_player = effects_description(&face.spell_effects);
+        let one_player = effects_description(&face.spell_effects.selected(&[]));
         assert_eq!(
             one_player,
             "Choose 1–1 target player for this clause: Draw the number of cards put into the graveyard from the library of target player this turn cards"
@@ -5001,7 +5012,7 @@ mod tests {
                     tapped: false,
                     transformed: false,
                     attacking: false,
-                    under: Some(PlayerSelector::Owner),
+                    under: Some(EntersUnder::Owner),
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,

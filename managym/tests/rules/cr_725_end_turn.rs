@@ -21,7 +21,8 @@ fn destroy_creatures_and_artifacts_then_end_turn(s: &mut Scenario) {
             },
         ))),
         Effect::EndTheTurn,
-    ];
+    ]
+    .into();
     cast_card(s, spell);
     resolve_top(s);
 }

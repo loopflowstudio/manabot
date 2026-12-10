@@ -250,16 +250,15 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/TriggerCondition::WhileSourceAttacking",
         Some("/TriggerCondition::While"),
     ),
-    (
-        Variant,
-        "Effect::TriggerModes",
-        Some("TriggerProgram::Modes"),
-    ),
-    (
-        Structure,
-        "/Effect::TriggerModes",
-        Some("/TriggerProgram::Modes"),
-    ),
+    // Announced modes live on the program of spells and triggers alike;
+    // `Effect::Modal`'s learned row passes to resolution-time choices.
+    (Variant, "Effect::TriggerModes", Some("Program::Modes")),
+    (Structure, "/Effect::TriggerModes", Some("/Program::Modes")),
+    (Variant, "TriggerProgram::Modes", Some("Program::Modes")),
+    (Structure, "/TriggerProgram::Modes", Some("/Program::Modes")),
+    (Variant, "Effect::Modal", Some("Effect::ChooseOne")),
+    (Structure, "/Effect::Modal", Some("/Effect::ChooseOne")),
+    (Variant, "PlayerSelector::Owner", Some("EntersUnder::Owner")),
     // Cost changes share one subject, optional target and amount.
     (Variant, "StaticAbility::SpellsCostLess", None),
     (Structure, "/StaticAbility::SpellsCostLess", None),
@@ -2008,6 +2007,21 @@ mod tests {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
             }
+        }
+    }
+
+    #[test]
+    fn resolution_choices_and_announced_modes_carry_their_rows() {
+        for (old, new) in [
+            ("Effect::TriggerModes", "Program::Modes"),
+            ("TriggerProgram::Modes", "Program::Modes"),
+            ("Effect::Modal", "Effect::ChooseOne"),
+            ("PlayerSelector::Owner", "EntersUnder::Owner"),
+        ] {
+            assert!(
+                token_renames().any(|entry| entry == (Variant, old, Some(new))),
+                "{old}"
+            );
         }
     }
 

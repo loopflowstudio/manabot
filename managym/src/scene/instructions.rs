@@ -5,7 +5,7 @@ use crate::cards::tokens::TokenKind;
 use crate::{
     flow::resolution::stacked_trigger_rule,
     state::{
-        ability::{Effect, TriggerProgram},
+        ability::{Effect, Program as AbilityProgram},
         card::PrintedCharacteristics,
         game_object::Object,
         stack_object::StackObject,
@@ -45,7 +45,7 @@ impl<'a> Instructions<'a> {
     }
 
     pub fn spell(face: &'a PrintedCharacteristics, chosen: &[usize]) -> Self {
-        Self::new(&face.spell_effects, chosen)
+        Self::of(&face.spell_effects, chosen)
     }
 
     pub fn stack(game: &'a Game, item: &'a StackObject, copy_face: Option<&'a Object>) -> Self {
@@ -56,42 +56,21 @@ impl<'a> Instructions<'a> {
             ),
             StackObject::ActivatedAbility(a) => Self::whole(&a.effects),
             StackObject::TriggeredAbility(t) => {
-                Self::trigger(stacked_trigger_rule(t).program, &t.chosen_modes)
+                Self::of(stacked_trigger_rule(t).program, &t.chosen_modes)
             }
         }
     }
 
-    pub fn trigger(program: &'a TriggerProgram, chosen: &[usize]) -> Self {
+    pub fn of(program: &'a AbilityProgram, chosen: &[usize]) -> Self {
         match program {
-            TriggerProgram::Effects(effects) => Self::whole(effects),
-            TriggerProgram::Modes(rule) => Self {
+            AbilityProgram::Effects(effects) => Self::whole(effects),
+            AbilityProgram::Modes(rule) => Self {
                 spans: chosen
                     .iter()
                     .map(|&mode| rule.modes[mode].as_slice())
                     .collect(),
                 whole: false,
             },
-        }
-    }
-
-    pub fn new(effects: &'a [Effect], chosen: &[usize]) -> Self {
-        if !effects.iter().any(|e| matches!(e, Effect::Modal(_))) {
-            return Self::whole(effects);
-        }
-        let mut spans = Vec::new();
-        for effect in effects {
-            match effect {
-                Effect::Modal(rule) => {
-                    spans.extend(chosen.iter().map(|&mode| rule.modes[mode].as_slice()));
-                }
-                // A bare declaration consumes nothing; its readers do.
-                Effect::TargetClause { effects, .. } if effects.is_empty() => {}
-                _ => spans.push(std::slice::from_ref(effect)),
-            }
-        }
-        Self {
-            spans,
-            whole: false,
         }
     }
 

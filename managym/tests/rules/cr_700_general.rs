@@ -32,7 +32,8 @@ fn cr_700_7_delayed_destruction_finds_a_subject_that_stopped_being_a_creature() 
             duration: managym::state::effect::EffectDuration::EndOfTurn,
         },
         Effect::at_next_end_step(target, vec![Effect::destroy(ObjectSelector::Remembered)]),
-    ];
+    ]
+    .into();
     cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Permanent(creature)));
     spend_colorless(&mut s);

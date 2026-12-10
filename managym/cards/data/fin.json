@@ -31,8 +31,8 @@
               "mana_cost": "{0}",
               "effects": [
                 {
-                  "effect": "Modal",
-                  "modes": [
+                  "effect": "ChooseOne",
+                  "options": [
                     [{"effect": "AddMana", "mana": "{W}"}],
                     [{"effect": "AddMana", "mana": "{U}"}],
                     [{"effect": "AddMana", "mana": "{B}"}],
@@ -126,10 +126,7 @@
       {
         "Triggered": {
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
-          "program": [
-            {"effect": "DrawCards", "count": 1},
-            {"effect": "Discard", "what": {"Players": "You"}}
-          ]
+          "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
         }
       }
     ],
@@ -223,9 +220,8 @@
     "name": "Aerith Rescue Mission",
     "mana_cost": "{3}{W}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [{"effect": "CreateToken", "token": "token.hero", "count": 3}],
           [
@@ -251,7 +247,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Take the Elevator — Create three 1/1 colorless Hero creature tokens.\n• Take 59 Flights of Stairs — Tap up to three target creatures. Put a stun counter on one of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
@@ -683,8 +679,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -912,8 +908,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -1031,9 +1027,8 @@
     "name": "Battle Menu",
     "mana_cost": "{1}{W}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [{"effect": "CreateToken", "token": "token.knight_2_2_w", "count": 1}],
           [
@@ -1058,7 +1053,7 @@
           [{"effect": "GainLife", "amount": 4}]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Attack — Create a 2/2 white Knight creature token.\n• Ability — Target creature gets +0/+4 until end of turn.\n• Magic — Destroy target creature with power 4 or greater.\n• Item — You gain 4 life."
   },
   {
@@ -1273,8 +1268,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -1448,8 +1443,8 @@
         "mana_cost": "{1}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -1922,9 +1917,8 @@
     "name": "Clash of the Eikons",
     "mana_cost": "{G}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -1991,7 +1985,7 @@
         "min": 1,
         "up_to": 3
       }
-    ],
+    },
     "text_box": "Choose one or more —\n• Target creature you control fights target creature an opponent controls.\n• Remove a lore counter from target Saga you control. (Removing lore counters doesn't cause chapter abilities to trigger.)\n• Put a lore counter on target Saga you control."
   },
   {
@@ -2840,8 +2834,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -3254,8 +3248,8 @@
         "effects": [
           {"effect": "MillCards", "count": 2},
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {"effect": "Sacrifice", "what": "This"},
                 {
@@ -3409,10 +3403,7 @@
               {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
             ]
           },
-          "program": [
-            {"effect": "DrawCards", "count": 1},
-            {"effect": "Discard", "what": {"Players": "You"}}
-          ]
+          "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
         }
       },
       {
@@ -3845,9 +3836,8 @@
     "name": "Fire Magic",
     "mana_cost": "{R}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -3882,7 +3872,7 @@
         ],
         "costs": ["{0}", "{2}", "{5}"]
       }
-    ],
+    },
     "text_box": "Tiered (Choose one additional cost.)\n• Fire — {0} — Fire Magic deals 1 damage to each creature.\n• Fira — {2} — Fire Magic deals 2 damage to each creature.\n• Firaga — {5} — Fire Magic deals 3 damage to each creature."
   },
   {
@@ -4717,8 +4707,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -4828,8 +4818,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -4962,8 +4952,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -5035,11 +5025,7 @@
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
-            {
-              "effect": "ForPlayer",
-              "player": "EachOpponent",
-              "effects": [{"effect": "Discard", "what": {"Players": "You"}}]
-            }
+            {"effect": "ForPlayer", "player": "EachOpponent", "effects": [{"effect": "Discard"}]}
           ]
         }
       }
@@ -5157,9 +5143,8 @@
     "name": "Ice Magic",
     "mana_cost": "{1}{U}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -5185,7 +5170,7 @@
         ],
         "costs": ["{0}", "{2}", "{5}{U}"]
       }
-    ],
+    },
     "text_box": "Tiered (Choose one additional cost.)\n• Blizzard — {0} — Return target creature to its owner's hand.\n• Blizzara — {2} — Target creature's owner puts it on their choice of the top or bottom of their library.\n• Blizzaga — {5}{U} — Target creature's owner shuffles it into their library."
   },
   {
@@ -5278,8 +5263,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -5468,11 +5453,7 @@
           "Triggered": {
             "condition": {"when": "Chapter", "chapter": 1},
             "program": [
-              {
-                "effect": "ForPlayer",
-                "player": "EachOpponent",
-                "effects": [{"effect": "Discard", "what": {"Players": "You"}}]
-              },
+              {"effect": "ForPlayer", "player": "EachOpponent", "effects": [{"effect": "Discard"}]},
               {"effect": "DrawCards", "count": 1}
             ]
           }
@@ -5481,11 +5462,7 @@
           "Triggered": {
             "condition": {"when": "Chapter", "chapter": 2},
             "program": [
-              {
-                "effect": "ForPlayer",
-                "player": "EachOpponent",
-                "effects": [{"effect": "Discard", "what": {"Players": "You"}}]
-              },
+              {"effect": "ForPlayer", "player": "EachOpponent", "effects": [{"effect": "Discard"}]},
               {"effect": "DrawCards", "count": 1}
             ]
           }
@@ -6001,7 +5978,7 @@
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
-            {"effect": "Discard", "what": {"Players": "EachPlayer"}},
+            {"effect": "Discard", "who": "EachPlayer"},
             {
               "effect": "DrawCards",
               "count": {
@@ -6018,7 +5995,7 @@
         "Triggered": {
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
-            {"effect": "Discard", "what": {"Players": "EachPlayer"}},
+            {"effect": "Discard", "who": "EachPlayer"},
             {
               "effect": "DrawCards",
               "count": {
@@ -6353,10 +6330,7 @@
             "to": "AnyPlayer",
             "per": "Object"
           },
-          "program": [
-            {"effect": "DrawCards", "count": 1},
-            {"effect": "Discard", "what": {"Players": "You"}}
-          ]
+          "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
         }
       }
     ],
@@ -6791,11 +6765,7 @@
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
-            {
-              "effect": "ForPlayer",
-              "player": "EachOpponent",
-              "effects": [{"effect": "Discard", "what": {"Players": "You"}}]
-            },
+            {"effect": "ForPlayer", "player": "EachOpponent", "effects": [{"effect": "Discard"}]},
             {"effect": "LoseLife", "player": "EachOpponent", "amount": 2},
             {
               "effect": "ForPlayer",
@@ -7238,7 +7208,7 @@
                 },
                 "program": [
                   {"effect": "DrawCards", "count": 1},
-                  {"effect": "Discard", "what": {"Players": "You"}},
+                  {"effect": "Discard"},
                   {
                     "effect": "LoseLife",
                     "player": "TriggeringPlayer",
@@ -7352,9 +7322,8 @@
     "name": "Opera Love Song",
     "mana_cost": "{1}{R}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
@@ -7390,7 +7359,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Exile the top two cards of your library. You may play those cards until your next end step.\n• One or two target creatures each get +2/+0 until end of turn."
   },
   {
@@ -7563,9 +7532,8 @@
     "name": "Poison the Waters",
     "mana_cost": "{1}{B}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -7587,7 +7555,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• All creatures get -1/-1 until end of turn.\n• Target player reveals their hand. You choose an artifact or creature card from it. That player discards that card."
   },
   {
@@ -7724,10 +7692,7 @@
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{1}",
-        "effects": [
-          {"effect": "DrawCards", "count": 1},
-          {"effect": "Discard", "what": {"Players": "You"}}
-        ]
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
       },
       {
         "costs": [
@@ -7920,8 +7885,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]
@@ -8270,9 +8235,8 @@
     "name": "Restoration Magic",
     "mana_cost": "{W}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -8339,7 +8303,7 @@
         ],
         "costs": ["{0}", "{1}", "{3}{W}"]
       }
-    ],
+    },
     "text_box": "Tiered (Choose one additional cost.)\n• Cure — {0} — Target permanent gains hexproof and indestructible until end of turn.\n• Cura — {1} — Target permanent gains hexproof and indestructible until end of turn. You gain 3 life.\n• Curaga — {3}{W} — Permanents you control gain hexproof and indestructible until end of turn. You gain 6 life."
   },
   {
@@ -8557,8 +8521,8 @@
           },
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {"effect": "DrawCards", "count": 1},
                   {
@@ -8569,7 +8533,7 @@
                       "op": "Ge",
                       "right": 1
                     },
-                    "then": [{"effect": "Discard", "what": {"Players": "You"}}]
+                    "then": [{"effect": "Discard"}]
                   }
                 ],
                 []
@@ -8740,9 +8704,8 @@
     "name": "Rydia's Return",
     "mana_cost": "{3}{G}{G}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -8782,7 +8745,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Creatures you control get +3/+3 until end of turn.\n• Return up to two target permanent cards from your graveyard to your hand."
   },
   {
@@ -9051,8 +9014,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -9673,8 +9636,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -9714,10 +9677,7 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {"effect": "DrawCards", "count": 3},
-            {"effect": "Discard", "what": {"Players": "You"}, "count": 2}
-          ]
+          "program": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard", "count": 2}]
         }
       },
       {
@@ -10452,8 +10412,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -11948,9 +11908,8 @@
     "name": "Suplex",
     "mana_cost": "{1}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -11980,7 +11939,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Suplex deals 3 damage to target creature. If that creature would die this turn, exile it instead.\n• Exile target artifact."
   },
   {
@@ -12501,8 +12460,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "AddMana",
@@ -13132,9 +13091,8 @@
     "name": "Thunder Magic",
     "mana_cost": "{R}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -13160,7 +13118,7 @@
         ],
         "costs": ["{0}", "{3}", "{5}{R}"]
       }
-    ],
+    },
     "text_box": "Tiered (Choose one additional cost.)\n• Thunder — {0} — Thunder Magic deals 2 damage to target creature.\n• Thundara — {3} — Thunder Magic deals 4 damage to target creature.\n• Thundaga — {5}{R} — Thunder Magic deals 8 damage to target creature."
   },
   {
@@ -13254,9 +13212,8 @@
     "name": "Tifa's Limit Break",
     "mana_cost": "{G}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -13315,7 +13272,7 @@
         ],
         "costs": ["{0}", "{2}", "{6}{G}"]
       }
-    ],
+    },
     "text_box": "Tiered (Choose one additional cost.)\n• Somersault — {0} — Target creature gets +2/+2 until end of turn.\n• Meteor Strikes — {2} — Double target creature's power and toughness until end of turn.\n• Final Heaven — {6}{G} — Triple target creature's power and toughness until end of turn."
   },
   {
@@ -13394,8 +13351,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -13531,8 +13488,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -14204,8 +14161,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -14382,9 +14339,8 @@
     "name": "Vincent's Limit Break",
     "mana_cost": "{1}{B}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -14491,7 +14447,7 @@
         ],
         "costs": ["{0}", "{1}", "{3}"]
       }
-    ],
+    },
     "text_box": "Tiered (Choose one additional cost.)\nUntil end of turn, target creature you control gains \"When this creature dies, return it to the battlefield tapped under its owner's control\" and has the chosen base power and toughness.\n• Galian Beast — {0} — 3/2.\n• Death Gigas — {1} — 5/2.\n• Hellmasker — {3} — 7/2."
   },
   {
@@ -14786,8 +14742,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]

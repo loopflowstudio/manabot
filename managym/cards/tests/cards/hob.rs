@@ -3103,6 +3103,8 @@ fn old_fat_spider_draws_once_above_a_spell_that_targets_it_twice() {
     ));
     s.game_mut().state[bolt]
         .spell_effects
+        .effects_mut()
+        .unwrap()
         .splice(0..0, [declared.clone(), declared]);
     let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
     let before = hand(&s, 1).len();
@@ -3851,7 +3853,8 @@ fn bard_doubles_created_tokens_but_not_permanent_spell_copies() {
         what: ObjectSelector::target(spec),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
-    }];
+    }]
+    .into();
 
     let ogre = cast(&mut s, "Gray Ogre");
     spend_colorless(&mut s);
@@ -5457,10 +5460,14 @@ fn celebrate_the_mountain_king_returns_the_card_before_state_based_actions() {
 
     // Deal lethal damage earlier in the same resolution that destroys Celebrate.
     let removal = move_to_hand(&mut s, "Disenchant");
-    s.game_mut().state[removal].spell_effects.insert(
-        0,
-        Effect::deal_damage(1, ObjectSelector::each(ObjectClause::creature())),
-    );
+    s.game_mut().state[removal]
+        .spell_effects
+        .effects_mut()
+        .unwrap()
+        .insert(
+            0,
+            Effect::deal_damage(1, ObjectSelector::each(ObjectClause::creature())),
+        );
     let source = permanent_of(&s, celebrate).unwrap();
     cast_card(&mut s, removal);
     assert!(s.choose_target(Target::Permanent(source)));
@@ -11412,7 +11419,8 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
         ];
         s.game_mut().state[wipe].spell_effects = vec![Effect::destroy(ObjectSelector::each(
             ObjectClause::permanent(victims),
-        ))];
+        ))]
+        .into();
         assert_eq!(zone_of(&s, wipe), Some(ZoneType::Hand));
         cast_card(&mut s, wipe);
     } else {
@@ -12218,7 +12226,7 @@ fn goblin_plate_mail_attaches_to_the_army_even_when_amass_puts_no_counters() {
         inspect::{card_of, counters_of, permanent},
         play::select_card,
     };
-    use managym::state::ability::{Ability, Effect, TriggerProgram};
+    use managym::state::ability::{Ability, Effect, Program};
     let mail = "Goblin Plate Mail";
     let mut s = five_color_setup(&[mail, "Goblin-town Flunkies", "Taurean Mauler"]);
     enter_and_settle(&mut s, "Goblin-town Flunkies");
@@ -12226,7 +12234,7 @@ fn goblin_plate_mail_attaches_to_the_army_even_when_amass_puts_no_counters() {
     let printed = crate::support::inspect::library_card(&s, 0, mail);
     // Deliberately use X=0 for the real Mail program. It still has to bind the Army.
     let [Ability::Triggered {
-        program: TriggerProgram::Effects(effects),
+        program: Program::Effects(effects),
         ..
     }] = &mut s.game_mut().state[printed].abilities[..]
     else {

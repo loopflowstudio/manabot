@@ -28,7 +28,7 @@ use serde::ser::{self, Serialize};
 use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
-    ability::Effect,
+    ability::Program,
     card::{
         ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics,
         QualityLeaf,
@@ -268,7 +268,7 @@ fn append(out: &mut CatalogTokens, span: Span) {
 /// The spell's resolution, targeting clauses included.
 #[derive(serde::Serialize)]
 struct SpellProgram<'a> {
-    effects: &'a [Effect],
+    effects: &'a Program,
 }
 
 fn definition_programs_of(
@@ -875,6 +875,7 @@ impl<N: TokenNames> ser::SerializeStructVariant for Compound<'_, '_, N> {
 mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
+    use crate::state::ability::Effect;
     use crate::state::ability::{Aggregate, EffectValue, HistoryTurn, PlayerSelector, TurnCount};
 
     #[test]
