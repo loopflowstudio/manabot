@@ -130,7 +130,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::HasActivatedAbilitiesOf { .. }
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
-        | StaticAbility::SkipStep(_)
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
@@ -141,7 +140,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
-        | StaticAbility::CombatRule { .. }
+        | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::KeepMarkedDamage
@@ -218,6 +217,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }
         | TriggerCondition::LeavesGraveyard { .. }
+        | TriggerCondition::PutIntoExile { .. }
         | TriggerCondition::SourceDealsDamage
         | TriggerCondition::SourceDealsCombatDamage
         | TriggerCondition::DealsDamage { .. }
@@ -230,6 +230,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
 /// Exhaustive CR 113.6 / CR 614.12 zone-of-function classification for replacement effects.
 fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
     match effect {
+        ReplacementEffect::ActiveIf { effect, .. } => replacement_effect_zones(effect),
         ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
             ..
@@ -240,6 +241,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
+        | ReplacementEffect::AsEntersExileFromGraveyard { .. }
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,
         }
@@ -283,8 +285,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::ModifyMill { .. }
         | ReplacementEffect::ModifyDraw { .. }
-        | ReplacementEffect::SkipExtraTurn { .. }
+        | ReplacementEffect::Skip { .. }
         | ReplacementEffect::ModifyDamage { .. }
+        | ReplacementEffect::ExileInstead
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }
         | ReplacementEffect::AsTransforms(_)
@@ -510,7 +513,7 @@ impl Game {
             });
         battlefield
             .chain(self.functioning_command_objects(controller))
-            .flat_map(|(seat, object)| {
+            .flat_map(move |(seat, object)| {
                 let context = self.object_function_context(object);
                 self.copiable_printed(object)
                     .replacement_effects
@@ -518,13 +521,23 @@ impl Game {
                     .enumerate()
                     .filter_map(move |(index, effect)| {
                         let (kind, zone, phased_out) = context?;
-                        ability_functions_in(
+                        if !ability_functions_in(
                             kind,
                             zone,
                             phased_out,
                             replacement_effect_zones(effect),
-                        )
-                        .then_some((object, seat, index, effect))
+                        ) {
+                            return None;
+                        }
+                        // Consumers see the wrapped replacement, under the
+                        // printed ability's index.
+                        let effect = match effect {
+                            ReplacementEffect::ActiveIf { active_if, effect } => self
+                                .check_source_condition(active_if, seat, object)
+                                .then_some(&**effect)?,
+                            effect => effect,
+                        };
+                        Some((object, seat, index, effect))
                     })
             })
     }
@@ -535,6 +548,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::state::ability::DamageKind;
     use crate::{
         flow::{
             decision::EffectFrame,
@@ -614,7 +628,7 @@ mod tests {
         game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
             source: DamageSource::controlled_by(Actor::You),
             recipient: DamageRecipient::any(),
-            combat: None,
+            kind: DamageKind::Any,
             transform: DamageTransform::Double,
         }];
     }

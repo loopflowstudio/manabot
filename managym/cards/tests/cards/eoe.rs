@@ -5,6 +5,7 @@ use crate::support::{
     inspect::{card_of, counters_of, has_action, offered_cards, tapped, top_activation},
     play::{activate, fork_selecting, move_and_settle, select_card, settle},
 };
+use managym::state::ability::DamageKind;
 use managym::{
     agent::{action::Action, observation::Observation},
     flow::turn::StepKind,
@@ -261,7 +262,7 @@ fn silencer_requires_combat_damage_to_the_player() {
                 vec![ReplacementEffect::ModifyDamage {
                     source: DamageSource::any(),
                     recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                    combat: None,
+                    kind: DamageKind::Any,
                     transform: DamageTransform::Prevent(2),
                 }];
         }

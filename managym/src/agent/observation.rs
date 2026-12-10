@@ -704,7 +704,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 82] = [
+pub const MODIFICATION_NAMES: [&str; 86] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -718,6 +718,9 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "AddSubtypes",
     "BecomeCreature",
     "Nonlegendary",
+    "NoManaCost",
+    "GrantEmbalm",
+    "AddChosenCreatureType",
     "AddKeywords",
     "LoseAllAbilities",
     "Firebending",
@@ -729,11 +732,11 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "CantActivateAbilities",
     "MustBeBlockedByAllAble",
     "LoseKeywords",
-    "ExileIfWouldLeave",
+    "ExileInstead",
     "GraveyardInstead",
     "KeepUnspentMana",
     "NextCreatureCastFlash",
-    "SkipsCombatPhasesNextTurn",
+    "Skip",
     "LifeTotalCantChange",
     "ProtectionFromEverything",
     "Control",
@@ -770,8 +773,8 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "SpellCost",
     "NextSpellFree",
     "Legendary",
-    "CombatRule",
-    "CantBeBlockedBy",
+    "CreatureRule",
+    "BlockRestriction",
     Restriction::CantAttackYou.name(),
     Restriction::CantBlockYourCreatures.name(),
     "CantGainLife",
@@ -787,6 +790,7 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "SeesOpponentsHands",
     "PayLifeForMana",
     "SpendAnyManaToCast",
+    Restriction::CantBeAttacked.name(),
 ];
 
 impl ContinuousEffectData {
@@ -879,6 +883,8 @@ impl ContinuousEffectData {
             | Modification::SetColors(_)
             | Modification::AddColors(_)
             | Modification::SetChosenColor
+            | Modification::AddChosenCreatureType
+            | Modification::GrantEmbalm
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
@@ -948,16 +954,15 @@ impl ContinuousEffectData {
             | Modification::BecomeCreature
             | Modification::AllCreatureTypes
             | Modification::Nonlegendary
+            | Modification::NoManaCost
             | Modification::Legendary
             | Modification::LoseAllAbilities
             | Modification::Saddled
-            | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
             | Modification::NextSpellFree(_)
-            | Modification::CombatRule(_)
-            | Modification::CantBeBlockedBy(_)
-            | Modification::SkipsCombatPhasesNextTurn
+            | Modification::CreatureRule(_)
+            | Modification::BlockRestriction(_)
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CastOnlyFromHand
@@ -2613,6 +2618,7 @@ impl Observation {
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::PlayerTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
+            | GameEvent::CardsExiled { .. }
             | GameEvent::CardsDiscarded { .. }
             | GameEvent::SourceDealtDamage { .. }
             | GameEvent::PermanentDealtDamage { .. }

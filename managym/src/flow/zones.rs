@@ -1787,7 +1787,7 @@ impl Game {
         if let Some(departed) = departed {
             if old_zone == Some(ZoneType::Battlefield) {
                 self.handle_leaves_battlefield(departed, to_zone, followups);
-            } else if old_zone == Some(ZoneType::Stack)
+            } else if matches!(old_zone, Some(ZoneType::Stack | ZoneType::Graveyard))
                 && self.state.effects.on(departed.id()).next().is_some()
             {
                 self.end_effects_on(departed.id());

@@ -32,6 +32,7 @@ use crate::support::{
     },
 };
 use managym::flow::zones::TransformCause;
+use managym::state::ability::DamageKind;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -20665,6 +20666,7 @@ fn secret_of_bloodbending_control_does_not_extend_into_an_extra_combat() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(1, StepKind::EndOfCombat);
     s.advance_to_active_step(1, StepKind::BeginningOfCombat);
@@ -21237,13 +21239,13 @@ fn replacement_order_separates_prevented_combat_damage_from_prohibited_lifelink(
             ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                combat: None,
+                kind: DamageKind::Any,
                 transform: DamageTransform::Prevent(2),
             },
             ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                combat: None,
+                kind: DamageKind::Any,
                 transform: DamageTransform::Double,
             },
         ];

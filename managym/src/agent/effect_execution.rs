@@ -2823,6 +2823,7 @@ mod tests {
                     attached: None,
                     x: 0,
                     loyalty_change: None,
+                    linked_set: None,
                     acquired: None,
                     paid: PaymentReceipt::default(),
                 },

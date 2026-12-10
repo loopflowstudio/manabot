@@ -14,7 +14,7 @@ use crate::{
         turn::StepKind,
     },
     state::{
-        card::{BlockRestriction, CombatRule, Keyword, Restriction, StaticAbility},
+        card::{CreatureRule, Keyword, Restriction, StaticAbility},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::ManaCost,
     },
@@ -41,18 +41,18 @@ pub(crate) enum AttackObligation {
 }
 
 impl Game {
-    fn combat_rule(
+    fn creature_rule(
         &self,
         id: PermanentId,
         view: &Characteristics,
         controller: PlayerId,
-        wanted: CombatRule,
+        wanted: CreatureRule,
     ) -> bool {
         self.player_has(
             controller,
-            &crate::state::effect::Modification::CombatRule(wanted),
+            &crate::state::effect::Modification::CreatureRule(wanted),
         ) || self
-            .try_combat_rules(id, view, controller, |rule| {
+            .try_creature_rules(id, view, controller, |rule| {
                 if rule == wanted {
                     std::ops::ControlFlow::Break(())
                 } else {
@@ -62,18 +62,18 @@ impl Game {
             .is_break()
     }
 
-    /// Visits every functioning static combat rule that applies to `id`.
-    fn try_combat_rules(
+    /// Visits every functioning static creature rule that applies to `id`.
+    fn try_creature_rules(
         &self,
         id: PermanentId,
         view: &Characteristics,
         controller: PlayerId,
-        mut visit: impl FnMut(CombatRule) -> std::ops::ControlFlow<()>,
+        mut visit: impl FnMut(CreatureRule) -> std::ops::ControlFlow<()>,
     ) -> std::ops::ControlFlow<()> {
         let board = self.layer_board();
         let kinds = &board.static_kinds;
         let mut visit_rule = |source: StaticSource, ability: &StaticAbility| {
-            if let StaticAbility::CombatRule {
+            if let StaticAbility::CreatureRule {
                 scope,
                 rule,
                 condition,
@@ -102,10 +102,10 @@ impl Game {
             }
             std::ops::ControlFlow::Continue(())
         };
-        if kinds.shared_combat_rules {
+        if kinds.shared_creature_rules {
             return self.try_for_each_functioning_static(None, visit_rule);
         }
-        if !kinds.self_combat_rules {
+        if !kinds.self_creature_rules {
             return std::ops::ControlFlow::Continue(());
         }
         // Only "this creature" rules function, and those reach only their
@@ -144,10 +144,10 @@ impl Game {
         let controller = self.live_permanent(id).controller;
         let mut toughness = false;
         let mut bonus = 0i64;
-        let _ = self.try_combat_rules(id, view, controller, |rule| {
+        let _ = self.try_creature_rules(id, view, controller, |rule| {
             match rule {
-                CombatRule::CrewSaddleWithToughness => toughness = true,
-                CombatRule::CrewSaddlePowerBonus(more) => bonus += i64::from(more),
+                CreatureRule::CrewSaddleWithToughness => toughness = true,
+                CreatureRule::CrewSaddlePowerBonus(more) => bonus += i64::from(more),
                 _ => {}
             }
             std::ops::ControlFlow::Continue(())
@@ -167,27 +167,27 @@ impl Game {
         controller: PlayerId,
     ) -> bool {
         view.keywords.has(Keyword::Defender)
-            && self.combat_rule(id, view, controller, CombatRule::AttacksDespiteDefender)
+            && self.creature_rule(id, view, controller, CreatureRule::AttacksDespiteDefender)
     }
 
     /// The amount assigned in combat (CR 510.1a), keeping the creature's power signed.
     fn combat_damage_amount(&self, id: PermanentId, view: &Characteristics) -> i32 {
         let controller = self.live_permanent(id).controller;
         if view.toughness > view.power
-            && self.combat_rule(
+            && self.creature_rule(
                 id,
                 view,
                 controller,
-                CombatRule::AssignDamageWithToughnessWhenGreater,
+                CreatureRule::AssignDamageWithToughnessWhenGreater,
             )
         {
             view.toughness.max(0)
         } else if view.power < 0
-            && self.combat_rule(
+            && self.creature_rule(
                 id,
                 view,
                 controller,
-                CombatRule::AssignDamageWithAbsolutePower,
+                CreatureRule::AssignDamageWithAbsolutePower,
             )
         {
             view.power.saturating_abs()
@@ -233,12 +233,13 @@ impl Game {
                 return true;
             };
             let id = self.state.permanent_of(object).expect("offered defender");
-            !self.has_restriction(id, Restriction::CantBeAttackedByMoreThanOne)
-                || !self.state.combat.iter().any(|c| {
-                    c.attack_targets[c.already_attacking..]
-                        .iter()
-                        .any(|(_, d)| *d == Some(target))
-                })
+            !self.has_restriction(id, Restriction::CantBeAttacked)
+                && (!self.has_restriction(id, Restriction::CantBeAttackedByMoreThanOne)
+                    || !self.state.combat.iter().any(|c| {
+                        c.attack_targets[c.already_attacking..]
+                            .iter()
+                            .any(|(_, d)| *d == Some(target))
+                    }))
         })
     }
 
@@ -1052,11 +1053,8 @@ impl Game {
         );
 
         if blocker_view.static_abilities.iter().any(|ability| {
-            matches!(
-                ability,
-                StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))
-                    if self.permanent_matches_predicate(attacker_id, predicate, Asker::Source(self.live_permanent(blocker_id).object))
-            )
+            matches!(ability, StaticAbility::BlockRestriction(restriction)
+                if self.restriction_forbids_block(restriction, blocker_id, attacker_id, blocker_id))
         }) {
             return false;
         }
@@ -1064,13 +1062,12 @@ impl Game {
             .static_abilities
             .iter()
             .any(|ability| match ability {
-                StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(predicate)) => {
-                    self.permanent_matches_predicate(
-                        blocker_id,
-                        predicate,
-                        Asker::Source(attacker.object),
-                    )
-                }
+                StaticAbility::BlockRestriction(restriction) => self.restriction_forbids_block(
+                    restriction,
+                    attacker_id,
+                    attacker_id,
+                    blocker_id,
+                ),
                 _ => ability.protects_from(|quality| blocker_source.matches(quality)),
             })
         {

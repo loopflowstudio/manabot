@@ -5255,7 +5255,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+          "condition": {"when": "IsDealtDamage", "subject": "This"},
           "program": [
             {
               "effect": "AddMana",
@@ -7491,7 +7491,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+          "condition": {"when": "IsDealtDamage", "subject": "This"},
           "program": [
             {
               "effect": "PutCounters",

@@ -725,7 +725,7 @@ mod tests {
 
         // The pair and the recipient's damage flag were both resolved by
         // battlefield slot. A later move must not substitute its new object.
-        assert!(game.apply_immediate_event(ProposedEvent::Destroy { target }));
+        assert!(game.apply_immediate_event(ProposedEvent::destroy(target)));
         assert!(game.state.object_lki.get(target).is_some());
         check_history_views(&game, &baseline).unwrap();
     }

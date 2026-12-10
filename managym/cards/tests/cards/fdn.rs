@@ -1,5 +1,6 @@
 //! Foundations behavior through ordinary activation, payment and combat.
 use crate::support::cards::cant_block_sources;
+use managym::state::ability::DamageKind;
 use managym::state::ability::TriggerProgram;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
@@ -1527,6 +1528,7 @@ fn linden_and_chart_read_the_completed_attack_declaration() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -2303,6 +2305,7 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
         .push(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -5790,7 +5793,7 @@ fn foundations_5g_fleeting_flight_controls() {
             == Modification::replacement(ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::This,
-                combat: Some(true),
+                kind: DamageKind::Combat,
                 transform: DamageTransform::PreventAll,
             })));
     assert!(!keywords(&s, blocker).has(managym::state::card::Keyword::Flying));

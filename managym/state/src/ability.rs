@@ -217,7 +217,7 @@ impl Ability {
                 per: Per::Object,
                 attackers: AttackSize::WithGreaterPower,
                 attacked: Actor::AnyPlayer,
-                attacked_kind: AttackedKind::PlayerOrPlaneswalker,
+                attacked_kind: AttackedKind::Any,
                 nth: None,
             },
             program: vec![Effect::Train].into(),
@@ -749,6 +749,10 @@ pub enum TriggerCondition {
         /// spell from anywhere other than your hand").
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cast_outside_hand: bool,
+        /// "a spell they don't own": relative to the caster, where `owner`
+        /// is relative to the trigger's controller.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        not_owned_by_caster: bool,
     },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
@@ -836,6 +840,12 @@ pub enum TriggerCondition {
         #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
         predicate: CardPredicate,
         per: Per,
+    },
+    /// "Whenever one or more cards are put into exile from [from]": once for
+    /// each simultaneous move, looking back to the sources before it (CR
+    /// 603.10a). Tokens are not cards.
+    PutIntoExile {
+        from: ZoneSet,
     },
     /// Whenever this source deals damage to any recipient.
     SourceDealsDamage,
@@ -1063,6 +1073,15 @@ pub enum Condition {
         #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
         predicate: CardPredicate,
     },
+    /// Resolution only: a permanent the latest instruction moved off the
+    /// battlefield matched, as it last existed ("if a creature you
+    /// controlled was destroyed this way").
+    MovedMatching {
+        #[serde(default, skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        predicate: CardPredicate,
+    },
     /// Resolution only: every chosen target passed its legality check (CR 608.2b).
     AllTargetsLegal,
     /// Source question: the ability's source permanent is tapped ("if Katara
@@ -1161,6 +1180,7 @@ impl TriggerCondition {
             owner: Actor::AnyPlayer,
             cast_from: None,
             cast_outside_hand: false,
+            not_owned_by_caster: false,
         }
     }
 
@@ -1235,7 +1255,7 @@ impl TriggerCondition {
             per,
             attackers: AttackSize::Any,
             attacked: Actor::AnyPlayer,
-            attacked_kind: AttackedKind::PlayerOrPlaneswalker,
+            attacked_kind: AttackedKind::Any,
             nth: None,
         }
     }
@@ -1297,12 +1317,12 @@ impl DayNight {
 pub enum AttackedKind {
     Player,
     #[default]
-    PlayerOrPlaneswalker,
+    Any,
 }
 
 impl AttackedKind {
     pub fn is_any(&self) -> bool {
-        *self == Self::PlayerOrPlaneswalker
+        *self == Self::Any
     }
 }
 
@@ -1584,6 +1604,7 @@ impl Condition {
             | Self::PerformedThisTurn { .. }
             | Self::DealtCombatDamageBy { .. }
             | Self::AllTargetsLegal
+            | Self::MovedMatching { .. }
             | Self::CardsThisWayMatch(_)
             | Self::TargetCardExiled(_)
             | Self::Moved
@@ -1641,9 +1662,9 @@ impl Condition {
                     needs
                 }
             }
-            Self::TargetCardExiled(predicate) | Self::CardsThisWayMatch(predicate) => {
-                Needs::FRAME.union(Needs::predicate(predicate))
-            }
+            Self::MovedMatching { predicate, .. }
+            | Self::TargetCardExiled(predicate)
+            | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
             Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::CountersPut => Needs::FRAME,
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate)
@@ -1818,14 +1839,21 @@ impl Whose {
     Eq,
     serde::Serialize,
     crate::walk::Walk,
+    Default,
 )]
+#[author(default)]
 pub enum DamageKind {
+    #[default]
     Any,
     Combat,
     Noncombat,
 }
 
 impl DamageKind {
+    pub fn is_any(&self) -> bool {
+        *self == Self::Any
+    }
+
     pub fn includes(self, combat: bool) -> bool {
         match self {
             Self::Any => true,
@@ -2557,6 +2585,8 @@ pub enum ArithmeticOp {
     Min,
     Max,
     Pow,
+    /// Remainder after division ("an even number of counters").
+    Rem,
 }
 
 #[derive(
@@ -4323,6 +4353,10 @@ pub enum Effect {
         /// the combat begins after the current main phase.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         followed_by_main: bool,
+        /// "After this main phase" with no main phase between the added
+        /// combats (Full Throttle); outside a main phase it adds nothing.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        after_main: bool,
     },
     /// "There is an additional end step after this step" (CR 500.8, 513.1).
     AdditionalEndStep,
@@ -4559,6 +4593,11 @@ pub enum Effect {
     /// [there] and the rest on the bottom in a random order".
     RevealUntil {
         predicate: CardPredicate,
+        /// "until you reveal two land cards": that many matches are bound as
+        /// `Selected`, or fewer if the library runs out.
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_match")]
+        count: u8,
         effects: Vec<Effect>,
     },
     /// "[Player] exiles cards from the top of their library until they
@@ -7838,6 +7877,7 @@ impl Effect {
     pub fn reveal_until_to(predicate: CardPredicate, to: ZoneType) -> Self {
         Effect::RevealUntil {
             predicate,
+            count: 1,
             effects: vec![
                 Self::move_to(ObjectSelector::Selected, to),
                 Self::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
@@ -8485,6 +8525,7 @@ impl TriggerCondition {
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }
             | Self::LeavesGraveyard { .. }
+            | Self::PutIntoExile { .. }
             | Self::SourceDealsDamage
             | Self::SourceDealsCombatDamage
             | Self::DealsDamage { .. }
@@ -9108,4 +9149,8 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
+}
+
+fn is_one_match(count: &u8) -> bool {
+    *count == 1
 }

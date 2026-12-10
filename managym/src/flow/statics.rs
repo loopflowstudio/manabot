@@ -27,7 +27,7 @@ use crate::{
             LinkedAbilitySource, ObjectSelector, PaymentCost, TargetSpec, ValueNeeds, Whose,
         },
         card::{
-            ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
+            ActivatedAbilityDefinition, CardTypes, CreatureRule, Keyword, Keywords,
             PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile, StaticAbility,
             StaticRestriction, StaticScope,
         },
@@ -549,11 +549,11 @@ impl StaticSources {
 /// none exists. Conditions are still read when one does.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct StaticKinds {
-    /// A combat rule scoped to its own source ("this creature ..."), so a
+    /// A creature rule scoped to its own source ("this creature ..."), so a
     /// reader checks only the creature in question.
-    pub(super) self_combat_rules: bool,
-    /// A combat rule that may reach other permanents.
-    pub(super) shared_combat_rules: bool,
+    pub(super) self_creature_rules: bool,
+    /// A creature rule that may reach other permanents.
+    pub(super) shared_creature_rules: bool,
     /// Makes attacking its controller cost mana (CR 508.1d).
     pub(super) attack_tax: bool,
     pub(super) entry_trigger_suppression: bool,
@@ -568,11 +568,11 @@ pub(super) struct StaticKinds {
 impl StaticKinds {
     fn note(&mut self, ability: &StaticAbility) {
         match ability {
-            StaticAbility::CombatRule {
+            StaticAbility::CreatureRule {
                 scope: StaticScope::This,
                 ..
-            } => self.self_combat_rules = true,
-            StaticAbility::CombatRule { .. } => self.shared_combat_rules = true,
+            } => self.self_creature_rules = true,
+            StaticAbility::CreatureRule { .. } => self.shared_creature_rules = true,
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
@@ -996,9 +996,9 @@ impl Game {
                     StaticAbility::ActivateAbilitiesAsThoughHaste(predicate) => permissions
                         .activation_haste
                         .push((predicate.clone(), object_id)),
-                    StaticAbility::CombatRule {
+                    StaticAbility::CreatureRule {
                         scope,
-                        rule: CombatRule::StationWithToughnessWhenGreater,
+                        rule: CreatureRule::StationWithToughnessWhenGreater,
                         condition: None,
                     } => {
                         if let Some(predicate) =
@@ -2241,6 +2241,14 @@ impl Game {
             {
                 p
             }
+            StaticScope::AttackingOpponent(p)
+                if matches!(
+                    self.state.combat.as_ref().and_then(|combat| combat.defender(target)),
+                    Some(AttackTarget::Player(player)) if player != source_controller
+                ) =>
+            {
+                p
+            }
             _ => return false,
         };
         matches(predicate)
@@ -3005,6 +3013,16 @@ impl Game {
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
+            Condition::MovedMatching { whose, predicate } => frame.is_some_and(|frame| {
+                frame
+                    .moved_from
+                    .iter()
+                    .filter_map(|departure| self.object_lki(departure.object))
+                    .any(|lki| {
+                        whose.matches(controller, lki.controller, || Some(lki.owner))
+                            && self.lki_matches_predicate(lki, predicate, asker)
+                    })
+            }),
             Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
             Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {

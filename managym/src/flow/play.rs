@@ -12,6 +12,7 @@
 // this card from your graveyard").
 
 use super::history_reads::PlayerHistoryFact;
+use crate::state::ability::AbilitySet;
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -133,8 +134,20 @@ fn find_payable_hybrid(
 
 /// CR 707.9b acquires the ability as written. Its new source supplies the
 /// grant identity and spending context when the copy is activated.
-fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyException> {
+/// CR 607.5: it stays linked to what it exiled where it was (`source_set`),
+/// which the copied printed abilities do not share.
+fn copiable_activation(
+    ability: &ActivatedAbilityDefinition,
+    source_set: AbilitySet,
+) -> Arc<CopyException> {
     let mut retained = ability.clone();
+    retained.linked_set = ability.linked_set.or_else(|| {
+        Some(
+            ability
+                .acquired
+                .map_or(source_set, |grant| AbilitySet::Acquired(grant.key)),
+        )
+    });
     retained.acquired = None;
     retained.mana_cost.purpose = SpendingContext::Resolving;
     Arc::new(CopyException::GrantActivated(Box::new(retained)))
@@ -3111,7 +3124,10 @@ impl Game {
                 // Payment can change the board. Bind the unpriced layer view
                 // alongside the finalized ability at announcement.
                 let raw = self.layer_view(permanent_id);
-                copiable_activation(&raw.activated_abilities[ability_index])
+                copiable_activation(
+                    &raw.activated_abilities[ability_index],
+                    self.printed_ability_set(self.live_permanent(permanent_id).object),
+                )
             });
         self.announce(Announcement::Ability, |game| {
             if ability.announces_x() {
@@ -3408,7 +3424,7 @@ impl Game {
             .effects
             .iter()
             .any(Effect::retains_copy_ability)
-            .then(|| copiable_activation(ability));
+            .then(|| copiable_activation(ability, self.printed_ability_set(object)));
         if ability.announces_x() {
             let source = ActivationSource::Card(card);
             let ability = ability.clone();
@@ -3515,6 +3531,18 @@ impl Game {
         }
     }
 
+    /// A card's activated abilities outside the battlefield: its own, then
+    /// those continuous effects grant this appearance, indexed in that order.
+    pub(crate) fn card_abilities(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
+        self.state[object]
+            .activated_abilities
+            .iter()
+            .chain(self.state.effects.card_abilities_on(object))
+    }
+
     /// The ability at `ability_index` of `card` when the card is in the
     /// zone of `player`'s that the ability functions from.
     pub(crate) fn card_ability_in_zone(
@@ -3523,8 +3551,9 @@ impl Game {
         card: CardId,
         ability_index: usize,
     ) -> Option<&ActivatedAbilityDefinition> {
-        let definition = &self.state[self.state.object_of(card)];
-        let ability = definition.activated_abilities.get(ability_index)?;
+        let ability = self
+            .card_abilities(self.state.object_of(card))
+            .nth(ability_index)?;
         if ability.zone == ActivationZone::Battlefield
             || !self
                 .state
@@ -3684,6 +3713,7 @@ impl Game {
                 .and_then(|p| p.attached_object()),
             x,
             loyalty_change: None,
+            linked_set: ability.linked_set,
             acquired: ability.acquired,
             paid: PaymentReceipt::default(),
         })
@@ -3737,6 +3767,7 @@ impl Game {
             attached: None,
             x,
             loyalty_change: None,
+            linked_set: ability.linked_set,
             acquired: None,
             paid: PaymentReceipt::default(),
         })
@@ -3754,6 +3785,7 @@ impl Game {
         self.targets_for_characteristics(
             requirement,
             AbilitySource::new(object, None),
+            None,
             super::resolution::TargetingSource::printed(player, face),
             0,
             PaymentReceipt::none(),

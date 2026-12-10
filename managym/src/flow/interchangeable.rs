@@ -861,6 +861,7 @@ impl<'a> ReferenceCensus<'a> {
             attached,
             x: _,
             loyalty_change: _,
+            linked_set,
             acquired,
             paid,
         } = ability;
@@ -870,6 +871,9 @@ impl<'a> ReferenceCensus<'a> {
         }
         self.mark_opt_object(*attached);
         self.mark_ability_grant(*acquired);
+        if let Some(set) = linked_set {
+            self.mark_ability_set(*set);
+        }
         paid.visit_referenced_objects(|obj| self.mark_object(obj));
     }
 
@@ -982,6 +986,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Connived { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
+            | GameEvent::CardsExiled { .. }
             | GameEvent::TurnStarted { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::StepStarted { .. }
@@ -1592,7 +1597,7 @@ impl<'a> ReferenceCensus<'a> {
                 }
                 ProposedEvent::LifeChange { lifelink, .. } => self.mark_opt_object(*lifelink),
                 ProposedEvent::PlayerCounterChange { .. } => {}
-                ProposedEvent::Destroy { target }
+                ProposedEvent::Destroy { target, .. }
                 | ProposedEvent::Sacrifice { target }
                 | ProposedEvent::CounterChange { target, .. } => self.mark_object(*target),
                 ProposedEvent::CreateTokens {

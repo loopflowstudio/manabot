@@ -8,7 +8,7 @@ use super::{
         effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
         PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, Whose,
     },
-    game_object::ObjectId,
+    game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
@@ -530,6 +530,10 @@ pub enum StaticScope {
     /// planeswalker or battle that player controls is not attacking them
     /// (CR 506.3, 508.1b).
     AttackingYou(CardPredicate),
+    /// "Each creature that's attacking one of your opponents": matching
+    /// permanents whose combat defender is an opponent of the source's
+    /// controller, not an opponent's planeswalker or battle (CR 508.1b).
+    AttackingOpponent(CardPredicate),
     /// "Creatures attacking enchanted player" (Curse of Hospitality): each
     /// attacking creature whose declared attack target is the player the
     /// source Aura enchants, not a planeswalker or battle (CR 506.2).
@@ -769,6 +773,9 @@ pub enum Restriction {
     MustBeBlocked,
     /// Every creature able to block it does so (CR 509.1c).
     MustBeBlockedByAllAble,
+    /// It can't be declared as a defender (CR 508.1b-c). A creature already
+    /// attacking it, or put onto the battlefield attacking, is unaffected.
+    CantBeAttacked,
 }
 
 impl Restriction {
@@ -791,6 +798,7 @@ impl Restriction {
         Self::CantActivateAbilities,
         Self::MustBeBlocked,
         Self::MustBeBlockedByAllAble,
+        Self::CantBeAttacked,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -875,6 +883,13 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
+    /// Whether this is a skip that makes `player` pass over `what`, with `who`
+    /// read against `you`.
+    pub fn skips(&self, you: PlayerId, player: PlayerId, what: Skipped) -> bool {
+        matches!(self, Self::Skip { who, what: skipped }
+            if *skipped == what && who.includes(you, player))
+    }
+
     /// The variant's rules name, independent of its parameters.
     pub const fn name(&self) -> &'static str {
         self.into_str()
@@ -891,7 +906,7 @@ impl ReplacementEffect {
     pub const fn exile_this_instead_of_dying() -> Self {
         Self::GraveyardInstead {
             what: GraveyardMover::ThisPermanent,
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         }
     }
 
@@ -916,6 +931,25 @@ impl ReplacementEffect {
             }
         )
     }
+}
+
+/// What a skip passes over (CR 500.11, 614.10): it has no turn-based actions,
+/// triggers or priority.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum Skipped {
+    Step(crate::ability::TurnStep),
+    CombatPhases,
+    ExtraTurn,
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
@@ -987,7 +1021,7 @@ impl GraveyardMover {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum Redirect {
+pub enum ReplacementZone {
     Exile,
     OwnerLibrary {
         /// An unspecified position shuffles the card into the library.
@@ -1305,6 +1339,13 @@ pub enum EntryUnless {
 #[cfg_attr(test, derive(strum::VariantNames))]
 #[author(tag = "replace")]
 pub enum ReplacementEffect {
+    /// "As long as [condition], [replacement]" (Max speed, CR 702.178a).
+    /// Only wraps replacements a permanent or emblem applies while it is on
+    /// the battlefield or in the command zone.
+    ActiveIf {
+        active_if: Condition,
+        effect: Box<ReplacementEffect>,
+    },
     AsEntersChoose {
         kind: EntryChoiceKind,
         look_at_opponent_hand: bool,
@@ -1330,13 +1371,26 @@ pub enum ReplacementEffect {
     },
     GraveyardInstead {
         what: GraveyardMover,
-        to: Redirect,
+        to: ReplacementZone,
     },
+    /// "If it would [leave], exile it instead": replaces a departure from the
+    /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
+    ExileInstead,
     DiscardedInstead {
         by: super::ability::Actor,
         to: ZoneType,
     },
     EntersPrepared,
+    /// "As this enters, exile up to `max` [predicate] cards from your
+    /// graveyard" (CR 614.1c). The exiles are simultaneous with the entry and
+    /// linked to the permanent that arrives (CR 607.2a). It enters with
+    /// `counters_per_card` for each card exiled.
+    AsEntersExileFromGraveyard {
+        predicate: CardPredicate,
+        max: EffectValue,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        counters_per_card: Option<(CounterKind, u8)>,
+    },
     /// "If [who] would draw a card, [effects] instead" (CR 614.1a, 614.6):
     /// each card drawn is its own event (CR 121.2), and a replaced draw is
     /// no draw, so an empty library loses nothing (CR 121.4). The effects
@@ -1381,20 +1435,18 @@ pub enum ReplacementEffect {
         additional: i32,
     },
     /// "If [who] would draw one or more cards, they draw that many plus
-    /// `additional` instead", while `condition` holds for this permanent's
-    /// controller. It replaces the whole instruction before any card moves,
-    /// not each draw (CR 121.2a, 616.1g).
+    /// `additional` instead". It replaces the whole instruction before any
+    /// card moves, not each draw (CR 121.2a, 616.1g).
     ModifyDraw {
         who: super::ability::Actor,
         additional: usize,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
     },
-    /// "If [who] would begin an extra turn, that player skips that turn
-    /// instead" (CR 614.10). The extra turn stays queued until it would
-    /// begin, so the replacement only matters while this permanent remains.
-    SkipExtraTurn {
+    /// "[who] skips [what]" (CR 614.1b, 614.10). Printed, `who` is read
+    /// against the source's controller; as a record on a player, against that
+    /// player. An extra turn stays queued until it would begin.
+    Skip {
         who: super::ability::Actor,
+        what: Skipped,
     },
     /// Matching permanents enter the battlefield untapped (CR 614.1d).
     EntersUntapped {
@@ -1403,8 +1455,9 @@ pub enum ReplacementEffect {
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        combat: Option<bool>,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "crate::ability::DamageKind::is_any")]
+        kind: crate::ability::DamageKind,
         transform: DamageTransform,
     },
     /// Matching permanents enter the battlefield tapped (CR 614.1c, 614.1d): `on`
@@ -1850,6 +1903,30 @@ impl ActivatedAbilityDefinition {
                 ObjectSelector::This,
                 crate::effect::Modification::Saddled,
             )],
+            ..Default::default()
+        }
+    }
+
+    /// Embalm (CR 702.128a). Exile this card from your graveyard to create a
+    /// white Zombie token copy of it with no mana cost.
+    pub fn embalm(mana_cost: ManaCost) -> Self {
+        use crate::effect::CopyException;
+        Self {
+            zone: ActivationZone::Graveyard,
+            mana_cost,
+            costs: vec![PaymentCost::source(How::Exiled)],
+            restrictions: ActivationRestrictions::sorcery(),
+            effects: vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Paid(How::Exiled),
+                exceptions: vec![
+                    CopyException::SetColors([Color::White].into_iter().collect()),
+                    CopyException::AddSubtypes(vec!["Zombie".into()]),
+                    CopyException::NoManaCost,
+                ],
+                tapped: false,
+                tapped_and_attacking: false,
+            }],
             ..Default::default()
         }
     }
@@ -2562,6 +2639,14 @@ pub struct ActivatedAbilityDefinition {
     #[author(runtime)]
     #[serde(skip)]
     pub acquired: Option<AbilityGrant>,
+    /// CR 607.5: the set this ability was printed in or acquired with, kept
+    /// by "except it has this ability" so that the retained ability alone
+    /// stays linked to what it exiled before the copy. `None` reads the set
+    /// of the object that has the ability. Omitted from the ability's text,
+    /// like `acquired`; live announcements and stacked abilities record it.
+    #[author(runtime)]
+    #[serde(skip)]
+    pub linked_set: Option<crate::ability::AbilitySet>,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
 }
@@ -2789,7 +2874,7 @@ impl SourceQuality {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum CombatRule {
+pub enum CreatureRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
@@ -2978,10 +3063,6 @@ pub enum StaticAbility {
     /// Printed foretell (CR 702.143): during its owner's turn it may be exiled
     /// face down from hand for {2}, then cast on a later turn for this cost.
     Foretell(ManaCost),
-    /// "Skip your [step]" (CR 614.10, 500.11): the controller's turns pass
-    /// over that step entirely, with no turn-based actions, triggers or
-    /// priority in it.
-    SkipStep(crate::ability::TurnStep),
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),
@@ -3007,10 +3088,11 @@ pub enum StaticAbility {
     /// ("as long as this has three or more fire counters on it, it's an
     /// artifact creature") or on what its scope covers.
     TypeGrant(StaticTypeGrant),
-    /// An exception to attack declaration or combat damage assignment.
-    CombatRule {
+    /// An exception to how a creature attacks, assigns combat damage, crews,
+    /// saddles or stations.
+    CreatureRule {
         scope: StaticScope,
-        rule: CombatRule,
+        rule: CreatureRule,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -3059,6 +3141,8 @@ pub enum StaticAbility {
 }
 
 /// A state-based action a static ability can exempt permanents from.
+/// Only the exemptable subset of CR 704.5: the engine's working list of every
+/// state-based action it performs is `PresentationRule`.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,

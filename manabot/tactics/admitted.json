@@ -146,7 +146,7 @@
     },
     "alpha_strike/widen_then_skip_the_crackback": {
       "band": "beyond_heuristic",
-      "digest": "a24c5253aad8ff76297c05598d5b7fb1e544fa6deb7322b346ef064692049b9c",
+      "digest": "d2c059fc4e99655cbe61f0e77a57352b80ddab975310e11a2220fb6f3406ac8b",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -386,7 +386,7 @@
     },
     "combat_tricks/keep_a_combat_damage_shield": {
       "band": "heuristic_solvable",
-      "digest": "7136a0a85aee19a450db99e93d35c480c332fc9277834fea86d914260c16ebc0",
+      "digest": "5343a01d38e5a87a15f0e3cdf03cf2c91902f0478eb13f1e81038db1566ca8d8",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -594,7 +594,7 @@
     },
     "holding_up/reserve_the_flight_for_villain": {
       "band": "beyond_heuristic",
-      "digest": "b0918eab84c0884ebad4a425543556e8366cd352036dfe9b7cbf325c429aede5",
+      "digest": "746f295aab5307f38c419ecfd3117591a52beebb839d9dad264e39f013895269",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1298,7 +1298,7 @@
     },
     "race/skip_only_their_combat": {
       "band": "beyond_heuristic",
-      "digest": "ef27fda139a3caa831cf26f41108bc08d2bff0e88fd4c47e09fdfc451bd87edc",
+      "digest": "a490572d30bb1ef505da4ba5294a96933be7076ce2d49cf411e65bcedbc418e1",
       "ladder": {
         "heuristic": {
           "solved": 0,

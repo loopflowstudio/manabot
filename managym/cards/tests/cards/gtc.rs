@@ -232,6 +232,7 @@ fn aurelia_first_declaration_tracks_each_appearance() {
         .push(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -281,6 +282,7 @@ fn aurelia_that_entered_attacking_still_gets_a_first_declaration() {
         .push(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.game_mut().state.permanents[token]

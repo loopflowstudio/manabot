@@ -447,6 +447,8 @@ export interface CombatView {
   attackers?: string;
   /** An additional main phase follows this combat. */
   followed_by_main?: boolean;
+  /** Pending: begins after the current main phase, with no main phase between combats. */
+  after_main?: boolean;
 }
 
 export interface ScheduleView {
