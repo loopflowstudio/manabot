@@ -9,13 +9,7 @@ import tarfile
 
 import pytest
 
-from experiments.tla_corpus import (
-    Corpus,
-    Source,
-    build_corpus,
-    build_reskin_name_map,
-    main,
-)
+from experiments.tla_corpus import Corpus, Source, build_corpus, main
 from manabot.infra.identity import file_sha256
 
 
@@ -326,22 +320,3 @@ def test_name_map_must_match_the_source_header(
     path, source = _source(tmp_path, _event("a"))
     with pytest.raises(ValueError, match=error):
         build_corpus(path, source, name_map=name_map)
-
-
-def test_reskin_name_map_uses_front_faces_and_rejects_unknown_cards() -> None:
-    cards = [
-        {"name": "Agent Venom", "printed_name": "Rhilex", "oracle_id": "a"},
-        {
-            "name": "Eddie Brock // Venom",
-            "card_faces": [{"printed_name": "Viggo"}, {"printed_name": "End"}],
-            "oracle_id": "b",
-        },
-        {"name": "City Pigeon", "oracle_id": "c"},
-    ]
-    names = {"a": "Agent Venom", "b": "Eddie Brock", "c": "City Pigeon"}
-    assert build_reskin_name_map(cards, names) == {
-        "Rhilex": "Agent Venom",
-        "Viggo": "Eddie Brock",
-    }
-    with pytest.raises(ValueError, match="not in the catalog"):
-        build_reskin_name_map(cards, {})

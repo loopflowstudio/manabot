@@ -438,35 +438,16 @@ print(f"HOB: train={len(train)} held_out={len(held)}/{len(all_held)} playable")
 HOB: train=4833 held_out=536/536 playable
 ```
 
-| Population | 17Lands source | Manifest path | `limited_format()` card pool |
-| --- | --- | --- | --- |
-| `FDN` | `FDN.PremierDraft` | `experiments/data/mtg540/pools-v1/corpus.json` | `Limited.of_boosters(["fdn"])` |
-| `VOW` | `VOW.PremierDraft` | `experiments/data/vow/pools-v1/corpus.json` | `Limited.of_boosters(["vow"])` |
-| `FRA` | `FRA.PremierDraft` | `experiments/data/fra/pools-v1/corpus.json` | `Limited.of_boosters(["fra"])` |
-| `TLA` | `TLA.PremierDraft` | `experiments/data/mtg409/pools-v2/corpus.json` | `Limited.of_boosters(["tla"])` |
-| `FIN` | `FIN.PremierDraft` | `experiments/data/fin/pools-v1/corpus.json` | `Limited.of_boosters(["fin"])` |
-| `TMT` | `TMT.PremierDraft` (`Bespoke B?` → `Bespoke Bō`) | `experiments/data/tmt/pools-v1/corpus.json` | `Limited.of_boosters(["tmt"])` |
-| `MSH` | `MSH.PremierDraft` | `experiments/data/msh/pools-v1/corpus.json` | eligible cards in `set_cards(["msh", "mar"])` |
-| `HOB` | `HOB.PremierDraft` | `experiments/data/hob/pools-v1/corpus.json` | `Limited.of_boosters(["hob"])` |
-| `SPM` | `OM1.PickTwoDraft` (Arena reskin mapped to `SPM`) | `experiments/data/spm/pools-v1/corpus.json` | eligible cards in `set_cards(["spm", "mar"])` |
+Each population is its set's `PremierDraft` dump, except `SPM`: Arena runs
+*Spider-Man* as the `OM1` `PickTwoDraft` reskin, with card names mapped back to
+`SPM`. Those trophies end at 4 wins (at most 1 loss and 5 matches), not 7 wins,
+so do not read `SPM` and the other populations as equally filtered.
 
-Notes on specific populations:
-
-- **`MSH` and `SPM` formats:** Neither set has a booster collation table yet, so
-  `limited_format()` builds `managym.format.Limited` from eligible card entries
-  in `managym.set_cards([set_code, "mar"])` so supported Marvel Universe (`MAR`)
-  bonus-sheet cards appearing in real trophy decks stay legal.
-- **`SPM` selection strength:** Arena runs *Spider-Man* as the `OM1`
-  `PickTwoDraft` reskin, where trophies end at 4 wins (`<= 1` loss, `<= 5`
-  matches) rather than 7 Premier wins. Do not read `SPM` and PremierDraft
-  populations as equally filtered.
-- **Registry helpers:** `corpus_input(pop)` returns the manifest-pinned
-  `etude.spec.Input` and `corpus_path(pop)` resolves under `ETUDE_INPUTS_DIR`
-  when set (otherwise the checkout path). `deck(pool)` constructs a
-  `managym.Deck` with the human main deck and remaining pool cards as sideboard,
-  and `unsupported_pool_cards(pool)` lists any card names the installed engine
-  cannot play. Unknown population keys raise `KeyError`; missing files raise
-  `FileNotFoundError`; manifest SHA-256 mismatches raise `ValueError`.
+`limited_format()` is the set's booster collation. `MSH` and `SPM` have no
+collation table yet, so theirs is every eligible card in the set plus `MAR`,
+whose bonus-sheet cards appear in their trophy decks. `corpus_input(pop)` is the
+manifest-pinned `etude.spec.Input`, and `corpus_path(pop)` resolves under
+`ETUDE_INPUTS_DIR` when set.
 
 Each `PoolCorpus` is plain source data (`manabot.pools` imports nothing from the
 engine or training, the file has no world field, and loading never downloads a

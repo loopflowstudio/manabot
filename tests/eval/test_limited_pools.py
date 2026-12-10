@@ -9,12 +9,11 @@ import pytest
 from experiments import deck_schedule_eval
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
 from manabot.recipes import limited_pools
-from manabot.recipes.limited_pools import POPULATIONS, SPECS
+from manabot.recipes.limited_pools import POPULATIONS
 import managym
 
 
 def test_every_population_is_pinned_by_the_manifest() -> None:
-    assert tuple(SPECS) == POPULATIONS
     inputs = [limited_pools.corpus_input(p) for p in POPULATIONS]
     assert len({i.sha256 for i in inputs}) == len(POPULATIONS)
     assert len({i.name for i in inputs}) == len(POPULATIONS)

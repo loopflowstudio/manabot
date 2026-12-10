@@ -6,9 +6,10 @@ its positions move when cards are authored: only a pool's `id` names the same
 pool across worlds. Deal seeds belong to the experiment that schedules deals.
 """
 
+from functools import cache
 import os
 from pathlib import Path
-from typing import Literal, NamedTuple, get_args
+from typing import Literal, get_args
 
 from etude.spec import Input
 
@@ -27,7 +28,6 @@ import managym
 __all__ = [
     "POPULATIONS",
     "Population",
-    "PopulationSpec",
     "corpus_input",
     "corpus_path",
     "deck",
@@ -41,64 +41,56 @@ Population = Literal["FDN", "VOW", "FRA", "TLA", "FIN", "TMT", "MSH", "HOB", "SP
 POPULATIONS: tuple[Population, ...] = get_args(Population)
 
 
-class PopulationSpec(NamedTuple):
-    pools: str
-    input_name: str
-    # Sets whose cards form the format; None means the set's booster collation.
-    card_sets: tuple[str, ...] | None = None
-
-
-SPECS: dict[Population, PopulationSpec] = {
-    "FDN": PopulationSpec(
-        "experiments/data/mtg540/pools-v1/corpus.json", "fdn_pools.json"
-    ),
-    "VOW": PopulationSpec(
-        "experiments/data/vow/pools-v1/corpus.json", "vow_pools.json"
-    ),
-    "FRA": PopulationSpec(
-        "experiments/data/fra/pools-v1/corpus.json", "fra_pools.json"
-    ),
-    "TLA": PopulationSpec(TLA_POOLS, "pools.json"),
-    "FIN": PopulationSpec(
-        "experiments/data/fin/pools-v1/corpus.json", "fin_pools.json"
-    ),
-    "TMT": PopulationSpec(
-        "experiments/data/tmt/pools-v1/corpus.json", "tmt_pools.json"
-    ),
-    # MSH and SPM have no collation yet; trophy decks also play MAR bonus cards.
-    "MSH": PopulationSpec(
-        "experiments/data/msh/pools-v1/corpus.json", "msh_pools.json", ("msh", "mar")
-    ),
-    "HOB": PopulationSpec(
-        "experiments/data/hob/pools-v1/corpus.json", "hob_pools.json"
-    ),
-    "SPM": PopulationSpec(
-        "experiments/data/spm/pools-v1/corpus.json", "spm_pools.json", ("spm", "mar")
-    ),
+# Corpora outside experiments/data/<set>/pools-v1.
+_OTHER_PATHS: dict[Population, str] = {
+    "FDN": "experiments/data/mtg540/pools-v1/corpus.json",
+    "TLA": TLA_POOLS,
+}
+# MSH and SPM have no booster collation yet; their trophy decks also play MAR
+# bonus cards.
+_UNCOLLATED: dict[Population, tuple[str, ...]] = {
+    "MSH": ("msh", "mar"),
+    "SPM": ("spm", "mar"),
 }
 
 
+def _pools(population: Population) -> str:
+    if population not in POPULATIONS:
+        raise KeyError(population)
+    return _OTHER_PATHS.get(
+        population, f"experiments/data/{population.lower()}/pools-v1/corpus.json"
+    )
+
+
+def _input_name(population: Population) -> str:
+    return "pools.json" if population == "TLA" else f"{population.lower()}_pools.json"
+
+
+@cache
 def corpus_input(population: Population) -> Input:
-    spec = SPECS[population]
-    entry = load_manifest().files[spec.pools]
+    path = _pools(population)
+    entry = load_manifest().files[path]
     return Input(
-        name=spec.input_name,
+        name=_input_name(population),
         key=f"sha256/{entry.sha256}",
         sha256=entry.sha256,
         size_bytes=entry.bytes,
-        uri=(ROOT / spec.pools).as_uri(),
+        uri=(ROOT / path).as_uri(),
     )
 
 
 def corpus_path(population: Population) -> Path:
+    path = _pools(population)
     directory = os.environ.get("ETUDE_INPUTS_DIR")
     if directory:
-        return Path(directory) / SPECS[population].input_name
-    return ROOT / SPECS[population].pools
+        return Path(directory) / _input_name(population)
+    return ROOT / path
 
 
 def limited_format(population: Population) -> managym.format.Limited:
-    card_sets = SPECS[population].card_sets
+    if population not in POPULATIONS:
+        raise KeyError(population)
+    card_sets = _UNCOLLATED.get(population)
     if card_sets is None:
         return managym.format.Limited.of_boosters([population.lower()])
     return managym.format.Limited(

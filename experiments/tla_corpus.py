@@ -11,7 +11,7 @@ No downloading or re-admission occurs in a game/reset/learner hot path.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 import csv
 from datetime import datetime, timezone
@@ -36,8 +36,6 @@ SOURCE_URL = (
 )
 PUBLIC_DATA_HOST = "https://data.17landscapes.com/analysis_data/game_data"
 
-
-PRINTINGS = Path(__file__).resolve().parents[1] / "managym/cards/src/printings"
 
 type EventType = Literal["PremierDraft", "PickTwoDraft"]
 type Selection = Literal[
@@ -65,46 +63,6 @@ def source_url(expansion: str, event_type: EventType = "PremierDraft") -> str:
     if expansion == "TLA" and event_type == "PremierDraft":
         return SOURCE_URL
     return f"{PUBLIC_DATA_HOST}/game_data_public.{expansion}.{event_type}.csv.gz"
-
-
-def catalog_names_by_oracle_id(card_sets: list[str]) -> dict[str, str]:
-    """Catalog card names of the sets, keyed by Scryfall oracle id."""
-    oracle_ids = {}
-    for path in PRINTINGS.glob("*.tsv"):
-        for line in path.read_text().splitlines():
-            key, oracle_id = line.split("\t")[:2]
-            oracle_ids[key] = oracle_id
-    return {
-        oracle_ids[entry["key"]]: entry["registry_name"]
-        for entry in managym.set_cards(card_sets)
-        if entry["key"] in oracle_ids
-    }
-
-
-def build_reskin_name_map(
-    reskin_cards: Iterable[Mapping], names_by_oracle_id: Mapping[str, str]
-) -> dict[str, str]:
-    """Map a reskinned set's printed names to catalog names.
-
-    `reskin_cards` are Scryfall card objects of the reskin itself (`set:om1`),
-    each of which must be a catalog card under its oracle id.
-    """
-    names: dict[str, str] = {}
-    for card in reskin_cards:
-        face = (card.get("card_faces") or [{}])[0]
-        printed = (
-            card.get("printed_name")
-            or card.get("flavor_name")
-            or face.get("printed_name")
-            or face.get("flavor_name")
-            or card["name"].split(" // ")[0]
-        )
-        canonical = names_by_oracle_id.get(card["oracle_id"])
-        if canonical is None:
-            raise ValueError(f"reskinned card is not in the catalog: {card['name']}")
-        if names.setdefault(printed, canonical) != canonical:
-            raise ValueError(f"one printed name, two cards: {printed}")
-    return {printed: name for printed, name in names.items() if printed != name}
 
 
 class Source(StrictModel):
@@ -304,8 +262,8 @@ def build_corpus(
     rules = EVENT_RULES[event_type]
     name_map = name_map or {}
     events: dict[str, dict[int, GameEvidence]] = {}
-    # Game numbers seen for the rare matches that were not a single game 1.
-    rematches: dict[tuple[str, int], set[int]] = {}
+    # Bit mask of the game numbers (1 or 2) seen for each event's match.
+    played: dict[tuple[str, int], int] = {}
     # Insertion order retains source selection order; keys prevent reselection.
     trophies: dict[str, Trophy] = {}
     scanned = 0
@@ -357,16 +315,12 @@ def build_corpus(
             )
             game_number = int(row["game_number"])
             match = (event_id, game.match_number)
-            if game.match_number in games:
-                seen = rematches.setdefault(match, {1})
-                if game_number in seen:
-                    raise ValueError(f"duplicate match in source event {event_id}")
-                superseded = game_number < max(seen)
-                seen.add(game_number)
-                if superseded:
-                    continue
-            elif game_number != 1:
-                rematches[match] = {game_number}
+            earlier = played.get(match, 0)
+            if earlier & game_number:
+                raise ValueError(f"duplicate match in source event {event_id}")
+            played[match] = earlier | game_number
+            if earlier > game_number:
+                continue
             games[game.match_number] = game
             if target is None or sum(g.won for g in games.values()) != rules.wins:
                 continue
