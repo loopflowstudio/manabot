@@ -23,7 +23,10 @@ use managym::{
         action::{Action, ActionSpaceKind, ActionType},
         observation::Observation,
     },
-    flow::turn::StepKind,
+    flow::{
+        game::{CastChoiceStep, PendingChoice},
+        turn::StepKind,
+    },
     state::{
         card::{Keyword, Keywords, SourceQuality, StaticAbility},
         effect::Modification,
@@ -7927,10 +7930,15 @@ fn offers_pay_cost(s: &Scenario) -> bool {
 }
 
 fn asked_to_conspire(s: &Scenario) -> bool {
-    s.game()
-        .pending_choice
-        .as_ref()
-        .is_some_and(|choice| format!("{choice:?}").contains("Conspire"))
+    s.game().pending_choice.as_ref().is_some_and(|choice| {
+        matches!(
+            choice,
+            PendingChoice::CastCostChoice {
+                step: CastChoiceStep::Conspire,
+                ..
+            }
+        )
+    })
 }
 
 /// Bolt the opponent with `creatures` beside `schemes` copies of Raiding
@@ -9798,10 +9806,6 @@ fn cast_new(s: &mut Scenario, player: usize, name: &str) -> ObjectId {
     card
 }
 
-fn spells_and_abilities(s: &Scenario) -> usize {
-    s.game().state.stack_objects.len()
-}
-
 /// Move `name` onto player 0's battlefield and stop at its first card choice.
 fn enter_until_selection(s: &mut Scenario, name: &str) {
     let card = library_card(s, 0, name);
@@ -9933,7 +9937,7 @@ fn bre_does_not_trigger_without_life_gained() {
     s.force_permanent_on_battlefield(0, "Bre of Clan Stoutarm");
     let size = library(&s, 0).len();
     s.advance_to_step(StepKind::End);
-    assert_eq!(spells_and_abilities(&s), 0);
+    assert_eq!(s.game().state.stack_objects.len(), 0);
     assert!(s.game().state.pending_triggers.is_empty());
     assert_eq!(library(&s, 0).len(), size);
 }
@@ -10155,7 +10159,7 @@ fn glen_elendras_answer_stops_nothing_that_comes_later() {
     s.allow_priority_floats();
     tap_for_mana(&mut s, elves);
     assert!(tapped(&s, elves));
-    assert_eq!(spells_and_abilities(&s), 0);
+    assert_eq!(s.game().state.stack_objects.len(), 0);
     cast_new(&mut s, 0, "Glen Elendra's Answer");
     pay_rest(&mut s);
     resolve_everything(&mut s);
@@ -10174,7 +10178,7 @@ fn glen_elendras_answer_counters_a_triggered_ability() {
     cast_new(&mut s, 0, "Wall of Omens");
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    assert_eq!(spells_and_abilities(&s), 1, "the entry trigger");
+    assert_eq!(s.game().state.stack_objects.len(), 1, "the entry trigger");
     let cards = hand(&s, 0).len();
     let answer = force_new_card_in_hand(&mut s, 1, "Glen Elendra's Answer");
     s.pass_priority();
@@ -10203,7 +10207,11 @@ fn countering_glen_elendras_answer_still_does_the_rest() {
         "Refute still draws and discards"
     );
     s.step_action(0);
-    assert_eq!(spells_and_abilities(&s), 1, "the Answer is still there");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the Answer is still there"
+    );
 }
 
 /// The dream-counter cast happens during the attack trigger, ignoring sorcery
@@ -10376,7 +10384,7 @@ fn kirol_copies_keep_the_source() {
     let original = source(&s, 0);
     copy_with_kirol(&mut s, kirol);
     resolve_top(&mut s);
-    assert_eq!(spells_and_abilities(&s), 2);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
     assert_eq!(source(&s, 1), original);
 }
 

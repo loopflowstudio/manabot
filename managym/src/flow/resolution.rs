@@ -1376,11 +1376,10 @@ impl Game {
             source_identity: source,
             kicked: spell.kicked,
             x: i32::from(spell.x),
-            chosen_value: spell.spent.creature_type().map(|name| {
-                Box::new(crate::state::permanent::EntryChoice::CreatureType(
-                    name.to_owned(),
-                ))
-            }),
+            chosen_value: spell
+                .spent
+                .creature_type()
+                .map(|name| Box::new(EntryChoice::CreatureType(name.to_owned()))),
             spent: spell.spent,
             completion: FrameCompletion::Spell {
                 object,
@@ -4561,9 +4560,7 @@ impl Game {
             }
             Effect::CreateEmblem { key } => {
                 let emblem = self.create_emblem(key, frame.controller);
-                if let Some(choice @ crate::state::permanent::EntryChoice::CreatureType(_)) =
-                    frame.chosen_value.as_deref()
-                {
+                if let Some(choice @ EntryChoice::CreatureType(_)) = frame.chosen_value.as_deref() {
                     self.state[emblem].set_emblem_choice(choice.clone());
                 }
                 None

@@ -282,16 +282,14 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             super::msh::choose(&mut env, pass);
             let dragon = permanent(&mut env, "Shivan Dragon");
             for _ in 0..n {
-                super::msh::choose(
-                    &mut env,
-                    |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == dragon),
-                );
-                while env.action_space_kind() != Some(ActionSpaceKind::Priority) {
-                    accept(&mut env, creature_type);
-                }
-                super::msh::choose(&mut env, |a| matches!(a, Action::CastSpell { .. }));
-                while env.action_space_kind() != Some(ActionSpaceKind::Priority) {
-                    accept(&mut env, creature_type);
+                let activate: &dyn Fn(&Action) -> bool = &|a| {
+                    matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == dragon)
+                };
+                for offer in [activate, &|a| matches!(a, Action::CastSpell { .. })] {
+                    super::msh::choose(&mut env, offer);
+                    while env.action_space_kind() != Some(ActionSpaceKind::Priority) {
+                        accept(&mut env, creature_type);
+                    }
                 }
             }
             // An opponent left with only a pass is passed for them.
