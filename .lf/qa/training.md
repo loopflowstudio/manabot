@@ -10,6 +10,8 @@
 - Training uses Torch (CPU, MPS, CUDA). MLX is inference only. Test exact continuation on CPU and use the evaluation throughput fixture to compare Metal scoring.
 - Never run full recipe-size self-play (`streams=256`, `w384l8`) on the laptop — scale down streams/width or use a rented GPU (see root `AGENTS.md` host safety rule).
 
+- Scene graph-budget splits: local boards rarely reach `32,768` nodes. Through the real CLI, put a `sitecustomize.py` under `.runs/` on `PYTHONPATH` that lowers `Learner.__init__.__kwdefaults__["execution_nodes"]` (to ~600) and counts `Learner.accumulate` calls, then compare raw policy files against an unpatched run with the same config and `threads=1`; weights agree to ~1e-7.
+
 ## Throughput and update benchmarking
 
 - Measure matched single-host updates with `scripts/bench_training_update.py`:
