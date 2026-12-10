@@ -4,6 +4,7 @@ A trial derives its settings from this baseline and calls train_settings.
 """
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Literal
 import warnings
 
@@ -54,16 +55,7 @@ W384L12_P6 = SceneConfig(
     mlp_mult=4,
     backbone="rmsnorm_swiglu",
 )
-W256L12_P6 = SceneConfig(
-    width=256,
-    heads=4,
-    depth=12,
-    encoder="transformer",
-    card_frames=False,
-    program_depth=6,
-    mlp_mult=4,
-    backbone="rmsnorm_swiglu",
-)
+W256L12_P6 = replace(W384L12_P6, width=256, heads=4)
 
 
 def training_resources(scene: SceneConfig | None) -> Resources:

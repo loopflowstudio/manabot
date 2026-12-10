@@ -625,16 +625,6 @@ use. A variant is a training function that changes a copy's fields
 (`settings.model_copy(update={...})`) in its body and adds a config field only
 for what its runs vary.
 
-```python
-from manabot.env.decision_settings import DecisionSettings
-from manabot.recipes import tla_trophy
-
-run_cfg = tla_trophy.settings(tla_trophy.smoke_config())
-assert run_cfg.scene == tla_trophy.W384L12_P6
-assert run_cfg.decisions == DecisionSettings(max_actions=64, action_overflow="first-legal")
-assert run_cfg.model is None and run_cfg.observation is None
-```
-
 Call `manabot.infra.config.validate_training_head_width(width, heads)` for new
 Scene architectures, or `manabot.infra.config.validate_training_model(model)`
 for v11 `ModelConfig`s. The current recipe builders check that each attention

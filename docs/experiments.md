@@ -311,42 +311,12 @@ transitions, exposures or dollars.
 
 ## The standing TLA recipe
 
-The standing TLA trophy recipe, `tla-v4`, trains a Scene `W384L12_P6` policy
-(`width=384`, `heads=6`, `depth=12`, `program_depth=6`, `mlp_mult=4`,
-`encoder="transformer"`, `card_frames=False`, `backbone="rmsnorm_swiglu"`,
-validated by `validate_training_head_width`), exporting EMA weights
-(`checkpoint_weights="ema"`, using `DampedPolicyLearning` defaults `ema=0.99`
-and `ema_warmup=True`), with `combat_probe_every=0`, one epoch of 256-row
-packed minibatches, `decisions=DecisionSettings(max_actions=64, action_overflow="first-legal")`,
-and a 4,000-update learning schedule. `W256L12_P6` is the smaller standing
-Scene preset (`width=256`, `heads=4`, `depth=12`, `program_depth=6`,
-`backbone="rmsnorm_swiglu"`). Training uses `bf16` on CUDA, and `float32` on
-CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
-
-```python
-from manabot.recipes import tla_trophy
-
-config = tla_trophy.smoke_config()
-standing = tla_trophy.settings(config)
-print(
-    standing.scene == tla_trophy.W384L12_P6,
-    standing.model,
-    standing.observation,
-    standing.decisions.max_actions,
-    standing.checkpoint_weights,
-    tla_trophy.training_resources(standing.scene).vram_gb,
-)
-# True None None 64 ema 16
-
-smaller = tla_trophy.settings(config, scene=tla_trophy.W256L12_P6)
-print(tla_trophy.training_resources(smaller.scene).vram_gb)
-# 10
-```
-
-Passing `scene=None` retains the deprecated `tla-v3` v11 path
-(`stabilized_w384l8()`, `ObservationConfig`, `checkpoint_weights="raw"`,
-untouched `combat_probe_every`) with a `DeprecationWarning` for reproducing
-recorded `0.3.x` experiments.
+The standing TLA trophy recipe, `tla-v4`, trains the Scene `W384L12_P6` policy
+(`W256L12_P6` is the smaller preset) and exports EMA weights, with one epoch of
+256-row packed minibatches and a 4,000-update learning schedule. Training uses
+`bf16` on CUDA, and `float32` on CPU and MPS. Passing `scene=None` selects the
+deprecated v11 recipe, which reproduces recorded `0.3.x` experiments.
+[Recipe](../manabot/recipes/tla_trophy.py)
 
 The cohort module defines the presets, frozen controls and anchors. The
 recipe promotion history links each recipe to its evidence and comparison
