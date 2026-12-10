@@ -14,7 +14,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "affected": "Target",
         "modification": {"AddKeywords": ["flying"]},
         "duration": "EndOfTurn"
       },
@@ -132,13 +132,7 @@
             {
               "effect": "TargetClause",
               "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
-              "effects": [
-                {
-                  "effect": "Move",
-                  "what": {"select": "Target", "zones": ["Graveyard"]},
-                  "to": "Exile"
-                }
-              ]
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
             }
           ]
         }
@@ -685,18 +679,7 @@
           "min": 1,
           "max": 1
         },
-        "effects": [
-          {
-            "effect": "DealDamage",
-            "amount": 6,
-            "what": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "Opponent"},
-              "card_types_any": ["Creature", "Planeswalker"]
-            }
-          }
-        ]
+        "effects": [{"effect": "DealDamage", "amount": 6, "what": "Target"}]
       },
       {
         "effect": "TargetClause",
@@ -709,17 +692,7 @@
           "max": 1
         },
         "effects": [
-          {
-            "effect": "PutCounters",
-            "on": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
-              "card_type": "Creature"
-            },
-            "kind": "plus_one_plus_one",
-            "amount": 1
-          }
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
         ]
       }
     ],
@@ -810,7 +783,7 @@
         "types": ["Instant"],
         "spell_effects": [
           {"effect": "DrawCards", "who": {"Target": {"players": "AnyPlayer"}}, "count": 3},
-          {"effect": "LoseLife", "player": {"Target": {"players": "AnyPlayer"}}, "amount": 3}
+          {"effect": "LoseLife", "player": "Target", "amount": 3}
         ],
         "text_box": "Target player draws three cards and loses 3 life."
       }
@@ -1145,16 +1118,7 @@
               "card_types_any": ["Artifact", "Creature"]
             }
           },
-          {
-            "effect": "PutCounters",
-            "on": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "card_types_any": ["Artifact", "Creature"]
-            },
-            "kind": "stun",
-            "amount": "X"
-          }
+          {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": "X"}
         ]
       },
       {
@@ -1225,16 +1189,11 @@
             },
             {
               "effect": "ApplyContinuous",
-              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "affected": "Target",
               "modification": {"AddKeywords": ["first_strike"]},
               "duration": "EndOfTurn"
             },
-            {
-              "effect": "PutCounters",
-              "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-              "kind": "plus_one_plus_one",
-              "amount": 1
-            }
+            {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
           ]
         ]
       }
@@ -1366,17 +1325,7 @@
                 "min": 1,
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "Remember",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Creature"
-                  }
-                }
-              ]
+              "effects": [{"effect": "Remember", "what": "Target"}]
             },
             {
               "effect": "TargetClause",
@@ -1402,12 +1351,7 @@
                     {
                       "effect": "DealDamage",
                       "amount": {"value": "Property", "of": "Remembered", "property": "Power"},
-                      "what": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "Opponent"},
-                        "card_types_any": ["Creature", "Planeswalker"]
-                      },
+                      "what": "Target",
                       "by": "Remembered"
                     }
                   ]
@@ -1427,17 +1371,7 @@
                 "min": 1,
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "Remember",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Planeswalker"
-                  }
-                }
-              ]
+              "effects": [{"effect": "Remember", "what": "Target"}]
             },
             {
               "effect": "TargetClause",
@@ -1467,12 +1401,7 @@
                         "of": "Remembered",
                         "property": {"Counters": "loyalty"}
                       },
-                      "what": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "Opponent"},
-                        "card_types_any": ["Creature", "Planeswalker"]
-                      },
+                      "what": "Target",
                       "by": "Remembered"
                     }
                   ]
@@ -1710,12 +1639,7 @@
             "effect": "Tap",
             "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
           },
-          {
-            "effect": "PutCounters",
-            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-            "kind": "stun",
-            "amount": 1
-          }
+          {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
         ]
       }
     ],
@@ -2037,12 +1961,7 @@
                   "then": [
                     {
                       "effect": "PutCounters",
-                      "on": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "You"},
-                        "card_type": "Creature"
-                      },
+                      "on": "Target",
                       "kind": "plus_one_plus_one",
                       "amount": 1
                     }
@@ -2050,12 +1969,7 @@
                   "otherwise": [
                     {
                       "effect": "ApplyContinuous",
-                      "affected": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "You"},
-                        "card_type": "Creature"
-                      },
+                      "affected": "Target",
                       "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
                       "duration": "EndOfTurn"
                     }
@@ -2210,13 +2124,7 @@
             "effects": [
               {
                 "effect": "ApplyContinuous",
-                "affected": {
-                  "select": "Target",
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
-                  "card_type": "Creature",
-                  "max_power": 2
-                },
+                "affected": "Target",
                 "modification": {"Restriction": "CantBeBlocked"},
                 "duration": "EndOfTurn"
               }
@@ -2501,24 +2409,10 @@
           "max": 1
         },
         "effects": [
-          {
-            "effect": "DealDamage",
-            "amount": 5,
-            "what": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "colors_any": ["Black", "Green"],
-              "card_types_any": ["Creature", "Planeswalker"]
-            }
-          },
+          {"effect": "DealDamage", "amount": 5, "what": "Target"},
           {
             "effect": "ApplyContinuous",
-            "affected": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "colors_any": ["Black", "Green"],
-              "card_types_any": ["Creature", "Planeswalker"]
-            },
+            "affected": "Target",
             "modification": {
               "Replacement": {
                 "replace": "GraveyardInstead",
@@ -2856,11 +2750,7 @@
                   },
                   {
                     "effect": "ApplyContinuous",
-                    "affected": {
-                      "select": "Target",
-                      "zones": ["Battlefield"],
-                      "card_type": "Creature"
-                    },
+                    "affected": "Target",
                     "modification": {"AddKeywords": ["vigilance", "indestructible"]},
                     "duration": "EndOfTurn"
                   }
@@ -2981,9 +2871,6 @@
     "types": ["Enchantment"],
     "subtypes": ["Aura"],
     "keywords": ["flash"],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
-    ],
     "spell_effects": [
       {
         "effect": "Attach",
@@ -3045,16 +2932,7 @@
                 "another": true
               },
               "effects": [
-                {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Creature"
-                  },
-                  "to": "Exile"
-                },
+                {"effect": "Move", "what": "Target", "to": "Exile"},
                 {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
               ]
             }
@@ -3089,26 +2967,11 @@
         "effects": [
           {
             "effect": "ApplyContinuous",
-            "affected": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "Opponent"},
-              "colors_any": ["Red", "White"],
-              "card_types_any": ["Creature", "Planeswalker"]
-            },
+            "affected": "Target",
             "modification": "LoseAllAbilities",
             "duration": "EndOfTurn"
           },
-          {
-            "effect": "Remember",
-            "what": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "Opponent"},
-              "colors_any": ["Red", "White"],
-              "card_types_any": ["Creature", "Planeswalker"]
-            }
-          }
+          {"effect": "Remember", "what": "Target"}
         ]
       },
       {
@@ -3125,23 +2988,9 @@
         "effects": [
           {
             "effect": "DealDamage",
-            "amount": {
-              "value": "Property",
-              "of": {
-                "select": "Target",
-                "zones": ["Battlefield"],
-                "whose": {"controlled_by": "You"},
-                "card_type": "Creature"
-              },
-              "property": "Power"
-            },
+            "amount": {"value": "Property", "of": "Target", "property": "Power"},
             "what": "Remembered",
-            "by": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
-              "card_type": "Creature"
-            }
+            "by": "Target"
           }
         ]
       }
@@ -3419,12 +3268,7 @@
           {
             "effect": "TargetClause",
             "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Land"}, "max": 2},
-            "effects": [
-              {
-                "effect": "Untap",
-                "what": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Land"}
-              }
-            ]
+            "effects": [{"effect": "Untap", "what": "Targets"}]
           }
         ]
       },
@@ -3491,7 +3335,7 @@
             "effects": [
               {
                 "effect": "ApplyContinuous",
-                "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                "affected": "Target",
                 "modification": {"ModifyPt": {"power": -4, "toughness": -1}},
                 "duration": "UntilYourNextTurn"
               }
@@ -3923,18 +3767,7 @@
                 },
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "PutCountersFrom",
-                  "from": "Triggering",
-                  "on": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Creature"
-                  }
-                }
-              ]
+              "effects": [{"effect": "PutCountersFrom", "from": "Triggering", "on": "Target"}]
             }
           ]
         }
@@ -4172,12 +4005,7 @@
               "effects": [
                 {
                   "effect": "PutCounters",
-                  "on": {
-                    "select": "Targets",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "Opponent"},
-                    "card_type": "Creature"
-                  },
+                  "on": "Targets",
                   "kind": "minus_one_minus_one",
                   "amount": {
                     "value": "Property",
@@ -4221,26 +4049,8 @@
                 "max": 1
               },
               "effects": [
-                {
-                  "effect": "Tap",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "Opponent"},
-                    "card_type": "Creature"
-                  }
-                },
-                {
-                  "effect": "PutCounters",
-                  "on": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "Opponent"},
-                    "card_type": "Creature"
-                  },
-                  "kind": "stun",
-                  "amount": 1
-                }
+                {"effect": "Tap", "what": "Target"},
+                {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
               ]
             }
           ]
@@ -4671,9 +4481,6 @@
     "mana_cost": "{2}{U}",
     "types": ["Enchantment"],
     "subtypes": ["Aura"],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
-    ],
     "spell_effects": [
       {
         "effect": "Attach",
@@ -5336,12 +5143,7 @@
             },
             {
               "effect": "ApplyContinuous",
-              "affected": {
-                "select": "Target",
-                "zones": ["Battlefield"],
-                "attacking": true,
-                "card_type": "Creature"
-              },
+              "affected": "Target",
               "modification": {"Restriction": "CantBeBlocked"},
               "duration": "EndOfTurn"
             }
@@ -5448,7 +5250,7 @@
             },
             {
               "effect": "ApplyContinuous",
-              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "affected": "Target",
               "modification": {"AddKeywords": ["trample"]},
               "duration": "EndOfTurn"
             }
@@ -5607,17 +5409,7 @@
                         },
                         "max": 1
                       },
-                      "effects": [
-                        {
-                          "effect": "Destroy",
-                          "what": {
-                            "select": "Target",
-                            "zones": ["Battlefield"],
-                            "whose": {"controlled_by": "Opponent"},
-                            "card_types_any": ["Creature", "Planeswalker"]
-                          }
-                        }
-                      ]
+                      "effects": [{"effect": "Destroy", "what": "Target"}]
                     }
                   ]
                 }
@@ -5702,12 +5494,7 @@
             "effects": [
               {
                 "effect": "ApplyContinuous",
-                "affected": {
-                  "select": "Target",
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
-                  "card_types_any": ["Creature", "Planeswalker"]
-                },
+                "affected": "Target",
                 "modification": {"AddKeywords": ["hexproof"]},
                 "duration": "EndOfTurn"
               }
@@ -6007,16 +5794,7 @@
                 "another": true
               },
               "effects": [
-                {
-                  "effect": "RemoveCounters",
-                  "from": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "card_types_any": ["Creature", "Planeswalker"]
-                  },
-                  "count": 3,
-                  "optional": true
-                }
+                {"effect": "RemoveCounters", "from": "Target", "count": 3, "optional": true}
               ]
             }
           ]
@@ -6290,17 +6068,7 @@
                 "max": 1
               },
               "effects": [
-                {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "Opponent"},
-                    "none_of": [{"card_type": "Land"}]
-                  },
-                  "to": "Exile",
-                  "linked": "UntilSourceLeaves"
-                }
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
               ]
             }
           ]
@@ -6378,18 +6146,7 @@
                 },
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "Fight",
-                  "first": "This",
-                  "second": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "Opponent"},
-                    "card_type": "Creature"
-                  }
-                }
-              ]
+              "effects": [{"effect": "Fight", "first": "This", "second": "Target"}]
             }
           ]
         }
@@ -6901,13 +6658,7 @@
                 "max": 1,
                 "another": true
               },
-              "effects": [
-                {
-                  "effect": "OwnerPutsIntoLibrary",
-                  "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
-                  "top": true
-                }
-              ]
+              "effects": [{"effect": "OwnerPutsIntoLibrary", "top": true}]
             }
           ]
         }
@@ -7040,16 +6791,16 @@
     "name": "Predictive Preparations",
     "mana_cost": "{1}{W}",
     "types": ["Sorcery"],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 2}
-    ],
     "spell_effects": [
       {
-        "effect": "PutCounters",
-        "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
-        "kind": "plus_one_plus_one",
-        "amount": 1
-      }
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 2
+        }
+      },
+      {"effect": "PutCounters", "on": "Targets", "kind": "plus_one_plus_one", "amount": 1}
     ],
     "statics": [
       {
@@ -7457,7 +7208,7 @@
             },
             {
               "effect": "ApplyContinuous",
-              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "affected": "Target",
               "modification": {"AddKeywords": ["deathtouch"]},
               "duration": "EndOfTurn"
             }
@@ -7638,17 +7389,7 @@
               "max": 1,
               "another": true
             },
-            "effects": [
-              {
-                "effect": "Move",
-                "what": {
-                  "select": "Target",
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"}
-                },
-                "to": "Hand"
-              }
-            ]
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
           }
         ]
       }
@@ -8249,24 +7990,8 @@
                             "max_x": true
                           },
                           "effects": [
-                            {
-                              "effect": "Tap",
-                              "what": {
-                                "select": "Targets",
-                                "zones": ["Battlefield"],
-                                "card_type": "Creature"
-                              }
-                            },
-                            {
-                              "effect": "PutCounters",
-                              "on": {
-                                "select": "Targets",
-                                "zones": ["Battlefield"],
-                                "card_type": "Creature"
-                              },
-                              "kind": "stun",
-                              "amount": 1
-                            }
+                            {"effect": "Tap", "what": "Targets"},
+                            {"effect": "PutCounters", "on": "Targets", "kind": "stun", "amount": 1}
                           ]
                         }
                       ]
@@ -8842,7 +8567,7 @@
       {"effect": "DealDamage", "amount": 2, "what": {"select": "Target", "players": "Opponent"}},
       {
         "effect": "RevealHandDiscardChosen",
-        "player": {"Target": {"players": "Opponent"}},
+        "player": "Target",
         "predicate": {"none_of": [{"card_type": "Land"}]}
       }
     ],
@@ -8988,15 +8713,10 @@
         "effect": "TargetClause",
         "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
         "effects": [
-          {
-            "effect": "PutCounters",
-            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-            "kind": "plus_one_plus_one",
-            "amount": 1
-          },
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
           {
             "effect": "ApplyContinuous",
-            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "affected": "Target",
             "modification": {"AddKeywords": ["vigilance"]},
             "duration": "EndOfTurn"
           }
@@ -9177,14 +8897,11 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "affected": "Target",
         "modification": {"AddKeywords": ["reach"]},
         "duration": "EndOfTurn"
       },
-      {
-        "effect": "Untap",
-        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-      }
+      {"effect": "Untap", "what": "Target"}
     ],
     "text_box": "Target creature gets +2/+2 and gains reach until end of turn. Untap it."
   },
@@ -9265,11 +8982,7 @@
               "effects": [
                 {
                   "effect": "ApplyContinuous",
-                  "affected": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"}
-                  },
+                  "affected": "Target",
                   "modification": {"AddKeywords": ["deathtouch"]},
                   "duration": "EndOfTurn"
                 },
@@ -9279,11 +8992,7 @@
                   "then": [
                     {
                       "effect": "PutCounters",
-                      "on": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "You"}
-                      },
+                      "on": "Target",
                       "kind": "plus_one_plus_one",
                       "amount": 1
                     }
@@ -9293,16 +9002,7 @@
                   "effect": "If",
                   "condition": {"if": "TargetMatches", "predicate": {"card_type": "Planeswalker"}},
                   "then": [
-                    {
-                      "effect": "PutCounters",
-                      "on": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "You"}
-                      },
-                      "kind": "loyalty",
-                      "amount": 1
-                    }
+                    {"effect": "PutCounters", "on": "Target", "kind": "loyalty", "amount": 1}
                   ]
                 }
               ]
@@ -9339,11 +9039,7 @@
               "effects": [
                 {
                   "effect": "ApplyContinuous",
-                  "affected": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"}
-                  },
+                  "affected": "Target",
                   "modification": {"AddKeywords": ["hexproof"]},
                   "duration": "EndOfTurn"
                 },
@@ -9353,11 +9049,7 @@
                   "then": [
                     {
                       "effect": "PutCounters",
-                      "on": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "You"}
-                      },
+                      "on": "Target",
                       "kind": "plus_one_plus_one",
                       "amount": 1
                     }
@@ -9367,16 +9059,7 @@
                   "effect": "If",
                   "condition": {"if": "TargetMatches", "predicate": {"card_type": "Planeswalker"}},
                   "then": [
-                    {
-                      "effect": "PutCounters",
-                      "on": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "You"}
-                      },
-                      "kind": "loyalty",
-                      "amount": 1
-                    }
+                    {"effect": "PutCounters", "on": "Target", "kind": "loyalty", "amount": 1}
                   ]
                 }
               ]
@@ -9488,18 +9171,7 @@
               },
               "max": 1
             },
-            "effects": [
-              {
-                "effect": "Move",
-                "what": {
-                  "select": "Target",
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "Opponent"},
-                  "card_types_any": ["Artifact", "Creature"]
-                },
-                "to": "Hand"
-              }
-            ]
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
           }
         ]
       },
@@ -9553,18 +9225,7 @@
               "max": 1,
               "another": true
             },
-            "effects": [
-              {
-                "effect": "Move",
-                "what": {
-                  "select": "Target",
-                  "zones": ["Graveyard"],
-                  "whose": {"owned_by": "You"},
-                  "card_type": "Creature"
-                },
-                "to": "Hand"
-              }
-            ]
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
           }
         ]
       }
@@ -10137,16 +9798,7 @@
           "min": 1,
           "max": 1
         },
-        "effects": [
-          {
-            "effect": "Destroy",
-            "what": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "none_of": [{"card_type": "Land"}]
-            }
-          }
-        ]
+        "effects": [{"effect": "Destroy", "what": "Target"}]
       },
       {
         "effect": "TargetClause",
@@ -10198,16 +9850,7 @@
                 "max": 8
               },
               "effects": [
-                {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Targets",
-                    "zones": ["Graveyard"],
-                    "whose": {"owned_by": "You"},
-                    "none_of": [{"card_type": "Land"}]
-                  },
-                  "to": "Exile"
-                },
+                {"effect": "Move", "what": "Targets", "to": "Exile"},
                 {
                   "effect": "MayCast",
                   "from": {"CopiesOf": "Moved"},
@@ -10437,17 +10080,7 @@
                 "max": 1
               },
               "effects": [
-                {
-                  "effect": "PutCounters",
-                  "on": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Creature"
-                  },
-                  "kind": "plus_one_plus_one",
-                  "amount": 1
-                }
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
               ]
             },
             {
@@ -10527,28 +10160,12 @@
           "max": 1
         },
         "effects": [
-          {
-            "effect": "Move",
-            "what": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "card_types_any": ["Creature", "Planeswalker"]
-            },
-            "to": "Exile"
-          },
+          {"effect": "Move", "what": "Target", "to": "Exile"},
           {
             "effect": "If",
             "condition": {
               "if": "Compare",
-              "left": {
-                "value": "Property",
-                "of": {
-                  "select": "Target",
-                  "zones": ["Battlefield"],
-                  "card_types_any": ["Creature", "Planeswalker"]
-                },
-                "property": "ManaValue"
-              },
+              "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
               "op": "Le",
               "right": 3
             },
@@ -11659,28 +11276,12 @@
                     },
                     "max": 1
                   },
-                  "effects": [
-                    {
-                      "effect": "DealDamage",
-                      "amount": 2,
-                      "what": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "card_types_any": ["Creature", "Planeswalker"]
-                      }
-                    }
-                  ]
+                  "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
                 },
                 {
                   "effect": "TargetClause",
                   "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
-                  "effects": [
-                    {
-                      "effect": "DealDamage",
-                      "amount": 2,
-                      "what": {"select": "Target", "players": "AnyPlayer"}
-                    }
-                  ]
+                  "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
                 }
               ]
             }

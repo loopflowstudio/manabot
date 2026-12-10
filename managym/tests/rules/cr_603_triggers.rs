@@ -540,7 +540,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         effects: vec![Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                ObjectSelector::target(TargetSpec::creature_opponent_controls()),
                 CounterKind::PlusOnePlusOne,
                 1,
             )),
@@ -646,7 +646,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
                             TargetSpec::creature_opponent_controls(),
                         ),
                         effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                            ObjectSelector::target(TargetSpec::creature_opponent_controls()),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
@@ -913,7 +913,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
                         3,
                         ObjectSelector::Players(PlayerSelector::TargetController),
                     ),
-                    Effect::exile(ObjectSelector::Target(spec)),
+                    Effect::exile(ObjectSelector::target(spec)),
                 ],
             }]
             .into(),

@@ -413,10 +413,13 @@ fn web_slinging_can_force_a_granted_cost_and_kicker_for_legal_targets() {
     let card = &mut s.game_mut().state[spell];
     card.additional_costs
         .push(AdditionalCost::kicker(ManaCost::parse("{1}")));
-    card.targeting = vec![TargetRequirement {
-        up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
-        ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
-    }];
+    card.spell_effects
+        .push(managym::state::ability::Effect::declare_target(
+            TargetRequirement {
+                up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
+                ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
+            },
+        ));
     s.set_player_mana_pool(0, "GWU");
     assert!(
         !castable(&mut s, spell),

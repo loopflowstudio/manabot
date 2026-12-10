@@ -397,10 +397,10 @@ fn audit_target_gaining_hexproof_during_resolution_is_still_affected() {
         object,
         vec![
             Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::creature()),
+                ObjectSelector::target(TargetSpec::creature()),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
             ),
-            Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::creature())),
+            Effect::deal_damage(1, ObjectSelector::target(TargetSpec::creature())),
         ],
     );
     s.pass_priority();

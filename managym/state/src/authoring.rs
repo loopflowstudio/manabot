@@ -541,6 +541,16 @@ text!(
 );
 
 impl<T: Authoring> Authoring for Option<T> {
+    const MERGES: bool = T::MERGES;
+    const KEYS: Keys = T::KEYS;
+    fn write_fields(&self, out: &mut Object) {
+        if let Some(value) = self {
+            value.write_fields(out)
+        }
+    }
+    fn take_fields(fields: &mut Fields, at: &mut Path) -> Result<Self, AuthoringError> {
+        T::take_fields(fields, at).map(Some)
+    }
     fn to_json(&self) -> Json {
         self.as_ref().expect("an absent value is omitted").to_json()
     }

@@ -5,13 +5,6 @@
     "name": "Condemn",
     "mana_cost": "{W}",
     "types": ["Instant"],
-    "targeting": [
-      {
-        "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
-        "min": 1,
-        "max": 1
-      }
-    ],
     "spell_effects": [
       {
         "effect": "Move",
@@ -30,16 +23,7 @@
         "effects": [
           {
             "effect": "GainLife",
-            "amount": {
-              "value": "Property",
-              "of": {
-                "select": "Target",
-                "zones": ["Battlefield"],
-                "attacking": true,
-                "card_type": "Creature"
-              },
-              "property": "Toughness"
-            }
+            "amount": {"value": "Property", "of": "Target", "property": "Toughness"}
           }
         ]
       }
@@ -150,23 +134,15 @@
     "name": "Macabre Waltz",
     "mana_cost": "{1}{B}",
     "types": ["Sorcery"],
-    "targeting": [
-      {
-        "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
-        "max": 2
-      }
-    ],
     "spell_effects": [
       {
-        "effect": "Move",
-        "what": {
-          "select": "Targets",
-          "zones": ["Graveyard"],
-          "whose": {"owned_by": "You"},
-          "card_type": "Creature"
-        },
-        "to": "Hand"
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 2
+        }
       },
+      {"effect": "Move", "what": "Targets", "to": "Hand"},
       {"effect": "Discard", "what": {"Players": "You"}}
     ],
     "text_box": "Return up to two target creature cards from your graveyard to your hand, then discard a card."
@@ -224,17 +200,7 @@
                 {
                   "effect": "OptionalPayment",
                   "cost": {"Mana": "{0}"},
-                  "if_paid": [
-                    {
-                      "effect": "Destroy",
-                      "what": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "whose": {"controlled_by": "Opponent"},
-                        "card_types_any": ["Artifact", "Enchantment"]
-                      }
-                    }
-                  ]
+                  "if_paid": [{"effect": "Destroy", "what": "Target"}]
                 }
               ]
             }

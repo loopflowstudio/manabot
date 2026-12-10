@@ -139,11 +139,7 @@
               "effect": "TargetClause",
               "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
               "effects": [
-                {
-                  "effect": "Move",
-                  "what": {"select": "Target", "zones": ["Graveyard"]},
-                  "to": "Exile"
-                },
+                {"effect": "Move", "what": "Target", "to": "Exile"},
                 {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
               ]
             }
@@ -197,7 +193,7 @@
           {"effect": "Tap", "what": {"select": "Target", "zones": ["Battlefield"]}},
           {
             "effect": "ApplyContinuous",
-            "affected": {"select": "Target", "zones": ["Battlefield"]},
+            "affected": "Target",
             "modification": {"Restriction": "CantActivateAbilities"},
             "duration": "EndOfTurn"
           }
@@ -226,7 +222,6 @@
     "mana_cost": "{1}{U}",
     "types": ["Enchantment"],
     "subtypes": ["Aura", "Rune"],
-    "targeting": [{"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1}],
     "spell_effects": [
       {
         "effect": "Attach",
@@ -307,12 +302,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Target",
-          "zones": ["Battlefield"],
-          "whose": {"controlled_by": "You"},
-          "card_type": "Creature"
-        },
+        "affected": "Target",
         "modification": {"AddKeywords": ["hexproof"]},
         "duration": "EndOfTurn"
       }
@@ -344,7 +334,7 @@
             "effects": [
               {
                 "effect": "ForPlayer",
-                "player": {"Target": {"players": "AnyPlayer"}},
+                "player": "Target",
                 "effects": [
                   {
                     "effect": "SelectCards",

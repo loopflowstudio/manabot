@@ -24,7 +24,7 @@ fn cr_700_7_delayed_destruction_finds_a_subject_that_stopped_being_a_creature() 
     assert!(s.game().characteristics(creature).is_creature());
 
     let spell = move_to_hand(&mut s, "Day of Judgment");
-    let target = ObjectSelector::Target(TargetSpec::creature());
+    let target = ObjectSelector::target(TargetSpec::creature());
     s.game_mut().state[spell].spell_effects = vec![
         Effect::ApplyContinuous {
             affected: target.clone(),

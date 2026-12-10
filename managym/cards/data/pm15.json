@@ -21,22 +21,7 @@
                 "max": 1
               },
               "effects": [
-                {
-                  "effect": "Modal",
-                  "modes": [
-                    [
-                      {
-                        "effect": "Destroy",
-                        "what": {
-                          "select": "Target",
-                          "zones": ["Battlefield"],
-                          "card_types_any": ["Artifact", "Enchantment"]
-                        }
-                      }
-                    ],
-                    []
-                  ]
-                }
+                {"effect": "Modal", "modes": [[{"effect": "Destroy", "what": "Target"}], []]}
               ]
             }
           ]

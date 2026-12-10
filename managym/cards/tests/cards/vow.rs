@@ -3032,7 +3032,7 @@ fn magma_pummeler_returns_only_the_counters_lost_to_noncombat_damage() {
         let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
             damage,
-            ObjectSelector::Target(TargetSpec::any_target()),
+            ObjectSelector::target(TargetSpec::any_target()),
         )];
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(pummeler)));
@@ -4124,7 +4124,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     unrevealed: false,
                     face_down: false,
                     library_end: None,
-                    what: ObjectSelector::Target(spec),
+                    what: ObjectSelector::target(spec),
                     to: ZoneType::Battlefield,
                     tapped: true,
                     transformed: false,

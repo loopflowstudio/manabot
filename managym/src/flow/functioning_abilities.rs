@@ -912,7 +912,7 @@ mod tests {
                 let mut frame = EffectFrame::new(
                     PlayerId(0),
                     vec![Effect::exile_linked(
-                        ObjectSelector::Target(crate::state::ability::TargetSpec::creature()),
+                        ObjectSelector::target(crate::state::ability::TargetSpec::creature()),
                         LinkedExile::WithSource,
                     )],
                 );

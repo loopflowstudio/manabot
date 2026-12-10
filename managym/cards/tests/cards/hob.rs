@@ -3097,7 +3097,12 @@ fn old_fat_spider_draws_once_above_a_spell_that_targets_it_twice() {
     let spider = s.force_permanent_on_battlefield(1, "Old Fat Spider");
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     // Two independent target clauses may name the same object (CR 115.3).
-    s.game_mut().state[bolt].targeting = vec![TargetRequirement::one(TargetSpec::creature()); 2];
+    let declared = managym::state::ability::Effect::declare_target(TargetRequirement::one(
+        TargetSpec::creature(),
+    ));
+    s.game_mut().state[bolt]
+        .spell_effects
+        .splice(0..0, [declared.clone(), declared]);
     let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
     let before = hand(&s, 1).len();
     cast_card(&mut s, bolt);
@@ -3830,9 +3835,7 @@ fn bard_doubles_created_tokens_but_not_permanent_spell_copies() {
         inspect::{card_of, now, offered_cards_with_aliases, permanent_of},
         play::{cast, cast_card, resolve_top, spend_colorless},
     };
-    use managym::state::ability::{
-        CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec,
-    };
+    use managym::state::ability::{CopyTargets, Effect, ObjectSelector, TargetSpec};
 
     let mut s = five_color_setup(&[
         "Bard, King of Dale",
@@ -3843,9 +3846,8 @@ fn bard_doubles_created_tokens_but_not_permanent_spell_copies() {
     enter_and_settle(&mut s, "Bard, King of Dale");
     let copier = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let spec = TargetSpec::spell();
-    s.game_mut().state[copier].targeting = vec![TargetRequirement::one(spec.clone())];
     s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(spec),
+        what: ObjectSelector::target(spec),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
     }];

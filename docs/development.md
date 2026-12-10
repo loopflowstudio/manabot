@@ -807,11 +807,21 @@ prefix the model reads, including columns that were zero throughout this game.
 The save/load regression in `tests/model/test_checkpoint_binding.py` also
 checks that appended card, stack, action, history and decklist columns preserve the
 saved pilot’s logits and value after it is loaded and exported again. The
-champion regression binds the checkpoint's token keys against the running
-catalog and checks that its record-name keys remain live or classified in
+vocabulary regression (`test_checkpoint_token_vocabulary_binds`) loads every
+`tests/fixtures/checkpoint-vocabulary-*.json` file, binds its
+`record_token_keys` against the running catalog, and checks that its
+`record_name_keys` remain live or classified in
 [`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs).
-When a new champion takes over, add its key tables to the regression alongside the
-[TLA champion u800 fixture](../tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json).
+Whenever a current experiment reads a checkpoint — a champion, warm-fork
+anchor, or evaluation baseline — add its key tables under
+`tests/fixtures/checkpoint-vocabulary-*.json` alongside the
+[TLA champion u800 fixture](../tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json),
+recording `checkpoint`, `writer_revision`, `decision_memory`,
+`record_token_keys`, and `record_name_keys`, then verify it binds:
+
+```bash
+uv run python -m pytest tests/model/test_checkpoint_binding.py -k vocabulary -q
+```
 
 Probabilities agree within 1e-5 and the chosen action keeps its rank; bit
 equality across Linux and macOS is not claimed.

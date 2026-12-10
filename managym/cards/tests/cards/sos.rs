@@ -2086,7 +2086,7 @@ fn wildgrowth_archaic_twobrid_converge_and_spell_bound_entry_counters() {
         };
         let copy_ability = ActivatedAbilityDefinition {
             effects: vec![Effect::CopySpell {
-                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate::creature())),
+                what: ObjectSelector::target(TargetSpec::spell_matching(CardPredicate::creature())),
                 exceptions: Vec::new(),
                 targets: CopyTargets::MayChooseNew,
             }],
@@ -2253,7 +2253,7 @@ fn spiritcall_enthusiast_scrollboost_batch_etb_suppression_and_targets() {
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             effects: vec![Effect::CreateTokenCopy {
-                of: ObjectSelector::Target(TargetSpec::creature()),
+                of: ObjectSelector::target(TargetSpec::creature()),
                 count: 1.into(),
                 tapped: false,
                 tapped_and_attacking: false,
@@ -4119,14 +4119,13 @@ fn infusion_statics_cache_invalidation_and_tenured_concocter_targeting() {
     let double_target_spell = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
     {
         let card = &mut s.game_mut().state[double_target_spell];
-        card.targeting = vec![
+        let declared = managym::state::ability::Effect::declare_target(
             managym::state::ability::TargetRequirement::one(
                 managym::state::ability::TargetSpec::creature(),
             ),
-            managym::state::ability::TargetRequirement::one(
-                managym::state::ability::TargetSpec::creature(),
-            ),
-        ];
+        );
+        card.spell_effects
+            .splice(0..0, [declared.clone(), declared]);
     }
     let hand_before_double = s.zone_size(0, ZoneType::Hand);
     s.pass_priority();

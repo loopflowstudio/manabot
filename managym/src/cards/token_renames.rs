@@ -8,6 +8,9 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // `Targets` is a unit variant and spells declare targets in their effects.
+    (Structure, "/ObjectSelector::Targets", None),
+    (Field, "targeting", None),
     (Variant, "Toward::WebSlinging", Some("Toward::Alternative")),
     (
         Structure,
@@ -1248,6 +1251,20 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Modification::Prepared", None),
     (Variant, "Modification::ModeChosen", None),
     (Structure, "/Modification::ModeChosen", None),
+    // Crewing and saddling share one trigger.
+    (
+        Variant,
+        "TriggerCondition::Crews",
+        Some("TriggerCondition::CrewsOrSaddles"),
+    ),
+    (
+        Structure,
+        "/TriggerCondition::Crews",
+        Some("/TriggerCondition::CrewsOrSaddles"),
+    ),
+    // `CastChoices.alternative` carries the web-slinging choice.
+    (Field, "web_slinging", None),
+    (Field, "web_slinging_index", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[

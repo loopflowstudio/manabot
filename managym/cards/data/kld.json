@@ -54,12 +54,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Target",
-          "zones": ["Battlefield"],
-          "whose": {"controlled_by": "You"},
-          "card_type": "Creature"
-        },
+        "affected": "Target",
         "modification": {"AddKeywords": ["hexproof"]},
         "duration": "EndOfTurn"
       }
@@ -299,29 +294,14 @@
                   "effect": "OptionalPayment",
                   "cost": {"Mana": "{0}"},
                   "if_paid": [
-                    {
-                      "effect": "Destroy",
-                      "what": {
-                        "select": "Target",
-                        "zones": ["Battlefield"],
-                        "card_type": "Creature"
-                      }
-                    },
+                    {"effect": "Destroy", "what": "Target"},
                     {
                       "effect": "If",
                       "condition": "Moved",
                       "then": [
                         {
                           "effect": "GainLife",
-                          "amount": {
-                            "value": "Property",
-                            "of": {
-                              "select": "Target",
-                              "zones": ["Battlefield"],
-                              "card_type": "Creature"
-                            },
-                            "property": "Toughness"
-                          }
+                          "amount": {"value": "Property", "of": "Target", "property": "Toughness"}
                         }
                       ]
                     }

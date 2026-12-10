@@ -21628,7 +21628,7 @@ fn canyon_crawler_food_trigger_fails_if_its_fixture_target_leaves() {
         };
         effects.insert(
             0,
-            Effect::tap(ObjectSelector::Target(TargetSpec::creature())),
+            Effect::tap(ObjectSelector::target(TargetSpec::creature())),
         );
         cast_card(&mut s, crawler);
         spend_colorless(&mut s);

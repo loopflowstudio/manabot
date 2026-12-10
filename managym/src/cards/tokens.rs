@@ -28,7 +28,7 @@ use serde::ser::{self, Serialize};
 use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
-    ability::{Effect, TargetRequirement},
+    ability::Effect,
     card::{
         ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics,
         QualityLeaf,
@@ -265,11 +265,10 @@ fn append(out: &mut CatalogTokens, span: Span) {
     }
 }
 
-/// The spell's resolution and its explicit targeting clauses form one program.
+/// The spell's resolution, targeting clauses included.
 #[derive(serde::Serialize)]
 struct SpellProgram<'a> {
     effects: &'a [Effect],
-    targeting: &'a [TargetRequirement],
 }
 
 fn definition_programs_of(
@@ -294,10 +293,9 @@ fn definition_programs_of(
     for ability in &definition.activated_abilities {
         out.push((ProgramKind::Activated, tokens(ability, pack)?));
     }
-    if !definition.spell_effects.is_empty() || !definition.targeting.is_empty() {
+    if !definition.spell_effects.is_empty() {
         let spell = SpellProgram {
             effects: &definition.spell_effects,
-            targeting: &definition.targeting,
         };
         out.push((ProgramKind::Spell, tokens(&spell, pack)?));
     }

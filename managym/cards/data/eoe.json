@@ -73,26 +73,7 @@
                 "max": 1,
                 "max_mana_value": {"value": "ManaSpentToCast"}
               },
-              "effects": [
-                {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Graveyard"],
-                    "whose": {"owned_by": "You"},
-                    "none_of": [{"card_type": "Creature"}, {"card_type": "Land"}],
-                    "card_types_any": [
-                      "Artifact",
-                      "Battle",
-                      "Creature",
-                      "Enchantment",
-                      "Land",
-                      "Planeswalker"
-                    ]
-                  },
-                  "to": "Battlefield"
-                }
-              ]
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
             }
           ]
         }
@@ -580,25 +561,7 @@
                 "max": 1,
                 "another": true
               },
-              "effects": [
-                {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_types_any": [
-                      "Artifact",
-                      "Battle",
-                      "Creature",
-                      "Enchantment",
-                      "Land",
-                      "Planeswalker"
-                    ]
-                  },
-                  "to": "Hand"
-                }
-              ]
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
             }
           ]
         }
@@ -1150,13 +1113,7 @@
                 "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "DealDamage",
-                  "amount": 10,
-                  "what": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"}
-                }
-              ]
+              "effects": [{"effect": "DealDamage", "amount": 10, "what": "Targets"}]
             }
           ]
         }
@@ -1215,18 +1172,7 @@
             }
           }
         ],
-        "otherwise": [
-          {
-            "effect": "DealDamage",
-            "amount": 2,
-            "what": {
-              "select": "Target",
-              "players": "AnyPlayer",
-              "zones": ["Battlefield"],
-              "card_types_any": ["Creature", "Planeswalker", "Battle"]
-            }
-          }
-        ]
+        "otherwise": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
       }
     ],
     "text_box": "Plasma Bolt deals 2 damage to any target.\nVoid — Plasma Bolt deals 3 damage instead if a nonland permanent left the battlefield this turn or a spell was warped this turn."
@@ -1747,7 +1693,7 @@
         "otherwise": [
           {
             "effect": "ApplyContinuous",
-            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "affected": "Target",
             "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
             "duration": "EndOfTurn"
           }
@@ -1771,17 +1717,9 @@
         "effect": "If",
         "condition": {
           "if": "Compare",
-          "left": {
-            "value": "Property",
-            "of": {"select": "Target", "zones": ["Stack"]},
-            "property": "ManaSpent"
-          },
+          "left": {"value": "Property", "of": "Target", "property": "ManaSpent"},
           "op": "Lt",
-          "right": {
-            "value": "Property",
-            "of": {"select": "Target", "zones": ["Stack"]},
-            "property": "ManaValue"
-          }
+          "right": {"value": "Property", "of": "Target", "property": "ManaValue"}
         },
         "then": [{"effect": "DrawCards", "count": 1}]
       }
@@ -2093,7 +2031,7 @@
               "effects": [
                 {
                   "effect": "PutCounters",
-                  "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+                  "on": "Targets",
                   "kind": "plus_one_plus_one",
                   "amount": 1
                 }

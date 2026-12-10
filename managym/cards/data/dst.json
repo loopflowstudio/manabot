@@ -26,12 +26,7 @@
               "effects": [
                 {
                   "effect": "PutCounters",
-                  "on": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "card_type": "Artifact",
-                    "card_types_any": ["Creature"]
-                  },
+                  "on": "Target",
                   "kind": "plus_one_plus_one",
                   "amount": {
                     "value": "Property",

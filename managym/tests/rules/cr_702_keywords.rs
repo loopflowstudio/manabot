@@ -849,7 +849,7 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
             },
             program: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::Target(TargetSpec::creature()),
+                ObjectSelector::target(TargetSpec::creature()),
             )]
             .into(),
         },
@@ -1116,7 +1116,7 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
         // Use the targeting and discard of the planeswalker's loyalty ability.
         s.game_mut().state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             effects: vec![Effect::Discard {
-                what: ObjectSelector::Target(TargetSpec::player()),
+                what: ObjectSelector::target(TargetSpec::player()),
                 count: 1.into(),
             }],
             ..Default::default()

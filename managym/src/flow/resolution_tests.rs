@@ -484,10 +484,8 @@ fn stack(
             .find(|(_, object)| object.owner == controller && object.name == "Lightning Bolt")
             .unwrap()
             .0;
-        // Lightning Bolt is only a vessel: the synthetic clauses carry their
-        // own requirements, so its printed targeting must not apply.
+        // Lightning Bolt is only a vessel for the synthetic program.
         game.state[object_id].spell_effects = effects;
-        game.state[object_id].targeting = Vec::new();
         game.push_spell_to_stack(
             game.latest_appearance(object_id).unwrap(),
             controller,
@@ -581,7 +579,7 @@ fn clause(spec: TargetSpec, effects: Vec<Effect>) -> Effect {
 }
 
 fn damage() -> Effect {
-    Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::creature()))
+    Effect::deal_damage(1, ObjectSelector::target(TargetSpec::creature()))
 }
 
 fn hexproof_keywords() -> Keywords {
@@ -654,7 +652,7 @@ fn resolution_keeps_eligibility_after_hexproof_and_across_choice_clones() {
                     TargetSpec::creature(),
                     vec![
                         Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::creature()),
+                            ObjectSelector::target(TargetSpec::creature()),
                             Modification::AddKeywords(hexproof_keywords()),
                         ),
                         pause(),
@@ -778,7 +776,7 @@ fn resolution_same_object_can_be_illegal_for_only_one_clause() {
                     clause(
                         TargetSpec::creature(),
                         vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::creature()),
+                            ObjectSelector::target(TargetSpec::creature()),
                             CounterKind::PlusOnePlusOne,
                             2,
                         )],
@@ -817,10 +815,10 @@ fn resolution_characteristics_changed_by_earlier_instruction_do_not_retarget() {
                     vec![
                         Effect::Earthbend {
                             count: EffectValue::Fixed(1),
-                            what: ObjectSelector::Target(spec.clone()),
+                            what: ObjectSelector::target(spec.clone()),
                         },
                         Effect::put_counters(
-                            ObjectSelector::Target(spec),
+                            ObjectSelector::target(spec),
                             CounterKind::PlusOnePlusOne,
                             2,
                         ),
@@ -886,7 +884,7 @@ fn resolution_does_not_follow_departed_permanent_or_graveyard_incarnation() {
                 vec![clause(
                     TargetSpec::creature(),
                     vec![
-                        Effect::return_to_hand(ObjectSelector::Target(TargetSpec::creature())),
+                        Effect::return_to_hand(ObjectSelector::target(TargetSpec::creature())),
                         pause(),
                         damage(),
                     ],
@@ -937,9 +935,9 @@ fn resolution_does_not_follow_departed_permanent_or_graveyard_incarnation() {
                 vec![clause(
                     spec.clone(),
                     vec![
-                        Effect::return_to_hand(ObjectSelector::Target(spec.clone())),
+                        Effect::return_to_hand(ObjectSelector::target(spec.clone())),
                         pause(),
-                        Effect::return_to_hand(ObjectSelector::Target(spec)),
+                        Effect::return_to_hand(ObjectSelector::target(spec)),
                     ],
                 )],
                 vec![Target::GraveyardCard(original)],
@@ -1001,10 +999,13 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 StackObject::Spell(spell) => spell.object,
                 _ => unreachable!(),
             };
-            game.state[spell_card].targeting = vec![
+            let declared = [
                 TargetRequirement::up_to(2, TargetSpec::creature_you_control()),
                 TargetRequirement::one(TargetSpec::creature_opponent_controls()),
             ];
+            game.state[spell_card]
+                .spell_effects
+                .splice(0..0, declared.map(Effect::declare_target));
             hexproof(&mut game, victim, invalid_victim);
             if !invalid_victim {
                 game.state.permanents[attacker].as_mut().unwrap().controller =
@@ -1039,7 +1040,7 @@ fn resolution_eligibility_distinguishes_identical_present_observations() {
                     clause(
                         TargetSpec::creature(),
                         vec![Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::creature()),
+                            ObjectSelector::target(TargetSpec::creature()),
                             Modification::AddKeywords(hexproof_keywords()),
                         )],
                     ),
@@ -1154,7 +1155,7 @@ fn counter_spell_cannot_affect_an_ability() {
         inline: Some(Box::new(InlineTrigger::new(
             TriggerEvent::Delayed,
             vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::spell()),
+                what: ObjectSelector::target(TargetSpec::spell()),
                 exile_if: None,
             }],
         ))),
@@ -1191,7 +1192,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         Entry::Spell,
         PlayerId(0),
         vec![Effect::Counter {
-            what: ObjectSelector::Target(spec.clone()),
+            what: ObjectSelector::target(spec.clone()),
             exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
@@ -1383,7 +1384,7 @@ fn counter_unless_pays_with_a_declined_target_ignores_the_triggering_spell() {
         vec![Effect::TargetClause {
             requirement: TargetRequirement::up_to(1, spec.clone()),
             effects: vec![Effect::CounterUnlessPays {
-                what: ObjectSelector::Target(spec),
+                what: ObjectSelector::target(spec),
                 cost: PaymentCost::Mana(crate::state::mana::ManaCost::parse("{1}")),
                 x: None,
                 exile_if: None,
@@ -1570,7 +1571,7 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
-                    remember: Some(ObjectSelector::Target(TargetSpec::creature())),
+                    remember: Some(ObjectSelector::target(TargetSpec::creature())),
                     program: vec![
                         pause(),
                         Effect::Tap {
@@ -1678,7 +1679,7 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
                 event: DelayedEvent::YouCastSpell(Box::default()),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
-                remember: Some(ObjectSelector::Target(TargetSpec::creature())),
+                remember: Some(ObjectSelector::target(TargetSpec::creature())),
                 program: vec![
                     pause(),
                     Effect::Tap {
@@ -1755,7 +1756,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
         Entry::Triggered,
         PlayerId(0),
         vec![
-            Effect::return_to_hand(ObjectSelector::Target(TargetSpec::creature())),
+            Effect::return_to_hand(ObjectSelector::target(TargetSpec::creature())),
             Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
@@ -2361,7 +2362,7 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         Entry::Spell,
         PlayerId(1),
         vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::ability()),
+            what: ObjectSelector::target(TargetSpec::ability()),
             exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
@@ -2423,7 +2424,7 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
                     event: DelayedEvent::Dies,
                     frequency,
                     expiry: DelayedExpiry::Never,
-                    remember: Some(ObjectSelector::Target(TargetSpec::creature())),
+                    remember: Some(ObjectSelector::target(TargetSpec::creature())),
                     program: vec![Effect::gain_life(3)].into(),
                 }],
                 vec![Target::Permanent(subject)],
@@ -2457,7 +2458,7 @@ fn nested_iteration_retains_choices_scopes_and_finalizes_once() {
         let choose_damage = Effect::choose_one(vec![
             vec![damage()],
             vec![Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::creature()),
+                ObjectSelector::target(TargetSpec::creature()),
                 CounterKind::PlusOnePlusOne,
                 1,
             )],
@@ -2537,7 +2538,7 @@ fn nested_iteration_defers_state_based_actions_until_root_completion() {
             requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
             effects: vec![Effect::ForEachTarget {
                 effects: vec![
-                    Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::creature())),
+                    Effect::deal_damage(2, ObjectSelector::target(TargetSpec::creature())),
                     pause(),
                 ],
             }],
@@ -2629,7 +2630,7 @@ fn simultaneous_connives_finish_one_at_a_time_in_apnap_order() {
         vec![
             Effect::TargetClause {
                 requirement: TargetRequirement::up_to(3, target.clone()),
-                effects: vec![Effect::connive(ObjectSelector::Targets(target))],
+                effects: vec![Effect::connive(ObjectSelector::Targets)],
             },
             Effect::gain_life(3),
         ],
@@ -3509,9 +3510,7 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                 distinct_names: false,
                 random: false,
                 from: ObjectSelector::ZoneOf {
-                    player: crate::state::ability::PlayerSelector::Target(Box::new(
-                        TargetSpec::opponent(),
-                    )),
+                    player: crate::state::ability::PlayerSelector::target(TargetSpec::opponent()),
                     zone: ZoneType::Library,
                 },
                 predicate: CardPredicate::default(),
@@ -4294,7 +4293,7 @@ fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
         (Effect::mill(2), vec![], [2, 0]),
         (mill(PlayerSelector::EachPlayer), vec![], [2, 2]),
         (
-            mill(PlayerSelector::Target(Box::new(TargetSpec::player()))),
+            mill(PlayerSelector::target(TargetSpec::player())),
             vec![player_target(opponent, 0, true)],
             [0, 2],
         ),
@@ -6825,7 +6824,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                         }]
                         .into(),
                         effects: vec![Effect::Tap {
-                            what: ObjectSelector::Targets(TargetSpec::creature()),
+                            what: ObjectSelector::Targets,
                         }],
                     })
                 }
@@ -9090,7 +9089,7 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
     ] {
         assert_eq!(
             game.effect_value(
-                &ObjectSelector::Target(TargetSpec::creature())
+                &ObjectSelector::target(TargetSpec::creature())
                     .property(property, Aggregate::Sum)
                     .plus(1),
                 &frame
@@ -9125,8 +9124,8 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
         },
     ]);
     for (selector, power) in [
-        (ObjectSelector::Target(TargetSpec::creature()), 4),
-        (ObjectSelector::Targets(TargetSpec::creature()), 6),
+        (ObjectSelector::target(TargetSpec::creature()), 4),
+        (ObjectSelector::Targets, 6),
         (ObjectSelector::ClauseTarget(1), 2),
         (ObjectSelector::AllTargets, 8),
     ] {
@@ -9155,7 +9154,7 @@ fn mana_symbol_predicate_agrees_with_the_permanent_property_before_and_after_dep
         has_mana_symbol: Some(Color::Blue),
         ..Default::default()
     };
-    let symbols = ObjectSelector::Target(TargetSpec::creature())
+    let symbols = ObjectSelector::target(TargetSpec::creature())
         .property(ObjectProperty::ManaSymbols(Color::Blue), Aggregate::Sum);
     let mut frame = EffectFrame::new(player, vec![]);
     frame.targets.push(ResolutionTarget {
@@ -9202,7 +9201,7 @@ fn per_recipient_amount_keeps_cross_clause_property_and_recipient_shares() {
         })
         .collect();
     let recipient = Some(frame.targets[1]);
-    let power = ObjectSelector::Target(TargetSpec::creature())
+    let power = ObjectSelector::target(TargetSpec::creature())
         .property(ObjectProperty::Power, Aggregate::Sum);
     for (amount, expected) in [(power, 4), (EffectValue::TargetDivision, 3)] {
         assert_eq!(
@@ -9218,7 +9217,7 @@ fn per_recipient_amount_on_resolved_damage_and_counters() {
     let player = PlayerId(0);
     let spec = TargetSpec::creature();
     let power =
-        ObjectSelector::Target(spec.clone()).property(ObjectProperty::Power, Aggregate::Sum);
+        ObjectSelector::target(spec.clone()).property(ObjectProperty::Power, Aggregate::Sum);
     let counter = CounterKind::PlusOnePlusOne;
     for same_clause in [false, true] {
         let (mut game, first, second) = fixture(player);
@@ -9236,7 +9235,7 @@ fn per_recipient_amount_on_resolved_damage_and_counters() {
             );
         }
         let recipient = if same_clause {
-            ObjectSelector::Targets(spec.clone())
+            ObjectSelector::Targets
         } else {
             ObjectSelector::ClauseTarget(1)
         };
@@ -11151,12 +11150,7 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
         game.keep_opening_hands();
         game
     };
-    let target = |who: PlayerId| {
-        (
-            PlayerSelector::Target(Box::new(TargetSpec::player())),
-            Some(who),
-        )
-    };
+    let target = |who: PlayerId| (PlayerSelector::target(TargetSpec::player()), Some(who));
 
     let mut game = fresh();
     let (selector, who) = target(PlayerId(0));

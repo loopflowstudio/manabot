@@ -12,7 +12,7 @@ use crate::{
         proposed_event::{DiscardCause, EventBinding, EventCause},
     },
     state::{
-        ability::{Aggregate, DayNight, Effect, ObjectProperty, ObjectSelector, TargetSpec},
+        ability::{Aggregate, DayNight, Effect, ObjectProperty, ObjectSelector},
         card::{CardDefId, CardTypes, Keyword, Keywords, Restriction},
         effect::EffectDuration,
         game_object::{ObjectId, PermanentId},
@@ -2277,7 +2277,7 @@ pub(crate) fn check_execution_choice(
             assert_eq!(
                 resolving.programs[span.text][span.start..span.end],
                 program(&[Effect::Tap {
-                    what: ObjectSelector::Targets(TargetSpec::creature())
+                    what: ObjectSelector::Targets
                 }])
                 .unwrap()
             );
@@ -2440,7 +2440,6 @@ fn nested_library_selections_show_their_looked_at_pool() {
         vec![lands.clone()],
         vec![lands],
     )];
-    game.state[vessel].targeting = Vec::new();
     game.announce_spell_on_stack(PlayerId(0), vessel, Default::default())
         .unwrap();
     game.resolve_top_of_stack();

@@ -1914,7 +1914,7 @@ struct CachedPayment {
 }
 
 #[derive(Clone)]
-struct PaymentModel<'a> {
+pub(super) struct PaymentModel<'a> {
     scan: Option<&'a ScannedSources>,
     cache: Option<&'a RefCell<PaymentCache>>,
     sources: Arc<Vec<ManaSource>>,
@@ -2206,6 +2206,43 @@ impl PaymentModel<'_> {
         let mut model = self.clone();
         model.reserve(SourceReservation::owed(permanent, false, true));
         model
+    }
+
+    /// The mana abilities, as (source, ability) positions, whose tap cost
+    /// may choose `permanent`.
+    fn chosen_tap_uses(&self, permanent: PermanentId) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.sources
+            .iter()
+            .enumerate()
+            .flat_map(move |(index, source)| {
+                source
+                    .abilities
+                    .iter()
+                    .enumerate()
+                    .filter(move |(_, ability)| {
+                        ability.chosen.as_ref().is_some_and(|chosen| {
+                            chosen.how == How::Tapped && chosen.candidates.contains(&permanent)
+                        })
+                    })
+                    .map(move |(ability, _)| (index, ability))
+            })
+    }
+
+    /// Whether `reserve_source` tapping `permanent` can change what is
+    /// payable. `waterbend` says whether the cost takes waterbend taps; a
+    /// `stateful_tap` board reads every tap.
+    fn tap_competes(&self, permanent: PermanentId, waterbend: bool, stateful_tap: bool) -> bool {
+        stateful_tap
+            || self.chosen_tap_uses(permanent).next().is_some()
+            || self.sources.iter().any(|source| {
+                source.permanent == permanent
+                    && source.untapped
+                    && (source.fixed.is_some()
+                        || source.abilities.iter().any(|ability| ability.tap_source)
+                        || waterbend && source.waterbend
+                        || source.keyword
+                        || source.convoke_colors != ManaTypeSet::EMPTY)
+            })
     }
 
     fn reserve_source(&mut self, reservation: SourceReservation) {
@@ -3987,7 +4024,7 @@ impl Game {
         )
     }
 
-    fn payment_model_with_help(
+    pub(super) fn payment_model_with_help(
         &self,
         player: PlayerId,
         sacrifice: Option<PermanentId>,
@@ -4118,7 +4155,8 @@ impl Game {
 
     /// CR 702.194a: check the mana left by each completing teamwork tap set.
     /// Independent mana sources can reserve these taps in the same model;
-    /// ordered or suspended payments read the board with the taps applied.
+    /// ordered or suspended payments, and payments still owing a board cost,
+    /// read the board with the taps applied.
     pub(super) fn retain_payable_teamwork_taps(
         &self,
         player: PlayerId,
@@ -4130,40 +4168,30 @@ impl Game {
         if candidates.is_empty() {
             return;
         }
-        let cost = payment.mana().0;
-        let model = self.payment_model(player, None);
-        let tracks_return = model
-            .coupled
-            .as_ref()
-            .is_some_and(CoupledPayment::tracks_tapped_return);
+        let help = payment.help().for_remaining_cost(payment.mana().0);
+        let model = self.pending_payment_model(player, None, payment, help);
         let pool = self.pooled_mana(player);
-        let life_pips = LifePayment::available(cost, model.life_colors);
-        let obligations =
-            life_pips.then(|| Obligation::mana_and_life(cost, self.payment_life_owed(player)));
-        let independent = model.coupled.is_none() && self.state.suspended_decision.is_none();
+        let obligations = self.announced_obligations(player, payment, false, 0);
+        let independent = model.coupled.is_none()
+            && self.state.suspended_decision.is_none()
+            && !payment.owed.iter().any(|component| {
+                matches!(
+                    component,
+                    CostComponent::Sacrifice(..)
+                        | CostComponent::ReturnToHand(..)
+                        | CostComponent::Tap(..)
+                )
+            });
         let mut taps: Vec<_> = selected
             .iter()
             .filter_map(|object| self.state.permanent_of(*object))
             .collect();
         let mut can_finish = |&(id, power): &(PermanentId, i64)| {
             taps.push(id);
-            let payable = self.any_teamwork_taps(player, owed - power, &taps, &mut |taps| {
+            let mut test = |taps: &[PermanentId]| {
                 let on_board = || {
-                    let board = self.with_teamwork_tapped(taps);
-                    if tracks_return {
-                        let model = board.payment_model(player, None);
-                        let obligations = board.announced_obligations(
-                            player,
-                            payment,
-                            model.coupled.is_some(),
-                            0,
-                        );
-                        model.payable(PaymentQuery::new(&pool, &obligations))
-                    } else if life_pips {
-                        board.can_pay_with_mana_abilities(player, cost, None)
-                    } else {
-                        board.can_pay_mana_cost(player, cost)
-                    }
+                    self.with_teamwork_tapped(taps)
+                        .modeled_payment_possible(player, payment, None)
                 };
                 if !independent {
                     return on_board();
@@ -4172,18 +4200,22 @@ impl Game {
                 for &tap in taps {
                     remaining.reserve(SourceReservation::tap(tap));
                 }
-                let payable = if let Some(owed) = &obligations {
-                    remaining.payable(PaymentQuery::new(&pool, owed))
-                } else {
-                    self.automatic_payability(&remaining, &pool, player, cost).1
-                };
+                let payable = remaining.payable(PaymentQuery::new(&pool, &obligations));
                 debug_assert_eq!(
                     payable,
                     on_board(),
                     "teamwork tap reservation differs from board"
                 );
                 payable
-            });
+            };
+            let payable = self.any_teamwork_taps(
+                &model,
+                help.waterbend > 0,
+                player,
+                owed - power,
+                &taps,
+                &mut test,
+            );
             taps.pop();
             payable
         };
@@ -4194,16 +4226,13 @@ impl Game {
         // With no prior source reservations, equal power and mana profiles
         // leave the same supply, even across different printed creatures.
         let reps = if independent && model.unmodified_scan().is_some() {
-            let mut classes = SourceClassCache::new(&model, &[], &[]);
-            let mut sources = model.sources.iter().enumerate();
+            let mut classes = SourceClassCache::new(&model, &obligations, &[]);
             Some(
                 candidates
                     .iter()
                     .enumerate()
                     .map(|(position, &(id, power))| {
-                        let (index, _) = sources
-                            .find(|(_, source)| source.permanent == id)
-                            .expect("battlefield candidates follow payment source order");
+                        let index = model.sources.iter().position(|s| s.permanent == id)?;
                         let rep =
                             classes.get_matching(index, power, ManaSource::same_payment_profile);
                         if rep.is_none() {
@@ -4234,42 +4263,52 @@ impl Game {
         }
     }
 
-    /// Splits creatures a teamwork payment may tap into those whose tap makes
-    /// mana (grouped by power and payment profile, so a ready and a
-    /// summoning-sick copy of one card stay apart) and those that tap free.
+    /// Splits creatures a teamwork payment may tap into those whose tap can
+    /// change the payment (`PaymentModel::tap_competes`), grouped by power and
+    /// payment role, and those that tap free.
     pub(super) fn split_teamwork_taps(
         &self,
+        model: &PaymentModel<'_>,
+        waterbend: bool,
         player: PlayerId,
         tapped: &[PermanentId],
     ) -> (Vec<(i64, Vec<PermanentId>)>, Vec<(PermanentId, i64)>) {
-        let sources = &self.shared_payment_sources(player).sources;
-        let mut kinds: Vec<(i64, Vec<PermanentId>)> = Vec::new();
-        let mut leaders: Vec<&ManaSource> = Vec::new();
-        let mut plain = Vec::new();
-        let mut sources = sources.iter();
-        // Both lists follow battlefield order. Consume each source at most once.
-        for (id, power) in self
+        let stateful_tap = self
+            .with_layer_board(|board| board.arithmetic)
+            .stateful_tap();
+        let (competing, plain): (Vec<_>, Vec<_>) = self
             .untapped_creature_powers(player, None, crate::state::payment::Toward::Teamwork)
             .filter(|(id, power)| *power > 0 && !tapped.contains(id))
-        {
-            let source = sources.find(|source| source.permanent == id);
-            let Some(source) = source.filter(|source| {
-                source.untapped
-                    && (source.fixed.is_some()
-                        || source.abilities.iter().any(|ability| ability.tap_source))
-            }) else {
-                plain.push((id, power));
-                continue;
-            };
+            .partition(|&(id, _)| model.tap_competes(id, waterbend, stateful_tap));
+        // A tap that changes the board is only like another when the two
+        // permanents are; otherwise equal mana roles are enough.
+        let reps = stateful_tap
+            .then(|| self.interchangeable_permanent_reps(competing.iter().map(|&(id, _)| Some(id))))
+            .flatten();
+        let same_role = |left: usize, right: usize| {
+            if stateful_tap {
+                let class = |index| reps.as_ref().and_then(|reps| reps[index]).unwrap_or(index);
+                return class(left) == class(right);
+            }
+            let (left, right) = (competing[left].0, competing[right].0);
+            let source = |id| model.sources.iter().find(|source| source.permanent == id);
+            source(left)
+                .zip(source(right))
+                .is_some_and(|(left, right)| left.same_payment_profile(right))
+                && model.chosen_tap_uses(left).eq(model.chosen_tap_uses(right))
+        };
+        let mut kinds: Vec<(i64, Vec<PermanentId>)> = Vec::new();
+        let mut leaders: Vec<usize> = Vec::new();
+        for (index, &(id, power)) in competing.iter().enumerate() {
             match kinds
                 .iter_mut()
                 .zip(&leaders)
-                .find(|((p, _), leader)| *p == power && leader.same_payment_profile(source))
+                .find(|((p, _), &leader)| *p == power && same_role(leader, index))
             {
                 Some(((_, ids), _)) => ids.push(id),
                 None => {
                     kinds.push((power, vec![id]));
-                    leaders.push(source);
+                    leaders.push(index);
                 }
             }
         }

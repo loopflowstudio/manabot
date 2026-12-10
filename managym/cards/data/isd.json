@@ -293,14 +293,10 @@
               "another": true
             },
             "effects": [
-              {
-                "effect": "DealDamage",
-                "amount": 1,
-                "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-              },
+              {"effect": "DealDamage", "amount": 1, "what": "Target"},
               {
                 "effect": "ApplyContinuous",
-                "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                "affected": "Target",
                 "modification": {"AddSubtypes": ["Vampire"]},
                 "duration": "Indefinite"
               },

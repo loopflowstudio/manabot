@@ -50,12 +50,7 @@
           },
           {
             "effect": "ApplyContinuous",
-            "affected": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
-              "card_type": "Creature"
-            },
+            "affected": "Target",
             "modification": {"AddSubtypes": ["Giant"]},
             "duration": "EndOfTurn"
           }
@@ -110,16 +105,7 @@
                 "max": 1
               },
               "effects": [
-                {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_types_any": ["Artifact", "Creature"]
-                  },
-                  "to": "Exile"
-                },
+                {"effect": "Move", "what": "Target", "to": "Exile"},
                 {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
               ]
             }

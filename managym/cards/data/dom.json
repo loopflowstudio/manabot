@@ -14,7 +14,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "affected": "Target",
         "modification": {"AddKeywords": ["indestructible"]},
         "duration": "EndOfTurn"
       }
@@ -234,13 +234,6 @@
     "name": "Run Amok",
     "mana_cost": "{1}{R}",
     "types": ["Instant"],
-    "targeting": [
-      {
-        "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
-        "min": 1,
-        "max": 1
-      }
-    ],
     "spell_effects": [
       {
         "effect": "ApplyContinuous",
@@ -255,12 +248,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Target",
-          "zones": ["Battlefield"],
-          "attacking": true,
-          "card_type": "Creature"
-        },
+        "affected": "Target",
         "modification": {"AddKeywords": ["trample"]},
         "duration": "EndOfTurn"
       }

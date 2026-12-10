@@ -12,13 +12,10 @@
         "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
         "duration": "EndOfTurn"
       },
-      {
-        "effect": "Untap",
-        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-      },
+      {"effect": "Untap", "what": "Target"},
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "affected": "Target",
         "modification": {"AddKeywords": ["haste"]},
         "duration": "EndOfTurn"
       }
