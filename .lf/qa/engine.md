@@ -28,6 +28,13 @@
 - Compare uninstrumented release `bench_steps` and `bench_search` (`cargo run --release --locked --manifest-path managym/Cargo.toml --example bench_steps`) against an isolated Loopflow checkout of the base on the same idle host.
 - Match Cargo package flags (`-p managym` vs workspace default `fixtures`) so feature unification stays identical across arms, and confirm game digests match byte-for-byte.
 
+- For card-data or description changes, seeded games reach few cards. Also
+  dump text on both trees: append a temporary `#[test]` to
+  `managym/src/agent/ability_description.rs` that writes `effects_description`
+  (spells, activations) and `trigger_description` for every
+  `default_content_pack().definitions()` row, run it with
+  `cargo test -p managym-engine --lib <name>`, diff, and restore the file.
+
 ## Card capture
 
 - Run `uv run python -m pytest tests/env/test_card_capture.py` on the rebuilt extension. The fixtures cover tokens that have not yet entered a zone and cards entering from the original sideboard.

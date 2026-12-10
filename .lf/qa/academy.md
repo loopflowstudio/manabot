@@ -15,6 +15,12 @@
 - Reach a deep decision with a `/ws/play` script (`new_game` with `{card: count}` decks and `villain_type: "passive"`, then `command` offers by label), then open `/?game=<id>` to click it.
 - Games saved by the base: `git archive <base> | tar -x -C .runs/qa/base`, `touch` every extracted `managym/` file (archive mtimes make cargo reuse newer artifacts), build there with its own `CARGO_TARGET_DIR`, serve with `PYTHONPATH` at it, then `resume` the same `ACADEMY_TRACES_DIR` on HEAD. Any changed offer description ends a resumed game as `record_diverged`.
 
+- `new_game.config` takes `{card: count}` decks and `villain_type: "random"`;
+  skip `work_status` replies and read `recovery.frame.match_id`. An unknown
+  card fails as "Could not prepare the requested game" (the name is in the
+  server log). In a click driver, `Escape` skips the opponent read-out and
+  `Space` confirms "No blocks", which has no `action-option` button.
+
 ## Browser and Playwright checks
 
 - Finish `svelte-kit sync`, `npm run check`, and `npm run build` *before* launching Playwright or Vite dev servers (rebuilds mid-run trigger reloads and invalidate revision probes).
