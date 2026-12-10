@@ -622,6 +622,17 @@ that historical checkout, with its native extension built, run
 
 ## Policy inputs
 
+> **0.3.4 deprecation notice:** Policy input v11 and the published flat
+> observation, layout, decision-memory prefix, and model APIs
+> (`ObservationConfig`, `ModelConfig`, `UnsupportedPolicyInput`,
+> `POLICY_INPUT_VERSION`, `PolicyInputVersion`, `ObservationSpace`,
+> `encode_policy_batch`, `manabot.env.memory_store`, `ActorCritic`,
+> `PolicyInference`, `load_checkpoint`/`save_checkpoint`,
+> `evaluate_observation`, and the `managym` flat layout/batch bindings) emit
+> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`,
+> when the Scene API is published. Existing v11 code and checkpoints continue
+> to run on `0.3.x`.
+
 Main supports policy input v11 only (`ObservationConfig.policy_input_version == 11`,
 always serialized). A configuration, checkpoint, replay or saved regime bound to
 any other version, or omitting it, raises `UnsupportedPolicyInput`, naming the
