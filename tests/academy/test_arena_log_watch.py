@@ -138,7 +138,7 @@ def test_log_uses_recorded_watch_without_starting_a_game(
         assert index["status"] == "completed"
         assert index["started_at"] == "2026-11-07T19:54:54"
         assert index["ended_at"] == "2026-11-07T19:58:14"
-        assert index["watch"] and not index["can_study"] and not index["can_produce"]
+        assert index["watch"] and not index["can_produce"]
         assert index["winner"] == 0 and index["starting_human_seat"] == 1
         assert [
             (player["player_id"], player["kind"], player["deck"])

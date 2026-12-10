@@ -271,7 +271,7 @@ def test_a_new_database_has_no_identity_feedback_or_session_tables(tmp_path):
         "attempt_players",
         "analyses",
         "analysed_decisions",
-        "recorded_card_faces",
+        "imported_card_faces",
     }
     assert not {"participant_id", "visibility"} & columns
 
