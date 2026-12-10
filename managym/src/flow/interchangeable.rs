@@ -45,15 +45,17 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, ContextRead, Effect, EffectiveTrigger, GrantKey, LinkedAbilitySource,
+            AbilitySet, AbilitySlot, ContextRead, Effect, EffectiveTrigger, GrantKey,
+            LinkedAbilitySource,
         },
         binding::ObjectBinding,
         card::{AbilityGrant, CardType, SpellProfile, StaticAbility, StaticScope},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
-            AttachmentTarget, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
+            AttachmentTarget, CardId, ObjectId, PermanentId, PermanentLki, PlayerId, Target,
+            Timestamp,
         },
-        permanent::{EntryChoice, Permanent, PermanentDamageHistory, SpellEntry},
+        permanent::{Permanent, PermanentHistory, SpellEntry, ValueChoice},
         player::Player,
         stack_object::{
             ActivatedAbilityOnStack, Departed, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -229,7 +231,7 @@ impl<'a> ReferenceCensus<'a> {
     #[inline]
     fn mark_ability_set(&mut self, set: AbilitySet) {
         match set {
-            AbilitySet::Printed(_) | AbilitySet::Activated(_) => {}
+            AbilitySet::Printed(_) => {}
             AbilitySet::Acquired(key) => self.mark_opt_grant_key(Some(key)),
         }
     }
@@ -335,7 +337,7 @@ impl<'a> ReferenceCensus<'a> {
                 let Permanent {
                     chosen,
                     transforms: _,
-                    manifested: _,
+                    entered_face_down: _,
                     id: _,
                     object: _, // own slot record
                     controller: _,
@@ -346,10 +348,10 @@ impl<'a> ReferenceCensus<'a> {
                     class_level: _,
                     chosen_modes: _,
                     chosen_modes_this_turn: _,
-                    summoning_sick: _,
+                    without_continuous_control: _,
                     damage: _,
                     deathtouch_damage: _,
-                    damage_history: _,
+                    history: _,
                     entry_turn: _,
                     counters: _,
                     keyword_counter_timestamps: _,
@@ -357,12 +359,14 @@ impl<'a> ReferenceCensus<'a> {
                     attacking: _,
                     spell_entry: _, // vouched as history for settled permanents
                     attached_to,
-                    spent_abilities: _,
-                    activated_this_turn: _,
+                    spent_abilities,
                     loyalty_activated_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
-                if let Some(EntryChoice::Objects(objects)) = chosen.as_deref() {
+                for &(set, _) in spent_abilities.iter() {
+                    self.mark_ability_set(set);
+                }
+                if let Some(ValueChoice::Objects(objects)) = chosen.as_deref() {
                     for &object in objects {
                         self.mark_object(object);
                     }
@@ -499,7 +503,7 @@ impl<'a> ReferenceCensus<'a> {
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
-            ability_triggers_this_turn,
+            ability_uses_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
             beginning: _,
@@ -524,6 +528,7 @@ impl<'a> ReferenceCensus<'a> {
                 object,
                 profile: _,
                 outside_hand: _,
+                ordinal: _,
             } in seat_casts
             {
                 self.mark_object(*object);
@@ -544,10 +549,19 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_object(vehicle);
             }
         }
-        for &key in ability_triggers_this_turn
-            .keys()
-            .chain(ability_resolutions_this_turn.keys())
-        {
+        // A permanent's own spent activations are state of that permanent:
+        // `same_permanent_state_cheap` compares them, so twins that used the
+        // same ability still fold.
+        for &key in ability_uses_this_turn.keys() {
+            if matches!(key.slot, AbilitySlot::Activated(_))
+                && self.game.state.permanent_of(key.source).is_some()
+            {
+                self.mark_ability_set(key.set);
+            } else {
+                self.mark_ability_key(key);
+            }
+        }
+        for &key in ability_resolutions_this_turn.keys() {
             self.mark_ability_key(key);
         }
     }
@@ -661,6 +675,7 @@ impl<'a> ReferenceCensus<'a> {
             alternative: _,
             x: _,
             replicate: _,
+            casualty: _,
             additional_cost: _,
             tiered_mode: _,
             hybrid: _,
@@ -689,8 +704,8 @@ impl<'a> ReferenceCensus<'a> {
         self.mark_object(*object);
     }
 
-    fn walk_object_lki(&mut self, lki: &ObjectLki) {
-        let ObjectLki {
+    fn walk_object_lki(&mut self, lki: &PermanentLki) {
+        let PermanentLki {
             copiable: _,
             transforms: _,
             inherited_from: _,
@@ -708,7 +723,6 @@ impl<'a> ReferenceCensus<'a> {
             toughness: _,
             counters: _,
             object,
-            from_zone: _,
             owner: _,
             controller: _,
             definition_id: _,
@@ -742,6 +756,7 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             x: _,
             replicate: _,
+            casualty,
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
@@ -755,6 +770,9 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
+        for &grantor in casualty {
+            self.mark_object(grantor);
+        }
     }
 
     fn walk_stack_object(&mut self, stack_object: &StackObject) {
@@ -835,11 +853,7 @@ impl<'a> ReferenceCensus<'a> {
             )
         });
         self.mark_opt_target(*context);
-        match departed.as_deref() {
-            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
-            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
-            None => {}
-        }
+        self.walk_departed(departed.as_deref());
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
     }
@@ -937,9 +951,18 @@ impl<'a> ReferenceCensus<'a> {
         self.mark_opt_grant_key(*acquired);
     }
 
+    fn walk_departed(&mut self, departed: Option<&Departed>) {
+        match departed {
+            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
+            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
+            None => {}
+        }
+    }
+
     fn walk_delayed_trigger(&mut self, delayed: &DelayedTrigger) {
         let DelayedTrigger {
             remembered,
+            departed,
             event,
             controller: _,
             source_identity,
@@ -951,17 +974,13 @@ impl<'a> ReferenceCensus<'a> {
         for binding in remembered {
             self.walk_object_binding(binding);
         }
+        self.walk_departed(departed.as_deref());
         match event {
             DelayedTriggerEvent::Leaves {
                 watched,
                 or_exiled: _,
             } => self.mark_object(*watched),
-            DelayedTriggerEvent::CreatureDies
-            | DelayedTriggerEvent::EndStep { .. }
-            | DelayedTriggerEvent::YouCastSpell(_)
-            | DelayedTriggerEvent::Upkeep
-            | DelayedTriggerEvent::TappedForMana(_)
-            | DelayedTriggerEvent::Whenever(_) => {}
+            DelayedTriggerEvent::Whenever(_) | DelayedTriggerEvent::OnTurn { .. } => {}
         }
         self.mark_object(source_identity.object());
     }
@@ -1137,11 +1156,6 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*source);
                 }
             }
-            GameEvent::SourceDealtDamage {
-                source,
-                amount: _,
-                combat: _,
-            } => self.mark_object(*source),
             GameEvent::PermanentDealtDamage {
                 object,
                 amount: _,
@@ -1925,7 +1939,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_permanent(id);
                 }
             }
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 origin: _,
                 player: _,
                 from: _,
@@ -2164,7 +2178,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
     let Permanent {
         chosen,
         transforms,
-        manifested,
+        entered_face_down,
         id: _,     // unique public id
         object: _, // unique object id (compared via Object::same_object_identity)
         controller,
@@ -2175,10 +2189,10 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         class_level,
         chosen_modes,
         chosen_modes_this_turn,
-        summoning_sick: _, // checked with layered characteristics
+        without_continuous_control: _, // checked with layered characteristics
         damage,
         deathtouch_damage,
-        damage_history: _, // checked by the history reader gate
+        history: _, // checked by the history reader gate
         entry_turn: _,
         counters,
         keyword_counter_timestamps,
@@ -2187,13 +2201,12 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         spell_entry,
         attached_to,
         spent_abilities,
-        activated_this_turn,
         loyalty_activated_this_turn,
     } = left;
     let Permanent {
         chosen: r_chosen,
         transforms: r_transforms,
-        manifested: r_manifested,
+        entered_face_down: r_entered_face_down,
         id: _,
         object: _,
         controller: r_controller,
@@ -2204,10 +2217,10 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         class_level: r_class_level,
         chosen_modes: r_chosen_modes,
         chosen_modes_this_turn: r_chosen_modes_this_turn,
-        summoning_sick: _,
+        without_continuous_control: _,
         damage: r_damage,
         deathtouch_damage: r_deathtouch,
-        damage_history: _,
+        history: _,
         entry_turn: _,
         counters: r_counters,
         keyword_counter_timestamps: r_kw_ts,
@@ -2216,7 +2229,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         spell_entry: r_spell_entry,
         attached_to: r_attached_to,
         spent_abilities: r_spent,
-        activated_this_turn: r_activated,
         loyalty_activated_this_turn: r_loyalty_activated,
     } = right;
 
@@ -2227,7 +2239,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
 
     chosen == r_chosen
         && transforms == r_transforms
-        && manifested == r_manifested
+        && entered_face_down == r_entered_face_down
         && controller == r_controller
         && control_differs_from_entry == r_control_differs_from_entry
         && tapped == r_tapped
@@ -2244,14 +2256,26 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
             == settled_spell_entry_key(r_spell_entry.as_deref())
         && attached_to == r_attached_to
         && spent_abilities == r_spent
-        && activated_this_turn == r_activated
         && loyalty_activated_this_turn == r_loyalty_activated
+}
+
+/// This turn's once-each-turn activations of `object`, without the source.
+fn spent_activations(
+    turn: &TurnState,
+    object: ObjectId,
+) -> impl Iterator<Item = (AbilitySet, AbilitySlot, u32)> + '_ {
+    turn.ability_uses_this_turn
+        .iter()
+        .filter(move |(key, _)| {
+            key.source == object && matches!(key.slot, AbilitySlot::Activated(_))
+        })
+        .map(|(key, count)| (key.set, key.slot, count))
 }
 
 fn distinguishes_damage_history(
     reads: HistoryReads,
-    left: PermanentDamageHistory,
-    right: PermanentDamageHistory,
+    left: PermanentHistory,
+    right: PermanentHistory,
 ) -> bool {
     left != right
         && left
@@ -2274,7 +2298,7 @@ fn grants_only_own_triggers(ability: &StaticAbility) -> bool {
 
 fn normalize_own_grant_key(key: GrantKey, id: PermanentId) -> GrantKey {
     if key.grantor() == Some(id) {
-        let mut normalized = GrantKey::new(None, PublicId(0), key.static_slot());
+        let mut normalized = GrantKey::new(None, Timestamp(0), key.static_slot());
         normalized.donor = key.donor;
         normalized
     } else {
@@ -2926,10 +2950,13 @@ impl Game {
             return false;
         }
         let reads = self.history_reads();
-        if distinguishes_damage_history(reads, left.damage_history, right.damage_history) {
+        if distinguishes_damage_history(reads, left.history, right.history) {
             return false;
         }
         let turn = &self.state.turn;
+        if !spent_activations(turn, left.object).eq(spent_activations(turn, right.object)) {
+            return false;
+        }
         if reads.reads(HistoryReads::ATTACKS) {
             if turn.attack_count(left.object) != turn.attack_count(right.object) {
                 return false;
@@ -3085,7 +3112,7 @@ impl Game {
         // Summoning sickness matters for creatures (CR 302.6), non-lands
         // (Vehicles, Spacecraft), and self-animating lands. Plain lands played
         // this turn are interchangeable with earlier copies.
-        if left.summoning_sick != right.summoning_sick
+        if left.without_continuous_control != right.without_continuous_control
             && (left_view.is_creature() || !left_view.is_land() || can_become_creature(left_view))
         {
             return false;
@@ -3095,7 +3122,7 @@ impl Game {
         if (own.reads(HistoryReads::ENTRY)
             && left.entered_this_turn(turn.turn_number)
                 != right.entered_this_turn(turn.turn_number))
-            || distinguishes_damage_history(own, left.damage_history, right.damage_history)
+            || distinguishes_damage_history(own, left.history, right.history)
         {
             return false;
         }
@@ -3171,7 +3198,7 @@ impl Game {
             | Decision::Behold(_)
             | Decision::ManaUpfront { .. }
             | Decision::ChooseObject { .. }
-            | Decision::SelectCards { .. }
+            | Decision::SelectObjects { .. }
             | Decision::DiscardFromRevealedHand { .. }
             | Decision::CastDuringResolution { .. }
             | Decision::ExileLinked { .. }
@@ -3219,7 +3246,7 @@ impl Game {
         let Permanent {
             chosen,
             transforms,
-            manifested,
+            entered_face_down,
             id: _,
             object: _,
             controller,
@@ -3230,10 +3257,10 @@ impl Game {
             class_level,
             chosen_modes,
             chosen_modes_this_turn,
-            summoning_sick: _,
+            without_continuous_control: _,
             damage,
             deathtouch_damage,
-            damage_history: _,
+            history: _,
             entry_turn: _,
             counters,
             keyword_counter_timestamps: _,
@@ -3242,7 +3269,6 @@ impl Game {
             spell_entry,
             attached_to,
             spent_abilities,
-            activated_this_turn,
             loyalty_activated_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
@@ -3252,7 +3278,7 @@ impl Game {
             | u64::from(*attacking) << 1
             | u64::from(*deathtouch_damage) << 2
             | u64::from(*control_differs_from_entry) << 3
-            | u64::from(*manifested) << 4
+            | u64::from(*entered_face_down) << 4
             | u64::from(*loyalty_activated_this_turn) << 5
             | u64::from(chosen.is_some()) << 6
             | u64::from(attached_to.is_some()) << 7
@@ -3269,7 +3295,7 @@ impl Game {
         hasher.word((obj.owner.0 as u64) << 32 | controller.0 as u64);
         std::hash::Hash::hash(&obj.kind(), &mut hasher);
         hasher.word(u64::from(*transforms) << 32 | u64::from(*damage as u32));
-        hasher.word((spent_abilities.len() as u64) << 32 | activated_this_turn.len() as u64);
+        hasher.word(spent_abilities.len() as u64);
         for (kind, count) in counters.iter() {
             std::hash::Hash::hash(&kind, &mut hasher);
             hasher.word(u64::from(count as u32));

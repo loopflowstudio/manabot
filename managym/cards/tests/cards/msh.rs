@@ -4015,7 +4015,7 @@ fn crowd_of_true_believers_needs_an_attacker_that_is_alone() {
             s.game_mut().state.permanents[id]
                 .as_mut()
                 .unwrap()
-                .summoning_sick = false;
+                .without_continuous_control = false;
         }
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         if second_attacker {
@@ -4081,7 +4081,7 @@ fn ready_id(s: &mut Table, id: PermanentId) {
     s.game_mut().state.permanents[id]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
 }
 
 /// Once the upkeep trigger is on the stack, losing the Aura and its
@@ -4157,7 +4157,7 @@ fn crowd_of_true_believers_fizzles_when_another_creature_joins_the_attack() {
         s.game_mut().state.permanents[id]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
     }
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, ogre);
@@ -4276,7 +4276,7 @@ fn okoye_gives_first_strike_to_attacking_tokens_only() {
     s.game_mut().state.permanents[ogre]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let idle = s.battlefield_permanents_named(0, "Soldier Token");
     assert_eq!(idle.len(), 2);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
@@ -4316,7 +4316,7 @@ fn ready(s: &mut Table, id: PermanentId) {
     s.game_mut().state.permanents[id]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
 }
 
 /// Luke Cage attacking alone gets +2/+0 and indestructible; with a second
@@ -7428,16 +7428,13 @@ fn red_guardian_destroys_only_an_opposing_creature_that_dealt_damage() {
     let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     for (id, dealt) in [(dealer, true), (mine, true)] {
-        let history = &mut s.game_mut().state.permanents[id]
-            .as_mut()
-            .unwrap()
-            .damage_history;
+        let history = &mut s.game_mut().state.permanents[id].as_mut().unwrap().history;
         assert!(dealt && history.record_dealt());
     }
     s.game_mut().state.permanents[victim]
         .as_mut()
         .unwrap()
-        .damage_history
+        .history
         .record_taken();
     enter_until_target(&mut s, "Red Guardian, Super-Soldier");
     assert!(
@@ -7468,7 +7465,7 @@ fn damage_dealt_flag_is_set_only_by_real_damage() {
         s.game().state.permanents[id]
             .as_ref()
             .unwrap()
-            .damage_history
+            .history
             .dealt_this_turn()
     };
     let bite = |s: &mut crate::support::game::Scenario, by, at| {
@@ -7514,7 +7511,7 @@ fn captain_america_untaps_a_creature_on_its_first_tap_this_turn() {
     assert!(s.game().state.permanents[ogre]
         .as_ref()
         .unwrap()
-        .damage_history
+        .history
         .tapped_this_turn());
 }
 
@@ -7530,10 +7527,7 @@ fn per_turn_tap_and_damage_flags_clear_at_cleanup() {
     attack_with(&mut s, ogre);
     settle(&mut s);
     let flags = |s: &crate::support::game::Scenario| {
-        s.game().state.permanents[ogre]
-            .as_ref()
-            .unwrap()
-            .damage_history
+        s.game().state.permanents[ogre].as_ref().unwrap().history
     };
     assert!(flags(&s).tapped_this_turn());
     s.advance_to_step(StepKind::Upkeep);
@@ -7752,7 +7746,7 @@ fn damage_dealer(s: &mut crate::support::game::Scenario) -> PermanentId {
     let history = &mut s.game_mut().state.permanents[dealer]
         .as_mut()
         .unwrap()
-        .damage_history;
+        .history;
     assert!(history.record_dealt());
     dealer
 }

@@ -487,6 +487,12 @@ impl ManaRestriction {
                 format!("{subtype} {kind}")
             }
             (Some(kind), None) => format!("{kind:?}").to_lowercase(),
+            _ if !predicate.card_types_any.is_empty() => predicate
+                .card_types_any
+                .iter()
+                .map(|kind| format!("{kind:?}").to_lowercase())
+                .collect::<Vec<_>>()
+                .join(" or "),
             _ => "matching".into(),
         };
         for purpose in self.predicates() {

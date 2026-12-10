@@ -195,10 +195,12 @@ impl HistoryFold {
                 *running = running.saturating_add(u32::from(spent));
                 equal("SpellCast.spend_after", running, &spend_after)?;
                 history[caster.0].plays_outside_hand += u16::from(outside_hand);
+                let ordinal = self.turn.casts.iter().map(Vec::len).sum::<usize>() as u16;
                 self.turn.casts[caster.0].push(RecordedCast {
                     object: object_id,
                     profile,
                     outside_hand,
+                    ordinal,
                 });
             }
             GameEvent::LandPlayed { player, from, .. } => {
@@ -243,6 +245,15 @@ impl HistoryFold {
                 {
                     history[controller.0].tokens_created += 1;
                 }
+                // Graveyards and exile hold a card for its owner (CR 400.3),
+                // whoever controlled it on the way.
+                let card = &game.state.objects[object_id.slot()];
+                let owner = card.owner;
+                if card.is_card() && from.is_some_and(|zone| zone != to) {
+                    history[owner.0].cards_left_graveyard +=
+                        u16::from(from == Some(ZoneType::Graveyard));
+                    history[owner.0].cards_put_into_exile += u16::from(to == ZoneType::Exile);
+                }
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((
                         object_id,
@@ -250,7 +261,7 @@ impl HistoryFold {
                         partner,
                     ));
                     if from == Some(ZoneType::Library) {
-                        history[controller.0].cards_from_library_to_graveyard += 1;
+                        history[owner.0].cards_from_library_to_graveyard += 1;
                     }
                 }
             }
@@ -400,16 +411,16 @@ impl HistoryFold {
         for (slot, permanent) in game.state.permanents.iter().enumerate() {
             let Some(permanent) = permanent else { continue };
             let at_slot = |error| format!("permanent {slot}: {error}");
-            let observed = permanent.damage_history;
+            let observed = permanent.history;
             equal(
-                "damage_history.dealt_combat",
+                "history.dealt_combat",
                 &self.dealt_combat.contains(&permanent.object),
                 &observed.dealt_combat(),
             )
             .map_err(at_slot)?;
             if !after_cleanup {
                 equal(
-                    "damage_history.taken_this_turn",
+                    "history.taken_this_turn",
                     &self.took_damage.contains(&PermanentId(slot)),
                     &observed.taken_this_turn(),
                 )
@@ -514,6 +525,8 @@ impl TurnHistory {
                 end_steps: _,
                 flipped_coin: _,
                 plays_outside_hand: _,
+                cards_left_graveyard: _,
+                cards_put_into_exile: _,
                 tokens_created: _,
                 // Bound-only.
                 land_entered,
@@ -579,7 +592,9 @@ mod tests {
     use crate::{
         agent::action::Action,
         flow::{
-            proposed_event::{DiscardCause, EventBinding, ProposedDamageTarget, ProposedEvent},
+            proposed_event::{
+                DiscardCause, EventBinding, ProposedDamageTarget, ProposedEvent, ZoneEntry,
+            },
             state_edit::GameStateEdit,
         },
         state::{card::SpellProfile, player::PlayerConfig},
@@ -616,6 +631,57 @@ mod tests {
         game.edit_game_state(&edits).unwrap();
         let baseline = LifeBaseline::capture(&game);
         (game, baseline)
+    }
+
+    #[test]
+    fn exiling_a_stolen_permanent_counts_for_its_owner() {
+        let (mut game, _) = board();
+        game.edit_game_state(&[GameStateEdit::MoveToBattlefield {
+            player: 1,
+            name: "Llanowar Elves".into(),
+            zone: None,
+            controller: Some(0),
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        }])
+        .unwrap();
+        let baseline = LifeBaseline::capture(&game);
+        let stolen = game
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|permanent| {
+                permanent.controller == PlayerId(0)
+                    && game.state.objects[permanent.object.slot()].owner == PlayerId(1)
+            })
+            .unwrap()
+            .object;
+        game.move_object(stolen, ZoneType::Exile);
+        assert_eq!(game.state.turn.history[1].cards_put_into_exile, 1);
+        check_history_views(&game, &baseline).unwrap();
+    }
+
+    #[test]
+    fn taking_an_opponents_graveyard_card_counts_for_its_owner() {
+        let (mut game, _) = board();
+        let elves = game.state.permanents[PermanentId(1)]
+            .as_ref()
+            .unwrap()
+            .object;
+        let buried = game.move_object(elves, ZoneType::Graveyard);
+        let baseline = LifeBaseline::capture(&game);
+        let appearance = game.latest_appearance(buried).unwrap();
+        let entry = ZoneEntry {
+            controller: Some(PlayerId(0)),
+            ..Default::default()
+        };
+        assert!(game
+            .move_object_with_entry(appearance, ZoneType::Battlefield, entry)
+            .is_some());
+        assert_eq!(game.state.turn.history[1].cards_left_graveyard, 1);
+        check_history_views(&game, &baseline).unwrap();
     }
 
     fn mismatch(game: &Game, baseline: &LifeBaseline, expected: &str) {
@@ -684,6 +750,7 @@ mod tests {
                     object,
                     profile: SpellProfile::Front,
                     outside_hand: false,
+                    ordinal: 0,
                 });
             }),
             ("turn.damage_pairs", |g| {
@@ -724,17 +791,11 @@ mod tests {
                     .unwrap();
                 *origin = GraveyardArrival::Other;
             }),
-            ("damage_history.dealt_combat", |g| {
-                g.state.permanents[PermanentId(0)]
-                    .as_mut()
-                    .unwrap()
-                    .damage_history = Default::default();
+            ("history.dealt_combat", |g| {
+                g.state.permanents[PermanentId(0)].as_mut().unwrap().history = Default::default();
             }),
-            ("damage_history.taken_this_turn", |g| {
-                g.state.permanents[PermanentId(1)]
-                    .as_mut()
-                    .unwrap()
-                    .damage_history = Default::default();
+            ("history.taken_this_turn", |g| {
+                g.state.permanents[PermanentId(1)].as_mut().unwrap().history = Default::default();
             }),
         ];
         for (expected, fault) in faults {

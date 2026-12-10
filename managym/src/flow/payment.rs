@@ -29,7 +29,7 @@ use crate::{
             PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
-        game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
@@ -49,7 +49,7 @@ pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
         cast: CastChoices,
         /// One-shot cost records that matched when this spell's cost was fixed.
         #[serde(skip_serializing_if = "Vec::is_empty")]
-        next_spell_costs: Vec<PublicId>,
+        next_spell_costs: Vec<Timestamp>,
     },
     Activation {
         source: ActivationSource,
@@ -1346,7 +1346,8 @@ impl Game {
         }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
-        parts.all(|part| match part.borrow() {
+        let mut sacrifices = Vec::new();
+        let each = parts.all(|part| match part.borrow() {
             CostComponent::Discard => self.discard_candidates(player, reserved).next().is_some(),
             CostComponent::DiscardMatching(predicate) => {
                 self.discard_candidates(player, reserved).any(|candidate| {
@@ -1360,8 +1361,19 @@ impl Game {
             // Chosen after mana abilities, which can add cards: checked with
             // the mana (`graveyard_shortfall`).
             CostComponent::ExileFromGraveyard { .. } => true,
-            part => self.can_pay_component(player, Some(source), &frame, part, &receipt),
-        })
+            part => {
+                if let CostComponent::Sacrifice(cost, _) = part {
+                    let candidates: Vec<_> = self
+                        .sacrifice_candidates(player, &cost.predicate, Asker::Frame(&frame))
+                        .collect();
+                    sacrifices.extend(std::iter::repeat_n(candidates, cost.count));
+                }
+                self.can_pay_component(player, Some(source), &frame, part, &receipt)
+            }
+        });
+        // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
+        // need different permanents.
+        each && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
     }
 
     /// Record one legal object payment and return whether this completes
@@ -3766,4 +3778,20 @@ fn excluded_tap_source<A>(
         ) => Some(*source),
         _ => None,
     }
+}
+
+/// Whether every slot can take its own candidate.
+fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>]) -> bool {
+    let takes = |candidate| (0..slots.len()).filter(move |&slot| slots[slot].contains(&candidate));
+    let mut assigned = vec![None; slots.len()];
+    let mut seen = vec![false; slots.len()];
+    let mut tried = Vec::new();
+    for &candidate in slots.iter().flatten() {
+        if !tried.contains(&candidate) {
+            tried.push(candidate);
+            seen.fill(false);
+            super::matching::augment(candidate, &takes, &mut assigned, &mut seen);
+        }
+    }
+    assigned.iter().all(Option::is_some)
 }

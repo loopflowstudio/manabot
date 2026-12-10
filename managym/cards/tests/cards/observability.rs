@@ -37,7 +37,7 @@ use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
 use managym::flow::zones::TransformCause;
-use managym::state::ability::{EntersUnder, Modes, Program};
+use managym::state::ability::{AbilitySet, AbilitySlot, EntersUnder, ExileStop, Modes, Program};
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -168,7 +168,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
 fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
     let Permanent {
         chosen: _,
-        manifested: _,
+        entered_face_down: _,
 
         transforms: _,
         id: _,
@@ -181,18 +181,17 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         class_level: _,
         chosen_modes: _,
         chosen_modes_this_turn: _,
-        summoning_sick: _,
+        without_continuous_control: _,
         damage: _,
         deathtouch_damage: _,
         entry_turn: _,
-        damage_history: _,
+        history: _,
         timestamp: _,
         counters: _,
         attacking: _,
         spell_entry: _,
         attached_to: _,
         spent_abilities: _,
-        activated_this_turn: _,
         loyalty_activated_this_turn: _,
         keyword_counter_timestamps: _,
     } = permanent;
@@ -249,7 +248,6 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
             "loyalty_activated_this_turn",
             Seen::Permanent(permanent::LOYALTY_ACTIVATED_THIS_TURN),
         ),
-        ("activated_this_turn", Seen::Fact(FactKind::UsedAbility)),
     ]
 }
 
@@ -653,7 +651,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         history,
         graveyard_arrivals: _,
         entered_this_turn: _,
-        ability_triggers_this_turn: _,
+        ability_uses_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
         counters_put_this_turn: _,
@@ -712,6 +710,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         proliferated: _,
         flipped_coin: _,
         plays_outside_hand: _,
+        cards_left_graveyard: _,
+        cards_put_into_exile: _,
         tokens_created: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
@@ -756,6 +756,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.end_steps", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
         ("history.plays_outside_hand", Seen::Via("player turn state")),
+        ("history.cards_left_graveyard", Seen::Via("PlayerData.turn_history")),
+        ("history.cards_put_into_exile", Seen::Via("PlayerData.turn_history")),
         (
             "history.tokens_created",
             Seen::Via("Scene turn facts and the optional replacement offer that reads it"),
@@ -916,14 +918,21 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
 
 // One list drives both the exhaustive match and the witness coverage check.
 macro_rules! effect_variants {
-    ($($variant:ident),+ $(,)?) => {
+    ($($variant:ident $(as $serialized:ident)?),+ $(,)?) => {
         fn effect_token(effect: &Effect) -> &'static str {
             match effect {
-                $(Effect::$variant { .. } => concat!("Effect::", stringify!($variant)),)+
+                $(Effect::$variant { .. } => effect_variants!(@name $variant $($serialized)?),)+
             }
         }
 
-        const EFFECT_TOKENS: &[&str] = &[$(concat!("Effect::", stringify!($variant))),+];
+        const EFFECT_TOKENS: &[&str] = &[$(effect_variants!(@name $variant $($serialized)?)),+];
+    };
+    // Tokens carry the serialized variant name.
+    (@name $variant:ident) => {
+        concat!("Effect::", stringify!($variant))
+    };
+    (@name $variant:ident $serialized:ident) => {
+        concat!("Effect::", stringify!($serialized))
     };
 }
 
@@ -941,6 +950,7 @@ effect_variants! {
     EndTheTurn,
     AdditionalCombatPhase,
     AdditionalEndStep,
+    Paradigm,
     PayLifeBid,
     EachPlayerChooses,
     NameAndExileFromTargetPlayer,
@@ -959,7 +969,7 @@ effect_variants! {
     RevealTopCrossLoseLife,
     MillCards,
     MillUntil,
-    SelectCards,
+    SelectObjects as SelectCards,
     TargetClause,
     SelectTargetRequirement,
     Destroy,
@@ -1156,7 +1166,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..Default::default()
             },
         },
-        Effect::SelectCards {
+        Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -1204,7 +1214,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::reveal_until_to(CardPredicate::creature(), ZoneType::Hand),
         Effect::ExileUntil {
             player: PlayerSelector::You,
-            predicate: CardPredicate::creature(),
+            until: ExileStop::Card(CardPredicate::creature()),
             linked: false,
             effects: vec![],
         },
@@ -1224,7 +1234,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::EachPlayerMay { effects: draw() },
         Effect::ChooseValue {
-            kind: managym::state::card::EntryChoiceKind::CreatureType,
+            kind: managym::state::card::ValueChoiceKind::CreatureType,
             effects: draw(),
         },
         Effect::OpponentChoosesRevealed {
@@ -1347,6 +1357,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 )),
                 ..PlayTerms::default()
             }),
+            to_owner: false,
         },
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
@@ -1430,7 +1441,9 @@ fn effect_witnesses() -> Vec<Effect> {
             intervening_if: None,
             x: None,
             remember: None,
-            event: DelayedEvent::CreatureDies,
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::dies(
+                TriggerSubject::matching(Actor::AnyPlayer, CardPredicate::creature(), false),
+            ))),
             frequency: DelayedFrequency::EachMatch,
             expiry: DelayedExpiry::ThisTurn,
             program: vec![Effect::gain_life(1)].into(),
@@ -1490,6 +1503,7 @@ fn effect_witnesses() -> Vec<Effect> {
             after_main: true,
         },
         Effect::AdditionalEndStep,
+        Effect::Paradigm,
         Effect::PayLifeBid {
             token: "token.black_rat".to_string(),
         },
@@ -1581,7 +1595,6 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
         TriggerCondition::ChosenPlayerLoses => "TriggerCondition::ChosenPlayerLoses",
-        TriggerCondition::NoCounters { .. } => "TriggerCondition::NoCounters",
         TriggerCondition::State(_) => "TriggerCondition::State",
         TriggerCondition::SpellTargetsOnlyThis { .. } => "TriggerCondition::SpellTargetsOnlyThis",
         TriggerCondition::FromZone { .. } => "TriggerCondition::FromZone",
@@ -1623,8 +1636,6 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
         TriggerCondition::LeavesGraveyard { .. } => "TriggerCondition::LeavesGraveyard",
         TriggerCondition::PutIntoExile { .. } => "TriggerCondition::PutIntoExile",
-        TriggerCondition::SourceDealsDamage => "TriggerCondition::SourceDealsDamage",
-        TriggerCondition::SourceDealsCombatDamage => "TriggerCondition::SourceDealsCombatDamage",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
         TriggerCondition::DealsDamage { .. } => "TriggerCondition::DealsDamage",
         TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
@@ -1774,8 +1785,6 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoExile {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
         },
-        TriggerCondition::SourceDealsDamage,
-        TriggerCondition::SourceDealsCombatDamage,
         TriggerCondition::DealsCombatDamage {
             subject: TriggerSubject::any(CardPredicate::creature()),
             to: Some(Actor::You),
@@ -1922,9 +1931,6 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::YouCastThis,
         TriggerCondition::ChosenPlayerLoses,
         TriggerCondition::Expend(4),
-        TriggerCondition::NoCounters {
-            kind: CounterKind::Ice,
-        },
         TriggerCondition::State(Condition::at_least(
             ObjectSelector::This
                 .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
@@ -1964,6 +1970,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
+        Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
@@ -2039,6 +2046,7 @@ fn condition_witnesses() -> Vec<Condition> {
             card_types_any: vec![CardType::Instant, CardType::Sorcery],
             ..Default::default()
         }),
+        Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {
@@ -2217,6 +2225,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "dtk",
             "rending_volley_targets_white_or_blue_creatures_and_cannot_be_countered",
         ),
+        StaticAbility::CantBeCopied => witnessed(
+            "StaticAbility::CantBeCopied",
+            Seen::Via("the spell's learning tokens; a copy effect adds nothing to the stack"),
+            "Choreographed Sparks",
+            "sos",
+            "spell_copy_sparks_cannot_be_copied",
+        ),
         StaticAbility::FlashIf(_) => witnessed(
             "StaticAbility::FlashIf",
             Seen::Actions("the cast is offered at instant timing"),
@@ -2296,6 +2311,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::CastOnlyIf(_) => witnessed(
             "StaticAbility::CastOnlyIf", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
+        ),
+        StaticAbility::SpellsHaveCasualty { .. } => witnessed(
+            "StaticAbility::SpellsHaveCasualty",
+            Seen::Actions("the casualty choice, its labelled sacrifice and the copy trigger on the stack"),
+            "Silverquill, the Disputant",
+            "sos",
+            "silverquill_granted_spell_casualty_copies_only_when_paid",
         ),
         StaticAbility::SpellsHaveAssist { .. } => witnessed(
             "StaticAbility::SpellsHaveAssist",
@@ -2527,6 +2549,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::controller_has(Modification::Hexproof),
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,
+        StaticAbility::CantBeCopied,
         StaticAbility::FlashIf(Condition::YourTurn),
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
@@ -2557,6 +2580,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
+        StaticAbility::SpellsHaveCasualty {
+            predicate: CardPredicate::default(),
+            power: 1,
+        },
         StaticAbility::SpellsHaveAssist {
             predicate: CardPredicate::default(),
             assist: ManaPaymentAssist::Delve,
@@ -3459,14 +3486,16 @@ fn each_permanent_status_moves_its_named_column() {
         "loyalty_activated_this_turn" => permanent.loyalty_activated_this_turn = true,
         "control_differs_from_entry" => permanent.control_differs_from_entry = true,
         "tapped" => permanent.tapped = !permanent.tapped,
-        "summoning_sick" => permanent.summoning_sick = !permanent.summoning_sick,
+        "summoning_sick" => {
+            permanent.without_continuous_control = !permanent.without_continuous_control
+        }
         "damage" => permanent.damage = 1,
         "entered_this_turn" => permanent.entry_turn = base_game.state.turn.turn_number,
         "dealt_damage_this_turn" => {
-            permanent.damage_history.record_taken();
+            permanent.history.record_taken();
         }
         "dealt_combat_damage" => {
-            permanent.damage_history.record_dealt_combat();
+            permanent.history.record_dealt_combat();
         }
         "attacking" => permanent.attacking = true,
         other => panic!("no directed mutation for {other}"),
@@ -4348,6 +4377,8 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         proliferated => [column(PlayerTurnState, turn_state::PROLIFERATED)],
         flipped_coin => [column(PlayerTurnState, turn_state::FLIPPED_COIN)],
         plays_outside_hand => [column(PlayerTurnState, turn_state::PLAYS_OUTSIDE_HAND)],
+        cards_left_graveyard => [Encoded::Excluded("v11 policy inputs are frozen")],
+        cards_put_into_exile => [Encoded::Excluded("v11 policy inputs are frozen")],
         tokens_created => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it, and the offer to replace shows the window is open")],
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         counters_put_on_creatures => [Excluded("v11 columns are frozen; the Scene turn-history fact carries it")],
@@ -5747,75 +5778,57 @@ fn lo_and_li_grant_lifelink_to_a_lesson_on_the_stack() {
     assert_eq!((granted[lifelink], plain[lifelink]), (1.0, 0.0));
 }
 
-/// Every waiting delayed trigger's event → its frame's `decision` code and
-/// whether its watched object or remembered context is a reference row.
-fn delayed_event_seen(event: &DelayedTriggerEvent) -> (u8, bool) {
-    match event {
-        DelayedTriggerEvent::Leaves {
-            or_exiled: false, ..
-        } => (1, true),
-        DelayedTriggerEvent::Leaves {
-            or_exiled: true, ..
-        } => (2, true),
-        DelayedTriggerEvent::CreatureDies => (3, false),
-        DelayedTriggerEvent::EndStep {
-            your_turn: false, ..
-        } => (4, false),
-        DelayedTriggerEvent::EndStep { on_turn: None, .. } => (7, false),
-        DelayedTriggerEvent::EndStep {
-            on_turn: Some(_), ..
-        } => (10, false),
-        DelayedTriggerEvent::YouCastSpell(_) => (5, false),
-        DelayedTriggerEvent::Upkeep => (6, false),
-        DelayedTriggerEvent::Whenever(_) => (8, false),
-        DelayedTriggerEvent::TappedForMana(_) => (9, false),
-    }
-}
-
 #[test]
 fn every_delayed_trigger_event_has_its_own_relation_code() {
     let watched = managym::state::zone::ZoneManager::default().allocate();
-    let events = [
-        DelayedTriggerEvent::Leaves {
-            watched,
-            or_exiled: false,
-        },
-        DelayedTriggerEvent::Leaves {
-            watched,
-            or_exiled: true,
-        },
-        DelayedTriggerEvent::CreatureDies,
-        DelayedTriggerEvent::EndStep {
-            your_turn: false,
-            on_turn: None,
-        },
-        DelayedTriggerEvent::EndStep {
-            your_turn: true,
-            on_turn: None,
-        },
-        DelayedTriggerEvent::EndStep {
-            your_turn: true,
-            on_turn: Some(1),
-        },
-        DelayedTriggerEvent::YouCastSpell(Box::new(CardPredicate::subtype("Lesson"))),
-        DelayedTriggerEvent::Upkeep,
-        DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::subtype("Mountain"))),
-        DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
-            subject: TriggerSubject::any(CardPredicate::creature()),
-            per: Per::Batch,
-            attackers: AttackSize::Any,
-            attacked: Actor::Opponent,
-            attacked_kind: managym::state::ability::AttackedKind::Player,
-            nth: None,
-        })),
-    ];
-    let codes: BTreeSet<u8> = events.iter().map(delayed_event_code).collect();
-    assert_eq!(codes.len(), events.len());
-    // The capture parser refuses any code above the limit.
-    assert_eq!(codes.last(), Some(&MAX_DELAYED_EVENT_CODE));
-    for event in &events {
-        assert_eq!(delayed_event_seen(event).0, delayed_event_code(event));
-    }
+    let events =
+        [
+            DelayedTriggerEvent::Leaves {
+                watched,
+                or_exiled: false,
+            },
+            DelayedTriggerEvent::Leaves {
+                watched,
+                or_exiled: true,
+            },
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::dies(
+                TriggerSubject::matching(Actor::AnyPlayer, CardPredicate::creature(), false),
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::You,
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::casts(
+                Actor::You,
+                CardPredicate::subtype("Lesson"),
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::AnyPlayer,
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::TappedForMana {
+                subject: TriggerSubject::you_control(CardPredicate::subtype("Mountain")),
+            })),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
+                subject: TriggerSubject::any(CardPredicate::creature()),
+                per: Per::Batch,
+                attackers: AttackSize::Any,
+                attacked: Actor::Opponent,
+                attacked_kind: managym::state::ability::AttackedKind::Player,
+                nth: None,
+            })),
+            DelayedTriggerEvent::OnTurn {
+                turn: 1,
+                condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
+            },
+        ];
+    // Frozen v11 relation codes, in the order the events are listed.
+    let codes: Vec<u8> = events.iter().map(delayed_event_code).collect();
+    assert_eq!(codes, [1, 2, 3, 4, 7, 5, 6, 9, 8, MAX_DELAYED_EVENT_CODE]);
 }
 
 /// Fatal Fissure's waiting trigger is a public relation row for both
@@ -6082,10 +6095,11 @@ fn mai(exhausted: bool) -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&["Mai, Jaded Edge"]);
     let mai = s.force_permanent_on_battlefield(1, "Mai, Jaded Edge");
     if exhausted {
+        let face = s.game().state[card_of(&s, mai)].definition_id;
         s.game_mut().state.permanents[mai]
             .as_mut()
             .unwrap()
-            .spent_abilities = Box::new([0]);
+            .spent_abilities = Box::new([(AbilitySet::Printed(face), AbilitySlot::Activated(0))]);
     }
     (s, mai)
 }
@@ -7322,7 +7336,7 @@ fn random_selection_and_random_bottom_order_are_distinct_learning_rules() {
         tokens_of(&spell(vec![look(LibraryEnd::BottomRandom)]))
     );
     let mut random = look(LibraryEnd::Bottom);
-    if let Effect::SelectCards { random: flag, .. } = &mut random {
+    if let Effect::SelectObjects { random: flag, .. } = &mut random {
         *flag = true;
     }
     assert_ne!(
@@ -7395,7 +7409,10 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
             let tokens = tokens_of(&spell(vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::Upkeep,
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::Upkeep,
+                    Actor::AnyPlayer,
+                ))),
                 frequency,
                 expiry,
                 remember: None,

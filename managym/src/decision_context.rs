@@ -723,6 +723,7 @@ impl Game {
                 Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
+                Some(CastCostPrompt::Casualty(instance)) => format!("Choose whether to pay casualty {} from {}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.source), instance.power),
                 Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
                 Some(CastCostPrompt::Additional(AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
@@ -1144,7 +1145,7 @@ impl Game {
                     "discard",
                     "Choose a card to discard, or decline when offered.",
                 ),
-                Decision::SelectCards { .. }
+                Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Private) =>
                 {
@@ -1153,7 +1154,7 @@ impl Game {
                         "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed.",
                     )
                 }
-                Decision::SelectCards { .. }
+                Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Revealed) =>
                 {
@@ -1162,18 +1163,18 @@ impl Game {
                         "Choose from the library cards revealed to every player, or decline when offered. The resolving effect says where the chosen cards and the rest go.",
                     )
                 }
-                Decision::SelectCards { walk: Some(_), .. } => (
+                Decision::SelectObjects { walk: Some(_), .. } => (
                     "each_player_chooses",
                     "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together.",
                 ),
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::Library,
                     ..
                 } => (
                     "private_search",
                     "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
                 ),
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin:
                         crate::flow::decision::SelectionOrigin::AsEnters(
                             crate::state::payment::How::Sacrificed,
@@ -1183,14 +1184,14 @@ impl Game {
                     "as_enters_sacrifice",
                     "Choose permanents to sacrifice as this enters, then finish selection.",
                 ),
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::AsEnters(_),
                     ..
                 } => (
                     "as_enters_exile",
                     "Choose cards to exile as this enters, then finish selection.",
                 ),
-                Decision::SelectCards { .. } => (
+                Decision::SelectObjects { .. } => (
                     "select_cards",
                     "Choose from the eligible cards, then finish selection when offered.",
                 ),

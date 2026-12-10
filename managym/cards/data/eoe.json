@@ -2868,7 +2868,7 @@
             {"effect": "CreateToken", "token": "token.lander", "count": 1},
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"EndStep": {"your_turn": true, "next_turn": true}},
+              "event": {"OnYourNextTurn": {"when": "BeginningOf", "step": "End", "whose": "You"}},
               "frequency": "Once",
               "expiry": "Never",
               "remember": "CreatedThisWay",
@@ -6251,7 +6251,7 @@
                 "then": [
                   {
                     "effect": "CreateDelayedTrigger",
-                    "event": {"EndStep": {}},
+                    "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                     "frequency": "Once",
                     "expiry": "Never",
                     "remember": "Target",

@@ -2,7 +2,9 @@
 
 use crate::state::ability::Modes;
 use crate::state::ability::PaymentCost;
-use crate::state::ability::{EntersUnder, InlineTrigger, Program, TriggerEvent};
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TurnStep;
+use crate::state::ability::{EntersUnder, InlineTrigger, Program, TriggerCarrier};
 use std::collections::BTreeMap;
 
 use crate::{
@@ -98,7 +100,10 @@ fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
 
 fn trigger(source: ObjectId, effects: impl Into<Program>, order: u64) -> PendingTrigger {
     PendingTrigger {
-        inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
+        inline: Some(Box::new(InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            effects,
+        ))),
         ..PendingTrigger::new(
             TriggerId(order),
             PlayerId(0),
@@ -1960,8 +1965,12 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     let (mut game, bolt, _, _, _) = fixture();
     let source = AbilitySource::new(bolt, Some(bolt));
     let delayed = DelayedTrigger {
+        departed: None,
         remembered: vec![],
-        event: DelayedTriggerEvent::Upkeep,
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::Upkeep,
+            Actor::AnyPlayer,
+        ))),
         controller: PlayerId(1),
         source_identity: source,
         effects: crate::flow::trigger::DelayedEffects::new(vec![Effect::GainLife {
@@ -3502,12 +3511,15 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         .announce_spell_on_stack(caster, second, Default::default())
         .unwrap();
     game.state.turn.casts_mut().this_turn[caster.0] = [first, bolt, second]
-        .map(|object| RecordedCast {
+        .into_iter()
+        .zip(0..)
+        .map(|(object, ordinal)| RecordedCast {
             object,
             profile: SpellProfile::Front,
             outside_hand: false,
+            ordinal,
         })
-        .into();
+        .collect();
     let condition = TriggerCondition::Casts {
         owner: Default::default(),
         who: Actor::AnyPlayer,

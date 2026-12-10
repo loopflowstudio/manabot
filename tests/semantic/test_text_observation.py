@@ -75,6 +75,8 @@ def test_every_native_decision_code_has_a_label() -> None:
     ("modification", "phrase"),
     [
         ("CantGainLife", "can't gain life"),
+        ("DamageCantBePrevented", "damage can't be prevented"),
+        ("AdditionalLandPlay", "may play an additional land each turn"),
         ("Suspected", "suspected (menace, can't block)"),
         ("NothingCanBeCountered", "spells and abilities can't be countered"),
         (
@@ -1768,6 +1770,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "proliferated": "proliferated",
         "flipped_coin": "flipped a coin",
         "plays_outside_hand": "from outside their hand",
+        "cards_left_graveyard": "had N cards leave their graveyard",
+        "cards_put_into_exile": "had N cards put into exile",
         "tokens_created": "created N tokens",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",

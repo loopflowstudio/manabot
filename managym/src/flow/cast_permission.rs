@@ -677,7 +677,7 @@ impl Game {
 
     /// The battlefield appearance keeping this particular spell copy prepared.
     pub(crate) fn preparation_source(&self, object: ObjectId) -> Option<ObjectId> {
-        if self.state[object].kind() != crate::state::game_object::ObjectKind::SpellCopy
+        if self.state[object].kind() != crate::state::game_object::ObjectKind::Copy
             || self.state.zones.zone_of(object) != Some(ZoneType::Exile)
         {
             return None;
@@ -894,7 +894,7 @@ mod tests {
                                 ..
                             },
                             None | Some(PlayKeyword::Warp),
-                            PlayLimit::Unlimited,
+                            PlayLimit::Unlimited | PlayLimit::OnceEachTurn,
                         ) => 2,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::Unlimited) => 3,
                         (

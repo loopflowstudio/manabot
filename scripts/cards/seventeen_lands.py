@@ -33,5 +33,10 @@ _LEGACY = {
 }
 
 
+def trophy_pool_cards_path(code: str) -> str:
+    """Committed distinct card names of one set's frozen pools, for offline checks."""
+    return f"tests/fixtures/trophy_pool_cards/{code}.json"
+
+
 def trophy_corpus_paths(code: str) -> TrophyCorpus:
     return _LEGACY.get(code) or _paths(f"{code}/corpus-v1", f"{code}/pools-v1")

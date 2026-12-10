@@ -1264,7 +1264,8 @@ impl DamageRecipient {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum EntryChoiceKind {
+#[serde(rename = "EntryChoiceKind")]
+pub enum ValueChoiceKind {
     Color,
     CreatureType,
     CardName,
@@ -1377,7 +1378,7 @@ pub enum ReplacementEffect {
         effect: Box<ReplacementEffect>,
     },
     AsEntersChoose {
-        kind: EntryChoiceKind,
+        kind: ValueChoiceKind,
         look_at_opponent_hand: bool,
     },
     /// "If a [predicate] matching [whose] would die, exile it instead"
@@ -1615,6 +1616,8 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         | Effect::DrainLife { .. }
         | Effect::LoseLife { .. }
         | Effect::CreateDelayedTrigger { .. }
+        // CR 603.12: the reflexive ability uses the stack on its own.
+        | Effect::WhenYouDo { .. }
         | Effect::PutCounters {
             on: ObjectSelector::This,
             ..
@@ -1655,7 +1658,9 @@ fn only_untargeted_player_damage_can_follow_mana_output() {
 
 #[test]
 fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
-    use crate::ability::{DelayedEvent, DelayedExpiry, DelayedFrequency};
+    use crate::ability::{
+        DelayedEvent, DelayedExpiry, DelayedFrequency, TriggerCondition, TurnStep,
+    };
     let mana = Effect::add_mana(Mana::parse("G"));
     let with = |costs: Vec<PaymentCost>, effects: Vec<Effect>| ActivatedAbilityDefinition {
         costs,
@@ -1700,7 +1705,10 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         tap(),
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
-            event: DelayedEvent::Upkeep,
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::AnyPlayer,
+            ))),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             remember: None,
@@ -1747,11 +1755,11 @@ pub fn materialize_one_color_mana(
     chosen_color: bool,
     creature_purposes: &[crate::mana::CreatureManaPurpose],
     restriction: Option<&crate::mana::ManaRestriction>,
-    chosen: Option<&crate::permanent::EntryChoice>,
+    chosen: Option<&crate::permanent::ValueChoice>,
 ) -> Effect {
     use crate::{
         mana::{ManaRestriction, SpendPredicate},
-        permanent::EntryChoice,
+        permanent::ValueChoice,
     };
     let amount = amount.max(0) as usize;
     if amount == 0 {
@@ -1759,7 +1767,7 @@ pub fn materialize_one_color_mana(
     }
     let chosen_type = (!creature_purposes.is_empty()).then(|| {
         let mut purposes = BTreeSet::new();
-        if let Some(EntryChoice::CreatureType(t)) = chosen {
+        if let Some(ValueChoice::CreatureType(t)) = chosen {
             let creature_of_type = || CardPredicate {
                 card_type: Some(CardType::Creature),
                 ..CardPredicate::subtype(t)
@@ -1791,7 +1799,7 @@ pub fn materialize_one_color_mana(
     };
     if chosen_color {
         Effect::add_mana(match chosen {
-            Some(EntryChoice::Color(c)) => output(*c),
+            Some(ValueChoice::Color(c)) => output(*c),
             _ => Mana::default(),
         })
     } else {
@@ -2215,7 +2223,7 @@ impl ActivatedAbilityDefinition {
     /// Resolve a fixed-count `AddOneColorManaValue` mana ability from the
     /// permanent's entry choice during layer evaluation so it becomes a static
     /// output instead of requiring per-read finalization.
-    pub fn resolve_fixed_entry_mana(&mut self, chosen: Option<&crate::permanent::EntryChoice>) {
+    pub fn resolve_fixed_entry_mana(&mut self, chosen: Option<&crate::permanent::ValueChoice>) {
         let Some((
             Effect::AddOneColorManaValue {
                 amount: EffectValue::Fixed(amount),
@@ -2688,6 +2696,12 @@ pub struct ActivatedAbilityDefinition {
     #[author(runtime)]
     #[serde(skip)]
     pub linked_set: Option<crate::ability::AbilitySet>,
+    /// Slot within the printed or acquired ability set, stamped by the layer
+    /// view so the ability keeps its [`crate::ability::AbilityKey`] when
+    /// earlier abilities come or go.
+    #[author(runtime)]
+    #[serde(skip)]
+    pub ability_index: usize,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
 }
@@ -2899,9 +2913,9 @@ impl SourceQuality {
     }
 
     /// Bind a linked entry choice before using this quality in a game query.
-    pub fn with_entry_choice(self, choice: Option<&crate::permanent::EntryChoice>) -> Option<Self> {
+    pub fn with_entry_choice(self, choice: Option<&crate::permanent::ValueChoice>) -> Option<Self> {
         match (self, choice) {
-            (Self::ChosenColor, Some(crate::permanent::EntryChoice::Color(color))) => {
+            (Self::ChosenColor, Some(crate::permanent::ValueChoice::Color(color))) => {
                 Some(Self::Color(*color))
             }
             (Self::ChosenColor, _) => None,
@@ -3102,6 +3116,9 @@ pub enum StaticAbility {
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
     CantBeCountered,
+    /// "This spell can't be copied" (CR 707.10, 101.2): it stays a legal
+    /// target, and an effect copying it makes nothing.
+    CantBeCopied,
     /// "If [condition], you may cast this spell as though it had flash";
     /// functions from hand (see `Game::has_instant_timing`).
     FlashIf(Condition),
@@ -3173,6 +3190,13 @@ pub enum StaticAbility {
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
     UntapsDuringOtherUntapSteps,
+    /// "[spells] you cast have casualty N" (CR 702.153a): each instance is
+    /// its own optional sacrifice of a creature with power N or greater, and
+    /// copies the spell when paid.
+    SpellsHaveCasualty {
+        predicate: CardPredicate,
+        power: u8,
+    },
     /// "[Predicate] spells you cast have [convoke, improvise or delve]": the
     /// spell is paid as though it printed `assist`.
     SpellsHaveAssist {
@@ -3379,7 +3403,7 @@ impl StaticAbility {
     /// Resolve a printed ability that refers to its linked entry choice.
     pub fn with_entry_choice(
         &self,
-        choice: Option<&crate::permanent::EntryChoice>,
+        choice: Option<&crate::permanent::ValueChoice>,
     ) -> Option<Self> {
         match self {
             Self::Protection(quality) => quality.with_entry_choice(choice).map(Self::Protection),
@@ -4106,7 +4130,7 @@ impl PrintedCharacteristics {
             color_override: &self.color_override,
             is_token: matches!(
                 kind,
-                crate::game_object::ObjectKind::Token | crate::game_object::ObjectKind::SpellCopy
+                crate::game_object::ObjectKind::Token | crate::game_object::ObjectKind::Copy
             ),
             is_emblem: kind == crate::game_object::ObjectKind::Emblem,
             replacement_effects: &self.replacement_effects,

@@ -6793,7 +6793,7 @@ fn entry_famished_worldsire_devours_lands_for_three_counters_each() {
             s.game().state.suspended_decision.as_ref(),
             Some(suspended) if matches!(
                 suspended.decision,
-                managym::flow::decision::Decision::SelectCards { .. }
+                managym::flow::decision::Decision::SelectObjects { .. }
             )
         ) {
             break;
@@ -6806,7 +6806,7 @@ fn entry_famished_worldsire_devours_lands_for_three_counters_each() {
     let Some(suspended) = s.game().state.suspended_decision.as_ref() else {
         panic!("the entry trigger asks for lands");
     };
-    let managym::flow::decision::Decision::SelectCards { pool, .. } = &suspended.decision else {
+    let managym::flow::decision::Decision::SelectObjects { pool, .. } = &suspended.decision else {
         panic!("land selection");
     };
     assert_eq!(pool.len(), 9);

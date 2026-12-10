@@ -413,8 +413,8 @@ impl Game {
         }
     }
 
-    /// The cleanup step (CR 514.2): "until end of turn" effects end and
-    /// "once each turn" limits and "dealt damage this turn" reset.
+    /// The cleanup step (CR 514.2): "until end of turn" and "this turn"
+    /// effects end. Turn history lasts until the turn rolls over.
     pub(crate) fn end_turn_modifiers(&mut self) {
         self.end_turn_effects();
         // "Until end of turn" control reverting is seen by this turn's delayed
@@ -431,27 +431,13 @@ impl Game {
                 || trigger.controller == active
                     && matches!(
                         trigger.event,
-                        DelayedTriggerEvent::EndStep { on_turn: Some(turn), .. } if turn <= round
+                        DelayedTriggerEvent::OnTurn { turn, .. } if turn <= round
                     )
         };
         if self.state.delayed_triggers.iter().any(ends) {
             self.state
                 .delayed_triggers_mut()
                 .retain(|trigger| !ends(trigger));
-        }
-        for index in 0..self.state.permanents.len() {
-            let permanent_id = PermanentId(index);
-            if self.state.permanents[permanent_id]
-                .as_ref()
-                .is_some_and(|permanent| {
-                    permanent.loyalty_activated_this_turn
-                        || !permanent.activated_this_turn.is_empty()
-                        || permanent.damage_history.any_this_turn()
-                        || permanent.chosen_modes_this_turn != 0
-                })
-            {
-                self.state.clear_permanent_turn_history(permanent_id);
-            }
         }
     }
 }

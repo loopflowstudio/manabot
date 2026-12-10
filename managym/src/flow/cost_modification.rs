@@ -12,7 +12,7 @@ use crate::state::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
     },
     effect::{ContinuousEffect, Modification, SpellCostRecord},
-    game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
+    game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
     zone::ZoneType,
@@ -300,7 +300,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> Vec<PublicId> {
+    ) -> Vec<Timestamp> {
         if !self
             .state
             .effects

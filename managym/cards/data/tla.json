@@ -56,7 +56,7 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": "Upkeep",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "Upkeep"}},
               "frequency": "Once",
               "expiry": "Never",
               "program": [{"effect": "Transform", "what": "This"}]
@@ -2653,7 +2653,10 @@
             "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
           },
           "program": [
-            {"effect": "MayOnceEachTurn", "effects": [{"effect": "GainLife", "amount": "X"}]}
+            {
+              "effect": "MayOnceEachTurn",
+              "effects": [{"effect": "GainLife", "amount": "TriggeringAmount"}]
+            }
           ]
         }
       }
@@ -3723,7 +3726,7 @@
             },
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"EndStep": {}},
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
               "frequency": "Once",
               "expiry": "Never",
               "remember": "CreatedThisWay",
@@ -4093,7 +4096,7 @@
           {"effect": "CreateTokenCopy", "of": "Target"},
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {"your_turn": true}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
             "frequency": "Once",
             "expiry": "Never",
             "remember": "CreatedThisWay",
@@ -5479,7 +5482,9 @@
           {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"YouCastSpell": {"subtype": "Lesson"}},
+            "event": {
+              "Whenever": {"when": "Casts", "who": "You", "predicate": {"subtype": "Lesson"}}
+            },
             "frequency": "Once",
             "expiry": "ThisTurn",
             "program": ["CopyTriggeringObject"]
@@ -7882,7 +7887,12 @@
         "then": [
           {
             "effect": "CreateDelayedTrigger",
-            "event": "CreatureDies",
+            "event": {
+              "Whenever": {
+                "when": "Dies",
+                "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+              }
+            },
             "frequency": "EachMatch",
             "expiry": "ThisTurn",
             "program": [{"effect": "GainLife", "amount": 1}]

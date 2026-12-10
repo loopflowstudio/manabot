@@ -274,7 +274,7 @@ fn source_relative_cast_prohibition_filters_announced_x() {
             card::StaticAbility,
             effect::Modification,
             mana::Color,
-            permanent::EntryChoice,
+            permanent::ValueChoice,
             predicate::{CardPredicate, SourceRelation},
         },
     };
@@ -287,7 +287,7 @@ fn source_relative_cast_prohibition_filters_announced_x() {
         s.game_mut().state.permanents[source]
             .as_mut()
             .unwrap()
-            .chosen = Some(std::sync::Arc::new(EntryChoice::Color(color)));
+            .chosen = Some(std::sync::Arc::new(ValueChoice::Color(color)));
         s.game_mut().state[object].statics = vec![StaticAbility::PlayerHas {
             who: Actor::Opponent,
             modification: Box::new(Modification::CantCast(Box::new(

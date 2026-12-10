@@ -745,7 +745,7 @@
               },
               {
                 "effect": "CreateDelayedTrigger",
-                "event": {"EndStep": {}},
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                 "frequency": "Once",
                 "expiry": "Never",
                 "remember": "CreatedThisWay",
@@ -2739,7 +2739,7 @@
                 {"effect": "Move", "what": "Target", "to": "Exile"},
                 {
                   "effect": "CreateDelayedTrigger",
-                  "event": {"EndStep": {}},
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                   "frequency": "Once",
                   "expiry": "Never",
                   "remember": "Moved",
@@ -2789,7 +2789,7 @@
             {
               "effect": "ExileUntil",
               "player": "EachOpponent",
-              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
               "linked": true
             }
           ]
@@ -4517,7 +4517,7 @@
             },
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"EndStep": {}},
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
               "frequency": "Once",
               "expiry": "Never",
               "remember": "CreatedThisWay",

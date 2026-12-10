@@ -303,6 +303,8 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     end_steps: 1,
     flipped_coin: true,
     plays_outside_hand: 1,
+    cards_left_graveyard: 1,
+    cards_put_into_exile: 1,
     tokens_created: 1,
 };
 
@@ -340,10 +342,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             binding::ZoneSelection,
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
-                DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
-                GraveyardMover, Keywords, LoyaltyCost, ReplacementEffect, ReplacementZone,
-                Restriction, SacrificeCost, SpellProfile, StateBasedAction, StaticAbility,
-                StaticScope, TapCost, TransformAction,
+                DamageTransform, EntryCopyScope, EntryScope, EntryUnless, GraveyardMover, Keywords,
+                LoyaltyCost, ReplacementEffect, ReplacementZone, Restriction, SacrificeCost,
+                SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
+                TransformAction, ValueChoiceKind,
             },
             cost_modification::{CostModification, CostSubject},
             effect::{CopyEffect, CopyException, Modification},
@@ -353,7 +355,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 SpendPredicate, SpendPredicates,
             },
             payment::{How, Toward},
-            permanent::{EntryChoice, Parity},
+            permanent::{Parity, ValueChoice},
             permission::{LeaveStack, PlayCost, PlayDuration, PlayFace, PlayTerms},
             predicate::CardPredicate,
             subtype::CreatureTypes,
@@ -406,7 +408,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         }),
     };
 
-    witnesses!(out, EntryChoice;
+    witnesses!(out, ValueChoice;
         Color(Color::Blue),
         CreatureType("Wizard".into()),
         CardName("Mountain".into()),
@@ -422,7 +424,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CreateEmblem { emblem: "emblem.sephiroth".into() },
         ChooseOpponent,
     );
-    witnesses!(out, EntryChoiceKind;
+    witnesses!(out, ValueChoiceKind;
         Color,
         CreatureType,
         CardName,
@@ -454,20 +456,21 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
     witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0));
-    witnesses!(out, CastChoiceStep; Alternative(0), Additional);
+    witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0));
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
-        Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile,
+        Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
         CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
-        NoncombatDamageTaken, PlaysOutsideHand, TokensCreated,
+        NoncombatDamageTaken, PlaysOutsideHand,
+        CardsLeftGraveyard, CardsPutIntoExile, TokensCreated,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -799,7 +802,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             effect: Box::new(ReplacementEffect::EntersPrepared),
         },
         AsEntersChoose {
-            kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
+            kind: ValueChoiceKind::Color, look_at_opponent_hand: true,
         },
         AsEntersMove {
             what: ObjectClause::creature(),
@@ -882,6 +885,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,
             replicate: 1,
+            casualty: 1,
             additional_cost: Some(0),
             tiered_mode: Some(0),
             hybrid: Some(hybrid),
@@ -1183,6 +1187,7 @@ mod tests {
                     condition: Some(wizard.clone()),
                     ..PlayTerms::default()
                 }),
+                to_owner: false,
             }],
             otherwise: Effect::exile_top_to_play(1, PlayDuration::ThisTurn),
         };

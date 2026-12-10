@@ -112,7 +112,7 @@ fn cr_208_2a_lost_order_counts_zero_outside_the_battlefield() {
         inspect::{now, observed, permanent_of},
         play::{cast_card, choose_mode, resolve_top, settle, spend_colorless},
     };
-    use managym::state::{game_object::PlayerId, permanent::EntryChoice, zone::ZoneType};
+    use managym::state::{game_object::PlayerId, permanent::ValueChoice, zone::ZoneType};
 
     let mut s = five_color_setup(&["Lost Order of Jarkeld", "Gray Ogre", "Hill Giant"]);
     s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -130,7 +130,7 @@ fn cr_208_2a_lost_order_counts_zero_outside_the_battlefield() {
     let id = permanent_of(&s, order).unwrap();
     assert_eq!(
         observed(&s, id).chosen,
-        Some(EntryChoice::Opponent(PlayerId(1)))
+        Some(ValueChoice::Opponent(PlayerId(1)))
     );
     assert_eq!(s.game().object_pt(now(&s, order)), (3, 3));
     let giant = crate::support::inspect::card_of(&s, giant);

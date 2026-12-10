@@ -1399,6 +1399,68 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/CombatRule::CrewSaddlePowerBonus",
         Some("/CreatureRule::CrewSaddlePowerBonus"),
     ),
+    // Delayed events and duplicate triggers became ordinary conditions.
+    (
+        Variant,
+        "DelayedEvent::CreatureDies",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Variant,
+        "DelayedEvent::EndStep",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Variant,
+        "DelayedEvent::YouCastSpell",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Variant,
+        "DelayedEvent::TappedForMana",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Variant,
+        "DelayedEvent::Upkeep",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Structure,
+        "/DelayedEvent::EndStep",
+        Some("/DelayedEvent::Whenever"),
+    ),
+    (
+        Structure,
+        "/DelayedEvent::YouCastSpell",
+        Some("/DelayedEvent::Whenever"),
+    ),
+    (
+        Structure,
+        "/DelayedEvent::TappedForMana",
+        Some("/DelayedEvent::Whenever"),
+    ),
+    (Field, "your_turn", None),
+    (
+        Variant,
+        "TriggerCondition::SourceDealsDamage",
+        Some("TriggerCondition::DealsDamage"),
+    ),
+    (
+        Variant,
+        "TriggerCondition::SourceDealsCombatDamage",
+        Some("TriggerCondition::DealsDamage"),
+    ),
+    (
+        Variant,
+        "TriggerCondition::NoCounters",
+        Some("TriggerCondition::State"),
+    ),
+    (
+        Structure,
+        "/TriggerCondition::NoCounters",
+        Some("/TriggerCondition::State"),
+    ),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
@@ -2526,6 +2588,82 @@ mod tests {
             ),
             (Variant, "AlternativeCost::AlternativeMana", None),
             (Variant, "AlternativeCost::ExileFromHand", None),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+        }
+    }
+
+    #[test]
+    fn folded_trigger_tokens_keep_their_checkpoint_dispositions() {
+        for (kind, old, successor) in [
+            (
+                Variant,
+                "DelayedEvent::CreatureDies",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Variant,
+                "DelayedEvent::EndStep",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Variant,
+                "DelayedEvent::YouCastSpell",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Variant,
+                "DelayedEvent::TappedForMana",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Variant,
+                "DelayedEvent::Upkeep",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Structure,
+                "/DelayedEvent::EndStep",
+                Some("/DelayedEvent::Whenever"),
+            ),
+            (
+                Structure,
+                "/DelayedEvent::YouCastSpell",
+                Some("/DelayedEvent::Whenever"),
+            ),
+            (
+                Structure,
+                "/DelayedEvent::TappedForMana",
+                Some("/DelayedEvent::Whenever"),
+            ),
+            (Field, "your_turn", None),
+            (
+                Variant,
+                "TriggerCondition::SourceDealsDamage",
+                Some("TriggerCondition::DealsDamage"),
+            ),
+            (
+                Variant,
+                "TriggerCondition::SourceDealsCombatDamage",
+                Some("TriggerCondition::DealsDamage"),
+            ),
+            (
+                Variant,
+                "TriggerCondition::NoCounters",
+                Some("TriggerCondition::State"),
+            ),
+            (
+                Structure,
+                "/TriggerCondition::NoCounters",
+                Some("/TriggerCondition::State"),
+            ),
         ] {
             assert!(
                 !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),

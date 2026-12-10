@@ -1912,7 +1912,7 @@
       {"effect": "Move", "what": "Targets", "to": "Exile"},
       {
         "effect": "CreateDelayedTrigger",
-        "event": {"EndStep": {}},
+        "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
         "frequency": "Once",
         "expiry": "Never",
         "remember": "Moved",
@@ -6555,7 +6555,9 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"YouCastSpell": {"card_type": "Creature"}},
+              "event": {
+                "Whenever": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}}
+              },
               "frequency": "Once",
               "expiry": "ThisTurn",
               "program": [

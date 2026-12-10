@@ -159,6 +159,25 @@
     "text_box": "Whenever an artifact you control enters, this emblem deals 3 damage to any target."
   },
   {
+    "key": "emblem.professor_dellian_fel",
+    "label": "Emblem — Professor Dellian Fel",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": {"Target": {"players": "Opponent"}},
+              "amount": "TriggeringAmount"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you gain life, target opponent loses that much life."
+  },
+  {
     "key": "emblem.tezzeret_cruel_captain",
     "label": "Emblem — Tezzeret, Cruel Captain",
     "abilities": [

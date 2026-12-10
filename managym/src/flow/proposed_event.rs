@@ -7,7 +7,7 @@
 //! runs next.
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::ability::{InlineTrigger, TriggerEvent};
+use crate::state::ability::{InlineTrigger, TriggerCarrier};
 use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
 use super::{
@@ -31,8 +31,8 @@ use crate::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
-            AbilitySource, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
-            PublicId, Target,
+            AbilitySource, CardId, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
+            Target, Timestamp,
         },
         payment::How,
         permanent::{CounterKind, Counters, SpellEntry},
@@ -75,7 +75,7 @@ impl DiscardCause {
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct ZoneEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub chosen: Option<crate::state::permanent::EntryChoice>,
+    pub chosen: Option<crate::state::permanent::ValueChoice>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discard: Option<DiscardCause>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -751,7 +751,7 @@ pub(crate) struct ReplacementId {
     /// The timestamp of the resolved continuous effect that offers it
     /// (`Fleeting Flight`'s shield); absent for a printed replacement.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) effect: Option<PublicId>,
+    pub(crate) effect: Option<Timestamp>,
     /// An entrant can acquire a different own copy replacement at the same
     /// index (CR 616.1f). Other sources keep their battlefield identity.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1188,18 +1188,18 @@ pub(crate) struct EventBatch {
 pub struct EntryQuestion {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub object: Option<ObjectId>,
-    pub kind: crate::state::card::EntryChoiceKind,
+    pub kind: crate::state::card::ValueChoiceKind,
 }
 
 impl EntryQuestion {
     pub(super) fn decision(self, game: &Game, player: PlayerId) -> Decision {
         use crate::{
             cards::{content_pack::default_content_pack, names::NameScope},
-            state::card::EntryChoiceKind,
+            state::card::ValueChoiceKind,
         };
 
         let end = match self.kind {
-            EntryChoiceKind::CardName => {
+            ValueChoiceKind::CardName => {
                 let names = default_content_pack().name_candidates();
                 return Decision::NameCard {
                     player,
@@ -1208,7 +1208,7 @@ impl EntryQuestion {
                     after: super::decision::AfterNaming::Entry { question: self },
                 };
             }
-            EntryChoiceKind::NonlandCardName => {
+            ValueChoiceKind::NonlandCardName => {
                 let names = default_content_pack().name_candidates();
                 return Decision::NameCard {
                     player,
@@ -1217,15 +1217,15 @@ impl EntryQuestion {
                     after: super::decision::AfterNaming::Entry { question: self },
                 };
             }
-            EntryChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
-            EntryChoiceKind::Opponent => 1,
-            EntryChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),
-            EntryChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
-            EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
-            EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
-            EntryChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
-            EntryChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
-            EntryChoiceKind::Riot => 2,
+            ValueChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
+            ValueChoiceKind::Opponent => 1,
+            ValueChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),
+            ValueChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
+            ValueChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
+            ValueChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
+            ValueChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
+            ValueChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
+            ValueChoiceKind::Riot => 2,
         };
         Decision::ChooseEntryValue {
             player,
@@ -2152,7 +2152,7 @@ impl Game {
                             object: Some(object),
                             decision: EntryQuestion {
                                 object: Some(object),
-                                kind: crate::state::card::EntryChoiceKind::Riot,
+                                kind: crate::state::card::ValueChoiceKind::Riot,
                             }
                             .decision(self, self.entry_controller(object, entering.entry)),
                             look_at_opponent_hand: false,
@@ -2835,7 +2835,7 @@ impl Game {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(removal.source),
                 controller,
-                InlineTrigger::new(TriggerEvent::Reflexive, removal.then.clone()),
+                InlineTrigger::new(TriggerCarrier::Reflexive, removal.then.clone()),
                 None,
             )
             .x = removed;
@@ -2847,7 +2847,7 @@ impl Game {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(trigger.source),
                 trigger.controller,
-                InlineTrigger::new(TriggerEvent::Reflexive, trigger.effects),
+                InlineTrigger::new(TriggerCarrier::Reflexive, trigger.effects),
                 trigger.context,
             );
         }
@@ -3009,7 +3009,7 @@ impl Game {
             .filter(|candidate| !taken.contains(candidate))
             .collect();
         let max = max.map_or(candidates.len(), |max| max.min(candidates.len()));
-        (max > 0).then(|| Decision::SelectCards {
+        (max > 0).then(|| Decision::SelectObjects {
             origin: super::decision::SelectionOrigin::AsEnters(how),
             player,
             from: None,
@@ -5041,7 +5041,7 @@ impl Game {
         event: &ProposedEvent,
         appearance: Option<LatestAppearance>,
         shown_printing: Option<CardDefId>,
-        lki: Option<ObjectLki>,
+        lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
         let mut result = EventResult::default();
@@ -5437,7 +5437,6 @@ mod tests {
         assert_eq!(departed.id(), battlefield);
         let lki = departed.lki(&game).unwrap();
         assert_eq!(lki.permanent, permanent);
-        assert_eq!(lki.from_zone, ZoneType::Battlefield);
         assert_ne!(arrival, battlefield);
         assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Graveyard));
         assert!(game.latest_appearance(battlefield).is_none());

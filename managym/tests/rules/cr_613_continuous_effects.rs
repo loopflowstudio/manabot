@@ -118,7 +118,7 @@ fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
     // Model renewal of the grantor in its existing slot. The two reach
     // effects now sort in reverse slot order when the Hammer moves them together.
     assert!(remove_reach.0 < add_reach.0);
-    let renewed = s.game_mut().state.id_gen.next_id();
+    let renewed = s.game_mut().state.id_gen.next_timestamp();
     s.game_mut().state.permanents[remove_reach]
         .as_mut()
         .unwrap()
@@ -730,7 +730,7 @@ fn shared_effects_bind_exact_sources_before_and_after_a_zone_change() {
     let affected = s.game().affected_permanent(target).unwrap();
     let mut games = [s.game().clone(), s.game().clone()];
     for (game, source) in games.iter_mut().zip([a, b]) {
-        let timestamp = game.state.id_gen.next_id();
+        let timestamp = game.state.id_gen.next_timestamp();
         let record = ContinuousEffect {
             timestamp,
             source: Some(game.state[source_object].definition_id),
@@ -827,7 +827,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         ),
     );
     enter_and_settle(&mut s, "Forest");
-    let used = s.game().state.turn.ability_triggers_this_turn.clone();
+    let used = s.game().state.turn.ability_uses_this_turn.clone();
     assert_eq!(used.len(), 2);
     let mut keys = used.keys();
     let (first, second) = (keys.next().unwrap(), keys.next().unwrap());

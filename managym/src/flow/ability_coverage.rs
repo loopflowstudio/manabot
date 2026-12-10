@@ -470,7 +470,7 @@ mod tests {
             .unwrap();
         let original = Target::StackAbility(stacked.id);
         game.push_to_stack(StackObject::ActivatedAbility(stacked));
-        game.copy_stack_object(original, player).unwrap();
+        game.copy_stack_object(original, player, &[], None).unwrap();
         let key = CoverageKey(game.state[grantor].definition_id, AbilityKind::Static, 0);
         let counts = &game.ability_coverage.as_ref().unwrap().counts;
         assert_eq!(counts.len(), 1);

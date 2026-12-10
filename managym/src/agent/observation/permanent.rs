@@ -99,7 +99,7 @@ pub struct CharacteristicsData<D: Detail> {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PermanentData<D: Detail> {
-    pub chosen: Option<crate::state::permanent::EntryChoice>,
+    pub chosen: Option<crate::state::permanent::ValueChoice>,
     /// Mana value from the front of a transformed permanent (CR 202.3b).
     pub front_mana_value: Option<u8>,
     /// Which physical face is up, when the object shows one of two faces.

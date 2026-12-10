@@ -300,6 +300,14 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub plays_outside_hand: u16,
+    /// Cards that left this player's graveyard.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub cards_left_graveyard: u16,
+    /// Cards this player owns that were put into exile, from any zone.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub cards_put_into_exile: u16,
     /// Tokens created under this player's control (CR 111.2).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
@@ -327,6 +335,8 @@ impl PlayerTurnHistory {
             TurnCount::CombatDamageTaken => self.combat_damage_taken,
             TurnCount::NoncombatDamageTaken => self.noncombat_damage_taken,
             TurnCount::PlaysOutsideHand => u32::from(self.plays_outside_hand),
+            TurnCount::CardsLeftGraveyard => u32::from(self.cards_left_graveyard),
+            TurnCount::CardsPutIntoExile => u32::from(self.cards_put_into_exile),
             TurnCount::TokensCreated => u32::from(self.tokens_created),
         })
     }
@@ -514,7 +524,7 @@ impl DamageHistory {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CombatHitSource {
     pub player: PlayerId,
-    pub source: crate::state::game_object::ObjectLki,
+    pub source: crate::state::game_object::PermanentLki,
 }
 
 /// One cast this turn: the spell's stack appearance and the printed profile
@@ -529,18 +539,27 @@ pub struct RecordedCast {
     /// Cast from anywhere other than a hand ("from anywhere other than your
     /// hand"), read as the spell was cast.
     pub outside_hand: bool,
+    /// How many spells either player had cast this turn before this one.
+    /// Storm (CR 702.40a) asks it, and the seats' lists share no order.
+    pub ordinal: u16,
 }
 
-/// A front-face cast keeps the bare slot recorded before profiles existed;
-/// any other profile records `(slot, profile)`.
+/// A front-face cast from hand records `(slot, ordinal)`; anything else adds
+/// its profile, and a cast from outside a hand adds `true`.
 impl serde::Serialize for RecordedCast {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.outside_hand {
-            serde::Serialize::serialize(&(self.object, self.profile, true), serializer)
-        } else if self.profile.is_front() {
-            serde::Serialize::serialize(&self.object, serializer)
+        let Self {
+            object,
+            profile,
+            outside_hand,
+            ordinal,
+        } = *self;
+        if outside_hand {
+            serde::Serialize::serialize(&(object, ordinal, profile, true), serializer)
+        } else if profile.is_front() {
+            serde::Serialize::serialize(&(object, ordinal), serializer)
         } else {
-            serde::Serialize::serialize(&(self.object, self.profile), serializer)
+            serde::Serialize::serialize(&(object, ordinal, profile), serializer)
         }
     }
 }
@@ -653,9 +672,13 @@ pub struct TurnState {
     pub counters_put_this_turn: EcoVec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
     /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
-    /// `Effect::MayOnceEachTurn` option as it is taken.
-    #[serde(skip_serializing_if = "TurnAbilityCounts::is_empty")]
-    pub ability_triggers_this_turn: TurnAbilityCounts,
+    /// `Effect::MayOnceEachTurn` option as it is taken, an activated "once
+    /// each turn" ability as it is activated.
+    #[serde(
+        rename = "ability_triggers_this_turn",
+        skip_serializing_if = "TurnAbilityCounts::is_empty"
+    )]
+    pub ability_uses_this_turn: TurnAbilityCounts,
     /// Resolution counts for rules that check the Nth resolution this turn.
     /// Resets every turn.
     pub ability_resolutions_this_turn: TurnAbilityCounts,
@@ -734,11 +757,22 @@ impl TurnState {
         Arc::make_mut(&mut self.casts)
     }
 
-    /// Earlier casts by this player, bounded by the exact stack appearance.
-    pub fn casts_before(&self, caster: PlayerId, spell: ObjectId) -> Option<&[RecordedCast]> {
-        let casts = &self.casts.this_turn[caster.0];
-        let index = casts.iter().position(|cast| cast.object == spell)?;
-        Some(&casts[..index])
+    /// Spells cast this turn by either player, including a referee's
+    /// unidentified ones.
+    pub fn spells_cast_so_far(&self) -> u16 {
+        let identified = self.casts.this_turn.iter().map(Vec::len).sum::<usize>();
+        let unidentified = self.casts.unidentified.iter().sum::<u32>() as usize;
+        u16::try_from(identified + unidentified).unwrap_or(u16::MAX)
+    }
+
+    /// The record of this turn's cast of that exact stack appearance.
+    pub fn cast_of(&self, spell: ObjectId) -> Option<RecordedCast> {
+        self.casts
+            .this_turn
+            .iter()
+            .flatten()
+            .find(|cast| cast.object == spell)
+            .copied()
     }
 
     pub fn creature_died_this_turn(&self) -> bool {
@@ -924,7 +958,7 @@ impl TurnState {
             graveyard_arrivals: EcoVec::new(),
             entered_this_turn: EcoVec::new(),
             ability_resolutions_this_turn: TurnAbilityCounts::default(),
-            ability_triggers_this_turn: TurnAbilityCounts::default(),
+            ability_uses_this_turn: TurnAbilityCounts::default(),
             extra_turns: EcoVec::new(),
             beginning: None,
             resume_with: None,
@@ -1240,7 +1274,7 @@ impl TurnState {
         };
         casts.previous = Some(Arc::new(previous));
         self.ability_resolutions_this_turn.clear();
-        self.ability_triggers_this_turn.clear();
+        self.ability_uses_this_turn.clear();
         self.turns_completed[self.active_player.0] += 1;
         self.active_player = self.next_turn_player(skips);
     }

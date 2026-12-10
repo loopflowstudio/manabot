@@ -3,6 +3,7 @@
 import csv
 import gzip
 import io
+import json
 from pathlib import Path
 import sys
 import tarfile
@@ -340,6 +341,26 @@ def test_refresh_publishes_every_pool_once(
     assert pools.provenance.source_corpus_sha256 == file_sha256(
         directory / "corpus.json"
     )
+    record = tmp_path / "tests/fixtures/trophy_pool_cards/tmt.json"
+    written = json.loads(record.read_bytes())
+    assert written["pools_sha256"] == (
+        data.load_manifest(manifest)
+        .files["experiments/data/tmt/pools-v1/corpus.json"]
+        .sha256
+    )
+    # Sideboard cards and unsupported names are all recorded, once each.
+    assert written["cards"] == sorted(
+        {name for pool in pools.pools for name in {**pool.cards, **pool.human_build}}
+    )
+    assert "Not A Card" in written["cards"]
+
+    # The list is rebuilt from the frozen pools alone.
+    frozen = record.read_bytes()
+    record.unlink()
+    refresh_trophy_corpus.main(["--set", "tmt", "--cards-only"])
+    assert record.read_bytes() == frozen
+    with pytest.raises(ValueError, match="no manifest entry"):
+        refresh_trophy_corpus.main(["--set", "hob", "--cards-only"])
 
     # Frozen once: neither a local snapshot nor a manifest row is overwritten.
     with pytest.raises(SystemExit, match="already frozen"):

@@ -21,10 +21,14 @@
   skip `work_status` replies and read `recovery.frame.match_id` (a Command is
   answered by `command_outcome`, whose frame is `update.frame`). One Command
   can send several updates, so drain the socket before choosing the next offer
+  (a reply's frame is `update.frame`, an observation's `recovery.frame`)
   or it is rejected as `stale_revision`. An unknown
   card fails as "Could not prepare the requested game" (the name is in the
   server log). In a click driver, `Escape` skips the opponent read-out and
   `Space` confirms "No blocks", which has no `action-option` button.
+- For screenshots, run Playwright's `chromium` from a script in `academy/ui/`.
+  A finished game opens as a replay at position 0; fill the range input to its
+  `max` to see the last board.
 
 ## Browser and Playwright checks
 

@@ -362,14 +362,6 @@ pub enum GameEvent {
         #[serde(skip)]
         cards: Vec<(ObjectId, ZoneType)>,
     },
-    /// Trigger occurrence for one source across all recipients in a damage batch.
-    SourceDealtDamage {
-        source: ObjectId,
-        amount: i32,
-        /// All of it was combat damage: one combat damage step's batch.
-        #[serde(skip)]
-        combat: bool,
-    },
     /// Trigger occurrence for one permanent dealt damage in a damage batch,
     /// summed across its sources (CR 510.2).
     PermanentDealtDamage {
@@ -504,7 +496,6 @@ pub enum EventKind {
     Connived,
     Proliferated,
     CardsLeftGraveyard,
-    SourceDealtDamage,
     PermanentDealtDamage,
     ExiledCardPlayed,
     LandPlayed,
@@ -543,7 +534,6 @@ impl GameEvent {
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::CardsExiled { .. } => EventKind::CardsExiled,
-            GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
             GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
             GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,
             GameEvent::LandPlayed { .. } => EventKind::LandPlayed,

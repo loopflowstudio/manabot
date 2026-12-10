@@ -2,7 +2,7 @@
 //! targets (CR 115.7).
 //!
 //! A copy is a new stack object with the original's choices; a copied spell
-//! is a new `ObjectKind::SpellCopy` object that ceases to exist off the
+//! is a new `ObjectKind::Copy` object that ceases to exist off the
 //! stack (CR 704.5e), or becomes a token as a permanent spell resolves.
 //!
 //! New targets are chosen through `Decision::Retarget`, one slot at a time,
@@ -26,6 +26,7 @@ use crate::{
     },
     state::{
         ability::TargetRequirement,
+        card::StaticAbility,
         effect::CopyException,
         game_object::{Object, PlayerId, Target},
         stack_object::{Departed, StackObject},
@@ -397,13 +398,15 @@ impl Game {
         self.emit_targeted(&targeted, object, controller);
     }
 
-    #[cfg(test)]
+    /// Copy a stack object, keeping its targets (CR 707.10).
     pub(crate) fn copy_stack_object(
         &mut self,
         object: Target,
         controller: PlayerId,
+        exceptions: &[CopyException],
+        departed: Option<&Departed>,
     ) -> Option<Target> {
-        let copy = self.prepare_copy(object, controller, &[], None)?;
+        let copy = self.prepare_copy(object, controller, exceptions, departed)?;
         let targets = copy.stacked.targets().to_vec();
         Some(self.publish_copy(copy, targets))
     }
@@ -456,6 +459,13 @@ impl Game {
                 _ => return None,
             },
         };
+        // CR 101.2, 707.10: "can't be copied" beats the copying effect.
+        if face
+            .as_ref()
+            .is_some_and(|face| face.statics.contains(&StaticAbility::CantBeCopied))
+        {
+            return None;
+        }
         match &mut stacked {
             StackObject::ActivatedAbility(ability) if ability.cant_be_copied => return None,
             StackObject::Spell(spell) => {
