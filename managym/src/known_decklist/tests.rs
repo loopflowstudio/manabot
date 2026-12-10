@@ -433,6 +433,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
                 Effect::ShuffleLibrary,
             ],
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     game.tick().unwrap();
@@ -794,6 +795,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             max: 1.into(),
             effects: Vec::new(),
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     game.tick().unwrap();

@@ -348,6 +348,9 @@ pub struct CardPredicate {
     /// Card's toughness must be this value or less.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_toughness: Option<u8>,
+    /// "Total power and toughness N or less" (CR 208.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_power_plus_toughness: Option<u8>,
     /// "with toughness greater than its power" (CR 208.1), compared on
     /// effective power and toughness on the battlefield.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -474,6 +477,7 @@ impl CardPredicate {
                 min_power: None,
                 min_toughness: None,
                 max_toughness: None,
+                max_power_plus_toughness: None,
                 toughness_greater_than_power: false,
                 card_type: _,
                 card_types_any: _,
@@ -681,14 +685,18 @@ impl CardPredicate {
             || self.any_child(Self::reads_source)
     }
 
-    /// Whether matching compares power, here or in a nested predicate.
+    /// Whether matching compares power or toughness, here or in a nested
+    /// predicate.
     #[inline]
-    pub fn reads_power(&self) -> bool {
+    pub fn reads_pt(&self) -> bool {
         self.min_power.is_some()
+            || self.min_toughness.is_some()
+            || self.max_toughness.is_some()
             || self.max_power.is_some()
             || self.toughness_greater_than_power
+            || self.max_power_plus_toughness.is_some()
             || self.source_relation == Some(SourceRelation::PowerGreaterThanSource)
-            || self.any_child(Self::reads_power)
+            || self.any_child(Self::reads_pt)
     }
 
     #[inline]
@@ -810,7 +818,7 @@ impl CardPredicate {
             spell,
             kind,
             spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
-            spell.power.unwrap_or(0),
+            (spell.power.unwrap_or(0), spell.toughness.unwrap_or(0)),
             None,
             false,
             source,
@@ -818,13 +826,14 @@ impl CardPredicate {
     }
 
     /// Match an off-battlefield appearance or retained printing, using
-    /// contextual power and graveyard history when the caller has them.
+    /// contextual power, toughness (CR 604.3) and graveyard history when the
+    /// caller has them.
     pub fn matches_printing_with_source(
         &self,
         object: &PrintedCharacteristics,
         kind: ObjectKind,
         mana_value: u8,
-        power: i32,
+        (power, toughness): (i32, i32),
         arrival: Option<GraveyardArrival>,
         warped: bool,
         source: Option<&PredicateSource<'_>>,
@@ -855,10 +864,12 @@ impl CardPredicate {
                 && (!p.even_mana_value || mana_value.is_multiple_of(2))
                 && p.keyword.is_none_or(|k| object.keywords.has(k))
                 && p.min_toughness
-                    .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
+                    .is_none_or(|min| toughness >= i32::from(min))
                 && p.max_toughness
-                    .is_none_or(|max| object.toughness.unwrap_or(0) <= i32::from(max))
-                && (!p.toughness_greater_than_power || object.toughness.unwrap_or(0) > power)
+                    .is_none_or(|max| toughness <= i32::from(max))
+                && (!p.toughness_greater_than_power || toughness > power)
+                && p.max_power_plus_toughness
+                    .is_none_or(|max| power + toughness <= i32::from(max))
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)
                 && p.matches_subtypes(|s| object.has_subtype(s))
@@ -1005,7 +1016,7 @@ mod tests {
                 &printing,
                 ObjectKind::Card,
                 0,
-                0,
+                (0, 0),
                 arrival,
                 false,
                 None,

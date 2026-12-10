@@ -13,8 +13,11 @@
   anything else is a play change to explain, including twins that stop folding.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
-  `manabot.semantic.text_observation.capture_text_decision` every few steps:
+  `manabot.semantic.text_observation.capture_text_decision` at every decision:
   card tests never render it, and the renderer fails closed on unread wording.
+  Submit each pick with `submit_response`, weight against passing, seat about
+  six new cards a deck and play hundreds of games: for ECL's 72, 24 games were
+  clean and 800 found four failures.
   For a renderer change, also render each capture with
   `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
   the base must fail where fixed and match byte for byte elsewhere.

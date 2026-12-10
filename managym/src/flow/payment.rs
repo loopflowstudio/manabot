@@ -7,10 +7,14 @@
 // `Game::cost_components` and its arms here.
 
 use super::history_reads::PlayerHistoryFact;
-use std::borrow::Borrow;
+use std::{
+    borrow::{Borrow, Cow},
+    collections::BTreeMap,
+};
 
 use crate::{
     agent::action::{Action, AgentError},
+    cards::names::{NameFilter, NameOption, NameScope},
     flow::{
         decision::{
             Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
@@ -23,6 +27,7 @@ use crate::{
         },
         statics::Asker,
     },
+    state::subtype::{canonical_subtype, creature_type_names},
     state::{
         ability::{
             Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
@@ -37,6 +42,14 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+/// One option of a creature-type choice: a type, or a group of types with
+/// its first and last.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum BeholdTypeOption {
+    Type(&'static str),
+    Group(NameScope, [&'static str; 2]),
+}
 
 /// A fully announced spell or activation (CR 601.2a-e, 602.2).
 /// Live activations own the finalized definition. Feasibility probes borrow it.
@@ -131,9 +144,19 @@ pub enum CostComponent {
     /// Behold `remaining` more distinct matching cards (CR 701.4a); with
     /// `exile`, each is exiled and linked to the spell's permanent.
     Behold {
-        predicate: CardPredicate,
+        predicate: Box<CardPredicate>,
         remaining: u8,
         exile: bool,
+        /// The chosen type, for "of that type" (CR 205.3m).
+        creature_type: Option<String>,
+    },
+    /// "Choose a creature type and behold `count` of that type" before the
+    /// type is chosen (CR 601.2b, 701.4a); `scope` is the group of payable
+    /// types the chooser has narrowed to.
+    BeholdChosenType {
+        predicate: Box<CardPredicate>,
+        count: u8,
+        scope: Option<NameScope>,
     },
     /// Blight N (CR 701.68a): choose a creature to take `-1/-1` counters.
     Blight(u16),
@@ -237,9 +260,11 @@ impl CostComponent {
                 predicate,
                 remaining,
                 exile,
+                ..
             } => {
                 crate::agent::ability_description::behold_description(predicate, *remaining, *exile)
             }
+            Self::BeholdChosenType { count, .. } => format!("Behold {count} of a chosen type"),
             Self::Blight(count) => format!("Blight {count}"),
             Self::Choose(clause) => crate::agent::ability_description::choose_description(clause),
             Self::Reveal(_) => "Reveal a card".into(),
@@ -424,11 +449,21 @@ impl CostComponent {
                 count,
                 exile,
             } if *count > 0 => vec![Self::Behold {
-                predicate: predicate.clone(),
+                predicate: Box::new(predicate.clone()),
                 remaining: *count,
                 exile: *exile,
+                creature_type: None,
             }],
             PaymentCost::Behold { .. } => Vec::new(),
+            PaymentCost::BlightX { .. } => cast_x
+                .map(|x| Self::Blight(u16::from(x)))
+                .into_iter()
+                .collect(),
+            PaymentCost::BeholdChosenType { predicate, count } => vec![Self::BeholdChosenType {
+                predicate: Box::new(predicate.clone()),
+                count: *count,
+                scope: None,
+            }],
             PaymentCost::Blight(count) => vec![Self::Blight(*count)],
             PaymentCost::Choose(clause) => vec![Self::Choose(clause.clone())],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
@@ -1170,6 +1205,126 @@ impl Game {
             .filter_map(|id| self.permanent_object(id))
     }
 
+    /// The creature types `player` can behold `count` objects of (CR 205.3m,
+    /// 701.4a), in vocabulary order. One pass over the candidates.
+    fn behold_types(
+        &self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        predicate: &CardPredicate,
+        count: u8,
+        receipt: &PaymentReceipt,
+    ) -> Cow<'static, [&'static str]> {
+        let mut every_type = 0usize;
+        let mut listed: BTreeMap<&str, usize> = BTreeMap::new();
+        for object in self
+            .behold_candidates(player, source, predicate)
+            .filter(|object| !receipt.paid_as(How::Beheld).any(|paid| paid == *object))
+        {
+            let view = self
+                .state
+                .permanent_of(object)
+                .map(|id| self.characteristics(id));
+            let (all, subtypes) = match &view {
+                Some(view) => (view.has_all_creature_types(), view.subtypes.as_slice()),
+                None => {
+                    let card = &self.state[object];
+                    (card.has_all_creature_types(), card.subtypes.as_slice())
+                }
+            };
+            if all {
+                every_type += 1;
+                // Every type is payable: the menu is the whole vocabulary.
+                if every_type >= usize::from(count) {
+                    return Cow::Borrowed(creature_type_names());
+                }
+            } else {
+                for name in subtypes.iter().filter_map(|name| canonical_subtype(name)) {
+                    *listed.entry(name).or_default() += 1;
+                }
+            }
+        }
+        creature_type_names()
+            .iter()
+            .copied()
+            .filter(|name| every_type + listed.get(name).unwrap_or(&0) >= usize::from(count))
+            .collect()
+    }
+
+    /// The payable types of the pending "choose a creature type and behold"
+    /// cost and the span of them on offer. Types are grouped as card names
+    /// are, so one prompt never exceeds `NAME_BRANCHING` options.
+    fn behold_type_scope(&self) -> Option<(Cow<'static, [&'static str]>, NameScope)> {
+        let (player, payment, component) = self.paying()?;
+        let CostComponent::BeholdChosenType {
+            predicate,
+            count,
+            scope,
+        } = component
+        else {
+            return None;
+        };
+        let source = self.payment_source_object(&payment.operation);
+        let types = self.behold_types(player, source, predicate, *count, &payment.receipt);
+        let scope = scope.unwrap_or(NameScope {
+            start: 0,
+            end: types.len(),
+            filter: NameFilter::Any,
+        });
+        Some((types, scope))
+    }
+
+    pub(crate) fn behold_type_option_count(&self) -> usize {
+        self.behold_type_scope()
+            .map_or(0, |(_, scope)| scope.option_count())
+    }
+
+    /// Option `mode` of the pending creature-type choice.
+    pub(crate) fn behold_type_option(&self, mode: usize) -> Option<BeholdTypeOption> {
+        let (types, scope) = self.behold_type_scope()?;
+        Some(match scope.option(mode)? {
+            NameOption::Name(row) => BeholdTypeOption::Type(types[row]),
+            NameOption::Group(group) => {
+                BeholdTypeOption::Group(group, [types[group.start], types[group.end - 1]])
+            }
+        })
+    }
+
+    /// Narrow to a group of types, or fix the type and owe its beholds.
+    pub(crate) fn choose_behold_type(
+        &mut self,
+        player: PlayerId,
+        mode: usize,
+    ) -> Result<(), AgentError> {
+        let mut payment = self.pending_payment(player)?.clone();
+        let option = self
+            .behold_type_option(mode)
+            .ok_or_else(|| AgentError("creature type choice out of range".into()))?;
+        let CostComponent::BeholdChosenType {
+            predicate,
+            count,
+            scope,
+        } = &mut payment.owed[0]
+        else {
+            return Err(AgentError("no creature type choice is pending".into()));
+        };
+        match option {
+            BeholdTypeOption::Group(group, _) => *scope = Some(group),
+            BeholdTypeOption::Type(name) => {
+                payment.owed[0] = CostComponent::Behold {
+                    predicate: Box::new(CardPredicate {
+                        subtype: Some(name.to_owned()),
+                        ..(**predicate).clone()
+                    }),
+                    remaining: *count,
+                    exile: false,
+                    creature_type: Some(name.to_owned()),
+                };
+            }
+        }
+        self.advance_payment(player, payment)
+    }
+
     pub(crate) fn behold_label(&self, object: ObjectId, exile: bool) -> String {
         let name = self.observed_object_name(object);
         if exile {
@@ -1460,8 +1615,14 @@ impl Game {
                 true
             }
             CostComponent::Behold {
-                remaining, exile, ..
+                remaining,
+                exile,
+                creature_type,
+                ..
             } => {
+                if let Some(name) = creature_type {
+                    receipt.choose_creature_type(name);
+                }
                 if *exile {
                     let Some(exiled) = self
                         .latest_appearance(object)
@@ -1530,6 +1691,11 @@ impl Game {
                     .count()
                     >= usize::from(*remaining)
             }
+            CostComponent::BeholdChosenType {
+                predicate, count, ..
+            } => !self
+                .behold_types(player, source, predicate, *count, receipt)
+                .is_empty(),
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
             CostComponent::Choose(_) => !self
                 .cost_objects(player, source, frame, component, receipt)
@@ -2858,6 +3024,9 @@ impl Game {
             CostComponent::AnyOf(_) => {
                 return Err(AgentError("choose the cost alternative first".into()));
             }
+            CostComponent::BeholdChosenType { .. } => {
+                return Err(AgentError("choose the creature type first".into()));
+            }
             CostComponent::TapPays { .. } => {
                 return Err(AgentError("choose what the tapped permanent pays".into()));
             }
@@ -3178,9 +3347,7 @@ impl Game {
             .receipt
             .contributions()
             .iter()
-            .filter(|paid| {
-                paid.how == How::Tapped && matches!(paid.toward, Toward::Printed | Toward::Station)
-            })
+            .filter(|paid| paid.how == How::Tapped && paid.toward.is_counted_tap())
             .map(|paid| {
                 self.state
                     .permanent_of(paid.object)
@@ -3528,9 +3695,17 @@ impl Game {
         payment: &Payment,
     ) -> Vec<PermanentId> {
         let mut candidates = self.waterbend_candidates(player);
-        if let Some(source) = payment.tapped_source() {
-            candidates.retain(|candidate| *candidate != source);
-        }
+        let source = payment.tapped_source();
+        // A permanent chosen for a counted tap cost (conspire, station) stays
+        // untapped until the costs are made, and is spoken for.
+        let chosen: Vec<_> = payment
+            .receipt
+            .contributions()
+            .iter()
+            .filter(|paid| paid.how == How::Tapped && paid.toward.is_counted_tap())
+            .filter_map(|paid| self.state.permanent_of(paid.object))
+            .collect();
+        candidates.retain(|candidate| Some(*candidate) != source && !chosen.contains(candidate));
         candidates
     }
 

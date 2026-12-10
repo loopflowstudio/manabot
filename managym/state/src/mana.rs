@@ -192,6 +192,10 @@ pub type Colors = BTreeSet<Color>;
 pub enum CreatureManaPurpose {
     Cast,
     Activate,
+    /// "Cast a spell of the chosen type" (CR 106.6), creature or not.
+    CastSpell,
+    /// "Activate an ability of a source of the chosen type", creature or not.
+    ActivateSource,
 }
 
 /// One purpose mana may be spent on (CR 106.6), as a restriction names it.
@@ -844,7 +848,7 @@ impl SpellSnapshot {
                 .mana_cost
                 .as_ref()
                 .map_or(0, |cost| cost.mana_value_at(x)),
-            spell.power.unwrap_or(0),
+            (spell.power.unwrap_or(0), spell.toughness.unwrap_or(0)),
             None,
             false,
             None,
