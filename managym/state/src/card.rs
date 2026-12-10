@@ -1890,13 +1890,23 @@ impl ActivatedAbilityDefinition {
     }
 
     /// Whether a cost's object count is the announced X (`SacrificeX`,
-    /// `ExileFromGraveyardX`).
+    /// `TapX`, `ExileFromGraveyardX`).
     pub fn has_object_count_x(&self) -> bool {
         self.costs.iter().any(|cost| {
             matches!(
                 cost,
-                PaymentCost::SacrificeX(_) | PaymentCost::ExileFromGraveyardX { .. }
+                PaymentCost::SacrificeX(_)
+                    | PaymentCost::TapX(_)
+                    | PaymentCost::ExileFromGraveyardX { .. }
             )
+        })
+    }
+
+    /// The permanents an announced X may tap, if the ability taps X.
+    pub fn tap_x(&self) -> Option<&TapCost> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::TapX(tap) => Some(tap),
+            _ => None,
         })
     }
 
@@ -1916,12 +1926,21 @@ impl ActivatedAbilityDefinition {
         }
         let count = u8::try_from(x).unwrap_or(u8::MAX);
         let mut announced = self.clone();
+        // Tapping zero permanents is no cost at all.
+        announced
+            .costs
+            .retain(|cost| x > 0 || !matches!(cost, PaymentCost::TapX(_)));
         for cost in &mut announced.costs {
             match cost {
                 PaymentCost::SacrificeX(sacrifice) => {
                     let mut sacrifice = sacrifice.clone();
                     sacrifice.count = usize::from(count);
                     *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::TapX(tap) => {
+                    let mut tap = tap.clone();
+                    tap.count = usize::from(count);
+                    *cost = PaymentCost::Tap(tap, crate::payment::Toward::Printed);
                 }
                 PaymentCost::ExileFromGraveyardX { predicate } => {
                     *cost = PaymentCost::ExileFromGraveyard {

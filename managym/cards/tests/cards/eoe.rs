@@ -14,7 +14,7 @@ use managym::{
         game_object::PlayerId,
         payment::{How, Toward},
         permanent::CounterKind,
-        player::ManaPayment,
+        player::{ManaFloats, ManaPayment},
         zone::ZoneType,
     },
 };
@@ -4635,4 +4635,415 @@ fn station_wurmwall_sweeper_surveils_two() {
         zone_of(&s, s.game().state.zones.successor(top[0]).unwrap()),
         Some(ZoneType::Graveyard)
     );
+}
+
+/// A board with nothing but what the test puts there, paid automatically.
+fn cost_board(names: &[&str]) -> Scenario {
+    let mut s = five_color_unfunded_setup(names);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s
+}
+
+/// The X values offered after activating ability `index`.
+fn cost_offered_x(s: &mut Scenario, source: PermanentId, index: usize) -> Vec<usize> {
+    activate(s, source, index);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
+/// CR 702.51a: a multicolored creature pays one mana of either of its colors.
+#[test]
+fn cost_vote_out_convokes_with_a_multicolored_creature() {
+    let mut s = cost_board(&[
+        "Vote Out",
+        "Morcant's Loyalist",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+    ]);
+    on_board(&mut s, "Morcant's Loyalist");
+    on_board(&mut s, "Gray Ogre");
+    on_board(&mut s, "Hill Giant");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Vote Out");
+    assert!(!castable(&mut s, spell), "three creatures cannot pay four");
+    on_board(&mut s, "Llanowar Elves");
+    assert!(castable(&mut s, spell), "the Loyalist pays {{B}}");
+    s.game_mut().mana_payment = [ManaPayment::Manual; 2];
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    for _ in 0..8 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(named(&s, 1, "Gray Ogre"), 0);
+}
+
+/// The helper is any untapped permanent, even a summoning-sick creature; the
+/// Pollinator itself must not be sick and cannot be its own helper.
+#[test]
+fn cost_gene_pollinator_taps_another_permanent_for_mana() {
+    let mut s = cost_board(&["Gene Pollinator", "Gray Ogre"]);
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    let pollinator = on_board(&mut s, "Gene Pollinator");
+    clear_summoning_sickness(&mut s, pollinator);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!offers_ability(&mut s, pollinator, 0), "no helper");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    // The lone helper is no choice; only the color is.
+    activate(&mut s, pollinator, 0);
+    choose_mode(&mut s, 0);
+    assert!(tapped(&s, ogre) && tapped(&s, pollinator));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+
+    let mut s = cost_board(&["Gene Pollinator", "Gray Ogre"]);
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    let pollinator = on_board(&mut s, "Gene Pollinator");
+    on_board(&mut s, "Gray Ogre");
+    assert!(!offers_ability(&mut s, pollinator, 0), "summoning sick");
+}
+
+/// {U} is for artifact spells; {U}{U} only for abilities of artifact sources,
+/// from any zone.
+#[test]
+fn cost_steelswarm_operator_restricts_each_ability() {
+    let mut s = cost_board(&[
+        "Steelswarm Operator",
+        "Sol Ring",
+        "Llanowar Elves",
+        "Shivan Dragon",
+        "Spider-Slayer, Hatred Honed",
+        "Quantum Riddler",
+    ]);
+    let operator = on_board(&mut s, "Steelswarm Operator");
+    clear_summoning_sickness(&mut s, operator);
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    assert!(castable(&mut s, ring));
+    assert!(!castable(&mut s, elves));
+    // With an Island, {1}{U} is two blue short of a second source.
+    let riddler = force_new_card_in_hand(&mut s, 0, "Quantum Riddler");
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    assert!(!castable(&mut s, riddler), "not an artifact spell");
+    assert!(!tapped(&s, island));
+    let dragon = on_board(&mut s, "Shivan Dragon");
+    assert!(!offers_ability(&mut s, dragon, 0));
+    // Spider-Slayer's {6} exile ability: two from the Operator and four more.
+    let slayer = crate::support::inspect::library_card(&s, 0, "Spider-Slayer, Hatred Honed");
+    move_card(&mut s, slayer, ZoneType::Graveyard);
+    for _ in 0..4 {
+        let land = s.force_permanent_on_battlefield(0, "Island");
+        assert!(!tapped(&s, land));
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let slayer = crate::support::inspect::now(&s, slayer);
+    assert!(crate::support::inspect::can_activate_card(&s, slayer));
+}
+
+/// The price counts differently named lands once each.
+#[test]
+fn cost_survey_mechan_costs_less_for_each_land_name() {
+    let mut s = cost_board(&["Survey Mechan"]);
+    let mechan = on_board(&mut s, "Survey Mechan");
+    for name in ["Island", "Island", "Swamp", "Forest", "Mountain", "Plains"] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    // Five names: {5}, with six lands.
+    assert!(offers_ability(&mut s, mechan, 0));
+    activate(&mut s, mechan, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    let before = hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (23, 17));
+    assert_eq!(hand(&s, 0).len(), before + 3);
+    assert_eq!(named(&s, 0, "Survey Mechan"), 0);
+
+    let mut s = cost_board(&["Survey Mechan"]);
+    let mechan = on_board(&mut s, "Survey Mechan");
+    for _ in 0..8 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    assert!(!offers_ability(&mut s, mechan, 0), "one name leaves {{9}}");
+}
+
+/// Dyadrine counts mana spent, so putting it onto the battlefield gives none.
+#[test]
+fn cost_dyadrine_counts_the_mana_spent() {
+    let mut s = cohort(&["Dyadrine, Synthesis Amalgam"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Dyadrine, Synthesis Amalgam");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    let dyadrine = s.battlefield_permanents_named(0, "Dyadrine, Synthesis Amalgam")[0];
+    assert_eq!(counters_of(&s, dyadrine, CounterKind::PlusOnePlusOne), 5);
+
+    let mut s = cohort(&["Dyadrine, Synthesis Amalgam"]);
+    enter_and_settle(&mut s, "Dyadrine, Synthesis Amalgam");
+    let dyadrine = s.battlefield_permanents_named(0, "Dyadrine, Synthesis Amalgam")[0];
+    assert_eq!(counters_of(&s, dyadrine, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn cost_dyadrine_removes_a_counter_from_exactly_two_creatures() {
+    for creatures in [1, 3] {
+        let mut s = cohort(&["Dyadrine, Synthesis Amalgam", "Gray Ogre"]);
+        on_board(&mut s, "Dyadrine, Synthesis Amalgam");
+        let ogres: Vec<_> = (0..creatures)
+            .map(|_| {
+                let ogre = on_board(&mut s, "Gray Ogre");
+                set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+                ogre
+            })
+            .collect();
+        let hand_before = hand(&s, 0).len();
+        attack(&mut s, ogres[0]);
+        if creatures == 1 {
+            settle(&mut s);
+            assert_eq!(named(&s, 0, "Robot Token"), 0);
+            continue;
+        }
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::Modal {
+                break;
+            }
+            s.pass_priority();
+        }
+        choose_mode(&mut s, 0);
+        for &ogre in &ogres[..2] {
+            let card = card_of(&s, ogre);
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 0, "Robot Token"), 1);
+        assert_eq!(hand(&s, 0).len(), hand_before + 1);
+        let left: Vec<_> = ogres
+            .iter()
+            .map(|&ogre| counters_of(&s, ogre, CounterKind::PlusOnePlusOne))
+            .collect();
+        assert_eq!(left, [0, 0, 1]);
+    }
+}
+
+/// With nothing else to tap, or on declining, the Bridge is sacrificed.
+#[test]
+fn cost_command_bridge_taps_a_permanent_or_is_sacrificed() {
+    let mut s = cost_board(&["Command Bridge"]);
+    enter_and_settle(&mut s, "Command Bridge");
+    assert_eq!(named(&s, 0, "Command Bridge"), 0);
+
+    let mut s = cost_board(&["Command Bridge", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let card = crate::support::inspect::library_card(&s, 0, "Command Bridge");
+    move_card(&mut s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..6 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    for _ in 0..4 {
+        if tapped(&s, ogre) {
+            break;
+        }
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(named(&s, 0, "Command Bridge"), 1);
+}
+
+#[test]
+fn cost_scrounge_for_eternity_returns_a_card_and_makes_a_lander() {
+    let mut s = cohort(&["Scrounge for Eternity", "Gray Ogre", "Wurmwall Sweeper"]);
+    let sweeper = crate::support::inspect::library_card(&s, 0, "Wurmwall Sweeper");
+    move_card(&mut s, sweeper, ZoneType::Graveyard);
+    let sweeper = crate::support::inspect::now(&s, sweeper);
+    on_board(&mut s, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Scrounge for Eternity");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(sweeper)));
+    // The sacrifice is chosen after the target.
+    for _ in 0..3 {
+        if named(&s, 0, "Gray Ogre") == 0 {
+            break;
+        }
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Gray Ogre"), 0);
+    assert_eq!(named(&s, 0, "Wurmwall Sweeper"), 1);
+    assert_eq!(named(&s, 0, "Lander Token"), 1);
+}
+
+#[test]
+fn cost_lander_token_finds_declines_or_finds_nothing() {
+    for (lands, take) in [(16, true), (16, false), (0, false)] {
+        let deck: std::collections::BTreeMap<String, usize> = [
+            ("Scrounge for Eternity", 4),
+            ("Gray Ogre", 30),
+            ("Forest", lands),
+        ]
+        .into_iter()
+        .filter(|&(_, count)| count > 0)
+        .map(|(name, count)| (name.to_string(), count))
+        .collect();
+        let mut s = Scenario::new(deck.clone(), deck, 161);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_clear_hand(PlayerId(0));
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "BBBBBBBB");
+        on_board(&mut s, "Gray Ogre");
+        let ogre = crate::support::inspect::library_card(&s, 0, "Gray Ogre");
+        move_card(&mut s, ogre, ZoneType::Graveyard);
+        let ogre = crate::support::inspect::now(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Scrounge for Eternity");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        for _ in 0..3 {
+            if named(&s, 0, "Gray Ogre") == 0 {
+                break;
+            }
+            s.step_action(0);
+        }
+        settle(&mut s);
+        let lander = s.battlefield_permanents_named(0, "Lander Token")[0];
+        activate(&mut s, lander, 0);
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority || !offered_cards(&s).is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        let found = offered_cards(&s).first().copied();
+        assert_eq!(found.is_some(), lands > 0);
+        if take {
+            select_card(&mut s, found.unwrap());
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 0, "Lander Token"), 0);
+        assert_eq!(named(&s, 0, "Forest"), usize::from(take));
+        if take {
+            let forest = s.battlefield_permanents_named(0, "Forest")[0];
+            assert!(tapped(&s, forest));
+        }
+    }
+}
+
+/// X counts untapped artifacts, may be zero, and drops when an artifact is
+/// needed to pay the {2}.
+#[test]
+fn cost_secluded_starforge_taps_x_artifacts() {
+    let mut s = cost_board(&["Secluded Starforge", "Hullcarver", "Sol Ring", "Gray Ogre"]);
+    let forge = on_board(&mut s, "Secluded Starforge");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    for _ in 0..3 {
+        on_board(&mut s, "Hullcarver");
+    }
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    assert_eq!(cost_offered_x(&mut s, forge, 1), [0, 1, 2, 3]);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    let untapped = s
+        .battlefield_permanents_named(0, "Hullcarver")
+        .into_iter()
+        .filter(|&id| !tapped(&s, id))
+        .count();
+    assert_eq!(untapped, 1);
+
+    // Sol Ring is the only source of {2}, so it cannot also be tapped for X.
+    let mut s = cost_board(&["Secluded Starforge", "Hullcarver", "Sol Ring", "Gray Ogre"]);
+    let forge = on_board(&mut s, "Secluded Starforge");
+    on_board(&mut s, "Gray Ogre");
+    on_board(&mut s, "Hullcarver");
+    on_board(&mut s, "Sol Ring");
+    assert_eq!(cost_offered_x(&mut s, forge, 1), [0, 1]);
+
+    let mut s = cost_board(&["Secluded Starforge", "Gray Ogre"]);
+    let forge = on_board(&mut s, "Secluded Starforge");
+    on_board(&mut s, "Gray Ogre");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    assert!(offers_ability(&mut s, forge, 1), "X = 0");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!offers_ability(&mut s, forge, 1), "sorcery timing");
+}
+
+#[test]
+fn cost_secluded_starforge_offers_every_x_on_a_wide_board() {
+    let deck: std::collections::BTreeMap<String, usize> = [
+        ("Secluded Starforge", 4),
+        ("Hullcarver", 40),
+        ("Gray Ogre", 4),
+        ("Island", 16),
+    ]
+    .into_iter()
+    .map(|(name, count)| (name.to_string(), count))
+    .collect();
+    let mut s = Scenario::new(deck.clone(), deck, 161);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let forge = on_board(&mut s, "Secluded Starforge");
+    on_board(&mut s, "Gray Ogre");
+    for _ in 0..40 {
+        on_board(&mut s, "Hullcarver");
+    }
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    assert_eq!(cost_offered_x(&mut s, forge, 1).len(), 41);
+}
+
+/// Mm'menon's mana casts the artifact on top of the library and nothing from
+/// hand; floating mana keeps the restriction.
+#[test]
+fn cost_mmmenon_mana_is_for_spells_outside_the_hand() {
+    let mut s = cost_board(&[
+        "Mm'menon, the Right Hand",
+        "Sol Ring",
+        "Hullcarver",
+        "Secluded Starforge",
+    ]);
+    on_board(&mut s, "Mm'menon, the Right Hand");
+    let carver = on_board(&mut s, "Hullcarver");
+    clear_summoning_sickness(&mut s, carver);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    assert!(!castable(&mut s, in_hand), "no mana from hand");
+    let top = pin_top(&mut s, &["Sol Ring"]);
+    assert!(castable(&mut s, top[0]));
+    cast_card(&mut s, top[0]);
+    settle(&mut s);
+    assert!(tapped(&s, carver));
+    assert_eq!(named(&s, 0, "Sol Ring"), 1);
+
+    // Four granted {U} and one Island cannot pay an ability's {5}.
+    let forge = on_board(&mut s, "Secluded Starforge");
+    for _ in 0..4 {
+        let carver = on_board(&mut s, "Hullcarver");
+        clear_summoning_sickness(&mut s, carver);
+    }
+    s.force_permanent_on_battlefield(0, "Island");
+    assert!(!offers_ability(&mut s, forge, 2));
 }

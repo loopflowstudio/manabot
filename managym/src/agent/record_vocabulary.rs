@@ -553,6 +553,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExceptNonartifactSpells,
         ExceptSpellsFromHand,
         OnlySpellsFrom(ZoneType::Exile),
+        OnlySpellsOutsideHand,
     );
     witnesses!(out, SpendEffect;
         CreatureEntersWithPlusOneCounter {
@@ -696,6 +697,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
         SacrificeX(sacrifice()),
+        TapX(tap()),
         ExileFromGraveyardX { predicate: creature() },
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },

@@ -2844,6 +2844,11 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             exile,
         } => behold_description(predicate, *count, *exile).to_lowercase(),
         PaymentCost::Blight(count) => format!("blight {count}"),
+        PaymentCost::TapX(cost) => format!(
+            "X {}tapped {}",
+            if cost.another { "other " } else { "" },
+            predicate_description(&cost.predicate, "permanents")
+        ),
         PaymentCost::Tap(cost, _) => format!(
             "{} {}tapped permanents",
             cost.count,

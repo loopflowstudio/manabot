@@ -532,6 +532,46 @@
     "text_box": "When this creature enters, look at the top two cards of your library. Put one into your hand and the other into your graveyard.\nWarp {2}{U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.command_bridge",
+    "scryfall_id": "247670d2-a7cd-4ed7-9c77-704c7962b815",
+    "name": "Command Bridge",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Tap": [{}, "Printed"]},
+              "if_declined": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, sacrifice it unless you tap an untapped permanent you control.\n{T}: Add one mana of any color."
+  },
+  {
     "key": "eoe.cosmogrand_zenith",
     "scryfall_id": "b3c1e5e3-4e6b-456a-958c-7a75c38f8183",
     "name": "Cosmogrand Zenith",
@@ -908,6 +948,100 @@
       }
     ],
     "text_box": "Double strike\n{5}: Creatures you control get +1/+1 until end of turn."
+  },
+  {
+    "key": "eoe.dyadrine_synthesis_amalgam",
+    "scryfall_id": "3cba1ffa-9b43-41f9-a5ea-57cd48013c1c",
+    "name": "Dyadrine, Synthesis Amalgam",
+    "mana_cost": "{X}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 0,
+    "toughness": 1,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "with_counter": "plus_one_plus_one",
+                      "card_type": "Creature"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 2
+              },
+              "then": [
+                {
+                  "effect": "Modal",
+                  "modes": [
+                    [
+                      {
+                        "effect": "SelectCards",
+                        "from": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "with_counter": "plus_one_plus_one",
+                            "card_type": "Creature"
+                          }
+                        },
+                        "min": 2,
+                        "max": 2,
+                        "effects": [
+                          {
+                            "effect": "RemoveCounters",
+                            "from": "Selected",
+                            "count": 1,
+                            "chosen": "plus_one_plus_one"
+                          },
+                          {"effect": "DrawCards", "count": 1},
+                          {"effect": "CreateToken", "token": "token.robot_2_2", "count": 1}
+                        ]
+                      }
+                    ],
+                    []
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": {"value": "ManaSpentToCast"}
+      }
+    ],
+    "text_box": "Trample\nDyadrine enters with a number of +1/+1 counters on it equal to the amount of mana spent to cast it.\nWhenever you attack, you may remove a +1/+1 counter from each of two creatures you control. If you do, draw a card and create a 2/2 colorless Robot artifact creature token."
   },
   {
     "key": "eoe.entropic_battlecruiser",
@@ -1432,6 +1566,35 @@
       }
     ],
     "text_box": "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 3+.)\n3+ | Flying, haste"
+  },
+  {
+    "key": "eoe.gene_pollinator",
+    "scryfall_id": "ce7a8eec-a029-4ee1-b2d6-405d903d4640",
+    "name": "Gene Pollinator",
+    "mana_cost": "{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot", "Insect"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Tap": [{}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Tap an untapped permanent you control: Add one mana of any color."
   },
   {
     "key": "eoe.germinating_wurm",
@@ -2235,6 +2398,51 @@
     "text_box": "Landfall — Whenever a land you control enters, double the power of target creature you control until end of turn.\nWarp {2}{G} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.mmmenon_the_right_hand",
+    "scryfall_id": "53bd9149-e157-4f0b-becf-0b64f47dbad3",
+    "name": "Mm'menon, the Right Hand",
+    "mana_cost": "{3}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Jellyfish", "Advisor"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Artifact"}}
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Artifact"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [[{"restriction": "OnlySpellsOutsideHand"}, "{U}"]]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nYou may look at the top card of your library any time.\nYou may cast artifact spells from the top of your library.\nArtifacts you control have \"{T}: Add {U}. Spend this mana only to cast a spell from anywhere other than your hand.\""
+  },
+  {
     "key": "eoe.monoist_sentry",
     "scryfall_id": "acc503e2-5c3a-4200-beb0-7d193d6c869e",
     "name": "Monoist Sentry",
@@ -2771,6 +2979,79 @@
     "text_box": "When this Spacecraft enters, return target creature or enchantment card from your graveyard to the battlefield.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 10+.)\n10+ | Flying"
   },
   {
+    "key": "eoe.scrounge_for_eternity",
+    "scryfall_id": "baeff907-017e-4dee-aae1-19dfaab309de",
+    "name": "Scrounge for Eternity",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {"Pay": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Artifact", "Creature"]}}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "any_of": [{"card_type": "Creature"}, {"subtype": "Spacecraft"}],
+            "max_mana_value": 5
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+      },
+      {"effect": "CreateToken", "token": "token.lander", "count": 1}
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nReturn target creature or Spacecraft card with mana value 5 or less from your graveyard to the battlefield. Then create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
+    "key": "eoe.secluded_starforge",
+    "scryfall_id": "492a1bc6-6f4b-400c-959f-1bfef03a68c8",
+    "name": "Secluded Starforge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "TapX", "predicate": {"card_type": "Artifact"}}
+        ],
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": "X", "toughness": 0}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{5}",
+        "effects": [{"effect": "CreateToken", "token": "token.robot_2_2", "count": 1}]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{2}, {T}, Tap X untapped artifacts you control: Target creature gets +X/+0 until end of turn. Activate only as a sorcery.\n{5}, {T}: Create a 2/2 colorless Robot artifact creature token."
+  },
+  {
     "key": "eoe.shattered_wings",
     "scryfall_id": "bbece737-bd4f-4dc8-bf5c-f77930246ab1",
     "name": "Shattered Wings",
@@ -3139,6 +3420,60 @@
     "text_box": "Whenever you cast your second spell each turn, create a 1/1 colorless Drone artifact creature token with flying and \"This token can block only creatures with flying.\""
   },
   {
+    "key": "eoe.steelswarm_operator",
+    "scryfall_id": "ca468b86-f31a-4cd7-a574-eb984bc4bc3e",
+    "name": "Steelswarm Operator",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"card_type": "Artifact"}}]}}, "{U}"]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [{"Activated": {"source": {"card_type": "Artifact"}}}]
+                          }
+                        },
+                        "{U}{U}"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\n{T}: Add {U}. Spend this mana only to cast an artifact spell.\n{T}: Add {U}{U}. Spend this mana only to activate abilities of artifact sources."
+  },
+  {
     "key": "eoe.sunstar_lightsmith",
     "scryfall_id": "5f60b09d-9814-4a36-a57d-59b0e04c1c2f",
     "name": "Sunstar Lightsmith",
@@ -3159,6 +3494,63 @@
       }
     ],
     "text_box": "Whenever you cast your second spell each turn, put a +1/+1 counter on this creature and draw a card."
+  },
+  {
+    "key": "eoe.survey_mechan",
+    "scryfall_id": "9b4278ea-6cd8-45ad-b024-daf3dedd29e0",
+    "name": "Survey Mechan",
+    "mana_cost": "{4}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying", "hexproof"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {"Generic": {"value": "DistinctPermanentNames", "card_type": "Land"}}
+              }
+            }
+          }
+        ],
+        "mana_cost": "{10}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "ForPlayer",
+                "player": "Target",
+                "effects": [
+                  {"effect": "DrawCards", "count": 3},
+                  {"effect": "GainLife", "amount": 3}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nHexproof (This creature can't be the target of spells or abilities your opponents control.)\n{10}, Sacrifice this creature: It deals 3 damage to any target. Target player draws three cards and gains 3 life. This ability costs {X} less to activate, where X is the number of differently named lands you control."
   },
   {
     "key": "eoe.susur_secundi_void_altar",
@@ -3999,6 +4391,26 @@
       }
     ],
     "text_box": "Void — At the beginning of your end step, if a nonland permanent left the battlefield this turn or a spell was warped this turn, you draw a card and lose 1 life."
+  },
+  {
+    "key": "eoe.vote_out",
+    "scryfall_id": "4f50bb47-cc4d-4b81-b5f1-817ca8744d12",
+    "name": "Vote Out",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Destroy", "what": "Target"}]
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDestroy target creature."
   },
   {
     "key": "eoe.warmaker_gunship",
