@@ -5,7 +5,7 @@ use crate::state::ability::{Program, TriggerCarrier, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration};
 
 use crate::cards::content_pack::default_content_pack;
-use crate::state::ability::{Modes, WhenKicked};
+use crate::state::ability::{Modes, WhenKicked, SELECT_EXACTLY_MAX};
 use crate::state::payment::Toward;
 use crate::state::{
     ability::{
@@ -3364,7 +3364,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let mv = format!("{mv}{}", exact_mana_value.as_ref().map(|v| format!(" with mana value equal to {}", value_description(triggering, v))).unwrap_or_default());
             let mv = format!("{mv}{}", max_total_mana_value.as_ref().map(|v| format!(" with total mana value {} or less", value_description(triggering, v))).unwrap_or_default());
             let names = if *distinct_names { " with different names" } else { "" };
-            format!("Choose {min}–{} {}{names}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_text, selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
+            let wanted = format!("{}{names}{mv} from {}", predicate_text, selector_description(triggering, from));
+            let count = value_description(triggering, max);
+            let choice = if *min == SELECT_EXACTLY_MAX { format!("as many {wanted} as {count}") } else { format!("{min}–{count} {wanted}") };
+            format!("Choose {choice}: {}. If none chosen: {}", effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
         TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
             let count = if requirement.max_x {

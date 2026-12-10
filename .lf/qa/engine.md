@@ -15,6 +15,9 @@
   `ManaPayment` modes and render
   `manabot.semantic.text_observation.capture_text_decision` at every decision:
   card tests never render it, so a capture or renderer gap only shows here.
+  Submit each pick with `submit_response`, weight against passing, seat about
+  six new cards a deck and play hundreds of games: for ECL's 72, 24 games were
+  clean and 800 found four failures.
 - Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
 - Rebuild the release Python extension from `managym/` and install the matching `.so` atomically (`mv`) to avoid macOS codesign `SIGKILL`:
   ```sh

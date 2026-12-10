@@ -5037,3 +5037,46 @@ def test_a_chosen_behold_type_is_public_on_the_stack() -> None:
     stack, _ = _stack_and_continuation(env)
     assert stack.startswith("S1") and "chosen Elf" in stack
     assert _scene(env)
+
+
+def _choose_until(env: managym.Env, done: str, *wordings: str) -> None:
+    """Advance by the first offer matching `wordings` until `done` is offered."""
+    for _ in range(24):
+        actions = capture_text_decision(env).actions
+        if any(done in action.description for action in actions):
+            return
+        wording = next(
+            w for w in wordings if any(w in a.description for a in actions)
+        )
+        _choose(env, wording)
+    raise AssertionError(f"{done} never offered")
+
+
+def test_cards_revealed_from_the_opponents_hand_reach_their_chooser() -> None:
+    env = priority_root(("Taster of Wares",), ("Swamp",) * 3)
+    chooser = env.current_agent_index()
+    env.scenario_clear_hand(1 - chooser)
+    for card in ("Taster of Wares", "Swamp"):
+        env.scenario_force_card_in_hand(1 - chooser, card)
+    env.scenario_refresh()
+    _choose(env, "(Taster of Wares)")
+    _choose_until(env, "Target Opponent", "Pass priority", "Pay the")
+    _choose(env, "Target Opponent")
+    _choose_until(env, "Select ", "Pass priority")
+    _choose(env, "(Swamp)")  # The opponent reveals one card.
+    assert env.current_agent_index() == chooser
+    [offer] = capture_text_decision(env).actions
+    assert "(Swamp)" in offer.description
+    assert len(env.decision_observation().opponent_cards) == 1
+
+
+def test_an_effect_on_a_spell_names_its_stack_entry() -> None:
+    env = priority_root(
+        ("Lightning Strike",), ("Mountain", "Mountain", "Goliath Daydreamer")
+    )
+    _choose(env, "(Lightning Strike)")
+    _choose_until(env, "Pass priority", "Target Opponent", "Pay the")
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")  # Daydreamer's cast trigger resolves.
+    text = capture_text_decision(env).text
+    assert "dream counter" in text

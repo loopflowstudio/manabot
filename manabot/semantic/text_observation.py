@@ -1480,7 +1480,11 @@ class _Renderer:
     def _effect_object(self, reference: managym.EffectObject) -> str:
         if reference.object_id is None:
             raise TextEncodingError("unavailable shared-effect object")
-        if reference.incarnation is None:
+        # A spell is named by its stack entry, which one cast alone holds.
+        if reference.incarnation is None or any(
+            item.stack_object_id == reference.object_id
+            for item in self.state.stack_objects
+        ):
             return self.name(reference.object_id)
         try:
             return self.objects[reference.object_id, reference.incarnation]

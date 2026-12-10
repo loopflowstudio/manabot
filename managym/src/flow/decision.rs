@@ -3552,6 +3552,56 @@ impl Game {
         Some(space)
     }
 
+    /// Run the instructions that read the color `mana` was added as.
+    fn run_color_suffix(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        mana: &crate::state::mana::Mana,
+        then: Vec<Effect>,
+    ) {
+        let color = crate::state::mana::Color::COLORS
+            .into_iter()
+            .find(|&color| mana.mana[color as usize] > 0);
+        if let (Some(color), false) = (color, then.is_empty()) {
+            let mut child = EffectFrame::new(player, then);
+            child.bind_source(source, source);
+            child.chosen_value = Some(Box::new(ValueChoice::Color(color)));
+            child.completion = FrameCompletion::Continue;
+            self.run_frame(child);
+        }
+    }
+
+    /// The board a pending color choice would leave, when the choice also
+    /// changes it: a source that becomes the color it added can then be
+    /// convoked for that color. Payability is read from this board.
+    pub(super) fn after_color_suffix(&self, mana: &crate::state::mana::Mana) -> Option<Game> {
+        let Decision::ManaChoice {
+            player,
+            production: ManaProduction::Output { source, then, .. },
+            ..
+        } = &self.state.suspended_decision.as_ref()?.decision
+        else {
+            return None;
+        };
+        if then.is_empty() {
+            return None;
+        }
+        let (player, source, then) = (*player, *source, then.clone());
+        let mut probe = self.fork_unobserved();
+        let mut suspended = probe.state.suspended_decision_mut().take()?;
+        probe.run_color_suffix(player, source, mana, then);
+        if let Decision::ManaChoice {
+            production: ManaProduction::Output { then, .. },
+            ..
+        } = &mut suspended.decision
+        {
+            then.clear();
+        }
+        *probe.state.suspended_decision_mut() = Some(suspended);
+        Some(probe)
+    }
+
     /// Apply a mana mode and retain its next decision, before advancing the caller.
     pub(super) fn apply_mana_choice(&mut self, mut suspended: SuspendedResolution, mode: usize) {
         let Decision::ManaChoice {
@@ -3578,16 +3628,7 @@ impl Game {
         .map(|source| self.mana_origin(source));
         self.state.mana_pool_mut(player).add(mana, origin);
         if let ManaProduction::Output { source, then, .. } = production {
-            let color = crate::state::mana::Color::COLORS
-                .into_iter()
-                .find(|&color| mana.mana[color as usize] > 0);
-            if let (Some(color), false) = (color, then.is_empty()) {
-                let mut child = EffectFrame::new(player, std::mem::take(then));
-                child.bind_source(*source, *source);
-                child.chosen_value = Some(Box::new(ValueChoice::Color(color)));
-                child.completion = FrameCompletion::Continue;
-                self.run_frame(child);
-            }
+            self.run_color_suffix(player, *source, mana, std::mem::take(then));
         }
         if let Some(sink) = &mut self.ability_coverage {
             let key = match production {

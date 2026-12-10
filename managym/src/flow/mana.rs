@@ -6497,6 +6497,13 @@ impl Game {
         choices: &[Mana],
         mode: usize,
     ) -> bool {
+        if let Some(probe) = choices
+            .get(mode)
+            .and_then(|mana| self.after_color_suffix(mana))
+        {
+            let model = probe.payment_model(player, None);
+            return probe.mana_choice_payable(player, &model, choices, mode);
+        }
         if let Some(coupled) = &model.coupled {
             coupled.payable_after(
                 self.pooled_mana(player),

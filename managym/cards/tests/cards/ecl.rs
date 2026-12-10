@@ -11015,3 +11015,56 @@ fn twilight_diviner_copies_one_of_two_simultaneous_entrants() {
         battlefield_count(&s, 0, "Llanowar Elves") + battlefield_count(&s, 0, "Dawnhand Eulogist");
     assert_eq!(copies, 3);
 }
+
+/// The color it adds is the color it can then convoke with: the Island pays
+/// the activation, so a blue Wickermaw covers the second {U}.
+#[test]
+fn foraging_wickermaw_offers_the_color_it_will_convoke_with() {
+    let mut s = five_color_unfunded_setup(&["Foraging Wickermaw", "Disruptor of Currents"]);
+    let wickermaw = s.force_permanent_on_battlefield(0, "Foraging Wickermaw");
+    for land in ["Island", "Mountain", "Swamp", "Forest"] {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    let spell = force_new_card_in_hand(&mut s, 0, "Disruptor of Currents");
+
+    cast_card(&mut s, spell);
+    activate(&mut s, wickermaw, 0);
+
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(!s.action_space().actions.is_empty());
+}
+
+/// A host exiled to pay a cost leaves nothing for its Equipment to name, even
+/// before state-based actions unattach it (CR 400.7).
+#[test]
+fn equipment_names_no_host_while_the_host_is_a_paid_cost() {
+    let mut s = five_color_unfunded_setup(&[
+        "Champions of the Perfect",
+        "Llanowar Elves",
+        "Stalactite Dagger",
+        "Forest",
+    ]);
+    // The Dagger's changeling token is an Elf that ceases to exist in exile.
+    let entered = enter_and_settle(&mut s, "Stalactite Dagger");
+    let dagger = s.game().state.permanent_of(entered).unwrap();
+    let elf = s.battlefield_permanents_named(0, "Shapeshifter Token")[0];
+    let host = s.game().state.permanents[elf].as_ref().unwrap().object;
+    s.game_mut().state.permanents[dagger]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(host));
+    let champion = force_new_card_in_hand(&mut s, 0, "Champions of the Perfect");
+    // Distinct lands keep the mana payment a choice, so it stays pending.
+    for land in ["Forest", "Forest", "Island", "Mountain", "Swamp", "Plains"] {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+
+    cast_card(&mut s, champion);
+    let beheld = card_of(&s, elf);
+    select_card(&mut s, beheld);
+    assert!(s.game().state.permanents[elf].is_none());
+
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    assert!(view.agent_permanents.iter().all(|p| p.attached_to.is_none()));
+}
