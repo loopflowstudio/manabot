@@ -1604,6 +1604,34 @@ impl<'a> Projection<'a> {
             EventBinding::Exploit { exploiter } => {
                 self.object("exploiter", *exploiter);
             }
+            EventBinding::Draw {
+                owed,
+                start,
+                applied,
+            } => {
+                let rules = EventBinding::Draw {
+                    owed: owed.clone(),
+                    start: *start,
+                    applied: Vec::new(),
+                };
+                self.field("bind result", &rules);
+                if !applied.is_empty() {
+                    let applied: Vec<_> = applied
+                        .iter()
+                        .map(|(player, identity)| {
+                            let source =
+                                self.reference_slot(self.visible.reference(identity.source));
+                            (
+                                *player,
+                                source,
+                                identity.definition_index,
+                                identity.static_ability,
+                            )
+                        })
+                        .collect();
+                    self.field("applied replacements", &applied);
+                }
+            }
             // These variants contain only rules values and player identities.
             binding => self.field("bind result", binding),
         }

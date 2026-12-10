@@ -2783,7 +2783,7 @@ pub enum EffectValue {
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
     /// Matching casts by the controller strictly before the triggering spell.
-    SpellsCastBeforeTriggering(CardPredicate),
+    SpellsCastBeforeTriggering(Box<CardPredicate>),
     /// The amount the tapped creature contributes to station, with applicable statics.
     StationAmount,
     /// Number of objects named by a resolution result or selector.
@@ -2908,6 +2908,10 @@ pub enum PaymentCost {
     /// number of permanents chosen, so the cost is a fixed sacrifice once
     /// X is announced (`ActivatedAbilityDefinition::with_announced_x`).
     SacrificeX(crate::card::SacrificeCost),
+    /// "Tap X untapped [predicate] you control" (CR 107.1c, 602.2b): the
+    /// announced X is the number tapped, so the cost is a fixed `Tap` once X
+    /// is announced. X may be zero.
+    TapX(crate::card::TapCost),
     /// "Exile X [predicate] cards from your graveyard" (CR 107.1c, 602.2b),
     /// fixed to `ExileFromGraveyard { count: X }` once X is announced; X may
     /// be zero.
@@ -2995,6 +2999,7 @@ impl PaymentCost {
             | Self::RemoveCounters { .. }
             | Self::RemoveCountersX { .. }
             | Self::SacrificeX(_)
+            | Self::TapX(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
@@ -3195,6 +3200,7 @@ impl PaymentCost {
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
+            | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
             | Self::RemoveCountersX { .. }
@@ -6078,6 +6084,7 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::TapPower { .. } => read == ContextRead::SourceObject,
+            Self::TapX(cost) => cost.another && read == ContextRead::SourceObject,
             Self::Tap(cost, toward) => {
                 (cost.another || *toward == Toward::Station) && read == ContextRead::SourceObject
             }
@@ -6114,6 +6121,7 @@ impl PaymentCost {
             | Self::Forage
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
+            | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
             | Self::Exile { .. }

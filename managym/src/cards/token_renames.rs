@@ -1316,6 +1316,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     // `CastChoices.alternative` carries the web-slinging choice.
     (Field, "web_slinging", None),
     (Field, "web_slinging_index", None),
+    // The one keyword question became a keyword-valued field.
+    (Field, "has_flashback", Some("play_keyword")),
     (Variant, "Redirect::Exile", Some("ReplacementZone::Exile")),
     (
         Variant,

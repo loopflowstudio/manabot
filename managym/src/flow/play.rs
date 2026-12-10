@@ -3248,6 +3248,12 @@ impl Game {
                 )
         } else if let Some(kind) = ability.remove_counters_x() {
             source.counter_count(kind)
+        } else if let Some(tap) = ability.tap_x() {
+            // The most that could be tapped; the announced ability's payment
+            // then decides how many the rest of the cost leaves free.
+            let asker = Asker::if_present(self.permanent_object(permanent));
+            self.tap_cost_candidates(player, tap, asker, Some(permanent))
+                .count() as i32
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {
             let source_object = self.permanent_object(permanent);
             self.graveyard_exile_matches(player, source_object, None, predicate)

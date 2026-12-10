@@ -2239,6 +2239,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                         **effect,
                         ReplacementEffect::ModifyDamage { .. }
                             | ReplacementEffect::DrawInstead { .. }
+                            | ReplacementEffect::ModifyDraw { .. }
                     ),
                     "{}: no reader unwraps ActiveIf around {effect:?}",
                     card.name
