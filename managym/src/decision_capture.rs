@@ -347,6 +347,7 @@ mod tests {
     #[test]
     fn a_stack_spell_effect_binds_its_hidden_source_definition() {
         use crate::state::{
+            ability::DamageKind,
             effect::{Affected, EffectDuration, Modification},
             player::{DecklistDisclosure, GameSetup},
             zone::ZoneType,
@@ -384,7 +385,7 @@ mod tests {
             Some(hidden),
             caster,
             [Affected::Object(spell)],
-            Modification::DamageCantBePrevented,
+            Modification::DamageCantBePrevented(DamageKind::Any),
             EffectDuration::EndOfTurn,
         );
         let capture = game.capture_decision(viewer, 0).unwrap();
