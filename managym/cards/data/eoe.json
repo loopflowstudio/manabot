@@ -401,6 +401,25 @@
     "text_box": "When this Equipment enters, create a 2/2 colorless Robot artifact creature token and attach this Equipment to it.\nEquipped creature gets +1/+2 and has flying.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "eoe.beamsaw_prospector",
+    "scryfall_id": "6f717a3f-c6db-4e8d-8b62-6361ab33d000",
+    "name": "Beamsaw Prospector",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
     "key": "eoe.beyond_the_quiet",
     "scryfall_id": "ce503869-8130-4afe-9691-4e90376b4bc4",
     "name": "Beyond the Quiet",
@@ -446,6 +465,34 @@
       }
     ],
     "text_box": "When this enchantment enters, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")\nEach creature you control enters with an additional +1/+1 counter on it for each land that entered the battlefield under your control this turn."
+  },
+  {
+    "key": "eoe.biomechan_engineer",
+    "scryfall_id": "7edcef2c-029c-46bd-bfeb-ff56a57dd63a",
+    "name": "Biomechan Engineer",
+    "mana_cost": "{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Artificer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{8}",
+        "effects": [
+          {"effect": "DrawCards", "count": 2},
+          {"effect": "CreateToken", "token": "token.robot_2_2", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")\n{8}: Draw two cards and create a 2/2 colorless Robot artifact creature token."
   },
   {
     "key": "eoe.biotech_specialist",
@@ -1027,6 +1074,35 @@
       }
     ],
     "text_box": "This spell costs {1} less to cast if it targets a blocking creature.\nTarget creature gets +2/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
+    "key": "eoe.dauntless_scrapbot",
+    "scryfall_id": "0efe5342-42b7-4f49-b4b4-d77055508c4d",
+    "name": "Dauntless Scrapbot",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}}
+              },
+              "to": "Exile"
+            },
+            {"effect": "CreateToken", "token": "token.lander", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, exile each opponent's graveyard. Create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
   },
   {
     "key": "eoe.dawnsire_sunstar_dreadnought",
@@ -1617,6 +1693,25 @@
     "text_box": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nDestroy target creature or Spacecraft."
   },
   {
+    "key": "eoe.emergency_eject",
+    "scryfall_id": "fc98b2d4-86fc-4c47-b2a7-1f3c89463607",
+    "name": "Emergency Eject",
+    "mana_cost": "{2}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy target nonland permanent. Its controller creates a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
     "key": "eoe.emissary_escort",
     "scryfall_id": "b52ba87f-3ac7-4f32-901c-d089df979f94",
     "name": "Emissary Escort",
@@ -1740,6 +1835,30 @@
       }
     ],
     "text_box": "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n1+ | Whenever an opponent discards a card, they lose 3 life.\n8+ | Flying, deathtouch\nWhenever this Spacecraft attacks, each opponent discards a card. Each opponent who can't loses 3 life."
+  },
+  {
+    "key": "eoe.eumidian_terrabotanist",
+    "scryfall_id": "64fb2981-86ed-478a-89cd-c6bb078a5bc7",
+    "name": "Eumidian Terrabotanist",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Druid"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, you gain 1 life."
   },
   {
     "key": "eoe.eusocial_engineering",
@@ -2286,6 +2405,25 @@
     "text_box": "This spell costs {X} less to cast, where X is the number of differently named lands you control."
   },
   {
+    "key": "eoe.galactic_wayfarer",
+    "scryfall_id": "85b898d2-050f-49a2-87af-07d54d105336",
+    "name": "Galactic Wayfarer",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
     "key": "eoe.galvanizing_sawship",
     "scryfall_id": "5bbce9fb-401f-4e78-acd5-9d3b506687fd",
     "name": "Galvanizing Sawship",
@@ -2351,6 +2489,77 @@
     "text_box": "{T}, Tap an untapped permanent you control: Add one mana of any color."
   },
   {
+    "key": "eoe.genemorph_imago",
+    "scryfall_id": "40f0ecf7-f49e-46ff-aa5b-9ff5361b72c5",
+    "name": "Genemorph Imago",
+    "mana_cost": "{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Druid"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Land"
+                        }
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 6
+                  },
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"SetBasePt": {"power": 6, "toughness": 6}},
+                      "duration": "EndOfTurn"
+                    }
+                  ],
+                  "otherwise": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nLandfall — Whenever a land you control enters, target creature has base power and toughness 3/3 until end of turn. If you control six or more lands, that creature has base power and toughness 6/6 until end of turn instead."
+  },
+  {
     "key": "eoe.germinating_wurm",
     "scryfall_id": "fcde173a-6314-4904-bddd-68b2ab1e4867",
     "name": "Germinating Wurm",
@@ -2401,6 +2610,64 @@
       }
     ],
     "text_box": "This spell costs {3} less to cast if you've cast another spell this turn."
+  },
+  {
+    "key": "eoe.glacier_godmaw",
+    "scryfall_id": "d3291c51-e963-4970-813d-9a06a47aa71e",
+    "name": "Glacier Godmaw",
+    "mana_cost": "{5}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Leviathan"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["haste", "vigilance"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")\nLandfall — Whenever a land you control enters, creatures you control get +1/+1 and gain vigilance and haste until end of turn."
   },
   {
     "key": "eoe.gravblade_heavy",
@@ -2590,6 +2857,51 @@
     "text_box": "Enchant artifact you control\nWhen this Aura enters, exile target creature an opponent controls until this Aura leaves the battlefield.\nEnchanted permanent has ward {1}."
   },
   {
+    "key": "eoe.harmonious_grovestrider",
+    "scryfall_id": "e320abed-f145-42d3-b402-4f82e3a56389",
+    "name": "Harmonious Grovestrider",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "statics": [
+      {"Ward": {"Mana": "{2}"}},
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nHarmonious Grovestrider's power and toughness are each equal to the number of lands you control."
+  },
+  {
     "key": "eoe.honor",
     "scryfall_id": "d0b4e925-1d59-41a1-bc06-9982695d778f",
     "name": "Honor",
@@ -2617,6 +2929,38 @@
     "toughness": 1,
     "keywords": ["deathtouch"],
     "text_box": "Deathtouch"
+  },
+  {
+    "key": "eoe.icecave_crasher",
+    "scryfall_id": "e6c1ed0c-0c0d-47a7-8ebc-67854cb226e0",
+    "name": "Icecave Crasher",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nLandfall — Whenever a land you control enters, this creature gets +1/+0 until end of turn."
   },
   {
     "key": "eoe.icetill_explorer",
@@ -4121,6 +4465,26 @@
     "text_box": "Indestructible (Effects that say \"destroy\" don't destroy this artifact.)\n{2}, {T}, Sacrifice this artifact: You gain 3 life.\nWhen this artifact is put into a graveyard from the battlefield, draw a card."
   },
   {
+    "key": "eoe.orbital_plunge",
+    "scryfall_id": "2dc7cc17-5319-4694-99c6-8c56a0b40a44",
+    "name": "Orbital Plunge",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 6,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "Compare", "left": "ExcessDamage", "op": "Gt", "right": 0},
+        "then": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+      }
+    ],
+    "text_box": "Orbital Plunge deals 6 damage to target creature. If excess damage was dealt this way, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
     "key": "eoe.oreplate_pangolin",
     "scryfall_id": "90209957-95db-4b59-979a-316d14ef876c",
     "name": "Oreplate Pangolin",
@@ -4755,6 +5119,38 @@
     "text_box": "Haste\nWarp {1}{R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.remnant_elemental",
+    "scryfall_id": "830d5532-3b24-470e-912f-f0f5df1cb530",
+    "name": "Remnant Elemental",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nLandfall — Whenever a land you control enters, this creature gets +2/+0 until end of turn."
+  },
+  {
     "key": "eoe.requiem_monolith",
     "scryfall_id": "2c44310c-80e2-4398-9b7a-097eca86ee48",
     "name": "Requiem Monolith",
@@ -5011,6 +5407,18 @@
     "text_box": "Double strike, vigilance\nSpells you cast have affinity for artifacts. (They cost {1} less to cast for each artifact you control.)"
   },
   {
+    "key": "eoe.samis_curiosity",
+    "scryfall_id": "703ad0f3-bd05-42b0-85fb-0cd37807dc91",
+    "name": "Sami's Curiosity",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "GainLife", "amount": 2},
+      {"effect": "CreateToken", "token": "token.lander", "count": 1}
+    ],
+    "text_box": "You gain 2 life. Create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
     "key": "eoe.scour_for_scrap",
     "scryfall_id": "517d1b00-7ec4-489a-ac52-657da24a6379",
     "name": "Scour for Scrap",
@@ -5176,6 +5584,38 @@
     "text_box": "{T}: Add {C}.\n{2}, {T}, Tap X untapped artifacts you control: Target creature gets +X/+0 until end of turn. Activate only as a sorcery.\n{5}, {T}: Create a 2/2 colorless Robot artifact creature token."
   },
   {
+    "key": "eoe.seedship_agrarian",
+    "scryfall_id": "2fc7946d-37b0-4dc8-9daa-8d2204d8e4d2",
+    "name": "Seedship Agrarian",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Scientist"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature becomes tapped, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")\nLandfall — Whenever a land you control enters, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "eoe.seedship_broodtender",
     "scryfall_id": "1abc176f-2ccf-4371-b4b5-030dd99ff7fc",
     "name": "Seedship Broodtender",
@@ -5215,6 +5655,32 @@
       }
     ],
     "text_box": "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\n{3}{B}{G}, Sacrifice this creature: Return target creature or Spacecraft card from your graveyard to the battlefield. Activate only as a sorcery."
+  },
+  {
+    "key": "eoe.seedship_impact",
+    "scryfall_id": "d060d95f-f33a-4fc0-b002-c394d4cd82ce",
+    "name": "Seedship Impact",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Destroy", "what": "Target"},
+          {
+            "effect": "If",
+            "condition": {"if": "TargetMatches", "predicate": {"max_mana_value": 2}},
+            "then": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy target artifact or enchantment. If its mana value was 2 or less, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
   },
   {
     "key": "eoe.selfcraft_mechan",
@@ -5971,6 +6437,69 @@
     "text_box": "At the beginning of your end step, if you control two or more tapped creatures, put a +1/+1 counter on target creature you control.\n{2}, Remove a +1/+1 counter from a creature you control: Tap target artifact or creature."
   },
   {
+    "key": "eoe.sunstar_expansionist",
+    "scryfall_id": "93b0e6e5-9fb6-4342-9322-1a4cc09a7a76",
+    "name": "Sunstar Expansionist",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Gt",
+            "right": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, if an opponent controls more lands than you, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")\nLandfall — Whenever a land you control enters, this creature gets +1/+0 until end of turn."
+  },
+  {
     "key": "eoe.sunstar_lightsmith",
     "scryfall_id": "5f60b09d-9814-4a36-a57d-59b0e04c1c2f",
     "name": "Sunstar Lightsmith",
@@ -6690,6 +7219,38 @@
       }
     ],
     "text_box": "Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards. Do this only once each turn."
+  },
+  {
+    "key": "eoe.territorial_bruntar",
+    "scryfall_id": "dbb25585-6048-4a85-828e-675bf0da6508",
+    "name": "Territorial Bruntar",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+              "effects": [{"effect": "GrantPlay", "what": "Selected", "until": "ThisTurn"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nLandfall — Whenever a land you control enters, exile cards from the top of your library until you exile a nonland card. You may cast that card this turn."
   },
   {
     "key": "eoe.tezzeret_cruel_captain",

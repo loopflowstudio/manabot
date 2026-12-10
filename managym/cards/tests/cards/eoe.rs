@@ -9883,3 +9883,275 @@ fn cryoshatter_on_a_tapped_creature_does_nothing_until_it_taps_again() {
     assert!(tapped(&s, giant));
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant"), [giant]);
 }
+
+// Landers and landfall.
+
+use crate::support::{game::enter_battlefield, play::cast};
+use managym::state::{card::Keywords, effect::EffectDuration};
+
+fn landers(s: &Scenario, player: usize) -> usize {
+    s.battlefield_permanents_named(player, "Lander Token").len()
+}
+
+/// Put a Forest onto the battlefield and resolve whatever its entry triggers.
+fn landfall(s: &mut Scenario) {
+    enter_and_settle(s, "Forest");
+}
+
+#[test]
+fn landers_come_from_entering_creatures_and_spells() {
+    for name in [
+        "Biomechan Engineer",
+        "Galactic Wayfarer",
+        "Glacier Godmaw",
+        "Dauntless Scrapbot",
+        "Sami's Curiosity",
+    ] {
+        let mut s = cohort(&[name]);
+        if name == "Sami's Curiosity" {
+            cast(&mut s, name);
+            settle(&mut s);
+            s.assert_life(0, 22);
+        } else {
+            enter_and_settle(&mut s, name);
+        }
+        assert_eq!((landers(&s, 0), landers(&s, 1)), (1, 0), "{name}");
+    }
+}
+
+#[test]
+fn beamsaw_prospector_leaves_a_lander_when_it_dies() {
+    let mut s = cohort(&["Beamsaw Prospector", "Lightning Bolt"]);
+    let prospector = on_board(&mut s, "Beamsaw Prospector");
+    bolt(&mut s, prospector);
+    settle(&mut s);
+    assert_eq!(landers(&s, 0), 1);
+}
+
+#[test]
+fn biomechan_engineer_draws_two_and_makes_a_robot() {
+    let mut s = cohort(&["Biomechan Engineer"]);
+    let engineer = on_board(&mut s, "Biomechan Engineer");
+    activate(&mut s, engineer, 0);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Token").len(), 1);
+}
+
+#[test]
+fn dauntless_scrapbot_exiles_only_opposing_graveyards() {
+    let mut s = cohort(&["Dauntless Scrapbot", "Gray Ogre"]);
+    let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    enter_and_settle(&mut s, "Dauntless Scrapbot");
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+    let theirs = s.game().state.zones.successor(theirs).unwrap();
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+}
+
+/// The Lander goes to the permanent's controller, who need not own it and gets
+/// it even when the permanent survives.
+#[test]
+fn emergency_eject_gives_the_controller_a_lander() {
+    for (indestructible, stolen) in [(false, false), (true, false), (false, true)] {
+        let mut s = cohort(&["Emergency Eject", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if indestructible {
+            until_end_of_turn(
+                &mut s,
+                ogre,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+            );
+        }
+        if stolen {
+            let affected = s.game().affected_permanent(ogre).unwrap();
+            s.game_mut().apply_continuous(
+                None,
+                PlayerId(0),
+                [affected],
+                Modification::Control,
+                EffectDuration::Indefinite,
+            );
+        }
+        cast(&mut s, "Emergency Eject");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let controller = usize::from(!stolen);
+        assert_eq!(landers(&s, controller), 1, "{indestructible} {stolen}");
+        assert_eq!(landers(&s, 1 - controller), 0);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            usize::from(indestructible)
+        );
+    }
+}
+
+/// CR 120.4a: only damage beyond lethal, counting marked damage, is excess.
+#[test]
+fn orbital_plunge_makes_a_lander_only_for_excess_damage() {
+    for (name, counters, marked, lander) in [
+        ("Hill Giant", 0, false, 1),
+        ("Hill Giant", 3, false, 0),
+        ("Wall of Stone", 0, false, 0),
+        ("Wall of Stone", 0, true, 1),
+    ] {
+        let mut s = cohort(&["Orbital Plunge", "Lightning Bolt", name]);
+        let creature = on_board(&mut s, name);
+        if counters > 0 {
+            set_counters(&mut s, creature, CounterKind::PlusOnePlusOne, counters);
+        }
+        if marked {
+            bolt(&mut s, creature);
+        }
+        cast(&mut s, "Orbital Plunge");
+        assert!(s.choose_target(Target::Permanent(creature)));
+        settle(&mut s);
+        assert_eq!(landers(&s, 0), lander, "{name} {counters} {marked}");
+    }
+}
+
+#[test]
+fn seedship_impact_makes_a_lander_for_mana_value_two_or_less() {
+    for (name, indestructible, lander) in [
+        ("Sol Ring", false, 1),
+        ("Prophetic Prism", false, 1),
+        ("Chromatic Lantern", false, 0),
+        ("Sol Ring", true, 1),
+    ] {
+        let mut s = cohort(&["Seedship Impact", name]);
+        let artifact = s.force_permanent_on_battlefield(1, name);
+        if indestructible {
+            until_end_of_turn(
+                &mut s,
+                artifact,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+            );
+        }
+        cast(&mut s, "Seedship Impact");
+        assert!(s.choose_target(Target::Permanent(artifact)));
+        settle(&mut s);
+        assert_eq!(landers(&s, 0), lander, "{name}");
+        assert_eq!(
+            s.battlefield_permanents_named(1, name).len(),
+            usize::from(indestructible)
+        );
+    }
+}
+
+#[test]
+fn seedship_agrarian_makes_a_lander_when_tapped_and_grows_with_lands() {
+    let mut s = cohort(&["Seedship Agrarian"]);
+    let agrarian = on_board(&mut s, "Seedship Agrarian");
+    clear_summoning_sickness(&mut s, agrarian);
+    landfall(&mut s);
+    assert_eq!(counters_of(&s, agrarian, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(landers(&s, 0), 0);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, agrarian);
+    settle(&mut s);
+    assert_eq!(landers(&s, 0), 1);
+}
+
+#[test]
+fn sunstar_expansionist_needs_an_opponent_with_more_lands() {
+    for opposing in [0, 1] {
+        let mut s = cohort(&["Sunstar Expansionist"]);
+        for _ in 0..opposing {
+            s.force_permanent_on_battlefield(1, "Forest");
+        }
+        enter_and_settle(&mut s, "Sunstar Expansionist");
+        assert_eq!(landers(&s, 0), opposing);
+        let expansionist = s.battlefield_permanents_named(0, "Sunstar Expansionist")[0];
+        landfall(&mut s);
+        assert_eq!(s.game().characteristics(expansionist).pt(), (3, 3));
+    }
+}
+
+#[test]
+fn landfall_pumps_and_life_gain_read_their_own_creature() {
+    let mut s = cohort(&[
+        "Icecave Crasher",
+        "Remnant Elemental",
+        "Eumidian Terrabotanist",
+    ]);
+    let crasher = on_board(&mut s, "Icecave Crasher");
+    let elemental = on_board(&mut s, "Remnant Elemental");
+    on_board(&mut s, "Eumidian Terrabotanist");
+    enter_battlefield(&mut s, "Forest");
+    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(crasher).pt(), (5, 4));
+    assert_eq!(s.game().characteristics(elemental).pt(), (2, 4));
+    s.assert_life(0, 21);
+}
+
+/// The set is fixed as the ability resolves (CR 611.2c).
+#[test]
+fn glacier_godmaw_pumps_the_creatures_present_on_resolution() {
+    let mut s = cohort(&["Glacier Godmaw", "Gray Ogre", "Hill Giant"]);
+    on_board(&mut s, "Glacier Godmaw");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    landfall(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    assert!(keywords(&s, ogre).has(Keyword::Vigilance));
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    let later = on_board(&mut s, "Hill Giant");
+    assert_eq!(s.game().characteristics(later).pt(), (3, 3));
+    assert!(!keywords(&s, later).has(Keyword::Vigilance));
+}
+
+#[test]
+fn genemorph_imago_sets_base_size_by_the_land_count_on_resolution() {
+    for (lands, size) in [(4, 3), (5, 6)] {
+        let mut s = cohort(&["Genemorph Imago", "Hill Giant"]);
+        on_board(&mut s, "Genemorph Imago");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+        for index in 0..lands {
+            s.force_permanent_on_battlefield(0, ["Forest", "Island"][index / 4]);
+        }
+        enter_battlefield(&mut s, "Plains");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(giant).pt(),
+            (size + 1, size + 1),
+            "{lands}"
+        );
+    }
+}
+
+#[test]
+fn harmonious_grovestrider_counts_its_controllers_lands() {
+    let mut s = cohort(&["Harmonious Grovestrider"]);
+    s.force_permanent_on_battlefield(1, "Forest");
+    on_board(&mut s, "Forest");
+    let strider = on_board(&mut s, "Harmonious Grovestrider");
+    assert_eq!(s.game().characteristics(strider).pt(), (1, 1));
+    on_board(&mut s, "Island");
+    assert_eq!(s.game().characteristics(strider).pt(), (2, 2));
+}
+
+#[test]
+fn territorial_bruntar_grants_the_first_nonland_card_for_the_turn() {
+    let mut s = cohort(&["Territorial Bruntar", "Lightning Bolt"]);
+    on_board(&mut s, "Territorial Bruntar");
+    let top = pin_top(&mut s, &["Island", "Swamp", "Lightning Bolt"]);
+    enter_battlefield(&mut s, "Mountain");
+    s.pass_priority();
+    settle(&mut s);
+    let exiled: Vec<_> = top
+        .iter()
+        .map(|card| s.game().state.zones.successor(*card).unwrap())
+        .collect();
+    for card in &exiled {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+    assert!(castable(&mut s, exiled[2]));
+    assert!(!castable(&mut s, exiled[0]));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, exiled[2]));
+}
