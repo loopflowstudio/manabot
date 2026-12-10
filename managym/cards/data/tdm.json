@@ -404,6 +404,28 @@
     "text_box": "When this creature enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nRenew — {2}{U}, Exile this card from your graveyard: Tap target creature an opponent controls and put a stun counter on it. Activate only as a sorcery."
   },
   {
+    "key": "tdm.cori_mountain_stalwart",
+    "scryfall_id": "b6cbf54e-f30e-4e7b-b17c-217fa424971c",
+    "name": "Cori Mountain Stalwart",
+    "mana_cost": "{1}{W}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flurry — Whenever you cast your second spell each turn, this creature deals 2 damage to each opponent and you gain 2 life."
+  },
+  {
     "key": "tdm.dalkovan_packbeasts",
     "scryfall_id": "4df7b253-6107-47d6-b650-cb4d3e0aec6b",
     "name": "Dalkovan Packbeasts",
@@ -464,6 +486,26 @@
       }
     ],
     "text_box": "Whenever this creature attacks, you may pay {1}{W}. If you do, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.devoted_duelist",
+    "scryfall_id": "bbf9c673-37b4-48ed-a9ea-13f8e3e6c47b",
+    "name": "Devoted Duelist",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Monk"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Haste\nFlurry — Whenever you cast your second spell each turn, this creature deals 1 damage to each opponent."
   },
   {
     "key": "tdm.dirgur_island_dragon",
@@ -627,6 +669,46 @@
     "text_box": "Reach\nWhen this creature enters, it endures 3. (Put three +1/+1 counters on it or create a 3/3 white Spirit creature token.)"
   },
   {
+    "key": "tdm.equilibrium_adept",
+    "scryfall_id": "a4ba6d74-c6be-4a5e-8859-b791bb6b8f51",
+    "name": "Equilibrium Adept",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dog", "Monk"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["double_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card.\nFlurry — Whenever you cast your second spell each turn, this creature gains double strike until end of turn."
+  },
+  {
     "key": "tdm.feral_deathgorger",
     "scryfall_id": "a147b94f-dfcf-44ce-8a73-b2fe6c4efc0e",
     "name": "Feral Deathgorger",
@@ -765,6 +847,48 @@
       }
     ],
     "text_box": "Whenever this creature enters or attacks, it endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.jeskai_devotee",
+    "scryfall_id": "27f31f9c-7149-4608-9b18-b3530a2efd4a",
+    "name": "Jeskai Devotee",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Orc", "Monk"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flurry — Whenever you cast your second spell each turn, this creature gets +1/+1 until end of turn.\n{1}: Add {U}, {R}, or {W}. Activate only once each turn."
   },
   {
     "key": "tdm.kheru_goldkeeper",
@@ -1204,6 +1328,28 @@
       {"effect": "If", "condition": "Kicked", "then": [{"effect": "Surveil", "count": 2}]}
     ],
     "text_box": "As an additional cost to cast this spell, you may behold a Dragon. (You may choose a Dragon you control or reveal a Dragon card from your hand.)\nTarget creature you control deals damage equal to its power to target creature or planeswalker. If a Dragon was beheld, surveil 2."
+  },
+  {
+    "key": "tdm.poised_practitioner",
+    "scryfall_id": "bb25366d-a647-4c5e-bcc7-7e54659aacbd",
+    "name": "Poised Practitioner",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "Scry", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flurry — Whenever you cast your second spell each turn, put a +1/+1 counter on this creature. Scry 1."
   },
   {
     "key": "tdm.purging_stormbrood",
@@ -2264,6 +2410,61 @@
     "text_box": "At the beginning of your end step, put a +1/+1 counter on this creature.\nWhenever another nontoken creature you control enters, it endures X, where X is the number of counters on this creature. (Put X +1/+1 counters on the creature that entered or create an X/X white Spirit creature token.)"
   },
   {
+    "key": "tdm.wayspeaker_bodyguard",
+    "scryfall_id": "5e5b2324-69fe-4105-b6f8-14dfbe359d59",
+    "name": "Wayspeaker Bodyguard",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Orc", "Monk"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "none_of": [{"card_type": "Land"}],
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ],
+                "max_mana_value": 2
+              },
+              "to": "Hand"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return target nonland permanent card with mana value 2 or less from your graveyard to your hand.\nFlurry — Whenever you cast your second spell each turn, tap target creature an opponent controls."
+  },
+  {
     "key": "tdm.whirlwing_stormbrood",
     "scryfall_id": "56a25eb1-bdb8-4f86-8d9a-3055ad1b2a13",
     "name": "Whirlwing Stormbrood",
@@ -2343,6 +2544,26 @@
       }
     ],
     "text_box": "Target creature gets +3/+0 and gains haste until end of turn.\nHarmonize {4}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.wingblade_disciple",
+    "scryfall_id": "71de7dca-0231-4407-86a0-c7fc95f5aaa0",
+    "name": "Wingblade Disciple",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [{"effect": "CreateToken", "token": "token.bird_1_1_w_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nFlurry — Whenever you cast your second spell each turn, create a 1/1 white Bird creature token with flying."
   },
   {
     "key": "tdm.winternight_stories",

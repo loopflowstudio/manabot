@@ -7,12 +7,12 @@ use managym::state::permission::{PlayDuration, PlayTerms};
 use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_unfunded_setup,
-        force_new_card_in_hand, move_card, move_to_hand, plant_in_graveyard,
+        force_new_card_in_hand, move_card, move_to_hand, pin_library_top, plant_in_graveyard,
         response_priority_setup, set_counters, Scenario,
     },
     inspect::{
-        can_cast, card_of, counters_of, hand, keywords, library_card, now, observed, offer_labels,
-        offered_cards, tapped, top_spell, zone_of,
+        can_cast, can_play_land, card_of, counters_of, hand, keywords, library_card, now, observed, offer_labels,
+        offered_cards, offered_targets, tapped, top_spell, zone_of,
     },
     play::{
         activate, attack_with, cast_card, choose, choose_mode, enter_and_settle, pass_until,
@@ -2733,4 +2733,184 @@ fn naga_fleshcrafter_copies_on_entry_and_renews_copies_until_end_of_turn() {
     assert_eq!(power(&s, lions), 3, "a Hill Giant without its counter");
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(power(&s, lions), 2);
+}
+
+// Flurry: "Whenever you cast your second spell each turn".
+
+/// A main-phase board for the first seat with `lions` Savannah Lions in hand,
+/// each paid by one white mana in the pool.
+fn flurry_board(creature: &str, extra: &[&str], lions: usize) -> (Scenario, Vec<ObjectId>) {
+    let mut names = vec![creature, "Savannah Lions"];
+    names.extend(extra);
+    let mut s = five_color_unfunded_setup(&names);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(0, StepKind::Main);
+    let lions = (0..lions)
+        .map(|_| force_new_card_in_hand(&mut s, 0, "Savannah Lions"))
+        .collect::<Vec<_>>();
+    s.set_player_mana_pool(0, &"W".repeat(lions.len()));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, lions)
+}
+
+/// Cast the next Lions and resolve it; the first spell never triggers Flurry.
+fn first_spell(s: &mut Scenario, lions: ObjectId) {
+    cast_card(s, lions);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "no trigger yet");
+    resolve_top(s);
+}
+
+/// The spells cast before the Flurry creature entered still count, and the
+/// third spell of the turn is not a second one.
+#[test]
+fn flurry_counts_spells_cast_before_the_creature_entered() {
+    let (mut s, lions) = flurry_board("Devoted Duelist", &[], 3);
+    first_spell(&mut s, lions[0]);
+    let duelist = s.force_permanent_on_battlefield(0, "Devoted Duelist");
+    assert!(keywords(&s, duelist).has(Keyword::Haste));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, lions[1]);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    cast_card(&mut s, lions[2]);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn cori_mountain_stalwart_drains_on_the_second_spell() {
+    let (mut s, lions) = flurry_board("Cori Mountain Stalwart", &[], 2);
+    s.force_permanent_on_battlefield(0, "Cori Mountain Stalwart");
+    first_spell(&mut s, lions[0]);
+    cast_card(&mut s, lions[1]);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn wingblade_disciple_makes_a_flying_bird() {
+    let (mut s, lions) = flurry_board("Wingblade Disciple", &[], 2);
+    s.force_permanent_on_battlefield(0, "Wingblade Disciple");
+    first_spell(&mut s, lions[0]);
+    cast_card(&mut s, lions[1]);
+    settle(&mut s);
+    let birds = s.battlefield_permanents_named(0, "Bird Token");
+    assert_eq!(birds.len(), 1);
+    assert!(keywords(&s, birds[0]).has(Keyword::Flying));
+}
+
+#[test]
+fn poised_practitioner_grows_and_scries() {
+    let (mut s, lions) = flurry_board("Poised Practitioner", &[], 2);
+    let practitioner = s.force_permanent_on_battlefield(0, "Poised Practitioner");
+    first_spell(&mut s, lions[0]);
+    cast_card(&mut s, lions[1]);
+    resolve_top(&mut s);
+    assert_eq!(plus_one(&s, practitioner), 1);
+    assert!(
+        s.game().state.suspended_decision.is_some(),
+        "the scry is a choice"
+    );
+}
+
+/// The {1} mana ability filters one mana into any of three colors, once a turn.
+#[test]
+fn jeskai_devotee_filters_once_a_turn_and_pumps_on_the_second_spell() {
+    let (mut s, lions) = flurry_board("Jeskai Devotee", &["Wind Drake"], 2);
+    let devotee = s.force_permanent_on_battlefield(0, "Jeskai Devotee");
+    first_spell(&mut s, lions[0]);
+    cast_card(&mut s, lions[1]);
+    settle(&mut s);
+    assert_eq!(observed(&s, devotee).power, 3);
+    assert_eq!(observed(&s, devotee).toughness, 3);
+
+    let drakes = [0, 1].map(|_| force_new_card_in_hand(&mut s, 0, "Wind Drake"));
+    // Colorless only: the Drake's {U} has to come from the Devotee.
+    s.set_player_mana_pool(0, "CCCCCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, drakes[0]));
+    cast_card(&mut s, drakes[0]);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    assert!(!can_cast(&s, drakes[1]), "activated already this turn");
+}
+
+#[test]
+fn equilibrium_adept_gains_double_strike_until_end_of_turn() {
+    let (mut s, lions) = flurry_board("Equilibrium Adept", &[], 2);
+    let adept = s.force_permanent_on_battlefield(0, "Equilibrium Adept");
+    first_spell(&mut s, lions[0]);
+    cast_card(&mut s, lions[1]);
+    settle(&mut s);
+    assert!(keywords(&s, adept).has(Keyword::DoubleStrike));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, adept).has(Keyword::DoubleStrike));
+}
+
+/// The exiled card is playable at its usual time, lands included, until the
+/// end of your next turn.
+#[test]
+fn equilibrium_adept_exiles_a_card_playable_through_your_next_turn() {
+    let mut s = five_color_unfunded_setup(&["Equilibrium Adept"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let top = pin_library_top(&mut s, 0, &["Mountain"])[0];
+    enter_and_settle(&mut s, "Equilibrium Adept");
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    let land = now(&s, top);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, land));
+    s.advance_to_active_step(1, StepKind::Main);
+    pass_to_player_zero(&mut s);
+    assert!(!can_play_land(&s, land), "not on the opponent's turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(can_play_land(&s, land));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!can_play_land(&s, land), "the permission ended");
+}
+
+/// The enters trigger reads mana value in the graveyard, where {X} is 0, and
+/// offers only nonland permanent cards.
+#[test]
+fn wayspeaker_bodyguard_returns_a_small_permanent_and_taps_on_flurry() {
+    let mut s = five_color_unfunded_setup(&[
+        "Wayspeaker Bodyguard",
+        "Pterafractyl",
+        "Hill Giant",
+        "Savannah Lions",
+        "Nature's Rhythm",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(0, StepKind::Main);
+    let [ptera, ..] = [
+        "Pterafractyl",
+        "Hill Giant",
+        "Forest",
+        "Nature's Rhythm",
+        "Savannah Lions",
+    ]
+    .map(|name| plant_in_graveyard(&mut s, 0, name));
+    let ptera = now(&s, ptera);
+    enter_with_triggers_stacked(&mut s, "Wayspeaker Bodyguard");
+    let offered = offered_targets(&s);
+    assert_eq!(offered.len(), 2, "the Pterafractyl and the Lions: {offered:?}");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::GraveyardCard(o), .. } if *o == ptera),
+    );
+    settle(&mut s);
+    assert!(hand(&s, 0).contains(&now(&s, ptera)));
+
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let lions = [0, 1].map(|_| force_new_card_in_hand(&mut s, 0, "Savannah Lions"));
+    s.set_player_mana_pool(0, "WW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    first_spell(&mut s, lions[0]);
+    cast_card(&mut s, lions[1]);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    settle(&mut s);
+    assert!(tapped(&s, giant));
 }
