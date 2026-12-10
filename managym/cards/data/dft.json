@@ -424,6 +424,21 @@
     "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\n{T}: Add {C}.\nMax speed — {T}: Target creature gains haste until end of turn."
   },
   {
+    "key": "dft.ancient_vendetta",
+    "scryfall_id": "230301f2-f288-4b13-9f62-e649ad8357bb",
+    "name": "Ancient Vendetta",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "NameAndExileFromTargetPlayer",
+        "player": {"Target": {"players": "Opponent"}},
+        "count": 4
+      }
+    ],
+    "text_box": "Choose a card name. Search target opponent's graveyard, hand, and library for up to four cards with that name and exile them. Then that player shuffles."
+  },
+  {
     "key": "dft.apocalypse_runner",
     "scryfall_id": "971286f5-77ea-4824-91de-f0ac88c46238",
     "name": "Apocalypse Runner",
@@ -635,6 +650,47 @@
       }
     ],
     "text_box": "{W}, {T}, Exert Basri: Create a 1/1 white Cat creature token with lifelink. (An exerted creature won't untap during your next untap step.)\nCycling {2}{W} ({2}{W}, Discard this card: Draw a card.)\nWhen you cycle this card, Cats you control gain hexproof and indestructible until end of turn."
+  },
+  {
+    "key": "dft.beastrider_vanguard",
+    "scryfall_id": "f4b99a61-49f1-46a2-9eb7-b6c88c236215",
+    "name": "Beastrider Vanguard",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{G}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 3},
+            "predicate": {
+              "card_types_any": [
+                "Artifact",
+                "Battle",
+                "Creature",
+                "Enchantment",
+                "Land",
+                "Planeswalker"
+              ]
+            },
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ],
+            "if_declined": [
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{4}{G}: Look at the top three cards of your library. You may reveal a permanent card from among them and put it into your hand. Put the rest on the bottom of your library in any order."
   },
   {
     "key": "dft.bestow_greatness",
@@ -959,6 +1015,50 @@
       }
     ],
     "text_box": "Whenever this creature attacks while saddled, untap it and put a +1/+1 counter on it.\nSaddle 1 (Tap any number of other creatures you control with total power 1 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
+  },
+  {
+    "key": "dft.brightglass_gearhulk",
+    "scryfall_id": "3dea5b45-925c-4732-8e9d-fa8232792736",
+    "name": "Brightglass Gearhulk",
+    "mana_cost": "{W}{W}{G}{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["trample", "first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {
+                      "card_types_any": ["Artifact", "Creature", "Enchantment"],
+                      "max_mana_value": 1
+                    },
+                    "max": 2,
+                    "effects": [
+                      {"effect": "Reveal", "what": "Selected"},
+                      {"effect": "Move", "what": "Selected", "to": "Hand"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike, trample\nWhen this creature enters, you may search your library for up to two artifact, creature, and/or enchantment cards with mana value 1 or less, reveal them, put them into your hand, then shuffle."
   },
   {
     "key": "dft.broadcast_rambler",
@@ -1398,6 +1498,49 @@
     "text_box": "When Caradora enters, you may search your library for a Mount or Vehicle card, reveal it, put it into your hand, then shuffle.\nIf one or more +1/+1 counters would be put on a creature or Vehicle you control, that many plus one +1/+1 counters are put on it instead."
   },
   {
+    "key": "dft.carrion_cruiser",
+    "scryfall_id": "dc00fdee-3d24-4360-a4d2-ffd3c08a462d",
+    "name": "Carrion Cruiser",
+    "mana_cost": "{2}{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 2},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {"any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]},
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Vehicle enters, mill two cards. Then return a creature or Vehicle card from your graveyard to your hand. (To mill two cards, put the top two cards of your library into your graveyard.)\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
     "key": "dft.chandra_spark_hunter",
     "scryfall_id": "11f9b98e-48a1-491e-bdab-6e94e4ec747a",
     "name": "Chandra, Spark Hunter",
@@ -1711,6 +1854,30 @@
       }
     ],
     "text_box": "Choose one —\n• Collision Course deals X damage to target creature, where X is the number of permanents you control that are creatures and/or Vehicles.\n• Destroy target artifact."
+  },
+  {
+    "key": "dft.count_on_luck",
+    "scryfall_id": "8f31beae-9b8f-4c32-af84-9f3ee767ba1d",
+    "name": "Count on Luck",
+    "mana_cost": "{R}{R}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, exile the top card of your library. You may play that card this turn."
   },
   {
     "key": "dft.country_roads",
@@ -2277,6 +2444,42 @@
     "text_box": "Flying, haste\nWhenever this creature attacks while saddled, it deals 2 damage to any target.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
   },
   {
+    "key": "dft.dredgers_insight",
+    "scryfall_id": "148400a0-7819-4551-9815-9357eed1db4d",
+    "name": "Dredger's Insight",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesGraveyard",
+            "whose": "You",
+            "predicate": {"card_types_any": ["Artifact", "Creature"]},
+            "per": "Batch"
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 4},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"card_types_any": ["Artifact", "Creature", "Land"]},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever one or more artifact and/or creature cards leave your graveyard, you gain 1 life.\nWhen this enchantment enters, mill four cards. You may put an artifact, creature, or land card from among the milled cards into your hand. (To mill four cards, put the top four cards of your library into your graveyard.)"
+  },
+  {
     "key": "dft.dune_drifter",
     "scryfall_id": "36185de4-55c2-4e5d-9bcc-ea12b7052728",
     "name": "Dune Drifter",
@@ -2547,6 +2750,108 @@
       }
     ],
     "text_box": "Deathtouch\n{5}{B}: Each opponent loses 2 life."
+  },
+  {
+    "key": "dft.explosive_getaway",
+    "scryfall_id": "a876edac-b8c8-4994-94f5-548e0fe70fe4",
+    "name": "Explosive Getaway",
+    "mana_cost": "{3}{W}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+          },
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"EndStep": {}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [
+              {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+            ]
+          }
+        ]
+      },
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "text_box": "Exile up to one target artifact or creature. Return it to the battlefield under its owner's control at the beginning of the next end step.\nExplosive Getaway deals 4 damage to each creature."
+  },
+  {
+    "key": "dft.fang_druid_summoner",
+    "scryfall_id": "496442f6-48c7-464e-bcf3-4c14f49fa065",
+    "name": "Fang-Druid Summoner",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ape", "Druid"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Graveyard"},
+                    "predicate": {"no_abilities": true, "card_type": "Creature"},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Reveal", "what": "Selected"},
+                      {"effect": "Move", "what": "Selected", "to": "Hand"}
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"no_abilities": true, "card_type": "Creature"},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Reveal", "what": "Selected"},
+                      {"effect": "Move", "what": "Selected", "to": "Hand"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": [
+                      {
+                        "effect": "SelectCards",
+                        "from": {"Zone": "Graveyard"},
+                        "predicate": {"no_abilities": true, "card_type": "Creature"},
+                        "max": 1,
+                        "effects": [
+                          {"effect": "Reveal", "what": "Selected"},
+                          {"effect": "Move", "what": "Selected", "to": "Hand"}
+                        ]
+                      },
+                      "ShuffleLibrary"
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, you may search your library and/or graveyard for a creature card with no abilities, reveal it, and put it into your hand. If you search your library this way, shuffle."
   },
   {
     "key": "dft.fang_guardian",
@@ -3222,6 +3527,107 @@
     "text_box": "{G}: Target creature gains trample until end of turn.\nExhaust — {3}{G}: Put three +1/+1 counters on this creature. (Activate each exhaust ability only once.)"
   },
   {
+    "key": "dft.grim_bauble",
+    "scryfall_id": "9bfdf60a-6f67-4872-8961-d63776b192c3",
+    "name": "Grim Bauble",
+    "mana_cost": "{B}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}{B}",
+        "effects": [{"effect": "Surveil", "count": 2}]
+      }
+    ],
+    "text_box": "When this artifact enters, target creature an opponent controls gets -2/-2 until end of turn.\n{2}{B}, {T}, Sacrifice this artifact: Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "dft.grim_javelineer",
+    "scryfall_id": "87154116-e306-4e15-bd5a-dcdb5ddbcd36",
+    "name": "Grim Javelineer",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": "Dies",
+                  "frequency": "Once",
+                  "expiry": "ThisTurn",
+                  "remember": "Target",
+                  "program": [{"effect": "Surveil", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you attack, target attacking creature gets +1/+0 until end of turn. When that creature dies this turn, surveil 1. (Look at the top card of your library. You may put that card into your graveyard.)"
+  },
+  {
     "key": "dft.guardian_sunmare",
     "scryfall_id": "7c274595-94e2-4587-9cef-b38639d6429a",
     "name": "Guardian Sunmare",
@@ -3375,6 +3781,71 @@
       }
     ],
     "text_box": "{T}: Add {U}. Spend this mana only to cast an artifact spell or activate an ability."
+  },
+  {
+    "key": "dft.guidelight_pathmaker",
+    "scryfall_id": "b2e00cd7-925e-4bab-b064-c96aa2935f8c",
+    "name": "Guidelight Pathmaker",
+    "mana_cost": "{4}{W}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"card_type": "Artifact"},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Reveal", "what": "Selected"},
+                      {
+                        "effect": "If",
+                        "condition": {
+                          "if": "Compare",
+                          "left": {"value": "Property", "of": "Selected", "property": "ManaValue"},
+                          "op": "Le",
+                          "right": 2
+                        },
+                        "then": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}],
+                        "otherwise": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                      },
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nWhen this Vehicle enters, you may search your library for an artifact card and reveal it. Put it onto the battlefield if its mana value is 2 or less. Otherwise, put it into your hand. If you search your library this way, shuffle.\nCrew 2"
   },
   {
     "key": "dft.haunt_the_network",
@@ -3826,6 +4297,41 @@
     ],
     "statics": [{"static": "CombatRule", "scope": "This", "rule": "CrewSaddleWithToughness"}],
     "text_box": "This creature saddles Mounts and crews Vehicles using its toughness rather than its power.\nWhenever this creature becomes tapped during your turn, untap it. This ability triggers only once each turn."
+  },
+  {
+    "key": "dft.intimidation_tactics",
+    "scryfall_id": "9b4e6022-44d2-4dfe-8f7a-51581e298f23",
+    "name": "Intimidation Tactics",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "Reveal",
+        "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+        "predicate": {"card_types_any": ["Artifact", "Creature"]},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{3}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You choose an artifact or creature card from it. Exile that card.\nCycling {3} ({3}, Discard this card: Draw a card.)"
   },
   {
     "key": "dft.jibbirik_omnivore",
@@ -5023,6 +5529,43 @@
     "text_box": "Lifelink, ward {1}\nWhen this creature enters, look at target player's hand. You may choose a card from it. If you do, that player discards that card, then draws a card."
   },
   {
+    "key": "dft.ooze_patrol",
+    "scryfall_id": "101d22c6-830d-4908-9003-6b206f694eba",
+    "name": "Ooze Patrol",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ooze"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 2},
+            {
+              "effect": "PutCounters",
+              "on": "This",
+              "kind": "plus_one_plus_one",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, mill two cards, then put a +1/+1 counter on this creature for each artifact and/or creature card in your graveyard. (To mill two cards, put the top two cards of your library into your graveyard.)"
+  },
+  {
     "key": "dft.outpace_oblivion",
     "scryfall_id": "c22e415f-636f-4394-9b21-600ab720ac98",
     "notes": [
@@ -5418,6 +5961,34 @@
     "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\n{3}{G}, Sacrifice this enchantment: Search your library for up to X basic land cards, where X is your speed. Put those cards onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "dft.pothole_mole",
+    "scryfall_id": "21c7b59f-fdae-4a11-9784-497a8165d75a",
+    "name": "Pothole Mole",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Mole"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, mill three cards, then you may return a land card from your graveyard to your hand. (To mill three cards, put the top three cards of your library into your graveyard.)"
+  },
+  {
     "key": "dft.pride_of_the_road",
     "scryfall_id": "4172222f-d871-4354-9a02-7af0001d8956",
     "name": "Pride of the Road",
@@ -5478,6 +6049,106 @@
       }
     ],
     "text_box": "Haste\nExhaust — {3}{R}: Put two +1/+1 counters on this creature. (Activate each exhaust ability only once.)"
+  },
+  {
+    "key": "dft.push_the_limit",
+    "scryfall_id": "21de84a2-2654-4e1a-a569-bf385bb43685",
+    "name": "Push the Limit",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "any_of": [{"subtype": "Mount"}, {"subtype": "Vehicle"}]
+          }
+        },
+        "to": "Battlefield"
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {"EndStep": {}},
+        "frequency": "Once",
+        "expiry": "Never",
+        "remember": "Moved",
+        "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "subtype": "Vehicle"
+          }
+        },
+        "modification": "BecomeCreature",
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Return all Mount and Vehicle cards from your graveyard to the battlefield. Sacrifice them at the beginning of the next end step.\nVehicles you control become artifact creatures until end of turn. Creatures you control gain haste until end of turn."
+  },
+  {
+    "key": "dft.quag_feast",
+    "scryfall_id": "dd8b6033-63e6-484e-8efb-a4eb9ca59fbf",
+    "name": "Quag Feast",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "any_of": [
+              {"card_type": "Creature"},
+              {"card_type": "Planeswalker"},
+              {"subtype": "Vehicle"}
+            ]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "MillCards", "count": 2},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+              "op": "Le",
+              "right": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                }
+              }
+            },
+            "then": [{"effect": "Destroy", "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose target creature, planeswalker, or Vehicle. Mill two cards, then destroy the chosen permanent if its mana value is less than or equal to the number of cards in your graveyard."
   },
   {
     "key": "dft.racers_scoreboard",
@@ -5867,6 +6538,63 @@
       }
     ],
     "text_box": "When this Vehicle enters, each opponent discards a card.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
+    "key": "dft.riptide_gearhulk",
+    "scryfall_id": "44bfb0f7-18ca-4f6e-ba64-92120010456e",
+    "name": "Riptide Gearhulk",
+    "mana_cost": "{1}{W}{W}{U}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 2,
+    "toughness": 5,
+    "keywords": ["double_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "library_end": {"FromTop": 3},
+                  "what": "Target",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Double strike\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhen this creature enters, for each opponent, put up to one target nonland permanent that player controls into its owner's library third from the top."
   },
   {
     "key": "dft.rise_from_the_wreck",
@@ -7086,6 +7814,26 @@
     "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\n{T}: Add one mana of any color.\nMax speed — {T}, Sacrifice this artifact: Draw two cards, then discard a card."
   },
   {
+    "key": "dft.stock_up",
+    "scryfall_id": "0a786855-6eb4-42c0-a528-4842db46809d",
+    "name": "Stock Up",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "min": 2,
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Look at the top five cards of your library. Put two of them into your hand and the rest on the bottom of your library in any order."
+  },
+  {
     "key": "dft.streaking_oilgorger",
     "scryfall_id": "6ff120a2-e2bb-42a2-bcb7-a48eb7a6d9b2",
     "name": "Streaking Oilgorger",
@@ -7466,6 +8214,74 @@
       }
     ],
     "text_box": "Defender\nWhen this creature enters, if an opponent controls more lands than you, you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "dft.transit_mage",
+    "scryfall_id": "6727169f-c33a-4ca5-889d-a63bcfc5a3f0",
+    "name": "Transit Mage",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {
+                      "card_type": "Artifact",
+                      "min_mana_value": 4,
+                      "max_mana_value": 5
+                    },
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Reveal", "what": "Selected"},
+                      {"effect": "Move", "what": "Selected", "to": "Hand"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for an artifact card with mana value 4 or 5, reveal it, put it into your hand, then shuffle."
+  },
+  {
+    "key": "dft.trip_up",
+    "scryfall_id": "273061f3-7aa7-4cb0-afd6-616252b88948",
+    "name": "Trip Up",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "top": true
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Target nonland permanent's owner puts it on their choice of the top or bottom of their library.\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
     "key": "dft.tyrox_saurid_tyrant",
@@ -7982,6 +8798,30 @@
     "text_box": "Reach\nCycling {X}{G}{G} ({X}{G}{G}, Discard this card: Draw a card.)\nWhen you cycle this card, destroy up to one target artifact or enchantment with mana value X."
   },
   {
+    "key": "dft.wickerfolk_indomitable",
+    "scryfall_id": "ba78e076-8962-4b3f-b86f-04400b062951",
+    "name": "Wickerfolk Indomitable",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 4,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "terms": {
+          "additional_costs": [
+            {"Life": 2},
+            {"cost": "Sacrifice", "predicate": {"card_types_any": ["Artifact", "Creature"]}}
+          ]
+        }
+      }
+    ],
+    "text_box": "You may cast this card from your graveyard by paying 2 life and sacrificing an artifact or creature in addition to paying its other costs."
+  },
+  {
     "key": "dft.wild_roads",
     "scryfall_id": "4d3d48d1-a98e-40af-b04c-c40b9d52e9ee",
     "name": "Wild Roads",
@@ -8117,6 +8957,66 @@
       }
     ],
     "text_box": "Ward—Pay 2 life.\nArtifacts you control have \"Ward—Pay 2 life.\"\nExhaust — {2}{U}{B}, {T}, Exile X artifact cards from your graveyard: Each other nonartifact creature gets -X/-X until end of turn. (Activate each exhaust ability only once.)"
+  },
+  {
+    "key": "dft.wreck_remover",
+    "scryfall_id": "e3151960-cc0c-47b5-b476-295d7a17ae14",
+    "name": "Wreck Remover",
+    "mana_cost": "{4}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            },
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever this creature enters or attacks, exile up to one target card from a graveyard. You gain 1 life.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
+    "key": "dft.wreckage_wickerfolk",
+    "scryfall_id": "aeff3db7-81ac-4c51-9954-bc1dbcb8c4e3",
+    "name": "Wreckage Wickerfolk",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
     "key": "dft.wretched_doll",

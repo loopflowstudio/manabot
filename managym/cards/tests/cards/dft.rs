@@ -7949,3 +7949,570 @@ fn rise_from_the_wreck_returns_each_card_once_across_overlapping_clauses() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
     }
 }
+
+// Cards that compose existing primitives: private-zone programs, searches,
+// selections and delayed triggers.
+
+use crate::support::{
+    game::enter_battlefield,
+    play::{activate_card, flicker_permanent, resolve_top},
+};
+use managym::state::player::ManaPayment;
+
+fn auto_table(names: &[&str]) -> Scenario {
+    let mut s = five_color_setup(names);
+    for seat in 0..2 {
+        s.game_mut().mana_payment[seat] = ManaPayment::Auto;
+    }
+    s
+}
+
+fn graveyard_names(s: &Scenario, player: usize) -> Vec<String> {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(player))
+        .iter()
+        .map(|id| s.game().state[*id].name.to_string())
+        .collect()
+}
+
+fn lands(s: &mut Scenario, count: usize) -> Vec<ObjectId> {
+    crate::support::inspect::library(s, 0)
+        .into_iter()
+        .filter(|card| s.game().state[*card].types.types.contains(&CardType::Land))
+        .take(count)
+        .collect()
+}
+
+/// Cast Ancient Vendetta at the opponent and name `name` on resolution.
+fn vendetta(s: &mut Scenario, name: &str) {
+    cast(s, "Ancient Vendetta");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(s);
+    choose_entry_value(s, name);
+}
+
+fn copies_in(s: &Scenario, zone: ZoneType, name: &str) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(zone, PlayerId(1))
+        .iter()
+        .filter(|id| s.game().state[**id].name == name)
+        .count()
+}
+
+/// WotC: the name is chosen only on resolution, the card may be one nobody has
+/// seen, a basic land may be named, and permanents are untouched.
+#[test]
+fn ancient_vendetta_exiles_up_to_four_of_a_name_chosen_on_resolution() {
+    let mut s = auto_table(&["Ancient Vendetta", OGRE]);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    cast(&mut s, "Ancient Vendetta");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // Nothing asks for a name while the spell can still be answered.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Forest");
+    for _ in 0..8 {
+        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        let offered = offered_cards(&s);
+        match offered.first() {
+            Some(&card) => select_card(&mut s, card),
+            None => break,
+        }
+    }
+    settle(&mut s);
+    assert_eq!(copies_in(&s, ZoneType::Exile, "Forest"), 4);
+    assert!(s.game().state.permanents[forest].is_some());
+}
+
+/// WotC: you may leave copies where they are.
+#[test]
+fn ancient_vendetta_may_leave_a_copy_in_the_graveyard() {
+    let mut s = auto_table(&["Ancient Vendetta", OGRE]);
+    let ogre = plant_in_graveyard(&mut s, 1, OGRE);
+    vendetta(&mut s, OGRE);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn beastrider_vanguard_reveals_a_permanent_and_bottoms_the_rest_in_order() {
+    let mut s = auto_table(&["Beastrider Vanguard", OGRE, "Lightning Bolt"]);
+    let vanguard = put_onto_battlefield(&mut s, 0, "Beastrider Vanguard");
+    let top = pin_library_top(&mut s, 0, &["Lightning Bolt", OGRE, "Forest"]);
+    activate(&mut s, vanguard, 0);
+    decide_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&top[1]) && offered.contains(&top[2]));
+    assert!(!offered.contains(&top[0]));
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    let library = crate::support::inspect::library(&s, 0);
+    // The two cards not taken are now on the bottom (the front).
+    let bottomed = [
+        crate::support::inspect::now(&s, top[0]),
+        crate::support::inspect::now(&s, top[2]),
+    ];
+    assert!(library[..2].iter().all(|card| bottomed.contains(card)));
+}
+
+#[test]
+fn brightglass_gearhulk_may_fetch_two_cheap_permanents_or_decline() {
+    for search in [true, false] {
+        let mut s = auto_table(&["Brightglass Gearhulk", "Llanowar Elves", OGRE]);
+        enter_battlefield(&mut s, "Brightglass Gearhulk");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, usize::from(!search));
+        let hand = s.zone_size(0, ZoneType::Hand);
+        if search {
+            for _ in 0..2 {
+                let offered = offered_cards(&s);
+                assert!(offered
+                    .iter()
+                    .all(|card| s.game().state[*card].name == "Llanowar Elves"));
+                select_card(&mut s, offered[0]);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + 2 * usize::from(search)
+        );
+    }
+}
+
+#[test]
+fn carrion_cruiser_mills_then_must_return_a_creature_or_vehicle() {
+    let mut s = auto_table(&["Carrion Cruiser", OGRE]);
+    let top = pin_library_top(&mut s, 0, &[OGRE, "Forest"]);
+    enter_battlefield(&mut s, "Carrion Cruiser");
+    decide_until(&mut s, ActionSpaceKind::LookAndSelect);
+    // The freshly milled creature is eligible and the return is mandatory.
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+}
+
+/// WotC: the exiled card keeps its ordinary timing and costs.
+#[test]
+fn count_on_luck_exiles_each_upkeep_and_keeps_normal_timing() {
+    let mut s = auto_table(&["Count on Luck"]);
+    put_onto_battlefield(&mut s, 0, "Count on Luck");
+    s.advance_to_active_step(1, StepKind::Main);
+    let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    let land = crate::support::inspect::now(&s, top);
+    assert!(!crate::support::inspect::can_play_land(&s, land));
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::inspect::can_play_land(&s, land));
+}
+
+#[test]
+fn dredgers_insight_takes_only_milled_cards_and_gains_once_per_departure() {
+    let mut s = auto_table(&["Dredger's Insight", OGRE]);
+    let older = plant_in_graveyard(&mut s, 0, OGRE);
+    let top = pin_library_top(&mut s, 0, &[OGRE, "Forest", "Forest", "Forest"]);
+    enter_battlefield(&mut s, "Dredger's Insight");
+    decide_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(!offered_cards(&s).contains(&older));
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    assert_eq!(s.life(0), 21);
+}
+
+#[test]
+fn explosive_getaway_returns_the_exiled_creature_after_the_damage() {
+    for target in [true, false] {
+        let mut s = auto_table(&["Explosive Getaway", OGRE, "Craw Wurm"]);
+        let saved = put_onto_battlefield(&mut s, 0, "Craw Wurm");
+        let card = crate::support::inspect::card_of(&s, saved);
+        let doomed = put_onto_battlefield(&mut s, 1, OGRE);
+        cast(&mut s, "Explosive Getaway");
+        if target {
+            assert!(s.choose_target(Target::Permanent(saved)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert!(s.game().state.permanents[doomed].is_none());
+        if target {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+        } else {
+            // Craw Wurm's four toughness does not survive four damage.
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+    }
+}
+
+#[test]
+fn fang_druid_summoner_shuffles_only_when_it_searches_the_library() {
+    for library in [false, true] {
+        let mut s = auto_table(&["Fang-Druid Summoner", OGRE, "Llanowar Elves"]);
+        let buried = plant_in_graveyard(&mut s, 0, OGRE);
+        enter_battlefield(&mut s, "Fang-Druid Summoner");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        let before = crate::support::inspect::library(&s, 0);
+        choose_mode(&mut s, usize::from(library));
+        let found = offered_cards(&s)[0];
+        // Only cards with no abilities qualify.
+        assert!(offered_cards(&s)
+            .iter()
+            .all(|card| s.game().state[*card].name == OGRE));
+        if !library {
+            assert_eq!(found, buried);
+        }
+        select_card(&mut s, found);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, found), Some(ZoneType::Hand));
+        let after = crate::support::inspect::library(&s, 0);
+        let kept: Vec<_> = before
+            .iter()
+            .copied()
+            .filter(|card| after.contains(card))
+            .collect();
+        assert_eq!(kept == after, !library);
+    }
+}
+
+#[test]
+fn grim_bauble_shrinks_on_entry_and_sacrifices_to_surveil_two() {
+    let mut s = auto_table(&["Grim Bauble", OGRE]);
+    let theirs = put_onto_battlefield(&mut s, 1, OGRE);
+    let card = crate::support::inspect::card_of(&s, theirs);
+    enter_until_target(&mut s, "Grim Bauble");
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    let bauble = crate::support::inspect::permanent_named(&s, "Grim Bauble");
+    let source = crate::support::inspect::card_of(&s, bauble);
+    activate(&mut s, bauble, 0);
+    decide_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s).len(), 2);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+}
+
+/// The watcher is bound to the creature as targeted: a blinked one is new.
+#[test]
+fn grim_javelineer_surveils_when_the_pumped_attacker_dies() {
+    for blinked in [false, true] {
+        let mut s = auto_table(&["Grim Javelineer", "Lightning Bolt", "Unsummon"]);
+        let javelineer = put_onto_battlefield(&mut s, 0, "Grim Javelineer");
+        clear_summoning_sickness(&mut s, javelineer);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, javelineer);
+        decide_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(javelineer)));
+        resolve_top(&mut s);
+        assert_eq!(power_toughness(&s, javelineer), (4, 2));
+        let mut victim = javelineer;
+        if blinked {
+            s.set_player_mana_pool(0, "U");
+            flicker_permanent(&mut s, javelineer);
+            victim = crate::support::inspect::permanent_named(&s, "Grim Javelineer");
+        }
+        bolt_at(&mut s, Target::Permanent(victim));
+        resolve_top(&mut s);
+        if blinked {
+            assert!(s.game().state.stack_objects.is_empty());
+            assert!(s.game().state.pending_triggers.is_empty());
+        } else {
+            decide_until(&mut s, ActionSpaceKind::LookAndSelect);
+        }
+    }
+}
+
+/// WotC: declining to search means no shuffle.
+#[test]
+fn guidelight_pathmaker_places_by_mana_value_and_declining_does_not_shuffle() {
+    for (name, zone) in [
+        ("Grim Bauble", Some(ZoneType::Battlefield)),
+        ("Carrion Cruiser", Some(ZoneType::Hand)),
+        ("", None),
+    ] {
+        let mut s = auto_table(&["Guidelight Pathmaker", "Grim Bauble", "Carrion Cruiser"]);
+        enter_battlefield(&mut s, "Guidelight Pathmaker");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        let before = crate::support::inspect::library(&s, 0);
+        choose_mode(&mut s, usize::from(zone.is_none()));
+        let Some(zone) = zone else {
+            settle(&mut s);
+            assert_eq!(before, crate::support::inspect::library(&s, 0));
+            continue;
+        };
+        let card = offered_cards(&s)
+            .into_iter()
+            .find(|card| s.game().state[*card].name == name)
+            .unwrap();
+        select_card(&mut s, card);
+        // Grim Bauble's own entry trigger has no creature to target.
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(zone));
+    }
+}
+
+#[test]
+fn intimidation_tactics_exiles_a_chosen_creature_from_a_revealed_hand() {
+    let mut s = auto_table(&["Intimidation Tactics", OGRE, "Lightning Bolt"]);
+    let ogre = force_new_card_in_hand(&mut s, 1, OGRE);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast(&mut s, "Intimidation Tactics");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    decide_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(!offered_cards(&s).contains(&bolt));
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+}
+
+#[test]
+fn ooze_patrol_counts_the_cards_it_just_milled() {
+    let mut s = auto_table(&["Ooze Patrol", OGRE]);
+    plant_in_graveyard(&mut s, 0, OGRE);
+    pin_library_top(&mut s, 0, &[OGRE, "Forest"]);
+    enter_battlefield(&mut s, "Ooze Patrol");
+    s.pass_priority();
+    settle(&mut s);
+    let patrol = crate::support::inspect::permanent_named(&s, "Ooze Patrol");
+    assert_eq!(crate::support::inspect::counters(&s, patrol), 2);
+}
+
+#[test]
+fn pothole_mole_may_return_a_land_from_the_graveyard() {
+    for take in [true, false] {
+        let mut s = auto_table(&["Pothole Mole"]);
+        let land = lands(&mut s, 1)[0];
+        let land = move_card(&mut s, land, ZoneType::Graveyard);
+        enter_battlefield(&mut s, "Pothole Mole");
+        decide_until(&mut s, ActionSpaceKind::LookAndSelect);
+        if take {
+            select_card(&mut s, land);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        let expected = if take {
+            ZoneType::Hand
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, land), Some(expected));
+        assert!(graveyard_names(&s, 0).len() >= 3);
+    }
+}
+
+#[test]
+fn push_the_limit_returns_vehicles_and_sacrifices_them_at_the_end_step() {
+    let mut s = auto_table(&[
+        "Push the Limit",
+        "Carrion Cruiser",
+        "Alacrian Jaguar",
+        OGRE,
+        "Unsummon",
+    ]);
+    let cruiser = plant_in_graveyard(&mut s, 0, "Carrion Cruiser");
+    let jaguar = plant_in_graveyard(&mut s, 0, "Alacrian Jaguar");
+    let ogre = plant_in_graveyard(&mut s, 0, OGRE);
+    cast(&mut s, "Push the Limit");
+    resolve_top(&mut s);
+    // The Cruiser's own entry trigger returns the Ogre.
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    let vehicle = crate::support::inspect::permanent_named(&s, "Carrion Cruiser");
+    let data = crate::support::inspect::observed(&s, vehicle);
+    assert!(data.card_types.is_creature);
+    assert!(crate::support::inspect::keywords(&s, vehicle).has(Keyword::Haste));
+    // A returned permanent that leaves and comes back is not sacrificed.
+    let mounted = crate::support::inspect::permanent_named(&s, "Alacrian Jaguar");
+    flicker_permanent(&mut s, mounted);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cruiser), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, jaguar), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn quag_feast_compares_mana_value_after_milling() {
+    for (buried, destroyed) in [(0usize, false), (1, true)] {
+        let mut s = auto_table(&["Quag Feast", OGRE, "Llanowar Elves"]);
+        // Gray Ogre's mana value is three: two milled cards fall one short.
+        if buried == 1 {
+            plant_in_graveyard(&mut s, 0, OGRE);
+        }
+        let theirs = put_onto_battlefield(&mut s, 1, OGRE);
+        let card = crate::support::inspect::card_of(&s, theirs);
+        cast(&mut s, "Quag Feast");
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        let expected = if destroyed {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Battlefield
+        };
+        assert_eq!(zone_of(&s, card), Some(expected), "{buried}");
+    }
+}
+
+#[test]
+fn riptide_gearhulk_puts_a_nonland_permanent_third_from_the_top() {
+    let mut s = auto_table(&["Riptide Gearhulk", OGRE, "Lightning Bolt"]);
+    let theirs = put_onto_battlefield(&mut s, 1, OGRE);
+    let card = crate::support::inspect::card_of(&s, theirs);
+    enter_until_target(&mut s, "Riptide Gearhulk");
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    let library = crate::support::inspect::library(&s, 1);
+    // The top of a library is its last element.
+    assert_eq!(
+        library[library.len() - 3],
+        crate::support::inspect::now(&s, card)
+    );
+    // Prowess: a noncreature spell.
+    let hulk = crate::support::inspect::permanent_named(&s, "Riptide Gearhulk");
+    bolt_at(&mut s, Target::Player(PlayerId(1)));
+    settle(&mut s);
+    assert_eq!(power_toughness(&s, hulk), (3, 6));
+}
+
+#[test]
+fn stock_up_keeps_two_unrevealed_cards_of_five() {
+    let mut s = auto_table(&["Stock Up", OGRE]);
+    let top = pin_library_top(&mut s, 0, &[OGRE, "Forest", "Island", "Swamp", "Mountain"]);
+    cast(&mut s, "Stock Up");
+    resolve_top(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    select_card(&mut s, top[0]);
+    select_card(&mut s, top[3]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    assert!(s.game().state.players[0].known_hand.is_empty());
+    for card in [top[0], top[3]] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    }
+}
+
+#[test]
+fn transit_mage_finds_only_artifacts_of_mana_value_four_or_five() {
+    let mut s = auto_table(&["Transit Mage", "Wreck Remover", "Grim Bauble"]);
+    enter_battlefield(&mut s, "Transit Mage");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let offered = offered_cards(&s);
+    assert!(offered
+        .iter()
+        .all(|card| s.game().state[*card].name == "Wreck Remover"));
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand));
+}
+
+#[test]
+fn trip_up_lets_the_owner_choose_top_or_bottom() {
+    for (mode, from_top) in [(0usize, true), (1, false)] {
+        let mut s = auto_table(&["Trip Up", OGRE]);
+        let theirs = put_onto_battlefield(&mut s, 1, OGRE);
+        let card = crate::support::inspect::card_of(&s, theirs);
+        cast(&mut s, "Trip Up");
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        let library = crate::support::inspect::library(&s, 1);
+        let end = if from_top {
+            library.last()
+        } else {
+            library.first()
+        };
+        assert_eq!(end, Some(&crate::support::inspect::now(&s, card)));
+    }
+}
+
+#[test]
+fn wickerfolk_indomitable_returns_by_paying_life_and_a_permanent_without_exile() {
+    let mut s = auto_table(&["Wickerfolk Indomitable", OGRE, "Lightning Bolt"]);
+    let card = plant_in_graveyard(&mut s, 0, "Wickerfolk Indomitable");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_cast(&s, card));
+    let ogre = put_onto_battlefield(&mut s, 0, OGRE);
+    let fodder = crate::support::inspect::card_of(&s, ogre);
+    cast_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(s.life(0), 18);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let returned = crate::support::inspect::permanent_named(&s, "Wickerfolk Indomitable");
+    bolt_at(&mut s, Target::Permanent(returned));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn wreck_remover_gains_life_with_or_without_a_target() {
+    for target in [true, false] {
+        let mut s = auto_table(&["Wreck Remover", OGRE]);
+        let buried = plant_in_graveyard(&mut s, 1, OGRE);
+        enter_until_target(&mut s, "Wreck Remover");
+        if target {
+            assert!(s.choose_target(Target::GraveyardCard(buried)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.life(0), 21);
+        let expected = if target {
+            ZoneType::Exile
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, buried), Some(expected));
+    }
+}
+
+#[test]
+fn wreckage_wickerfolk_surveils_two_and_orders_the_kept_cards() {
+    let mut s = auto_table(&["Wreckage Wickerfolk", OGRE]);
+    let top = pin_library_top(&mut s, 0, &[OGRE, "Forest"]);
+    enter_battlefield(&mut s, "Wreckage Wickerfolk");
+    decide_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+}
+
+#[test]
+fn intimidation_tactics_trip_up_and_wreck_remover_cycle() {
+    for name in ["Intimidation Tactics", "Trip Up", "Wreck Remover"] {
+        let mut s = auto_table(&[name]);
+        let card = move_to_hand(&mut s, name);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{name}");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "{name}");
+    }
+}
