@@ -2382,11 +2382,12 @@ ability:
 }
 ```
 
-With `"on": "This"` (`EntryScope::This`) the source modifies its own entry; with
-`{"This": <clause>}` (`EntryCopyScope::This`) it chooses a battlefield model
-matching that [`ObjectClause`](#object-clauses) without targeting (for example,
-Copy Artifact uses
-`{"This": {"zones": ["Battlefield"], "card_type": "Artifact"}}`).
+With `"on": "This"` (`EntryScope::This`) the source modifies its own entry.
+`ReplacementEffect::EntersAsCopy` takes its `EntryCopyScope` in `"on"` too:
+`{"This": <clause>}` chooses a battlefield model matching that
+[`ObjectClause`](#object-clauses) without targeting. For example, Copy
+Artifact's replacement starts
+`{"replace": "EntersAsCopy", "on": {"This": {"zones": ["Battlefield"], "card_type": "Artifact"}}}`.
 With `EntryScope::Matching`, `EntryScope::EnchantedPlayer`, or
 `EntryCopyScope::Matching`, the source functions only while already on the
 battlefield. Orb of Dreams (`{"Matching": {}}`) therefore enters untapped itself
