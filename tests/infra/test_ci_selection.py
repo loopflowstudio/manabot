@@ -93,6 +93,8 @@ def selected(
         ("website/app.py", {"python_unit"}),
         ("tests/infra/test_ci_selection.py", {"python_unit"}),
         ("tests/infra/test_external_consumer.py", {"python_unit", "integration"}),
+        ("tests/fixtures/trophy_pool_cards/hob.json", {"python_unit", "integration"}),
+        ("experiments/data.manifest.json", {"python_unit", "integration"}),
         ("tests/config/test_load.py", {"integration"}),
         ("tests/academy/test_qwen_policy.py", {"integration"}),
         (

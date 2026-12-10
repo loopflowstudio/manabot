@@ -7,7 +7,7 @@ import pytest
 
 import managym
 from managym.format import BoosterCollation, Limited
-from scripts.cards import coverage, coverage_records, validate_collation
+from scripts.cards import coverage, validate_collation
 
 
 def _cards(packs: list[managym.CardPool]) -> list[dict[str, int]]:
@@ -23,30 +23,6 @@ def test_sets_lists_only_the_sets_that_open() -> None:
         BoosterCollation.of_set("fin")
     with pytest.raises(ValueError, match="unknown collation set"):
         BoosterCollation.of_set("zzz")
-
-
-def test_coverage_report_gates_only_closed_sets_in_repo(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    records = coverage_records.read_records(coverage.RECORDS)
-    codes = {
-        target.slug
-        for target in records.targets
-        if target.kind in coverage_records.SET_KINDS
-    }
-    catalog = coverage.Catalog.load(None, codes)
-    failures = coverage.report(
-        records,
-        catalog,
-        None,
-        (),
-        "summary",
-        None,
-        coverage.ROOT / "managym/cards",
-        manifest_files=json.loads(coverage.DATA_MANIFEST.read_bytes())["files"],
-    )
-    capsys.readouterr()
-    assert failures == set()
 
 
 @pytest.mark.parametrize("set_code", COMPLETE)

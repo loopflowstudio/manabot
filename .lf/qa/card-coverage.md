@@ -1,4 +1,4 @@
-Read when the change touches the card coverage audit (`scripts/cards/coverage.py`, `coverage_records.py`, `limited_sheets.py`) or its records in `.lf/wave/coverage/` (`targets.tsv`, `targets/`, `review.jsonl`).
+Read when the change touches the card coverage audit (`scripts/cards/coverage.py`, `coverage_records.py`, `limited_sheets.py`, `refresh_trophy_corpus.py`), its records in `.lf/wave/coverage/` (`targets.tsv`, `targets/`, `review.jsonl`), or `tests/fixtures/trophy_pool_cards/`.
 
 # Card coverage audit
 
@@ -50,8 +50,34 @@ an unknown name fails before anything is written.
 
 ## Trophy corpora
 
-`refresh_trophy_corpus.py --set <set> --no-publish` on an unfrozen set with a
-17Lands dump (`curl -sI` the URL first) builds for real into
-`experiments/data/<set>/`; remove that directory afterwards. To walk a failed
-publish without touching the bucket, drop `--no-publish` and set the three
-`R2_*` variables to dummy values: the manifest must stay unchanged.
+- **Offline playability gate (no R2 credentials, empty cache):**
+
+  ```sh
+  env -u R2_ACCOUNT_ID -u R2_ACCESS_KEY_ID -u R2_SECRET_ACCESS_KEY \
+    MANABOT_DATA_CACHE=/tmp/empty-manabot-cache \
+    uv run --no-sync --extra dev python -m pytest tests/infra/test_card_coverage_audit.py -q
+  ```
+
+  All tests must pass with `0 skipped`. Also run
+  `uv run --no-sync python scripts/cards/coverage.py report --set dft --close dft`
+  to see exit 1 with `trophy_pool_unsupported_cards` offline, and without
+  `--close dft` to see exit 0 under `## Trophy corpus status (informational)`.
+  To break a card list, use a scratch root as above with `experiments/data.manifest.json`
+  and `tests/fixtures/trophy_pool_cards/` copied in too.
+- **Regenerating pool card lists (`--cards-only`):**
+  `uv run --no-sync python scripts/cards/refresh_trophy_corpus.py --set <set> --cards-only`
+  on a frozen set hits the local cache with no bucket reads and must leave
+  `tests/fixtures/trophy_pool_cards/<set>.json` unchanged (`git diff` empty);
+  on an unfrozen set it exits non-zero without writing a file.
+- **Building a fresh corpus:**
+  `refresh_trophy_corpus.py --set <set> --no-publish` on an unfrozen set with a
+  17Lands dump (`curl -sI` the URL first) builds for real into
+  `experiments/data/<set>/` and writes
+  `tests/fixtures/trophy_pool_cards/<set>.json`; remove both afterwards. To walk
+  a failed publish without touching the bucket, drop `--no-publish` and set the
+  three `R2_*` variables to dummy values: `experiments/data.manifest.json` must
+  stay unchanged.
+- **Pool-bytes consistency:** with the local cache or under Doppler, run
+  `uv run --no-sync --extra dev --extra artifacts python -m pytest tests/training/test_trophy_corpora.py -q`
+  to verify every committed record matches its frozen `pools-v1/corpus.json`
+  bytes and distinct card set.

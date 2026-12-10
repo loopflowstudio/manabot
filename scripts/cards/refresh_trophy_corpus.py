@@ -6,7 +6,10 @@
 
 A snapshot is written once. Every source draft becomes a pool whether or not
 managym defines all its cards; the playable count is printed, and closure of a
-set is what requires it to be complete (tests/training/test_trophy_corpora.py).
+set is what requires it to be complete (scripts/cards/coverage.py report).
+
+The pools' distinct card names are committed under tests/fixtures/ so that check
+runs without R2; --cards-only rewrites that list from an already frozen set.
 """
 
 import argparse
@@ -24,8 +27,13 @@ from experiments.tla_corpus import build_corpus, prefetch, source_url  # noqa: E
 from experiments.tla_pools import derive_pools  # noqa: E402
 from manabot import data  # noqa: E402
 from manabot.infra.files import atomic_json  # noqa: E402
+from manabot.infra.identity import file_sha256  # noqa: E402
+from manabot.pools import PoolCorpus  # noqa: E402
 import managym  # noqa: E402
-from scripts.cards.seventeen_lands import trophy_corpus_paths  # noqa: E402
+from scripts.cards.seventeen_lands import (  # noqa: E402
+    trophy_corpus_paths,
+    trophy_pool_cards_path,
+)
 
 R2_VARIABLES = ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
 
@@ -45,6 +53,24 @@ def positive(value: str) -> int:
     if (number := int(value)) < 1:
         raise argparse.ArgumentTypeError("must be at least 1")
     return number
+
+
+def distinct_pool_cards(corpus: PoolCorpus) -> list[str]:
+    """Every card name any pool holds or its human build plays, sorted."""
+    return sorted(
+        {name for pool in corpus.pools for name in (*pool.cards, *pool.human_build)}
+    )
+
+
+def write_pool_cards(code: str) -> None:
+    """Record the local pools file's card names, bound to its exact bytes."""
+    pools = data.ROOT / trophy_corpus_paths(code).pools
+    cards = distinct_pool_cards(PoolCorpus.read(pools))
+    record = trophy_pool_cards_path(code)
+    atomic_json(
+        data.ROOT / record, {"cards": cards, "pools_sha256": file_sha256(pools)}
+    )
+    print(f"wrote {len(cards):,} distinct pool cards to {record}")
 
 
 def refresh(code: str, *, held_out: int = 100, publish: bool = True) -> None:
@@ -108,6 +134,7 @@ def refresh(code: str, *, held_out: int = 100, publish: bool = True) -> None:
             f"{code}: {len(unsupported)} unsupported cards: "
             + "; ".join(sorted(unsupported))
         )
+    write_pool_cards(code)
     if publish:
         try:
             changed = data.publish_data(
@@ -125,10 +152,23 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--set", type=set_code, required=True, dest="code")
     parser.add_argument("--held-out", type=positive, default=100)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--no-publish", action="store_false", dest="publish", help="Build locally only"
     )
+    mode.add_argument(
+        "--cards-only",
+        action="store_true",
+        help="Rewrite the committed card list of an already frozen set",
+    )
     args = parser.parse_args(argv)
+    if args.cards_only:
+        data.fetch_data(
+            [str(data.ROOT / trophy_corpus_paths(args.code).pools)],
+            manifest=data.load_manifest(data.MANIFEST),
+        )
+        write_pool_cards(args.code)
+        return
     refresh(args.code, held_out=args.held_out, publish=args.publish)
 
 

@@ -541,16 +541,20 @@ fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#rele
    to remove the host from uncollated booster membership in the printing records.
 3. Freeze and publish the set's 17Lands PremierDraft trophy-deck and pool corpus
    with `doppler run -p manabot -c prd -- uv run --extra artifacts python scripts/cards/refresh_trophy_corpus.py --set <set>`
-   (pass `--no-publish` for an offline check; commit the updated
-   `experiments/data.manifest.json`) and record the trophy, eligible, and
-   playable/total pool counts in the PR.
+   (pass `--no-publish` for an offline check, or `--cards-only` to regenerate
+   the distinct pool card list for an already-frozen corpus). Commit both
+   `experiments/data.manifest.json` and
+   `tests/fixtures/trophy_pool_cards/<set>.json`, and record the trophy,
+   eligible, and playable/total pool counts in the PR.
    [Trophy corpora](../managym/cards/tests/cards/README.md#trophy-corpora)
 4. Run `uv run python scripts/cards/coverage.py report --set <set> --close <set>`.
-   An exit code of 0 clears both the collation and offline trophy-corpus gates.
-   Add the set to `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and
-   `CLOSED_COLLATIONS` in `managym/cards/tests/cards/scryfall.rs`, then verify
-   every closed set's frozen pools are playable:
-   `doppler run -p manabot -c prd -- uv run --extra dev --extra artifacts python -m pytest tests/training/test_trophy_corpora.py -q`.
+   An exit code of 0 clears the collation gate and the offline trophy-corpus
+   gate (manifest presence, `pools_sha256` match, and 100% playability of every
+   card in `tests/fixtures/trophy_pool_cards/<set>.json`). Add the set to
+   `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and
+   `CLOSED_COLLATIONS` in `managym/cards/tests/cards/scryfall.rs`.
+   `tests/infra/test_card_coverage_audit.py` enforces this gate offline in CI
+   for every closed set.
 5. Compare the set against 17Lands unopened packs with
    `uv run python -m scripts.cards.validate_collation --table --set <set>`
    and paste the table in the PR. `tests/training/test_pack_collation.py`
@@ -699,8 +703,8 @@ neither skipped nor succeeded.
 | `scripts/play`, `scripts/play.py`, `tests/academy/test_play_launcher.py`, `scripts/verify-clean-machine` | Python unit, protocol, clean-machine |
 | `tests/academy/test_clean_machine_verifier.py` | Python unit, clean-machine |
 | `manabot/env/`, world and flat-search/structured-action modules | Integration, Academy integration, protocol, UI |
-| `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
-| `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
+| `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, other `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
+| `manabot/infra/`, `tests/infra/test_external_consumer.py`, `tests/fixtures/trophy_pool_cards/`, `experiments/data.manifest.json` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
 | `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml`, `macos-nightly.yml`, `baseline.yml` | Python unit |
 | `manabot-integration.yml` | Python unit, integration |
