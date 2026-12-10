@@ -1290,7 +1290,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
-        Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
+        Effect::ChooseOne {
+            options: vec![draw(), vec![Effect::discard()]],
+        },
         Effect::CounterUnlessPays {
             what: ObjectSelector::target(TargetSpec::spell()),
             x: None,

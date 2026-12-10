@@ -4976,13 +4976,13 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::ChooseOption { options: modes, .. }, Action::ChooseMode { mode, .. }) => {
-                if *mode >= modes.len() {
+            (Decision::ChooseOption { options, .. }, Action::ChooseMode { mode, .. }) => {
+                if *mode >= options.len() {
                     let err = AgentError("modal mode out of range".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(err);
                 }
-                let effects = std::mem::take(&mut modes[*mode]);
+                let effects = std::mem::take(&mut options[*mode]);
                 if effects.is_empty() {
                     // Stopping an "up to" counter choice completes its
                     // instruction; the next verb must choose independently.

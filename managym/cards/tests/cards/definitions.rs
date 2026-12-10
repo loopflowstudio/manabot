@@ -664,7 +664,7 @@ impl TargetAudit {
             );
         }
         for (i, ability) in card.activated_abilities.iter().enumerate() {
-            self.activation(ability, &format!("{path}/activations/{i}"));
+            self.program(&ability.effects, &format!("{path}/activations/{i}"));
         }
         for (i, ability) in card.statics.iter().enumerate() {
             self.static_grants(ability, &format!("{path}/statics/{i}"));
@@ -696,13 +696,9 @@ impl TargetAudit {
         }
     }
 
-    fn activation(&mut self, ability: &ActivatedAbilityDefinition, path: &str) {
-        self.program(&ability.effects, path);
-    }
-
     fn static_grants(&mut self, ability: &StaticAbility, path: &str) {
         match ability {
-            StaticAbility::AttachedHas(ability) => self.activation(ability, path),
+            StaticAbility::AttachedHas(ability) => self.program(&ability.effects, path),
             StaticAbility::Continuous(effect) => {
                 for (i, modification) in effect.modifications.iter().enumerate() {
                     self.modification_grants(modification, &format!("{path}/modifications/{i}"));
@@ -717,7 +713,7 @@ impl TargetAudit {
 
     fn modification_grants<N>(&mut self, modification: &Modification<N>, path: &str) {
         match modification {
-            Modification::GrantActivated(ability) => self.activation(ability, path),
+            Modification::GrantActivated(ability) => self.program(&ability.effects, path),
             Modification::GrantTriggered(ability) => {
                 self.ability_program(ability.trigger_rule().program, path)
             }

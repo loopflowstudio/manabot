@@ -608,7 +608,9 @@ fn hexproof(game: &mut Game, id: PermanentId, value: bool) {
 }
 
 fn pause() -> Effect {
-    Effect::choose_one(vec![vec![], vec![Effect::gain_life(2)]])
+    Effect::ChooseOne {
+        options: vec![vec![], vec![Effect::gain_life(2)]],
+    }
 }
 
 /// The v16 bytes keep the two names an activated ability's source had as a
@@ -2459,14 +2461,16 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
 fn nested_iteration_retains_choices_scopes_and_finalizes_once() {
     for controller in [PlayerId(0), PlayerId(1)] {
         let (mut game, first, second) = fixture(controller);
-        let choose_damage = Effect::choose_one(vec![
-            vec![damage()],
-            vec![Effect::put_counters(
-                ObjectSelector::target(TargetSpec::creature()),
-                CounterKind::PlusOnePlusOne,
-                1,
-            )],
-        ]);
+        let choose_damage = Effect::ChooseOne {
+            options: vec![
+                vec![damage()],
+                vec![Effect::put_counters(
+                    ObjectSelector::target(TargetSpec::creature()),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            ],
+        };
         stack(
             &mut game,
             Entry::Spell,
@@ -5368,10 +5372,12 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
             PaymentCost::source(How::Sacrificed),
             PaymentCost::Life(2),
         ],
-        effects: vec![Effect::choose_one(vec![
-            vec![Effect::add_mana(Mana::parse("U"))],
-            vec![Effect::add_mana(Mana::parse("B"))],
-        ])],
+        effects: vec![Effect::ChooseOne {
+            options: vec![
+                vec![Effect::add_mana(Mana::parse("U"))],
+                vec![Effect::add_mana(Mana::parse("B"))],
+            ],
+        }],
         ..Default::default()
     }];
     game.state[source_object].abilities = vec![crate::state::ability::Ability::Triggered {

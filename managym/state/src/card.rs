@@ -4226,25 +4226,17 @@ impl PrintedCharacteristics {
 
     pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
         // Counted first: collecting the flattened iterator regrows large effects.
-        let selected = self.spell_effects_in_modes(chosen);
+        let selected = self.spell_effects.in_modes(chosen);
         let mut effects = Vec::with_capacity(selected.clone().count());
         effects.extend(selected.cloned());
         effects
-    }
-
-    /// The announced spell's program, borrowing its effects for inspection.
-    pub fn spell_effects_in_modes<'a, 'm>(
-        &'a self,
-        chosen: &'m [usize],
-    ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
-        self.spell_effects.in_modes(chosen)
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
         if chosen.is_empty() {
             return self.target_requirements();
         }
-        effect_target_requirements(self.spell_effects_in_modes(chosen))
+        effect_target_requirements(self.spell_effects.in_modes(chosen))
     }
 
     /// Explicit clauses bind distinct targets; repeated effects on "that"

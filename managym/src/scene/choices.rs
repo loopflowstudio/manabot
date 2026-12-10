@@ -196,7 +196,7 @@ impl<'game> Projection<'game> {
         let t = targeting;
         let face = t.cast.spell(&self.game.state[t.object]);
         self.announce(t.object)?;
-        Ok(Instructions::spell(face, &t.chosen_modes))
+        Ok(Instructions::of(&face.spell_effects, &t.chosen_modes))
     }
 
     fn activation_targeting(

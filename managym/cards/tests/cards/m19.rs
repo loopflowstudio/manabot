@@ -411,12 +411,7 @@ fn entry_choice_each_controller_answers_in_apnap_order() {
     };
     use managym::{
         flow::turn::StepKind,
-        state::{
-            ability::{Effect, PlayerSelector},
-            game_object::PlayerId,
-            mana::Color,
-            zone::ZoneType,
-        },
+        state::{ability::Effect, game_object::PlayerId, mana::Color, zone::ZoneType},
     };
     let mut s =
         crate::support::game::five_color_setup(&["Diamond Mare", "Rise of the Dark Realms"]);

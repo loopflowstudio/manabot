@@ -2893,7 +2893,7 @@ impl Game {
                     return None;
                 };
                 let permanent = self.state.permanents[permanent_id].as_ref()?;
-                let mut modes: Vec<Vec<Effect>> = CounterKind::ALL
+                let mut options: Vec<Vec<Effect>> = CounterKind::ALL
                     .into_iter()
                     .filter(|kind| remaining > 0 && permanent.counter_count(*kind) > 0)
                     .map(|kind| {
@@ -2905,17 +2905,17 @@ impl Game {
                         }]
                     })
                     .collect();
-                if modes.is_empty() {
+                if options.is_empty() {
                     return None;
                 }
                 // "Up to": stopping is a legal choice. Otherwise every
                 // remaining counter must go while any is left.
                 if *optional {
-                    modes.push(Vec::new());
+                    options.push(Vec::new());
                 }
                 Some(Decision::ChooseOption {
                     player: frame.controller,
-                    options: modes,
+                    options,
                 })
             }
             Effect::Destroy { what } => {
@@ -4641,7 +4641,7 @@ impl Game {
             }
             Effect::ChooseExiledWithSource { predicate } => {
                 let source = self.linked_ability_source(frame)?;
-                let modes: Vec<Vec<Effect>> = self
+                let options: Vec<Vec<Effect>> = self
                     .state
                     .exiled_with(source)
                     .filter(|object| {
@@ -4653,9 +4653,9 @@ impl Game {
                         }]
                     })
                     .collect();
-                (!modes.is_empty()).then_some(Decision::ChooseOption {
+                (!options.is_empty()).then_some(Decision::ChooseOption {
                     player: frame.controller,
-                    options: modes,
+                    options,
                 })
             }
             Effect::HaveAbilitiesOf { definition } => {

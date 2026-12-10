@@ -1921,10 +1921,9 @@ mod tests {
                 game.mana_floats[player.0] = ManaFloats::All;
             }
             if modal {
-                game.state[source].activated_abilities[0].effects = vec![Effect::choose_one(vec![
-                    vec![Effect::gain_life(1)],
-                    vec![Effect::gain_life(2)],
-                ])];
+                game.state[source].activated_abilities[0].effects = vec![Effect::ChooseOne {
+                    options: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+                }];
             } else {
                 for (name, additional) in [("Gray Ogre", 1), ("Mountain", 2)] {
                     let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
@@ -2024,10 +2023,9 @@ mod tests {
         let id = game.state[source].id.0 as i32;
         let mut frame = EffectFrame::new(
             player,
-            vec![Effect::choose_one(vec![
-                vec![Effect::gain_life(1)],
-                vec![Effect::gain_life(2)],
-            ])],
+            vec![Effect::ChooseOne {
+                options: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+            }],
         );
         frame.bind_source(Some(source), Some(source));
         game.run_frame(frame);

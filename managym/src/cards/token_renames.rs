@@ -2013,8 +2013,13 @@ mod tests {
     }
 
     #[test]
-    fn resolution_choices_and_announced_modes_carry_their_rows() {
+    fn resolution_choices_while_wrappers_and_announced_modes_carry_their_rows() {
         for (old, new) in [
+            ("TriggerCondition::ActiveIf", "TriggerCondition::While"),
+            (
+                "TriggerCondition::WhileSourceAttacking",
+                "TriggerCondition::While",
+            ),
             ("Effect::TriggerModes", "Program::Modes"),
             ("TriggerProgram::Modes", "Program::Modes"),
             ("Effect::Modal", "Effect::ChooseOne"),
@@ -2024,16 +2029,6 @@ mod tests {
                 token_renames().any(|entry| entry == (Variant, old, Some(new))),
                 "{old}"
             );
-        }
-    }
-
-    #[test]
-    fn event_window_wrappers_rename_to_while() {
-        for old in ["ActiveIf", "WhileSourceAttacking"] {
-            let successor = Some("TriggerCondition::While");
-            let old = format!("TriggerCondition::{old}");
-            assert!(token_renames()
-                .any(|(kind, from, to)| kind == Variant && from == old && to == successor));
         }
     }
 

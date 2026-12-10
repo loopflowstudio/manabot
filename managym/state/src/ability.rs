@@ -7156,18 +7156,14 @@ impl Effect {
         Some((clause, except, optional))
     }
 
-    pub fn choose_one(options: Vec<Vec<Effect>>) -> Self {
-        Self::ChooseOne { options }
-    }
-
     /// One immediate mana output per option, preserving the authored color order.
     pub fn mana_choice(outputs: impl IntoIterator<Item = Mana>) -> Self {
-        Self::choose_one(
-            outputs
+        Self::ChooseOne {
+            options: outputs
                 .into_iter()
                 .map(|mana| vec![Self::add_mana(mana)])
                 .collect(),
-        )
+        }
     }
 
     pub fn any_color_mana() -> Self {

@@ -5,9 +5,9 @@
 //! state (modulo unique ids, settled `spell_entry` payment receipts, and plain
 //! non-animating land summoning sickness / turn of entry), neither is face
 //! down, neither has a layer-ordering timestamp (keyword counter, or a static
-//! ability other than a grant of its own triggered ability), and neither is referenced anywhere in live rules state outside its
-//! own zone slot, its own permanent record, or the current decision's candidate
-//! list.
+//! ability other than a grant of its own triggered ability), and neither is
+//! referenced anywhere in live rules state outside its own zone slot, its own
+//! permanent record, or the current decision's candidate list.
 //!
 //! Fail-closed by construction: the reference census and permanent comparator
 //! destructure every live rules struct without `..`, so adding a new

@@ -1079,11 +1079,11 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     game.state[choice_object].mana_abilities.clear();
     game.state[choice_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::choose_one(
-            ["G", "R"]
+        effects: vec![Effect::ChooseOne {
+            options: ["G", "R"]
                 .map(|mana| vec![Effect::add_mana(Mana::parse(mana))])
                 .into(),
-        )],
+        }],
         ..Default::default()
     }];
     // A source with no native writes needs no coupled payment or reservations.

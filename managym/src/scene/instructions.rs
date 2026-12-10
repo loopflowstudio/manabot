@@ -6,7 +6,6 @@ use crate::{
     flow::resolution::stacked_trigger_rule,
     state::{
         ability::{Effect, Program as AbilityProgram},
-        card::PrintedCharacteristics,
         game_object::Object,
         stack_object::StackObject,
     },
@@ -44,14 +43,12 @@ impl<'a> Instructions<'a> {
         }
     }
 
-    pub fn spell(face: &'a PrintedCharacteristics, chosen: &[usize]) -> Self {
-        Self::of(&face.spell_effects, chosen)
-    }
-
     pub fn stack(game: &'a Game, item: &'a StackObject, copy_face: Option<&'a Object>) -> Self {
         match item {
-            StackObject::Spell(s) => Self::spell(
-                copy_face.unwrap_or_else(|| &game.state[s.object]),
+            StackObject::Spell(s) => Self::of(
+                &copy_face
+                    .unwrap_or_else(|| &game.state[s.object])
+                    .spell_effects,
                 &s.chosen_modes,
             ),
             StackObject::ActivatedAbility(a) => Self::whole(&a.effects),

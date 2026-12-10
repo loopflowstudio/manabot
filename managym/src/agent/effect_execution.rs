@@ -1049,7 +1049,7 @@ impl<'a> Projection<'a> {
                 let spell = spell.expect("checked announced spell");
                 spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
                     ContextRead::PaidCost
-                        .in_effects(face.spell_effects_in_modes(&spell.chosen_modes))
+                        .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
                 })
             }
             Operation::Activation { ability, .. } => {
@@ -1930,8 +1930,11 @@ impl Game {
             StackObject::TriggeredAbility(ability) => {
                 crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
             }
-            StackObject::Spell(spell) => read
-                .in_effects(self.state[spell.object].spell_effects_in_modes(&spell.chosen_modes)),
+            StackObject::Spell(spell) => read.in_effects(
+                self.state[spell.object]
+                    .spell_effects
+                    .in_modes(&spell.chosen_modes),
+            ),
         }
     }
 }
