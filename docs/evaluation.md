@@ -1023,9 +1023,7 @@ its own decisions.
   `draw_worlds(n)` backed by seeded
   clone-and-determinize (`physical_search_worlds`), and optional
   `bucket: DecisionBucket | None` (populated during live legs with turn phase,
-  decision kind, stack size, retained offer count, and `max_prior`). Both v11
-  and Scene checkpoints run `flat_mirror`, `mirror_tree`, and
-  `search_benchmark` on Torch and Apple Silicon MLX. The harness
+  decision kind, stack size, retained offer count, and `max_prior`). The harness
   owns the per-decision clock, the seeded action convention, the live `Env`
   step, and Command replay. Two live games that differ only in hidden
   information present equivalent `DecisionContext` inputs and produce the same

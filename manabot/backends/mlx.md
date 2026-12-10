@@ -7,8 +7,8 @@ v11 and Scene `.safetensors` policy checkpoints
 [`Prepared`](../policy/README.md) (`PreparedScene` for Scene) batches. Vector
 and managed Etude workers load policies through `manabot.eval.agent_loader` and
 keep them resident in `manabot.eval.agents.PolicyCache`. Academy sessions use
-the same inference backend to read policy logits and critic values, and to run
-search for both v11 and Scene checkpoints.
+the same inference backend to read policy logits and critic values, and to
+search.
 
 Training, belief and hand-prediction models use PyTorch. [Backend guide](README.md)
 
@@ -96,10 +96,8 @@ backbones (`layernorm_relu` and `rmsnorm_swiglu` with `RMSNorm(..., eps=1e-5)`,
 `SwiGLU`, and `SiLU`), configurable `program_depth` and `mlp_mult`, and all
 three program encoders (`gru`, `separate-gru`, and `transformer` with
 `rope_qk_norm`). Scene requires the printed-program checkpoint architecture.
-Paired deals can mix Scene and v11. Search (Academy Play, Watch, and Analysis,
-`flat_mirror`, `mirror_tree`, pooled `local_update`, and Forge
-`--search flat_mirror`) supports both v11 and Scene checkpoints on MLX; tactics
-remains v11-only.
+Paired deals can mix Scene and v11. Search supports both; tactics is
+v11-only.
 
 `manabot.backends.inference.MLX_MODEL_FIELDS` declares the set of v11
 `ModelConfig` fields the MLX forward implements. A test in

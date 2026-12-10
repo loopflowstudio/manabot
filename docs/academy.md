@@ -1995,10 +1995,6 @@ uv run --no-project managym academy --policy scene.json play \
     --opponent scene --search '{"rollouts":64,"depth":12}'
 ```
 
-```text
-ACADEMY_PLAY_READY {"open": "http://127.0.0.1:8000/?launch=...", "traces_dir": "/home/you/academy/traces", "url": "http://127.0.0.1:8000"}
-```
-
 `opponents` lists the status of built-in, discovered, and explicitly registered
 policies without starting Academy. Add `--json` for the full catalog or
 `--no-discover` to skip ambient policy discovery. You can repeat `--policy`
@@ -2119,9 +2115,8 @@ signed-outcome or W/D/L value evaluator, and a batched current-view evaluator
 (`observation_layout()` returning a `managym.ObservationLayout` or
 `managym.search.DecisionFormat`, and `evaluate(batch)` accepting the matching
 `managym.ObservationBatch` or `DecisionRows`). Evaluation must depend
-on the current view alone. Scene checkpoints satisfy this contract on Torch and
-Apple Silicon MLX and read complete legal offers at every ply without hitting a
-fixed action limit. Recurrent, belief-input, non-`signed_outcome`, and
+on the current view alone. Scene checkpoints read complete legal offers at every
+ply. Recurrent, belief-input, non-`signed_outcome`, and
 action-only policies still play and Watch, with search unavailable and a reason.
 Qwen v1 does not support search.
 No missing capability is replaced by a synthetic distribution, terminal rollout,

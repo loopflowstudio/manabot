@@ -88,10 +88,12 @@ def settings(*, warmup_updates: int = 0) -> exit_loop.SearchExit:
     )
 
 
-def scene_settings(
-    *, card_frames: bool = False, encoder: Encoder = "transformer"
+def with_scene(
+    ex: exit_loop.SearchExit,
+    *,
+    card_frames: bool = False,
+    encoder: Encoder = "transformer",
 ) -> exit_loop.SearchExit:
-    ex = settings()
     scene = SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames)
     base = ex.self_play.model_copy(update={"model": None, "scene": scene})
     return ex.model_copy(update={"self_play": base})
@@ -436,7 +438,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
 def test_scene_rollouts_distill_under_graph_budgets(
     tmp_path: Path, card_frames: bool, encoder: Encoder
 ) -> None:
-    ex = scene_settings(card_frames=card_frames, encoder=encoder)
+    ex = with_scene(settings(), card_frames=card_frames, encoder=encoder)
     ex = ex.model_copy(
         update={
             "teacher": exit_loop.SearchTeacher(
@@ -519,7 +521,7 @@ def test_scene_rollouts_distill_under_graph_budgets(
 def test_scene_unreadable_decision_settles_its_game(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    ex = scene_settings()
+    ex = with_scene(settings())
     base = ex.self_play.model_copy(
         update={
             "game_errors": GameErrorPolicy(
@@ -744,14 +746,7 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
 ) -> None:
     ex = settings(warmup_updates=5).model_copy(update={"hybrid_rl_steps": 1})
     if scene:
-        small = scene_settings().self_play
-        ex = ex.model_copy(
-            update={
-                "self_play": ex.self_play.model_copy(
-                    update={"model": None, "scene": small.scene}
-                )
-            }
-        )
+        ex = with_scene(ex)
     rate = 5e-5
     exit_step = exit_loop.search_exit_step
     seen = []
@@ -838,7 +833,7 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
 def test_stop_during_search_keeps_previous_completed_save(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: bool
 ) -> None:
-    ex = scene_settings() if scene else settings()
+    ex = with_scene(settings()) if scene else settings()
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     stop = tmp_path / "stop"
     monkeypatch.setenv("ETUDE_STOP_FILE", str(stop))

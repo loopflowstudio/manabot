@@ -390,9 +390,7 @@ worlds per offer or a total rollout target per decision. Its
 `SearchPolicySession` supplies either a `managym.ObservationLayout` or a
 `managym.search.DecisionFormat` and evaluates the matching batch of acting-seat
 decisions (`ObservationBatch` or `DecisionRows`). Both v11 and Scene
-checkpoints are admitted across Academy Search, `flat_mirror`, `mirror_tree`,
-pooled `local_update` evaluation, and Forge `--search flat_mirror` on Torch and
-Apple Silicon MLX. The manabot baseline records the selected device,
+checkpoints search on Torch and Apple Silicon MLX. The manabot baseline records the selected device,
 precision and inference layout in its runner identity. The hosted width-64
 policy uses MLX float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
 CUDA hardware. Automatic selection falls back to CPU float32, and
@@ -430,7 +428,7 @@ playing-strength gain or a fixed latency.
 sampler (`determinize`, `materialize_sampled_hand`, `BeliefSpace.materialize`,
 or closed-deck `hypothesized_worlds` with `DeckSample.weight`), and steps any
 `managym.ObservationLayout` or `managym.search.DecisionFormat` (such as a Scene
-checkpoint's `SceneSpace`, with zero v11 encoding overhead):
+checkpoint's `SceneSpace`):
 
 ```python
 import numpy as np
@@ -985,12 +983,9 @@ foreign-opponent calibration or search strength.
 `local_update` player kind; exact-history search rejects unsupported Rules
 likelihood events. Search receipts and simulation replay retain this distinction.
 
-The `agent_puct`, `policy_prior_puct`, and `local_update` players accept both
-v11 and Scene checkpoints on Torch CPU; see
+The `agent_puct` player accepts v11 and Scene checkpoints on Torch CPU; see
 [PUCT policy/value compatibility](../README.md#beside-the-loop) for critic
-units and evaluation registration. Legacy `managym.RolloutPool` players
-(`value_greedy`, `value_search`, `policy_search`) remain v11-only and raise
-`ValueError` on Scene checkpoints. This is a search compatibility path, not a
+units and evaluation registration. This is a search compatibility path, not a
 calibrated strength preset.
 
 Declare training comparisons with [typed Python experiments](../docs/experiments.md#declaring-a-comparison).
@@ -1438,14 +1433,10 @@ with different layouts, backbones, or program encoders. It chooses a common devi
 `mlx` on Apple Silicon with `--extra mlx`, `mps`, or `cpu`) for each deal and
 records the backend and device in the batch results. On Apple Silicon, Academy
 sessions also run Scene checkpoints through MLX (`bf16` at `width >= 160`,
-`float32` below). Scene checkpoints (both `card_frames` layouts and
-`transformer`, `gru`, and `separate-gru` program encoders) support search across Academy (Play,
-Watch, and Analysis on Torch and MLX), `flat_mirror`, `mirror_tree`,
-`search_benchmark`, pooled `local_update` evaluation, Forge
-`--search flat_mirror`, Torch CPU `agent_puct` / `policy_prior_puct` /
-`LocalUpdateTeacher` (v3 full and v4 compact receipts with `verify_replay`),
-and closed-deck Expert Iteration (`search_exit`). Only the legacy
-`RolloutPool` players (`value_greedy`, `value_search`, `policy_search`) stay
+`float32` below). Search and closed-deck Expert Iteration (`search_exit`)
+accept every Scene card-frame layout and program encoder. `agent_puct`,
+`policy_prior_puct` and `local_update` players run on Torch CPU. The
+`RolloutPool` players (`value_greedy`, `value_search`, `policy_search`) are
 v11-only.
 All-Scene game receipts record the shared decision settings.
 

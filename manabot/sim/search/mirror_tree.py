@@ -278,8 +278,8 @@ def mirror_tree(
             live = np.flatnonzero(ended == 0)
             by_slot: dict[int, tuple[FloatArray, float]] = {}
             if len(live):
+                alive = [not done for done in ended]
                 if decisions is not None:
-                    alive = [not done for done in ended]
                     batch = decisions.read(vector, alive, action_overflow)
                     if action_overflow == "first-legal":
                         truncated_decisions += len(
@@ -290,10 +290,7 @@ def mirror_tree(
                     if action_overflow == "first-legal":
                         truncated_decisions += len(
                             truncated_action_slots(
-                                vector,
-                                rows,
-                                [not done for done in ended],
-                                fused.limits.actions,
+                                vector, rows, alive, fused.limits.actions
                             )
                         )
                     batch = rows[0][0]

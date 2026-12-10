@@ -323,24 +323,6 @@ class SearchSelection:
     unreadable: dict[int, SceneReadFailure]  # Scene decisions the engine refused
 
 
-def evaluate_scene_rows(
-    learner: Learner[ExitPolicy],
-    inference: SceneInference,
-    profiler: Profiler,
-    rows: SceneRows,
-) -> tuple[np.ndarray, np.ndarray]:
-    with profiler.track("forward"), learner.forward_precision():
-        logits, values = inference.evaluate_rows(rows)
-    illegal = np.arange(logits.shape[1]) >= rows.action_counts[:, None]
-    rl.require(
-        torch.from_numpy((np.isfinite(logits) | illegal).all(-1) & np.isfinite(values)),
-        "nonfinite_search_forward",
-        logits=torch.from_numpy(logits),
-        value=torch.from_numpy(values),
-    )
-    return logits, values
-
-
 def evaluate_search_batch(
     learner: Learner[ExitPolicy],
     inference: PolicyInference | SceneInference,
@@ -351,7 +333,16 @@ def evaluate_search_batch(
 ) -> tuple[np.ndarray, np.ndarray]:
     if isinstance(batch, SceneRows):
         assert isinstance(inference, SceneInference)
-        logits, values = evaluate_scene_rows(learner, inference, profiler, batch)
+        with profiler.track("forward"), learner.forward_precision():
+            logits, values = inference.evaluate_rows(batch)
+        illegal = np.arange(logits.shape[1]) >= batch.action_counts[:, None]
+        finite = (np.isfinite(logits) | illegal).all(-1) & np.isfinite(values)
+        rl.require(
+            torch.from_numpy(finite),
+            "nonfinite_search_forward",
+            logits=torch.from_numpy(logits),
+            value=torch.from_numpy(values),
+        )
         return logits, values.clip(-1, 1) if clip_value else values
     assert isinstance(inference, PolicyInference)
     with (
