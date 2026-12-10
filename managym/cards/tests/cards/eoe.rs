@@ -10155,3 +10155,463 @@ fn territorial_bruntar_grants_the_first_nonland_card_for_the_turn() {
     s.set_player_mana_pool(0, "R");
     assert!(!castable(&mut s, exiled[2]));
 }
+
+// Spells.
+
+use crate::support::{
+    inspect::{now, permanent_of},
+    play::resolve_everything,
+};
+
+fn from_hand(s: &mut Scenario, name: &str) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+}
+
+fn aim(s: &mut Scenario, permanent: managym::state::game_object::PermanentId) {
+    assert!(s.choose_target(Target::Permanent(permanent)));
+}
+
+#[test]
+fn archenemys_charm_has_three_modes() {
+    let mut s = cohort(&["Archenemy's Charm", "Gray Ogre", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    from_hand(&mut s, "Archenemy's Charm");
+    choose_mode(&mut s, 0);
+    aim(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Exile));
+
+    let ogre = on_board(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "BBB");
+    from_hand(&mut s, "Archenemy's Charm");
+    choose_mode(&mut s, 2);
+    aim(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+    assert!(keywords(&s, ogre).has(Keyword::Lifelink));
+}
+
+/// Returning two cards still returns one that stayed legal.
+#[test]
+fn archenemys_charm_returns_the_still_legal_card() {
+    let mut s = cohort(&["Archenemy's Charm", "Gray Ogre", "Hill Giant"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    from_hand(&mut s, "Archenemy's Charm");
+    // With nothing on the battlefield only the return mode is legal.
+    assert!(!has_action(&s, |a| matches!(
+        a,
+        Action::ChooseMode { mode: 0 | 2, .. }
+    )));
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 1);
+    }
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    move_card(&mut s, ogre, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
+}
+
+#[test]
+fn biosynthic_burst_grows_untaps_and_protects() {
+    let mut s = cohort(&["Biosynthic Burst", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tap();
+    from_hand(&mut s, "Biosynthic Burst");
+    aim(&mut s, ogre);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    for keyword in [Keyword::Reach, Keyword::Trample, Keyword::Indestructible] {
+        assert!(keywords(&s, ogre).has(keyword));
+    }
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [ogre]);
+}
+
+/// A position with `lands` Forests and Consult on the stack, stopped at its
+/// first look.
+fn consult(lands: usize, kicked: bool) -> (Scenario, Vec<managym::state::game_object::ObjectId>) {
+    let mut s = cohort(&[
+        "Consult the Star Charts",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+        "Forest",
+    ]);
+    for _ in 0..lands {
+        on_board(&mut s, "Forest");
+    }
+    let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    from_hand(&mut s, "Consult the Star Charts");
+    if kicked {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    s.pass_priority();
+    s.pass_priority();
+    (s, top)
+}
+
+#[test]
+fn consult_the_star_charts_takes_one_or_two_kicked() {
+    for kicked in [false, true] {
+        let (mut s, top) = consult(3, kicked);
+        let before = hand(&s, 0).len();
+        let size = s.zone_size(0, ZoneType::Library);
+        assert_eq!(offered_cards(&s).len(), 3, "one per land");
+        select_card(&mut s, top[0]);
+        if kicked {
+            select_card(&mut s, top[1]);
+        }
+        settle(&mut s);
+        let taken = if kicked { 2 } else { 1 };
+        assert_eq!(hand(&s, 0).len(), before + taken);
+        assert_eq!(s.zone_size(0, ZoneType::Library), size - taken);
+        let knowledge = &s.game().state.players[0].known_library;
+        assert!(
+            knowledge.own.keys().all(|position| *position < size - 3),
+            "the random bottom order is unknown: {knowledge:?}"
+        );
+    }
+}
+
+/// The opponent's view is the same whichever card was taken.
+#[test]
+fn consult_the_star_charts_keeps_the_pick_private() {
+    let view = |pick: usize| {
+        let (mut s, top) = consult(3, false);
+        select_card(&mut s, top[pick]);
+        settle(&mut s);
+        let seen = Observation::for_player(s.game(), managym::state::game_object::PlayerId(1));
+        format!(
+            "{:?}",
+            (seen.opponent, seen.opponent_cards, seen.recent_events)
+        )
+    };
+    assert_eq!(view(0), view(2));
+}
+
+#[test]
+fn consult_the_star_charts_with_few_or_no_lands() {
+    let (mut s, _) = consult(0, false);
+    let before = hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before);
+    let (mut s, top) = consult(1, true);
+    assert_eq!(offered_cards(&s), [top[0]]);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+}
+
+#[test]
+fn cut_propulsion_makes_the_target_damage_itself() {
+    // A flier takes twice its power; deathtouch makes any of it lethal.
+    for (name, survives) in [
+        ("Hill Giant", false),
+        ("Typhoid Rats", false),
+        ("Wall of Stone", true),
+    ] {
+        let mut s = cohort(&["Cut Propulsion", name]);
+        let target = s.force_permanent_on_battlefield(1, name);
+        from_hand(&mut s, "Cut Propulsion");
+        aim(&mut s, target);
+        settle(&mut s);
+        assert_eq!(
+            !s.battlefield_permanents_named(1, name).is_empty(),
+            survives,
+            "{name}"
+        );
+    }
+    let mut s = cohort(&["Cut Propulsion", "Healer's Hawk", "Hill Giant"]);
+    let hawk = s.force_permanent_on_battlefield(1, "Healer's Hawk");
+    from_hand(&mut s, "Cut Propulsion");
+    aim(&mut s, hawk);
+    settle(&mut s);
+    s.assert_life(1, 22);
+    let giant = on_board(&mut s, "Hill Giant");
+    until_end_of_turn(&mut s, giant, Modification::pump(-5, 0));
+    from_hand(&mut s, "Cut Propulsion");
+    aim(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(permanent(&s, giant).damage, 0);
+}
+
+#[test]
+fn depressurize_destroys_only_at_zero_power_or_less() {
+    for (name, survives) in [("Hill Giant", false), ("Serra Angel", true)] {
+        let mut s = cohort(&["Depressurize", name]);
+        let target = s.force_permanent_on_battlefield(1, name);
+        from_hand(&mut s, "Depressurize");
+        aim(&mut s, target);
+        settle(&mut s);
+        let left = s.battlefield_permanents_named(1, name);
+        assert_eq!(!left.is_empty(), survives, "{name}");
+        if survives {
+            assert_eq!(s.game().characteristics(target).power, 1);
+        }
+    }
+}
+
+#[test]
+fn desculpting_blast_makes_a_drone_only_for_an_attacker() {
+    for attacking in [false, true] {
+        let mut s = cohort(&["Desculpting Blast", "Gray Ogre"]);
+        let ogre = on_board(&mut s, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        if attacking {
+            clear_summoning_sickness(&mut s, ogre);
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            attack_with(&mut s, ogre);
+            s.set_player_mana_pool(0, "UU");
+        }
+        from_hand(&mut s, "Desculpting Blast");
+        aim(&mut s, ogre);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Drone Token").len(),
+            usize::from(attacking)
+        );
+    }
+}
+
+#[test]
+fn devastating_onslaught_copies_x_times_until_the_end_step() {
+    for (x, doubled) in [(0, false), (3, false), (2, true)] {
+        let mut s = cohort(&[
+            "Devastating Onslaught",
+            "All-Fates Scroll",
+            "Exalted Sunborn",
+        ]);
+        let scroll = on_board(&mut s, "All-Fates Scroll");
+        if doubled {
+            on_board(&mut s, "Exalted Sunborn");
+        }
+        from_hand(&mut s, "Devastating Onslaught");
+        if x != 0 {
+            choose_mode(&mut s, x);
+        } else if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(&mut s, 0);
+        }
+        aim(&mut s, scroll);
+        settle(&mut s);
+        let copies = if doubled { 2 * x } else { x };
+        assert_eq!(
+            s.battlefield_permanents_named(0, "All-Fates Scroll").len(),
+            1 + copies,
+            "x={x}"
+        );
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "All-Fates Scroll"),
+            [scroll]
+        );
+    }
+}
+
+#[test]
+fn diplomatic_relations_deals_the_boosted_power() {
+    for gone in [None, Some(0), Some(1)] {
+        let mut s = cohort(&["Diplomatic Relations", "Gray Ogre", "Hill Giant"]);
+        let ogre = on_board(&mut s, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        from_hand(&mut s, "Diplomatic Relations");
+        aim(&mut s, ogre);
+        aim(&mut s, giant);
+        if let Some(index) = gone {
+            remove_in_response(&mut s, [ogre, giant][index]);
+        }
+        settle(&mut s);
+        if gone != Some(0) {
+            assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+            assert!(keywords(&s, ogre).has(Keyword::Vigilance));
+        }
+        // Three damage is exactly lethal; neither illegal case deals any.
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Hill Giant").is_empty(),
+            gone != Some(0),
+            "{gone:?}"
+        );
+    }
+}
+
+#[test]
+fn dual_sun_technique_draws_for_a_countered_creature() {
+    for counters in [0, 1] {
+        let mut s = cohort(&["Dual-Sun Technique", "Gray Ogre"]);
+        let ogre = on_board(&mut s, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, counters);
+        let before = hand(&s, 0).len();
+        from_hand(&mut s, "Dual-Sun Technique");
+        aim(&mut s, ogre);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
+        assert_eq!(hand(&s, 0).len(), before + counters as usize);
+    }
+}
+
+/// At one life with Void on, both cards are drawn before the loss is checked.
+#[test]
+fn hymn_of_the_faller_draws_twice_with_void() {
+    for (void, life) in [(false, 20), (true, 20), (true, 1)] {
+        let mut s = cohort(&["Hymn of the Faller", "Gray Ogre"]);
+        if void {
+            let ogre = on_board(&mut s, "Gray Ogre");
+            remove_in_response(&mut s, ogre);
+        }
+        s.game_mut().state.players[0].life = life;
+        let size = s.zone_size(0, ZoneType::Library);
+        from_hand(&mut s, "Hymn of the Faller");
+        s.pass_priority();
+        s.pass_priority();
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        // Casting took Hymn from the library into hand first.
+        let drawn = size - 1 - s.zone_size(0, ZoneType::Library);
+        assert_eq!(drawn, 1 + usize::from(void));
+        s.assert_life(0, life - 1);
+        assert_eq!(s.game().is_game_over(), life == 1);
+    }
+}
+
+#[test]
+fn lost_in_space_lets_the_owner_choose_and_surveils() {
+    let mut s = cohort(&["Lost in Space", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = card_of(&s, giant);
+    from_hand(&mut s, "Lost in Space");
+    aim(&mut s, giant);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(1))
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Library));
+
+    // An illegal target counters the whole spell, surveil included.
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    from_hand(&mut s, "Lost in Space");
+    aim(&mut s, giant);
+    remove_in_response(&mut s, giant);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(offered_cards(&s).is_empty());
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn pull_through_the_weft_returns_permanents_then_lands_tapped() {
+    let mut s = cohort(&[
+        "Pull Through the Weft",
+        "Gray Ogre",
+        "Hill Giant",
+        "Forest",
+        "Island",
+        "Eumidian Terrabotanist",
+    ]);
+    on_board(&mut s, "Eumidian Terrabotanist");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    let island = plant_in_graveyard(&mut s, 0, "Island");
+    from_hand(&mut s, "Pull Through the Weft");
+    for card in [ogre, giant, forest, island] {
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+    }
+    resolve_everything(&mut s);
+    for card in [ogre, giant] {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    }
+    for card in [forest, island] {
+        let land = permanent_of(&s, now(&s, card)).unwrap();
+        assert!(tapped(&s, land));
+    }
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn rig_for_war_grants_power_reach_and_first_strike() {
+    let mut s = cohort(&["Rig for War", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    from_hand(&mut s, "Rig for War");
+    aim(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 2));
+    assert!(keywords(&s, ogre).has(Keyword::Reach));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+}
+
+#[test]
+fn ruinous_rampage_burns_opponents_or_exiles_small_artifacts() {
+    let mut s = cohort(&["Ruinous Rampage", "All-Fates Scroll", "Darksteel Colossus"]);
+    let scroll = on_board(&mut s, "All-Fates Scroll");
+    let scroll = card_of(&s, scroll);
+    let colossus = on_board(&mut s, "Darksteel Colossus");
+    from_hand(&mut s, "Ruinous Rampage");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    s.assert_life(0, 20);
+    from_hand(&mut s, "Ruinous Rampage");
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, scroll)), Some(ZoneType::Exile));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Darksteel Colossus"),
+        [colossus]
+    );
+}
+
+#[test]
+fn space_time_anomaly_mills_your_life_total() {
+    for (life, target) in [(7, 1), (7, 0), (500, 1)] {
+        let mut s = cohort(&["Space-Time Anomaly"]);
+        s.game_mut().state.players[0].life = life;
+        from_hand(&mut s, "Space-Time Anomaly");
+        assert!(
+            s.choose_target(Target::Player(managym::state::game_object::PlayerId(
+                target
+            )))
+        );
+        let size = s.zone_size(target, ZoneType::Library);
+        s.pass_priority();
+        s.pass_priority();
+        let milled = size - s.zone_size(target, ZoneType::Library);
+        assert_eq!(milled, size.min(life as usize));
+    }
+}
+
+/// Only the creatures present on resolution are pumped, and they untap only
+/// on an opponent's turn.
+#[test]
+fn zealous_display_untaps_on_the_opponents_turn() {
+    for opponents_turn in [false, true] {
+        let mut s = cohort(&["Zealous Display", "Gray Ogre", "Hill Giant"]);
+        let ogre = on_board(&mut s, "Gray Ogre");
+        if opponents_turn {
+            s.advance_to_active_step(1, StepKind::Main);
+            s.pass_priority();
+        }
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tap();
+        s.set_player_mana_pool(0, "WWW");
+        from_hand(&mut s, "Zealous Display");
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+        assert_eq!(tapped(&s, ogre), !opponents_turn);
+        let later = on_board(&mut s, "Hill Giant");
+        assert_eq!(s.game().characteristics(later).pt(), (3, 3));
+    }
+}
