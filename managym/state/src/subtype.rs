@@ -305,6 +305,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Octopus", Creature),
     ("Officer", Creature),
     ("Ogre", Creature),
+    ("Oko", Planeswalker),
     ("Omen", Spell),
     ("Ooze", Creature),
     ("Orb", Creature),
@@ -526,6 +527,18 @@ pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -
 /// The basic land types in WUBRG order (CR 205.3i); `PropertyValue::basic_land_types`
 /// assigns bits in this order.
 pub const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// The creature types Lorwyn Eclipsed cards list for a closed type choice.
+pub const LORWYN_CREATURE_TYPES: [&str; 8] = [
+    "Elemental",
+    "Elf",
+    "Faerie",
+    "Giant",
+    "Goblin",
+    "Kithkin",
+    "Merfolk",
+    "Treefolk",
+];
 
 /// Whether `name` is one of the five basic land types (CR 205.3i).
 pub fn is_basic_land_type(name: &str) -> bool {

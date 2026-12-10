@@ -1860,6 +1860,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
             // joint assignment even when their execution lifetimes diverge.
             effects: vec![capture.clone(), capture],
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
         Vec::new(),
         Vec::new(),
@@ -2029,6 +2030,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
                     program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
                 },
             ],
+            slot_per_color: false,
         }],
         Vec::new(),
         Vec::new(),
@@ -2142,6 +2144,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
                 },
                 Effect::exile(ObjectSelector::Selected),
             ],
+            slot_per_color: false,
         }]);
     }
     root.emit(GameEvent::StepStarted {
@@ -3219,6 +3222,7 @@ fn cost_effect_completion_retains_output_and_parent_payment_across_choices() {
             production: ManaProduction::Output {
                 source: None,
                 tapped: None,
+                then: vec![],
             },
             resume: Some(Box::new(Decision::Payment(PaymentProgress::new(
                 player,
@@ -3593,6 +3597,7 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                 max: 1.into(),
                 effects: vec![Effect::exile(ObjectSelector::Selected)],
                 if_declined: vec![],
+                slot_per_color: false,
             }],
         );
         search.targets.push(ResolutionTarget {
@@ -3938,6 +3943,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 production: ManaProduction::Output {
                     source: None,
                     tapped: None,
+                    then: vec![],
                 },
                 resume: resume.map(Box::new),
             },
@@ -3982,6 +3988,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         production: ManaProduction::Output {
             source: None,
             tapped: None,
+            then: vec![],
         },
         resume: None,
     };
@@ -4245,6 +4252,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
                 max: EffectValue::Fixed(1),
                 effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
                 if_declined: vec![],
+                slot_per_color: false,
             },
             Effect::gain_life(ObjectSelector::Moved.count()),
         ],
@@ -4917,6 +4925,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
             max: EffectValue::Fixed(max),
             effects,
             if_declined: vec![],
+            slot_per_color: false,
         };
         stack(
             &mut game,
@@ -5460,6 +5469,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     game.state.players[player.0].mana_pool = Mana::parse("R").into();
@@ -5669,6 +5679,7 @@ fn retained_batch_state_based_departure_retains_linked_entry_and_lki() {
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     game.state.permanents[source].as_mut().unwrap().damage = 2;
@@ -5852,6 +5863,7 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
                     Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
                 ],
                 if_declined: vec![],
+                slot_per_color: false,
             },
             Effect::gain_life(3),
         ],
@@ -6106,6 +6118,7 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     let Ability::Triggered {
@@ -6216,6 +6229,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
                     false,
                 )],
                 if_declined: vec![],
+                slot_per_color: false,
             }],
         ));
         root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -6711,6 +6725,7 @@ fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
             max: 2.into(),
             effects: Vec::new(),
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -6764,6 +6779,7 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
                 max: 1.into(),
                 effects: Vec::new(),
                 if_declined: Vec::new(),
+                slot_per_color: false,
             }],
         ));
         let pending = game
@@ -7955,6 +7971,7 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
             max: 1.into(),
             effects: Vec::new(),
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
@@ -8170,6 +8187,7 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
             if_declined: vec![],
+            slot_per_color: false,
         }],
     ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -8273,6 +8291,7 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
             if_declined: vec![],
+            slot_per_color: false,
         }],
     ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -8567,6 +8586,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
             if_declined: vec![],
+            slot_per_color: false,
         }],
     ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -10982,7 +11002,7 @@ fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
         owner,
         vec![Effect::RevealUntil {
             predicate: CardPredicate::creature(),
-            count: 1,
+            count: crate::state::ability::EffectValue::Fixed(1),
             effects: vec![Effect::move_to(
                 ObjectSelector::Selected,
                 ZoneType::Graveyard,
@@ -11227,6 +11247,7 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
                 max: 1.into(),
                 effects: vec![Effect::exile(ObjectSelector::Selected)],
                 if_declined: vec![],
+                slot_per_color: false,
             }],
         );
         if let Some(player) = target {

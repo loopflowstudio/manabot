@@ -23,12 +23,13 @@ use crate::{
             OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{
-            ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
-            SpellTargeting,
+            ActivatedTargeting, ActivationSource, CastChoiceStep, CastChoices, DivisionParent,
+            PendingChoice, SpellTargeting,
         },
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::{
-            CostComponent, CostPip, LifePayment, Operation, Payment, PaymentProgress, TapPayment,
+            BeholdTypeOption, CostComponent, CostPip, LifePayment, Operation, Payment,
+            PaymentProgress, TapPayment,
         },
         play::CastCostPrompt,
         retarget::Retargeted,
@@ -559,6 +560,15 @@ impl<'game> Projection<'game> {
             Action::ChooseMode { mode, .. } => {
                 let text = match component {
                     CostComponent::AnyOf(costs) => program(&costs[*mode])?,
+                    CostComponent::BeholdChosenType { .. } => {
+                        match view.game.behold_type_option(*mode) {
+                            Some(BeholdTypeOption::Type(name)) => program(&name)?,
+                            Some(BeholdTypeOption::Group(_, [first, last])) => {
+                                literal(Some(TextTerm::Group.word()), program(&(first, last))?)
+                            }
+                            None => return Err(unsupported(action)),
+                        }
+                    }
                     CostComponent::RemoveCounters {
                         kind,
                         choosing_from: Some(id),
@@ -594,6 +604,7 @@ impl<'game> Projection<'game> {
     ) -> Result<(), SceneReadError> {
         if let Some(
             component @ (CostComponent::AnyOf(_)
+            | CostComponent::BeholdChosenType { .. }
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold { .. }
@@ -1880,9 +1891,9 @@ impl<'game> Projection<'game> {
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
                     self.ask_term = Some(match prompt {
                         CastCostPrompt::Alternative(_) => AskTerm::AlternativeCosts,
-                        CastCostPrompt::Additional(_) | CastCostPrompt::Casualty(_) => {
-                            AskTerm::AdditionalCosts
-                        }
+                        CastCostPrompt::Additional(_)
+                        | CastCostPrompt::Casualty(_)
+                        | CastCostPrompt::Conspire => AskTerm::AdditionalCosts,
                     });
                     self.ask_text = match prompt {
                         CastCostPrompt::Alternative(cost) => program(&[cost])?,
@@ -1894,6 +1905,7 @@ impl<'game> Projection<'game> {
                                 instance.cost(),
                             )])?
                         }
+                        CastCostPrompt::Conspire => program(&Toward::Conspire)?,
                     };
                     self.offers(actions, |_, action| {
                         let pay = match action {
@@ -1924,6 +1936,15 @@ impl<'game> Projection<'game> {
                                 let next = CastChoiceStep::Casualty(index + 1);
                                 game.cast_price_after_choices(*player, *object, choice, next)
                             }
+                            CastCostPrompt::Conspire => game.effective_spell_cost(
+                                *player,
+                                *object,
+                                CastChoices {
+                                    conspire: cast.conspire + u8::from(pay),
+                                    ..*cast
+                                },
+                                None,
+                            ),
                             CastCostPrompt::Additional(cost) => game.effective_spell_cost(
                                 *player,
                                 *object,
@@ -2016,6 +2037,7 @@ impl<'game> Projection<'game> {
                         predicate,
                         remaining,
                         exile,
+                        ..
                     } => {
                         self.ask_term = Some(AskTerm::Behold);
                         self.ask_text = program(predicate)?;
@@ -2059,6 +2081,7 @@ impl<'game> Projection<'game> {
                         selected,
                     } => (power, toward, selected),
                     component @ (CostComponent::AnyOf(_)
+                    | CostComponent::BeholdChosenType { .. }
                     | CostComponent::Choose(_)
                     | CostComponent::Exile { .. }
                     | CostComponent::Reveal(_)

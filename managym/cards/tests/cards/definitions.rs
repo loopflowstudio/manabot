@@ -325,7 +325,10 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
                             "predicate".into(),
                             "source_relation".into(),
                         ])
-                        && child.as_str() == Some("SharesNoLandTypeWithYourLands");
+                        && matches!(
+                            child.as_str(),
+                            Some("SharesNoLandTypeWithYourLands" | "ChosenSubtype")
+                        );
                     if sourceless && key == "source_relation" && !captured {
                         found.push(format!("/{}", path.join("/")));
                     } else {
@@ -439,6 +442,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
         max_mana_value: None,
         effects: Vec::new(),
         if_declined: Vec::new(),
+        slot_per_color: false,
     };
     let definition = PrintedCharacteristics {
         spell_effects: vec![
@@ -2191,6 +2195,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
         max: 1.into(),
         effects: vec![],
         if_declined: vec![],
+        slot_per_color: false,
     };
     let reject = |selector, clauses: &[TargetRequirement], fragment: &str| {
         let mut audit = TargetAudit::default();
@@ -2573,6 +2578,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Koya, Death from Above",
             "Kykar, Zephyr Awakener",
             "Manaform Hellkite",
+            "Meek Attack",
             "Mimic Vat",
             "Morningtide's Light",
             "Nine-Lives Familiar",
@@ -2600,6 +2606,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
+            "Rimefire Torque",
             "Summon: Brynhildr",
             "Summon: Brynhildr",
             "Summon: Fenrir",

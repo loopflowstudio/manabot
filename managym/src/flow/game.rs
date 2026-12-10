@@ -499,6 +499,9 @@ pub struct CastChoices {
     /// order `Game::casualty_instances` lists them.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub casualty: u8,
+    /// How many instances of conspire are paid (CR 702.78a).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub conspire: u8,
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
@@ -577,6 +580,9 @@ pub enum CastChoiceStep {
     /// The casualty instance at this index of `Game::casualty_instances`,
     /// once the printed costs are settled (CR 702.153a).
     Casualty(usize),
+    /// One more instance of conspire (CR 702.78b), asked after the other
+    /// costs until declined or none is payable.
+    Conspire,
 }
 
 impl CastChoiceStep {
@@ -1653,6 +1659,25 @@ impl TrackedState {
     ) -> &mut crate::flow::cast_permission::CastPermissions {
         self.note_turn_or_stack_write();
         &mut self.state.cast_permissions
+    }
+
+    /// Link `exiled_object` to `source` (CR 607.2a), stamped with this turn.
+    pub(crate) fn link_exile(
+        &mut self,
+        source: ObjectId,
+        ability_set: crate::state::ability::AbilitySet,
+        exiled_object: ObjectId,
+        return_to: Option<ZoneType>,
+    ) {
+        let turn = self.turn.turn_number;
+        self.exile_links_mut()
+            .push(crate::flow::trigger::ExileLink {
+                source,
+                ability_set,
+                exiled_object,
+                turn,
+                return_to,
+            });
     }
 
     /// Links from a source to the cards it exiled. Layers read them through

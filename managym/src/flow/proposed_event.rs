@@ -84,6 +84,10 @@ pub(crate) struct ZoneEntry {
     /// replacement transfers the right to cast to the exile successor.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolving_adventure: Option<PlayerId>,
+    /// The graveyard move that finishes a resolving instant or sorcery
+    /// (CR 608.2n).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub resolved_spell: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adventure_player: Option<PlayerId>,
     #[serde(
@@ -366,6 +370,7 @@ impl ZoneEntry {
             },
             ZoneType::Graveyard => Self {
                 resolving_adventure: self.resolving_adventure,
+                resolved_spell: self.resolved_spell,
                 ..Default::default()
             },
             ZoneType::Exile => Self {
@@ -914,6 +919,9 @@ impl ReplacementCandidate {
             CandidateEffect::AdventureExile => return "Exile on Adventure".into(),
         };
         match effect {
+            ReplacementEffect::ExileOnResolve { counter } => {
+                format!("Exile with a {} counter", counter.name())
+            }
             ReplacementEffect::ExileInstead
             | ReplacementEffect::GraveyardInstead {
                 to: ReplacementZone::Exile,
@@ -1213,6 +1221,9 @@ impl EntryQuestion {
             ValueChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),
             ValueChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
             ValueChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
+            ValueChoiceKind::LorwynCreatureType => {
+                crate::state::subtype::LORWYN_CREATURE_TYPES.len()
+            }
             ValueChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
             ValueChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
             ValueChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
@@ -2661,13 +2672,7 @@ impl Game {
                         if link.linked {
                             let ability_set = self.linked_to_printed(link.source).set;
                             self.state
-                                .exile_links_mut()
-                                .push(crate::flow::trigger::ExileLink {
-                                    source: link.source,
-                                    ability_set,
-                                    exiled_object: object,
-                                    return_to: None,
-                                });
+                                .link_exile(link.source, ability_set, object, None);
                         }
                         if link.gain_life > 0 {
                             life_gains.push((link.controller, link.gain_life));
@@ -2807,15 +2812,12 @@ impl Game {
                                 ZoneEntry::default(),
                             ));
                         }
-                        _ => self
-                            .state
-                            .exile_links_mut()
-                            .push(crate::flow::trigger::ExileLink {
-                                source: linked_source.creator,
-                                ability_set: linked_source.set,
-                                exiled_object: object,
-                                return_to,
-                            }),
+                        _ => self.state.link_exile(
+                            linked_source.creator,
+                            linked_source.set,
+                            object,
+                            return_to,
+                        ),
                     }
                 }
             }
@@ -3070,14 +3072,7 @@ impl Game {
                 }
                 for object in result.arrivals() {
                     if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
-                        self.state
-                            .exile_links_mut()
-                            .push(crate::flow::trigger::ExileLink {
-                                source,
-                                ability_set,
-                                exiled_object: object,
-                                return_to: None,
-                            });
+                        self.state.link_exile(source, ability_set, object, None);
                     }
                 }
             }
@@ -3774,6 +3769,23 @@ impl Game {
                     1,
                     exile.clone(),
                 ));
+            }
+            if graveyard && entry.resolved_spell && self.state.effects.has_replacement() {
+                out.extend(self.state.effects.on(object).filter_map(|record| {
+                    match &record.modification {
+                        Modification::Replacement(effect)
+                            if matches!(**effect, ReplacementEffect::ExileOnResolve { .. }) =>
+                        {
+                            Some(ReplacementCandidate::effect_replacement(
+                                object,
+                                record,
+                                record.controller,
+                                (**effect).clone(),
+                            ))
+                        }
+                        _ => None,
+                    }
+                }));
             }
         }
         if let Some(id) = self.state.permanent_of(object) {
@@ -4683,6 +4695,9 @@ impl Game {
                 if let ProposedEvent::ZoneMove { to, entry, .. } = &mut pending.event {
                     *to = ZoneType::Exile;
                     entry.adventure_player = entry.resolving_adventure.take();
+                    // An exiled card takes no graveyard terms; a leftover
+                    // one would make the proposal read as stale.
+                    entry.resolved_spell = false;
                 }
                 return;
             }
@@ -4718,6 +4733,14 @@ impl Game {
                     }
                 };
                 *entry = entry.for_zone(*to);
+            }
+            (
+                ProposedEvent::ZoneMove { to, entry, .. },
+                ReplacementEffect::ExileOnResolve { counter },
+            ) => {
+                *to = ZoneType::Exile;
+                *entry = entry.for_zone(*to);
+                entry.counters.change(*counter, 1);
             }
             (ProposedEvent::ZoneMove { to, entry, .. }, ReplacementEffect::ExileInstead) => {
                 *to = ZoneType::Exile;

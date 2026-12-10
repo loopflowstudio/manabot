@@ -413,11 +413,12 @@ impl Characteristics {
     }
 }
 
-/// Battlefield aggregates requested by dynamic mana outputs and activation costs.
+/// Battlefield aggregates requested by dynamic mana outputs, activation costs and
+/// play permissions.
 #[derive(Clone, Default)]
 struct BattlefieldTotals {
     colors: [Option<u8>; 2],
-    activation_discounts: BTreeMap<Box<CardPredicate>, [Option<u8>; 2]>,
+    matches: BTreeMap<Box<CardPredicate>, [Option<u8>; 2]>,
 }
 
 /// Revision-scoped derived values. The raw board feeds explicit rules reads;
@@ -572,6 +573,7 @@ pub(super) struct StaticKinds {
     /// Grants triggered abilities to its controller's spells.
     pub(super) spell_trigger_grant: bool,
     pub(super) spells_have_assist: bool,
+    pub(super) spells_have_conspire: bool,
     pub(super) spells_have_alternative: bool,
     pub(super) spells_have_casualty: bool,
     pub(super) cards_in_hand_have_miracle: bool,
@@ -591,6 +593,7 @@ impl StaticKinds {
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
             StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,
+            StaticAbility::SpellsHaveConspire { .. } => self.spells_have_conspire = true,
             StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
             StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
@@ -838,13 +841,9 @@ impl DerivedCache {
         if board_changed {
             self.board = None;
             self.totals = None;
-        } else if let Some(totals) = self
-            .totals
-            .as_ref()
-            .filter(|t| !t.activation_discounts.is_empty())
-        {
+        } else if let Some(totals) = self.totals.as_ref().filter(|t| !t.matches.is_empty()) {
             // Only the color unions survive. Drop this fork's reference without
-            // copying the discount table just to clear it.
+            // copying the match table just to clear it.
             let colors = totals.colors;
             self.totals = colors.iter().any(Option::is_some).then(|| {
                 Arc::new(BattlefieldTotals {
@@ -1481,15 +1480,16 @@ impl Game {
         colors
     }
 
-    pub(super) fn activation_discount(
+    /// Permanents `controller` controls matching `predicate`, for costs and
+    /// limits asked once per ability or card.
+    pub(super) fn controlled_matches(
         &self,
         controller: PlayerId,
         predicate: &CardPredicate,
-        source: ObjectId,
+        asker: Asker<'_>,
     ) -> u8 {
         let scan = || {
-            let count =
-                self.count_battlefield_matching(controller, predicate, Asker::Source(source));
+            let count = self.count_battlefield_matching(controller, predicate, asker);
             u8::try_from(count).unwrap_or(u8::MAX)
         };
         if predicate.reads_source() {
@@ -1501,17 +1501,17 @@ impl Game {
             .at(&self.state)
             .totals
             .as_ref()
-            .and_then(|totals| totals.activation_discounts.get(predicate))
+            .and_then(|totals| totals.matches.get(predicate))
             .and_then(|counts| counts[controller.0]);
         if let Some(count) = cached {
-            debug_assert_eq!(count, scan(), "stale activation discount");
+            debug_assert_eq!(count, scan(), "stale match count");
             return count;
         }
         let count = scan();
         self.derived
             .borrow_mut()
             .totals_mut()
-            .activation_discounts
+            .matches
             .entry(Box::new(predicate.clone()))
             .or_default()[controller.0] = Some(count);
         count
@@ -1784,8 +1784,7 @@ impl Game {
             return self.permanent_matches_predicate(id, predicate, asker);
         }
         self.with_predicate_source(asker, predicate, |source| {
-            let matches =
-                self.off_battlefield_matcher(predicate, source, |id| self.object_pt(id).0);
+            let matches = self.off_battlefield_matcher(predicate, source, |id| self.object_pt(id));
             matches(object)
         })
     }
@@ -1823,7 +1822,18 @@ impl Game {
                     .map(|lki| lki.battlefield.name.as_str())
             })
             .unwrap_or_else(|| self.state.source_base(object).1.name.as_str());
-        let entry_choice = || permanent.and_then(|id| self.live_permanent(id).chosen.as_deref());
+        let entry_choice = || match permanent {
+            Some(id) => self.live_permanent(id).chosen.as_deref(),
+            None => self
+                .object_lki(object)
+                .and_then(|lki| lki.battlefield.chosen.as_deref())
+                .or_else(|| {
+                    self.state
+                        .object(object)
+                        .ok()
+                        .and_then(|object| object.emblem_choice())
+                }),
+        };
         let chosen = match asker {
             Asker::Entering(_, chosen) => Some(chosen),
             Asker::Frame(frame) => frame.chosen_value.as_deref().or_else(entry_choice),
@@ -1952,15 +1962,16 @@ impl Game {
     }
 
     /// Inspect the predicate once per scan. Each matching attempt reads that card's
-    /// values, with CDA power supplied by the caller's current layer.
+    /// values, with CDA power and toughness supplied by the caller's current
+    /// layer.
     pub(super) fn off_battlefield_matcher<'a>(
         &'a self,
         predicate: &'a CardPredicate,
         source: Option<PredicateSource<'a>>,
-        power: impl Fn(ObjectId) -> i32 + 'a,
+        pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
     ) -> impl Fn(ObjectId) -> bool + 'a {
         let reads_mana_value = predicate.reads_mana_value();
-        let reads_power = predicate.reads_power();
+        let reads_pt = predicate.reads_pt();
         let reads_arrival = predicate.reads_graveyard_arrival();
         let reads_warped = predicate.reads_warped();
         move |id| {
@@ -1973,7 +1984,7 @@ impl Game {
                 } else {
                     0
                 },
-                if reads_power { power(id) } else { 0 },
+                if reads_pt { pt(id) } else { (0, 0) },
                 self.graveyard_arrival(id, reads_arrival),
                 reads_warped && self.is_warped(id),
                 source.as_ref(),
@@ -2105,10 +2116,10 @@ impl Game {
             .objects
             .provenance(object)
             .expect("recorded provenance");
-        let power = if predicate.reads_power() {
-            self.printed_power(printing, owner)
+        let pt = if predicate.reads_pt() {
+            self.printed_pt(printing, owner)
         } else {
-            0
+            (0, 0)
         };
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printing_with_source(
@@ -2118,7 +2129,7 @@ impl Game {
                     .mana_cost
                     .as_ref()
                     .map_or(0, |cost| cost.mana_value),
-                power,
+                pt,
                 None,
                 false,
                 source.as_ref(),

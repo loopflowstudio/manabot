@@ -514,6 +514,13 @@ pub enum TriggerCondition {
     WasCast {
         condition: Box<TriggerCondition>,
     },
+    /// "[Subject] enters, if it entered or was cast from [zone]": it moved
+    /// to the battlefield from that zone, or the spell it was (CR 400.7d)
+    /// was cast from there.
+    EnteredOrCastFrom {
+        zone: ZoneType,
+        condition: Box<TriggerCondition>,
+    },
     /// "Whenever you create [a token]": the entering object came into being
     /// as a token (CR 111.1), rather than a card or a resolving spell copy
     /// that becomes a token as it enters (CR 111.12, 608.3f).
@@ -1387,6 +1394,9 @@ impl AttackedKind {
 )]
 pub enum SpellTargetFilter {
     Any,
+    /// Exactly one object, player or zone became a target, counting each
+    /// time one did (CR 115.9a).
+    Single,
     Matches {
         quantifier: SpellTargetQuantifier,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2463,6 +2473,10 @@ pub enum Aggregate {
 
 // Colors and basic land types fit in one word. Subtype sets use the
 // subtype table's index space, including categories with more than 32 names.
+/// The `SelectCards` minimum that no selection reaches: choose exactly `max`
+/// ("reveals X cards").
+pub const SELECT_EXACTLY_MAX: usize = 99;
+
 const fn property_set_words() -> usize {
     let count = crate::subtype::SUBTYPES.len();
     let count = if Keyword::ALL.len() > count {
@@ -2819,6 +2833,9 @@ pub enum EffectValue {
     CountersRemovedThisWay,
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     CoinsHeads,
+    /// Spells and abilities actually countered by this scope's latest
+    /// `Counter` instruction (CR 701.6a, b).
+    CounteredThisWay,
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering {
         who: Actor,
@@ -2980,6 +2997,18 @@ pub enum PaymentCost {
     },
     /// Blight N (CR 701.68a): put N -1/-1 counters on a creature you control.
     Blight(u16),
+    /// "Blight X. X can't be greater than `max`" (CR 107.3a, 701.68a): the
+    /// announced X is the number of counters.
+    BlightX {
+        max: Box<EffectValue>,
+    },
+    /// "Choose a creature type and behold `count` [predicate]s of that type"
+    /// (CR 701.4a, 205.3m). The chosen type stays on the payment receipt.
+    /// Spell costs only: the cast offers one payment per payable type.
+    BeholdChosenType {
+        predicate: CardPredicate,
+        count: u8,
+    },
     /// "Choose [object]" as a cost (CR 601.2b, h): nothing happens to it.
     /// The resolving effect reads it as `Paid(How::Chosen)`, from last known
     /// information if it has left (CR 608.2h).
@@ -3061,6 +3090,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::BlightX { .. }
+            | Self::BeholdChosenType { .. }
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::Tap(..)
@@ -3267,6 +3298,8 @@ impl PaymentCost {
             | Self::Exile { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::BlightX { .. }
+            | Self::BeholdChosenType { .. }
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::Object { .. }
@@ -3432,6 +3465,10 @@ pub enum ObjectSelector {
     /// The permanents the triggering spell targeted ("those creatures"),
     /// from its last known targets once it has left the stack (CR 608.2h).
     TriggeringSpellTargets,
+    /// Every spell and ability on the stack that `controller` controls
+    /// (CR 405.1). Only spells are card objects; `Counter` also reaches the
+    /// abilities.
+    Stack { controller: Actor },
     /// Objects captured when a delayed trigger was created, still in the same
     /// incarnation; separate from the object supplied by its triggering event.
     Remembered,
@@ -3600,6 +3637,10 @@ pub enum Except {
     CreatedThisWay,
     /// Permanents bound in `frame.remembered` during this resolution.
     Remembered,
+    /// Each selected permanent, and every permanent of its controller that
+    /// shares a creature type with it (CR 205.3m): what "all other creatures
+    /// ... that don't share a creature type with the chosen creature" keeps.
+    SelectedAndKin,
     /// Permanents matching the predicate and the specified owner and controller.
     Matching {
         #[serde(skip_serializing_if = "Whose::is_any")]
@@ -3815,6 +3856,7 @@ impl ObjectSelector {
             | Self::AllTargets
             | Self::Triggering
             | Self::TriggeringSpellTargets
+            | Self::Stack { .. }
             | Self::Attached
             | Self::CreatedThisWay
             | Self::Amassed
@@ -4102,6 +4144,11 @@ pub enum CastFrom {
     CopiesOf(ObjectSelector),
     /// Cards exiled with this source's linked ability (CR 607), filtered by owner.
     ExiledWithSource {
+        owner: Actor,
+    },
+    /// Exiled cards `owner` owns that have a `counter` counter (CR 122.1).
+    ExiledWithCounter {
+        counter: CounterKind,
         owner: Actor,
     },
     /// The top card of your library, which you look at; it stays if not cast.
@@ -4435,6 +4482,12 @@ pub enum Effect {
         /// either, never both) and `predicate` is unused (CR 608.2c).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         slots: Vec<CardPredicate>,
+        /// "For each of those colors, a card of that color" (CR 105.2): one
+        /// slot per color among permanents you control, read as the
+        /// selection is made, in place of `slots`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        slot_per_color: bool,
+        /// Clamped to `max`, so [`SELECT_EXACTLY_MAX`] says "exactly `max`".
         min: usize,
         max: EffectValue,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -4558,6 +4611,11 @@ pub enum Effect {
         chooser: PlayerSelector,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         per_chooser: bool,
+        /// "For each player, you choose": the resolving player makes every
+        /// choice, still one player's objects at a time.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_you: bool,
         min: EffectValue,
         #[serde(skip_serializing_if = "Option::is_none")]
         max: Option<EffectValue>,
@@ -4748,9 +4806,10 @@ pub enum Effect {
         predicate: CardPredicate,
         /// "until you reveal two land cards": that many matches are bound as
         /// `Selected`, or fewer if the library runs out.
-        #[author(default = 1)]
-        #[serde(skip_serializing_if = "is_one_match")]
-        count: u8,
+        /// X is read once, as the instruction starts (CR 608.2h).
+        #[author(default = EffectValue::Fixed(1))]
+        #[serde(skip_serializing_if = "is_fixed_one")]
+        count: EffectValue,
         effects: Vec<Effect>,
     },
     /// "[Player] exiles cards from the top of their library until they
@@ -5064,7 +5123,7 @@ pub enum Effect {
         /// "If that spell is countered this way, exile it instead of
         /// putting it into its owner's graveyard." (Syncopate)
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        exile_if: Option<CardPredicate>,
+        exile_if: Option<Box<CardPredicate>>,
         /// "If they do, ...": run by the resolving spell's controller once
         /// the cost is paid (CR 608.2c, 118.12).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -6053,9 +6112,13 @@ impl ObjectSelector {
             Some(Except::This) => Needs::SOURCE,
             Some(Except::Triggering) => Needs::TRIGGERING,
             Some(Except::Matching { predicate, .. }) => Needs::predicate(predicate),
-            Some(Except::Moved | Except::Target | Except::CreatedThisWay | Except::Remembered) => {
-                Needs::FRAME
-            }
+            Some(
+                Except::Moved
+                | Except::Target
+                | Except::CreatedThisWay
+                | Except::Remembered
+                | Except::SelectedAndKin,
+            ) => Needs::FRAME,
         };
         match self {
             Self::This | Self::Attached => Needs::SOURCE,
@@ -6104,6 +6167,7 @@ impl ObjectSelector {
                 Needs::FRAME.union(exclusion(except)).union(clause.needs())
             }
             Self::ExiledWithSource => Needs::FRAME.union(Needs::SOURCE),
+            Self::Stack { .. } => Needs::FRAME,
             Self::Target(_)
             | Self::ClauseTarget(_)
             | Self::Targets
@@ -6179,6 +6243,7 @@ impl ObjectSelector {
             | Self::Zone(_)
             | Self::OutsideGame
             | Self::NextSpellYouCast
+            | Self::Stack { .. }
             | Self::Affected => false,
         }
     }
@@ -6201,6 +6266,7 @@ impl Except {
             Self::This => read == ContextRead::SourceObject,
             Self::Triggering => read == ContextRead::TriggeringObject,
             Self::Remembered => read == ContextRead::Remembered,
+            Self::SelectedAndKin => read == ContextRead::Selected,
             Self::Moved | Self::Target | Self::CreatedThisWay | Self::Matching { .. } => false,
         }
     }
@@ -6238,6 +6304,8 @@ impl PaymentCost {
             | Self::Forage
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::BlightX { .. }
+            | Self::BeholdChosenType { .. }
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardX { .. }
             | Self::ExileFromGraveyardSymbols { .. } => false,
@@ -6268,6 +6336,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::BlightX { .. }
+            | Self::BeholdChosenType { .. }
             | Self::Choose(_)
             | Self::DiscardAtRandom
             | Self::Object { .. }
@@ -6290,6 +6360,7 @@ impl CastWindow {
             CastFrom::Objects(what) | CastFrom::CopiesOf(what) => what.reads(read),
             CastFrom::Hand
             | CastFrom::Graveyard
+            | CastFrom::ExiledWithCounter { .. }
             | CastFrom::LibraryTop
             | CastFrom::EachLibraryTop
             | CastFrom::UntilNonland => false,
@@ -7466,9 +7537,10 @@ impl Effect {
                     | CastFrom::UntilNonland
                     | CastFrom::Cascade => true,
                     CastFrom::Objects(what) | CastFrom::CopiesOf(what) => in_library(what),
-                    CastFrom::Hand | CastFrom::Graveyard | CastFrom::ExiledWithSource { .. } => {
-                        false
-                    }
+                    CastFrom::Hand
+                    | CastFrom::Graveyard
+                    | CastFrom::ExiledWithCounter { .. }
+                    | CastFrom::ExiledWithSource { .. } => false,
                 },
                 selected_in_library,
             ),
@@ -7698,6 +7770,7 @@ impl Effect {
             own: true,
             starting_with_you: false,
             chooser: PlayerSelector::EachPlayer,
+            by_you: false,
             per_chooser: false,
             min: count.clone(),
             max: Some(count),
@@ -7827,6 +7900,7 @@ impl Effect {
             max_total_mana_value: None,
             exact_mana_value: None,
             slots: Vec::new(),
+            slot_per_color: false,
         }
     }
 
@@ -7917,6 +7991,7 @@ impl Effect {
             max: count.into(),
             effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
             if_declined: Vec::new(),
+            slot_per_color: false,
         }
     }
 
@@ -8088,7 +8163,7 @@ impl Effect {
     pub fn reveal_until_to(predicate: CardPredicate, to: ZoneType) -> Self {
         Effect::RevealUntil {
             predicate,
-            count: 1,
+            count: EffectValue::Fixed(1),
             effects: vec![
                 Self::move_to(ObjectSelector::Selected, to),
                 Self::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
@@ -8428,6 +8503,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CoinsHeads
+            | Self::CounteredThisWay
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
             | Self::DistinctPermanentNames(_)
@@ -8469,6 +8545,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CoinsHeads
+            | Self::CounteredThisWay
             | Self::StationAmount => Needs::FRAME,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,
         }
@@ -8744,6 +8821,7 @@ impl TriggerCondition {
             | Self::WasCreated { condition }
             | Self::OnceEachTurn { condition }
             | Self::FromZone { condition, .. }
+            | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
             | Self::InGraveyard { condition }
             | Self::While { condition, .. } => Some(condition),
@@ -8930,6 +9008,7 @@ mod tests {
                 chosen: None,
             },
             Effect::EachPlayerChooses {
+                by_you: false,
                 from: ObjectSelector::Selected,
                 own: false,
                 starting_with_you: false,
@@ -8941,6 +9020,7 @@ mod tests {
                 effects: vec![],
             },
             Effect::EachPlayerChooses {
+                by_you: false,
                 from: ObjectSelector::Selected,
                 own: false,
                 starting_with_you: false,
@@ -8965,6 +9045,7 @@ mod tests {
                 random: false,
                 effects: vec![],
                 if_declined: vec![],
+                slot_per_color: false,
             },
             Effect::CounterUnlessPays {
                 what: ObjectSelector::Triggering,
@@ -9091,6 +9172,7 @@ mod tests {
                 duration: PlayerControlDuration::NextTurn,
             },
             Effect::EachPlayerChooses {
+                by_you: false,
                 from: ObjectSelector::Selected,
                 own: false,
                 starting_with_you: false,
@@ -9413,8 +9495,4 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
-}
-
-fn is_one_match(count: &u8) -> bool {
-    *count == 1
 }

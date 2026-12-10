@@ -55,6 +55,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
 
     witnesses!(EffectValue {
         ChosenNumber => ChosenNumber, "the chosen number";
+        CounteredThisWay => CounteredThisWay, "the number of spells and abilities countered this way";
         DistinctPermanentNames(..) => DistinctPermanentNames(Box::new(CardPredicate::land())),
             "the number of differently named lands you control";
         PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false },

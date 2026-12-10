@@ -1295,6 +1295,7 @@ class Card:
     discarded_this_turn: bool
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
+    chosen_creature_type: Optional[str]
 
 class SideboardCard:
     candidate_id: int
@@ -1515,6 +1516,9 @@ class StackObject:
     # A spell cast with flashback (exiled as it leaves the stack).
     @property
     def flashback(self) -> bool: ...
+    # The creature type chosen as the spell was cast.
+    @property
+    def chosen_creature_type(self) -> Optional[str]: ...
 
 class EventData:
     event_type: EventTypeEnum

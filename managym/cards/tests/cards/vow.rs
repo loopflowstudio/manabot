@@ -4244,6 +4244,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         max: EffectValue::Fixed(1),
         effects,
         if_declined: Vec::new(),
+        slot_per_color: false,
     };
     let reveal = vec![Effect::Reveal {
         what: ObjectSelector::Selected,

@@ -37,6 +37,8 @@ export interface CardState {
   x?: number;
   /** Counters on the card off the battlefield ("with a stash counter on it"), by kind. */
   counters?: Record<string, number>;
+  /** The creature type an emblem was created with. */
+  chosen_creature_type?: string | null;
 }
 
 /** A public permission to play a card in its current zone; only set terms are present. */
@@ -328,7 +330,8 @@ export interface PlayerState {
   is_active: boolean;
   is_agent: boolean;
   life: number;
-  zone_counts: Record<string, number>;
+  /** Arena recordings omit zone counts that the log leaves unobserved. */
+  zone_counts: Partial<Record<string, number>>;
   library_count: number;
   hand_hidden_count?: number;
   /** Unspent red mana stays until end of turn. */
@@ -444,6 +447,8 @@ export interface StackEntryView {
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** The creature type chosen as the spell was cast. */
+  chosen_creature_type?: string | null;
 }
 
 export interface PlayerControlView {
