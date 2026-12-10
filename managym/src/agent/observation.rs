@@ -12,6 +12,7 @@ use crate::{
     agent::observation_encoder::representable,
     cards::content_pack::default_content_pack,
     flow::{
+        cast_permission::PlayRoute,
         decision::Decision,
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
@@ -2743,7 +2744,7 @@ impl Observation {
         let (play_route, route_mana_value, quota_type) = match (action, route) {
             (Action::CastSpell { object, .. } | Action::PlayLand { object, .. }, Some(route)) => {
                 let quota = match route {
-                    crate::flow::cast_permission::PlayRoute::Static {
+                    PlayRoute::Static {
                         kind: Some(kind), ..
                     } => Some(kind as u8 + 1),
                     _ => None,
@@ -2793,7 +2794,7 @@ impl Observation {
                 }
                 _ => None,
             },
-            focus: Self::action_focus(visible, action)
+            focus: Self::routed_focus(visible, action, route)
                 .into_iter()
                 .map(|id| id.0 as i32)
                 .collect(),
@@ -2815,6 +2816,15 @@ impl Observation {
         visible: &VisibleObjects<'_>,
         action: &Action,
     ) -> SmallVec<[PublicId; 2]> {
+        Self::routed_focus(visible, action, visible.game.resolved_play_route(action))
+    }
+
+    /// [`Self::action_focus`] with `route`, the action's resolved play route.
+    fn routed_focus(
+        visible: &VisibleObjects<'_>,
+        action: &Action,
+        route: Option<PlayRoute>,
+    ) -> SmallVec<[PublicId; 2]> {
         let game = visible.game;
         match action {
             Action::ChooseTrigger { trigger_id, .. } => game
@@ -2827,11 +2837,11 @@ impl Observation {
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
-                if let Some(crate::flow::cast_permission::PlayRoute::Static {
+                if let Some(PlayRoute::Static {
                     source,
                     kind: Some(_),
                     ..
-                }) = game.resolved_play_route(action) =>
+                }) = route =>
             {
                 smallvec![game.state[object].id, game.state[source].id]
             }

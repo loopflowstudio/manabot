@@ -761,7 +761,7 @@ impl Game {
             && self.play_terms_permit_face(object, profile, face, terms, asker)
             && terms.max_mana_value.as_ref().is_none_or(|limit| {
                 i32::from(face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
-                    <= self.controller_value(limit, controller)
+                    <= self.play_limit(limit, controller)
             })
             && terms.condition.as_ref().is_none_or(|condition| {
                 // A grant linked to its source asks about that exact object.
@@ -777,6 +777,20 @@ impl Game {
                     None => self.check_static_condition(condition, controller),
                 }
             })
+    }
+
+    /// A permission's mana value limit, asked for each card it may play.
+    fn play_limit(&self, limit: &EffectValue, controller: PlayerId) -> i32 {
+        match limit {
+            EffectValue::Objects { of, in_zone: None } => of.as_each_you_control(),
+            _ => None,
+        }
+        .map_or_else(
+            || self.controller_value(limit, controller),
+            |predicate| {
+                i32::from(self.controlled_matches(controller, predicate, Asker::SourceNotKept))
+            },
+        )
     }
 
     /// Name the first unlimited permission admitting each distinct cast of a face.
@@ -1027,7 +1041,11 @@ impl Game {
             spell.optional_payment().into_iter().for_each(&mut owe);
         }
         if let Some(permission) = &permission {
-            permission.terms().additional_costs.iter().for_each(&mut owe);
+            permission
+                .terms()
+                .additional_costs
+                .iter()
+                .for_each(&mut owe);
             permission.life_cost(spell).iter().for_each(&mut owe);
         }
         if cast.kicked && spell.bargain() {

@@ -413,11 +413,12 @@ impl Characteristics {
     }
 }
 
-/// Battlefield aggregates requested by dynamic mana outputs and activation costs.
+/// Battlefield aggregates requested by dynamic mana outputs, activation costs and
+/// play permissions.
 #[derive(Clone, Default)]
 struct BattlefieldTotals {
     colors: [Option<u8>; 2],
-    activation_discounts: BTreeMap<Box<CardPredicate>, [Option<u8>; 2]>,
+    matches: BTreeMap<Box<CardPredicate>, [Option<u8>; 2]>,
 }
 
 /// Revision-scoped derived values. The raw board feeds explicit rules reads;
@@ -829,13 +830,9 @@ impl DerivedCache {
         if board_changed {
             self.board = None;
             self.totals = None;
-        } else if let Some(totals) = self
-            .totals
-            .as_ref()
-            .filter(|t| !t.activation_discounts.is_empty())
-        {
+        } else if let Some(totals) = self.totals.as_ref().filter(|t| !t.matches.is_empty()) {
             // Only the color unions survive. Drop this fork's reference without
-            // copying the discount table just to clear it.
+            // copying the match table just to clear it.
             let colors = totals.colors;
             self.totals = colors.iter().any(Option::is_some).then(|| {
                 Arc::new(BattlefieldTotals {
@@ -1472,15 +1469,16 @@ impl Game {
         colors
     }
 
-    pub(super) fn activation_discount(
+    /// Permanents `controller` controls matching `predicate`, for costs and
+    /// limits asked once per ability or card.
+    pub(super) fn controlled_matches(
         &self,
         controller: PlayerId,
         predicate: &CardPredicate,
-        source: ObjectId,
+        asker: Asker<'_>,
     ) -> u8 {
         let scan = || {
-            let count =
-                self.count_battlefield_matching(controller, predicate, Asker::Source(source));
+            let count = self.count_battlefield_matching(controller, predicate, asker);
             u8::try_from(count).unwrap_or(u8::MAX)
         };
         if predicate.reads_source() {
@@ -1492,17 +1490,17 @@ impl Game {
             .at(&self.state)
             .totals
             .as_ref()
-            .and_then(|totals| totals.activation_discounts.get(predicate))
+            .and_then(|totals| totals.matches.get(predicate))
             .and_then(|counts| counts[controller.0]);
         if let Some(count) = cached {
-            debug_assert_eq!(count, scan(), "stale activation discount");
+            debug_assert_eq!(count, scan(), "stale match count");
             return count;
         }
         let count = scan();
         self.derived
             .borrow_mut()
             .totals_mut()
-            .activation_discounts
+            .matches
             .entry(Box::new(predicate.clone()))
             .or_default()[controller.0] = Some(count);
         count

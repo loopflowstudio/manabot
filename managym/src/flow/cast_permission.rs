@@ -817,8 +817,25 @@ impl Game {
         let linked = rules
             .play_permissions
             .iter()
-            .filter(|entry| matches!(entry.ability.from, PlayScope::ExiledWithSource { .. }))
-            .flat_map(|entry| self.state.exiled_with(self.linked_to_printed(entry.source)));
+            .filter_map(|entry| match entry.ability.from {
+                PlayScope::ExiledWithSource { owner, this_turn } => Some((entry, owner, this_turn)),
+                _ => None,
+            })
+            .flat_map(move |(entry, owner, this_turn)| {
+                let source = self.linked_to_printed(entry.source);
+                let turn = self.state.turn.turn_number;
+                self.state
+                    .exile_links
+                    .iter()
+                    .filter(move |link| {
+                        link.linked_source() == source
+                            && (!this_turn || link.turn == turn)
+                            && self.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
+                            && owner
+                                .includes(entry.controller, self.state[link.exiled_object].owner)
+                    })
+                    .map(|link| link.exiled_object)
+            });
         let marked_play = rules
             .play_permissions
             .iter()

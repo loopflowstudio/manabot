@@ -559,7 +559,11 @@ impl Game {
                 mana_reduction(&modifier.change, |value| {
                     if let EffectValue::Objects { of, in_zone: None } = value {
                         if let Some(predicate) = of.as_each_you_control() {
-                            return i32::from(self.activation_discount(player, predicate, object));
+                            return i32::from(self.controlled_matches(
+                                player,
+                                predicate,
+                                Asker::Source(object),
+                            ));
                         }
                     }
                     self.bound_value(value, player, Some(object), None)
