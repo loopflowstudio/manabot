@@ -34,7 +34,7 @@ else:
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/mtgjson"
 OUT = ROOT / "managym/cards/src/collation"
-MTGJSON_VERSION = "5.3.0+20261207"
+MTGJSON_VERSION = "5.3.0+20261210"
 URL = "https://mtgjson.com/api/v5/{}.json.gz"
 
 # set -> (paper booster, Arena booster) names in MTGJSON.
@@ -43,6 +43,7 @@ BOOSTERS = {
     "fin": ("play", "play-arena"),
     "fra": ("play", "play-arena"),
     "hob": ("play", "play-arena"),
+    "sos": ("play", "play-arena"),
     "tla": ("play", "play-arena"),
     "tmt": ("play", "play-arena"),
     "vow": ("draft", "arena"),
@@ -70,6 +71,7 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("fra", "arena"),
         ("hob", "paper"),
         ("hob", "arena"),
+        ("sos", "arena"),
     ]
 } | {
     ("tmt", "arena", "commonNoLegend"): {
@@ -159,6 +161,12 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
     ("tla", "arena", "foilReplacement"): {
         "rarity_weights": {"common": 580, "uncommon": 280, "rare_or_mythic": 140},
     },
+    # Arena swaps Special Guest Library of Leng (spg 158) for Library of
+    # Alexandria (158a), which MTGJSON's Arena sheet omits: in 10,000 SOS packs
+    # it appeared 19 times, a tenth of the sheet's 169, and Leng never.
+    ("sos", "arena", "specialGuest"): {
+        "card_weights": {"Library of Alexandria": "Sylvan Library"},
+    },
 }
 
 # (set, "paper"|"arena") -> {sheet: (weight of variants drawing it, weight of
@@ -246,6 +254,20 @@ def build_set(code: str) -> dict:
                 oid = card["identifiers"]["scryfallOracleId"]
                 rarity_weight[oid][card["rarity"]] += weight
                 oracle.setdefault(oid, card)
+    # A `card_weights` override may add a card that no MTGJSON sheet draws.
+    drawn = {card["name"] for card in oracle.values()}
+    added = {
+        name
+        for (set_code, _, _), options in OVERRIDES.items()
+        if set_code == code
+        for name, reference in options.get("card_weights", {}).items()
+        if reference is not None and name not in drawn
+    }
+    for card in printings.values():
+        if card["name"] in added:
+            oid = card["identifiers"]["scryfallOracleId"]
+            rarity_weight[oid][card["rarity"]] += 1
+            oracle.setdefault(oid, card)
     order = sorted(oracle)
     index = {oid: i for i, oid in enumerate(order)}
     cards = [

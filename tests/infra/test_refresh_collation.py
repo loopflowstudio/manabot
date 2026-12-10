@@ -189,6 +189,46 @@ def _paper_only(monkeypatch, boosters: tuple[str, str]) -> None:
     monkeypatch.setitem(refresh_collation.BOOSTERS, "new", boosters)
 
 
+def test_card_weights_override_may_add_a_card_no_sheet_draws(monkeypatch):
+    monkeypatch.setattr(refresh_collation, "BOOSTERS", {"tla": ("play", "arena")})
+    monkeypatch.setattr(
+        refresh_collation,
+        "OVERRIDES",
+        {("tla", "arena", "guest"): {"card_weights": {"Alternate": "Drawn"}}},
+    )
+    cards = [
+        {
+            "uuid": name,
+            "name": name,
+            "identifiers": {"scryfallOracleId": name},
+            "rarity": "mythic",
+            "types": ["Artifact"],
+        }
+        for name in ("Drawn", "Alternate")
+    ]
+    booster = {
+        "sourceSetCodes": ["TLA"],
+        "sheets": {"guest": {"cards": {"Drawn": 1}}},
+        "boosters": [{"contents": {"guest": 1}, "weight": 1}],
+    }
+    payload = {
+        "meta": {"version": "fixture", "date": "2026-12-06"},
+        "data": {"cards": cards, "booster": {"play": booster, "arena": booster}},
+    }
+    monkeypatch.setattr(refresh_collation, "fetch", lambda code: (payload, "digest"))
+
+    built = refresh_collation.build_set("tla")
+
+    names = [card["name"] for card in built["cards"]]
+    drawn = {
+        label: [
+            names[i] for i, _ in built["boosters"][label]["sheets"]["guest"]["cards"]
+        ]
+        for label in ("paper", "arena")
+    }
+    assert drawn == {"paper": ["Drawn"], "arena": ["Alternate", "Drawn"]}
+
+
 def test_paper_booster_serves_both_products_until_arena_departs(monkeypatch):
     _paper_only(monkeypatch, ("play", "play"))
     assert refresh_collation.build_set("new")["boosters"]["arena"] == "paper"
