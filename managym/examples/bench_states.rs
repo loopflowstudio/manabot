@@ -1478,7 +1478,7 @@ fn build(recipe: &Recipe) -> Env {
             let game = env.fixture_game_mut();
             let id = game.create_token(token, PlayerId(i)).unwrap();
             let permanent = game.state.permanents[id].as_mut().unwrap();
-            permanent.summoning_sick = false;
+            permanent.without_continuous_control = false;
             if matches!(
                 recipe.state.as_str(),
                 "blood-payment" | "forebear-graveyard"
@@ -1500,7 +1500,10 @@ fn build(recipe: &Recipe) -> Env {
                 .expect("library card to manifest");
             let manifested = game.manifest(top, PlayerId(i));
             let id = game.lookup_current_permanent(manifested).unwrap();
-            game.state.permanents[id].as_mut().unwrap().summoning_sick = false;
+            game.state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .without_continuous_control = false;
         }
     }
     if recipe.state == "web-slinging-payment" {
@@ -1790,7 +1793,7 @@ fn build(recipe: &Recipe) -> Env {
         recipe.state.as_str(),
         "entry-choices" | "changeling-anthems"
     ) {
-        use managym::state::{mana::Color, permanent::EntryChoice};
+        use managym::state::{mana::Color, permanent::ValueChoice};
         const CHOSEN_TYPES: &[&str] = &[
             "Elf", "Goblin", "Ally", "Dragon", "Human", "Soldier", "Wizard", "Cat", "Angel",
             "Demon", "Spirit", "Zombie", "Beast", "Bird", "Warrior", "Knight",
@@ -1809,19 +1812,19 @@ fn build(recipe: &Recipe) -> Env {
             let choice = match state.objects[permanent.object.slot()].name.as_str() {
                 "Secluded Courtyard" => {
                     let i = next(&mut courtyard, seat);
-                    Some(EntryChoice::CreatureType(
+                    Some(ValueChoice::CreatureType(
                         CHOSEN_TYPES[i % CHOSEN_TYPES.len()].into(),
                     ))
                 }
                 "Adaptive Automaton" => {
                     let i = next(&mut automaton, seat);
-                    Some(EntryChoice::CreatureType(
+                    Some(ValueChoice::CreatureType(
                         CHOSEN_TYPES[i % CHOSEN_TYPES.len()].into(),
                     ))
                 }
                 "Heraldic Banner" => {
                     let i = next(&mut banner, seat);
-                    Some(EntryChoice::Color(Color::COLORS[i % Color::COLORS.len()]))
+                    Some(ValueChoice::Color(Color::COLORS[i % Color::COLORS.len()]))
                 }
                 _ => None,
             };

@@ -2492,6 +2492,20 @@ pub(super) fn evaluate_board<T>(
     })
 }
 
+/// A printed or acquired set's activated abilities, each stamped with its slot.
+fn slotted(
+    abilities: &[ActivatedAbilityDefinition],
+) -> impl Iterator<Item = ActivatedAbilityDefinition> + '_ {
+    abilities
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(ability_index, ability)| ActivatedAbilityDefinition {
+            ability_index,
+            ..ability
+        })
+}
+
 /// The copiable object, bound static plans, and board summaries of one live incarnation.
 fn build_seed(
     id: PermanentId,
@@ -2528,16 +2542,7 @@ fn build_seed(
             mana_abilities: source.mana_abilities.clone(),
             triggered_mana_abilities: source.triggered_mana_abilities.clone(),
             ward: source.ward().cloned(),
-            activated_abilities: source
-                .activated_abilities
-                .iter()
-                .cloned()
-                .enumerate()
-                .map(|(ability_index, ability)| ActivatedAbilityDefinition {
-                    ability_index,
-                    ..ability
-                })
-                .collect(),
+            activated_abilities: slotted(&source.activated_abilities).collect(),
             triggered_abilities: source
                 .abilities
                 .iter()
@@ -4227,19 +4232,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 };
                 let has_activated = !definition.activated_abilities.is_empty();
                 let details = self.view_mut(id).details_mut();
-                details.activated_abilities.extend(
-                    definition
-                        .activated_abilities
-                        .iter()
-                        .cloned()
-                        .enumerate()
-                        .map(|(ability_index, ability)| {
-                            acquire(ActivatedAbilityDefinition {
-                                ability_index,
-                                ..ability
-                            })
-                        }),
-                );
+                details
+                    .activated_abilities
+                    .extend(slotted(&definition.activated_abilities).map(acquire));
                 details.triggered_abilities.extend(
                     definition.abilities.iter().cloned().enumerate().map(
                         |(ability_index, ability)| EffectiveTrigger {
@@ -4287,16 +4282,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             // Abilities that function only from another zone do
                             // nothing on the battlefield (CR 113.6).
                             activated.extend(
-                                face.activated_abilities
-                                    .iter()
-                                    .enumerate()
-                                    .filter(|(_, ability)| {
-                                        ability.zone == ActivationZone::Battlefield
-                                    })
-                                    .map(|(ability_index, ability)| ActivatedAbilityDefinition {
-                                        acquired: set,
-                                        ability_index,
-                                        ..ability.clone()
+                                slotted(&face.activated_abilities)
+                                    .filter(|ability| ability.zone == ActivationZone::Battlefield)
+                                    .map(|mut ability| {
+                                        ability.acquired = set;
+                                        ability
                                     }),
                             );
                             mana.extend(face.mana_abilities.iter().cloned());

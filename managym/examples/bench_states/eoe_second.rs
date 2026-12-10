@@ -175,7 +175,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         .add(&Mana::parse(pool), None);
     let state = &mut *game.state;
     for p in state.permanents.iter_mut().flatten() {
-        p.summoning_sick = false;
+        p.without_continuous_control = false;
         let charge = match state.objects[p.object.slot()].name.as_str() {
             ADAGIA if recipe.state == "eoe-adagia-copy" => 12,
             SERIEMA => 7,

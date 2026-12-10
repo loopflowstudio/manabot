@@ -14,8 +14,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityKey, AbilitySet, AbilitySlot, Aggregate, EffectValue, HistoryTurn,
-            ObjectProperty, ObjectSelector, TurnCount,
+            AbilitySet, AbilitySlot, Aggregate, EffectValue, HistoryTurn, ObjectProperty,
+            ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -391,18 +391,16 @@ pub(super) fn permanent_programs(
     {
         let limits = *activation_limits[permanent.controller.0]
             .get_or_init(|| game.activation_limits(permanent.controller));
-        let face = game.state[permanent.object].definition_id;
         for ability in view.activated_abilities.iter() {
             if game.activation_used(permanent, ability, limits) {
-                let key = AbilityKey::for_activation(permanent.object, face, ability);
+                let key = game.activation_key(permanent, ability);
                 let spent = permanent
                     .spent_abilities
                     .iter()
                     .filter(|&&used| used == (key.set, key.slot))
                     .count();
                 let used_this_turn = usize::from(
-                    ability.restrictions.once_each_turn
-                        && turn.ability_uses_this_turn.contains_key(&key),
+                    ability.restrictions.once_each_turn && game.once_each_turn_spent(key),
                 );
                 let count = spent.max(used_this_turn);
                 ability_use(

@@ -1853,7 +1853,7 @@ impl Game {
             })
     }
 
-    pub(super) fn once_each_turn_spent(&self, key: crate::state::ability::AbilityKey) -> bool {
+    pub(crate) fn once_each_turn_spent(&self, key: crate::state::ability::AbilityKey) -> bool {
         self.state.turn.ability_uses_this_turn.contains_key(&key)
     }
 

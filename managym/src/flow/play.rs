@@ -3236,7 +3236,7 @@ impl Game {
         permanent.activation_used((key.set, key.slot), ability, limits, used_this_turn)
     }
 
-    fn activation_key(
+    pub(crate) fn activation_key(
         &self,
         permanent: &Permanent,
         ability: &ActivatedAbilityDefinition,
