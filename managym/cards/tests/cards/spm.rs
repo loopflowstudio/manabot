@@ -5,6 +5,7 @@ use crate::support::{
     game::{five_color_unfunded_setup, move_to_hand, Scenario},
     play::command,
 };
+use managym::state::ability::DamageKind;
 use managym::state::permanent::Designation;
 use managym::{
     agent::{
@@ -3094,6 +3095,7 @@ fn grant_white_web_slinging(s: &mut Scenario, granter: PermanentId) {
         .push(StaticAbility::SpellsHaveAlternative {
             predicate: CardPredicate::default(),
             cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
+            who: managym::state::ability::Actor::You,
         });
 }
 
@@ -3332,7 +3334,7 @@ fn make_damage_unpreventable(s: &mut Scenario) {
             None,
             player,
             [Affected::Player(player)],
-            Modification::DamageCantBePrevented,
+            Modification::DamageCantBePrevented(DamageKind::Any),
             EffectDuration::EndOfTurn,
         );
     }

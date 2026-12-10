@@ -20,7 +20,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use super::{
-    ability::{Ability, EffectValue},
+    ability::{Ability, DamageKind, EffectValue},
     card::{
         ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keywords,
         PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
@@ -161,7 +161,7 @@ pub enum Modification<N = i32> {
     /// damage can't be prevented (CR 615.12). Prevention effects and
     /// protection's damage prevention don't apply while it lasts; other
     /// replacement effects on damage still do.
-    DamageCantBePrevented,
+    DamageCantBePrevented(DamageKind),
     /// Rules effect on the game: spells and abilities can't be countered
     /// (CR 101.2, 701.6). They stay legal targets and the countering object's
     /// other effects still happen.
@@ -292,7 +292,7 @@ impl<N> Modification<N> {
             | Self::LoseKeywords(_)
             | Self::KeepUnspentMana(_)
             | Self::MaxHandSize(_)
-            | Self::DamageCantBePrevented
+            | Self::DamageCantBePrevented(_)
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
@@ -437,7 +437,7 @@ impl<N> Modification<N> {
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
-            Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
+            Self::DamageCantBePrevented(kind) => Modification::DamageCantBePrevented(*kind),
             Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
             Self::EachCreatureAttacksAndAvoidsController => {
                 Modification::EachCreatureAttacksAndAvoidsController

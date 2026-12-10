@@ -17,6 +17,9 @@ fn predicate(event: &DelayedTriggerEvent) -> Result<Program, SceneReadError> {
         }
         DelayedTriggerEvent::Leaves { .. } => DelayedEvent::Dies,
         DelayedTriggerEvent::Whenever(condition) => DelayedEvent::Whenever(condition.clone()),
+        DelayedTriggerEvent::OnTurn { condition, .. } => {
+            DelayedEvent::OnYourNextTurn(condition.clone())
+        }
     };
     program(&printed)
 }

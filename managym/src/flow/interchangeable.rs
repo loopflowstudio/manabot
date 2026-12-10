@@ -980,7 +980,7 @@ impl<'a> ReferenceCensus<'a> {
                 watched,
                 or_exiled: _,
             } => self.mark_object(*watched),
-            DelayedTriggerEvent::Whenever(_) => {}
+            DelayedTriggerEvent::Whenever(_) | DelayedTriggerEvent::OnTurn { .. } => {}
         }
         self.mark_object(source_identity.object());
     }
@@ -1340,11 +1340,13 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
+            | CostComponent::DiscardAtRandom
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
-            | CostComponent::Blight(_) => {}
+            | CostComponent::Blight(_)
+            | CostComponent::Choose(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
                     self.walk_cost_component(component);

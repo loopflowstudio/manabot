@@ -1809,6 +1809,9 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "put_lore_counter_on_source": "they put a lore counter on its source this turn",
         "until_your_next_end_step": "until their next end step",
         "condition": "if <condition>",
+        "cost_increase": "which costs <mana> more to cast",
+        "lands_enter_tapped": "a land played this way enters tapped",
+        "warped": "warped",
     },
     managym.Card: {
         "characteristics": "name, P/T, types, keywords, cost, ward, kicker and Rules",
@@ -1869,6 +1872,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "plays_outside_hand": "from outside their hand",
         "cards_left_graveyard": "had N cards leave their graveyard",
         "cards_put_into_exile": "had N cards put into exile",
+        "tokens_created": "created N tokens",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -2687,6 +2691,38 @@ def test_waiting_delayed_trigger_relation_names_its_event_and_duration(
         ) in relation
 
 
+def test_a_wait_for_your_next_turn_survives_a_saved_decision() -> None:
+    env = priority_root((), ("Mountain", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    frame = {
+        "kind": 10,
+        "decision": 10,
+        "parent": None,
+        "controller": payload["observation"]["viewer_state"]["agent"]["player_index"],
+        "source": {"object": None, "definition": None, "player": None},
+        "mode": None,
+        "ability": None,
+        "kicked": False,
+        "active_clause": None,
+        "targets": [],
+        "context": None,
+        "sacrifice": None,
+        "cost": None,
+        "hybrid": [],
+        "lesson": False,
+        "waterbend": False,
+        "can_decline": False,
+        "mana_outputs": [],
+        "resolutions_this_turn": 0,
+    }
+    payload["frames"].append(frame)
+    managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
+    assert "on their next turn" in render_decision(_redigest(payload)).text
+    frame["decision"] = 11
+    with pytest.raises(ValueError, match="invalid continuation frame relationship"):
+        managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
+
+
 @pytest.mark.parametrize("frequency,kind", [(0, 10), (3, 10), (1, 3)])
 def test_delayed_frequency_rejects_invalid_capture_codes(
     frequency: int, kind: int
@@ -2831,8 +2867,8 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert "; copy of D" in text
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
-        "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled."
-        in text
+        "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
+        "created 1 token." in text
     )
 
 

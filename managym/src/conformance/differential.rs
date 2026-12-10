@@ -238,6 +238,13 @@ impl HistoryFold {
                     self.entered.push((object_id, controller));
                 }
                 history[controller.0].cards_discarded += u16::from(discarded);
+                if from.is_none()
+                    && to == ZoneType::Battlefield
+                    // Only a token has no physical card behind it.
+                    && game.state.card_of(object_id).is_none()
+                {
+                    history[controller.0].tokens_created += 1;
+                }
                 // Graveyards and exile hold a card for its owner (CR 400.3),
                 // whoever controlled it on the way.
                 let card = &game.state.objects[object_id.slot()];
@@ -520,6 +527,7 @@ impl TurnHistory {
                 plays_outside_hand: _,
                 cards_left_graveyard: _,
                 cards_put_into_exile: _,
+                tokens_created: _,
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,

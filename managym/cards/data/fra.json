@@ -2081,7 +2081,7 @@
       {
         "replace": "ReplaceTokenCreation",
         "predicate": {"card_type": "Artifact"},
-        "token": "token.dragon_5_5_r_flying"
+        "with": {"Token": "token.dragon_5_5_r_flying"}
       }
     ],
     "text_box": "Flying\nIf one or more artifact tokens would be created under your control, that many 5/5 red Dragon creature tokens with flying are created instead."

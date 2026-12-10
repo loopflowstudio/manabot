@@ -754,6 +754,14 @@ impl Game {
                     "additional_cost",
                     "Choose a permanent you control or an eligible card in your hand to exile as a cost.",
                 ),
+                CostComponent::DiscardAtRandom => (
+                    "additional_cost",
+                    "Pay to discard a card chosen at random.",
+                ),
+                CostComponent::Choose(_) => (
+                    "additional_cost",
+                    "Choose an object this cost names. Nothing happens to it.",
+                ),
                 CostComponent::Blight(count) => (
                     "additional_cost",
                     if *count == 1 {
@@ -1044,6 +1052,16 @@ impl Game {
                     "assign_combat_damage",
                     "Assign combat damage from the attacker.",
                 ),
+                Decision::OrderReplacement { .. }
+                    if space.actions.iter().any(|action| {
+                        matches!(action, crate::agent::action::Action::Decline { .. })
+                    }) =>
+                {
+                    (
+                        "order_replacement",
+                        "Choose the next replacement to apply to the proposed event, or decline the optional one.",
+                    )
+                }
                 Decision::OrderReplacement { .. } => (
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
@@ -1157,7 +1175,17 @@ impl Game {
                     "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
                 ),
                 Decision::SelectObjects {
-                    origin: crate::flow::decision::SelectionOrigin::AsEnters,
+                    origin:
+                        crate::flow::decision::SelectionOrigin::AsEnters(
+                            crate::state::payment::How::Sacrificed,
+                        ),
+                    ..
+                } => (
+                    "as_enters_sacrifice",
+                    "Choose permanents to sacrifice as this enters, then finish selection.",
+                ),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::AsEnters(_),
                     ..
                 } => (
                     "as_enters_exile",

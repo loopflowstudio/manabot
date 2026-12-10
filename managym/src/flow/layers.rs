@@ -1032,8 +1032,13 @@ impl ReadSet {
     /// Returns whether the result can contain a card moved by Delve.
     fn selector(&mut self, of: &ObjectSelector) -> bool {
         match of {
-            ObjectSelector::Matching { of, predicate } => {
-                let changes_on_delve = self.selector(of);
+            ObjectSelector::Matching {
+                of,
+                predicate,
+                in_zone,
+            } => {
+                let changes_on_delve =
+                    self.selector(of) | in_zone.is_some_and(|zone| self.zone(zone));
                 self.selector_predicate(predicate, changes_on_delve);
                 changes_on_delve
             }
@@ -1057,6 +1062,7 @@ impl ReadSet {
                 except,
                 exact_mana_value,
                 max_mana_value,
+                max_toughness,
             } => {
                 let mut changes_on_delve = false;
                 for branch in clause.branches_in(ZoneType::Battlefield) {
@@ -1079,7 +1085,13 @@ impl ReadSet {
                     }
                     self.predicate(predicate);
                 }
-                for bound in [exact_mana_value, max_mana_value].into_iter().flatten() {
+                if max_toughness.is_some() {
+                    self.fields |= POWER;
+                }
+                for bound in [exact_mana_value, max_mana_value, max_toughness]
+                    .into_iter()
+                    .flatten()
+                {
                     self.value(bound);
                 }
                 changes_on_delve
@@ -2957,6 +2969,8 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                 except,
                 exact_mana_value,
                 max_mana_value,
+                // Only instructions bound toughness; they read the board.
+                max_toughness: None,
             } => {
                 debug_assert!(clause.only_batch_zones());
                 let chosen = match bound {
@@ -5227,6 +5241,7 @@ impl CharacteristicView<'_> {
             !p.from_battlefield_this_turn
                 && !p.put_into_graveyard_this_turn
                 && !p.discarded_this_turn
+                && !p.warped
                 && p.accepts_name(self.name)
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
                 && p.play_keyword.is_none()

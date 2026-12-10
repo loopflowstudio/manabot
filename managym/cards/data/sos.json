@@ -3248,7 +3248,7 @@
       {
         "effect": "ApplyContinuous",
         "affected": {"Players": "You"},
-        "modification": "DamageCantBePrevented",
+        "modification": {"DamageCantBePrevented": "Any"},
         "duration": "EndOfTurn"
       },
       {"effect": "DealDamage", "amount": 3, "what": "Targets"}

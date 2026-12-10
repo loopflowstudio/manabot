@@ -111,6 +111,9 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     }
     const rest: string[] = [];
     if (grant.cost != null) rest.push(`for ${grant.cost}`);
+    if (grant.cost_increase != null) rest.push(`which costs ${grant.cost_increase} more to cast`);
+    if (grant.lands_enter_tapped) rest.push('a land played this way enters tapped');
+    if (grant.warped) rest.push('warped');
     if (grant.on_adventure) rest.push('as the permanent spell only');
     if (grant.this_turn && !grant.flashback) rest.push('this turn only');
     if (grant.through_next_turn) rest.push('until the end of their next turn');

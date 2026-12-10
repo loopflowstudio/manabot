@@ -2,7 +2,7 @@ use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::{
     AbilitySet, EntersUnder, InlineTrigger, ObjectClause, Program, TriggerCarrier,
 };
-use crate::state::permission::PlayDuration;
+use crate::state::permission::{PlayDuration, PlayTerms};
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
@@ -350,6 +350,7 @@ impl<'a> GameValueEnv<'a> {
                 mana_value,
                 printing.power.unwrap_or(0),
                 None,
+                false,
                 None,
             )
         })
@@ -451,6 +452,7 @@ impl<'a> GameValueEnv<'a> {
                 except,
                 max_mana_value,
                 exact_mana_value,
+                max_toughness,
             } => {
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
@@ -500,6 +502,9 @@ impl<'a> GameValueEnv<'a> {
                 let max = max_mana_value
                     .as_ref()
                     .map(|value| evaluate_value(self, value));
+                let toughness = max_toughness
+                    .as_ref()
+                    .map(|value| evaluate_value(self, value));
                 let is_excluded = |object| {
                     excluded_triggering == Some(object)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
@@ -528,7 +533,8 @@ impl<'a> GameValueEnv<'a> {
                             id, clause, controller, self.asker, board,
                         ) && super::value::matches_mana_value(exact, max, || {
                             game.permanent_mana_value(id)
-                        }) {
+                        }) && toughness.is_none_or(|limit| view.toughness <= limit)
+                        {
                             visit(object, Some((id, view)));
                         }
                     }
@@ -544,6 +550,12 @@ impl<'a> GameValueEnv<'a> {
                                     .any(|predicate| self.matches(object, predicate))
                                 && super::value::matches_mana_value(exact, max, || {
                                     i32::from(game.object_mana_value(object))
+                                })
+                                && toughness.is_none_or(|limit| {
+                                    matches!(
+                                        game.card_property(object, ObjectProperty::Toughness),
+                                        Some(PropertyValue::Number(value)) if value <= limit
+                                    )
                                 })
                             {
                                 visit(object, None);
@@ -699,8 +711,14 @@ impl ValueEnv for GameValueEnv<'_> {
                     self.frame?
                         .spent
                         .referred_as(*how)
-                        .filter_map(|object| game.paid_appearance(object, *how))
-                        .filter_map(|object| live_or_lki(object).or_else(|| property_of(object))),
+                        // A card with no appearance left is still read as it
+                        // was where it paid (CR 608.2h).
+                        .map(|object| game.paid_appearance(object, *how).unwrap_or(object))
+                        .filter_map(|object| {
+                            live_or_lki(object)
+                                .or_else(|| property_of(object))
+                                .or_else(|| game.departed_card_property(object, property))
+                        }),
                 ),
             ),
             // A remembered permanent that has left is read as it last
@@ -1117,6 +1135,27 @@ impl Game {
         }
     }
 
+    /// A card read as printed once the appearance named is gone, as a card
+    /// that left exile had no other values there.
+    fn departed_card_property(
+        &self,
+        object: ObjectId,
+        property: ObjectProperty,
+    ) -> Option<PropertyValue> {
+        let (_, printing) = self.state.objects.retained_base(object)?;
+        Some(Self::printing_property(
+            printing,
+            property,
+            || {
+                printing
+                    .mana_cost
+                    .as_ref()
+                    .map_or(0, |cost| cost.mana_value)
+            },
+            || (printing.power.unwrap_or(0), printing.toughness.unwrap_or(0)),
+        ))
+    }
+
     pub(super) fn card_property(
         &self,
         object: ObjectId,
@@ -1362,7 +1401,10 @@ impl Game {
                     effects: vec![Effect::GrantPlay {
                         what: ObjectSelector::Moved,
                         until: PlayDuration::WhileInExileAfterThisTurn,
-                        terms: Box::default(),
+                        terms: Box::new(PlayTerms {
+                            warped: true,
+                            ..PlayTerms::default()
+                        }),
                         to_owner: false,
                     }],
                 },
@@ -3040,6 +3082,27 @@ impl Game {
                         },
                     ],
                 ));
+                None
+            }
+            Effect::SetLifeTotal { who, amount } => {
+                let total = self.effect_value(amount, frame);
+                let events: Vec<ProposedEvent> = self
+                    .selected_players(who, frame)
+                    .filter_map(|player| {
+                        let delta = total.saturating_sub(self.state.players[player.0].life);
+                        let possible = match delta.signum() {
+                            0 => false,
+                            1 => self.can_gain_life(player),
+                            _ => !self.life_total_cant_change(player),
+                        };
+                        possible.then_some(ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player,
+                            delta,
+                        })
+                    })
+                    .collect();
+                frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
             Effect::RevealTopCrossLoseLife { players } => {
@@ -4991,6 +5054,12 @@ impl Game {
                             or_exiled: false,
                         })
                         .collect(),
+                    DelayedEvent::OnYourNextTurn(condition) => {
+                        vec![DelayedTriggerEvent::OnTurn {
+                            turn: self.state.turn.own_turn_round(frame.controller.0) + 1,
+                            condition: condition.clone(),
+                        }]
+                    }
                     DelayedEvent::Whenever(condition) => {
                         let mut condition = condition.clone();
                         if let Some(crate::state::permanent::ValueChoice::CardName(name)) =
@@ -5244,6 +5313,7 @@ impl Game {
                 cost,
                 x,
                 exile_if,
+                if_paid,
             } => {
                 // The spell or ability may already have left the stack (e.g.
                 // it was countered in response) — the effect does nothing.
@@ -5256,7 +5326,7 @@ impl Game {
                 let mut payment = PaymentProgress::new(
                     spell_controller,
                     CostComponent::resolving(&cost.with_x(x)),
-                    Vec::new(),
+                    if_paid.clone(),
                     Vec::new(),
                 );
                 payment.counters_on_decline = Some(target);
@@ -5837,11 +5907,16 @@ impl Game {
                 .map(|binding| binding.object)
                 .filter(|object| self.state.live(*object).is_some())
                 .collect(),
-            ObjectSelector::Matching { of, predicate } => self
+            ObjectSelector::Matching {
+                of,
+                predicate,
+                in_zone,
+            } => self
                 .select(of, frame)
                 .into_iter()
                 .filter(|object| {
-                    self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
+                    in_zone.is_none_or(|zone| self.state.zones.zone_of(*object) == Some(zone))
+                        && self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
                 })
                 .collect(),
             ObjectSelector::Moved

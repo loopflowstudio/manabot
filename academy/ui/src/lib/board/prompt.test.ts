@@ -96,6 +96,9 @@ describe('promptLine', () => {
     expect(line(modal('assign_combat_damage'))).toBe('Assign combat damage');
     expect(line(modal('choose_creature_type'))).toBe('Choose a creature type');
     expect(line(modal('order_replacement'))).toBe('Choose which replacement applies next');
+    const may = modal('order_replacement');
+    may.offers = [may.offers[0], { ...may.offers[0], action_type: 'DECLINE_CHOICE' }];
+    expect(line(may)).toBe("Apply this replacement, or don't");
     expect(line(modal('divide'))).toBe('Divide among targets for Appeal to Eirdu');
     expect(line(modal('entry_choice'))).toBe('Choose as Appeal to Eirdu enters');
     expect(line(modal('order_entry_choices'))).toBe('Choose which entering permanent to decide next');

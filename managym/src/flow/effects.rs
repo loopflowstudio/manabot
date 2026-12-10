@@ -19,6 +19,7 @@ use crate::{
     experience::PresentationRule,
     flow::game::Game,
     state::{
+        ability::DamageKind,
         card::{
             BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
             ReplacementZone, Restriction, Skipped, StaticAbility,
@@ -420,8 +421,16 @@ impl Game {
     }
 
     /// Whether damage can be prevented: no effect says it can't (CR 615.12).
-    pub(crate) fn damage_can_be_prevented(&self) -> bool {
-        !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented))
+    pub(crate) fn damage_can_be_prevented(&self, combat: bool) -> bool {
+        // `player_has` reads printed statics as well as resolved effects.
+        !(0..2).any(|seat| {
+            [DamageKind::Any, DamageKind::Combat, DamageKind::Noncombat]
+                .into_iter()
+                .filter(|kind| kind.includes(combat))
+                .any(|kind| {
+                    self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented(kind))
+                })
+        })
     }
 
     /// Whether spells and abilities can be countered: no effect says they

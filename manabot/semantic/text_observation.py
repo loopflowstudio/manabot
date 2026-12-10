@@ -133,6 +133,7 @@ _STAGES = frozenset(
         "select_milled",
         "select_cards",
         "as_enters_exile",
+        "as_enters_sacrifice",
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
@@ -290,6 +291,7 @@ _DELAYED_EVENTS = (
     "its controller's end step",
     "creatures to attack",
     "its controller to tap a matching permanent for mana",
+    "its controller's end step on their next turn",
 )
 
 
@@ -433,6 +435,8 @@ def _turn_history(player: managym.Player) -> str:
         )
     if count := history.cards_put_into_exile:
         parts.append(f"had {count} card{'' if count == 1 else 's'} put into exile")
+    if count := history.tokens_created:
+        parts.append(f"created {count} token{'' if count == 1 else 's'}")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -1274,6 +1278,10 @@ class _Renderer:
             terms.append(f"cast for {_mana(permission.cost)}")
         elif permission.play_lands:
             terms.append("as a land play")
+        if permission.cost_increase is not None:
+            terms.append(f"which costs {_mana(permission.cost_increase)} more to cast")
+        if permission.lands_enter_tapped:
+            terms.append("a land played this way enters tapped")
         if permission.pay_life:
             terms.append("paying life equal to mana value instead of the mana cost")
         if permission.put_lore_counter_on_source:
@@ -1308,6 +1316,8 @@ class _Renderer:
             terms.append("generic may be paid by waterbending")
         if permission.prepared:
             terms.append("prepared copy, kept while linked to its source")
+        if permission.warped:
+            terms.append("warped")
         if permission.condition is not None:
             terms.append(f"only if {permission.condition}")
         verb = "played" if permission.play_lands else "cast"

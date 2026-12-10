@@ -66,6 +66,7 @@ player_history_facts! {
     PlaysOutsideHand,
     CardsLeftGraveyard,
     CardsPutIntoExile,
+    TokensCreated,
 }
 
 impl PlayerHistoryFact {
@@ -116,6 +117,7 @@ impl PlayerHistoryFact {
             TurnCount::PlaysOutsideHand => Self::PlaysOutsideHand,
             TurnCount::CardsLeftGraveyard => Self::CardsLeftGraveyard,
             TurnCount::CardsPutIntoExile => Self::CardsPutIntoExile,
+            TurnCount::TokensCreated => Self::TokensCreated,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)

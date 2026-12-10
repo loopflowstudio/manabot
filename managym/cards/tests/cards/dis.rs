@@ -458,3 +458,17 @@ fn hallowed_fountain_pays_life_or_enters_tapped() {
 fn hallowed_fountain_put_onto_the_battlefield_tapped_stays_tapped() {
     crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Hallowed Fountain");
 }
+
+#[test]
+fn breeding_pool_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Breeding Pool",
+        ["Forest", "Island"],
+        "GU",
+    );
+}
+
+#[test]
+fn breeding_pool_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Breeding Pool");
+}

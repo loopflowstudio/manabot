@@ -1013,8 +1013,9 @@ impl SelectionDomain {
 pub enum SelectionOrigin {
     OutsideGame,
     /// A choice made as a permanent enters; it answers the entry in the
-    /// retained event batch.
-    AsEnters,
+    /// retained event batch. `How` says what happens to the chosen objects:
+    /// exiled, or sacrificed (CR 702.82a, devour).
+    AsEnters(crate::state::payment::How),
     Milled,
     Library,
     Hand,
@@ -1893,7 +1894,7 @@ impl Game {
             // resolving player's.
             let hand_filter = match &walk.from {
                 ObjectSelector::Zone(ZoneType::Hand) => Some(CardPredicate::default()),
-                ObjectSelector::Matching { of, predicate }
+                ObjectSelector::Matching { of, predicate, .. }
                     if **of == ObjectSelector::Zone(ZoneType::Hand) =>
                 {
                     Some(predicate.clone())
@@ -2928,6 +2929,12 @@ impl Game {
                         player: *player,
                         mode,
                     })
+                    .chain(
+                        candidates
+                            .iter()
+                            .any(ReplacementCandidate::is_optional)
+                            .then_some(Action::Decline { player: *player }),
+                    )
                     .collect(),
                 focus: source_focus(),
             },
@@ -3040,7 +3047,8 @@ impl Game {
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold { .. }
-                        | CostComponent::Blight(_),
+                        | CostComponent::Blight(_)
+                        | CostComponent::Choose(_),
                     ) => Some((
                         ActionSpaceKind::LookAndSelect,
                         payment.entry.map(entry_focus).unwrap_or_else(source_focus),
@@ -3088,6 +3096,16 @@ impl Game {
                         tail_payable && self.can_pay_life(player, *life)
                     }
                     Some(CostComponent::GetCounters(..)) => tail_payable,
+                    Some(component @ CostComponent::DiscardAtRandom) => {
+                        tail_payable
+                            && self.can_pay_component(
+                                player,
+                                None,
+                                &suspended.frame,
+                                component,
+                                &payment.receipt,
+                            )
+                    }
                     Some(CostComponent::Source(How::Tapped)) => {
                         tail_payable
                             && self
@@ -3964,6 +3982,15 @@ impl Game {
                 }
                 Ok(())
             }
+            (Decision::OrderReplacement { candidates, .. }, Action::Decline { .. })
+                if candidates.iter().any(ReplacementCandidate::is_optional) =>
+            {
+                let candidates = std::mem::take(candidates);
+                let mut batch = suspended.frame.batch.take().expect("retained event batch");
+                self.decline_replacement(&mut batch, &candidates);
+                suspended.frame.batch = Some(batch);
+                self.run_payment_frame(suspended.frame)
+            }
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
             }
@@ -4067,6 +4094,7 @@ impl Game {
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold { .. }
                         | CostComponent::Blight(_)
+                        | CostComponent::Choose(_)
                 )
             ) =>
             {
@@ -4193,6 +4221,15 @@ impl Game {
                         };
                         self.advance_resolution_payment(payment, suspended.frame);
                         return Ok(());
+                    }
+                    Some(CostComponent::DiscardAtRandom) => {
+                        let player = payment.player;
+                        let hand: Vec<_> = self.discard_candidates(player, None).collect();
+                        let Some(&object) = hand.choose(self.state.rng_mut()) else {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("no card to discard".into()));
+                        };
+                        return self.pay_resolution_discard(player, object, Box::new(suspended));
                     }
                     Some(&CostComponent::GetCounters(kind, count)) => {
                         let player = payment.player;
@@ -4755,7 +4792,7 @@ impl Game {
                 }
                 offer.record_play(*object_id);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
-                self.commit_land_play(player, *object_id, *profile);
+                self.commit_land_play(player, *object_id, *profile, false);
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {
@@ -5576,10 +5613,10 @@ impl Game {
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
             .collect();
-        if origin == SelectionOrigin::AsEnters {
+        if let SelectionOrigin::AsEnters(how) = origin {
             let mut frame = suspended.frame;
             let mut batch = frame.batch.take().expect("retained entry");
-            self.choose_entry_exile(&mut batch, selected);
+            self.choose_entry_move(&mut batch, how, selected);
             frame.batch = Some(batch);
             self.run_frame(frame);
             return;

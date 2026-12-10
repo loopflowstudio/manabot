@@ -308,6 +308,10 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub cards_put_into_exile: u16,
+    /// Tokens created under this player's control (CR 111.2).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub tokens_created: u16,
 }
 
 impl PlayerTurnHistory {
@@ -333,6 +337,7 @@ impl PlayerTurnHistory {
             TurnCount::PlaysOutsideHand => u32::from(self.plays_outside_hand),
             TurnCount::CardsLeftGraveyard => u32::from(self.cards_left_graveyard),
             TurnCount::CardsPutIntoExile => u32::from(self.cards_put_into_exile),
+            TurnCount::TokensCreated => u32::from(self.tokens_created),
         })
     }
 

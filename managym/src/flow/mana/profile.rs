@@ -266,7 +266,7 @@ impl BoardArithmeticProfile {
             | ExtraPowerUpActivation
             | PayLifeForMana(_) => self.writes_non_pt = true,
             CantActivatePowerUp | CantDraw => {}
-            DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
+            DamageCantBePrevented(_) | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
             }
             Replacement(effect) => self.add_replacement(effect),
@@ -386,7 +386,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::GraveyardInstead { .. }
             | ReplacementEffect::ModifyCounters { .. } => self.counter_or_zone_replacements = true,
             ReplacementEffect::AsEntersChoose { .. }
-            | ReplacementEffect::AsEntersExileFromGraveyard { .. }
+            | ReplacementEffect::AsEntersMove { .. }
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }
