@@ -610,6 +610,8 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Skip": "skips part of a turn",
         "LifeTotalCantChange": "life total can't change",
         "CantGainLife": "can't gain life",
+        "DamageCantBePrevented": "damage can't be prevented",
+        "AdditionalLandPlay": "may play an additional land each turn",
         "FirstCoinFlipWins": "wins the first coin flip each turn",
         "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
         "ExtraPowerUpActivation": "may activate each power-up ability one more time",

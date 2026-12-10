@@ -7,6 +7,9 @@
   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter
   ```
 - For an empty or wrong choice-space bug, play seeded random `managym.Env` games with decks of the affected cards (both `ManaPayment` modes, via `GameSetup`) on the fix and on a base wheel under `.runs/`. A clean sweep counts only if the base one fails.
+- For new cards, call `manabot.semantic.text_observation.capture_text_decision`
+  every few steps of those random games: the LLM text renderer fails closed on
+  wording the engine and card tests never read. Use at most 60-card decks.
 - Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
 - Rebuild the release Python extension from `managym/` and install the matching `.so` atomically (`mv`) to avoid macOS codesign `SIGKILL`:
   ```sh
@@ -20,6 +23,8 @@
   1. Rebuild the native extension.
   2. Run `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
   3. Inspect any drifted case first, then run `./scripts/record-conformance` to re-record the three canonical receipts in place (never add suffixed copies or new `-vN` directories).
+     The refresh script skips `trigger-order-w17-token-cards.json`: after a
+     hash-version bump, update its `root_digest` and run `test_trigger_order.py`.
   4. Verify with `cargo test --manifest-path managym/Cargo.toml --test conformance_tests --test semantic_conformance_tests`, `uv run --extra dev python scripts/generate_authored_match_receipt.py --check`, and `uv run --extra dev python -m conformance.authored_match_parity verify`.
 - Use the [semantic conformance runbook](semantic-conformance.md) for release rules and wire surfaces. Check pending-ability focus, recorded target provenance, and Command replay in directed fixtures before re-recording receipts.
 - Always verify recorded `Command` sequences reach the expected decisions before re-recording digests.

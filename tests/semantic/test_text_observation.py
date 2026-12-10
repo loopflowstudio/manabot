@@ -75,6 +75,8 @@ def test_every_native_decision_code_has_a_label() -> None:
     ("modification", "phrase"),
     [
         ("CantGainLife", "can't gain life"),
+        ("DamageCantBePrevented", "damage can't be prevented"),
+        ("AdditionalLandPlay", "may play an additional land each turn"),
         ("Suspected", "suspected (menace, can't block)"),
         ("NothingCanBeCountered", "spells and abilities can't be countered"),
         (

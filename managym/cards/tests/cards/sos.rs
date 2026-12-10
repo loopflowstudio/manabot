@@ -8368,6 +8368,11 @@ fn paradigm_offers_a_free_copy_at_each_of_your_first_main_phases() {
     s.advance_to_active_step(0, StepKind::Main);
     resolve_top(&mut s);
     assert!(offers_a_cast(&s));
+    let offers = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert!(offers.action_space.actions.iter().any(|action| {
+        action.description.as_deref()
+            == Some("Cast Decorum Dissertation without paying its mana cost")
+    }));
     s.assert_exact_restore(|s| settle(s));
     assert_eq!(s.life(1), 18);
     assert_eq!(exiled_named(&s, "Decorum Dissertation").len(), 1);

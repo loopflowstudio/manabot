@@ -570,6 +570,11 @@ impl Game {
                             self.state[*object_id].name
                         )),
 
+                        Decision::CastDuringResolution { offer, .. } => Some(if offer.free {
+                            format!("Cast {name} without paying its mana cost")
+                        } else {
+                            format!("Cast {name}")
+                        }),
                         Decision::SelectCards { .. } => Some(format!("Select {name}")),
                         Decision::OpponentSplitsRevealed { .. } => Some(format!("Choose {name}")),
                         Decision::OrderLibrary { end, .. } => Some(format!(
