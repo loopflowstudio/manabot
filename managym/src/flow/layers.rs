@@ -972,6 +972,7 @@ impl ReadSet {
             || p.min_toughness.is_some()
             || p.max_toughness.is_some()
             || p.toughness_greater_than_power
+            || p.max_power_plus_toughness.is_some()
         {
             fields |= POWER;
         }
@@ -5261,6 +5262,8 @@ impl CharacteristicView<'_> {
                 && p.max_toughness
                     .is_none_or(|max| self.toughness <= i32::from(max))
                 && (!p.toughness_greater_than_power || self.toughness > self.power)
+                && p.max_power_plus_toughness
+                    .is_none_or(|max| self.power + self.toughness <= i32::from(max))
                 && (!p.even_mana_value && p.min_mana_value.is_none() && p.max_mana_value.is_none()
                     || {
                         let mana_value = self.derived.mana_value();

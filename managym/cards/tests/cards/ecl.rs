@@ -8896,3 +8896,176 @@ fn mirrormind_crown_copies_have_the_creatures_enters_ability() {
     // Each copy's own entry trigger made one Goblin.
     assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 2);
 }
+
+#[test]
+fn tam_gives_other_creatures_hexproof_from_their_own_colors() {
+    let mut s = five_color_setup(&[
+        "Tam, Mindful First-Year",
+        "Hill Giant",
+        "Wind Drake",
+        "Lightning Bolt",
+    ]);
+    let tam = s.force_permanent_on_battlefield(1, "Tam, Mindful First-Year");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    assert!(!has_keyword(&s, tam, Keyword::Hexproof));
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(giant)), "red from red");
+    assert!(
+        targets.contains(&Target::Permanent(drake)),
+        "blue not from red"
+    );
+    assert!(targets.contains(&Target::Permanent(tam)), "only others");
+}
+
+#[test]
+fn tam_makes_a_creature_all_colors_and_so_hexproof_from_each() {
+    let mut s = five_color_setup(&[
+        "Tam, Mindful First-Year",
+        "Savannah Lions",
+        "Lightning Bolt",
+    ]);
+    let tam = s.force_permanent_on_battlefield(0, "Tam, Mindful First-Year");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    clear_summoning_sickness(&mut s, tam);
+    activate(&mut s, tam, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(lions)));
+    }
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(lions).colors.len(), 5);
+
+    s.pass_priority();
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(lions)), "{targets:?}");
+    assert!(targets.contains(&Target::Permanent(tam)));
+}
+
+#[test]
+fn doran_discounts_tall_toughness_and_pumps_by_the_difference() {
+    let mut s = five_color_unfunded_setup(&[
+        "Doran, Besieged by Time",
+        "Wall of Stone",
+        "Hill Giant",
+        "Savannah Lions",
+    ]);
+    let doran = s.force_permanent_on_battlefield(0, "Doran, Besieged by Time");
+    let wall = force_new_card_in_hand(&mut s, 0, "Wall of Stone");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, giant), "3/3 pays full price");
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, wall));
+
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    clear_summoning_sickness(&mut s, doran);
+    clear_summoning_sickness(&mut s, lions);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[doran, lions]);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::OrderTriggers {
+            break;
+        }
+        s.step_action(0);
+    }
+    resolve_everything(&mut s);
+    assert_eq!(pt_of(&s, doran), (5, 10));
+    assert_eq!(pt_of(&s, lions), (3, 2));
+}
+
+#[test]
+fn meek_attack_drops_a_small_creature_for_the_turn() {
+    let mut s = five_color_setup(&["Meek Attack", "Savannah Lions", "Hill Giant"]);
+    let meek = s.force_permanent_on_battlefield(0, "Meek Attack");
+    let lions = force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    activate(&mut s, meek, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&lions) && !offered.contains(&giant));
+    select_card(&mut s, lions);
+    resolve_everything(&mut s);
+    let entered = s.battlefield_permanents_named(0, "Savannah Lions")[0];
+    assert!(has_keyword(&s, entered, Keyword::Haste));
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[]);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 0);
+}
+
+#[test]
+fn spry_and_mighty_draws_and_pumps_by_the_power_difference() {
+    for creatures in [1, 3] {
+        let mut s = five_color_setup(&["Spry and Mighty", "Hill Giant", "Savannah Lions"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let lions: Vec<_> = (1..creatures)
+            .map(|_| s.force_permanent_on_battlefield(0, "Savannah Lions"))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Spry and Mighty");
+        let size = library(&s, 0).len();
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        resolve_top(&mut s);
+        if let Some(&first) = lions.first() {
+            let chosen = [card_of(&s, giant), card_of(&s, first)];
+            for card in chosen {
+                select_card(&mut s, card);
+            }
+        }
+        resolve_everything(&mut s);
+        if let Some(&first) = lions.first() {
+            assert_eq!(library(&s, 0).len(), size - 1);
+            assert_eq!(pt_of(&s, giant), (4, 4));
+            assert_eq!(pt_of(&s, first), (3, 2));
+            assert!(has_keyword(&s, first, Keyword::Trample));
+            assert_eq!(pt_of(&s, lions[1]), (2, 1));
+        } else {
+            assert_eq!(library(&s, 0).len(), size);
+            assert_eq!(pt_of(&s, giant), (3, 3));
+        }
+    }
+}
+
+/// You choose for both players; types are compared within one controller, and
+/// a Changeling shares with any typed choice.
+#[test]
+fn winnowing_keeps_each_players_chosen_creature_and_its_kin() {
+    let mut s = five_color_setup(&[
+        "Winnowing",
+        "Hill Giant",
+        "Savannah Lions",
+        "Changeling Wayfinder",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    s.force_permanent_on_battlefield(1, "Changeling Wayfinder");
+    let spell = force_new_card_in_hand(&mut s, 0, "Winnowing");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    for chosen in [giant, theirs] {
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let card = card_of(&s, chosen);
+        select_card(&mut s, card);
+    }
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 1);
+    assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 0);
+    assert_eq!(battlefield_count(&s, 1, "Hill Giant"), 0);
+    assert_eq!(battlefield_count(&s, 1, "Savannah Lions"), 1);
+    assert_eq!(battlefield_count(&s, 1, "Changeling Wayfinder"), 1);
+}

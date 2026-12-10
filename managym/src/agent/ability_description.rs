@@ -1512,6 +1512,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         subtype,
         max_power,
         max_toughness,
+        max_power_plus_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
         dealt_damage_this_turn,
@@ -1666,6 +1667,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if let Some(n) = max_toughness {
         terms.push(format!("with toughness {n} or less"));
+    }
+    if let Some(n) = max_power_plus_toughness {
+        terms.push(format!("with total power and toughness {n} or less"));
     }
     if *toughness_greater_than_power {
         terms.push("with toughness greater than its power".into());
@@ -2259,6 +2263,10 @@ fn describe_selector(
                             " except the tokens just created".to_string()
                         }
                         Some(Except::Remembered) => " except the remembered cards".to_string(),
+                        Some(Except::SelectedAndKin) => {
+                            " except each chosen creature and those sharing a type with it"
+                                .to_string()
+                        }
                         Some(Except::Matching { .. }) | None => String::new(),
                     };
                     choices.push(format!("{noun}{mana} in {location}{excluded}"));
@@ -3491,8 +3499,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             max.map(|max| format!(" and at most {max}")).unwrap_or_default(),
             effects_description_in(triggering, if_paid)
         ),
-        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, min, max, max_total_power, effects } => format!(
-            "{} chooses {}{} from among {}{}{}. Then: {}",
+        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, effects } => format!(
+            "{}{} chooses {}{} from among {}{}{}. Then: {}",
+            if *by_you { "You choose for: " } else { "" },
             match (chooser, *starting_with_you) {
                 (PlayerSelector::EachPlayer, true) => "Starting with you, each player".into(),
                 (chooser, true) => format!("Starting with you, {}", player_description(triggering, chooser)),

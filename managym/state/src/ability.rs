@@ -3550,6 +3550,10 @@ pub enum Except {
     CreatedThisWay,
     /// Permanents bound in `frame.remembered` during this resolution.
     Remembered,
+    /// Each selected permanent, and every permanent of its controller that
+    /// shares a creature type with it (CR 205.3m): what "all other creatures
+    /// ... that don't share a creature type with the chosen creature" keeps.
+    SelectedAndKin,
     /// Permanents matching the predicate and the specified owner and controller.
     Matching {
         #[serde(skip_serializing_if = "Whose::is_any")]
@@ -4478,6 +4482,11 @@ pub enum Effect {
         chooser: PlayerSelector,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         per_chooser: bool,
+        /// "For each player, you choose": the resolving player makes every
+        /// choice, still one player's objects at a time.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_you: bool,
         min: EffectValue,
         #[serde(skip_serializing_if = "Option::is_none")]
         max: Option<EffectValue>,
@@ -5938,9 +5947,13 @@ impl ObjectSelector {
             Some(Except::This) => Needs::SOURCE,
             Some(Except::Triggering) => Needs::TRIGGERING,
             Some(Except::Matching { predicate, .. }) => Needs::predicate(predicate),
-            Some(Except::Moved | Except::Target | Except::CreatedThisWay | Except::Remembered) => {
-                Needs::FRAME
-            }
+            Some(
+                Except::Moved
+                | Except::Target
+                | Except::CreatedThisWay
+                | Except::Remembered
+                | Except::SelectedAndKin,
+            ) => Needs::FRAME,
         };
         match self {
             Self::This | Self::Attached => Needs::SOURCE,
@@ -6084,6 +6097,7 @@ impl Except {
             Self::This => read == ContextRead::SourceObject,
             Self::Triggering => read == ContextRead::TriggeringObject,
             Self::Remembered => read == ContextRead::Remembered,
+            Self::SelectedAndKin => read == ContextRead::Selected,
             Self::Moved | Self::Target | Self::CreatedThisWay | Self::Matching { .. } => false,
         }
     }
@@ -7559,6 +7573,7 @@ impl Effect {
             own: true,
             starting_with_you: false,
             chooser: PlayerSelector::EachPlayer,
+            by_you: false,
             per_chooser: false,
             min: count.clone(),
             max: Some(count),

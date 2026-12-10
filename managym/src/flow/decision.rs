@@ -1043,6 +1043,9 @@ pub struct SelectionWalk {
     pub from: crate::state::ability::ObjectSelector,
     /// Each chooser picks only among objects they control.
     pub own: bool,
+    /// The resolving player chooses on every player's behalf.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub by_you: bool,
     /// Read for each chooser as "you"; the resolving player's bounds are
     /// already `Fixed`.
     pub min: crate::state::ability::EffectValue,
@@ -1939,7 +1942,11 @@ impl Game {
                     } else {
                         SelectionOrigin::Other
                     },
-                    player,
+                    player: if walk.by_you {
+                        frame.controller
+                    } else {
+                        player
+                    },
                     from: hand_filter.map(|predicate| {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,

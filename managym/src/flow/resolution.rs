@@ -3425,6 +3425,7 @@ impl Game {
                         SelectionWalk {
                             from: ObjectSelector::Zone(ZoneType::Hand),
                             own: true,
+                            by_you: false,
                             min: count.into(),
                             max: Some(count.into()),
                             max_total_power: None,
@@ -4856,6 +4857,7 @@ impl Game {
                 starting_with_you,
                 chooser,
                 per_chooser,
+                by_you,
                 min,
                 max,
                 max_total_power,
@@ -4881,6 +4883,7 @@ impl Game {
                     SelectionWalk {
                         from: from.clone(),
                         own: *own,
+                        by_you: *by_you,
                         min: bound(min),
                         max: max.as_ref().map(bound),
                         max_total_power: *max_total_power,
@@ -5825,11 +5828,36 @@ impl Game {
             .into_iter()
             .flatten()
             .filter_map(|slot| self.present_target_object(slot.target));
+        let kin = match except {
+            Some(Except::SelectedAndKin) => self.selected_and_kin(&frame.selected),
+            _ => Vec::new(),
+        };
         one.into_iter()
+            .chain(kin)
             .chain(source)
             .chain(targets)
             .chain(list.iter().copied())
             .chain(remembered.iter().map(|b| b.object))
+    }
+
+    /// [`Except::SelectedAndKin`]: types are compared only between permanents
+    /// of one controller.
+    #[cold]
+    fn selected_and_kin(&self, selected: &[ObjectId]) -> Vec<ObjectId> {
+        let mut kin = selected.to_vec();
+        for &chosen in selected {
+            let Ok(id) = self.lookup_current_permanent(chosen) else {
+                continue;
+            };
+            let types = self.characteristics(id).creature_types.clone();
+            let controller = self.live_permanent(id).controller;
+            kin.extend(
+                self.iter_battlefield_permanents(controller)
+                    .filter(|&other| self.characteristics(other).creature_types.shares(&types))
+                    .map(|other| self.live_permanent(other).object),
+            );
+        }
+        kin
     }
 
     /// A battlefield permanent's mana value (CR 202.3): that of its card;

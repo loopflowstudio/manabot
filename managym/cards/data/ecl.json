@@ -2200,6 +2200,225 @@
     "text_box": "Flash\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this creature enters, return up to one other target nonland permanent to its owner's hand."
   },
   {
+    "key": "ecl.doran_besieged_by_time",
+    "scryfall_id": "568aa70a-6765-486a-bd37-5d38b16c46de",
+    "name": "Doran, Besieged by Time",
+    "mana_cost": "{1}{W}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Treefolk", "Druid"],
+    "power": 0,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Arithmetic",
+                    "op": "Max",
+                    "left": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Power",
+                        "aggregate": "Max"
+                      },
+                      "right": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Toughness",
+                        "aggregate": "Max"
+                      }
+                    },
+                    "right": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Toughness",
+                        "aggregate": "Max"
+                      },
+                      "right": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Power",
+                        "aggregate": "Max"
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "value": "Arithmetic",
+                    "op": "Max",
+                    "left": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Power",
+                        "aggregate": "Max"
+                      },
+                      "right": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Toughness",
+                        "aggregate": "Max"
+                      }
+                    },
+                    "right": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Toughness",
+                        "aggregate": "Max"
+                      },
+                      "right": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Power",
+                        "aggregate": "Max"
+                      }
+                    }
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Blocks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Arithmetic",
+                    "op": "Max",
+                    "left": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Power",
+                        "aggregate": "Max"
+                      },
+                      "right": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Toughness",
+                        "aggregate": "Max"
+                      }
+                    },
+                    "right": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Toughness",
+                        "aggregate": "Max"
+                      },
+                      "right": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Power",
+                        "aggregate": "Max"
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "value": "Arithmetic",
+                    "op": "Max",
+                    "left": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Power",
+                        "aggregate": "Max"
+                      },
+                      "right": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Toughness",
+                        "aggregate": "Max"
+                      }
+                    },
+                    "right": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Toughness",
+                        "aggregate": "Max"
+                      },
+                      "right": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "Power",
+                        "aggregate": "Max"
+                      }
+                    }
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"toughness_greater_than_power": true, "card_type": "Creature"},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Each creature spell you cast with toughness greater than its power costs {1} less to cast.\nWhenever a creature you control attacks or blocks, it gets +X/+X until end of turn, where X is the difference between its power and toughness."
+  },
+  {
     "key": "ecl.dose_of_dawnglow",
     "scryfall_id": "47414323-ca30-45b7-a0b2-6668312bee04",
     "name": "Dose of Dawnglow",
@@ -5412,6 +5631,44 @@
     "text_box": "Whenever this creature attacks, you may tap another untapped Merfolk you control. When you do, return target creature card with mana value 3 or less from your graveyard to the battlefield."
   },
   {
+    "key": "ecl.meek_attack",
+    "scryfall_id": "21157461-5435-4879-80a9-100afc5bbf4c",
+    "name": "Meek Attack",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{R}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"max_power_plus_toughness": 5, "card_type": "Creature"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Moved",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"EndStep": {}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "Moved",
+                "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}{R}: You may put a creature card with total power and toughness 5 or less from your hand onto the battlefield. That creature gains haste. At the beginning of the next end step, sacrifice that creature."
+  },
+  {
     "key": "ecl.merrow_skyswimmer",
     "scryfall_id": "075b419a-fd44-4a9a-8c40-474562b7e11a",
     "name": "Merrow Skyswimmer",
@@ -7570,6 +7827,103 @@
     "text_box": "Enchant creature\nEnchanted creature can't attack or block.\n{1}{W}, Blight 1, Sacrifice this Aura: Exile enchanted creature. (To blight 1, put a -1/-1 counter on a creature you control.)"
   },
   {
+    "key": "ecl.spry_and_mighty",
+    "scryfall_id": "152b7374-e991-443f-b6ca-914415635c4a",
+    "name": "Spry and Mighty",
+    "mana_cost": "{4}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "You",
+        "min": 2,
+        "max": 2,
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Selected"},
+              "op": "Ge",
+              "right": 2
+            },
+            "then": [
+              {
+                "effect": "DrawCards",
+                "count": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": {
+                    "value": "Arithmetic",
+                    "op": "Mul",
+                    "left": {
+                      "value": "Property",
+                      "of": "Selected",
+                      "property": "Power",
+                      "aggregate": "Max"
+                    },
+                    "right": 2
+                  },
+                  "right": {"value": "Property", "of": "Selected", "property": "Power"}
+                }
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Selected",
+                "modification": {
+                  "ModifyPt": {
+                    "power": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Arithmetic",
+                        "op": "Mul",
+                        "left": {
+                          "value": "Property",
+                          "of": "Selected",
+                          "property": "Power",
+                          "aggregate": "Max"
+                        },
+                        "right": 2
+                      },
+                      "right": {"value": "Property", "of": "Selected", "property": "Power"}
+                    },
+                    "toughness": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {
+                        "value": "Arithmetic",
+                        "op": "Mul",
+                        "left": {
+                          "value": "Property",
+                          "of": "Selected",
+                          "property": "Power",
+                          "aggregate": "Max"
+                        },
+                        "right": 2
+                      },
+                      "right": {"value": "Property", "of": "Selected", "property": "Power"}
+                    }
+                  }
+                },
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Selected",
+                "modification": {"AddKeywords": ["trample"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose exactly two creatures you control. You draw X cards and the chosen creatures get +X/+X and gain trample until end of turn, where X is the difference between the chosen creatures' powers."
+  },
+  {
     "key": "ecl.squawkroaster",
     "scryfall_id": "4112f960-70af-4e2d-bcd4-9e9cf7aac4fb",
     "name": "Squawkroaster",
@@ -8125,6 +8479,94 @@
       }
     },
     "text_box": "Choose two —\n• Create a token that's a copy of target Merfolk you control.\n• Creatures target player controls gain lifelink until end of turn.\n• Target player draws a card.\n• Tap target creature. Put a stun counter on it."
+  },
+  {
+    "key": "ecl.tam_mindful_first_year",
+    "scryfall_id": "6cb0f825-b75b-4f2a-803c-08142ca07e76",
+    "name": "Tam, Mindful First-Year",
+    "mana_cost": "{1}{G/U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Gorgon", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            },
+            "modification": {"SetColors": ["White", "Blue", "Black", "Red", "Green"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["White"], "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"GrantStatic": {"HexproofFrom": {"Color": "White"}}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Blue"], "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"GrantStatic": {"HexproofFrom": {"Color": "Blue"}}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Black"], "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"GrantStatic": {"HexproofFrom": {"Color": "Black"}}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Red"], "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"GrantStatic": {"HexproofFrom": {"Color": "Red"}}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Green"], "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"GrantStatic": {"HexproofFrom": {"Color": "Green"}}}]
+      }
+    ],
+    "text_box": "Each other creature you control has hexproof from each of its colors.\n{T}: Target creature you control becomes all colors until end of turn."
   },
   {
     "key": "ecl.tanufel_rimespeaker",
@@ -9203,6 +9645,37 @@
       }
     ],
     "text_box": "Vivid — This spell costs {1} less to cast for each color among permanents you control.\nReach, trample"
+  },
+  {
+    "key": "ecl.winnowing",
+    "scryfall_id": "1384b7c7-81fe-4444-89a2-94c9de51df6a",
+    "name": "Winnowing",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Sorcery"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "by_you": true,
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {
+            "effect": "Sacrifice",
+            "who": "EachPlayer",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "except": "SelectedAndKin"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Convoke\nFor each player, you choose a creature that player controls. Then each player sacrifices all other creatures they control that don't share a creature type with the chosen creature they control."
   },
   {
     "key": "ecl.wistfulness",

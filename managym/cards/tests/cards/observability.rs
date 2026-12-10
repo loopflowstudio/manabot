@@ -595,6 +595,7 @@ fn except_token(except: &Except) -> &'static str {
         Except::Target => "Except::Target",
         Except::CreatedThisWay => "Except::CreatedThisWay",
         Except::Remembered => "Except::Remembered",
+        Except::SelectedAndKin => "Except::SelectedAndKin",
         Except::Matching { .. } => "Except::Matching",
     }
 }
@@ -1433,6 +1434,7 @@ fn effect_witnesses() -> Vec<Effect> {
             own: true,
             starting_with_you: true,
             chooser: PlayerSelector::EachPlayer,
+            by_you: true,
             per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),

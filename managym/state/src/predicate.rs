@@ -344,6 +344,9 @@ pub struct CardPredicate {
     /// Card's toughness must be this value or less.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_toughness: Option<u8>,
+    /// "Total power and toughness N or less" (CR 208.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_power_plus_toughness: Option<u8>,
     /// "with toughness greater than its power" (CR 208.1), compared on
     /// effective power and toughness on the battlefield.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -469,6 +472,7 @@ impl CardPredicate {
                 min_power: None,
                 min_toughness: None,
                 max_toughness: None,
+                max_power_plus_toughness: None,
                 toughness_greater_than_power: false,
                 card_type: _,
                 card_types_any: _,
@@ -682,6 +686,7 @@ impl CardPredicate {
         self.min_power.is_some()
             || self.max_power.is_some()
             || self.toughness_greater_than_power
+            || self.max_power_plus_toughness.is_some()
             || self.source_relation == Some(SourceRelation::PowerGreaterThanSource)
             || self.any_child(Self::reads_power)
     }
@@ -846,6 +851,8 @@ impl CardPredicate {
                 && p.max_toughness
                     .is_none_or(|max| object.toughness.unwrap_or(0) <= i32::from(max))
                 && (!p.toughness_greater_than_power || object.toughness.unwrap_or(0) > power)
+                && p.max_power_plus_toughness
+                    .is_none_or(|max| power + object.toughness.unwrap_or(0) <= i32::from(max))
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)
                 && p.matches_subtypes(|s| object.has_subtype(s))
