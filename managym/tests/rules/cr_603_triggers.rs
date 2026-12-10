@@ -16,7 +16,7 @@ use managym::{
 use crate::support::game::*;
 use crate::support::inspect::{card_of, counters, now, owned_card, permanent_of, tapped, zone_of};
 use crate::support::play::{
-    bolt, cast, cast_card, choose, earthbend_forest, pass_until, resolve_top, settle,
+    bolt, cast, cast_card, cast_clone_as, choose, earthbend_forest, pass_until, resolve_top, settle,
 };
 
 /// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes
@@ -1188,4 +1188,50 @@ fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
     }
     s.game_mut().scenario_refresh_priority().unwrap();
     assert_eq!((had(&s, cadets), had(&s, talent)), (0, 0));
+
+    // CR 707.2 + 113.3d: copying a permanent whose gate is met copies the
+    // static ability, not the layer-6 granted trigger — a copy whose controller
+    // lacks a Lesson in their graveyard has no triggered ability.
+    let mut copy_s = five_color_setup(&["Fire Nation Cadets", "Clone", "It'll Quench Ya!"]);
+    let opp_cadets = copy_s.force_permanent_on_battlefield(1, "Fire Nation Cadets");
+    let opp_lesson = owned_card(&copy_s, 1, "It'll Quench Ya!");
+    copy_s
+        .game_mut()
+        .state
+        .place_object(opp_lesson, PlayerId(1), ZoneType::Graveyard);
+    copy_s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        copy_s
+            .game()
+            .characteristics(opp_cadets)
+            .triggered_abilities
+            .len(),
+        1
+    );
+
+    let clone_obj = cast_clone_as(&mut copy_s, opp_cadets);
+    let clone_perm = permanent_of(&copy_s, clone_obj).unwrap();
+    assert_eq!(
+        copy_s
+            .game()
+            .characteristics(clone_perm)
+            .triggered_abilities
+            .len(),
+        0
+    );
+
+    let my_lesson = owned_card(&copy_s, 0, "It'll Quench Ya!");
+    copy_s
+        .game_mut()
+        .state
+        .place_object(my_lesson, PlayerId(0), ZoneType::Graveyard);
+    copy_s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        copy_s
+            .game()
+            .characteristics(clone_perm)
+            .triggered_abilities
+            .len(),
+        1
+    );
 }

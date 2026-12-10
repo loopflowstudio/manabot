@@ -37,14 +37,16 @@ use crate::{
             DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, PendingEvent,
             ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
         },
-        statics::Characteristics,
+        statics::{CharacteristicDetails, Characteristics},
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, ExileLink, PendingTrigger, TriggerPlacement,
         },
         turn::{RecordedCast, TurnState},
     },
     state::{
-        ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
+        ability::{
+            AbilitySet, ContextRead, Effect, EffectiveTrigger, GrantKey, LinkedAbilitySource,
+        },
         binding::ObjectBinding,
         card::{AbilityGrant, CardType, SpellProfile, StaticAbility, StaticScope},
         effect::{Affected, ContinuousEffect, Modification},
@@ -2268,21 +2270,139 @@ fn grants_only_own_triggers(ability: &StaticAbility) -> bool {
     )
 }
 
-/// `view` with the grant key of each trigger `id` grants itself no longer
-/// naming `id` or its timestamp, so two copies behind the same gate compare
-/// equal. A live reference to such a grant names its permanent to the census.
-fn without_own_grantor(view: &Characteristics, id: PermanentId) -> Characteristics {
-    let mut view = view.clone();
-    for trigger in &mut view.details_mut().triggered_abilities {
-        if let Some(key) = &mut trigger.acquired {
-            if key.grantor() == Some(id) {
-                let donor = key.donor;
-                *key = GrantKey::new(None, PublicId(0), key.static_slot());
-                key.donor = donor;
-            }
-        }
+fn normalize_own_grant_key(key: GrantKey, id: PermanentId) -> GrantKey {
+    if key.grantor() == Some(id) {
+        let mut normalized = GrantKey::new(None, PublicId(0), key.static_slot());
+        normalized.donor = key.donor;
+        normalized
+    } else {
+        key
     }
-    view
+}
+
+/// Compare two layered views in place, masking `GrantKey`s each permanent
+/// granted itself so two copies behind the same possession gate compare equal
+/// without cloning `Characteristics`. Destructured without `..` to stay
+/// fail-closed if new fields are added.
+fn same_characteristics_ignoring_own_grantor(
+    left: &Characteristics,
+    left_id: PermanentId,
+    right: &Characteristics,
+    right_id: PermanentId,
+) -> bool {
+    let Characteristics {
+        name_set: l_name_set,
+        creature_types_set: l_ct_set,
+        is_legendary: l_legendary,
+        is_animated: l_animated,
+        keywords: l_keywords,
+        keyword_grants: l_keyword_grants,
+        firebending: l_firebending,
+        abilities_lost: l_abilities_lost,
+        exempt_sbas: l_exempt_sbas,
+        power: l_power,
+        toughness: l_toughness,
+        source_history_reads: l_history_reads,
+        details: l_details,
+    } = left;
+    let Characteristics {
+        name_set: r_name_set,
+        creature_types_set: r_ct_set,
+        is_legendary: r_legendary,
+        is_animated: r_animated,
+        keywords: r_keywords,
+        keyword_grants: r_keyword_grants,
+        firebending: r_firebending,
+        abilities_lost: r_abilities_lost,
+        exempt_sbas: r_exempt_sbas,
+        power: r_power,
+        toughness: r_toughness,
+        source_history_reads: r_history_reads,
+        details: r_details,
+    } = right;
+    if l_name_set != r_name_set
+        || l_ct_set != r_ct_set
+        || l_legendary != r_legendary
+        || l_animated != r_animated
+        || l_keywords != r_keywords
+        || l_keyword_grants != r_keyword_grants
+        || l_firebending != r_firebending
+        || l_abilities_lost != r_abilities_lost
+        || l_exempt_sbas != r_exempt_sbas
+        || l_power != r_power
+        || l_toughness != r_toughness
+        || l_history_reads != r_history_reads
+    {
+        return false;
+    }
+    if Arc::ptr_eq(l_details, r_details) {
+        return true;
+    }
+    let CharacteristicDetails {
+        mana_abilities: l_mana,
+        triggered_mana_abilities: l_trig_mana,
+        colors: l_colors,
+        static_abilities: l_statics,
+        triggered_abilities: l_triggers,
+        name: l_name,
+        subtypes: l_subtypes,
+        added_subtypes: l_added_subtypes,
+        creature_types: l_creature_types,
+        types: l_types,
+        ward: l_ward,
+        activated_abilities: l_activated,
+    } = l_details.as_ref();
+    let CharacteristicDetails {
+        mana_abilities: r_mana,
+        triggered_mana_abilities: r_trig_mana,
+        colors: r_colors,
+        static_abilities: r_statics,
+        triggered_abilities: r_triggers,
+        name: r_name,
+        subtypes: r_subtypes,
+        added_subtypes: r_added_subtypes,
+        creature_types: r_creature_types,
+        types: r_types,
+        ward: r_ward,
+        activated_abilities: r_activated,
+    } = r_details.as_ref();
+    l_mana == r_mana
+        && l_trig_mana == r_trig_mana
+        && l_colors == r_colors
+        && l_statics == r_statics
+        && l_name == r_name
+        && l_subtypes == r_subtypes
+        && l_added_subtypes == r_added_subtypes
+        && l_creature_types == r_creature_types
+        && l_types == r_types
+        && l_ward == r_ward
+        && l_activated == r_activated
+        && l_triggers.len() == r_triggers.len()
+        && l_triggers.iter().zip(r_triggers.iter()).all(|(lt, rt)| {
+            let EffectiveTrigger {
+                origin: l_origin,
+                inherited_from: l_inherited,
+                acquired: l_acquired,
+                ability_index: l_index,
+                ability: l_ability,
+                program: l_program,
+            } = lt;
+            let EffectiveTrigger {
+                origin: r_origin,
+                inherited_from: r_inherited,
+                acquired: r_acquired,
+                ability_index: r_index,
+                ability: r_ability,
+                program: r_program,
+            } = rt;
+            l_origin == r_origin
+                && l_inherited == r_inherited
+                && l_acquired.map(|k| normalize_own_grant_key(k, left_id))
+                    == r_acquired.map(|k| normalize_own_grant_key(k, right_id))
+                && l_index == r_index
+                && l_ability == r_ability
+                && l_program == r_program
+        })
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {
@@ -2949,8 +3069,12 @@ impl Game {
         if !Arc::ptr_eq(left_view, &right_view)
             && left_view != &right_view
             && (left_view.static_abilities.is_empty()
-                || without_own_grantor(left_view, left_id)
-                    != without_own_grantor(&right_view, right_id))
+                || !same_characteristics_ignoring_own_grantor(
+                    left_view,
+                    left_id,
+                    &right_view,
+                    right_id,
+                ))
         {
             return false;
         }
