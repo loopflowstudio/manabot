@@ -305,13 +305,21 @@ def test_native_module_all_exposes_no_private_symbols() -> None:
 def test_importing_published_modules_raises_no_deprecation() -> None:
     """A caller who uses no v11 symbol sees no v11 warning."""
     modules = (*PUBLIC_MODULES, "manabot.recipes.tla_trophy", "managym.replay")
+    standing = (
+        "from manabot.recipes import tla_trophy; "
+        "from manabot.training.decks import UniformDecks; import managym; "
+        "source = UniformDecks(decks=(managym.Deck({'Plains': 40}),), "
+        "sampling='uniform-independent-v1'); "
+        "tla_trophy.settings(tla_trophy.smoke_config(), deck_source=source)"
+    )
     subprocess.run(
         [
             sys.executable,
             "-W",
             "error::DeprecationWarning",
             "-c",
-            f"import importlib; [importlib.import_module(m) for m in {modules!r}]",
+            f"import importlib; [importlib.import_module(m) for m in {modules!r}]; "
+            + standing,
         ],
         cwd=ROOT,
         check=True,

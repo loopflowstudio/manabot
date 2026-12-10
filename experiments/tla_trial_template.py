@@ -1,4 +1,4 @@
-"""Canonical template to copy for new standing TLA trophy (`tla-v3`, `w384l8`) trials.
+"""Canonical template to copy for new standing TLA trophy (`tla-v4`, Scene `w384l12-p6`) trials.
 
     uv run etude check experiments/tla_trial_template.py
     uv run etude launch experiments/tla_trial_template.py --revision COMMIT --quote
