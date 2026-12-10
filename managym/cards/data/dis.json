@@ -1,5 +1,29 @@
 [
   {
+    "key": "dis.blood_crypt",
+    "scryfall_id": "f281e16f-0fe1-4095-bd63-0a4479f75c11",
+    "name": "Blood Crypt",
+    "types": ["Land"],
+    "subtypes": ["Swamp", "Mountain"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {B} or {R}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+  },
+  {
     "key": "dis.condemn",
     "scryfall_id": "58d4f5a0-b2d0-4a60-b1e1-bb2140abfd6d",
     "name": "Condemn",
@@ -88,6 +112,30 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 2}
     ],
     "text_box": "Graft 2 (This creature enters with two +1/+1 counters on it. Whenever another creature enters, you may move a +1/+1 counter from this creature onto it.)\n{U}, {T}: Gain control of target creature with a +1/+1 counter on it for as long as this creature remains on the battlefield."
+  },
+  {
+    "key": "dis.hallowed_fountain",
+    "scryfall_id": "c28aea19-2a39-4934-afda-909e234fa3ba",
+    "name": "Hallowed Fountain",
+    "types": ["Land"],
+    "subtypes": ["Plains", "Island"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {W} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
   },
   {
     "key": "dis.loaming_shaman",

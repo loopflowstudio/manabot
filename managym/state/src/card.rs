@@ -2753,6 +2753,9 @@ pub enum SourceQuality {
     ChosenColor,
     /// A subtype, by its table name ("protection from Vampires", CR 702.16a).
     Subtype(&'static str),
+    /// "From each of your opponents" (CR 702.16k): any source controlled by
+    /// a player other than the protected permanent's controller.
+    Opponents,
 }
 
 impl SourceQuality {
@@ -2780,6 +2783,7 @@ impl SourceQuality {
         match self {
             Self::Everything => "everything",
             Self::ChosenColor => "chosen color",
+            Self::Opponents => "your opponents",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -2816,6 +2820,7 @@ impl SourceQuality {
             .or_else(|| match name {
                 "colorless" => Some(Self::Color(Color::Colorless)),
                 "generic" => Some(Self::Color(Color::Generic)),
+                "your opponents" => Some(Self::Opponents),
                 _ => crate::subtype::canonical_subtype(name).map(Self::Subtype),
             })
     }
@@ -2825,6 +2830,7 @@ impl SourceQuality {
         match self {
             Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
             Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
+            Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
             Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
             Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
             Self::Subtype(subtype) => QualityLeaf::Text(subtype),

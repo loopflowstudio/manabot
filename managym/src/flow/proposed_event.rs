@@ -3153,7 +3153,7 @@ impl Game {
         let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
             spec.permanent_clause().is_some_and(|clause| {
                 self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
-                    && !self.protected_from(id, |quality| aura.matches(quality))
+                    && !self.protected_from(id, &aura)
             })
         };
         if let Some(attachment) = entry.attached_to {
@@ -4146,12 +4146,15 @@ impl Game {
             let source = damage_source?;
             Some(self.targeting_source(self.source_controller(source)?, source))
         });
+        let protected = self.state.permanents[id]
+            .as_ref()
+            .expect("live damage target")
+            .controller;
         for (index, ability) in view.static_abilities.iter().enumerate() {
-            if ability.protects_from(|quality| {
-                targeting_source
-                    .as_ref()
-                    .is_some_and(|source| source.matches(quality))
-            }) {
+            if targeting_source
+                .as_ref()
+                .is_some_and(|source| source.is_warded_off_by(ability, protected))
+            {
                 out.push(ReplacementCandidate::static_protection(object, index));
             }
         }

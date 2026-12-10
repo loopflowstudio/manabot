@@ -1068,7 +1068,7 @@ impl Game {
                     attacker_id,
                     blocker_id,
                 ),
-                _ => ability.protects_from(|quality| blocker_source.matches(quality)),
+                _ => blocker_source.is_warded_off_by(ability, attacker.controller),
             })
         {
             return false;

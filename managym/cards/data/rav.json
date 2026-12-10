@@ -89,6 +89,30 @@
     "text_box": "Target creature gets -3/-3 until end of turn."
   },
   {
+    "key": "rav.overgrown_tomb",
+    "scryfall_id": "fce07335-cc78-4683-b2f0-9c98a06ea1d8",
+    "name": "Overgrown Tomb",
+    "types": ["Land"],
+    "subtypes": ["Swamp", "Forest"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {B} or {G}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+  },
+  {
     "key": "rav.siege_wurm",
     "scryfall_id": "ae199825-563e-4837-a6d2-7b009b93cd4d",
     "name": "Siege Wurm",
@@ -172,5 +196,29 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{3}{B}{G}: Until end of turn, this land becomes a black and green Plant Zombie creature with \"This creature's power and toughness are each equal to the number of creature cards in your graveyard.\" It's still a land."
+  },
+  {
+    "key": "rav.temple_garden",
+    "scryfall_id": "794a2b79-8c55-4423-8843-7e6e96f84071",
+    "name": "Temple Garden",
+    "types": ["Land"],
+    "subtypes": ["Forest", "Plains"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {G} or {W}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
   }
 ]

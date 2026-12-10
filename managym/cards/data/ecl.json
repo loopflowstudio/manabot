@@ -316,6 +316,46 @@
     "text_box": "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains wither until end of turn. (It deals damage to creatures in the form of -1/-1 counters.)\nEquipped creature gets +1/+2.\nEquip {2}"
   },
   {
+    "key": "ecl.bark_of_doran",
+    "scryfall_id": "98210276-1b85-4db5-8ab4-ecb08f5d2ee2",
+    "name": "Bark of Doran",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 0, "toughness": 1}}]
+      },
+      {
+        "static": "CreatureRule",
+        "scope": "Attached",
+        "rule": "AssignDamageWithToughnessWhenGreater"
+      }
+    ],
+    "text_box": "Equipped creature gets +0/+1.\nAs long as equipped creature's toughness is greater than its power, it assigns combat damage equal to its toughness rather than its power.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "ecl.bile_vial_boggart",
     "scryfall_id": "2c0fcf98-1f3c-4cff-9234-7f3d0c8b22e9",
     "name": "Bile-Vial Boggart",
@@ -1551,6 +1591,62 @@
     "text_box": "This creature enters with three -1/-1 counters on it.\nAt the beginning of your end step, if there is an Elf card in your graveyard and this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature."
   },
   {
+    "key": "ecl.curious_colossus",
+    "scryfall_id": "582b6e5d-0bab-471d-af4d-19438c5fd524",
+    "name": "Curious Colossus",
+    "mana_cost": "{5}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Warrior"],
+    "power": 7,
+    "toughness": 7,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  },
+                  "modification": "LoseAllAbilities",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  },
+                  "modification": {"AddSubtypes": ["Coward"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  },
+                  "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, each creature target opponent controls loses all abilities, becomes a Coward in addition to its other types, and has base power and toughness 1/1."
+  },
+  {
     "key": "ecl.darkness_descends",
     "scryfall_id": "c8aa3895-df83-4f8e-9e23-1a665614b662",
     "name": "Darkness Descends",
@@ -2122,6 +2218,29 @@
     "text_box": "Vivid — When this creature enters, it deals X damage to target creature an opponent controls, where X is the number of colors among permanents you control."
   },
   {
+    "key": "ecl.feed_the_flames",
+    "scryfall_id": "59740755-c353-4b6c-a84c-3b76133ce3ec",
+    "name": "Feed the Flames",
+    "mana_cost": "{3}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Feed the Flames deals 5 damage to target creature. If that creature would die this turn, exile it instead."
+  },
+  {
     "key": "ecl.feisty_spikeling",
     "scryfall_id": "f69f3a27-ecda-4d27-82fe-612ed57dbb28",
     "name": "Feisty Spikeling",
@@ -2140,6 +2259,88 @@
       }
     ],
     "text_box": "Changeling (This card is every creature type.)\nDuring your turn, this creature has first strike."
+  },
+  {
+    "key": "ecl.figure_of_fable",
+    "scryfall_id": "e0ef33dd-5f6d-48fa-8ef6-a8092868d50f",
+    "name": "Figure of Fable",
+    "mana_cost": "{G/W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{G/W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetCreatureTypes": ["Kithkin", "Scout"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 3}},
+            "duration": "Indefinite"
+          }
+        ]
+      },
+      {
+        "mana_cost": "{1}{G/W}{G/W}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Scout"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Kithkin", "Soldier"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 4, "toughness": 5}},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{3}{G/W}{G/W}{G/W}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Soldier"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Kithkin", "Avatar"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 7, "toughness": 8}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"GrantStatic": {"Protection": "Opponents"}},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{G/W}: This creature becomes a Kithkin Scout with base power and toughness 2/3.\n{1}{G/W}{G/W}: If this creature is a Scout, it becomes a Kithkin Soldier with base power and toughness 4/5.\n{3}{G/W}{G/W}{G/W}: If this creature is a Soldier, it becomes a Kithkin Avatar with base power and toughness 7/8 and protection from each of your opponents."
   },
   {
     "key": "ecl.firdoch_core",
@@ -3882,6 +4083,84 @@
     "text_box": "This spell costs {1} less to cast if you control a Kithkin.\nWhen this creature enters, draw a card."
   },
   {
+    "key": "ecl.moon_vigil_adherents",
+    "scryfall_id": "60621c37-62e1-4261-ae76-3946b4a0cfa3",
+    "name": "Moon-Vigil Adherents",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["trample"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nThis creature gets +1/+1 for each creature you control and each creature card in your graveyard."
+  },
+  {
     "key": "ecl.moonlit_lamenter",
     "scryfall_id": "fb8fc509-cff6-470f-abf6-b07f6c3f94e1",
     "name": "Moonlit Lamenter",
@@ -4041,6 +4320,50 @@
     "text_box": "Other Elves you control get +1/+1.\nWhen this creature dies, return another target Elf card from your graveyard to your hand."
   },
   {
+    "key": "ecl.morningtides_light",
+    "scryfall_id": "181ee045-5650-479a-8c03-015b38fdcd63",
+    "name": "Morningtide's Light",
+    "mana_cost": "{3}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "max": 2147483647
+        },
+        "effects": [
+          {"effect": "Move", "what": "Targets", "to": "Exile"},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"EndStep": {}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [
+              {"effect": "Move", "what": "Remembered", "to": "Battlefield", "tapped": true}
+            ]
+          }
+        ]
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {}},
+            "recipient": {"Matching": {"players": "You"}},
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "UntilYourNextTurn"
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Exile any number of target creatures. At the beginning of the next end step, return those cards to the battlefield tapped under their owners' control.\nUntil your next turn, prevent all damage that would be dealt to you.\nExile Morningtide's Light."
+  },
+  {
     "key": "ecl.mornsong_aria",
     "scryfall_id": "9985c554-8338-46b1-ac36-526d2eb61570",
     "name": "Mornsong Aria",
@@ -4164,6 +4487,35 @@
       }
     ],
     "text_box": "Flying, lifelink\nWhenever you cast a spell during an opponent's turn, put a -1/-1 counter on up to one target creature."
+  },
+  {
+    "key": "ecl.noggle_the_mind",
+    "scryfall_id": "076c0ac1-722e-49ef-b815-ace210069972",
+    "name": "Noggle the Mind",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          "LoseAllAbilities",
+          {"SetColors": []},
+          {"SetCreatureTypes": ["Noggle"]},
+          {"SetBasePt": {"power": 1, "toughness": 1}}
+        ]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nEnchanted creature loses all abilities and is a colorless Noggle with base power and toughness 1/1. (It loses all colors and all other creature types.)"
   },
   {
     "key": "ecl.omni_changeling",
@@ -4720,6 +5072,36 @@
     "text_box": "Changeling (This card is every creature type.)\nFlying\nWhen this creature enters, exile up to two target cards from graveyards. You gain 3 life."
   },
   {
+    "key": "ecl.safewright_cavalry",
+    "scryfall_id": "f7de412a-9731-4bfc-8fbc-c95988a3dd70",
+    "name": "Safewright Cavalry",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "mana_cost": "{5}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "subtype": "Elf"
+            },
+            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlockedByMoreThanOne"}],
+    "text_box": "This creature can't be blocked by more than one creature.\n{5}: Target Elf you control gets +2/+2 until end of turn."
+  },
+  {
     "key": "ecl.sapling_nursery",
     "scryfall_id": "3199bea9-fef7-45fe-8777-2103d84a9347",
     "name": "Sapling Nursery",
@@ -4783,6 +5165,35 @@
       }
     ],
     "text_box": "Affinity for Forests (This spell costs {1} less to cast for each Forest you control.)\nLandfall — Whenever a land you control enters, create a 3/4 green Treefolk creature token with reach.\n{1}{G}, Exile this enchantment: Treefolk and Forests you control gain indestructible until end of turn."
+  },
+  {
+    "key": "ecl.scarblades_malice",
+    "scryfall_id": "aea9b5c0-3b32-44be-9773-566b9daafa6b",
+    "name": "Scarblade's Malice",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "modification": {"AddKeywords": ["deathtouch", "lifelink"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": "Dies",
+        "frequency": "Once",
+        "expiry": "ThisTurn",
+        "remember": "Target",
+        "program": [{"effect": "CreateToken", "token": "token.elf_2_2_bg", "count": 1}]
+      }
+    ],
+    "text_box": "Target creature you control gains deathtouch and lifelink until end of turn. When that creature dies this turn, create a 2/2 black and green Elf creature token."
   },
   {
     "key": "ecl.scuzzback_scrounger",
@@ -6107,6 +6518,48 @@
       }
     ],
     "text_box": "When this creature enters, if {R}{R} was spent to cast it, this creature deals 3 damage to any target.\nWhen this creature enters, if {G}{G} was spent to cast it, search your library for a land card, reveal it, put it into your hand, then shuffle. You gain 2 life.\nEvoke {R/G}{R/G}"
+  },
+  {
+    "key": "ecl.vinebred_brawler",
+    "scryfall_id": "63c573fe-e74c-48ca-ad05-92f37dc466f1",
+    "name": "Vinebred Brawler",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Berserker"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Elf"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 1}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "MustBeBlocked"}],
+    "text_box": "This creature must be blocked if able.\nWhenever this creature attacks, another target Elf you control gets +2/+1 until end of turn."
   },
   {
     "key": "ecl.wanderbrine_trapper",

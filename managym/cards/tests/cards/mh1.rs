@@ -578,3 +578,54 @@ fn sword_of_sinew_and_steel_protection_only_stops_targeting_by_its_colors() {
     assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 2);
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
 }
+
+/// Goatnap takes a creature, untaps it and gives it haste. Only a Goat, which
+/// every changeling is, gets +3/+0, read once as the spell resolves.
+#[test]
+fn goatnap_steals_untaps_and_pumps_only_a_goat() {
+    for (name, goat) in [("Gray Ogre", false), ("Chomping Changeling", true)] {
+        let mut s = five_color_setup(&["Goatnap", name]);
+        let theirs = s.force_permanent_on_battlefield(1, name);
+        s.game_mut().state.permanents[theirs]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        let before = s.game().characteristics(theirs).pt();
+        cast(&mut s, "Goatnap");
+        s.choose_target(Target::Permanent(theirs));
+        settle(&mut s);
+        let permanent = s.game().state.permanents[theirs].as_ref().unwrap();
+        assert_eq!(permanent.controller, PlayerId(0));
+        assert!(!permanent.tapped);
+        let bonus = if goat { 3 } else { 0 };
+        assert_eq!(
+            s.game().characteristics(theirs).pt(),
+            (before.0 + bonus, before.1),
+            "{name}"
+        );
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(
+            s.game().state.permanents[theirs]
+                .as_ref()
+                .unwrap()
+                .controller,
+            PlayerId(1)
+        );
+        assert_eq!(s.game().characteristics(theirs).pt(), before);
+    }
+}
+
+/// Goatnap can target an untapped creature its caster already controls.
+#[test]
+fn goatnap_may_target_your_own_untapped_creature() {
+    let mut s = five_color_setup(&["Goatnap", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Goatnap");
+    s.choose_target(Target::Permanent(mine));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    assert_eq!(
+        s.game().state.permanents[mine].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
+}

@@ -9356,6 +9356,7 @@
         ]
       }
     ],
+    "mana_abilities": [{"mana": "{U}"}],
     "replacement_effects": [
       {
         "EntersTappedUnless": {

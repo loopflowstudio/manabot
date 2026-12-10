@@ -444,6 +444,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardType(CardType::Creature),
         ChosenColor,
         Subtype("Wizard"),
+        Opponents,
     );
     for &quality in SourceQuality::ALL {
         register_rules(out, &quality);

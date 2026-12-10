@@ -2,6 +2,7 @@
 
 use managym::flow::modification_has_layer;
 use managym::state::cost_modification::{CostModification, CostSubject};
+use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
@@ -2562,4 +2563,26 @@ fn only_an_activation_may_give_an_opponent_the_target_choice() {
             ["only an activated ability honors opponent_chooses"]
         );
     }
+}
+
+/// CR 305.6: a land type carries its mana ability. The catalog authors it, so
+/// a typed land without one taps for nothing.
+#[test]
+fn every_land_with_a_basic_land_type_has_a_mana_ability() {
+    let silent: Vec<_> = authored_definitions()
+        .filter(|card| {
+            card.types.is_land()
+                && card
+                    .subtypes
+                    .iter()
+                    .any(|subtype| is_basic_land_type(subtype))
+                && card.mana_abilities.is_empty()
+                && !card
+                    .activated_abilities
+                    .iter()
+                    .any(|ability| ability.is_mana_ability())
+        })
+        .map(|card| &card.name)
+        .collect();
+    assert!(silent.is_empty(), "{silent:?}");
 }
