@@ -16,9 +16,11 @@ pub(super) const STATES: &[State] = &[
         "mirrormind-crown-tokens",
         "United Front for X = N under Doubling Season with Mirrormind Crown on Gray Ogre; replacement order, optional copies and the copied batch",
     ),
-    State::new(
+    // The observation holds 32 stack rows: 2N plus the Answer.
+    State::sized(
         "glen-elendra-stack-sweep",
         "Glen Elendra's Answer counters N opposing Lightning Bolts and N Shivan Dragon activations",
+        &[4, 8, 15],
     ),
     State::new(
         "celestial-reunion-behold",
