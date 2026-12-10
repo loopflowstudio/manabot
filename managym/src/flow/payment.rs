@@ -30,7 +30,7 @@ use crate::{
             Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
-        game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
@@ -58,7 +58,7 @@ pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
         cast: CastChoices,
         /// One-shot cost records that matched when this spell's cost was fixed.
         #[serde(skip_serializing_if = "Vec::is_empty")]
-        next_spell_costs: Vec<PublicId>,
+        next_spell_costs: Vec<Timestamp>,
     },
     Activation {
         source: ActivationSource,

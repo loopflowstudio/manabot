@@ -1,7 +1,7 @@
 //! Directed resolution boundaries, with explicit proposals for known gaps.
 //! Synthetic effects isolate rules obligations without changing card admission.
 
-use managym::state::ability::{InlineTrigger, Program, TriggerEvent};
+use managym::state::ability::{InlineTrigger, Program, TriggerCarrier};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::{
@@ -28,7 +28,10 @@ use crate::support::{
 fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
     let source_ref = s.game().state.live(now(s, source));
     s.game_mut().state.pending_triggers.push(PendingTrigger {
-        inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
+        inline: Some(Box::new(InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            effects,
+        ))),
         ..PendingTrigger::new(
             TriggerId(0),
             PlayerId(0),
@@ -580,7 +583,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
     s.game_mut().state[spell].spell_effects = Program::Modes(Modes {
         modes: vec![
             vec![Effect::gain_life(1)],
-            vec![Effect::SelectCards {
+            vec![Effect::SelectObjects {
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::card_type(CardType::Land),
                 max_total_mana_value: None,

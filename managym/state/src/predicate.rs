@@ -5,7 +5,7 @@
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
 use super::game_object::{ObjectId, ObjectKind, PlayerId};
 use super::mana::{Color, ManaCost};
-use super::permanent::{CounterKind, EntryChoice, Parity};
+use super::permanent::{CounterKind, Parity, ValueChoice};
 use super::permission::PlayKeyword;
 use super::zone::ZoneType;
 
@@ -66,7 +66,7 @@ pub enum SourceRelation {
 #[derive(Clone, Copy)]
 pub struct PredicateSource<'a> {
     pub name: &'a str,
-    pub chosen: Option<&'a EntryChoice>,
+    pub chosen: Option<&'a ValueChoice>,
     /// Whether a card linked-exiled by the asking ability has the given name.
     pub exiled_name: Option<&'a dyn Fn(&str) -> bool>,
     /// The distinct card types linked-exiled by the asking ability (CR 607.2a).
@@ -97,13 +97,13 @@ impl SourceRelation {
         match self {
             Self::Namesake => !name.is_empty() && name == source.name,
             Self::ChosenColor => {
-                matches!(source.chosen, Some(EntryChoice::Color(c)) if has_color(*c))
+                matches!(source.chosen, Some(ValueChoice::Color(c)) if has_color(*c))
             }
             Self::ChosenSubtype => {
-                matches!(source.chosen, Some(EntryChoice::CreatureType(s)) if has_subtype(s))
+                matches!(source.chosen, Some(ValueChoice::CreatureType(s)) if has_subtype(s))
             }
             Self::ChosenCardType => {
-                matches!(source.chosen, Some(EntryChoice::CardType(t)) if has_type(*t))
+                matches!(source.chosen, Some(ValueChoice::CardType(t)) if has_type(*t))
             }
             Self::ExiledWithSourceName => {
                 !name.is_empty() && source.exiled_name.is_some_and(|exiled| exiled(name))
@@ -120,13 +120,13 @@ impl SourceRelation {
                 false
             }
             Self::ChosenName => {
-                matches!(source.chosen, Some(EntryChoice::CardName(n)) if !name.is_empty() && n == name)
+                matches!(source.chosen, Some(ValueChoice::CardName(n)) if !name.is_empty() && n == name)
             }
             Self::NamesakeOfLegendaryYouControl => {
                 !name.is_empty() && source.legendary_name_you_control.is_some_and(|f| f(name))
             }
             Self::ChosenParity => matches!(source.chosen,
-                Some(EntryChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
+                Some(ValueChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
             Self::ManaValueAtMostSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) <= source_power),

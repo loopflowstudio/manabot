@@ -1279,7 +1279,7 @@ impl<'game> Projection<'game> {
                     self.context.push((answer(AnswerLabel::Resolving), node));
                     return self.retarget(object, chosen, actions);
                 }
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     from,
                     pool,
                     selected,

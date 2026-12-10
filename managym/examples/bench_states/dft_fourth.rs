@@ -20,7 +20,7 @@ use managym::{
         effect::{Affected, EffectDuration, Modification},
         game_object::PermanentId,
         mana::Mana,
-        permanent::EntryChoice,
+        permanent::ValueChoice,
         player::ManaPayment,
     },
 };
@@ -175,7 +175,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     g.mana_payment = [ManaPayment::Auto; 2];
     g.state.players[1].life = 10_000;
     for p in g.state.permanents.iter_mut().flatten() {
-        p.summoning_sick = false;
+        p.without_continuous_control = false;
     }
     let pool = match recipe.state.as_str() {
         "dft-vnwxt-draw" => {
@@ -188,7 +188,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             let engine = permanent(env, LIFECRAFT);
             let game = env.fixture_game_mut();
             game.state.permanents[engine].as_mut().unwrap().chosen =
-                Some(Arc::new(EntryChoice::CreatureType("Zombie".into())));
+                Some(Arc::new(ValueChoice::CreatureType("Zombie".into())));
             let vehicles: Vec<_> = game
                 .state
                 .permanents

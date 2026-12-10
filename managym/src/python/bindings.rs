@@ -2089,18 +2089,18 @@ impl PyPermanent {
     }
     #[getter]
     fn chosen(&self) -> Option<String> {
-        use crate::state::permanent::EntryChoice;
+        use crate::state::permanent::ValueChoice;
         self.data.chosen.as_ref().map(|choice| match choice {
-            EntryChoice::Color(c) => format!("color {c:?}"),
-            EntryChoice::CreatureType(s) => format!("creature type {s}"),
-            EntryChoice::CardName(s) => format!("card name {s}"),
-            EntryChoice::CardType(t) => format!("card type {t:?}"),
-            EntryChoice::BasicLandType(s) => format!("basic land type {s}"),
-            EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
-            EntryChoice::Number(number) => format!("number {number}"),
+            ValueChoice::Color(c) => format!("color {c:?}"),
+            ValueChoice::CreatureType(s) => format!("creature type {s}"),
+            ValueChoice::CardName(s) => format!("card name {s}"),
+            ValueChoice::CardType(t) => format!("card type {t:?}"),
+            ValueChoice::BasicLandType(s) => format!("basic land type {s}"),
+            ValueChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
+            ValueChoice::Number(number) => format!("number {number}"),
             // Never projected here: see `chosen_permanents`.
-            EntryChoice::Objects(_) => "creatures".into(),
-            EntryChoice::Parity(parity) => match parity {
+            ValueChoice::Objects(_) => "creatures".into(),
+            ValueChoice::Parity(parity) => match parity {
                 crate::state::permanent::Parity::Odd => "odd".into(),
                 crate::state::permanent::Parity::Even => "even".into(),
             },

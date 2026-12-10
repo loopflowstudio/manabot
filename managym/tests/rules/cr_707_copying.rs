@@ -183,7 +183,7 @@ fn cr_707_5_cube_copies_replay_trigger_choice_and_counter_replacements() {
         flow::decision::Decision,
         state::{
             mana::Color,
-            permanent::{CounterKind, EntryChoice},
+            permanent::{CounterKind, ValueChoice},
         },
     };
 
@@ -231,7 +231,7 @@ fn cr_707_5_cube_copies_replay_trigger_choice_and_counter_replacements() {
                     assert!(permanent(&s, target).chosen.is_none());
                     assert_eq!(
                         permanent(&s, copy).chosen.as_deref(),
-                        Some(&EntryChoice::Color(Color::Red)),
+                        Some(&ValueChoice::Color(Color::Red)),
                         "{source}",
                     );
                 }

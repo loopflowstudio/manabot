@@ -6339,7 +6339,7 @@
               },
               {
                 "effect": "CreateDelayedTrigger",
-                "event": {"EndStep": {}},
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                 "frequency": "Once",
                 "expiry": "Never",
                 "remember": "Moved",
@@ -6788,7 +6788,7 @@
           {"effect": "Move", "what": "Targets", "to": "Exile"},
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
             "frequency": "Once",
             "expiry": "Never",
             "remember": "Moved",
@@ -7914,7 +7914,13 @@
         "effects": [
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"YouCastSpell": {"card_types_any": ["Instant", "Sorcery"]}},
+            "event": {
+              "Whenever": {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            },
             "frequency": "Once",
             "expiry": "ThisTurn",
             "program": ["CopyTriggeringObject"]

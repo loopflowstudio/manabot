@@ -11,9 +11,9 @@ use crate::state::binding::ObjectBinding;
 
 use crate::state::{
     ability::{
-        Condition, DelayedExpiry, DelayedFrequency, InlineTrigger, Program, TriggerRuleBody,
+        Actor, Condition, DelayedExpiry, DelayedFrequency, InlineTrigger, Program, TriggerRuleBody,
     },
-    game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
+    game_object::{AbilitySource, ObjectId, PermanentLki, PlayerId, Target},
     predicate::CardPredicate,
     stack_object::Departed,
 };
@@ -69,7 +69,7 @@ pub struct PendingTrigger {
     pub source_identity: Option<AbilitySource>,
     pub targets: TargetAnnouncement,
     /// Event-time facts shared by occurrences and forks of this exact source.
-    pub source_lki: Option<Arc<ObjectLki>>,
+    pub source_lki: Option<Arc<PermanentLki>>,
     pub ability_index: usize,
     pub controller: PlayerId,
     pub id: TriggerId,
@@ -184,18 +184,6 @@ pub enum DelayedTriggerEvent {
         watched: ObjectId,
         or_exiled: bool,
     },
-    /// "Whenever a creature dies".
-    CreatureDies,
-    /// "At the beginning of the end step", optionally only the controller's.
-    EndStep {
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        your_turn: bool,
-    },
-    /// "When you cast a [predicate] spell"; that spell is the context.
-    YouCastSpell(Box<CardPredicate>),
-    TappedForMana(Box<CardPredicate>),
-    /// "At the beginning of upkeep".
-    Upkeep,
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
     Whenever(Box<crate::state::ability::TriggerCondition>),
 }
@@ -308,6 +296,14 @@ impl DelayedTrigger {
     }
     pub fn source_ref(&self) -> Option<ObjectId> {
         self.source_identity.reference()
+    }
+    /// The tapper and filter when this is a triggered mana ability: it
+    /// resolves during payment and never uses the stack (CR 605.1b, 605.4a).
+    pub fn is_mana_trigger(&self) -> Option<(Actor, &CardPredicate)> {
+        match &self.event {
+            DelayedTriggerEvent::Whenever(condition) => condition.mana_tap(),
+            DelayedTriggerEvent::Leaves { .. } => None,
+        }
     }
 }
 

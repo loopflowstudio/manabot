@@ -3087,13 +3087,13 @@ fn loch_mare_removes_a_counter_to_draw_a_card() {
 
 /// Put Shimmerwilds Growth on a Forest with `color` chosen (or none).
 fn shimmerwilds_forest(s: &mut Scenario, color: Option<Color>) -> PermanentId {
-    use managym::state::{game_object::AttachmentTarget, permanent::EntryChoice};
+    use managym::state::{game_object::AttachmentTarget, permanent::ValueChoice};
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     let host = s.game().state.permanents[forest].as_ref().unwrap().object;
     let aura = s.force_permanent_on_battlefield(0, "Shimmerwilds Growth");
     let aura = s.game_mut().state.permanents[aura].as_mut().unwrap();
     aura.attached_to = Some(AttachmentTarget::Permanent(host));
-    aura.chosen = color.map(|c| std::sync::Arc::new(EntryChoice::Color(c)));
+    aura.chosen = color.map(|c| std::sync::Arc::new(ValueChoice::Color(c)));
     s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
     s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
     forest

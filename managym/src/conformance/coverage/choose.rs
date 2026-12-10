@@ -16,7 +16,7 @@ use crate::{
     },
     state::{
         ability::{DayNight, Effect, HistoryTurn, PaymentCost},
-        card::{ActivationZone, CardDefId, EntryChoiceKind, Keyword, LoyaltyCost, SpellProfile},
+        card::{ActivationZone, CardDefId, Keyword, LoyaltyCost, SpellProfile, ValueChoiceKind},
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
@@ -793,7 +793,7 @@ impl StagedCasts {
                     .as_ref()
                     .is_some_and(|suspended| {
                         matches!(&suspended.decision, Decision::ChooseEntryValue { question, .. }
-                        if question.kind == EntryChoiceKind::Color
+                        if question.kind == ValueChoiceKind::Color
                             && question.object.is_some_and(|object| ctx.is_card(object)))
                     }),
         }

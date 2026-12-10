@@ -1612,7 +1612,7 @@ mod tests {
                 decision::{Decision, EffectFrame, SuspendedResolution},
                 proposed_event::EntryQuestion,
             },
-            state::{card::EntryChoiceKind, subtype::creature_type_names},
+            state::{card::ValueChoiceKind, subtype::creature_type_names},
         };
         let mut game = game();
         let object = game
@@ -1632,7 +1632,7 @@ mod tests {
                     player: PlayerId(0),
                     question: EntryQuestion {
                         object: Some(object),
-                        kind: EntryChoiceKind::CreatureType,
+                        kind: ValueChoiceKind::CreatureType,
                     },
                     scope,
                     bid: None,

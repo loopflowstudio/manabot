@@ -1,13 +1,15 @@
 //! Audit the bindings and target slots authored card programs can read.
 
+use managym::agent::continuation::delayed_event_code;
 use managym::flow::modification_has_layer;
+use managym::flow::trigger::DelayedTriggerEvent;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
-        EffectValue, EntersUnder, EntryCounters, Modes, ObjectClause, ObjectProperty,
-        ObjectSelector, PlayerSelector, Program, TargetRelation, TargetRequirement,
+        effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, ContextRead,
+        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, Modes, ObjectClause,
+        ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation, TargetRequirement,
         TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
@@ -27,7 +29,7 @@ use managym::state::{
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 fn names_a_clause_index(effect: &Effect) -> bool {
@@ -207,10 +209,17 @@ fn walk_values(
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
                         (value_needs(field), "")
                     }
-                    // Announcement binds only the controller and X, never the
-                    // source or a triggering event (`can_add_clause_target`).
+                    // Announcement binds the controller and X, never the source
+                    // (`can_add_clause_target`); `max_value` also reads a
+                    // trigger's "that much".
                     "total_mana_value_at_most" | "max_value" => {
-                        if value_needs(field).is_some_and(|needs| !needs.fits(ValueNeeds::FRAME)) {
+                        let that_much = key == "max_value" && field == "TriggeringAmount";
+                        let available = if that_much {
+                            bindings
+                        } else {
+                            ValueNeeds::FRAME
+                        };
+                        if value_needs(field).is_some_and(|needs| !needs.fits(available)) {
                             found.push(child);
                         }
                         continue;
@@ -420,7 +429,7 @@ fn cost_reduction_and_resolution_both_bind_the_source() {
 
 #[test]
 fn only_zone_selections_store_the_predicate_without_its_source() {
-    let select = |from| Effect::SelectCards {
+    let select = |from| Effect::SelectObjects {
         from,
         distinct_names: false,
         random: false,
@@ -995,7 +1004,7 @@ impl TargetAudit {
                     children("if_paid", if_paid);
                     children("if_declined", if_declined);
                 }
-                Effect::SelectCards {
+                Effect::SelectObjects {
                     effects,
                     if_declined,
                     ..
@@ -2170,7 +2179,7 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
 fn own_player_zone_selectors_must_use_the_frame_free_variants() {
     use managym::state::ability::PlayerSelector;
 
-    let from = |from| Effect::SelectCards {
+    let from = |from| Effect::SelectObjects {
         may: false,
         distinct_names: false,
         random: false,
@@ -2230,7 +2239,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
 #[test]
 fn a_target_spec_is_declared_once_on_its_first_reader() {
     use managym::state::ability::{
-        BoundController, DelayedEvent, DelayedExpiry, DelayedFrequency, PlayerSelector, TargetSpec,
+        BoundController, DelayedExpiry, DelayedFrequency, PlayerSelector, TargetSpec,
     };
     let creature = TargetSpec::creature;
     let declare = || ObjectSelector::target(creature());
@@ -2263,7 +2272,10 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
             x: None,
-            event: DelayedEvent::EndStep { your_turn: false },
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
             remember: Some(declare()),
@@ -2488,6 +2500,199 @@ fn rejects_modes_headers_their_position_ignores() {
         program: Program::Modes(rule()),
     }];
     assert_eq!(silent_fields(&trigger), ["ignored Modes.costs"]);
+}
+
+/// CR 107.3 / 608.2h — a life or counters trigger reads "that much" as
+/// `TriggeringAmount`; its `X` is never bound from the event.
+#[test]
+fn life_and_counter_triggers_read_no_x() {
+    struct Triggers<'a> {
+        card: &'a str,
+        seen: usize,
+        reading_x: Vec<String>,
+    }
+    impl Visitor for Triggers<'_> {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(Ability::Triggered {
+                condition, program, ..
+            }) = node.downcast_ref::<Ability>()
+            else {
+                return;
+            };
+            let mut leaf = condition;
+            while let Some(inner) = leaf.inner() {
+                leaf = inner;
+            }
+            if matches!(
+                leaf,
+                TriggerCondition::GainsLife { .. }
+                    | TriggerCondition::LosesLife { .. }
+                    | TriggerCondition::PutsCountersOn { .. }
+                    | TriggerCondition::NthCounter { .. }
+                    | TriggerCondition::Chapter { .. }
+                    | TriggerCondition::Trains { .. }
+            ) {
+                self.seen += 1;
+                if program.reads(ContextRead::AnnouncedX) {
+                    self.reading_x.push(self.card.to_string());
+                }
+            }
+        }
+    }
+    let mut seen = 0;
+    let mut reading_x = Vec::new();
+    for definition in authored_definitions() {
+        let mut triggers = Triggers {
+            card: &definition.name,
+            seen: 0,
+            reading_x: Vec::new(),
+        };
+        definition.walk(&mut triggers);
+        seen += triggers.seen;
+        reading_x.append(&mut triggers.reading_x);
+    }
+    assert!(seen > 0);
+    assert!(reading_x.is_empty(), "{reading_x:?}");
+}
+
+const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
+    (3, &["Ruinous Waterbending"]),
+    (
+        4,
+        &[
+            "Biolume Egg",
+            "Charming Prince",
+            "Chrome Dome",
+            "Cityscape Leveler",
+            "Conciliator's Duelist",
+            "Elrond, Moon-Reader",
+            "Explosive Getaway",
+            "Fire Navy Trebuchet",
+            "Fleeting Spirit",
+            "Hide on the Ceiling",
+            "Koya, Death from Above",
+            "Kykar, Zephyr Awakener",
+            "Manaform Hellkite",
+            "Mimic Vat",
+            "Morningtide's Light",
+            "Nine-Lives Familiar",
+            "Old Hob, Alleycat Blues",
+            "Otherworldly Journey",
+            "Push the Limit",
+            "Random Encounter",
+            "Roll-Roll-Roll-Roll",
+            "Roll-Roll-Roll-Roll",
+            "Roll-Roll-Roll-Roll",
+            "Roll-Roll-Roll-Roll",
+            "S.H.I.E.L.D. Flying Car",
+            "Splinter Twin",
+            "Systems Override",
+            "The Fire Crystal",
+            "Unexpected Request",
+            "Vindictive Triumph",
+            "Wiccan, Rising Magician",
+        ],
+    ),
+    (
+        5,
+        &[
+            "Ether",
+            "Jeong Jeong, the Deserter",
+            "Loki Laufeyson",
+            "Pigment Wrangler",
+            "Summon: Brynhildr",
+            "Summon: Brynhildr",
+            "Summon: Fenrir",
+            "Summon: G.F. Cerberus",
+            "Summon: G.F. Cerberus",
+            "Teach by Example",
+            "The Clone Saga",
+            "Way of the Cryomancer",
+        ],
+    ),
+    (
+        6,
+        &[
+            "Aang, at the Crossroads",
+            "Firion, Wild Rose Warrior",
+            "The Eagles Are Coming!",
+        ],
+    ),
+    (
+        7,
+        &[
+            "Alchemist's Gambit",
+            "Coalstoke Gearhulk",
+            "Esper Terra",
+            "Esper Terra",
+            "Esper Terra",
+            "Foggy Swamp Visions",
+        ],
+    ),
+    (
+        8,
+        &[
+            "Captain Howler, Sea Scourge",
+            "Casey Jones, Vigilante",
+            "Dorothea's Retribution",
+            "Dorothea, Vengeful Victim",
+            "Flitterwing Nuisance",
+            "Flitterwing Nuisance",
+            "Full Throttle",
+            "Garruk, Curse Breaker",
+            "Jace, Reality Sculptor",
+            "Lyra, Tolarian Archangel",
+            "Mysterio, Master of Illusion",
+            "Pit Automaton",
+            "Roads Go Ever, Ever On",
+            "Stolen Uniform",
+            "Summon: Leviathan",
+            "Summon: Leviathan",
+            "The Clone Saga",
+            "The Last Ronin",
+            "Wall of Tears",
+        ],
+    ),
+    (9, &["Pyre Rhymer"]),
+];
+
+/// Frozen v11 policy inputs number a waiting delayed trigger's event. Every
+/// card whose watcher was a dedicated event before they all became trigger
+/// conditions keeps its number; code 8 stays what it was.
+#[test]
+fn migrated_delayed_triggers_keep_their_v11_codes() {
+    struct Watchers(Vec<u8>);
+    impl Visitor for Watchers {
+        fn node(&mut self, node: &dyn Any) {
+            if let Some(Effect::CreateDelayedTrigger {
+                event: DelayedEvent::Whenever(condition),
+                ..
+            }) = node.downcast_ref::<Effect>()
+            {
+                let event = DelayedTriggerEvent::Whenever(condition.clone());
+                self.0.push(delayed_event_code(&event));
+            }
+        }
+    }
+    let mut by_code = BTreeMap::<u8, Vec<String>>::new();
+    for definition in authored_definitions() {
+        let mut watchers = Watchers(Vec::new());
+        definition.walk(&mut watchers);
+        for code in watchers.0 {
+            by_code
+                .entry(code)
+                .or_default()
+                .push(definition.name.clone());
+        }
+    }
+    for names in by_code.values_mut() {
+        names.sort();
+    }
+    let expected = BTreeMap::from(
+        V11_DELAYED_CODES
+            .map(|(code, names)| (code, names.iter().map(|n| n.to_string()).collect())),
+    );
+    assert_eq!(by_code, expected);
 }
 
 /// CR 305.6: a land type carries its mana ability. The catalog authors it, so

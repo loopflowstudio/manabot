@@ -33,7 +33,8 @@ use crate::{
     },
     state::{
         ability::{
-            Effect, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector, TriggerEvent,
+            Effect, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector,
+            TriggerCarrier,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, Restriction,
@@ -603,10 +604,10 @@ impl Game {
                 permanent.damage = card.damage;
                 permanent.counters = counters(&card.counters)?;
                 if card.damage > 0 {
-                    permanent.damage_history.record_taken();
+                    permanent.history.record_taken();
                 }
                 if card.dealt_combat_damage_this_turn {
-                    permanent.damage_history.record_dealt_combat();
+                    permanent.history.record_dealt_combat();
                 }
                 if card.attacked_this_turn {
                     game.state.turn.record_attack(object);
@@ -847,7 +848,7 @@ impl Game {
                 if matches!(
                     options.as_slice(),
                     [yes, no] if no.is_empty()
-                        && matches!(yes.as_slice(), [Effect::SelectCards {
+                        && matches!(yes.as_slice(), [Effect::SelectObjects {
                             from: ObjectSelector::Zone(ZoneType::Library), ..
                         }])
                 ) =>
@@ -1176,7 +1177,7 @@ impl Game {
         let records: Vec<_> = residuals
             .into_iter()
             .map(|(object, controller, modification)| ContinuousEffect {
-                timestamp: self.state.id_gen_mut().next_id(),
+                timestamp: self.state.id_gen_mut().next_timestamp(),
                 source: None,
                 source_object: None,
                 controller,
@@ -1372,7 +1373,7 @@ impl Game {
                         chosen_modes: index.map_or_else(Vec::new, |_| announced.modes.clone()),
                         inline: index.is_none().then(|| {
                             Box::new(InlineTrigger::new(
-                                TriggerEvent::Delayed,
+                                TriggerCarrier::Delayed,
                                 Vec::<Effect>::new(),
                             ))
                         }),
@@ -1549,7 +1550,7 @@ impl Game {
                         {
                             return Err(invalid("selection candidate in wrong zone"));
                         }
-                        Decision::SelectCards {
+                        Decision::SelectObjects {
                             origin,
                             player: viewer,
                             from: None,

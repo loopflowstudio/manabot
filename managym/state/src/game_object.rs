@@ -18,6 +18,23 @@ use super::{
 )]
 pub struct PublicId(pub u32);
 
+/// Where an object or continuous effect falls in timestamp order (CR 613.7).
+/// Drawn from the same clock as [`PublicId`].
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
+#[repr(transparent)]
+#[serde(transparent)]
+pub struct Timestamp(pub u32);
+
+impl Timestamp {
+    /// The timestamp of an object that has had no later one: it entered with
+    /// this id (CR 613.7).
+    pub fn entered_at(id: PublicId) -> Self {
+        Self(id.0)
+    }
+}
+
 /// One zone appearance of a card, token or copy (CR 109, 400.7). It goes
 /// stale when that object changes zones; only the zone move's returned id
 /// names the successor.
@@ -347,8 +364,8 @@ pub struct BattlefieldFacts {
     pub entry_turn: u32,
     /// It entered as a manifest (CR 701.40), so references to it keep the
     /// permanent alias after it was turned face up and left.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub manifested: bool,
+    #[serde(rename = "manifested", skip_serializing_if = "std::ops::Not::not")]
+    pub entered_face_down: bool,
     /// It was face down when it left (CR 708.2). Distinct from lacking a
     /// catalog definition: a face-up copy of a manifest has none either.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -356,7 +373,7 @@ pub struct BattlefieldFacts {
     /// The choice it made as it entered, so "the chosen type" still reads
     /// after its source left (CR 608.2h).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub chosen: Option<Arc<crate::permanent::EntryChoice>>,
+    pub chosen: Option<Arc<crate::permanent::ValueChoice>>,
 }
 
 impl BattlefieldFacts {
@@ -372,7 +389,7 @@ impl BattlefieldFacts {
 /// Ordinary copiable values resolve through the immutable catalog. A departure
 /// with a distinct form retains its shared definition and copy exceptions.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
-pub struct ObjectLki {
+pub struct PermanentLki {
     /// Ordinary appearances use their immutable catalog row directly.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable: Option<Arc<CopiableValues>>,
@@ -421,14 +438,13 @@ pub struct ObjectLki {
     /// The departed appearance; recorded as `object_ref` and its slot as `card`.
     #[serde(flatten, serialize_with = "serialize_lki_object")]
     pub object: ObjectId,
-    pub from_zone: ZoneType,
     pub owner: PlayerId,
     pub controller: PlayerId,
     pub definition_id: CardDefId,
     pub presentation_id: PublicId,
 }
 
-impl ObjectLki {
+impl PermanentLki {
     /// The printed triggered abilities it had as it left: none if it had lost
     /// all abilities.
     pub fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
@@ -465,8 +481,8 @@ fn serialize_lki_object<S: serde::Serializer>(
 /// events carry their own departure identity, never a latest-by-row query.
 /// Iterates in object order; the canonical state hash serializes that.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct ObjectLkiLog {
-    by_object: BTreeMap<ObjectId, ObjectLki>,
+pub struct PermanentLkiLog {
+    by_object: BTreeMap<ObjectId, PermanentLki>,
     indexes: Box<DepartureIndexes>,
 }
 
@@ -479,8 +495,8 @@ struct DepartureIndexes {
     by_permanent: Vec<Option<ObjectId>>,
 }
 
-impl ObjectLkiLog {
-    pub fn insert(&mut self, lki: ObjectLki) {
+impl PermanentLkiLog {
+    pub fn insert(&mut self, lki: PermanentLki) {
         let object = lki.object;
         let slot = lki.permanent.0;
         if self.indexes.by_permanent.len() <= slot {
@@ -508,7 +524,7 @@ impl ObjectLkiLog {
         });
     }
 
-    pub fn get(&self, object: ObjectId) -> Option<&ObjectLki> {
+    pub fn get(&self, object: ObjectId) -> Option<&PermanentLki> {
         self.by_object.get(&object)
     }
 
@@ -517,7 +533,7 @@ impl ObjectLkiLog {
     }
 
     /// The departed object that occupied a battlefield slot.
-    pub fn for_permanent(&self, permanent: PermanentId) -> Option<&ObjectLki> {
+    pub fn for_permanent(&self, permanent: PermanentId) -> Option<&PermanentLki> {
         self.indexes
             .by_permanent
             .get(permanent.0)
@@ -526,7 +542,7 @@ impl ObjectLkiLog {
             .and_then(|object| self.by_object.get(&object))
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&ObjectId, &ObjectLki)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&ObjectId, &PermanentLki)> {
         self.by_object.iter()
     }
 }
@@ -707,6 +723,10 @@ impl IdGenerator {
         out
     }
 
+    pub fn next_timestamp(&mut self) -> Timestamp {
+        Timestamp::entered_at(self.next_id())
+    }
+
     pub fn watermark(&self) -> u32 {
         self.next_id
     }
@@ -725,9 +745,9 @@ pub enum ObjectKind {
     /// A token (CR 111.1), from a [`TokenDefinition`](crate::card::TokenDefinition) or a copy effect. It
     /// ceases to exist in any zone but the battlefield (CR 111.7, 704.5d).
     Token,
-    /// A copy of a spell (CR 707.10), made on the stack. It ceases to exist
+    /// A copy of a spell (CR 707.10, 723.3c), made on the stack. It ceases to exist
     /// in any zone but the stack (CR 704.5e).
-    SpellCopy,
+    Copy,
     /// An emblem in the command zone (CR 114).
     Emblem,
 }
@@ -792,7 +812,7 @@ pub struct ObjectForm {
     copy: Option<crate::effect::CopyEffect>,
     /// The creature type chosen as an emblem was created (CR 114.1), which
     /// its abilities read as "the chosen type".
-    chosen: Option<Arc<crate::permanent::EntryChoice>>,
+    chosen: Option<Arc<crate::permanent::ValueChoice>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1074,7 +1094,7 @@ impl Object {
             }
         }
         // CR 111.12, 608.3f: the resolving copy's successor is a token.
-        if to == ZoneType::Battlefield && self.kind == ObjectKind::SpellCopy {
+        if to == ZoneType::Battlefield && self.kind == ObjectKind::Copy {
             self.kind = ObjectKind::Token;
         }
     }
@@ -1084,7 +1104,7 @@ impl Object {
         Self {
             id,
             owner,
-            kind: ObjectKind::SpellCopy,
+            kind: ObjectKind::Copy,
             ..source
         }
     }
@@ -1212,12 +1232,12 @@ impl Object {
     }
 
     /// The choice this emblem was created with.
-    pub fn emblem_choice(&self) -> Option<&crate::permanent::EntryChoice> {
+    pub fn emblem_choice(&self) -> Option<&crate::permanent::ValueChoice> {
         self.form.as_deref()?.chosen.as_deref()
     }
 
     /// Bind the choice made as this emblem is created (CR 114.1).
-    pub fn set_emblem_choice(&mut self, choice: crate::permanent::EntryChoice) {
+    pub fn set_emblem_choice(&mut self, choice: crate::permanent::ValueChoice) {
         debug_assert_eq!(self.kind, ObjectKind::Emblem);
         self.form.get_or_insert_with(Default::default).chosen = Some(Arc::new(choice));
     }

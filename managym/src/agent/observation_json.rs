@@ -1000,7 +1000,7 @@ pub(super) struct WireCardData {
 #[serde(deny_unknown_fields)]
 pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chosen: Option<crate::state::permanent::EntryChoice>,
+    pub chosen: Option<crate::state::permanent::ValueChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front_mana_value: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

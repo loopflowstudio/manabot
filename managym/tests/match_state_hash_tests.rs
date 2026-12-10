@@ -14,7 +14,7 @@ use managym::{
         card::{
             CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
         },
-        game_object::{PlayerId, PublicId},
+        game_object::{PlayerId, PublicId, Timestamp},
         permanent::{CounterKind, Counters},
         predicate::GraveyardArrival,
         stack_object::{SpellOnStack, StackObject},
@@ -335,11 +335,11 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
     shifted_state.players[0].known_hand.remove(&shifted_id);
     original_state
         .turn
-        .ability_triggers_this_turn
+        .ability_uses_this_turn
         .insert(AbilityKey::printed(object, original_id, 0), 1);
     shifted_state
         .turn
-        .ability_triggers_this_turn
+        .ability_uses_this_turn
         .insert(AbilityKey::printed(object, shifted_id, 0), 1);
     let trigger_hash = original_state.deterministic_hash_over(&original);
     assert_eq!(
@@ -517,7 +517,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     };
 
     let object = make_game(23).state.zones.latest().nth(3).unwrap();
-    let key = GrantKey::new(Some(PermanentId(2)), PublicId(9), Some(1));
+    let key = GrantKey::new(Some(PermanentId(2)), Timestamp(9), Some(1));
 
     let mut activated = ActivatedAbilityOnStack {
         effects: Vec::new(),

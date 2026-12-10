@@ -393,16 +393,16 @@ impl HistoryFold {
         for (slot, permanent) in game.state.permanents.iter().enumerate() {
             let Some(permanent) = permanent else { continue };
             let at_slot = |error| format!("permanent {slot}: {error}");
-            let observed = permanent.damage_history;
+            let observed = permanent.history;
             equal(
-                "damage_history.dealt_combat",
+                "history.dealt_combat",
                 &self.dealt_combat.contains(&permanent.object),
                 &observed.dealt_combat(),
             )
             .map_err(at_slot)?;
             if !after_cleanup {
                 equal(
-                    "damage_history.taken_this_turn",
+                    "history.taken_this_turn",
                     &self.took_damage.contains(&PermanentId(slot)),
                     &observed.taken_this_turn(),
                 )
@@ -718,17 +718,11 @@ mod tests {
                     .unwrap();
                 *origin = GraveyardArrival::Other;
             }),
-            ("damage_history.dealt_combat", |g| {
-                g.state.permanents[PermanentId(0)]
-                    .as_mut()
-                    .unwrap()
-                    .damage_history = Default::default();
+            ("history.dealt_combat", |g| {
+                g.state.permanents[PermanentId(0)].as_mut().unwrap().history = Default::default();
             }),
-            ("damage_history.taken_this_turn", |g| {
-                g.state.permanents[PermanentId(1)]
-                    .as_mut()
-                    .unwrap()
-                    .damage_history = Default::default();
+            ("history.taken_this_turn", |g| {
+                g.state.permanents[PermanentId(1)].as_mut().unwrap().history = Default::default();
             }),
         ];
         for (expected, fault) in faults {

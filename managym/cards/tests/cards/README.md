@@ -482,7 +482,8 @@ are in the [engine guide](../../../../docs/engine.md#program-token-vocabulary).
 
 - For an engine enum serialized by a runtime projection, list one constructor
   per variant in `witnesses!` in `managym/src/agent/record_vocabulary.rs`. For
-  example, `Number(1)` registers both `EntryChoice::Number` and its closing
+  example, `Number(1)` registers both `ValueChoice::Number` (serialized as
+  `EntryChoice::Number`) and its closing
   token. List variants handled outside the serializer under `omit`. The
   compiler checks coverage. For a struct, supply a complete literal and
   populate the optional fields that the projection can emit.

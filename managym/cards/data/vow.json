@@ -55,7 +55,7 @@
           },
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {"your_turn": true}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
             "frequency": "Once",
             "expiry": "ThisTurn",
             "program": ["LoseGame"]
@@ -834,7 +834,7 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"EndStep": {}},
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
               "frequency": "Once",
               "expiry": "Never",
               "remember": "This",
@@ -1934,7 +1934,13 @@
           {
             "GrantTriggered": {
               "Triggered": {
-                "condition": "SourceDealsCombatDamage",
+                "condition": {
+                  "when": "DealsDamage",
+                  "kind": "Combat",
+                  "source": "This",
+                  "to": "Any",
+                  "per": "Batch"
+                },
                 "program": [{"effect": "CreateToken", "token": "token.blood", "count": 1}]
               }
             }
@@ -4148,7 +4154,7 @@
           {"effect": "Move", "what": "This", "to": "Exile"},
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
             "frequency": "Once",
             "expiry": "Never",
             "remember": "Moved",
@@ -6695,7 +6701,7 @@
             },
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"EndStep": {}},
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
               "frequency": "Once",
               "expiry": "Never",
               "remember": "CreatedThisWay",
@@ -7566,7 +7572,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": "SourceDealsDamage",
+          "condition": {"when": "DealsDamage", "source": "This", "to": "Any", "per": "Batch"},
           "program": [
             {"effect": "CreateToken", "token": "token.blood", "count": "TriggeringAmount"}
           ]

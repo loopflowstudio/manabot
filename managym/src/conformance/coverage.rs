@@ -31,8 +31,8 @@ use crate::{
             SpellTargetFilter, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
-            AbilityRating, CardDefId, CardType, EntryChoiceKind, InsetSpell, Keyword,
-            PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
+            AbilityRating, CardDefId, CardType, InsetSpell, Keyword, PrintedCharacteristics,
+            ReplacementEffect, StaticAbility, StaticScope, ValueChoiceKind,
         },
         effect::Modification,
         game_object::{ObjectKind, PermanentId, PlayerId, Target},
@@ -490,8 +490,6 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
                 subject: TriggerSubject::This,
                 ..
             }
-            | TriggerCondition::SourceDealsDamage
-            | TriggerCondition::SourceDealsCombatDamage
             | TriggerCondition::DealsCombatDamage { .. }
             | TriggerCondition::DealsDamage { .. }
             | TriggerCondition::While {
@@ -1731,7 +1729,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             matches!(
                                 effect,
                                 ReplacementEffect::AsEntersChoose {
-                                    kind: EntryChoiceKind::Color,
+                                    kind: ValueChoiceKind::Color,
                                     ..
                                 }
                             )

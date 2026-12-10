@@ -1355,20 +1355,20 @@ fn facts<'a>(
             }
         }
         if let Some(choice) = permanent.chosen.as_ref() {
-            use crate::state::permanent::EntryChoice;
+            use crate::state::permanent::ValueChoice;
             let fact = match choice {
-                EntryChoice::Color(c) => Some((
+                ValueChoice::Color(c) => Some((
                     FactKind::ChosenColor,
                     name_value_fmt(format_args!("Color::{c:?}")),
                 )),
-                EntryChoice::CreatureType(s) | EntryChoice::BasicLandType(s) => {
+                ValueChoice::CreatureType(s) | ValueChoice::BasicLandType(s) => {
                     Some((FactKind::ChosenSubtype, name_value(s)))
                 }
-                EntryChoice::CardType(t) => Some((
+                ValueChoice::CardType(t) => Some((
                     FactKind::ChosenSubtype,
                     name_value_fmt(format_args!("CardType::{t:?}")),
                 )),
-                EntryChoice::Opponent(player) => Some((
+                ValueChoice::Opponent(player) => Some((
                     FactKind::ChosenOpponent,
                     name_value(if player.0 as i32 == obs.agent.player_index {
                         "ChosenOpponent::Viewer"
@@ -1376,17 +1376,17 @@ fn facts<'a>(
                         "ChosenOpponent::OtherPlayer"
                     }),
                 )),
-                EntryChoice::Parity(parity) => Some((
+                ValueChoice::Parity(parity) => Some((
                     FactKind::ChosenParity,
                     name_value_fmt(format_args!("Parity::{parity:?}")),
                 )),
-                EntryChoice::CardName(s) => default_content_pack()
+                ValueChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
                 // A number is chosen only while an instruction resolves
                 // (`Effect::ChooseValue`); no permanent records one. Chosen
                 // objects are relation rows (`chosen_permanents`).
-                EntryChoice::Number(_) | EntryChoice::Objects(_) => None,
+                ValueChoice::Number(_) | ValueChoice::Objects(_) => None,
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);

@@ -1,8 +1,10 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
+use crate::state::ability::AbilityKey;
 #[cfg(test)]
 use crate::state::ability::EffectValue;
+use crate::state::card::CardDefId;
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
 
@@ -36,7 +38,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::How,
-        permanent::{ActivationLimits, EntryChoice, Permanent},
+        permanent::{ActivationLimits, Permanent, ValueChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
         zone::ZoneType,
@@ -56,7 +58,7 @@ pub(crate) enum Asker<'a> {
     /// The exact object and set that own a linked ability.
     Linked(LinkedAbilitySource),
     /// An ability of an entering object with its prospective entry choice.
-    Entering(ObjectId, &'a EntryChoice),
+    Entering(ObjectId, &'a ValueChoice),
     /// A spell copy choosing targets before it has an appearance.
     /// A chosen-type check fails until that choice exists on the copy.
     PendingSpell(&'a PrintedCharacteristics),
@@ -377,11 +379,19 @@ impl Characteristics {
     }
 
     /// Count recorded activations by their current ability restrictions, including repeats.
-    pub(crate) fn spent_activation_counts(&self, permanent: &Permanent) -> (i32, u32) {
+    pub(crate) fn spent_activation_counts(
+        &self,
+        permanent: &Permanent,
+        face: CardDefId,
+    ) -> (i32, u32) {
         let mut exhaust = 0usize;
         let mut power_up = 0usize;
-        for &index in &permanent.spent_abilities {
-            if let Some(ability) = self.activated_abilities.get(index) {
+        for &identity in &permanent.spent_abilities {
+            let found = self.activated_abilities.iter().find(|ability| {
+                let key = AbilityKey::for_activation(permanent.object, face, ability);
+                (key.set, key.slot) == identity
+            });
+            if let Some(ability) = found {
                 exhaust += usize::from(ability.restrictions.exhaust);
                 power_up += usize::from(ability.restrictions.power_up);
             }
@@ -2053,7 +2063,7 @@ impl Game {
 
     pub(super) fn lki_matches_predicate(
         &self,
-        lki: &crate::state::game_object::ObjectLki,
+        lki: &crate::state::game_object::PermanentLki,
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
@@ -2299,7 +2309,7 @@ impl Game {
         &self,
         id: PermanentId,
         live: impl FnOnce(&crate::state::permanent::Permanent) -> T,
-        departed: impl FnOnce(&crate::state::game_object::ObjectLki) -> T,
+        departed: impl FnOnce(&crate::state::game_object::PermanentLki) -> T,
     ) -> Option<T> {
         match self.state.permanents[id].as_ref() {
             Some(permanent) => Some(live(permanent)),
@@ -2884,7 +2894,7 @@ impl Game {
                     && self.lki_matches_predicate(&hit.source, predicate, asker)
             }),
             Condition::SourceDealtCombatDamage => {
-                source_permanent().is_some_and(|permanent| permanent.damage_history.dealt_combat())
+                source_permanent().is_some_and(|permanent| permanent.history.dealt_combat())
             }
             Condition::AllOf(conditions) => conditions.iter().all(|condition| {
                 self.condition_holds(condition, controller, frame, source, triggering)
@@ -3222,7 +3232,7 @@ impl Game {
         if permanent.tapped {
             return false;
         }
-        !permanent.summoning_sick
+        !permanent.without_continuous_control
             || self.with_layer_board(|board| {
                 let view = board.view(permanent_id);
                 !self.summoning_sick_for_activation(board, permanent_id, view)
@@ -3241,7 +3251,7 @@ impl Game {
         if permanent.tapped {
             return false;
         }
-        !permanent.summoning_sick
+        !permanent.without_continuous_control
             || !self.with_layer_view(
                 permanent_id,
                 Characteristics::restricted_by_summoning_sickness,
@@ -3774,7 +3784,7 @@ mod cache_tests {
         let wizard_object = game.live_permanent(wizard).object;
         let other_object = game.live_permanent(other).object;
         game.state.permanents[grantor].as_mut().unwrap().chosen =
-            Some(Arc::new(EntryChoice::CreatureType("Wizard".into())));
+            Some(Arc::new(ValueChoice::CreatureType("Wizard".into())));
         game.state[grantor_object].statics.push(
             CostModification::reduce_with_floor(
                 CostSubject::activated(
@@ -4604,7 +4614,7 @@ mod cache_tests {
         assert!(game.state.permanents[walker]
             .as_ref()
             .unwrap()
-            .damage_history
+            .history
             .taken_this_turn());
         assert_eq!(
             game.state.permanents[walker]
@@ -4922,7 +4932,7 @@ mod cache_tests {
 
     #[test]
     fn fixed_entry_choice_mana_resolves_in_layers_without_finalization_clone() {
-        use crate::state::{mana::Color, permanent::EntryChoice};
+        use crate::state::{mana::Color, permanent::ValueChoice};
         let deck = [
             ("Secluded Courtyard".into(), 4),
             ("Heraldic Banner".into(), 4),
@@ -4949,11 +4959,11 @@ mod cache_tests {
             .scenario_force_battlefield(PlayerId(0), "Uncharted Haven", true)
             .unwrap();
         game.state.permanents[courtyard].as_mut().unwrap().chosen =
-            Some(Arc::new(EntryChoice::CreatureType("Cat".into())));
+            Some(Arc::new(ValueChoice::CreatureType("Cat".into())));
         game.state.permanents[banner].as_mut().unwrap().chosen =
-            Some(Arc::new(EntryChoice::Color(Color::Green)));
+            Some(Arc::new(ValueChoice::Color(Color::Green)));
         game.state.permanents[haven].as_mut().unwrap().chosen =
-            Some(Arc::new(EntryChoice::Color(Color::Blue)));
+            Some(Arc::new(ValueChoice::Color(Color::Blue)));
 
         let board = game.layer_board();
         assert!(!board.dynamic_activations);
@@ -4987,7 +4997,7 @@ mod cache_tests {
 
         // Updating `chosen` invalidates the retained `SourceSeed` cleanly.
         game.state.permanents[banner].as_mut().unwrap().chosen =
-            Some(Arc::new(EntryChoice::Color(Color::White)));
+            Some(Arc::new(ValueChoice::Color(Color::White)));
         assert_eq!(
             game.characteristics(banner).activated_abilities[0].mana_choices(),
             Some(vec![Mana::parse("W")])

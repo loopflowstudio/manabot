@@ -64,7 +64,7 @@ use crate::{
             SpendingContext,
         },
         payment::{How, ManaOrigin, PaymentReceipt, SpentMana, Toward},
-        permanent::{CounterKind, EntryChoice},
+        permanent::{CounterKind, ValueChoice},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -78,7 +78,7 @@ pub(super) fn is_payment_inert_mana_suffix(suffix: &[Effect]) -> bool {
         || matches!(
             suffix,
             [Effect::CreateDelayedTrigger { event, .. }]
-                if !matches!(event, DelayedEvent::TappedForMana(_))
+                if !matches!(event, DelayedEvent::Whenever(condition) if condition.mana_tap().is_some())
         )
 }
 
@@ -3867,7 +3867,7 @@ impl Game {
         &self,
         effect: &Effect,
         frame: &EffectFrame,
-        chosen: Option<&EntryChoice>,
+        chosen: Option<&ValueChoice>,
     ) -> Option<Effect> {
         match effect {
             Effect::If {
@@ -3958,7 +3958,7 @@ impl Game {
         player: PlayerId,
         source: Option<ObjectId>,
         effect: &Effect,
-        chosen: Option<&EntryChoice>,
+        chosen: Option<&ValueChoice>,
     ) -> Vec<Mana> {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.bind_source(source, source);
@@ -4407,7 +4407,7 @@ impl Game {
             // A source that lost its abilities offers no zero-mana tap.
             let can_tap = LazyCell::new(|| {
                 !source.tapped
-                    && (!source.summoning_sick
+                    && (!source.without_continuous_control
                         || !self.summoning_sick_for_activation(&board, permanent, raw))
             });
             let prohibited = LazyCell::new(|| self.activations_prohibited_on(&board, permanent));
@@ -4436,7 +4436,7 @@ impl Game {
                     || self
                         .check_activation_terms(player, source.object, ability)
                         .is_err()
-                    || source.activation_used(index, ability, *limits)
+                    || self.activation_used(source, ability, *limits)
                     || !source.can_pay_counters(ability, 0)
                 {
                     continue;
@@ -6803,8 +6803,7 @@ impl Game {
             }
         }
         self.record_activation_start(player, ability);
-        self.state
-            .record_activation(permanent, ability_index, ability);
+        self.record_activation(permanent, ability);
         let (frame, resume) = self.take_mana_caller(player);
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
             frame,
@@ -7434,7 +7433,7 @@ impl Game {
                     };
                     let output = match &ability.output {
                         TriggeredManaOutput::ChosenColor => {
-                            let Some(EntryChoice::Color(color)) = permanent.chosen.as_deref()
+                            let Some(ValueChoice::Color(color)) = permanent.chosen.as_deref()
                             else {
                                 continue;
                             };
@@ -7457,8 +7456,7 @@ impl Game {
             }
         }
         for trigger in &self.state.delayed_triggers {
-            let super::trigger::DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event
-            else {
+            let Some((who, predicate)) = trigger.is_mana_trigger() else {
                 continue;
             };
             let crate::state::ability::Program::Effects(effects) = &trigger.effects.body().program
@@ -7477,7 +7475,7 @@ impl Game {
                 source: trigger.source_object(),
                 controller: trigger.controller,
                 printed_index: None,
-                who: crate::state::ability::Actor::You,
+                who,
                 only_for: None,
                 predicate,
                 output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),
@@ -8092,9 +8090,9 @@ impl Game {
             }
             let view = self.finalized_view(&board, player, source.permanent, raw);
             let can_tap = !permanent.tapped
-                && (!permanent.summoning_sick
+                && (!permanent.without_continuous_control
                     || !self.summoning_sick_for_activation(&board, source.permanent, &view));
-            for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
+            for ability in view.activated_abilities.iter() {
                 if probe.followups.len() == autotapper::FOLLOWUPS {
                     return probe;
                 }
@@ -8104,11 +8102,7 @@ impl Game {
                 if ability.zone != ActivationZone::Battlefield
                     || ability.mana_cost.mana_value == 0
                     || ability.mana_choices().is_some()
-                    || permanent.activation_used(
-                        ability_index,
-                        ability,
-                        self.activation_limits(player),
-                    )
+                    || self.activation_used(permanent, ability, self.activation_limits(player))
                     || self
                         .check_activation_terms(player, permanent.object, ability)
                         .is_err()

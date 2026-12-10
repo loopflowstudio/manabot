@@ -20,11 +20,11 @@ use crate::{
     },
     state::{
         ability::Effect,
-        card::{EntryChoiceKind, GraveyardMover, ReplacementEffect, ReplacementZone},
+        card::{GraveyardMover, ReplacementEffect, ReplacementZone, ValueChoiceKind},
         effect::Modification,
         game_object::{ObjectId, Target},
         mana::Color,
-        permanent::EntryChoice,
+        permanent::ValueChoice,
         subtype::creature_type_names,
         zone::ZoneType,
     },
@@ -95,25 +95,25 @@ impl Projection<'_> {
     pub(super) fn entry_answer(
         &mut self,
         node: usize,
-        choice: &EntryChoice,
+        choice: &ValueChoice,
     ) -> Result<(), SceneReadError> {
         let (kind, value) = match choice {
-            EntryChoice::Color(color) => (EntryChoiceKind::Color, program(color)?),
-            EntryChoice::CreatureType(kind) => (EntryChoiceKind::CreatureType, program(kind)?),
-            EntryChoice::CardName(name) => (
-                EntryChoiceKind::CardName,
+            ValueChoice::Color(color) => (ValueChoiceKind::Color, program(color)?),
+            ValueChoice::CreatureType(kind) => (ValueChoiceKind::CreatureType, program(kind)?),
+            ValueChoice::CardName(name) => (
+                ValueChoiceKind::CardName,
                 vec![name_word(name, &default_content_pack().name_candidates())],
             ),
-            EntryChoice::Opponent(seat) => {
+            ValueChoice::Opponent(seat) => {
                 let opponent = self.target(Target::Player(*seat));
                 self.edge(node, opponent, answer(AnswerLabel::Opponent));
                 return Ok(());
             }
-            EntryChoice::Parity(parity) => (EntryChoiceKind::Parity, program(parity)?),
-            EntryChoice::CardType(t) => (EntryChoiceKind::NoncreatureCardType, program(t)?),
-            EntryChoice::BasicLandType(s) => (EntryChoiceKind::BasicLandType, program(s)?),
+            ValueChoice::Parity(parity) => (ValueChoiceKind::Parity, program(parity)?),
+            ValueChoice::CardType(t) => (ValueChoiceKind::NoncreatureCardType, program(t)?),
+            ValueChoice::BasicLandType(s) => (ValueChoiceKind::BasicLandType, program(s)?),
             // Number is resolution-only; Objects links permanents in standing_edges.
-            EntryChoice::Number(_) | EntryChoice::Objects(_) => return Ok(()),
+            ValueChoice::Number(_) | ValueChoice::Objects(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
         terms.extend(value);
@@ -503,7 +503,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_value(
         &mut self,
-        kind: EntryChoiceKind,
+        kind: ValueChoiceKind,
         scope: NameScope,
         actions: &[Action],
     ) -> Result<(), SceneReadError> {
@@ -514,45 +514,45 @@ impl Projection<'_> {
                 return Err(unsupported(action));
             };
             let operand = match (kind, scope.option(*mode)) {
-                (EntryChoiceKind::Color, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::Color, Some(NameOption::Name(row))) => {
                     program(&Color::COLORS[row])?
                 }
-                (EntryChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
                     program(&creature_type_names()[row])?
                 }
-                (EntryChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
+                (ValueChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
                     let types = creature_type_names();
                     let bounds = (types[group.start], types[group.end - 1]);
                     literal(Some(TextTerm::Group.word()), program(&bounds)?)
                 }
-                (EntryChoiceKind::LorwynCreatureType, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::LorwynCreatureType, Some(NameOption::Name(row))) => {
                     program(&crate::state::subtype::LORWYN_CREATURE_TYPES[row])?
                 }
-                (EntryChoiceKind::Opponent, Some(NameOption::Name(_))) => {
+                (ValueChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = view.target(Target::Player(view.game.next_player(*player)));
                     return Ok((Program::new(), Some(opponent)));
                 }
-                (EntryChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
                     number(i32::from(min) + row as i32)
                 }
-                (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
-                (EntryChoiceKind::NoncreatureCardType, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
+                (ValueChoiceKind::NoncreatureCardType, Some(NameOption::Name(row))) => {
                     program(&crate::state::card::CardType::NONCREATURE[row])?
                 }
-                (EntryChoiceKind::BasicLandType, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::BasicLandType, Some(NameOption::Name(row))) => {
                     program(&crate::state::subtype::BASIC_LAND_TYPES[row])?
                 }
                 // CR 702.136a: row 0 is the +1/+1 counter, row 1 is haste.
-                (EntryChoiceKind::Riot, Some(NameOption::Name(0))) => {
+                (ValueChoiceKind::Riot, Some(NameOption::Name(0))) => {
                     program(&crate::state::permanent::CounterKind::PlusOnePlusOne)?
                 }
-                (EntryChoiceKind::Riot, Some(NameOption::Name(1))) => {
+                (ValueChoiceKind::Riot, Some(NameOption::Name(1))) => {
                     program(&crate::state::card::Keyword::Haste)?
                 }
-                (EntryChoiceKind::Parity, Some(NameOption::Name(row))) => {
+                (ValueChoiceKind::Parity, Some(NameOption::Name(row))) => {
                     program(&crate::state::permanent::Parity::ALL[row])?
                 }
-                (EntryChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
+                (ValueChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
                     Some(TextTerm::Group.word()),
                     [number(group.start as i32), number((group.end - 1) as i32)].concat(),
                 ),
