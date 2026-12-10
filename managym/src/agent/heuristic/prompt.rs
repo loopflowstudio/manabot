@@ -6,7 +6,8 @@ use crate::{
         action::{ActionSpaceKind as Space, ActionType as Action},
         observation::ActionOption,
     },
-    decision_view::{ChosenObjectAction, HolderStep, Obligation, OpeningStep},
+    decision_view::{ChosenObjectAction, HolderStep, OpeningStep},
+    flow::decision::DecisionKind as Kind,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,14 +57,11 @@ impl<'a> Prompt<'a> {
         }
 
         let space = board.space;
-        let obligation = match step {
-            HolderStep::Obligation(obligation) => Some(obligation),
-            _ => None,
-        };
-        let paying = matches!(
-            obligation,
-            Some(Obligation::Payment | Obligation::ManaUpfront)
-        );
+        let suspended = (*step == HolderStep::Obligation)
+            .then(|| board.holder.suspended.last())
+            .flatten();
+        let kind = suspended.map(|suspended| suspended.kind);
+        let paying = matches!(kind, Some(Kind::Payment | Kind::ManaUpfront));
 
         if actions.iter().any(|a| a.announces_x) {
             return Self::AnnounceX;
@@ -76,7 +74,7 @@ impl<'a> Prompt<'a> {
         }
         if actions.iter().any(|a| a.pays_directly)
             || actions.iter().all(|a| a.is_mana_ability)
-            || space == Space::LookAndSelect && obligation == Some(&Obligation::ManaUpfront)
+            || space == Space::LookAndSelect && kind == Some(Kind::ManaUpfront)
             || matches!(space, Space::PayOrNot | Space::Waterbend)
                 && paying
                 && actions.iter().any(|a| a.is_mana_ability)
@@ -89,18 +87,21 @@ impl<'a> Prompt<'a> {
         {
             return Self::SelectForLoss;
         }
-        if let Some(obligation) = obligation {
-            match obligation {
-                Obligation::AssignCombatDamage => return Self::AssignCombatDamage,
-                Obligation::ChooseObject(action) => return Self::ChooseObject(*action),
-                Obligation::Scry { kept_on_top } => return Self::Scry(kept_on_top),
-                Obligation::Surveil => return Self::Surveil,
-                Obligation::OrderLibrary => return Self::OrderLibrary,
-                Obligation::DiscardFromRevealedHand
-                | Obligation::ExileLinked
-                | Obligation::EachPlayerChooses => return Self::SelectForLoss,
-                Obligation::DistributeCounters => return Self::Stun,
-                Obligation::Payment | Obligation::ManaUpfront | Obligation::Other => (),
+        if let Some(suspended) = suspended {
+            match suspended.kind {
+                Kind::AssignCombatDamage => return Self::AssignCombatDamage,
+                Kind::ChooseObject => {
+                    if let Some(action) = suspended.chosen_object_action {
+                        return Self::ChooseObject(action);
+                    }
+                }
+                Kind::Scry => return Self::Scry(&suspended.kept_on_top),
+                Kind::Surveil => return Self::Surveil,
+                Kind::OrderLibrary => return Self::OrderLibrary,
+                Kind::DiscardFromRevealedHand | Kind::ExileLinked => return Self::SelectForLoss,
+                Kind::SelectObjects if suspended.each_player => return Self::SelectForLoss,
+                Kind::DistributeCounters => return Self::Stun,
+                _ => (),
             }
         }
 

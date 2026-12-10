@@ -16,6 +16,7 @@ use super::{
     observation_rows::{Cell, RowWriter, Table},
 };
 
+use crate::flow::decision::DecisionKind;
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 #[cfg(test)]
 use crate::state::ability::LibraryEnd;
@@ -999,7 +1000,7 @@ impl Game {
         let suspended = self.suspended_decision(decision, viewer);
         let mut frame = ContinuationFrame {
             kind: kind::OBLIGATION,
-            decision: decision_code(decision),
+            decision: obligation_code(suspended.kind, suspended.each_player, suspended.ordered_end),
             controller: suspended.player.0,
             source: suspended.source,
             context: suspended.context,
@@ -1025,48 +1026,57 @@ pub const MAX_DECISION_CODE: u8 = obligation::CHOOSE_CONNIVER;
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
 /// new ones, never renumber.
 pub fn decision_code(decision: &Decision) -> u8 {
-    match decision {
-        Decision::AssignCombatDamage { .. } => obligation::ASSIGN_COMBAT_DAMAGE,
-        Decision::ChooseConniver { .. } => obligation::CHOOSE_CONNIVER,
-        Decision::OrderMeldedCards { .. } => 34,
-        Decision::OrderEntryChoices { .. } => 35,
-        Decision::PartitionPiles { .. } => 37,
-        Decision::ChoosePile { .. } => 38,
-        Decision::ChooseEntryValue { .. } => 36,
-        Decision::OrderReplacement { .. } => 29,
-        Decision::EnterAttacking { .. } => 39,
-        Decision::Behold(_) => obligation::BEHOLD,
-        Decision::Proliferate { .. } => obligation::PROLIFERATE,
-        Decision::EachPlayerMay { .. } => obligation::EACH_PLAYER_MAY,
-        Decision::AttachOnEntry { .. } => obligation::ATTACH_ON_ENTRY,
-        Decision::EnterAsCopy { .. } => 30,
-        Decision::ChoosePaymentX { .. } => 24,
-        Decision::SearchNamed { .. } => 25,
-        Decision::Payment(_) => obligation::PAYMENT,
-        Decision::ManaUpfront { .. } => obligation::MANA_UPFRONT,
-        Decision::ManaChoice { .. } => 3,
-        Decision::ManaSpend { .. } => 31,
-        Decision::ChooseObject { .. } => obligation::CHOOSE_OBJECT,
-        Decision::SelectObjects { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
-        Decision::SelectObjects { .. } => 28,
-        Decision::Scry { .. } => obligation::SCRY,
-        Decision::ChooseOption { .. } | Decision::NameCard { .. } => 10,
-        Decision::Learn { .. } => 11,
-        Decision::Discard { .. } => 12,
-        Decision::LegendRule { .. } => 13,
-        Decision::OpponentSplitsRevealed { .. } => 15,
-        Decision::DiscardFromRevealedHand { .. } => obligation::DISCARD_FROM_REVEALED_HAND,
-        Decision::CastDuringResolution { .. } => 17,
-        Decision::ExileLinked { .. } => obligation::EXILE_LINKED,
-        Decision::DistributeCounters { .. } => obligation::DISTRIBUTE_COUNTERS,
-        Decision::Retarget { .. } => 21,
-        Decision::ManifestDread { .. } => 33,
-        Decision::Surveil { .. } => obligation::SURVEIL,
-        Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
-            OrderedEnd::Bottom => obligation::ORDER_LIBRARY_BOTTOM,
-            OrderedEnd::Top => obligation::ORDER_LIBRARY_TOP,
+    let ordered_end = match decision {
+        Decision::OrderLibrary { end, .. } => Some(OrderedEnd::from(*end)),
+        _ => None,
+    };
+    obligation_code(decision.kind(), decision.walks_each_player(), ordered_end)
+}
+
+fn obligation_code(kind: DecisionKind, each_player: bool, ordered_end: Option<OrderedEnd>) -> u8 {
+    use DecisionKind as Kind;
+    match kind {
+        Kind::AssignCombatDamage => obligation::ASSIGN_COMBAT_DAMAGE,
+        Kind::ChooseConniver => obligation::CHOOSE_CONNIVER,
+        Kind::OrderMeldedCards => 34,
+        Kind::OrderEntryChoices => 35,
+        Kind::PartitionPiles => 37,
+        Kind::ChoosePile => 38,
+        Kind::ChooseEntryValue => 36,
+        Kind::OrderReplacement => 29,
+        Kind::EnterAttacking => 39,
+        Kind::Behold => obligation::BEHOLD,
+        Kind::Proliferate => obligation::PROLIFERATE,
+        Kind::EachPlayerMay => obligation::EACH_PLAYER_MAY,
+        Kind::AttachOnEntry => obligation::ATTACH_ON_ENTRY,
+        Kind::EnterAsCopy => 30,
+        Kind::ChoosePaymentX => 24,
+        Kind::SearchNamed => 25,
+        Kind::Payment => obligation::PAYMENT,
+        Kind::ManaUpfront => obligation::MANA_UPFRONT,
+        Kind::ManaChoice => 3,
+        Kind::ManaSpend => 31,
+        Kind::ChooseObject => obligation::CHOOSE_OBJECT,
+        Kind::SelectObjects if each_player => obligation::EACH_PLAYER_CHOOSES,
+        Kind::SelectObjects => 28,
+        Kind::Scry => obligation::SCRY,
+        Kind::ChooseOption | Kind::NameCard => 10,
+        Kind::Learn => 11,
+        Kind::Discard => 12,
+        Kind::LegendRule => 13,
+        Kind::OpponentSplitsRevealed => 15,
+        Kind::DiscardFromRevealedHand => obligation::DISCARD_FROM_REVEALED_HAND,
+        Kind::CastDuringResolution => 17,
+        Kind::ExileLinked => obligation::EXILE_LINKED,
+        Kind::DistributeCounters => obligation::DISTRIBUTE_COUNTERS,
+        Kind::Retarget => 21,
+        Kind::ManifestDread => 33,
+        Kind::Surveil => obligation::SURVEIL,
+        Kind::OrderLibrary => match ordered_end {
+            Some(OrderedEnd::Top) => obligation::ORDER_LIBRARY_TOP,
+            _ => obligation::ORDER_LIBRARY_BOTTOM,
         },
-        Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
+        Kind::OrderSpellCopies => obligation::ORDER_SPELL_COPIES,
     }
 }
 

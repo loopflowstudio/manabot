@@ -1096,7 +1096,8 @@ pub struct LifeBid {
     pub totals: [u32; 2],
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, strum::EnumDiscriminants)]
+#[strum_discriminants(name(DecisionKind))]
 pub enum Decision {
     EachPlayerMay {
         player: PlayerId,
@@ -1483,6 +1484,16 @@ impl Decision {
             };
             Some(branch)
         })
+    }
+
+    /// The decision's name, without what it holds.
+    pub fn kind(&self) -> DecisionKind {
+        self.into()
+    }
+
+    /// An "each player chooses" selection (`SelectObjects` with a walk).
+    pub(crate) fn walks_each_player(&self) -> bool {
+        matches!(self, Self::SelectObjects { walk: Some(_), .. })
     }
 
     pub fn player(&self) -> PlayerId {

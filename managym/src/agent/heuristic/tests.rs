@@ -4,10 +4,10 @@ use crate::{
     agent::{action::ActionSpaceKind as Space, env::Env, observation::CharacteristicsData},
     cards::content_pack::default_content_pack,
     decision_view::{
-        ClauseTarget, DecisionHolder, DecisionProgram, HolderStep, Obligation, OpeningStep,
-        ProgramHolder, SuspendedDecision, VisibleReference,
+        ClauseTarget, DecisionHolder, DecisionProgram, HolderStep, OpeningStep, ProgramHolder,
+        SuspendedDecision, VisibleReference,
     },
-    flow::decision::Decision,
+    flow::decision::{Decision, DecisionKind},
     state::{
         ability::{Effect, ObjectSelector},
         game_object::PlayerId,
@@ -53,8 +53,28 @@ fn announce(obs: &mut Observation, source: VisibleReference) {
     holder(obs).step = HolderStep::Announcement;
     holder(obs).programs = vec![announcement];
 }
-fn obliged(obs: &mut Observation, obligation: Obligation) {
-    holder(obs).step = HolderStep::Obligation(obligation);
+fn obliged(obs: &mut Observation, kind: DecisionKind) {
+    holder(obs).step = HolderStep::Obligation;
+    holder(obs).suspended = vec![suspended(kind)];
+}
+fn suspended(kind: DecisionKind) -> SuspendedDecision {
+    SuspendedDecision {
+        player: PlayerId(0),
+        kind,
+        chosen_object_action: None,
+        kept_on_top: Vec::new(),
+        each_player: false,
+        ordered_end: None,
+        source: VisibleReference::default(),
+        ability: None,
+        context: None,
+        can_decline: false,
+        count: None,
+        cost: None,
+        waterbend: false,
+        paying_object: None,
+        mana_outputs: Vec::new(),
+    }
 }
 fn defined(name: &str) -> VisibleReference {
     VisibleReference {
@@ -203,7 +223,7 @@ fn heuristic_scries_and_surveils_for_land_drops() {
         offer(Action::DeclineChoice, &[], None),
         offer(Action::SelectCard, &[30], None),
     ];
-    obliged(&mut obs, Obligation::Surveil);
+    obliged(&mut obs, DecisionKind::Surveil);
     assert_eq!(choose(&obs), 1);
     obs.agent_cards.truncate(1);
     assert_eq!(choose(&obs), 0);
@@ -232,7 +252,7 @@ fn heuristic_assigns_lethal_damage_to_both_blockers_and_tramples() {
         blocker.blocking = Some(101);
         obs.opponent_permanents.push(blocker);
     }
-    obliged(&mut obs, Obligation::AssignCombatDamage);
+    obliged(&mut obs, DecisionKind::AssignCombatDamage);
     let mut heuristic = Heuristic::default();
     obs.action_space.actions = modes(5, &[101, 102], false);
     assert_eq!(heuristic.select_action(&obs, None).unwrap(), 2);
@@ -939,7 +959,7 @@ fn heuristic_prefix_and_empty_errors() {
 #[test]
 fn heuristic_resolution_payment_uses_the_cheapest_mana_source() {
     let mut obs = board(Space::PayOrNot);
-    obliged(&mut obs, Obligation::Payment);
+    obliged(&mut obs, DecisionKind::Payment);
     let mut elf = creature(101, 10, 1, 1);
     elf.registry_key = definition("Llanowar Elves");
     let mut land = PermanentData {
@@ -969,7 +989,7 @@ fn heuristic_resolution_payment_uses_the_cheapest_mana_source() {
 #[test]
 fn heuristic_mana_upfront_taps_the_cheapest_creature() {
     let mut obs = board(Space::LookAndSelect);
-    obliged(&mut obs, Obligation::ManaUpfront);
+    obliged(&mut obs, DecisionKind::ManaUpfront);
     let mut small = creature(101, 10, 1, 1);
     small.object_id = Some(30);
     let mut big = creature(102, 10, 5, 5);
@@ -1069,7 +1089,7 @@ fn heuristic_combat_damage_plan_uses_only_the_capped_amounts() {
         p.blocking = Some(101);
         obs.opponent_permanents.push(p);
     }
-    obliged(&mut obs, Obligation::AssignCombatDamage);
+    obliged(&mut obs, DecisionKind::AssignCombatDamage);
     obs.action_space.actions = modes(5, &[101, 102], false);
     assert_eq!(choose(&obs), 2);
     assert_eq!(
@@ -1105,19 +1125,10 @@ fn heuristic_manual_mana_tap_shares_autotapper_followup_and_reluctance() {
     obs.agent_cards.push(bolt);
 
     let generic_one = ManaCost::parse("{1}");
-    obliged(&mut obs, Obligation::Payment);
+    obliged(&mut obs, DecisionKind::Payment);
     holder(&mut obs).suspended = vec![SuspendedDecision {
-        player: PlayerId(0),
-        kind: Obligation::Payment,
-        source: VisibleReference::default(),
-        ability: None,
-        context: None,
-        can_decline: false,
-        count: None,
         cost: Some(generic_one),
-        waterbend: false,
-        paying_object: None,
-        mana_outputs: Vec::new(),
+        ..suspended(DecisionKind::Payment)
     }];
     for id in [101, 102, 103] {
         let mut opt = offer(Action::TapForCost, &[id], None);

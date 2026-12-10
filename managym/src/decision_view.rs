@@ -13,7 +13,8 @@ use crate::{
         shared_effects::SharedEffectData,
     },
     flow::{
-        decision::{Decision, DecisionBranch, EffectFrame, ManaProduction, ResolutionRef},
+        decision::{Decision, DecisionKind, EffectFrame, ManaProduction, ResolutionRef},
+        decision_group::LibraryEnd as OrderedEnd,
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
@@ -153,8 +154,9 @@ pub enum HolderStep {
     Opening(OpeningStep),
     /// `PendingChoice`: a spell or ability is being announced or paid for.
     Announcement,
-    /// `SuspendedResolution`: the resolution waits on this decision.
-    Obligation(Obligation),
+    /// `SuspendedResolution`: the resolution waits on the last of
+    /// `suspended`.
+    Obligation,
     /// `TriggerPlacement`: ordering waiting triggers.
     TriggerOrdering,
     /// `TriggerPlacement`: choosing for the trigger being put on the stack.
@@ -172,28 +174,6 @@ pub enum OpeningStep {
     KeepOrMulligan { mulligans: usize },
     Bottom { remaining: usize },
     Entry,
-}
-
-/// A suspended `Decision`, named after its variant.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Obligation {
-    AssignCombatDamage,
-    ChooseObject(ChosenObjectAction),
-    /// Cards already kept on top, in selection order.
-    Scry {
-        kept_on_top: Vec<i32>,
-    },
-    Surveil,
-    OrderLibrary,
-    DiscardFromRevealedHand,
-    ExileLinked,
-    /// `SelectObjects` with an "each player chooses" walk.
-    EachPlayerChooses,
-    DistributeCounters,
-    Payment,
-    ManaUpfront,
-    /// A decision whose offers say everything a reader needs so far.
-    Other,
 }
 
 /// The instruction waiting for the chosen object.
@@ -303,7 +283,15 @@ impl DecisionProgram {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SuspendedDecision {
     pub player: PlayerId,
-    pub kind: Obligation,
+    pub kind: DecisionKind,
+    /// `ChooseObject`: what happens to the choice.
+    pub chosen_object_action: Option<ChosenObjectAction>,
+    /// `Scry`: cards already kept on top, in selection order.
+    pub kept_on_top: Vec<i32>,
+    /// `SelectObjects`: each player chooses in turn.
+    pub each_player: bool,
+    /// `OrderLibrary`: the end being ordered.
+    pub ordered_end: Option<OrderedEnd>,
     pub source: VisibleReference,
     pub ability: Option<usize>,
     /// The player whose cards a named search takes, or the permanent a
@@ -561,19 +549,14 @@ impl Game {
         // source of its own is paying for.
         let mut parent_source = None;
         let caller = self.state.cast_caller.as_deref();
-        let caller_step = caller
-            .and_then(|suspended| {
-                let mut step = None;
-                for part in suspended.continuation() {
-                    parent_source = self.read_suspended(part, viewer, holder, parent_source);
-                    if let ResolutionRef::Decision(decision) = part {
-                        step = Some(HolderStep::Obligation(self.obligation(decision, viewer)));
-                    }
+        if let Some(suspended) = caller {
+            for part in suspended.continuation() {
+                parent_source = self.read_suspended(part, viewer, holder, parent_source);
+                if matches!(part, ResolutionRef::Decision(_)) {
+                    holder.step = HolderStep::Obligation;
                 }
-                step
-            })
-            .unwrap_or_default();
-        holder.step = caller_step;
+            }
+        }
 
         if let Some(choice) = &self.pending_choice {
             holder.step = HolderStep::Announcement;
@@ -586,8 +569,8 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for part in suspended.continuation() {
                 parent_source = self.read_suspended(part, viewer, holder, parent_source);
-                if let ResolutionRef::Decision(decision) = part {
-                    holder.step = HolderStep::Obligation(self.obligation(decision, viewer));
+                if matches!(part, ResolutionRef::Decision(_)) {
+                    holder.step = HolderStep::Obligation;
                 }
             }
         }
@@ -645,7 +628,11 @@ impl Game {
     ) -> SuspendedDecision {
         let mut suspended = SuspendedDecision {
             player: decision.player(),
-            kind: self.obligation(decision, viewer),
+            kind: decision.kind(),
+            chosen_object_action: None,
+            kept_on_top: Vec::new(),
+            each_player: decision.walks_each_player(),
+            ordered_end: None,
             source: VisibleReference::default(),
             ability: None,
             context: None,
@@ -739,11 +726,18 @@ impl Game {
                     .collect();
             }
             // The order's first `next` choices have been committed.
-            Decision::OrderLibrary {
-                next,
-                end: LibraryEnd::Top,
-                ..
-            } => suspended.count = Some(*next),
+            Decision::OrderLibrary { next, end, .. } => {
+                suspended.ordered_end = Some(OrderedEnd::from(*end));
+                if *end == LibraryEnd::Top {
+                    suspended.count = Some(*next);
+                }
+            }
+            Decision::Scry { top, .. } => {
+                suspended.kept_on_top = top
+                    .iter()
+                    .filter_map(|&object| self.visible_reference(object, viewer).object)
+                    .collect();
+            }
             Decision::SelectObjects {
                 selected,
                 min,
@@ -759,7 +753,16 @@ impl Game {
                 selected,
                 ..
             } if *remaining > 1 || !selected.is_empty() => suspended.count = Some(*remaining),
-            Decision::ChooseObject { optional, .. } => suspended.can_decline = *optional,
+            Decision::ChooseObject {
+                optional, effect, ..
+            } => {
+                suspended.can_decline = *optional;
+                suspended.chosen_object_action = Some(match effect.as_ref() {
+                    Effect::Untap { .. } => ChosenObjectAction::Untap,
+                    Effect::Prepare { .. } => ChosenObjectAction::Prepare,
+                    _ => ChosenObjectAction::Other,
+                });
+            }
             _ => {}
         }
         suspended
@@ -1001,39 +1004,6 @@ impl Game {
         program.remembered = self.remembered_references(&trigger.remembered, viewer);
         program.context = trigger.context.map(|t| self.target_reference(t, viewer));
         program
-    }
-
-    fn obligation(&self, decision: &Decision, viewer: PlayerId) -> Obligation {
-        match decision {
-            Decision::AssignCombatDamage { .. } => Obligation::AssignCombatDamage,
-            Decision::ChooseObject { .. } => {
-                let chosen = decision
-                    .instructions()
-                    .into_iter()
-                    .find(|(branch, _)| matches!(branch, DecisionBranch::Chosen))
-                    .and_then(|(_, effects)| effects.first());
-                Obligation::ChooseObject(match chosen {
-                    Some(Effect::Untap { .. }) => ChosenObjectAction::Untap,
-                    Some(Effect::Prepare { .. }) => ChosenObjectAction::Prepare,
-                    _ => ChosenObjectAction::Other,
-                })
-            }
-            Decision::Scry { top, .. } => Obligation::Scry {
-                kept_on_top: top
-                    .iter()
-                    .filter_map(|&object| self.visible_reference(object, viewer).object)
-                    .collect(),
-            },
-            Decision::Surveil { .. } => Obligation::Surveil,
-            Decision::OrderLibrary { .. } => Obligation::OrderLibrary,
-            Decision::DiscardFromRevealedHand { .. } => Obligation::DiscardFromRevealedHand,
-            Decision::ExileLinked { .. } => Obligation::ExileLinked,
-            Decision::SelectObjects { walk: Some(_), .. } => Obligation::EachPlayerChooses,
-            Decision::DistributeCounters { .. } => Obligation::DistributeCounters,
-            Decision::Payment(_) => Obligation::Payment,
-            Decision::ManaUpfront { .. } => Obligation::ManaUpfront,
-            _ => Obligation::Other,
-        }
     }
 
     pub(crate) fn announced_program(
