@@ -17,8 +17,9 @@ fn predicate(event: &DelayedTriggerEvent) -> Result<Program, SceneReadError> {
         }
         DelayedTriggerEvent::Leaves { .. } => DelayedEvent::Dies,
         DelayedTriggerEvent::CreatureDies => DelayedEvent::CreatureDies,
-        DelayedTriggerEvent::EndStep { your_turn } => DelayedEvent::EndStep {
+        DelayedTriggerEvent::EndStep { your_turn, on_turn } => DelayedEvent::EndStep {
             your_turn: *your_turn,
+            next_turn: on_turn.is_some(),
         },
         DelayedTriggerEvent::Upkeep => DelayedEvent::Upkeep,
         DelayedTriggerEvent::YouCastSpell(filter) => DelayedEvent::YouCastSpell(filter.clone()),

@@ -1282,6 +1282,7 @@ fn target_player_binding_intersects_the_batch_clause() {
         except: None,
         max_mana_value: None,
         exact_mana_value: None,
+        max_toughness: None,
     };
     assert_eq!(selector.declared_target(), Some(&TargetSpec::player()));
     let mut frame = EffectFrame::new(you, vec![]);

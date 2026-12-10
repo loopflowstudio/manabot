@@ -97,6 +97,7 @@ impl Ability {
                 x: None,
                 cost,
                 exile_if: None,
+                if_paid: Vec::new(),
             }]
             .into(),
         }
@@ -3404,6 +3405,10 @@ pub enum ObjectSelector {
     Matching {
         of: Box<ObjectSelector>,
         predicate: CardPredicate,
+        /// Only objects now in this zone: "put into a graveyard this way"
+        /// leaves out a card a replacement exiled instead (CR 614.6).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        in_zone: Option<ZoneType>,
     },
     /// Cards the resolving player owns in a zone. Hidden selection retains
     /// the zone provenance across sampled worlds.
@@ -3443,6 +3448,10 @@ pub enum ObjectSelector {
         max_mana_value: Option<Box<EffectValue>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         exact_mana_value: Option<Box<EffectValue>>,
+        /// "with toughness N or less", N read as the instruction resolves
+        /// (CR 608.2h), checked against effective toughness.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_toughness: Option<Box<EffectValue>>,
     },
     /// The object a continuous effect is modifying.
     Affected,
@@ -3537,6 +3546,7 @@ impl ObjectSelector {
         Self::Matching {
             of: Box::new(self),
             predicate,
+            in_zone: None,
         }
     }
 
@@ -3579,6 +3589,7 @@ impl ObjectSelector {
                 except: None,
                 max_mana_value: None,
                 exact_mana_value: None,
+                max_toughness: None,
             } => Some(clause),
             _ => None,
         }
@@ -3592,6 +3603,7 @@ impl ObjectSelector {
             except: None,
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         }
     }
 
@@ -3602,6 +3614,7 @@ impl ObjectSelector {
             except: None,
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         }
     }
 
@@ -3613,6 +3626,7 @@ impl ObjectSelector {
             except: Some(Except::This),
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         }
     }
 
@@ -4257,6 +4271,15 @@ pub enum Effect {
     /// 119.7-119.8). `LifeLostThisWay` is what the controller lost.
     ExchangeLifeTotals {
         with: PlayerSelector,
+    },
+    /// The selected players' life totals become `amount`: each gains or
+    /// loses the difference as one event, and nothing happens to a player
+    /// who can't make that change (CR 119.5, 119.7-119.8).
+    SetLifeTotal {
+        #[author(default = PlayerSelector::You)]
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
+        amount: EffectValue,
     },
     /// Each named player reveals the top card of their library at once
     /// (CR 701.20a), then loses life equal to the mana value of the card the
@@ -4912,6 +4935,10 @@ pub enum Effect {
         /// putting it into its owner's graveyard." (Syncopate)
         #[serde(default, skip_serializing_if = "Option::is_none")]
         exile_if: Option<CardPredicate>,
+        /// "If they do, ...": run by the resolving spell's controller once
+        /// the cost is paid (CR 608.2c, 118.12).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        if_paid: Vec<Effect>,
     },
     /// Earthbend N: each land `what` names becomes a 0/0
     /// creature with haste that's still a land; put `count` +1/+1 counters
@@ -5053,6 +5080,11 @@ pub enum DelayedEvent {
     CreatureDies,
     EndStep {
         your_turn: bool,
+        /// "On your next turn": only that turn's end step, so neither the
+        /// current one nor a later one when that turn has none (CR 603.7).
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        next_turn: bool,
     },
     /// The matching spell supplies event context, separate from captured subjects.
     YouCastSpell(Box<CardPredicate>),
@@ -5889,7 +5921,7 @@ impl ObjectSelector {
             Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
             Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
-            Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
+            Self::Matching { of, predicate, .. } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),
             Self::Union(members) => members.iter().fold(Needs::default(), |needs, member| {
                 needs.union(member.needs())
@@ -5903,6 +5935,7 @@ impl ObjectSelector {
                 except,
                 exact_mana_value,
                 max_mana_value,
+                max_toughness,
             } => {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
@@ -5911,7 +5944,7 @@ impl ObjectSelector {
                         Needs::FRAME.union(Needs::SOURCE)
                     }
                 };
-                [exact_mana_value, max_mana_value]
+                [exact_mana_value, max_mana_value, max_toughness]
                     .into_iter()
                     .flatten()
                     .map(|value| value.needs())
@@ -5978,10 +6011,11 @@ impl ObjectSelector {
                 except,
                 exact_mana_value,
                 max_mana_value,
+                max_toughness,
             } => {
                 controller.is_some_and(|controller| controller.reads(read))
                     || except.as_ref().is_some_and(|except| except.reads(read))
-                    || [exact_mana_value, max_mana_value]
+                    || [exact_mana_value, max_mana_value, max_toughness]
                         .into_iter()
                         .flatten()
                         .any(|value| value.reads(read))
@@ -6435,6 +6469,7 @@ impl Effect {
             | Self::DrawCards { .. }
             | Self::Connive { .. }
             | Self::LoseLife { .. }
+            | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -6523,6 +6558,7 @@ impl Effect {
             Self::PutCounters { amount, .. }
             | Self::DealDamage { amount, .. }
             | Self::LoseLife { amount, .. }
+            | Self::SetLifeTotal { amount, .. }
             | Self::GainLife { amount }
             | Self::DrainLife { amount }
             | Self::AddMana { amount, .. }
@@ -6771,6 +6807,7 @@ impl Effect {
             | Self::DrawCards { .. }
             | Self::Connive { .. }
             | Self::LoseLife { .. }
+            | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -6928,6 +6965,7 @@ impl Effect {
             | Self::RepeatWhile { .. }
             | Self::DrawCards { .. }
             | Self::LoseLife { .. }
+            | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -6974,6 +7012,7 @@ impl Effect {
             | Self::MillUntil { player: who, .. }
             | Self::ExileUntil { player: who, .. }
             | Self::LoseLife { player: who, .. }
+            | Self::SetLifeTotal { who, .. }
             | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
@@ -7349,6 +7388,7 @@ impl Effect {
             | Self::DealDamage { .. }
             | Self::Counter { .. }
             | Self::LoseLife { .. }
+            | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -7991,7 +8031,7 @@ impl Effect {
     /// Capture exact objects for one occurrence at the next end step.
     pub fn at_next_end_step(remember: ObjectSelector, effects: Vec<Effect>) -> Self {
         Self::when_next(
-            DelayedEvent::EndStep { your_turn: false },
+            DelayedEvent::EndStep { your_turn: false, next_turn: false },
             remember,
             effects,
         )
@@ -8993,6 +9033,7 @@ mod tests {
             except: Some(Except::This),
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         };
         assert!(each.reads(R::SourceObject) && each.reads(R::SourceRecordedState));
         assert!(PlayerSelector::SourceOwner.reads(R::SourceObject));

@@ -438,6 +438,7 @@ impl<'a> GameValueEnv<'a> {
                 except,
                 max_mana_value,
                 exact_mana_value,
+                max_toughness,
             } => {
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
@@ -487,6 +488,9 @@ impl<'a> GameValueEnv<'a> {
                 let max = max_mana_value
                     .as_ref()
                     .map(|value| evaluate_value(self, value));
+                let toughness = max_toughness
+                    .as_ref()
+                    .map(|value| evaluate_value(self, value));
                 let is_excluded = |object| {
                     excluded_triggering == Some(object)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
@@ -515,7 +519,7 @@ impl<'a> GameValueEnv<'a> {
                             id, clause, controller, self.asker, board,
                         ) && super::value::matches_mana_value(exact, max, || {
                             game.permanent_mana_value(id)
-                        }) {
+                        }) && toughness.is_none_or(|limit| view.toughness <= limit) {
                             visit(object, Some((id, view)));
                         }
                     }
@@ -531,6 +535,12 @@ impl<'a> GameValueEnv<'a> {
                                     .any(|predicate| self.matches(object, predicate))
                                 && super::value::matches_mana_value(exact, max, || {
                                     i32::from(game.object_mana_value(object))
+                                })
+                                && toughness.is_none_or(|limit| {
+                                    matches!(
+                                        game.card_property(object, ObjectProperty::Toughness),
+                                        Some(PropertyValue::Number(value)) if value <= limit
+                                    )
                                 })
                             {
                                 visit(object, None);
@@ -1332,7 +1342,10 @@ impl Game {
         use crate::state::ability::{DelayedExpiry, DelayedFrequency};
         self.add_delayed_trigger(DelayedTrigger {
             remembered: Vec::new(),
-            event: DelayedTriggerEvent::EndStep { your_turn: false },
+            event: DelayedTriggerEvent::EndStep {
+                your_turn: false,
+                on_turn: None,
+            },
             controller,
             source_identity: AbilitySource::new(entered, Some(entered)),
             effects: DelayedEffects::new(vec![
@@ -3003,6 +3016,27 @@ impl Game {
                         },
                     ],
                 ));
+                None
+            }
+            Effect::SetLifeTotal { who, amount } => {
+                let total = self.effect_value(amount, frame);
+                let events: Vec<ProposedEvent> = self
+                    .selected_players(who, frame)
+                    .filter_map(|player| {
+                        let delta = total.saturating_sub(self.state.players[player.0].life);
+                        let possible = match delta.signum() {
+                            0 => false,
+                            1 => self.can_gain_life(player),
+                            _ => !self.life_total_cant_change(player),
+                        };
+                        possible.then_some(ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player,
+                            delta,
+                        })
+                    })
+                    .collect();
+                frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
             Effect::RevealTopCrossLoseLife { players } => {
@@ -4916,8 +4950,14 @@ impl Game {
                         })
                         .collect(),
                     DelayedEvent::CreatureDies => vec![DelayedTriggerEvent::CreatureDies],
-                    DelayedEvent::EndStep { your_turn } => vec![DelayedTriggerEvent::EndStep {
+                    DelayedEvent::EndStep {
+                        your_turn,
+                        next_turn,
+                    } => vec![DelayedTriggerEvent::EndStep {
                         your_turn: *your_turn,
+                        on_turn: next_turn.then(|| {
+                            self.state.turn.own_turn_round(frame.controller.0) + 1
+                        }),
                     }],
                     DelayedEvent::YouCastSpell(predicate) => {
                         vec![DelayedTriggerEvent::YouCastSpell(predicate.clone())]
@@ -5178,6 +5218,7 @@ impl Game {
                 cost,
                 x,
                 exile_if,
+                if_paid,
             } => {
                 // The spell or ability may already have left the stack (e.g.
                 // it was countered in response) — the effect does nothing.
@@ -5190,7 +5231,7 @@ impl Game {
                 let mut payment = PaymentProgress::new(
                     spell_controller,
                     CostComponent::resolving(&cost.with_x(x)),
-                    Vec::new(),
+                    if_paid.clone(),
                     Vec::new(),
                 );
                 payment.counters_on_decline = Some(target);
@@ -5702,11 +5743,16 @@ impl Game {
                 .map(|binding| binding.object)
                 .filter(|object| self.state.live(*object).is_some())
                 .collect(),
-            ObjectSelector::Matching { of, predicate } => self
+            ObjectSelector::Matching {
+                of,
+                predicate,
+                in_zone,
+            } => self
                 .select(of, frame)
                 .into_iter()
                 .filter(|object| {
-                    self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
+                    in_zone.is_none_or(|zone| self.state.zones.zone_of(*object) == Some(zone))
+                        && self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
                 })
                 .collect(),
             ObjectSelector::Moved

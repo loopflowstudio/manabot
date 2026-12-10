@@ -212,7 +212,7 @@ pub(super) fn matches_selection(
     mut selector: &ObjectSelector,
     matches: &impl Fn(&CardPredicate) -> bool,
 ) -> bool {
-    while let ObjectSelector::Matching { of, predicate } = selector {
+    while let ObjectSelector::Matching { of, predicate, .. } = selector {
         if !matches(predicate) {
             return false;
         }
@@ -249,6 +249,7 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
         except: None,
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),
         exact_mana_value: None,
+        max_toughness: None,
     };
     let extra = [
         ObjectSelector::Affected.count(),

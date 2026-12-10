@@ -3095,6 +3095,7 @@ fn grant_white_web_slinging(s: &mut Scenario, granter: PermanentId) {
         .push(StaticAbility::SpellsHaveAlternative {
             predicate: CardPredicate::default(),
             cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
+            who: managym::state::ability::Actor::You,
         });
 }
 

@@ -162,6 +162,9 @@ pub enum Modification<N = i32> {
     /// protection's damage prevention don't apply while it lasts; other
     /// replacement effects on damage still do.
     DamageCantBePrevented,
+    /// "Combat damage can't be prevented" (CR 615.12): the same rule for
+    /// combat damage only.
+    CombatDamageCantBePrevented,
     /// Rules effect on the game: spells and abilities can't be countered
     /// (CR 101.2, 701.6). They stay legal targets and the countering object's
     /// other effects still happen.
@@ -291,6 +294,7 @@ impl<N> Modification<N> {
             | Self::KeepUnspentMana(_)
             | Self::MaxHandSize(_)
             | Self::DamageCantBePrevented
+            | Self::CombatDamageCantBePrevented
             | Self::NothingCanBeCountered
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::AdditionalLandPlay
@@ -435,6 +439,7 @@ impl<N> Modification<N> {
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
+            Self::CombatDamageCantBePrevented => Modification::CombatDamageCantBePrevented,
             Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
             Self::EachCreatureAttacksAndAvoidsController => {
                 Modification::EachCreatureAttacksAndAvoidsController

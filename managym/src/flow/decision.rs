@@ -1895,7 +1895,7 @@ impl Game {
             // resolving player's.
             let hand_filter = match &walk.from {
                 ObjectSelector::Zone(ZoneType::Hand) => Some(CardPredicate::default()),
-                ObjectSelector::Matching { of, predicate }
+                ObjectSelector::Matching { of, predicate, .. }
                     if **of == ObjectSelector::Zone(ZoneType::Hand) =>
                 {
                     Some(predicate.clone())

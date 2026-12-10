@@ -4196,7 +4196,7 @@ impl Game {
                 .effect
                 .declared()
                 .is_some_and(|e| e.prevents_damage())
-        }) && !self.damage_can_be_prevented()
+        }) && !self.damage_can_be_prevented(combat)
         {
             // A shield counter still comes off; the damage is dealt anyway.
             candidates.retain(|candidate| {
@@ -4794,7 +4794,12 @@ impl Game {
                 pending.event = self.zone_move_proposal(*object_id, *to, entry.clone());
             }
             (
-                ProposedEvent::Damage { amount, target, .. },
+                ProposedEvent::Damage {
+                    amount,
+                    target,
+                    combat,
+                    ..
+                },
                 ReplacementEffect::ModifyDamage { transform, .. },
             ) => match transform {
                 DamageTransform::RedirectToSource => {
@@ -4837,7 +4842,7 @@ impl Game {
                     }
                 }
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
-                    let unpreventable = !self.damage_can_be_prevented();
+                    let unpreventable = !self.damage_can_be_prevented(*combat);
                     pending.counter_removal = Some(ReplacedCounterRemoval {
                         source: candidate.identity.source,
                         kind: *kind,

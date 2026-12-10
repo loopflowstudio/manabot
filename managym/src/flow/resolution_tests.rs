@@ -190,7 +190,7 @@ fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
                     TriggerSubject::This,
                 )))
             } else {
-                DelayedTriggerEvent::EndStep { your_turn: false }
+                DelayedTriggerEvent::EndStep { your_turn: false, on_turn: None }
             },
             effects: DelayedEffects::new(vec![Effect::exile(ObjectSelector::This)]),
             remembered: vec![],
@@ -1277,6 +1277,7 @@ fn single_stack_object_effects_do_nothing_on_several_targets() {
             cost: PaymentCost::Mana(crate::state::mana::ManaCost::parse("{1}")),
             x: None,
             exile_if: None,
+            if_paid: Vec::new(),
         },
         |what| Effect::CopySpell {
             what,
@@ -1390,6 +1391,7 @@ fn counter_unless_pays_with_a_declined_target_ignores_the_triggering_spell() {
                 cost: PaymentCost::Mana(crate::state::mana::ManaCost::parse("{1}")),
                 x: None,
                 exile_if: None,
+                if_paid: Vec::new(),
             }],
         }],
         Vec::new(),
@@ -1479,6 +1481,7 @@ fn except_target_excludes_the_whole_active_legal_clause_only() {
                         except: Some(Except::Target),
                         max_mana_value: None,
                         exact_mana_value: None,
+                        max_toughness: None,
                     },
                 )],
             },
@@ -1570,7 +1573,7 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                 vec![Effect::CreateDelayedTrigger {
                     intervening_if: None,
                     x: None,
-                    event: DelayedEvent::EndStep { your_turn: false },
+                    event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::target(TargetSpec::creature())),
@@ -1762,7 +1765,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
             Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: false },
+                event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),
@@ -1802,7 +1805,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
     let capture = Effect::CreateDelayedTrigger {
         intervening_if: None,
         x: None,
-        event: DelayedEvent::EndStep { your_turn: false },
+        event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         remember: Some(ObjectSelector::Selected),
@@ -1987,7 +1990,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
                 Effect::CreateDelayedTrigger {
                     intervening_if: None,
                     x: None,
-                    event: DelayedEvent::EndStep { your_turn: false },
+                    event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::Moved),
@@ -2326,7 +2329,7 @@ fn delayed_lifetime_no_match_expires_without_firing_next_turn() {
             let (mut game, _, _) = fixture(PlayerId(0));
             delay_life_gain(
                 &mut game,
-                DelayedEvent::EndStep { your_turn: false },
+                DelayedEvent::EndStep { your_turn: false, next_turn: false },
                 frequency,
                 expiry,
             );
@@ -2387,7 +2390,7 @@ fn delayed_lifetime_expiry_preserves_queued_and_stacked_occurrences() {
         let (mut game, _, _) = fixture(PlayerId(0));
         delay_life_gain(
             &mut game,
-            DelayedEvent::EndStep { your_turn: false },
+            DelayedEvent::EndStep { your_turn: false, next_turn: false },
             DelayedFrequency::EachMatch,
             DelayedExpiry::ThisTurn,
         );
@@ -5140,6 +5143,7 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: None,
+                        max_toughness: None,
                     },
                     CounterKind::PlusOnePlusOne,
                     1,
@@ -10416,6 +10420,7 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
     let value = ObjectSelector::Matching {
         of: Box::new(ObjectSelector::Attached),
         predicate: CardPredicate::creature(),
+        in_zone: None,
     }
     .property(ObjectProperty::Power, Aggregate::Sum)
     .non_negative();
@@ -10460,7 +10465,7 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: false },
+                event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: None,
@@ -10517,6 +10522,7 @@ fn effect_value_comparison_depends_on_earlier_type_changes() {
     let count = ObjectSelector::Matching {
         of: Box::new(ObjectSelector::each_you_control(CardPredicate::default())),
         predicate: CardPredicate::card_type(CardType::Artifact),
+        in_zone: None,
     }
     .count()
     .non_negative();

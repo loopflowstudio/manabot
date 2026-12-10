@@ -7300,6 +7300,7 @@ fn each(zones: &[ZoneType]) -> ObjectSelector {
         except: None,
         max_mana_value: None,
         exact_mana_value: None,
+        max_toughness: None,
     }
 }
 

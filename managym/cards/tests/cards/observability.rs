@@ -446,6 +446,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
         ),
         (true, Modification::DamageCantBePrevented),
+        (true, Modification::CombatDamageCantBePrevented),
         (true, Modification::NothingCanBeCountered),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(
@@ -559,6 +560,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::Matching {
             of: Box::new(ObjectSelector::CardsThisWay),
             predicate: CardPredicate::creature(),
+            in_zone: None,
         },
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,
@@ -580,6 +582,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
             except: None,
             max_mana_value: Some(Box::new(EffectValue::X)),
             exact_mana_value: None,
+            max_toughness: None,
         },
         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature()),
     ]
@@ -953,6 +956,7 @@ effect_variants! {
     Sacrifice,
     DrainLife,
     ExchangeLifeTotals,
+    SetLifeTotal,
     RevealTopCrossLoseLife,
     MillCards,
     MillUntil,
@@ -1171,6 +1175,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ExchangeLifeTotals {
             with: PlayerSelector::EachOpponent,
         },
+        Effect::SetLifeTotal {
+            who: PlayerSelector::You,
+            amount: value(),
+        },
         Effect::RevealTopCrossLoseLife {
             players: PlayerSelector::EachPlayer,
         },
@@ -1299,6 +1307,7 @@ fn effect_witnesses() -> Vec<Effect> {
             x: None,
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
             exile_if: Some(CardPredicate::default()),
+            if_paid: draw(),
         },
         Effect::Earthbend {
             count: EffectValue::Fixed(1),
@@ -1318,6 +1327,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 except: Some(Except::Target),
                 max_mana_value: None,
                 exact_mana_value: None,
+                max_toughness: None,
             },
         },
         Effect::GrantPlay {
@@ -3235,6 +3245,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             except: Some(except),
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         });
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(name))),
@@ -5740,7 +5751,7 @@ fn delayed_event_seen(event: &DelayedTriggerEvent) -> (u8, bool) {
             or_exiled: true, ..
         } => (2, true),
         DelayedTriggerEvent::CreatureDies => (3, false),
-        DelayedTriggerEvent::EndStep { your_turn } => (if *your_turn { 7 } else { 4 }, false),
+        DelayedTriggerEvent::EndStep { your_turn, .. } => (if *your_turn { 7 } else { 4 }, false),
         DelayedTriggerEvent::YouCastSpell(_) => (5, false),
         DelayedTriggerEvent::Upkeep => (6, false),
         DelayedTriggerEvent::Whenever(_) => (8, false),
@@ -5761,8 +5772,8 @@ fn every_delayed_trigger_event_has_its_own_relation_code() {
             or_exiled: true,
         },
         DelayedTriggerEvent::CreatureDies,
-        DelayedTriggerEvent::EndStep { your_turn: false },
-        DelayedTriggerEvent::EndStep { your_turn: true },
+        DelayedTriggerEvent::EndStep { your_turn: false, on_turn: None },
+        DelayedTriggerEvent::EndStep { your_turn: true, on_turn: None },
         DelayedTriggerEvent::YouCastSpell(Box::new(CardPredicate::subtype("Lesson"))),
         DelayedTriggerEvent::Upkeep,
         DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::subtype("Mountain"))),

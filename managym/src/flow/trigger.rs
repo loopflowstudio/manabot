@@ -190,6 +190,10 @@ pub enum DelayedTriggerEvent {
     EndStep {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         your_turn: bool,
+        /// The only own turn of the controller whose end step matches, as
+        /// [`crate::flow::turn::TurnState::own_turn_round`] counts it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        on_turn: Option<u32>,
     },
     /// "When you cast a [predicate] spell"; that spell is the context.
     YouCastSpell(Box<CardPredicate>),

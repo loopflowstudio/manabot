@@ -2596,11 +2596,14 @@ impl Game {
                     ));
                 }
                 (
-                    DelayedTriggerEvent::EndStep { your_turn },
+                    DelayedTriggerEvent::EndStep { your_turn, on_turn },
                     GameEvent::StepStarted {
                         step: StepKind::End,
                     },
-                ) if !your_turn || self.active_player() == trigger.controller => {
+                ) if (!your_turn || self.active_player() == trigger.controller)
+                    && on_turn.is_none_or(|turn| {
+                        self.state.turn.own_turn_round(trigger.controller.0) == turn
+                    }) => {
                     fired.push(FiredDelayedTrigger::simple(
                         trigger.clone(),
                         None,

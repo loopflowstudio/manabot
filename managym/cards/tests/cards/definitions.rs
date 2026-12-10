@@ -1033,6 +1033,7 @@ impl TargetAudit {
                 | Effect::RemoveAllCounters { .. }
                 | Effect::CumulativeUpkeep { .. }
                 | Effect::ExchangeLifeTotals { .. }
+                | Effect::SetLifeTotal { .. }
                 | Effect::RevealTopCrossLoseLife { .. }
                 | Effect::DrainLife { .. }
                 | Effect::MillCards { .. }
@@ -1482,6 +1483,7 @@ fn rejects_invalid_target_provenance() {
             cost: PaymentCost::Mana(ManaCost::parse("{1}")),
             x: None,
             exile_if: None,
+            if_paid: Vec::new(),
         }],
         Placement::Activation,
         "/counter_ability_unless_pays",
@@ -2177,6 +2179,7 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
             except: None,
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         })
     };
     let lose_life = |player| Effect::LoseLife {
@@ -2193,7 +2196,7 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
             x: None,
-            event: DelayedEvent::EndStep { your_turn: false },
+            event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
             remember: Some(declare()),

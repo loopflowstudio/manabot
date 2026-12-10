@@ -153,6 +153,7 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             x: None,
             cost,
             exile_if: None,
+            if_paid: _,
         }] if matches!(
             condition,
             TriggerCondition::BecomesTargeted {
