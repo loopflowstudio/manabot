@@ -500,6 +500,9 @@ impl Game {
         player: PlayerId,
         modification: &Modification,
     ) -> usize {
+        if self.with_layer_board(|board| board.player_modifications[player.0].is_empty()) {
+            return 0;
+        }
         // A condition can read the board again while counting other permanents.
         let board = self.layer_board();
         board.player_modifications[player.0]

@@ -5038,13 +5038,15 @@ impl Game {
         training: bool,
     ) {
         if self.layer_view(permanent).is_creature() {
-            self.state
-                .record_player(by, PlayerHistoryFact::CountersPutOnCreatures)
-                .counters_put_on_creatures += count.unsigned_abs();
-            if kind == CounterKind::PlusOnePlusOne {
-                self.state
-                    .record_player(by, PlayerHistoryFact::PlusOneCountersPutOnCreatures)
-                    .plus_one_counters_put_on_creatures += count.unsigned_abs();
+            use PlayerHistoryFact::{CountersPutOnCreatures, PlusOneCountersPutOnCreatures};
+            let plus_one = kind == CounterKind::PlusOnePlusOne;
+            let facts = [CountersPutOnCreatures, PlusOneCountersPutOnCreatures];
+            let history = self
+                .state
+                .record_players(by, &facts[..1 + usize::from(plus_one)]);
+            history.counters_put_on_creatures += count.unsigned_abs();
+            if plus_one {
+                history.plus_one_counters_put_on_creatures += count.unsigned_abs();
             }
         }
         if let Some(object) = self.permanent_object(permanent) {

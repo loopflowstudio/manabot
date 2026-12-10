@@ -60,11 +60,6 @@ use crate::{
     },
 };
 
-/// The largest N a catalog "spend this mana only to cast spells with mana
-/// value N or greater" names; the catalog test `restricted_spends_stay_within_the_x_probe`
-/// holds cards to it.
-const RESTRICTED_SPEND_MANA_VALUE: u8 = 4;
-
 fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
     chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
 }
@@ -1071,17 +1066,10 @@ impl Game {
         let card_ref = cast.spell(&self.state[object]);
         let mut cost = self.casting_mana_cost(object, cast)?;
         cost.announce_x(cast.x);
-        // CR 202.3e: on the stack the chosen X counts toward mana value, which
-        // "spend only on spells with mana value N or greater" reads.
-        let mut spell = Arc::clone(card_ref);
-        if cast.x > 0 {
-            if let Some(printed) = &mut Arc::make_mut(&mut spell).mana_cost {
-                printed.mana_value = printed.mana_value_at(cast.x);
-            }
-        }
         cost.purpose = SpendingContext::Cast {
-            spell: SpellSnapshot(spell),
+            spell: SpellSnapshot(Arc::clone(card_ref)),
             from: self.casting_zone(object),
+            x: cast.x,
         };
         if cast.flash_surcharge {
             cost = cost.plus(card_ref.flash_surcharge()?);
@@ -1856,7 +1844,8 @@ impl Game {
             if cost.x == 0 {
                 0
             } else {
-                RESTRICTED_SPEND_MANA_VALUE.saturating_sub(cost.mana_value)
+                self.restricted_spend_mana_value(player)
+                    .saturating_sub(cost.mana_value)
             }
         });
         let board = self.layer_board();
@@ -2254,7 +2243,23 @@ impl Game {
             }
             self.payable_cast_cost(player, object, cast)
         };
-        price(cast).or_else(|| self.nonzero_x_cost(player, object, cast, price))
+        price(cast).or_else(|| {
+            if prohibitions.is_empty() && self.restricted_spend_mana_value(player) == 0 {
+                return None;
+            }
+            self.nonzero_x_cost(player, object, cast, price)
+        })
+    }
+
+    /// The mana value a spell must reach before all of `player`'s mana can
+    /// pay for it (CR 106.6), 0 when none is restricted this way. Only pooled
+    /// mana counts: `mana_value_restricted_mana_is_pooled_before_casting`
+    /// keeps the restriction off mana abilities, which could make it mid-cast.
+    pub(super) fn restricted_spend_mana_value(&self, player: PlayerId) -> u8 {
+        self.state.players[player.0]
+            .mana_pool
+            .mana()
+            .max_spell_min_mana_value()
     }
 
     /// `price` of the first legal nonzero X. A spell unpayable at X=0 can
