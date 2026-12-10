@@ -26,8 +26,10 @@ import sys
 
 if __package__:
     from .limited_sheets import bonus_cards, collated_sets, load_collation
+    from .seventeen_lands import CARD_NAMES
 else:
     from limited_sheets import bonus_cards, collated_sets, load_collation
+    from seventeen_lands import CARD_NAMES
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/17lands"
@@ -48,10 +50,6 @@ FILTERS = {
     "tmt": {"pack_numbers": [1, 2], "pick_number": 0},
 }
 DEFAULT_FILTER = {"pack_numbers": [0], "pick_number": 0}
-
-
-# 17Lands writes non-ASCII card names with `?`.
-SOURCE_NAMES = {"Bespoke B?": "Bespoke Bō"}
 
 
 def pack_filter(code: str) -> dict:
@@ -165,7 +163,7 @@ def read_unopened_packs(code: str, limit: int = PACKS) -> list[dict[str, int]]:
         header = next(reader)
         pack_at, pick_at = header.index("pack_number"), header.index("pick_number")
         card_at = [
-            (i, SOURCE_NAMES.get(name[len("pack_card_") :], name[len("pack_card_") :]))
+            (i, CARD_NAMES.get(name[len("pack_card_") :], name[len("pack_card_") :]))
             for i, name in enumerate(header)
             if name.startswith("pack_card_")
         ]
