@@ -3923,7 +3923,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "Casts", "who": "You", "predicate": {"multicolored": true}},
+          "condition": {"when": "Casts", "who": "You", "predicate": {"min_colors": 2}},
           "program": [
             {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
           ]
