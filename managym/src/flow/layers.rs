@@ -958,7 +958,7 @@ impl ReadSet {
         if p.modified {
             fields |= CONTROL;
         }
-        if !p.colors_any.is_empty() {
+        if !p.colors_any.is_empty() || p.min_colors.is_some() {
             fields |= COLORS;
         }
         if p.no_abilities {
@@ -5189,6 +5189,8 @@ impl CharacteristicView<'_> {
                 && p.subtype.as_ref().is_none_or(|s| self.has_subtype(s))
                 && (p.subtypes_any.is_empty() || p.subtypes_any.iter().any(|s| self.has_subtype(s)))
                 && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
+                && p.min_colors
+                    .is_none_or(|min| self.colors.len() >= usize::from(min))
                 && p.matches_mana_symbols(|| self.derived.mana_cost())
                 && p.min_power.is_none_or(|min| self.power >= min)
                 && p.min_toughness

@@ -7198,6 +7198,34 @@ fn shadow_of_the_goblin_pings_for_plays_from_outside_the_hand() {
     assert_eq!(s.life(1), life, "land from hand does not ping");
 }
 
+/// Unreliable Visions draws only for a card actually discarded.
+#[test]
+fn shadow_of_the_goblin_draws_only_after_discarding() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{hand, zone_of},
+        play::settle,
+    };
+    use managym::flow::turn::StepKind;
+    for held in [0, 1] {
+        let mut s = five_color_setup(&["Shadow of the Goblin", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Shadow of the Goblin");
+        // The opposing turn's draws leave player 0's empty hand alone.
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Draw);
+        s.game_mut()
+            .scenario_clear_hand(managym::state::game_object::PlayerId(0));
+        let ogre = (held == 1).then(|| force_new_card_in_hand(&mut s, 0, "Gray Ogre"));
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), held);
+        if let Some(ogre) = ogre {
+            let ogre = s.game().state.zones.successor(ogre).unwrap();
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        }
+    }
+}
+
 /// Ghost-Spider grows only when a land or spell comes from exile; a land
 /// played from hand adds nothing.
 #[test]

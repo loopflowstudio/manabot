@@ -4638,7 +4638,11 @@
           "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
           "program": [
             {"effect": "Discard", "what": {"Players": "You"}},
-            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 1}]}
+            {
+              "effect": "If",
+              "condition": {"if": "CardsThisWayMatch"},
+              "then": [{"effect": "DrawCards", "count": 1}]
+            }
           ]
         }
       },

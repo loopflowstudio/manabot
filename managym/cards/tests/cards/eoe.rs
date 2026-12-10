@@ -4180,3 +4180,459 @@ fn warp_codecracker_hound_takes_the_only_card() {
     let card = s.game().state.zones.successor(top).unwrap();
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
 }
+
+use crate::support::inspect::observed;
+use crate::support::{
+    game::clear_summoning_sickness,
+    play::{attack_with, attack_with_group, offers_ability, pass_until},
+};
+use managym::state::mana::Color;
+use managym::{agent::action::ActionSpaceKind, state::game_object::PermanentId};
+
+/// CR 702.184: below its number a Spacecraft is a noncreature artifact; at it,
+/// an artifact creature with the printed size and keywords.
+#[test]
+fn station_second_cohort_spacecraft_wake_at_their_printed_number() {
+    use Keyword::{Deathtouch, Flying, Lifelink, Trample, Vigilance};
+    for (name, charge, size, printed) in [
+        ("Dawnsire, Sunstar Dreadnought", 20, (20, 20), &[Flying][..]),
+        ("Entropic Battlecruiser", 8, (3, 10), &[Flying, Deathtouch]),
+        ("Extinguisher Battleship", 5, (10, 10), &[Flying, Trample]),
+        ("Fell Gravship", 8, (3, 2), &[Flying, Lifelink]),
+        ("Infinite Guideline Station", 12, (7, 15), &[Flying]),
+        ("Larval Scoutlander", 7, (3, 3), &[Flying]),
+        ("Rescue Skiff", 10, (5, 6), &[Flying]),
+        ("Sledge-Class Seedship", 7, (4, 5), &[Flying]),
+        ("Specimen Freighter", 9, (4, 7), &[Flying]),
+        ("Susurian Dirgecraft", 7, (4, 3), &[Flying]),
+        ("Synthesizer Labship", 9, (4, 4), &[Flying, Vigilance]),
+        ("The Seriema", 7, (5, 5), &[Flying]),
+        ("Wurmwall Sweeper", 4, (2, 2), &[Flying]),
+    ] {
+        let mut s = cohort(&[name]);
+        let ship = on_board(&mut s, name);
+        for (counters, awake) in [(charge - 1, false), (charge, true)] {
+            set_counters(&mut s, ship, CounterKind::Charge, counters);
+            let view = s.game().characteristics(ship);
+            assert_eq!(view.is_creature(), awake, "{name} at {counters}");
+            for &keyword in printed {
+                assert_eq!(view.keywords.has(keyword), awake, "{name} {keyword:?}");
+            }
+            if awake {
+                assert_eq!((view.power, view.toughness), size, "{name}");
+            }
+        }
+    }
+}
+
+fn charged(s: &mut Scenario, name: &str, charge: i32) -> PermanentId {
+    let permanent = on_board(s, name);
+    set_counters(s, permanent, CounterKind::Charge, charge);
+    permanent
+}
+
+fn named(s: &Scenario, player: usize, name: &str) -> usize {
+    s.battlefield_permanents_named(player, name).len()
+}
+
+fn attack(s: &mut Scenario, attacker: PermanentId) {
+    clear_summoning_sickness(s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, attacker);
+}
+
+#[test]
+fn station_planets_grant_their_ability_at_twelve() {
+    for name in [
+        "Adagia, Windswept Bastion",
+        "Evendo, Waking Haven",
+        "Kavaron, Memorial World",
+        "Susur Secundi, Void Altar",
+    ] {
+        let mut s = cohort(&[name, "Gray Ogre", "Sol Ring"]);
+        s.allow_priority_floats();
+        let planet = charged(&mut s, name, 11);
+        on_board(&mut s, "Gray Ogre");
+        on_board(&mut s, "Sol Ring");
+        assert!(!offers_ability(&mut s, planet, 2), "{name}");
+        set_counters(&mut s, planet, CounterKind::Charge, 12);
+        assert!(offers_ability(&mut s, planet, 2), "{name}");
+    }
+}
+
+#[test]
+fn station_adagia_copies_become_legendary_and_both_stay() {
+    let mut s = cohort(&["Adagia, Windswept Bastion", "Sol Ring"]);
+    let adagia = charged(&mut s, "Adagia, Windswept Bastion", 12);
+    let ring = on_board(&mut s, "Sol Ring");
+    activate(&mut s, adagia, 2);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ring)));
+    }
+    settle(&mut s);
+    let rings = s.battlefield_permanents_named(0, "Sol Ring");
+    assert_eq!(rings.len(), 2);
+    let legendary = rings
+        .iter()
+        .filter(|&&id| observed(&s, id).characteristics.is_legendary)
+        .count();
+    assert_eq!(legendary, 1);
+}
+
+/// A copied Aura enters without targeting: its controller chooses a host.
+#[test]
+fn station_adagia_copies_an_aura_onto_a_new_host() {
+    let mut s = cohort(&["Adagia, Windswept Bastion", "Pacifism", "Gray Ogre"]);
+    let adagia = charged(&mut s, "Adagia, Windswept Bastion", 12);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let aura = s.battlefield_permanents_named(0, "Pacifism")[0];
+    activate(&mut s, adagia, 2);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(aura)));
+    }
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Pacifism"), 2);
+}
+
+#[test]
+fn station_dawnsire_strikes_once_per_attack_before_it_is_a_creature() {
+    let mut s = cohort(&["Dawnsire, Sunstar Dreadnought", "Gray Ogre", "Hill Giant"]);
+    let dawnsire = charged(&mut s, "Dawnsire, Sunstar Dreadnought", 10);
+    let attackers = [
+        on_board(&mut s, "Gray Ogre"),
+        on_board(&mut s, "Hill Giant"),
+    ];
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    for id in attackers {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(dawnsire).is_creature());
+    assert_eq!(named(&s, 1, "Hill Giant"), 0);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// XMage regression 14046: the 1+ discard trigger works while the Battlecruiser
+/// is not yet a creature, once per card.
+#[test]
+fn station_entropic_battlecruiser_punishes_each_discarded_card() {
+    let mut s = cohort(&["Entropic Battlecruiser", "Ozai's Cruelty", "Gray Ogre"]);
+    charged(&mut s, "Entropic Battlecruiser", 1);
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Ozai's Cruelty");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..4 {
+        settle(&mut s);
+    }
+    // Two damage from the spell, then three for each card.
+    s.assert_life(1, 12);
+}
+
+#[test]
+fn station_entropic_battlecruiser_attack_takes_a_card_or_three_life() {
+    for held in [0, 1] {
+        let mut s = cohort(&["Entropic Battlecruiser", "Gray Ogre"]);
+        let ship = charged(&mut s, "Entropic Battlecruiser", 8);
+        if held == 1 {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        attack(&mut s, ship);
+        settle(&mut s);
+        assert!(hand(&s, 1).is_empty());
+        // Before combat damage: three for the card, or for failing to discard.
+        s.assert_life(1, 17);
+    }
+}
+
+#[test]
+fn station_evendo_taps_for_green_per_creature_and_cannot_fund_itself() {
+    let mut s = five_color_unfunded_setup(&["Evendo, Waking Haven", "Gray Ogre"]);
+    s.allow_priority_floats();
+    let evendo = charged(&mut s, "Evendo, Waking Haven", 12);
+    on_board(&mut s, "Gray Ogre");
+    on_board(&mut s, "Gray Ogre");
+    assert!(!offers_ability(&mut s, evendo, 2));
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, evendo, 2);
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &managym::state::mana::Mana::parse("GG")
+    );
+}
+
+#[test]
+fn station_kavaron_makes_a_robot_and_rallies() {
+    let mut s = cohort(&["Kavaron, Memorial World", "Gray Ogre"]);
+    let kavaron = charged(&mut s, "Kavaron, Memorial World", 12);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    activate(&mut s, kavaron, 2);
+    if !offered_cards(&s).is_empty() {
+        let land = card_of(&s, land);
+        select_card(&mut s, land);
+    }
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Forest"), 0);
+    assert_eq!(named(&s, 0, "Robot Token"), 1);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+}
+
+#[test]
+fn station_susur_secundi_draws_the_sacrificed_power() {
+    let mut s = cohort(&["Susur Secundi, Void Altar", "Hill Giant"]);
+    let susur = charged(&mut s, "Susur Secundi, Void Altar", 12);
+    let giant = on_board(&mut s, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    activate(&mut s, susur, 2);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Hill Giant"), 0);
+    assert_eq!(hand(&s, 0).len(), 4);
+    s.assert_life(0, 18);
+}
+
+/// The damage is part of the targeted ability: without its target, none of it
+/// happens.
+#[test]
+fn station_extinguisher_battleship_sweeps_only_with_a_legal_target() {
+    for gone in [false, true] {
+        let mut s = cohort(&["Extinguisher Battleship", "Sol Ring", "Hill Giant"]);
+        let ring = on_board(&mut s, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        on_board(&mut s, "Hill Giant");
+        let ship = crate::support::inspect::library_card(&s, 0, "Extinguisher Battleship");
+        move_card(&mut s, ship, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        if gone {
+            move_card(&mut s, ring_card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 0, "Sol Ring"), 0);
+        assert_eq!(named(&s, 0, "Hill Giant"), usize::from(gone));
+    }
+}
+
+/// The return is mandatory and untargeted, so it can take a card just milled.
+#[test]
+fn station_fell_gravship_mills_then_returns_a_creature() {
+    let mut s = cohort(&["Fell Gravship", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    enter_until_decision(&mut s, "Fell Gravship");
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+    select_card(&mut s, top);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+}
+
+/// The Station is multicolored and counts itself; colour is read after layer 5.
+#[test]
+fn station_infinite_guideline_counts_multicolored_permanents() {
+    let mut s = cohort(&[
+        "Infinite Guideline Station",
+        "Pinnacle Emissary",
+        "Gray Ogre",
+    ]);
+    on_board(&mut s, "Pinnacle Emissary");
+    on_board(&mut s, "Gray Ogre");
+    let painted = on_board(&mut s, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        painted,
+        Modification::AddColors([Color::Blue].into_iter().collect()),
+    );
+    enter_and_settle(&mut s, "Infinite Guideline Station");
+    let robots = s.battlefield_permanents_named(0, "Robot Token");
+    // Emissary, the painted Ogre and the Station; not the plain Ogre.
+    assert_eq!(robots.len(), 3);
+    assert!(robots.iter().all(|&robot| tapped(&s, robot)));
+    let station = s.battlefield_permanents_named(0, "Infinite Guideline Station")[0];
+    set_counters(&mut s, station, CounterKind::Charge, 12);
+    let before = hand(&s, 0).len();
+    attack(&mut s, station);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 3);
+}
+
+#[test]
+fn station_larval_scoutlander_trades_a_land_for_two_basics() {
+    for accept in [false, true] {
+        let mut s = cohort(&["Larval Scoutlander"]);
+        let land = s.force_permanent_on_battlefield(0, "Forest");
+        let land_card = card_of(&s, land);
+        enter_until_decision(&mut s, "Larval Scoutlander");
+        if accept {
+            select_card(&mut s, land_card);
+            for name in ["Island", "Swamp"] {
+                let card = crate::support::inspect::library_card(&s, 0, name);
+                select_card(&mut s, card);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 0, "Forest"), usize::from(!accept));
+        assert_eq!(named(&s, 0, "Island"), usize::from(accept));
+        assert_eq!(named(&s, 0, "Swamp"), usize::from(accept));
+    }
+}
+
+#[test]
+fn station_rescue_skiff_returns_a_creature_or_enchantment() {
+    let mut s = cohort(&["Rescue Skiff", "Gray Ogre"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    move_card(&mut s, ogre, ZoneType::Graveyard);
+    enter_and_settle(&mut s, "Rescue Skiff");
+    assert_eq!(named(&s, 0, "Gray Ogre"), 1);
+}
+
+#[test]
+fn station_rescue_skiff_returns_an_aura_to_a_chosen_host() {
+    let mut s = cohort(&["Rescue Skiff", "Pacifism", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+    move_card(&mut s, aura, ZoneType::Graveyard);
+    let skiff = crate::support::inspect::library_card(&s, 0, "Rescue Skiff");
+    move_card(&mut s, skiff, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // The trigger targets the card; the host is chosen as it enters.
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let card = s.game().state.zones.successor(aura).unwrap();
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Pacifism"), 1);
+}
+
+#[test]
+fn station_sledge_class_seedship_drops_a_creature_when_it_attacks() {
+    let mut s = cohort(&["Sledge-Class Seedship", "Hill Giant"]);
+    let ship = charged(&mut s, "Sledge-Class Seedship", 7);
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    attack(&mut s, ship);
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Hill Giant"), 1);
+}
+
+#[test]
+fn station_specimen_freighter_bounces_two_and_mills_the_defender() {
+    let mut s = cohort(&["Specimen Freighter", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = crate::support::inspect::library_card(&s, 0, "Specimen Freighter");
+    move_card(&mut s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 2);
+    let ship = on_board(&mut s, "Specimen Freighter");
+    set_counters(&mut s, ship, CounterKind::Charge, 9);
+    let before = crate::support::inspect::library(&s, 1).len();
+    attack(&mut s, ship);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::library(&s, 1).len(), before - 4);
+}
+
+#[test]
+fn station_susurian_dirgecraft_takes_a_nontoken_creature() {
+    let mut s = cohort(&["Susurian Dirgecraft", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Susurian Dirgecraft");
+    assert_eq!(named(&s, 1, "Gray Ogre"), 0);
+}
+
+#[test]
+fn station_synthesizer_labship_animates_another_artifact() {
+    let mut s = cohort(&["Synthesizer Labship", "Sol Ring"]);
+    charged(&mut s, "Synthesizer Labship", 2);
+    let ring = on_board(&mut s, "Sol Ring");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let view = s.game().characteristics(ring);
+    assert!(view.is_creature() && view.keywords.has(Keyword::Flying));
+    assert_eq!((view.power, view.toughness), (2, 2));
+}
+
+#[test]
+fn station_synthesizer_labship_base_size_replaces_a_stationed_one() {
+    let mut s = cohort(&["Synthesizer Labship", "Wurmwall Sweeper", "Rescue Skiff"]);
+    charged(&mut s, "Synthesizer Labship", 2);
+    let skiff = charged(&mut s, "Rescue Skiff", 10);
+    set_counters(&mut s, skiff, CounterKind::PlusOnePlusOne, 1);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(skiff)));
+    settle(&mut s);
+    let view = s.game().characteristics(skiff);
+    assert_eq!((view.power, view.toughness), (3, 3));
+}
+
+/// Indestructible follows other legendary creatures as they tap and untap.
+#[test]
+fn station_the_seriema_protects_only_tapped_legends() {
+    let mut s = cohort(&["The Seriema", "Tannuk, Steadfast Second"]);
+    charged(&mut s, "The Seriema", 7);
+    let legend = on_board(&mut s, "Tannuk, Steadfast Second");
+    assert!(!keywords(&s, legend).has(Keyword::Indestructible));
+    attack(&mut s, legend);
+    assert!(keywords(&s, legend).has(Keyword::Indestructible));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, legend));
+    assert!(!keywords(&s, legend).has(Keyword::Indestructible));
+}
+
+#[test]
+fn station_the_seriema_searches_for_a_legend() {
+    let mut s = cohort(&["The Seriema", "Tannuk, Steadfast Second"]);
+    enter_until_decision(&mut s, "The Seriema");
+    let legend = crate::support::inspect::library_card(&s, 0, "Tannuk, Steadfast Second");
+    select_card(&mut s, legend);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+}
+
+#[test]
+fn station_wurmwall_sweeper_surveils_two() {
+    let mut s = cohort(&["Wurmwall Sweeper", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    enter_until_decision(&mut s, "Wurmwall Sweeper");
+    select_card(&mut s, top[0]);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        settle(&mut s);
+    }
+    assert_eq!(
+        zone_of(&s, s.game().state.zones.successor(top[0]).unwrap()),
+        Some(ZoneType::Graveyard)
+    );
+}

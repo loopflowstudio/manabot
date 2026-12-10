@@ -1456,6 +1456,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         discarded_this_turn,
         subtypes_any,
         colors_any,
+        min_colors,
         has_mana_symbol,
         no_abilities,
         play_keyword,
@@ -1500,6 +1501,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 .collect::<Vec<_>>()
                 .join(" or "),
         );
+    }
+    if let Some(count) = min_colors {
+        terms.push(match count {
+            2 => "multicolored".into(),
+            count => format!("{count}-or-more-color"),
+        });
     }
     if let Some(keyword) = keyword {
         terms.push(keyword.printed().into());
