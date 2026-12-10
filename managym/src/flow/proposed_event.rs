@@ -931,6 +931,8 @@ impl ReplacementCandidate {
                     format!("Mill {multiplier} times as many cards plus {additional}")
                 }
             },
+            // `functioning_replacements` hands out the wrapped replacement.
+            ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
             ReplacementEffect::SkipExtraTurn { .. } => "Skip the extra turn".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")

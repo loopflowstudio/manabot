@@ -1305,6 +1305,13 @@ pub enum EntryUnless {
 #[cfg_attr(test, derive(strum::VariantNames))]
 #[author(tag = "replace")]
 pub enum ReplacementEffect {
+    /// "As long as [condition], [replacement]" (Max speed, CR 702.178a).
+    /// Only wraps replacements a permanent or emblem applies while it is on
+    /// the battlefield or in the command zone.
+    ActiveIf {
+        active_if: Condition,
+        effect: Box<ReplacementEffect>,
+    },
     AsEntersChoose {
         kind: EntryChoiceKind,
         look_at_opponent_hand: bool,

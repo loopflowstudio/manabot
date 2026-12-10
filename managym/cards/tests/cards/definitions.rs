@@ -2158,3 +2158,24 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
         );
     }
 }
+
+/// A card's own entry, graveyard and transform replacements are read straight
+/// from the definition, so a condition around one would hide it.
+#[test]
+fn conditional_replacements_wrap_only_ambient_ones() {
+    for card in authored_definitions() {
+        for effect in &card.replacement_effects {
+            if let ReplacementEffect::ActiveIf { effect, .. } = effect {
+                assert!(
+                    matches!(
+                        **effect,
+                        ReplacementEffect::ModifyDamage { .. }
+                            | ReplacementEffect::DrawInstead { .. }
+                    ),
+                    "{}: no reader unwraps ActiveIf around {effect:?}",
+                    card.name
+                );
+            }
+        }
+    }
+}

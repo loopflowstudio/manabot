@@ -2430,6 +2430,55 @@
     "text_box": "Flash\nWhen this creature enters, another target creature or Vehicle you control gets +2/+2 until end of turn."
   },
   {
+    "key": "dft.far_fortune_end_boss",
+    "scryfall_id": "f523e96d-9df1-4854-accb-9876aef787e5",
+    "name": "Far Fortune, End Boss",
+    "mana_cost": "{2}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Mercenary"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["start_your_engines"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": "HasMaxSpeed",
+        "effect": {
+          "replace": "ModifyDamage",
+          "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+          "recipient": {
+            "Matching": {
+              "players": "Opponent",
+              "whose": {"controlled_by": "Opponent"},
+              "permanents": {}
+            }
+          },
+          "transform": {"Add": 1}
+        }
+      }
+    ],
+    "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nWhenever you attack, Far Fortune deals 1 damage to each opponent.\nMax speed — If a source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead."
+  },
+  {
     "key": "dft.fearless_swashbuckler",
     "scryfall_id": "0d86d66b-481f-44ec-86d8-6fc91b52ef38",
     "name": "Fearless Swashbuckler",
@@ -7074,6 +7123,31 @@
       }
     ],
     "text_box": "At the beginning of your end step, untap each creature you control.\n{2}{G}{W}: Creatures you control get +1/+1 until end of turn."
+  },
+  {
+    "key": "dft.vnwxt_verbose_host",
+    "scryfall_id": "893254c7-64cc-4cb9-b79f-2c41a8935ea0",
+    "name": "Vnwxt, Verbose Host",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Homunculus"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["start_your_engines"],
+    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": "HasMaxSpeed",
+        "effect": {
+          "replace": "DrawInstead",
+          "who": "You",
+          "effects": [{"effect": "DrawCards", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nYou have no maximum hand size.\nMax speed — If you would draw a card, draw two cards instead."
   },
   {
     "key": "dft.voyage_home",

@@ -6895,3 +6895,221 @@ mod mimeoplasm {
         }
     }
 }
+
+// Max speed replacement effects (CR 702.178a, 614.1a).
+use crate::support::{
+    game::{
+        clear_summoning_sickness, force_new_card_in_hand, set_speed, until_end_of_turn, Scenario,
+    },
+    play::{attack_with, cast_card},
+};
+use managym::{
+    agent::action::Action,
+    state::{
+        ability::Effect,
+        card::{
+            DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ReplacementEffect,
+        },
+        effect::Modification,
+        game_object::{PermanentId, Target},
+    },
+};
+
+const FAR_FORTUNE: &str = "Far Fortune, End Boss";
+const VNWXT: &str = "Vnwxt, Verbose Host";
+
+fn bolt_at(s: &mut Scenario, target: Target) {
+    let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(s, card);
+    assert!(s.choose_target(target));
+}
+
+fn damage(s: &Scenario, id: PermanentId) -> i32 {
+    s.game().state.permanents[id].as_ref().unwrap().damage
+}
+
+fn fortune_board(speed: u8) -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[
+        FAR_FORTUNE,
+        "Siege Wurm",
+        "Gray Ogre",
+        "Vampire Nighthawk",
+        "Lightning Bolt",
+    ]);
+    let fortune = put_onto_battlefield(&mut s, 0, FAR_FORTUNE);
+    set_speed(&mut s, 0, speed);
+    (s, fortune)
+}
+
+#[test]
+fn far_fortune_adds_one_to_opposing_damage_only_at_max_speed() {
+    for (speed, extra) in [(3, 0), (4, 1)] {
+        let (mut s, _) = fortune_board(speed);
+        let own = put_onto_battlefield(&mut s, 0, "Siege Wurm");
+        let theirs = put_onto_battlefield(&mut s, 1, "Siege Wurm");
+
+        bolt_at(&mut s, Target::Player(PlayerId(1)));
+        settle(&mut s);
+        assert_eq!(s.life(1), 17 - extra);
+        // That life loss raised speed once for the turn.
+        set_speed(&mut s, 0, speed);
+        bolt_at(&mut s, Target::Player(PlayerId(0)));
+        settle(&mut s);
+        assert_eq!(s.life(0), 17);
+        bolt_at(&mut s, Target::Permanent(theirs));
+        settle(&mut s);
+        assert_eq!(damage(&s, theirs), 3 + extra);
+        bolt_at(&mut s, Target::Permanent(own));
+        settle(&mut s);
+        assert_eq!(damage(&s, own), 3);
+    }
+}
+
+/// The extra damage is the original source's, so a lifelink attacker
+/// gains it. Far Fortune's own attack trigger is increased too.
+#[test]
+fn far_fortune_extra_damage_comes_from_the_original_source() {
+    let (mut s, _) = fortune_board(4);
+    let hawk = put_onto_battlefield(&mut s, 0, "Vampire Nighthawk");
+    clear_summoning_sickness(&mut s, hawk);
+    s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, hawk);
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    assert_eq!(s.life(1), 20 - 2 - 3);
+    assert_eq!(s.life(0), 23);
+}
+
+/// Trample damage is divided before the one is added to each part.
+#[test]
+fn far_fortune_adds_after_trample_damage_is_divided() {
+    let (mut s, _) = fortune_board(4);
+    let wurm = put_onto_battlefield(&mut s, 0, "Siege Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    until_end_of_turn(
+        &mut s,
+        wurm,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+    );
+    put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "failed to reach blocks".into(),
+    );
+    s.declare_block();
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    // 2 to the blocker and 3 to the player become 3 and 4.
+    assert_eq!(s.life(1), 20 - 2 - 4);
+    assert_eq!(s.life(0), 20 + 3 + 4);
+}
+
+/// The damaged permanent's controller orders the increase and a
+/// prevention. Preventing all of it first leaves nothing to increase.
+#[test]
+fn far_fortune_and_prevention_apply_in_the_chosen_order() {
+    let mut outcomes = Vec::new();
+    for order in 0..2 {
+        let (mut s, _) = fortune_board(4);
+        let theirs = put_onto_battlefield(&mut s, 1, "Siege Wurm");
+        let object = s.game().state.permanents[theirs].as_ref().unwrap().object;
+        s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
+            combat: None,
+            transform: DamageTransform::Prevent(3),
+        }];
+        bolt_at(&mut s, Target::Permanent(theirs));
+        for _ in 0..10 {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|action| matches!(action, Action::ChooseMode { .. }))
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose_mode(&mut s, order);
+        settle(&mut s);
+        outcomes.push(damage(&s, theirs));
+    }
+    outcomes.sort_unstable();
+    assert_eq!(outcomes, [0, 1]);
+}
+
+#[test]
+fn far_fortune_without_abilities_adds_nothing() {
+    let (mut s, fortune) = fortune_board(4);
+    until_end_of_turn(&mut s, fortune, Modification::LoseAllAbilities);
+    bolt_at(&mut s, Target::Player(PlayerId(1)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+}
+
+/// Resolve a Divination that draws `count`, answering every replacement
+/// order, and return the cards drawn and whether an order was asked.
+fn draw(s: &mut Scenario, count: i32) -> (usize, bool) {
+    let card = force_new_card_in_hand(s, 0, "Divination");
+    s.game_mut().state[card].spell_effects = vec![Effect::draw_cards(count.into())];
+    s.set_player_mana_pool(0, "2U");
+    let before = s.zone_size(0, ZoneType::Hand) - 1;
+    cast_card(s, card);
+    let mut ordered = false;
+    for _ in 0..80 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::ChooseMode { .. }))
+        {
+            assert_eq!(s.action_space().player, Some(PlayerId(0)));
+            ordered = true;
+            choose_mode(s, 0);
+        } else if s.game().state.stack_objects.is_empty() {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    (s.zone_size(0, ZoneType::Hand) - before, ordered)
+}
+
+#[test]
+fn vnwxt_doubles_each_card_drawn_only_at_max_speed() {
+    let mut s = five_color_setup(&[VNWXT, "Divination"]);
+    put_onto_battlefield(&mut s, 0, VNWXT);
+    set_speed(&mut s, 0, 3);
+    assert_eq!(draw(&mut s, 3), (3, false));
+    set_speed(&mut s, 0, 4);
+    assert_eq!(draw(&mut s, 3), (6, false));
+}
+
+/// Two doublers each apply once to a draw, in the drawing player's order.
+#[test]
+fn vnwxt_stacks_with_another_draw_replacement() {
+    let mut s = five_color_setup(&[VNWXT, "Bard, King of Dale", "Divination"]);
+    put_onto_battlefield(&mut s, 0, VNWXT);
+    put_onto_battlefield(&mut s, 0, "Bard, King of Dale");
+    set_speed(&mut s, 0, 4);
+    assert_eq!(draw(&mut s, 2), (8, true));
+}
+
+#[test]
+fn vnwxt_removes_the_hand_limit_below_max_speed() {
+    let mut s = five_color_setup(&[VNWXT, "Gray Ogre"]);
+    put_onto_battlefield(&mut s, 0, VNWXT);
+    for name in ["Gray Ogre", "Forest", "Island"] {
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 0, name);
+        }
+    }
+    let held = s.zone_size(0, ZoneType::Hand);
+    assert!(held > 7);
+    s.advance_until(
+        |s| s.active_player() == 1,
+        "failed to reach the next turn".into(),
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Hand), held);
+}

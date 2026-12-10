@@ -774,6 +774,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             HasAbilitiesOfSource, AllCreatureTypes,
     );
     witnesses!(out, ReplacementEffect;
+        ActiveIf {
+            active_if: Condition::HasMaxSpeed,
+            effect: Box::new(ReplacementEffect::EntersPrepared),
+        },
         AsEntersChoose {
             kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
         },
