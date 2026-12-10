@@ -1722,6 +1722,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "put_into_graveyard_this_turn": "put into the graveyard this turn",
         "discarded_this_turn": "discarded this turn",
         "counters": "stash counters",
+        "chosen_creature_type": "chosen creature type",
     },
     managym.StackObject: {
         "cast_from_graveyard": "cast from graveyard",
@@ -1786,6 +1787,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",
         "life_lost": "lost N life",
+        "created_tokens": "created a token",
     },
     managym.Player: {
         "id": "the player's alias",
@@ -2727,7 +2729,8 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert "; copy of D" in text
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
-        "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled."
+        "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
+        "created a token."
         in text
     )
 

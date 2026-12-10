@@ -6,3 +6,4 @@
 {"id":"82e01706-ab45-4e52-9ee1-7070567234fd","set":"tecl","layout":"token","name":"Treefolk","type_line":"Token Creature — Treefolk","mana_cost":"","colors":["G"],"power":"3","toughness":"4","oracle_text":"Reach","keywords":["Reach"]}
 {"id":"3d2f5d31-a1c6-465f-b518-b40acdfab8aa","set":"tecl","layout":"token","name":"Mutavault","type_line":"Token Land","mana_cost":"","colors":[],"oracle_text":"{T}: Add {C}.\n{1}: This token becomes a 2/2 creature with all creature types until end of turn. It's still a land.","keywords":[]}
 {"id":"b3c0ff23-6c20-4637-99d6-6cbca26d75ba","set":"tecl","layout":"token","name":"Worm","type_line":"Token Creature — Worm","mana_cost":"","colors":["B","G"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"cf36b5f2-e699-41c0-ae89-23cd9c414b54","set":"tecl","layout":"token","name":"Elk","type_line":"Token Creature — Elk","mana_cost":"","colors":["G"],"power":"3","toughness":"3","oracle_text":"","keywords":[]}
