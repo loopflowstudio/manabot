@@ -159,6 +159,26 @@
     "text_box": "Whenever an artifact you control enters, this emblem deals 3 damage to any target."
   },
   {
+    "key": "emblem.oko_shadowmoor_scion",
+    "label": "Emblem — Oko, Shadowmoor Scion",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 3, "toughness": 3}},
+          {"AddKeywords": ["vigilance", "hexproof"]}
+        ]
+      }
+    ],
+    "text_box": "Creatures you control of the chosen type get +3/+3 and have vigilance and hexproof."
+  },
+  {
     "key": "emblem.professor_dellian_fel",
     "label": "Emblem — Professor Dellian Fel",
     "abilities": [

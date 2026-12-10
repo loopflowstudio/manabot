@@ -1903,6 +1903,7 @@ mod tests {
             production: ManaProduction::Output {
                 source: None,
                 tapped: None,
+                then: vec![],
             },
             resume: Some(Box::new(Decision::Payment(PaymentProgress::new(
                 actor,
@@ -2049,6 +2050,7 @@ mod tests {
                 production: ManaProduction::Output {
                     source: None,
                     tapped: None,
+                    then: vec![],
                 },
                 resume: None,
             },
@@ -2105,6 +2107,7 @@ mod tests {
                 walk: Some(Box::new(crate::flow::decision::SelectionWalk {
                     from: crate::state::ability::ObjectSelector::Selected,
                     own: true,
+                    by_you: false,
                     min: 0.into(),
                     max: None,
                     max_total_power: None,

@@ -469,7 +469,7 @@ export function possessive(name: string): string {
 
 /** Stack badges for prepare-spell identity and the flashback exit replacement. */
 export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
-  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
+  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback', entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`].filter((tag): tag is string => Boolean(tag));
 }
 
 /**

@@ -26,6 +26,7 @@ impl Projection<'_> {
         let mut shown_hand = BTreeMap::<CardDefId, u32>::new();
         let mut preparations = Vec::new();
         let mut counters = Vec::new();
+        let mut emblem_choices = Vec::new();
         visit_visible_cards(game, &visible, |object, zone| {
             if matches!(zone, ZoneType::Battlefield | ZoneType::Stack) {
                 return;
@@ -46,6 +47,9 @@ impl Projection<'_> {
             if let Some(object_counters) = game.state.object_counters.get(&object) {
                 counters.push((node, object_counters));
             }
+            if let Some(choice) = record.emblem_choice() {
+                emblem_choices.push((node, choice));
+            }
             if zone == ZoneType::Graveyard {
                 runtime_facts::graveyard_card_programs(
                     &game.state.turn,
@@ -58,6 +62,9 @@ impl Projection<'_> {
                 preparations.push((node, object, source));
             }
         });
+        for (node, choice) in emblem_choices {
+            self.entry_answer(node, choice)?;
+        }
         for (node, counters) in counters {
             for counter in counters.iter() {
                 self.nodes[node].programs.push(program(&counter)?);
