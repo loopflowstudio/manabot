@@ -233,28 +233,23 @@ impl ContentPack {
                 }
                 let card = &row.definition;
                 names.insert(card.name.clone(), Some(id));
-                if !row.fixture && card.types.is_artifact() {
-                    artifacts.insert(card.name.as_str());
-                }
-                if !row.fixture {
-                    if card.types.is_land() {
-                        lands.insert(card.name.as_str());
-                    } else {
-                        nonlands.insert(card.name.as_str());
-                    }
-                }
-                if let Some(inset) = &card.inset {
-                    let face = inset.characteristics();
+                let inset = card.inset.as_ref().map(|inset| inset.characteristics());
+                if let Some(face) = inset {
                     names.entry(face.name.clone()).or_insert(None);
-                    if !row.fixture && face.types.is_artifact() {
-                        artifacts.insert(face.name.as_str());
+                }
+                if row.fixture {
+                    continue;
+                }
+                let faces = std::iter::once((&card.name, &card.types))
+                    .chain(inset.map(|face| (&face.name, &face.types)));
+                for (name, types) in faces {
+                    if types.is_artifact() {
+                        artifacts.insert(name.as_str());
                     }
-                    if !row.fixture {
-                        if face.types.is_land() {
-                            lands.insert(face.name.as_str());
-                        } else {
-                            nonlands.insert(face.name.as_str());
-                        }
+                    if types.is_land() {
+                        lands.insert(name.as_str());
+                    } else {
+                        nonlands.insert(name.as_str());
                     }
                 }
             }

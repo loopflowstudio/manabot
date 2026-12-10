@@ -331,7 +331,7 @@ impl<'game> Projection<'game> {
             ..
         } = offer;
         // The ask says whether mana is paid at all; each offer states its price.
-        let free = &(*cost == PlayCost::WithoutPayingManaCost);
+        let free = *cost == PlayCost::WithoutPayingManaCost;
         let mut listed = zones.iter();
         let first = listed.next().unwrap_or(ZoneType::Exile);
         self.ask_text = if listed.next().is_none() {

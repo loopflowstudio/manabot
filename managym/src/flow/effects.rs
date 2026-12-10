@@ -37,6 +37,13 @@ fn is_skip(record: &ContinuousEffect, you: PlayerId, player: PlayerId, what: Ski
         if effect.skips(you, player, what))
 }
 
+/// [`is_skip`] over whichever players hold `record`.
+fn held_skip(record: &ContinuousEffect, player: PlayerId, what: Skipped) -> bool {
+    (0..2)
+        .map(PlayerId)
+        .any(|you| record.affects_player(you) && is_skip(record, you, player, what))
+}
+
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
     /// fixed at resolution (CR 611.2c) shares that timestamp.
@@ -481,10 +488,7 @@ impl Game {
             return;
         }
         self.state.effects.retain(|record| {
-            let spends = spent > 0
-                && (0..2).map(PlayerId).any(|you| {
-                    record.affects_player(you) && is_skip(record, you, player, Skipped::Turn)
-                });
+            let spends = spent > 0 && held_skip(record, player, Skipped::Turn);
             spent -= u32::from(spends);
             !spends
         });
@@ -492,11 +496,7 @@ impl Game {
 
     /// The turn `player` skipped combat in is over, so its records end.
     pub(crate) fn end_skipped_combat_phases(&mut self, player: PlayerId) {
-        self.end_effects(|record| {
-            (0..2).map(PlayerId).any(|you| {
-                record.affects_player(you) && is_skip(record, you, player, Skipped::CombatPhases)
-            })
-        });
+        self.end_effects(|record| held_skip(record, player, Skipped::CombatPhases));
     }
 
     /// Whether `player`'s life total can't change (CR 119.7).
