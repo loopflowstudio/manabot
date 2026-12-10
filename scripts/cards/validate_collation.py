@@ -178,9 +178,10 @@ def read_unopened_packs(code: str, limit: int = PACKS) -> list[dict[str, int]]:
     return packs
 
 
-def refresh() -> None:
-    sets = {}
-    for code in SETS:
+def refresh(codes: list[str] | None = None) -> None:
+    """Rewrite the fixture; ``codes`` replaces only those sets' samples."""
+    sets = json.loads(FIXTURE.read_text(encoding="utf-8"))["sets"] if codes else {}
+    for code in codes or SETS:
         collation = load_collation(code)
         packs = read_unopened_packs(code)
         sets[code] = {
@@ -189,6 +190,7 @@ def refresh() -> None:
             **summarize(packs, cards_by_name(collation)),
         }
         print(f"{code}: {len(packs)} packs", file=sys.stderr)
+    sets = dict(sorted(sets.items()))
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
     FIXTURE.write_text(
         json.dumps(
@@ -294,7 +296,7 @@ def main() -> None:
     parser.add_argument("--set", type=str.lower, action="append", dest="sets")
     args = parser.parse_args()
     if args.refresh:
-        refresh()
+        refresh(args.sets)
     if args.table:
         print(table(args.packs, args.sets))
 

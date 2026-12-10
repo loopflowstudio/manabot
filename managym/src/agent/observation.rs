@@ -2012,8 +2012,9 @@ impl Observation {
             attached_to: permanent
                 .attached_to
                 .and_then(|attachment| match attachment {
-                    // A host exiled to pay a cost is gone before state-based
-                    // actions unattach this (CR 400.7).
+                    // A host that left while a cost was paid or mid-resolution
+                    // is gone before state-based actions unattach this
+                    // (CR 400.7, 704.3).
                     AttachmentTarget::Permanent(object) => game
                         .lookup_current_permanent(object)
                         .ok()

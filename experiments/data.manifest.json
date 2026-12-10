@@ -3230,6 +3230,22 @@
    "sha256": "10c783b1f86779b757e3f6f76af62881a023e28641a16a382bbc0d5aee85618d",
    "bytes": 1472
   },
+  "experiments/data/eoe/corpus-v1/corpus.json": {
+   "sha256": "bbc8b653d5bae496506136f1dad832f65cf5921b68feb30703962f397535f02c",
+   "bytes": 92168598
+  },
+  "experiments/data/eoe/corpus-v1/games.csv.gz": {
+   "sha256": "130e7e7580a1cb4b4f635411d187a078bc7bdd9dd3436ef5ff7535e14cadaf1b",
+   "bytes": 45587793
+  },
+  "experiments/data/eoe/corpus-v1/source.json": {
+   "sha256": "f53e71f4bec71ff6f92fedec25a08774dc653bc0e9310d79d19182e4cdc3352e",
+   "bytes": 500
+  },
+  "experiments/data/eoe/pools-v1/corpus.json": {
+   "sha256": "135ea931ee3a0384940342e371fbef264c9143b9254f455ef84cba0aeeb3895a",
+   "bytes": 15304497
+  },
   "experiments/data/etu105/analysis.json": {
    "sha256": "8ab016910bbe20158e932672c92e17757a41bf2a8da5b986f36df2fd7441263a",
    "bytes": 14349
