@@ -237,11 +237,11 @@ def publish_corpora(sets: tuple[SyntheticPopulation, ...] = TARGET_SETS) -> list
 
 def report() -> Report:
     return Report(
-        title="Frozen 40-card Limited deck corpora for zero-17Lands sets (FIN, MSH, SPM, TMT, HOB)",
+        title="Can we build usable Limited decks for sets with no 17Lands data?",
         summary=(
-            "Zero-17Lands Limited deck synthesizer calibrated against frozen 17Lands TLA "
-            "trophy decks and validated across FIN, MSH, SPM, TMT, and HOB (4,000 pools "
-            "each, 3,600 train / 400 held-out) with local sequential CPU native-v4 smoke games."
+            "Yes, well enough to train on. FIN, SPM, TMT and HOB are ready; MSH waits on "
+            "engine defect 9ae330. The decks are legal and play normally, but the builder "
+            "does not know which cards are good."
         ),
         tier="experiment",
         verdict="kept",
@@ -256,8 +256,9 @@ def report() -> Report:
             "hob",
         ),
         revisit=(
-            "Revisit once real 17Lands trophy dumps or a trained zero-shot deck generator "
-            "(E0/MTG-792) closes more than 60% of the gap to target-native deck likelihood.",
+            "When a target set gets real 17Lands trophy decks.",
+            "When a learned deck generator (MTG-792) is ready to compare.",
+            "If models trained on synthetic decks do worse on real decks.",
         ),
         evals=(),
         perf=(),

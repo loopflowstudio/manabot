@@ -1,51 +1,62 @@
-# Frozen 40-card Limited deck corpora for zero-17Lands sets (FIN, MSH, SPM, TMT, HOB)
+# Can we build usable Limited decks for sets with no 17Lands data?
 
-All five complete non-17Lands sets on `main` (`FIN`, `MSH`, `SPM`, `TMT`, `HOB`) now have deterministic, frozen 4,000-pool (`3,600 train` / `400 held_out`) 40-card Limited corpora published to R2 and wired into `experiments/data.manifest.json`. Together with the four 17Lands trophy sets (`FDN`, `VOW`, `FRA`, `TLA`), curriculum training and cross-set Scene evaluation can now address all nine complete sets uniformly through `manabot.recipes.limited_pools.corpus_input()`.
+**Yes, well enough to train on.** FIN, MSH, SPM, TMT and HOB each now have 4,000 frozen 40-card decks (3,600 train, 400 held out), so all nine complete sets load through `manabot.recipes.limited_pools.corpus_input()`. Use FIN, SPM, TMT and HOB now. Hold MSH until engine defect `9ae330` is fixed: one of its 64 test games crashed.
 
-Across all 20,000 synthesized decks, every deck is format-legal (`0` issues), exactly 40 cards, 16–18 lands, and 100% castable from its own mana base, covering **100.0% of playable nonbasic cards in every target set** (`1,190/1,190` unique cards across the five sets) with all ten two-color guilds balanced in both splits. In local sequential CPU `native-v4` heuristic smoke games (32 disjoint held-out paired deals = 64 games per set, `$0.00` GPU spend), `FIN`, `SPM`, `TMT`, and `HOB` completed `256/256` games with zero errors and `32/32` verified replays. `MSH` completed `63/64` games (`8/8` verified replays) and exposed one real `managym` engine bug on a legal Teamwork + filter-land board (`deal=2 swap=0 seed=79204`, filed as engine defect Task `9ae330`).
+These are structurally sound decks, not drafted ones. The builder has no idea which cards are good, so treat results on them as a test of playing unfamiliar cards, not as a measure of strength in a real draft metagame.
 
-## Main results
+## What we got
 
-| Set | Collation tier | Playable nonbasics | Main coverage | Mean lands (nonbasics) | Creatures (spell %) | Mean MV | Min guild (train / HO) | Smoke (`native-v4`) | Mean / p50 turns | On-play WR | Replay |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| `FIN` | Collation-weighted | 328 | 328 / 328 (100.0%) | 16.85 (1.68) | 12.4 (53.5%) | 2.94 | 351 / 31 | 64 / 64 (0 err, 0 trunc) | 20.4 / 18.0 | 57.8% | 8 / 8 |
-| `MSH` | Set-catalog | 276 | 276 / 276 (100.0%) | 16.85 (1.86) | 14.3 (61.8%) | 2.91 | 351 / 29 | 63 / 64 (1 err*, 0 trunc) | 18.8 / 18.0 | 57.1% | 8 / 8 |
-| `SPM` | Set-catalog | 188 | 188 / 188 (100.0%) | 16.84 (1.76) | 13.8 (59.6%) | 2.83 | 352 / 31 | 64 / 64 (0 err, 0 trunc) | 18.6 / 17.0 | 51.6% | 8 / 8 |
-| `TMT` | Booster-collated | 210 | 210 / 210 (100.0%) | 16.85 (1.70) | 14.8 (63.9%) | 2.91 | 353 / 28 | 64 / 64 (0 err, 0 trunc) | 25.2 / 23.0 | 57.8% | 8 / 8 |
-| `HOB` | Booster-collated | 188 | 188 / 188 (100.0%) | 16.84 (1.73) | 14.6 (63.0%) | 2.83 | 346 / 35 | 64 / 64 (0 err, 0 trunc) | 20.4 / 17.0 | 57.8% | 8 / 8 |
+| Set | How pools were made | Nonbasic cards used | Training decks per card: fewest / median | Mean lands | Creature share of spells | Mean mana value | Heuristic games finished | Median turns |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| FIN | Catalog draws, booster odds | 328 / 328 | 1 / 182.5 | 16.85 | 53.5% | 2.94 | 64 / 64 | 18 |
+| MSH | Catalog draws, flat odds | 276 / 276 | 63 / 288 | 16.85 | 61.8% | 2.91 | **63 / 64** | 18 |
+| SPM | Catalog draws, flat odds | 188 / 188 | 27 / 392 | 16.84 | 59.6% | 2.83 | 64 / 64 | 17 |
+| TMT | Opened boosters | 210 / 210 | 2 / 317.5 | 16.85 | 63.9% | 2.91 | 64 / 64 | 23 |
+| HOB | Opened boosters | 188 / 188 | 8 / 389.5 | 16.84 | 63.0% | 2.83 | 64 / 64 | 17 |
 
-\* `MSH` `deal=2 swap=0 seed=79204` hit `_managym.PyAgentError: empty non-terminal action space: LookAndSelect` at decision step 62 (see [Engine defect uncovered by MSH smoke](#engine-defect-uncovered-by-msh-smoke)).
+All 20,000 decks are legal, have exactly 40 cards and 16–18 lands, and have a land source for every color they need. Each color pair has 346–372 training and 28–54 held-out decks per set. No held-out deck duplicates a training deck.
 
-Every set met all structural invariants across all 4,000 pools (`3,600` train / `400` held-out via `mtg-282-held-out-v1`):
+**Every card appears, but not every card gets practice.** One FIN card (`Muldrotha, the Gravetide`) is in a single training deck, and six FIN and six TMT cards are in no held-out deck. Expect little learning, and no held-out measurement, for those rare bonus-sheet cards.
 
-- **Zero legality or castability failures:** `0` `Limited.issues()`, `0` unsupported pools, `0` uncastable spells, `100.0%` exact 40-card decks, and `100.0%` in 16–18 lands.
-- **Full card-file coverage:** Every authored nonbasic card in all five sets appears in main decks (`100.0%` main and pool coverage), including multi-color cards via the 20% single-pip splash rate and 2% five-color fixing rate (covering cards such as `SPM`'s `Cosmic Spider-Man`).
-- **Balanced archetype splits:** Every guild has `346–372` training decks and `28–54` held-out decks, leaving ample disjoint pools for the 160 paired `EXTRA_DEALS` used in multi-set evaluation.
+**Rarity means different things in different sets.** FIN, TMT and HOB follow booster odds, so rares are rare. MSH and SPM draw almost evenly from the catalog, so their rares turn up far more often than in a real draft. A comparison between the two groups mixes set difficulty with this difference.
 
-## Calibration against frozen 17Lands TLA trophy decks
+## How the games look
 
-Running the identical zero-17Lands synthesizer on `TLA` (using only `managym` card definitions and Play Booster collation) reproduces the macro structure and game pacing of the 8,732 frozen 17Lands `TLA` trophy decks closely:
+The decks play like Magic: across 320 heuristic mirror games, the 319 that finished all had a winner, with none cut off. TMT games ran longest (mean 25.2 turns versus 18.6–20.4 elsewhere). It also has the highest creature share, and board stalls are a plausible cause, but we did not check.
 
-| Metric | `TLA` 17Lands (8,732 pools) | `TLA` synthetic (4,000 pools) | Difference |
-| --- | ---: | ---: | ---: |
-| Mean lands / nonbasic lands | 16.78 / 1.63 | 16.84 / 1.79 | +0.06 / +0.16 |
-| Mean creatures (spell share) | 13.63 (58.5%) | 14.23 (61.4%) | +0.60 (+2.9 pp) |
-| Mean mana value | 2.83 | 2.86 | +0.03 |
-| MV curve (1 / 2 / 3 / 4 / 5 / 6+) | 12.6 / 35.7 / 24.8 / 14.3 / 8.8 / 3.8% | 11.7 / 35.1 / 25.6 / 15.3 / 8.4 / 3.9% | within ±1.0 pp |
-| Main-deck card coverage | 325 / 342 (95.0%) | 336 / 342 (98.2%) | +3.2 pp |
-| Copy multiplicity (1× / 2× / 3× / 4×) | 81.9 / 15.5 / 2.2 / 0.4% | 94.4 / 5.5 / 0.1 / 0.0% | +12.5 pp 1× |
-| Uncastable spell decks | 10 (0.11%) | 0 (0.00%) | −10 |
-| Smoke turns: mean / p50 / p90 (64 games) | 21.1 / 20.0 / 30.4 | 21.0 / 19.5 / 28.0 | −0.1 / −0.5 / −2.4 |
-| Smoke mean decisions / game | 263.4 | 286.1 | +22.7 |
-| Smoke on-play win rate (`native-v4`) | 70.3% (45 / 64) | 48.4% (31 / 64) | −21.9 pp |
+Play-first win rates were 51.6–57.8%. With 64 games from 32 deck pairs, each carries roughly ±12 points, so these show nothing lopsided and cannot rank sets.
 
-### What changed beyond the macro numbers
+## Are they like real decks?
 
-1. **More singleton decks than real drafts.** Real 17Lands trophy drafts concentrate on repeat playables seen across a 24-pack table (`15.5%` 2-ofs, `2.2%` 3-ofs). Opening 8 independent Play Boosters per pool produces flatter, more singleton main decks (`94.4%` 1-ofs, `5.5%` 2-ofs) — a slight advantage for broad card-file exposure, and a clear limit if exact draft copy-frequency fidelity is needed.
-2. **Even guild mix vs metagame skew.** Real `TLA` trophy decks skew 3.8× between the most and least winning guilds (`1,409` `UW` vs `365` `BR` in train). The synthesizer balances all 10 guilds evenly (~360 train / ~40 held-out each), matching our curriculum goal of uniform card and archetype exposure without knowing within-color card power.
-3. **Gameplay pacing holds across sets.** Across all five target sets and both `TLA` arms, `native-v4` mirrors ran to clean decisive finishes with zero draws and zero truncations, median lengths of 17–23 turns (`TMT` ran slightly longer at p50 23 / mean 25.2 turns, reflecting its higher creature density and board stalls), and realistic 52–58% on-play win rates across the five target sets. The 6 cards uncovered in `tla_synthetic` (`Bloodchief Ascension`, `Dark Depths`, `Eladamri's Call`, `Insurrection`, `Training Grounds`, `Treetop Village`) are rare `TLE` bonus-sheet printings, two of which (`Dark Depths`, `Training Grounds`) are also absent from all 8,732 real trophy main decks.
+In structure, yes. We ran the same builder on TLA, where real 17Lands trophy decks exist:
 
-## Engine defect uncovered by MSH smoke
+| | Real TLA trophy decks | Synthetic TLA decks |
+| --- | ---: | ---: |
+| Decks | 8,732 | 4,000 |
+| Mean lands | 16.78 | 16.84 |
+| Mean mana value | 2.83 | 2.86 |
+| Creature share of spells | 58.5% | 61.4% |
+| Card entries that are one-ofs | 81.9% | 94.4% |
+| Most / least common training color pair | 3.9× | about even, by design |
+| Heuristic game length, mean turns (64 games) | 21.1 | 21.0 |
+| Play-first win rate (64 games) | 70.3% | 48.4% |
+
+**Much of this match is built in.** The builder's land counts, mana curve and creature targets are constants set in advance, and its source calls the curve "empirical 17Lands." Land counts average 16.83 from those constants alone. The corpora use no 17Lands data *for the target sets*, but TLA is not an independent test of them. Game length is the more informative match, and it is one 64-game sample.
+
+Two differences matter:
+
+- **Too many one-ofs.** Drafters pick up duplicates of good commons; our builder adds noise and penalizes repeats. This broadens card exposure but understates how often a strong common appears.
+- **No sense of card quality.** Trophy decks won seven games; ours are chosen by curve and color. We did not play synthetic decks against real ones, so the strength gap is unmeasured. The play-first gap is also unresolved: it compares small samples of different decks.
+
+## What to do next
+
+- **Train on FIN, SPM, TMT and HOB alongside the four real sets.** With TLA, FDN, VOW and FRA that is eight sets. The existing `curriculum_2x2` still lists only the original four, because editing it would change held evaluation environments; the first nine-set experiment should import `limited_pools` instead.
+- **Fix `9ae330`, then rerun the MSH check** against the same frozen decks. Other crashes may remain: zero failures in 64 games is still compatible with a rate near 5%, and no training decks were played.
+- **Report real and synthetic sets separately** in any Scene evaluation. Otherwise deck construction passes for set difficulty.
+
+Revisit when a target set gets real 17Lands data, when a learned deck generator (MTG-792) is ready to compare, or if models trained here do worse on real decks.
+
+## Appendix: MSH engine defect
 
 `MSH` `deal=2 swap=0 seed=79204` (`held_out[4]` vs `held_out[5]`) failed deterministically at decision step 62 with:
 
@@ -61,13 +72,7 @@ Root cause (filed as engine defect Task `9ae330`):
 
 The MSH deck pair and corpus are format-legal and valid; the bug lives in `managym`'s Teamwork tap filter rather than deck synthesis. Keeping the failing seed and filing `9ae330` preserves an honest regression test once the engine fix lands.
 
-## Recommendation & revisit criteria
-
-- **Use `FIN`, `SPM`, `TMT`, and `HOB` immediately** alongside `FDN`, `VOW`, `FRA`, and `TLA` via `manabot.recipes.limited_pools.corpus_input()` for multi-set curriculum training (`E4`) and cross-set Scene evaluation (`8` clean sets, `1,760+` playable cards today).
-- **Gate `MSH` self-play training and large-scale eval on engine defect Task `9ae330`.** Once `retain_payable_teamwork_taps` is fixed on `main`, re-run `uv run python -m experiments.synthetic_limited_corpora validate` without regenerating the frozen MSH corpus to confirm `64/64` clean games (`0` errors).
-- **Revisit** synthetic corpora once real 17Lands trophy dumps become available for a set or a trained zero-shot deck generator (`E0`/`MTG-792`) closes more than 60% of the gap to target-native deck likelihood (particularly copy-count concentration and within-color power selection).
-
-## Synthesis design summary
+## Appendix: how decks are built
 
 - **Collation tiers (`manabot/recipes/limited_synthesis.py`, `SYNTHESIS_VERSION="v1"`):**
   - `TMT`, `HOB`, and the `TLA` calibration control open native Play Boosters via `managym.format.BoosterCollation.of_set(code, arena=True)`.
@@ -76,10 +81,11 @@ The MSH deck pair and corpus are format-legal and valid; the bug lives in `manag
 - **Deck sculpting:** 400 decks per guild across all 10 two-color pairs, split 90/10 by `mtg-282-held-out-v1`, 20% single-pip splash rate (2% five-color fixing on sets with 4+-color cards), 16/17/18 land counts, 56–70% creature share targets, MV 2–3 curve peak, on-color nonbasic fixing lands, and Karsten pip-weighted basic-land bases.
 - **Frozen E1/E3 isolation:** `manabot/recipes/limited_pools.py` keeps the 9-set registry separate from `experiments/deck_schedule_eval.py`, `manabot/pools.py`, and `manabot/recipes/tla_trophy_pools.py` so held Etude `source_bundle_sha256` environments remain untouched.
 
-## Provenance
+## Appendix: provenance
 
 - **Run commit:** `471bb773664b3b9b79925b95fb5f6a6811101db0` (2026-12-09)
 - **Compute & cost:** Local sequential CPU only (`$0.00` GPU rental, `0` Etude training/eval rentals; generation `58s`, validation + 448 heuristic games + 56 replay checks `44s`).
+- **Retention:** The raw validation summary (`out/synthetic_limited_corpora/validation.json`) was not retained, so the smoke-game and synthetic-TLA numbers rest on the figures recorded when the run finished. Deck structure, guild and exposure numbers for the five sets and real TLA were recomputed on 2026-12-09 from the frozen files, whose digests match the manifest.
 - **Commands run:**
   - `uv run python -m experiments.synthetic_limited_corpora generate`
   - `doppler run -p manabot -c prd -- uv run --extra artifacts python -m experiments.synthetic_limited_corpora validate`
