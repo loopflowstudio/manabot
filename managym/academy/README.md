@@ -291,8 +291,9 @@ The target rounds up to whole worlds after pruning. Native physical-deal samplin
 rollouts (`managym.search.rollout_values`) and bound Commands remain
 authoritative; the two-KL numerical update (`regularized_update`) lives beside
 them in `managym.search`. Full legal probabilities, compatible signed values and
-a batched current-view `ObservationBatch` evaluator (`observation_layout()` and
-`evaluate(batch)`) are mandatory. Actions below the configured prior floor
+a batched current-view evaluator (`observation_layout()` returning an
+`ObservationLayout` or `DecisionFormat`, and `evaluate(batch)` over the
+matching `ObservationBatch` or `DecisionRows`) are mandatory. Actions below the configured prior floor
 (0.01 by default) are pruned with
 exact zero target weight (playing immediately without rollouts if only one
 clears the floor), and receipts retain the searched action set so Watch labels

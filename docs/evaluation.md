@@ -582,8 +582,9 @@ searcher = checkpoint_player(ref).model_copy(
 
 Pooled search requires `sampling="physical_deal"` and compact rollout evidence
 (the default). It draws worlds from open decklists with the same sampler as
-Academy. The checkpoint must have a signed-outcome critic and take
-observation-only inputs. The optional prior floor defaults to zero. If it leaves
+Academy. Compatible v11 and Scene checkpoints (observation-only inputs and a
+signed-outcome critic) are admitted on Torch and Apple Silicon MLX. The
+optional prior floor defaults to zero. If it leaves
 one offer, search commits that offer without drawing worlds. You can specify
 `worlds` rollouts per searched offer or a `rollouts` target per decision. Search
 divides the target by the number of offers that survive pruning and rounds the
@@ -1014,14 +1015,17 @@ its own decisions.
 ### Contract, calibration, and deal panels
 
 - **Chooser boundary and determinism.** `DecisionContext` exposes the resident
-  `Evaluator` (`prepare`, `forward`), `layout`, acting seat `actor`, root
+  `Evaluator` (`prepare`, `forward`), `layout` (`managym.ObservationLayout` for
+  v11 or `managym.search.DecisionFormat` for Scene), acting seat `actor`, root
   viewer `prior`, retained native `offers` in order, checkpoint
   `action_overflow`, decision `seed`, `deadline`,
   `check_deadline()`, `threads`, `rollout_values(roots, depth=...)`, lazy
   `draw_worlds(n)` backed by seeded
   clone-and-determinize (`physical_search_worlds`), and optional
   `bucket: DecisionBucket | None` (populated during live legs with turn phase,
-  decision kind, stack size, retained offer count, and `max_prior`). The harness
+  decision kind, stack size, retained offer count, and `max_prior`). Both v11
+  and Scene checkpoints run `flat_mirror`, `mirror_tree`, and
+  `search_benchmark` on Torch and Apple Silicon MLX. The harness
   owns the per-decision clock, the seeded action convention, the live `Env`
   step, and Command replay. Two live games that differ only in hidden
   information present equivalent `DecisionContext` inputs and produce the same
@@ -2024,8 +2028,9 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
 
 ### Search benchmark
 
-To search over determinized worlds, use a checkpoint that supports search
-with `--search flat_mirror --decklists open`. Measure search lift against
+To search over determinized worlds, use a compatible v11 or Scene checkpoint
+(on Torch or Apple Silicon MLX) with `--search flat_mirror --decklists open`.
+Measure search lift against
 `--search none --decklists open` with the same checkpoint, precision, game
 clock and deck schedule. Report raw open minus raw closed separately as the
 deck disclosure effect.
