@@ -535,6 +535,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         target_divisions: Vec::new(),
         attached: None,
         x: 0,
+        linked_set: None,
         loyalty_change: None,
         acquired: None,
         paid: Default::default(),

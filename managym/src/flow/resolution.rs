@@ -1,4 +1,5 @@
 use super::history_reads::PlayerHistoryFact;
+use crate::state::ability::AbilitySet;
 use crate::state::ability::{InlineTrigger, ObjectClause, TriggerEvent, TriggerProgram};
 use crate::state::permission::PlayDuration;
 // resolution.rs
@@ -1456,32 +1457,6 @@ impl Game {
         Some(crate::state::ability::LinkedAbilitySource { creator, set })
     }
 
-    /// "Except it has this ability": the retained ability stays linked to
-    /// what the permanent exiled (CR 607.2a), although the copy establishes a
-    /// new printed set. The old links stay for abilities already on the stack.
-    fn carry_exile_links(&mut self, source: ObjectId, before: crate::state::ability::AbilitySet) {
-        let after = self.printed_ability_set(source);
-        if after == before {
-            return;
-        }
-        let carried: Vec<_> = self
-            .state
-            .exile_links
-            .iter()
-            .filter(|link| {
-                link.source == source && link.ability_set == before && link.return_to.is_none()
-            })
-            .map(|link| crate::flow::trigger::ExileLink {
-                ability_set: after,
-                ..link.clone()
-            })
-            .filter(|link| !self.state.exile_links.contains(link))
-            .collect();
-        if !carried.is_empty() {
-            self.state.exile_links_mut().extend(carried);
-        }
-    }
-
     /// The link of `object`'s printed abilities (CR 607.2a), as its static
     /// abilities read cards exiled with it.
     pub(crate) fn linked_to_printed(
@@ -1492,6 +1467,22 @@ impl Game {
             creator: object,
             set: self.printed_ability_set(object),
         }
+    }
+
+    /// What the ability on `object` that brought `linked_set` with it names as
+    /// exiled; without one, the set of the object's printed abilities.
+    pub(crate) fn linked_with(
+        &self,
+        object: ObjectId,
+        linked_set: Option<AbilitySet>,
+    ) -> crate::state::ability::LinkedAbilitySource {
+        linked_set.map_or_else(
+            || self.linked_to_printed(object),
+            |set| crate::state::ability::LinkedAbilitySource {
+                creator: object,
+                set,
+            },
+        )
     }
 
     /// The printed ability set of `object`'s face now (or as it last
@@ -1585,6 +1576,12 @@ impl Game {
         // CR 113.7a: an activated ability exists independently of its source.
         // Source-relative effects still require the original battlefield object;
         // independent effects (such as drawing) resolve after that object leaves.
+        // CR 607.5: a retained ability reads the set it brought with it.
+        let (linked_face, linked_grant) = match ability.linked_set {
+            Some(AbilitySet::Printed(face)) => (face, None),
+            Some(AbilitySet::Acquired(key)) => (ability.source_definition_id, Some(key)),
+            Some(AbilitySet::Activated(_)) | None => (ability.source_definition_id, None),
+        };
         let frame = EffectFrame {
             program,
             copiable_ability: ability.copiable_ability,
@@ -1598,10 +1595,10 @@ impl Game {
                 .acquired
                 .and_then(|grant| grant.attachment)
                 .map(|attachment| attachment.grantor),
-            acquired: ability.acquired.map(|grant| grant.key),
+            acquired: linked_grant.or(ability.acquired.map(|grant| grant.key)),
             // The face it was activated from: a linked exile pairs with that
             // face's abilities even if the source turns over first (CR 607.2a).
-            ability_face: Some(ability.source_definition_id),
+            ability_face: Some(linked_face),
             completion: FrameCompletion::Ability(ability.id),
             resolutions_this_turn,
             ..EffectFrame::for_stack(ability.controller, effects, targets)
@@ -1729,6 +1726,7 @@ impl Game {
                             req,
                             &targeting,
                             source,
+                            stacked.linked_set(),
                             stacked.x(),
                             stacked.spent(),
                             stacked.follows_departure(),
@@ -4241,12 +4239,8 @@ impl Game {
                             *duration,
                         );
                     } else {
-                        let before = self.printed_ability_set(object);
                         self.supersede_copy_effects(object);
                         self.state[object].become_copy_of_values(values, faces, &exceptions);
-                        if *retain_ability {
-                            self.carry_exile_links(object, before);
-                        }
                     }
                 }
                 self.refresh_control();
@@ -6162,17 +6156,18 @@ impl Game {
         &'a self,
         requirement: &'a TargetRequirement,
         source: AbilitySource,
+        linked_set: Option<AbilitySet>,
         targeting: TargetingSource,
         x: i32,
         spent: &'a PaymentReceipt,
         follows_departure: bool,
     ) -> impl Iterator<Item = Target> + 'a {
-        let linked = self.linked_to_printed(source.object());
+        let linked = self.linked_with(source.object(), linked_set);
         self.target_candidates(&requirement.spec, targeting.controller, Some(linked))
             .filter(self.target_clause_filter(
                 requirement,
                 targeting,
-                Asker::Source(source.object()),
+                Asker::Linked(linked),
                 Some(source),
                 x,
                 spent,
@@ -6187,6 +6182,7 @@ impl Game {
         requirement: &TargetRequirement,
         targeting: &TargetingSource,
         source: AbilitySource,
+        linked_set: Option<AbilitySet>,
         x: i32,
         spent: &PaymentReceipt,
         follows_departure: bool,
@@ -6194,7 +6190,7 @@ impl Game {
         self.target_clause_filter(
             requirement,
             *targeting,
-            Asker::Source(source.object()),
+            Asker::Linked(self.linked_with(source.object(), linked_set)),
             Some(source),
             x,
             spent,

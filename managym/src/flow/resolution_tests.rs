@@ -532,6 +532,7 @@ fn stack(
                 target_divisions: Vec::new(),
                 x: 0,
                 loyalty_change: None,
+                linked_set: None,
                 acquired: None,
                 paid: Default::default(),
             })

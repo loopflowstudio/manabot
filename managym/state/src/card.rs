@@ -2574,6 +2574,14 @@ pub struct ActivatedAbilityDefinition {
     #[author(runtime)]
     #[serde(skip)]
     pub acquired: Option<AbilityGrant>,
+    /// CR 607.5: the set this ability was printed in or acquired with, kept
+    /// by "except it has this ability" so that the retained ability alone
+    /// stays linked to what it exiled before the copy. `None` reads the set
+    /// of the object that has the ability. Omitted from the ability's text,
+    /// like `acquired`; live announcements and stacked abilities record it.
+    #[author(runtime)]
+    #[serde(skip)]
+    pub linked_set: Option<crate::ability::AbilitySet>,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
 }

@@ -6735,6 +6735,35 @@ fn embalmed_token_has_the_cards_enters_ability() {
     assert_eq!(s.game().state.zones.size(ZoneType::Hand, player), hand + 1);
 }
 
+/// XMage `testCreatureExiledByEmbalmCreatureReturns`: the token's own
+/// "until this leaves" exile ends when the token leaves.
+#[test]
+fn a_permanent_exiled_by_an_embalmed_token_returns_when_it_leaves() {
+    use crate::support::game::{five_color_setup, put_onto_battlefield};
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::{activate_card, settle};
+    use cursecloth_wrappings::grant;
+    let mut s = five_color_setup(&[
+        "Cursecloth Wrappings",
+        "Banisher Priest",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    let card = grant(&mut s, "Banisher Priest");
+    activate_card(&mut s, card, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+
+    let token = permanent_named(&s, "Banisher Priest");
+    bolt_at(&mut s, Target::Permanent(token));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Banisher Priest")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
 #[test]
 fn embalm_exiles_as_a_cost_and_copies_with_no_mana_cost() {
     use crate::support::game::five_color_setup;
@@ -6772,7 +6801,9 @@ mod mimeoplasm {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         state::{
-            game_object::{ObjectId, Target},
+            ability::{Effect, ObjectSelector},
+            game_object::{ObjectId, PermanentId, Target},
+            predicate::CardPredicate,
             zone::ZoneType,
         },
     };
@@ -6894,6 +6925,99 @@ mod mimeoplasm {
             // 0/0 plus the six counters.
             assert_eq!((view.power, view.toughness), (6, 6), "{name}");
         }
+    }
+
+    const CHAMPION: &str = "Champion of the Clachan";
+
+    /// Activate `{2}` and copy the exiled card called `name`.
+    fn copy_exiled(s: &mut Scenario, ooze: PermanentId, name: &str) {
+        activate(s, ooze, 0);
+        let target = offered_targets(s)
+            .into_iter()
+            .find(|target| {
+                matches!(target, Target::ExiledCard(card) if s.game().state[*card].name == name)
+            })
+            .unwrap_or_else(|| panic!("{name} is offered"));
+        assert!(s.choose_target(target));
+        settle(s);
+    }
+
+    /// CR 607.5: the copied card's own linked ability pairs with nothing,
+    /// while the retained `{2}` still reads what this permanent exiled.
+    #[test]
+    fn a_copied_linked_ability_does_not_read_the_entry_exiles() {
+        let mut s = five_color_setup(&[NAME, CHAMPION, "Gray Ogre", "Lightning Bolt"]);
+        let cards = graveyard(&mut s, &[CHAMPION, "Gray Ogre"]);
+        cast_for(&mut s, 2);
+        select_card(&mut s, cards[0]);
+        select_card(&mut s, cards[1]);
+        settle(&mut s);
+        let ooze = permanent_named(&s, NAME);
+        copy_exiled(&mut s, ooze, CHAMPION);
+        activate(&mut s, ooze, 0);
+        assert_eq!(offered_targets(&s).len(), 2);
+        let ogre = offered_targets(&s)[0];
+        assert!(s.choose_target(ogre));
+        settle(&mut s);
+        copy_exiled(&mut s, ooze, CHAMPION);
+
+        // "When this leaves, return the exiled card": the Champion's, not ours.
+        super::resolve_effects(
+            &mut s,
+            0,
+            vec![Effect::destroy(ObjectSelector::each_you_control(
+                CardPredicate {
+                    named: Some(CHAMPION.into()),
+                    ..Default::default()
+                },
+            ))],
+        );
+        assert!(s.battlefield_permanents_named(0, CHAMPION).is_empty());
+        for card in cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    /// A Clone of the changed Mimeoplasm has `{2}` and exiled nothing.
+    #[test]
+    fn a_clone_of_the_copy_has_no_linked_exiles() {
+        let mut s = five_color_setup(&[
+            NAME,
+            "Gray Ogre",
+            "Wind Drake",
+            "Clone",
+            "Anthem of Champions",
+        ]);
+        s.force_permanent_on_battlefield(0, "Anthem of Champions");
+        let cards = graveyard(&mut s, &["Gray Ogre", "Wind Drake"]);
+        cast_for(&mut s, 2);
+        select_card(&mut s, cards[0]);
+        select_card(&mut s, cards[1]);
+        settle(&mut s);
+        let ooze = permanent_named(&s, NAME);
+        copy_exiled(&mut s, ooze, "Gray Ogre");
+
+        cast(&mut s, "Clone");
+        for _ in 0..30 {
+            if s.battlefield_permanents_named(0, "Gray Ogre").len() == 2 {
+                break;
+            }
+            s.advance_default_action();
+        }
+        let clone = *s
+            .battlefield_permanents_named(0, "Gray Ogre")
+            .iter()
+            .find(|id| **id != ooze)
+            .expect("the Clone entered as a copy of the Ooze");
+        s.set_player_mana_pool(0, "4");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offers = |s: &Scenario, id: PermanentId| {
+            s.action_space().actions.iter().any(
+                |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+            )
+        };
+        assert!(offers(&s, ooze));
+        assert!(!offers(&s, clone));
     }
 }
 
@@ -7286,6 +7410,41 @@ fn ketramose_triggers_for_an_exile_cost_before_the_ability_resolves() {
     assert_eq!(s.game().state.stack_objects.len(), 2);
     settle(&mut s);
     assert_eq!(s.life(0), 19);
+}
+
+/// Exiled as the cost that beholds it, Ketramose still sees itself leave
+/// (CR 603.10a).
+#[test]
+fn ketramose_sees_itself_exiled_to_pay_a_behold_cost() {
+    let mut s = five_color_setup(&[KETRAMOSE, "Glamer Gifter", "Champion of the Clachan"]);
+    let ketramose = put_onto_battlefield(&mut s, 0, KETRAMOSE);
+    let gifter = force_new_card_in_hand(&mut s, 0, "Glamer Gifter");
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, gifter);
+    for _ in 0..10 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        s.advance_default_action();
+    }
+    assert!(s.choose_target(Target::Permanent(ketramose)));
+    settle(&mut s);
+
+    let object = s.game().state.permanents[ketramose]
+        .as_ref()
+        .unwrap()
+        .object;
+    let champion = force_new_card_in_hand(&mut s, 0, "Champion of the Clachan");
+    s.set_player_mana_pool(0, "3W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = hand_size(&s);
+    cast_card(&mut s, champion);
+    crate::support::play::select_card(&mut s, object);
+    settle(&mut s);
+    assert_eq!(s.life(0), 19);
+    // The Champion left the hand and Ketramose drew its replacement.
+    assert_eq!(hand_size(&s), hand);
 }
 
 /// Record the combats and mains from the current step to the end step.
