@@ -184,13 +184,47 @@ control** and surface every priority window that offers a real choice
 (including empty combat and mana-only floats). Priority stop/F6 automation retains its
 Commands and is marked **auto** in the history; traces from before native
 skipping keep their recorded forced **Auto** steps. Training defaults,
-world identities, tensor inputs and frozen evidence are unchanged. Native
-`decision_context_json` summarizes already-observed choices and the current
-continuation; `decision_offer_subjects_json` binds the exact rule entity,
-incarnation and board display ID; `Env.decision` carries any viewer-visible
-folded copies on `Offer.aliases` (copied to `InteractionOffer.aliases` on the
-experience wire) so every copy on the board or in hand stays interactive and
-sends the canonical Command. Stack-target offers name the exact spell or
+world identities, tensor inputs and frozen evidence are unchanged.
+
+`decision_surface_view(env, viewer)` projects Academy's viewer-safe board,
+`decision_context`, stack entries, schedule, and effective battlefield details
+in one native pass directly from `DecisionView` (without constructing v11
+`Observation` or `ContinuationFrame` rows), validated against
+`LegacyHeroObservation` (`protocol/experience-v1.schema.json`):
+
+```python
+import managym
+from managym.experience_projection import decision_surface_view
+
+game = managym.Env(seed=42)
+game.reset([
+    managym.PlayerConfig("Alice", {"Mountain": 20, "Gray Ogre": 20}),
+    managym.PlayerConfig("Bob", {"Forest": 20, "Llanowar Elves": 20}),
+])
+for _ in range(2):  # keep both opening hands
+    game.step(0)
+
+actor = game.current_agent_index()
+acting = decision_surface_view(game, actor)
+waiting = decision_surface_view(game, 1 - actor)
+print(
+    acting["turn"]["step"],
+    acting["decision_context"]["stage"],
+    waiting["opponent"]["hand"],
+)
+# PRECOMBAT_MAIN_STEP priority []
+```
+
+Native `decision_context_json` and `decision_offer_subjects_json` read the same
+`DecisionView` directly: `decision_context_json` summarizes already-observed
+choices and the typed current decision holder/pending programs;
+`decision_offer_subjects_json` binds the exact rule entity, incarnation and
+board display ID; `Env.decision` carries any viewer-visible folded copies on
+`Offer.aliases` (copied to `InteractionOffer.aliases` on the experience wire)
+so every copy on the board or in hand stays interactive and sends the canonical
+Command. Academy's server prompt and turn helpers read `DecisionView` rather
+than v11 `Observation`, while `PolicyView(obs, ...)` remains intact on `0.3.x`
+for installed bot plugins. Stack-target offers name the exact spell or
 ability entry by its stack ID, including when one permanent has several
 abilities on the stack. Keep names
 the inherited target by its exact reference or marks it unavailable when
@@ -210,7 +244,8 @@ the permanent imposing it. For example, a creature that Void Winnower
 prevents from blocking shows a Can't block badge with Void Winnower as its
 source. Inspect combines these sources with recorded effects.
 Firebending X keeps its printed X because its trigger
-determines the amount on resolution. The details travel with `decision_surface_view` without altering
+determines the amount on resolution. `decision_surface_view` includes these
+details in its single native `DecisionView` pass without altering
 `Observation` or default `serialize_observation()`. These read-only projections
 introduce no legal actions or editable payment transaction. Other viewers
 receive only public ownership/kind and committed facts. Earlier recordings
