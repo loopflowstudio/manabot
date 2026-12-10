@@ -163,7 +163,9 @@ fn cr_103_8a_starting_player_skips_the_whole_first_draw_step() {
         state::ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
     };
 
-    let mut s = five_color_setup_at_first_upkeep(&["Gray Ogre"]);
+    let cards = deck(&[("Mountain", 36), ("Gray Ogre", 4)]);
+    let mut s = Scenario::new(cards.clone(), cards, 103);
+    assert_eq!(s.current_step(), StepKind::Upkeep);
     let watcher = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let object = card_of(&s, watcher);
     inject_ability(
@@ -182,15 +184,4 @@ fn cr_103_8a_starting_player_skips_the_whole_first_draw_step() {
     }
     assert!(s.game().state.stack_objects.is_empty());
     s.assert_life(0, 20);
-}
-
-fn five_color_setup_at_first_upkeep(names: &[&str]) -> Scenario {
-    let mut cards = deck(&[("Mountain", 36)]);
-    for name in names {
-        cards.insert((*name).into(), 4);
-    }
-    let s = Scenario::new(cards.clone(), cards, 103);
-    assert_eq!(s.game().state.turn.turn_number, 1);
-    assert_eq!(s.current_step(), managym::flow::turn::StepKind::Upkeep);
-    s
 }

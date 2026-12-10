@@ -2206,7 +2206,7 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
 }
 
 /// Where the engine reads a `Modes` header, which decides the fields it honors.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum ModesReader {
     /// A spell's first top-level `Modal` (`spell_mode_selection`).
     Spell,
@@ -2245,8 +2245,8 @@ impl SilentFields {
 
     fn modes(&mut self, rule: &Modes) {
         let reader = self.modes.get(&std::ptr::from_ref(rule)).copied();
-        let spell = matches!(reader, Some(ModesReader::Spell));
-        let trigger = matches!(reader, Some(ModesReader::Trigger));
+        let spell = reader == Some(ModesReader::Spell);
+        let trigger = reader == Some(ModesReader::Trigger);
         // Each field that is set, and whether this position's reader honors it.
         let fields = [
             ("min", rule.min != 0, spell || trigger),
@@ -2319,10 +2319,6 @@ fn authored_programs_set_only_fields_the_engine_reads() {
     assert!(findings.is_empty(), "{}", findings.join("\n"));
 }
 
-fn modal(rule: Modes) -> Effect {
-    Effect::Modal(rule)
-}
-
 #[test]
 fn rejects_modification_without_a_layer_and_a_conditional_cda() {
     let mut definition = PrintedCharacteristics::default();
@@ -2350,7 +2346,7 @@ fn rejects_modes_headers_their_position_ignores() {
         ..Modes::default()
     };
     let mut spell = PrintedCharacteristics::default();
-    spell.spell_effects = vec![modal(rule())];
+    spell.spell_effects = vec![Effect::Modal(rule())];
     assert_eq!(silent_fields(&spell), ["ignored Modes.unchosen"]);
 
     let mut trigger = PrintedCharacteristics::default();
@@ -2364,11 +2360,11 @@ fn rejects_modes_headers_their_position_ignores() {
     // A second `Modal` reaches resolution, which reads the bullets alone.
     let mut second = PrintedCharacteristics::default();
     second.spell_effects = vec![
-        modal(Modes {
+        Effect::Modal(Modes {
             modes: vec![Vec::new()],
             ..Modes::default()
         }),
-        modal(rule()),
+        Effect::Modal(rule()),
     ];
     assert_eq!(
         silent_fields(&second),

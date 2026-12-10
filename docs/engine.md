@@ -1532,8 +1532,6 @@ a strict JSON serialization of `managym-state`'s types:
     `unchosen_this_turn`; `TriggerProgram::Modes` rejects `when_kicked` and
     `costs`; nested, subsequent, or activated-ability `Effect::Modal` entries
     require default header fields.
-  - `TargetRequirement.opponent_chooses` is accepted only inside activated
-    abilities, not on spells or triggered abilities.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in

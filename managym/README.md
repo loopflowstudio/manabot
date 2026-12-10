@@ -952,11 +952,6 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(cr_citations)' --test-threads 2
 ```
 
-```text
-    PASS [   0.12s] managym::rules_tests rules::cr_citations::cr_citations_are_valid
-     Summary [   0.13s] 3 tests run: 3 passed, 473 skipped
-```
-
 The scanner parses single citations (`CR 605.1a`), comma- and slash-separated
 lists (`CR 601.2b, 605.3b`), range endpoints (`CR 601.2a–i`, `CR 704.5g-h`),
 and bare section numbers (`CR 605`, accepted when any rule in that section
