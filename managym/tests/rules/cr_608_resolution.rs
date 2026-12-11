@@ -441,7 +441,7 @@ fn cr_608_2d_cannot_choose_to_sacrifice_without_a_creature() {
         s.game_mut().state[spell].spell_effects = vec![
             Effect::may_sacrifice(CardPredicate::creature(), false),
             Effect::If {
-                condition: Condition::Moved,
+                condition: Box::new(Condition::Moved),
                 then: vec![],
                 otherwise: vec![Effect::LoseLife {
                     player: PlayerSelector::You,
@@ -585,7 +585,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
             vec![Effect::gain_life(1)],
             vec![Effect::SelectObjects {
                 from: ObjectSelector::Zone(ZoneType::Hand),
-                predicate: CardPredicate::card_type(CardType::Land),
+                predicate: Box::new(CardPredicate::card_type(CardType::Land)),
                 max_total_mana_value: None,
                 exact_mana_value: None,
                 slots: Vec::new(),

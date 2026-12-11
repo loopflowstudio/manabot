@@ -503,6 +503,26 @@ pub(super) struct ActivationFacts {
     pub(super) reads: bool,
 }
 
+impl ActivationFacts {
+    /// `activation_mutates` holds for the union exactly when it holds for
+    /// either side. It asks about a departing source only when it departs.
+    pub(super) fn union(self, other: Self) -> Self {
+        Self {
+            funded_tap_cost: self.funded_tap_cost || other.funded_tap_cost,
+            exhaust_closes_reuse: self.exhaust_closes_reuse || other.exhaust_closes_reuse,
+            counters: self.counters || other.counters,
+            life: self.life || other.life,
+            sacrifices: self.sacrifices || other.sacrifices,
+            rule_source: self.sacrifices && self.rule_source
+                || other.sacrifices && other.rule_source,
+            read_source: self.sacrifices && self.read_source
+                || other.sacrifices && other.read_source,
+            unverified_suffix: self.unverified_suffix || other.unverified_suffix,
+            reads: self.reads || other.reads,
+        }
+    }
+}
+
 /// Read the original definition before dynamic output is priced on this board.
 pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
     ability.has_dynamic_mana_output()

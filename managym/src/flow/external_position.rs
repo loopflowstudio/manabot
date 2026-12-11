@@ -841,15 +841,12 @@ impl Game {
             first => first,
         };
         let effect = match (confirmation.mana.as_deref(), first) {
-            (
-                Some(mana),
-                Some(
-                    effect @ Effect::OptionalPayment {
-                        cost: PaymentCost::Mana(cost),
-                        ..
-                    },
-                ),
-            ) if ability_match::mana_matches(mana, cost) => effect,
+            (Some(mana), Some(effect @ Effect::OptionalPayment { cost, .. }))
+                if matches!(&**cost, PaymentCost::Mana(cost)
+                    if ability_match::mana_matches(mana, cost)) =>
+            {
+                effect
+            }
             (None, Some(effect @ Effect::ChooseOne { options }))
                 if matches!(
                     options.as_slice(),

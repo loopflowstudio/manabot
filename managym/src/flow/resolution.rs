@@ -37,8 +37,8 @@ use crate::{
             CastFrom, CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
             DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer,
             HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
-            PlayerSelector, PropertyValue, TargetRequirement, TargetSpec, TargetsTogether,
-            TriggerCondition, TriggerRule, TurnStep, ValueNeeds,
+            PlayerSelector, PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec,
+            TargetsTogether, TriggerCondition, TriggerRule, TurnStep, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -3848,7 +3848,7 @@ impl Game {
                 }
                 self.state
                     .push_additional_combat(crate::flow::turn::AdditionalCombat {
-                        attackers: attackers.clone(),
+                        attackers: attackers.as_deref().cloned(),
                         followed_by_main: *followed_by_main,
                         after_main: *after_main,
                     });
@@ -4245,7 +4245,7 @@ impl Game {
                     },
                     owner,
                     zone: *zone,
-                    predicate: predicate.clone(),
+                    predicate: (**predicate).clone(),
                     up_to: *up_to,
                     until: *until,
                     terms: terms.clone(),
@@ -4342,7 +4342,7 @@ impl Game {
                 let (mut found, mut exiled) = (None, Vec::new());
                 for player in players {
                     let mut total = 0;
-                    let (cards, hit) = self.exile_until(player, |game, top| match until {
+                    let (cards, hit) = self.exile_until(player, |game, top| match &**until {
                         ExileStop::Card(predicate) => {
                             game.object_matches_predicate(top, predicate, Asker::Frame(frame))
                         }
@@ -4361,7 +4361,7 @@ impl Game {
                             .link_exile(source.creator, source.set, object, None);
                     }
                 }
-                let (selected, rest) = match until {
+                let (selected, rest) = match &**until {
                     ExileStop::Card(_) => {
                         if found.is_some() {
                             exiled.pop();
@@ -4389,7 +4389,7 @@ impl Game {
                 let decision = Decision::DiscardFromRevealedHand {
                     player: frame.controller,
                     owner,
-                    predicate: predicate.clone(),
+                    predicate: (**predicate).clone(),
                     optional: *optional,
                 };
                 (!self.revealed_hand_candidates(&decision).is_empty()).then_some(decision)
@@ -4415,14 +4415,14 @@ impl Game {
                     // A replacement can prevent the chosen top placement. Only
                     // the cards that reached the library earn its follow-up.
                     first.push(Effect::If {
-                        condition: Condition::compare(
+                        condition: Box::new(Condition::compare(
                             EffectValue::Objects {
                                 of: Box::new(ObjectSelector::Moved),
                                 in_zone: Some(ZoneType::Library),
                             },
                             CompareOp::Gt,
                             0,
-                        ),
+                        )),
                         then: if_top.clone(),
                         otherwise: vec![
                             Effect::put_in_library(ObjectSelector::Moved, LibraryEnd::Bottom),
@@ -4451,7 +4451,11 @@ impl Game {
                     _ => FaceDownViewer::Player(frame.controller),
                 };
                 for object in self.select(what, frame) {
-                    self.let_look_at_face_down(object, viewer.clone(), condition.clone());
+                    self.let_look_at_face_down(
+                        object,
+                        viewer.clone(),
+                        condition.as_deref().cloned(),
+                    );
                 }
                 None
             }
@@ -6074,9 +6078,9 @@ impl Game {
             ))),
             controller: frame.controller,
             source_identity,
-            effects: DelayedEffects::new(vec![Effect::MayCast(
+            effects: DelayedEffects::new(vec![Effect::MayCast(Box::new(
                 CastWindow::new(CastFrom::CopiesOf(ObjectSelector::Triggering)).free(),
-            )]),
+            ))]),
             frequency: DelayedFrequency::EachMatch,
             expiry: DelayedExpiry::Never,
             x: 0,
@@ -6857,7 +6861,7 @@ impl Game {
 
     pub(super) fn targets_for_characteristics<'a>(
         &'a self,
-        requirement: &'a TargetRequirement,
+        requirement: impl Into<TargetClauseRef<'a>>,
         source: AbilitySource,
         linked_set: Option<AbilitySet>,
         targeting: TargetingSource,
@@ -6865,8 +6869,9 @@ impl Game {
         spent: &'a PaymentReceipt,
         follows_departure: bool,
     ) -> impl Iterator<Item = Target> + 'a {
+        let requirement = requirement.into();
         let linked = self.linked_with(source.object(), linked_set);
-        self.target_candidates(&requirement.spec, targeting.controller, Some(linked))
+        self.target_candidates(requirement.spec, targeting.controller, Some(linked))
             .filter(self.target_clause_filter(
                 requirement,
                 targeting,
@@ -6879,10 +6884,10 @@ impl Game {
     }
 
     /// Check a single target against the current board, including at resolution (CR 608.2b).
-    pub(crate) fn target_fits_clause(
+    pub(crate) fn target_fits_clause<'a>(
         &self,
         target: Target,
-        requirement: &TargetRequirement,
+        requirement: impl Into<TargetClauseRef<'a>>,
         targeting: &TargetingSource,
         source: AbilitySource,
         linked_set: Option<AbilitySet>,
@@ -6891,7 +6896,7 @@ impl Game {
         follows_departure: bool,
     ) -> bool {
         self.target_clause_filter(
-            requirement,
+            requirement.into(),
             *targeting,
             Asker::Linked(self.linked_with(source.object(), linked_set)),
             Some(source),
@@ -6901,16 +6906,16 @@ impl Game {
         )(&target)
     }
 
-    pub(super) fn target_fits_pending_spell_clause(
+    pub(super) fn target_fits_pending_spell_clause<'a>(
         &self,
         target: Target,
-        requirement: &TargetRequirement,
+        requirement: impl Into<TargetClauseRef<'a>>,
         targeting: &TargetingSource,
         face: &PrintedCharacteristics,
         x: i32,
     ) -> bool {
         self.target_clause_filter(
-            requirement,
+            requirement.into(),
             *targeting,
             Asker::PendingSpell(face),
             None,
@@ -6922,7 +6927,7 @@ impl Game {
 
     fn target_clause_filter<'a>(
         &'a self,
-        requirement: &'a TargetRequirement,
+        requirement: TargetClauseRef<'a>,
         targeting: TargetingSource,
         asker: Asker<'a>,
         source: Option<AbilitySource>,
@@ -6934,20 +6939,20 @@ impl Game {
         // creates its own filter and reads the limit from that position.
         let mut mana_value_limit = None;
         move |&target| {
-            if !self.target_is_legal(target, &requirement.spec, &targeting, asker)
-                || (requirement.another
+            if !self.target_is_legal(target, requirement.spec, &targeting, asker)
+                || (requirement.another()
                     && source.is_some_and(|source| {
                         self.target_is_source(target, source, follows_departure)
                     }))
             {
                 return false;
             }
-            if requirement.relation == Some(crate::state::ability::TargetRelation::OtherThanHost)
+            if requirement.relation() == Some(crate::state::ability::TargetRelation::OtherThanHost)
                 && self.target_is_sources_host(target, source)
             {
                 return false;
             }
-            if requirement.max_mana_value.is_some() || requirement.exact_mana_value.is_some() {
+            if requirement.max_mana_value().is_some() || requirement.exact_mana_value().is_some() {
                 let mana_value = match target {
                     Target::Permanent(_)
                     | Target::StackSpell(_)
@@ -6965,14 +6970,12 @@ impl Game {
                             follows_departure,
                         )
                     };
-                    let read = |bound: &Option<Box<EffectValue>>| {
-                        bound
-                            .as_ref()
-                            .map(|value| self.effect_value_in(value, &frame, None, asker))
+                    let read = |bound: Option<&EffectValue>| {
+                        bound.map(|value| self.effect_value_in(value, &frame, None, asker))
                     };
                     (
-                        read(&requirement.max_mana_value),
-                        read(&requirement.exact_mana_value),
+                        read(requirement.max_mana_value()),
+                        read(requirement.exact_mana_value()),
                     )
                 });
                 let mana_value = i64::from(mana_value);

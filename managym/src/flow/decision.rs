@@ -1996,7 +1996,7 @@ impl Game {
                 ObjectSelector::Matching { of, predicate, .. }
                     if **of == ObjectSelector::Zone(ZoneType::Hand) =>
                 {
-                    Some(predicate.clone())
+                    Some((**predicate).clone())
                 }
                 _ => None,
             }
@@ -2985,7 +2985,9 @@ impl Game {
                         Effect::draw_cards(1.into()),
                         Effect::discard(),
                         Effect::If {
-                            condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
+                            condition: Box::new(Condition::CardsThisWayMatch(
+                                CardPredicate::nonland(),
+                            )),
                             then: vec![Effect::put_counters(
                                 ObjectSelector::Remembered,
                                 CounterKind::PlusOnePlusOne,
@@ -7067,7 +7069,7 @@ mod payment_tests {
             PlayerId(0),
             vec![
                 Effect::OptionalPayment {
-                    cost,
+                    cost: Box::new(cost),
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                     if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },

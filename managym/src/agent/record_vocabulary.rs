@@ -1226,7 +1226,7 @@ mod tests {
             1,
         );
         let nested = Effect::If {
-            condition: Condition::YourTurn,
+            condition: Box::new(Condition::YourTurn),
             then: vec![Effect::GrantPlay {
                 what: crate::state::ability::ObjectSelector::Moved,
                 until: PlayDuration::WhileInZone,

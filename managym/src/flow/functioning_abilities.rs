@@ -1052,12 +1052,12 @@ mod tests {
                     per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
-                program: vec![Effect::MayCast(CastWindow {
+                program: vec![Effect::MayCast(Box::new(CastWindow {
                     predicate: CardPredicate::creature(),
                     ..CastWindow::new(CastFrom::ExiledWithSource {
                         owner: crate::state::ability::Actor::You,
                     })
-                })]
+                }))]
                 .into(),
             })),
             EffectDuration::Indefinite,

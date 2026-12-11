@@ -432,7 +432,9 @@ fn countered_omen_keeps_its_cast_profile_for_the_waiting_trigger() {
             condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
             intervening_if: None,
             program: vec![Effect::If {
-                condition: Condition::TriggeringSpellMatches(CardPredicate::instant_or_sorcery()),
+                condition: Box::new(Condition::TriggeringSpellMatches(
+                    CardPredicate::instant_or_sorcery(),
+                )),
                 then: vec![Effect::gain_life(EffectValue::Fixed(1))],
                 otherwise: vec![],
             }]
@@ -820,9 +822,9 @@ fn scavenger_regent_cast_as_an_omen_during_resolution_shuffles_into_library() {
     s.game_mut().state[land_card].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{G}"),
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::MayCast(
+        effects: vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::Objects(ObjectSelector::Zone(ZoneType::Exile))).free(),
-        )],
+        ))],
         ..Default::default()
     }];
     activate(&mut s, land, 0);

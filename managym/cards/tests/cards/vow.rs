@@ -1999,11 +1999,13 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
         ogre,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                requirement: Box::new(TargetRequirement::one(TargetSpec::creature_you_control())),
                 effects: vec![],
             },
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+                requirement: Box::new(TargetRequirement::one(
+                    TargetSpec::creature_opponent_controls(),
+                )),
                 effects: vec![],
             },
             Effect::deal_damage(
@@ -4125,7 +4127,7 @@ fn returning_attacking_outside_combat_just_enters() {
             ),
             intervening_if: None,
             program: vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(spec.clone()),
+                requirement: Box::new(TargetRequirement::one(spec.clone())),
                 effects: vec![Effect::Move {
                     unrevealed: false,
                     face_down: false,
@@ -4237,7 +4239,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         random: false,
         may: false,
         from,
-        predicate: CardPredicate::default(),
+        predicate: Box::new(CardPredicate::default()),
         max_total_mana_value: None,
         exact_mana_value: None,
         slots: Vec::new(),
@@ -5394,14 +5396,14 @@ fn blood_from_a_targeted_spell_requires_at_least_one_legal_target() {
         .effects_mut()
         .unwrap();
     effects[0] = Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::permanent(
+        requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
             CardPredicate::creature_or_planeswalker(),
-        )),
+        ))),
         effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(0))],
     };
     effects.push(Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::card_type(
-            CardType::Artifact,
+        requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
+            CardPredicate::card_type(CardType::Artifact),
         ))),
         effects: vec![Effect::tap(ObjectSelector::ClauseTarget(1))],
     });

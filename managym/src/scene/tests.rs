@@ -241,9 +241,9 @@ fn cast_from_objects_projects_each_live_zone() {
         let growth = hand_card(&mut game, player, "Giant Growth");
         let mut frame = EffectFrame::new(
             player,
-            vec![Effect::MayCast(
+            vec![Effect::MayCast(Box::new(
                 CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free(),
-            )],
+            ))],
         );
         let departed = game.move_object(growth, ZoneType::Exile);
         game.move_object(departed, ZoneType::Hand);

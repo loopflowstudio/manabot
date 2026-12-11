@@ -793,7 +793,9 @@ mod tests {
         game.run_frame(EffectFrame::new(
             PlayerId(0),
             vec![Effect::OptionalPayment {
-                cost: crate::state::ability::PaymentCost::Mana(ManaCost::parse("1")),
+                cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::parse(
+                    "1",
+                ))),
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],
@@ -824,7 +826,7 @@ mod tests {
         game.run_frame(EffectFrame::new(
             PlayerId(0),
             vec![Effect::OptionalPayment {
-                cost: crate::state::ability::PaymentCost::Mana(ManaCost::default()),
+                cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::default())),
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],

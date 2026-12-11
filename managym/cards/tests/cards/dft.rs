@@ -7391,7 +7391,10 @@ fn hand_size(s: &Scenario) -> usize {
 
 fn each(zones: &[ZoneType]) -> ObjectSelector {
     ObjectSelector::Each {
-        clause: ObjectClause::new(ZoneSet::of(zones), CardPredicate::creature()),
+        clause: Box::new(ObjectClause::new(
+            ZoneSet::of(zones),
+            CardPredicate::creature(),
+        )),
         controller: None,
         except: None,
         max_mana_value: None,
