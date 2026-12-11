@@ -3072,7 +3072,10 @@ fn config(obs: &Observation) -> ObservationEncoderConfig {
         .max(obs.opponent_permanents.len())
         .max(40);
     limits.actions = obs.action_space.actions.len().max(512);
-    limits.relations = limits.relations.max(relation_count(obs));
+    let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
+    limits.relations = limits
+        .relations
+        .max(relation_count(&obs.continuation, permanents));
     limits.facts = 4096;
     limits.events = obs.recent_events.len().max(32);
     config

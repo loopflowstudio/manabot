@@ -876,7 +876,8 @@ belief models. A saved checkpoint may read a prefix of the columns. A live
 batch supplies the full runtime widths. [Checkpoint binding rules](#what-a-checkpoint-is-bound-to)
 
 Preparation, bucketing and decision-memory capture use the producing batch's
-row limits. Empty selections retain their producer layout and overflow mode through capture. Live serving (`managym.policy.encode_policy_observations`, used by
+row limits. Empty selections retain their producer layout and overflow mode
+through capture. Live serving (`managym.policy.encode_policy_observations`, used by
 `evaluate_observation`, Academy, and search) encodes the complete offer — every
 legal action and the continuation relations those actions join — widening
 `actions` and `relations` when a decision exceeds the checkpoint's layout while

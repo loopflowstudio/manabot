@@ -1197,7 +1197,8 @@ With `action_overflow="first-legal"`, the encoder keeps the first legal offers u
 to the configured action limit. Live policy serving
 (`managym.policy.encode_policy_observations`) encodes the complete offer —
 every legal action and the continuation relations those actions join — widening
-`actions` and `relations` on demand while keeping every other limit strict. The `events` limit sets the size of the
+`actions` and `relations` on demand while keeping every other limit strict. The
+`events` limit sets the size of the
 recent-event window, which retains the newest available events. A vector
 environment's step raises `managym.AgentError` with the same message for an
 unrecovered failure (its retained evidence names that class) and records

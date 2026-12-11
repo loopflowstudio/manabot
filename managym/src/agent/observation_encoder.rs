@@ -2,6 +2,7 @@
 //! Writes live rows through a `RowWriter` (`PackedRows` for policies,
 //! `InputRows` for engine tests).
 
+use super::continuation::ContinuationFrame;
 use super::observation::permanent::{Detail, PermanentData as ObservedPermanent};
 use super::observation_layout::{
     action, card, decklist, event, fact, name, permanent, player, relation, stack, turn_state,
@@ -643,14 +644,9 @@ pub(super) fn encode_board_rows(
         out,
     )?;
 
-    let history_rows: usize = permanents
-        .into_iter()
-        .flatten()
-        .map(permanent_relation_count)
-        .sum();
     check_capacity(
         "turn history relations",
-        continuation_rows + history_rows,
+        relation_count(&obs.continuation, permanents.into_iter().flatten()),
         limits.relations,
     )?;
     let mut next = continuation_rows;
@@ -683,22 +679,20 @@ pub(super) fn encode_board_rows(
     Ok(())
 }
 
-/// Turn-history rows one permanent adds to the relations table.
-pub fn permanent_relation_count<D: Detail>(permanent: &ObservedPermanent<D>) -> usize {
-    permanent.damaged_permanents.len()
-        + permanent.crewed_vehicles.len()
-        + permanent.chosen_permanents.len()
-}
-
-/// Rows `obs` needs in the relations table: pending work, then turn history.
-pub fn relation_count(obs: &Observation) -> usize {
-    super::continuation::relation_count(&obs.continuation)
-        + obs
-            .agent_permanents
-            .iter()
-            .chain(&obs.opponent_permanents)
-            .map(permanent_relation_count)
-            .sum::<usize>()
+/// Rows the relations table needs: pending work, then turn history.
+pub fn relation_count<'a, D: Detail + 'a>(
+    frames: &[ContinuationFrame],
+    permanents: impl IntoIterator<Item = &'a ObservedPermanent<D>>,
+) -> usize {
+    let history: usize = permanents
+        .into_iter()
+        .map(|permanent| {
+            permanent.damaged_permanents.len()
+                + permanent.crewed_vehicles.len()
+                + permanent.chosen_permanents.len()
+        })
+        .sum();
+    super::continuation::relation_count(frames) + history
 }
 
 pub(super) fn check_capacity(

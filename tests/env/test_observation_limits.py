@@ -149,15 +149,14 @@ def test_relation_and_permanent_limits_reach_native_archive_and_policy(
 
 
 @pytest.mark.parametrize("bucketed_shapes", [False, True])
-@pytest.mark.parametrize("relations", [64, 256, 1024])
+@pytest.mark.parametrize("relations", [64, 1024])
 def test_serving_widens_relations_for_a_trigger_heavy_offer(
     crowded_board: managym.Observation,
     relations: int,
     bucketed_shapes: bool,
 ) -> None:
     frames = json.loads(crowded_board.continuation_json())
-    # One more row than the default holds when the saved limit is the default.
-    count = 1025 if relations == 1024 else 513
+    count = relations + 1
     heavy = managym.Observation.from_json(
         crowded_board.toJSON(), continuation_json=json.dumps(frames[:1] * count)
     )

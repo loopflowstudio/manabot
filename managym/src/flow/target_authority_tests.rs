@@ -1542,7 +1542,11 @@ fn trigger_order_beyond_256_relations_encodes_under_default_limits() {
     let mut observation = Observation::new(&game, std::iter::empty());
     assert_eq!(observation.action_space.actions.len(), 512);
     // 512 triggers, their placement frame and the fixture's two stack spells.
-    assert_eq!(relation_count(&observation), 515);
+    let count = |obs: &Observation| {
+        let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
+        relation_count(&obs.continuation, permanents)
+    };
+    assert_eq!(count(&observation), 515);
     let rows = InputRows::read(&observation, &Default::default()).unwrap();
     assert_eq!(rows.count("relations"), 515);
 
@@ -1562,7 +1566,7 @@ fn trigger_order_beyond_256_relations_encodes_under_default_limits() {
     permanent.damaged_permanents = vec![permanent.id];
     permanent.crewed_vehicles = vec![permanent.id];
     permanent.chosen_permanents = vec![permanent.id];
-    assert_eq!(relation_count(&observation), 518);
+    assert_eq!(count(&observation), 518);
     let rows = InputRows::read(&observation, &Default::default()).unwrap();
     assert_eq!(rows.count("relations"), 518);
     tight.layout.limits.relations = 517;
