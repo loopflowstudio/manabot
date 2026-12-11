@@ -5243,3 +5243,17 @@ def test_an_effect_on_a_spell_names_its_stack_entry() -> None:
     _choose(env, "Pass priority")  # Daydreamer's cast trigger resolves.
     text = capture_text_decision(env).text
     assert "dream counter" in text
+
+
+@pytest.mark.parametrize(
+    "name, pip", [("Wildgrowth Archaic", "{2/G}"), ("Magmablood Archaic", "{2/R}")]
+)
+def test_monocolored_hybrid_cards_render_their_cost(name: str, pip: str) -> None:
+    env = managym.Env(seed=3)
+    env.reset(
+        [
+            managym.PlayerConfig("a", {name: 30, "Mountain": 15, "Forest": 15}),
+            managym.PlayerConfig("b", {"Island": 60}),
+        ]
+    )
+    assert pip in capture_text_decision(env).text

@@ -835,7 +835,7 @@ Built-in `"heuristic"` seats step directly from native `DecisionView` without
 allocating v11 `Observation` or `ContinuationFrame` buffers. `select_action(obs)`
 remains available on `0.3.x` for live `Observation` values returned by `Env`
 (which carry their live typed decision holder); passing an observation
-reconstructed through `Observation.from_json(...)` raises `managym.AgentError`.
+reconstructed through `Observation.from_json(...)` raises `ValueError`.
 Use `--opponent heuristic` to evaluate a compatible checkpoint.
 [Local evaluation](evaluation.md#quick-local-evaluation)
 

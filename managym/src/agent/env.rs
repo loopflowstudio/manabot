@@ -992,9 +992,9 @@ impl Env {
         let game = self
             .game
             .as_ref()
-            .ok_or_else(|| AgentError("env._decision_board called before reset".to_string()))?;
+            .ok_or_else(|| AgentError("env.decision_surface_view called before reset".into()))?;
         if viewer >= game.state.players.len() {
-            return Err(AgentError("viewer must name a player".into()));
+            return Err(AgentError(format!("player index {viewer} is out of bounds")));
         }
         Observation::try_board(game, PlayerId(viewer))
     }
