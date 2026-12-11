@@ -67,8 +67,8 @@ def _flatten(steps: list[Step]) -> list[Step]:
     return flattened
 
 
-def _pauses(steps: list[Step]) -> list[Pause]:
-    nodes = _flatten(steps)
+def _pauses(nodes: list[Step]) -> list[Pause]:
+    """Find the pauses in flattened nodes."""
     # "" stands before the first node, so an opening pause is still counted.
     labels = ["", *(node.label for node in nodes)]
     return [
@@ -137,9 +137,7 @@ def _compile_graphs() -> dict[str, Flow]:
                 assert step.label in skills, f"Missing skill {step.label}"
             if step.returns_to is not None:
                 assert step.returns_to in keys and step.returns_to < step.key
-        graphs[name] = Flow(
-            _without_breakpoints(graph.compiled.steps), _pauses(graph.compiled.steps)
-        )
+        graphs[name] = Flow(_without_breakpoints(graph.compiled.steps), _pauses(steps))
         print(f"{name}: compiled; {len(steps)} nodes; all skills resolve")
     return graphs
 
@@ -214,7 +212,7 @@ def _performance(flow: Flow, measure: str, worker: str, review: str) -> None:
 
 
 def _academy(flow: Flow) -> None:
-    """Check the Academy feature fork: interactive explore, plan, academy-implement loop, qa, deliver."""
+    """Check the Academy feature fork: explore with a pause, plan, academy-implement loop, qa, deliver."""
     academy = flow.steps
     assert academy[0].label == "explore"
     assert [step.label for step in academy[1:3]] == ["kickoff", "concept-review"]
