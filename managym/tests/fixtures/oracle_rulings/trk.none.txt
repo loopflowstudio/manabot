@@ -1,8 +1,11 @@
 trk.artificial_anomaly
+trk.beckett_mariner_impetuous_ensign
 trk.cantankerous_captain
 trk.command_decision
+trk.daniels_temporal_agent
 trk.dathon_and_picard_at_el_adrel
 trk.david_and_carol_marcus_creators
+trk.deanna_troi_psychic_counsel
 trk.dominion_assault_force
 trk.federation_probe
 trk.gaseous_anomaly

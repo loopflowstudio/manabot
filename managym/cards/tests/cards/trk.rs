@@ -1,10 +1,11 @@
 //! Tests for cards filed in `data/trk.json`.
 
+use crate::support::cards::lifelink_combat;
 use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
-        force_lands, force_new_card_in_hand, move_card, move_to_hand, pin_library_top, plant_in_graveyard, set_counters,
-        until_end_of_turn, Scenario,
+        force_lands, force_new_card_in_hand, move_card, move_to_hand, pin_library_top,
+        plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         card_of, counters_of, current_object, hand, has_action, keywords, library, library_top,
@@ -12,11 +13,11 @@ use crate::support::{
     },
     play::{
         activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose,
-        choose_mode, enter_and_settle, enter_until_target, offers_ability, pass_until, play_land, resolve_top,
-        select_card, settle, spend_colorless, tapped_dual_land_pays_either_color, target_opponent,
+        choose_mode, enter_and_settle, enter_until_target, offers_ability, pass_until, play_land,
+        resolve_top, select_card, settle, spend_colorless, tapped_dual_land_pays_either_color,
+        target_opponent,
     },
 };
-use crate::support::cards::lifelink_combat;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -4758,7 +4759,10 @@ fn jadzia_dax_grows_then_adds_mana_for_every_counter() {
     s.advance_to_active_step(0, StepKind::Main);
     resolve_top(&mut s);
     assert_eq!(plus_ones(&s, jadzia), 3);
-    assert_eq!(s.game().state.players[0].mana_pool.mana(), &managym::state::mana::Mana::parse("GGG"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &managym::state::mana::Mana::parse("GGG")
+    );
 }
 
 #[test]
@@ -4827,7 +4831,10 @@ fn georgiou_loses_three_draws_and_then_raises_ten_officers() {
         settle(&mut s);
         s.assert_life(0, life - 3);
         s.assert_zone_size(0, ZoneType::Hand, hand + 1);
-        assert_eq!(s.battlefield_permanents_named(0, "Officer Token").len(), officers);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Officer Token").len(),
+            officers
+        );
     }
 }
 
@@ -4906,17 +4913,18 @@ fn death_is_irrelevant_assimilates_from_any_graveyard() {
     assert!(keywords(&s, borg).has(Keyword::Indestructible));
     let types = s.game().characteristics(borg);
     assert!(types.types.is_land() && types.types.is_artifact());
+    // It keeps its land type and trades Dryad for Borg.
+    assert!(["Forest", "Borg"]
+        .iter()
+        .all(|t| types.subtypes.iter().any(|s| s == t)));
+    assert!(types.subtypes.iter().all(|s| s != "Dryad"));
 }
 
 /// The gain and the lethal damage are simultaneous, so both triggers exist
 /// before she dies (CR 603.2d, 704.5g).
 #[test]
 fn dr_crusher_doubles_a_gain_that_arrives_with_her_death() {
-    let mut s = five_color_setup(&[
-        "Dr. Beverly Crusher",
-        "Healer's Hawk",
-        "Craw Wurm",
-    ]);
+    let mut s = five_color_setup(&["Dr. Beverly Crusher", "Healer's Hawk", "Craw Wurm"]);
     let crusher = s.force_permanent_on_battlefield(0, "Dr. Beverly Crusher");
     let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
     s.force_permanent_on_battlefield(1, "Craw Wurm");
@@ -4951,4 +4959,115 @@ fn borg_cube_may_decline_and_never_assimilates_a_noncreature() {
     assert!(permanent_of(&s, now(&s, cube)).is_some());
     assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
+}
+
+#[test]
+fn borg_cube_costs_less_for_each_artifact_creature() {
+    for (golems, castable_now) in [(1, false), (2, true)] {
+        let mut s = five_color_unfunded_setup(&["Borg Cube", "Collective Drone"]);
+        for _ in 0..golems {
+            s.force_permanent_on_battlefield(0, "Collective Drone");
+        }
+        let cube = move_to_hand(&mut s, "Borg Cube");
+        s.set_player_mana_pool(0, "3WB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(
+            castable(&mut s, cube),
+            castable_now,
+            "{golems} artifact creatures"
+        );
+    }
+}
+
+/// Two resolutions add two of each kind, to counters being put and to counters
+/// a permanent enters with.
+#[test]
+fn brad_boimler_stacks_and_covers_counters_on_entry() {
+    let mut s = five_color_setup(&[
+        "Brad Boimler, Eager Ensign",
+        "D'Vana Tendi, Optimistic Ensign",
+        "Deanna Troi, Psychic Counsel",
+        "Jadzia Dax, Living Legacy",
+        "Borg Cube",
+        "Gray Ogre",
+    ]);
+    let boimler = s.force_permanent_on_battlefield(0, "Brad Boimler, Eager Ensign");
+    let tendi = s.force_permanent_on_battlefield(0, "D'Vana Tendi, Optimistic Ensign");
+    let cube = s.force_permanent_on_battlefield(0, "Borg Cube");
+    s.force_permanent_on_battlefield(0, "Deanna Troi, Psychic Counsel");
+    for id in [boimler, tendi] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    for time in 0..2 {
+        // Boimler is the first creature offered to station.
+        activate(&mut s, cube, 0);
+        settle_taking(&mut s);
+        assert!(tapped(&s, boimler), "station {time}");
+        if time == 0 {
+            activate(&mut s, tendi, 0);
+            s.choose_target(Target::Permanent(boimler));
+            settle(&mut s);
+        }
+    }
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    let ogre = permanent_of(&s, now(&s, ogre)).unwrap();
+    assert_eq!(plus_ones(&s, ogre), 3);
+    transfer_symbiont(&mut s, 0, ogre);
+    assert_eq!(plus_ones(&s, ogre), 7);
+}
+
+#[test]
+fn counters_you_enter_with_are_yours_to_double() {
+    let mut s = five_color_setup(&[
+        "Dr. Joseph M'Benga",
+        "Deanna Troi, Psychic Counsel",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dr. Joseph M'Benga");
+    s.force_permanent_on_battlefield(0, "Deanna Troi, Psychic Counsel");
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    let ogre = permanent_of(&s, now(&s, ogre)).unwrap();
+    assert_eq!(plus_ones(&s, ogre), 2);
+}
+
+/// CR 608.2h: gone before the ability resolves, her last counters set the mana.
+#[test]
+fn jadzia_dax_adds_for_the_counters_she_left_with() {
+    let mut s = five_color_setup(&["Jadzia Dax, Living Legacy"]);
+    let jadzia = s.force_permanent_on_battlefield(0, "Jadzia Dax, Living Legacy");
+    set_counters(&mut s, jadzia, CounterKind::PlusOnePlusOne, 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    destroy(&mut s, jadzia);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &managym::state::mana::Mana::parse("GG")
+    );
+}
+
+#[test]
+fn georgiou_at_no_life_cannot_pay_life() {
+    for (life, offered) in [(2, true), (0, false)] {
+        let mut s = five_color_setup(&["Georgiou, Terran Emperor", "The Last Ride"]);
+        s.force_permanent_on_battlefield(0, "Georgiou, Terran Emperor");
+        let ride = s.force_permanent_on_battlefield(0, "The Last Ride");
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(offers_ability(&mut s, ride, 0), offered, "{life} life");
+    }
+}
+
+#[test]
+fn georgiou_still_loses_to_poison() {
+    let mut s = five_color_setup(&["Georgiou, Terran Emperor"]);
+    s.force_permanent_on_battlefield(0, "Georgiou, Terran Emperor");
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Poison, 10);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    s.assert_winner(1);
 }
