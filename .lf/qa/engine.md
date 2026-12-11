@@ -13,8 +13,9 @@
   anything else is a play change to explain, including twins that stop folding.
 - To reach one interaction on a live board, `Env.edit_game_state` places the
   permanents; pick offers by `capture_text_decision(env).actions[i].description`
-  (`Env` action descriptions are `None` for printed abilities). Copy exceptions
-  render as Rust `Debug`, so a struct field change moves observation text.
+  (`Env` action descriptions are `None` for printed abilities). Static grants
+  (`Modification::GrantStatic`) still render as Rust `Debug`, so a struct field
+  change moves observation text.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` at every decision:

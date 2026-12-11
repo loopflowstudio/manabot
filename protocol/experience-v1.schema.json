@@ -2441,7 +2441,8 @@
         "cant_become_untapped",
         "min_blockers",
         "cant_have_counters_put_on_it",
-        "cant_be_sacrificed"
+        "cant_be_sacrificed",
+        "cant_be_beamed_up"
       ]
     },
     "PlayerControlView": {
@@ -2542,6 +2543,12 @@
           "minimum": 0
         },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "dilemmas_faced": {
+          "description": "Dilemmas this player faced (CR 700.17).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

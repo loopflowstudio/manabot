@@ -1123,6 +1123,15 @@ impl Game {
                     .record_player(*player, PlayerHistoryFact::Proliferated)
                     .proliferated = true;
             }
+            GameEvent::FacedDilemma { player } => {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(*player, PlayerHistoryFact::DilemmasFaced)
+                        .dilemmas_faced,
+                    1,
+                );
+            }
             GameEvent::LibrarySearched { player } => {
                 self.state
                     .record_player(*player, PlayerHistoryFact::SearchedLibrary)

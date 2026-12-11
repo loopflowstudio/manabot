@@ -307,6 +307,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     cards_left_graveyard: 1,
     cards_put_into_exile: 1,
     tokens_created: 1,
+    dilemmas_faced: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -470,7 +471,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize,
+        Harmonize, BeamMeUp,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -478,7 +479,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
-        CardsLeftGraveyard, CardsPutIntoExile, TokensCreated,
+        CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -497,7 +498,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate,
+        Proliferate, FaceDilemma,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -610,6 +611,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
         Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue,
+        BeamMeUp(ManaCost::parse("{1}")),
         Miracle(ManaCost::parse("{1}")),
     );
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
@@ -989,6 +991,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     // Frame completion projects only these operation events.
     register_rules(out, &GameEvent::Scried { player });
     register_rules(out, &GameEvent::Proliferated { player });
+    register_rules(out, &GameEvent::FacedDilemma { player });
     register_rules(out, &GameEvent::Surveilled { player });
     register_rules(out, &GameEvent::Connived { player });
     register_rules(out, &GameEvent::LibrarySearched { player });

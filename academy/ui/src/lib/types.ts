@@ -138,7 +138,8 @@ export type PermanentRestriction =
   | 'cant_become_untapped'
   | 'min_blockers'
   | 'cant_have_counters_put_on_it'
-  | 'cant_be_sacrificed';
+  | 'cant_be_sacrificed'
+  | 'cant_be_beamed_up';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -285,6 +286,7 @@ export interface PlayerTurnHistory {
   cards_left_graveyard?: number;
   cards_put_into_exile?: number;
   tokens_created?: number;
+  dilemmas_faced?: number;
   plus_one_counters_put_on_creatures?: number;
   counters_put_on_creatures?: number;
   searched_library?: boolean;

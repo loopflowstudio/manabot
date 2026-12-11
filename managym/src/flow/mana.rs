@@ -5495,9 +5495,9 @@ impl Game {
     /// step stays open so the player can tap one for mana.
     pub(super) fn awaiting_return_needs_tap(&self, player: PlayerId, payment: &Payment) -> bool {
         payment.owed.iter().any(|component| {
-            matches!(component, CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped
+            matches!(component, CostComponent::ReturnToHand(cost, toward) if cost.predicate.tapped
                 && self
-                    .sacrifice_payment_candidates(player, payment, How::Returned, cost, None)
+                    .sacrifice_payment_candidates(player, payment, How::Returned, cost, *toward, None)
                     .next()
                     .is_none())
         })
@@ -6261,10 +6261,10 @@ impl Game {
         else {
             return false;
         };
-        let Some((how, cost)) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) => Some((How::Sacrificed, cost)),
-            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => {
-                Some((How::Returned, cost))
+        let Some((how, cost, toward)) = payment.owed.iter().find_map(|component| match component {
+            CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
+            CostComponent::ReturnToHand(cost, toward) if !cost.predicate.tapped => {
+                Some((How::Returned, cost, *toward))
             }
             _ => None,
         }) else {
@@ -6281,7 +6281,7 @@ impl Game {
             model.reserve(reservation);
         }
         let candidates: Vec<_> = self
-            .sacrifice_payment_candidates(player, payment, how, cost, None)
+            .sacrifice_payment_candidates(player, payment, how, cost, toward, None)
             .collect();
         Self::sacrifices_payable(
             &model,
@@ -6435,6 +6435,7 @@ impl Game {
         payment: &'a Payment,
         how: How,
         cost: &'a SacrificeCost,
+        toward: Toward,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let model = self
@@ -6454,6 +6455,7 @@ impl Game {
                 payment,
                 how,
                 cost,
+                toward,
                 selected.filter(|_| cost.count == 1),
             )
             .collect();
@@ -6517,7 +6519,7 @@ impl Game {
         // Price the payment after announcement has closed exhaust reuse.
         if ability.restrictions.exhaust && self.exhaust_reuse_available(player) {
             let mut branch = self.fork_unobserved();
-            branch.record_activation_start(player, ability);
+            branch.record_exhaust_start(player, ability);
             return branch.activation_operation_payable(player, source, ability_index, ability, x);
         }
         self.activation_operation_payable(player, source, ability_index, ability, x)

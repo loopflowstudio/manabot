@@ -729,7 +729,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 90] = [
+pub const MODIFICATION_NAMES: [&str; 91] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -818,6 +818,7 @@ pub const MODIFICATION_NAMES: [&str; 90] = [
     Restriction::CantBeSacrificed.name(),
     "CantDraw",
     "ExileOnResolve",
+    Restriction::CantBeBeamedUp.name(),
     "Regenerate",
     "CantCastMoreThan",
 ];
@@ -2699,6 +2700,7 @@ impl Observation {
             | GameEvent::ClassLevelGained { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::FacedDilemma { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }

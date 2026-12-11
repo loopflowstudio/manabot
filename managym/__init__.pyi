@@ -1189,6 +1189,7 @@ class PlayerTurnHistory:
     cards_left_graveyard: int
     cards_put_into_exile: int
     tokens_created: int
+    dilemmas_faced: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
     searched_library: bool

@@ -7495,6 +7495,7 @@
           {"cost": "Object", "what": "This", "how": "Tapped"},
           {"cost": "Object", "what": "This", "how": "Exiled"}
         ],
+        "modal": true,
         "mana_cost": "{1}{W}",
         "effects": [
           {
@@ -7516,6 +7517,7 @@
           {"cost": "Object", "what": "This", "how": "Tapped"},
           {"cost": "Object", "what": "This", "how": "Exiled"}
         ],
+        "modal": true,
         "mana_cost": "{1}{W}",
         "effects": [
           {

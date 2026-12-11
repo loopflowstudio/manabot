@@ -307,6 +307,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "cards_left_graveyard": history.cards_left_graveyard,
         "cards_put_into_exile": history.cards_put_into_exile,
         "tokens_created": history.tokens_created,
+        "dilemmas_faced": history.dilemmas_faced,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -703,7 +704,7 @@ def stack_entries(
             if entry.sneak_defender is not None
             else None,
             "from_prepared": entry.from_prepared,
-            "flashback": entry.flashback,
+            "flashback": entry.flashback and entry.cast_with != "BeamMeUp",
             "cast_with": entry.cast_with,
             "chosen_creature_type": entry.chosen_creature_type,
         }

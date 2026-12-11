@@ -227,6 +227,24 @@ def test_printed_minimum_blockers_reaches_text_and_academy() -> None:
     assert robot["restrictions"] == [{"kind": "min_blockers", "amount": 3}]
 
 
+def test_beam_me_up_spell_is_not_called_flashback() -> None:
+    """Beam me up shares flashback's exile on leaving the stack, not its name."""
+    env = priority_root(("Raging Goblin", "Open Communications"), ("Island",) * 6)
+    env.scenario_force_battlefield(env.current_agent_index(), "Raging Goblin")
+    env.scenario_refresh()
+    for label in ("(Open Communications)", "Pass priority", "Pass priority"):
+        _choose(env, label)
+    _choose(env, "beam me up")
+    _choose(env, "Return Raging Goblin")
+    while not env.observation_for_player(0).stack_objects:
+        _choose(env, "Island")
+    text = capture_text_decision(env).text
+    assert "cast with beam me up; exiled as it leaves the stack" in text
+    assert "cast with flashback" not in text
+    [spell] = decision_surface_view(env, env.current_agent_index())["stack_objects"]
+    assert spell["cast_with"] == "BeamMeUp" and not spell.get("flashback")
+
+
 def test_power_up_activations_reach_text_and_academy_before_limit_is_spent() -> None:
     quicksilver = "Quicksilver, Brash Blur"
     env = priority_root(
@@ -1879,6 +1897,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "cards_left_graveyard": "had N cards leave their graveyard",
         "cards_put_into_exile": "had N cards put into exile",
         "tokens_created": "created N tokens",
+        "dilemmas_faced": "faced N dilemmas",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -3016,8 +3035,15 @@ def test_an_embalmed_token_states_that_it_has_no_mana_cost() -> None:
         "(Gray Ogre)",
         "(Cursecloth Wrappings)",
         "(Gray Ogre)",
-        "(Gray Ogre); ability",
     )
+    # The granted ability is printed in full while the card still has it.
+    granted = _play_until(env, picks, "This gains ‘{2}{R}, Exile this: ")
+    assert "Activate only from your graveyard. Activate only as a sorcery’" in (
+        granted.text
+    )
+    assert "ActivatedAbilityDefinition" not in granted.text
+
+    picks = ("(Gray Ogre); ability",)
     _play_until(env, picks, "is also Zombie and has no mana cost")
 
 
@@ -3034,6 +3060,8 @@ def test_mimeoplasm_entry_exile_choice_reaches_text() -> None:
     activation = "(Mimeoplasm, Revered One); ability"
     picks = ("Gray Ogre", activation, "(Gray Ogre)")
     stacked = _play_until(env, picks, "copy of D")
+    assert "This gains ‘{2}: " in stacked.text
+    assert "ActivatedAbilityDefinition" not in stacked.text
     _assert_policy_input_holds_the_decision(env, stacked)
     decision_surface_view(env, env.current_agent_index())
 

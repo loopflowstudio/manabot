@@ -327,6 +327,10 @@ pub enum GameEvent {
     Proliferated {
         player: PlayerId,
     },
+    /// A player chose one or more modes for a spell or ability (CR 700.17).
+    FacedDilemma {
+        player: PlayerId,
+    },
     /// A player finished surveilling, even with an empty library (CR 701.25).
     Surveilled {
         player: PlayerId,
@@ -495,6 +499,7 @@ pub enum EventKind {
     Surveilled,
     Connived,
     Proliferated,
+    FacedDilemma,
     CardsLeftGraveyard,
     PermanentDealtDamage,
     ExiledCardPlayed,
@@ -572,6 +577,7 @@ impl GameEvent {
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
             GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
+            GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,

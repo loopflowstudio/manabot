@@ -30,6 +30,8 @@ mod ths;
 mod tmp;
 #[path = "cards/tmt.rs"]
 mod tmt;
+#[path = "cards/trk.rs"]
+mod trk;
 #[path = "cards/tsp.rs"]
 mod tsp;
 #[path = "cards/uds.rs"]

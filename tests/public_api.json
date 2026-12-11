@@ -3611,6 +3611,9 @@
           "creatures_died": {
             "kind": "attribute"
           },
+          "dilemmas_faced": {
+            "kind": "attribute"
+          },
           "end_steps": {
             "kind": "attribute"
           },

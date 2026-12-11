@@ -364,6 +364,7 @@ impl CastOffer {
             }
             // These price a play permission; no resolving instruction states them.
             PlayCost::Sneak(_)
+            | PlayCost::BeamMeUp(_)
             | PlayCost::WaterbendManaValue
             | PlayCost::Foretell
             | PlayCost::PayLifeManaValue => return None,
@@ -1109,7 +1110,11 @@ impl Game {
         let permission = self.cast_play_permission(object, cast);
         let mut components = Vec::new();
         if let Some(cost) = self.cast_nonmana(object, cast) {
-            components.extend(CostComponent::resolving_toward(&cost, Toward::Alternative));
+            let toward = match self.cast_keyword(object, cast) {
+                Some(PlayKeyword::BeamMeUp) => Toward::BeamMeUp,
+                _ => Toward::Alternative,
+            };
+            components.extend(CostComponent::resolving_toward(&cost, toward));
         }
         let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
         spell.payment_costs().for_each(&mut owe);
@@ -1968,15 +1973,15 @@ impl Game {
             0
         };
         let sacrifice = extra.iter().find_map(|part| match part {
-            CostComponent::Sacrifice(cost, _) => Some((How::Sacrificed, cost)),
-            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => {
-                Some((How::Returned, cost))
+            CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
+            CostComponent::ReturnToHand(cost, toward) if !cost.predicate.tapped => {
+                Some((How::Returned, cost, *toward))
             }
             _ => None,
         });
         let food;
-        let (how, sacrifice, asker) = if let Some((how, cost)) = sacrifice {
-            (how, cost, Asker::Source(object))
+        let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {
+            (how, cost, toward, Asker::Source(object))
         } else if extra
             .iter()
             .any(|part| matches!(part, CostComponent::Forage { .. }))
@@ -1992,12 +1997,13 @@ impl Game {
                 return true;
             }
             food = forage_food_cost();
-            (How::Sacrificed, &food, Asker::Rules)
+            (How::Sacrificed, &food, Toward::Forage, Asker::Rules)
         } else {
             return payable(self, discarded, None);
         };
         let candidates: Vec<_> = self
             .cost_candidates(player, how, &sacrifice.predicate, asker)
+            .filter(|&id| self.can_pay_toward(id, toward))
             .collect();
         payable(self, discarded, Some((&candidates, sacrifice.count)))
     }
@@ -3136,6 +3142,8 @@ impl Game {
             } else {
                 match self.spell_mode_selection(player, object, cast, &chosen_modes) {
                     ModeSelection::Complete => {
+                        let when_kicked = rule.and_then(|rule| rule.when_kicked);
+                        self.finish_mode_choice(player, when_kicked, chosen_modes.len());
                         return self.advance_target_selection(SpellTargeting::new(
                             player,
                             object,
@@ -3333,6 +3341,11 @@ impl Game {
             };
             self.advance_spell_modes(player, object, cast, chosen_modes)
         } else {
+            let when_kicked = cast
+                .spell(&self.state[object])
+                .spell_modes()
+                .and_then(|rule| rule.when_kicked);
+            self.finish_mode_choice(player, when_kicked, chosen_modes.len());
             self.advance_target_selection(SpellTargeting::new(player, object, cast, chosen_modes))
         }
     }
@@ -3766,8 +3779,21 @@ impl Game {
         }
     }
 
-    /// CR 702.177b checks the start of the announcement, before paying any costs.
+    /// What announcing an activation does before any cost is paid: it chooses
+    /// a modal ability's mode (CR 602.2b) and spends an exhaust start.
     pub(super) fn record_activation_start(
+        &mut self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+    ) {
+        self.record_exhaust_start(player, ability);
+        if ability.modal {
+            self.finish_mode_choice(player, None, 1);
+        }
+    }
+
+    /// CR 702.177b checks the start of the announcement, before paying any costs.
+    pub(super) fn record_exhaust_start(
         &mut self,
         player: PlayerId,
         ability: &ActivatedAbilityDefinition,
