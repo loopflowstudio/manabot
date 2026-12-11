@@ -1,6 +1,6 @@
 # Manabot
 
-Manabot is an open-source research stack and building-block library for **Magic: The Gathering** agents — released as two paired Python packages (`0.3.3`, CPython 3.12–3.13, MIT):
+Manabot is an open-source research stack and building-block library for **Magic: The Gathering** agents — released as two paired Python packages (`0.3.4`, CPython 3.12–3.13, MIT):
 
 - **`managym`** — a deterministic Rust rules engine (`1,569` playable cards across real Limited sets, typed card rules-program tokens, viewer-safe CSR tensor batches, exact BLAKE3 replay) and the local **Academy** browser UI. Importing `managym` does not import PyTorch, Gymnasium, or initialize CUDA — independent agents like [jace](https://github.com/ryansaxe/jace) build directly on it.
 - **`manabot`** — the reference self-play RL stack, belief and search modules, crossed-paired-deal evaluator, and open [experiment ledger](experiments/ledger.tsv) (every promoted win and rejected detour recorded in the open).

@@ -401,12 +401,15 @@ worlds per offer or a total rollout target per decision. Its
 `SearchPolicySession` supplies either a `managym.ObservationLayout` or a
 `managym.search.DecisionFormat` and evaluates the matching batch of acting-seat
 decisions (`ObservationBatch` or `DecisionRows`). Both v11 and Scene
-checkpoints search on Torch and Apple Silicon MLX. The manabot baseline records the selected device,
-precision and inference layout in its runner identity. The hosted width-64
-policy uses MLX float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
-CUDA hardware. Automatic selection falls back to CPU float32, and
-`MANABOT_EVAL_DEVICE` selects a device explicitly. Qwen v1 remains
-search-disabled.
+checkpoints search on Torch and Apple Silicon MLX. Qwen v1 supports raw play only.
+
+Manabot uses CUDA or Apple Silicon MLX when available and falls back to CPU.
+Set `MANABOT_EVAL_DEVICE` to choose a device. The hosted Scene default uses
+float32 on CPU and CUDA. On MLX, policies use bf16 at width 160 and above
+(including the width-256 Scene default) and float32 below it (including the
+width-64 v11 policy). On supported CUDA devices, v11 attention models use bf16
+at width 160 and above when each head’s width is a multiple of eight. The
+runner identity records the device, precision and inference layout.
 
 Search evaluates the base policy once and rolls out each searched action
 across the sampled worlds for up to `depth` policy choices including the root
