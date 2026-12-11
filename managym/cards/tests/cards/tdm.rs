@@ -3306,6 +3306,20 @@ fn decayed_sacrifices_even_after_it_is_lost() {
     }
 }
 
+/// CR 603.2d: a trigger doubler covers decayed like any other triggered ability.
+#[test]
+fn decayed_triggers_again_for_a_trigger_doubler() {
+    let mut s = five_color_unfunded_setup(&["Katara, the Fearless"]);
+    let katara = s.force_permanent_on_battlefield(0, "Katara, the Fearless");
+    set_counters(&mut s, katara, CounterKind::Decayed, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    declare(&mut s, katara);
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        choose(&mut s, |_| true);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+}
+
 /// Lost before attackers are declared, decayed neither triggers nor lingers.
 #[test]
 fn decayed_lost_before_attacking_does_not_sacrifice() {

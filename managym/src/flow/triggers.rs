@@ -2895,9 +2895,15 @@ impl Game {
             {
                 continue;
             }
-            let Some(object) = self.permanent_object(attacker) else {
+            let Some(lki) = self
+                .permanent_object(attacker)
+                .and_then(|object| self.snapshot_current_permanent(object))
+            else {
                 continue;
             };
+            let object = lki.object;
+            // CR 603.2d: doublers cover keyword triggers too.
+            let extra = self.current_additional_trigger_counts(&lki.into()).any;
             let Ability::Triggered {
                 condition, program, ..
             } = Ability::decayed();
@@ -2905,7 +2911,14 @@ impl Game {
                 TriggerCarrier::Condition(condition),
                 program.selected(&[]).into_owned(),
             );
-            self.enqueue_inline_trigger(AbilitySource::exact(object), *player, trigger, None);
+            for _ in 0..=extra {
+                self.enqueue_inline_trigger(
+                    AbilitySource::exact(object),
+                    *player,
+                    trigger.clone(),
+                    None,
+                );
+            }
         }
     }
 
