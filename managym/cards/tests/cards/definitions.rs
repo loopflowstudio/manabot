@@ -2762,6 +2762,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Chrome Dome",
             "Cityscape Leveler",
             "Conciliator's Duelist",
+            "Dalkovan Encampment",
             "Dalkovan Packbeasts",
             "Devastating Onslaught",
             "Dragonback Lancer",
@@ -2813,6 +2814,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         5,
         &[
             "Ether",
+            "Flamehold Grappler",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
@@ -2845,13 +2847,16 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Esper Terra",
             "Esper Terra",
             "Foggy Swamp Visions",
+            "Mardu Siegebreaker",
         ],
     ),
     (
         8,
         &[
+            "All-Out Assault",
             "Captain Howler, Sea Scourge",
             "Casey Jones, Vigilante",
+            "Dalkovan Encampment",
             "Dorothea's Retribution",
             "Dorothea, Vengeful Victim",
             "Flitterwing Nuisance",

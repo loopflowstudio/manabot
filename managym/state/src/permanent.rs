@@ -230,7 +230,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 54] = [
+    pub const ALL: [CounterKind; 55] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -285,6 +285,7 @@ impl CounterKind {
         CounterKind::Growth,
         CounterKind::Dream,
         CounterKind::Decayed,
+        CounterKind::Luck,
     ];
 }
 
