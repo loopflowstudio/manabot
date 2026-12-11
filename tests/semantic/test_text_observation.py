@@ -3034,8 +3034,15 @@ def test_an_embalmed_token_states_that_it_has_no_mana_cost() -> None:
         "(Gray Ogre)",
         "(Cursecloth Wrappings)",
         "(Gray Ogre)",
-        "(Gray Ogre); ability",
     )
+    # The granted ability is printed in full while the card still has it.
+    granted = _play_until(env, picks, "This gains ‘{2}{R}, Exile this: ")
+    assert "Activate only from your graveyard. Activate only as a sorcery’" in (
+        granted.text
+    )
+    assert "ActivatedAbilityDefinition" not in granted.text
+
+    picks = ("(Gray Ogre); ability",)
     _play_until(env, picks, "is also Zombie and has no mana cost")
 
 
@@ -3052,6 +3059,8 @@ def test_mimeoplasm_entry_exile_choice_reaches_text() -> None:
     activation = "(Mimeoplasm, Revered One); ability"
     picks = ("Gray Ogre", activation, "(Gray Ogre)")
     stacked = _play_until(env, picks, "copy of D")
+    assert "This gains ‘{2}: " in stacked.text
+    assert "ActivatedAbilityDefinition" not in stacked.text
     _assert_policy_input_holds_the_decision(env, stacked)
     decision_surface_view(env, env.current_agent_index())
 
