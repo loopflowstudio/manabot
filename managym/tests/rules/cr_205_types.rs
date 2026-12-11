@@ -72,3 +72,59 @@ fn cr_205_3e_choose_one_actual_creature_type() {
         assert!(branch.game().characteristics(permanent).has_subtype(name));
     }
 }
+
+#[test]
+fn cr_205_3d_702_73a_noncreature_with_changeling_has_no_creature_types() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{activate, cast_card, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::player::ManaPayment,
+        state::{
+            card::{Keyword, Keywords},
+            game_object::Target,
+        },
+    };
+
+    let mut face = PrintedCharacteristics {
+        types: CardTypes::new([CardType::Land]),
+        keywords: Keywords::of(&[Keyword::Changeling]),
+        ..Default::default()
+    };
+    assert!(!face.has_all_creature_types());
+    assert!(face.creature_types().is_empty());
+    assert!(!face.has_subtype("Elf"));
+    face.types.types.insert(CardType::Creature);
+    assert!(face.has_all_creature_types());
+    assert!(face.creature_types().is_all());
+
+    // Animate Soulstone Sanctuary, then have Omni-Changeling enter as a copy
+    // of it with changeling. Under CR 707.2 the copy is a noncreature Land
+    // with Changeling, so CR 205.3d gives it no creature types and debug
+    // `assert_finished` must agree with `build_source_seed`.
+    let mut s = five_color_setup(&["Omni-Changeling", "Soulstone Sanctuary"]);
+    let sanctuary = s.force_permanent_on_battlefield(0, "Soulstone Sanctuary");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, sanctuary, 0);
+    settle(&mut s);
+    assert!(s.game().characteristics(sanctuary).is_creature());
+
+    let omni = move_to_hand(&mut s, "Omni-Changeling");
+    s.set_player_mana_pool(0, "3UU");
+    cast_card(&mut s, omni);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(sanctuary)));
+    settle(&mut s);
+
+    let copy = permanent_of(&s, omni).expect("copy stays on the battlefield as a Land");
+    let view = s.game().characteristics(copy);
+    assert!(view.is_land() && !view.is_creature());
+    assert!(!view.has_all_creature_types());
+    assert!(view.creature_types.is_empty());
+}

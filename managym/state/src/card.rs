@@ -4411,19 +4411,20 @@ impl PrintedCharacteristics {
         self.statics.push(ability);
     }
 
-    /// CR 702.73a: changeling defines the creature types of this face in every zone.
+    /// CR 702.73a, 205.3d: changeling defines the creature types of this face
+    /// in every zone while it has a type that can carry creature subtypes.
     #[inline]
     pub fn has_all_creature_types(&self) -> bool {
-        self.keywords.has(Keyword::Changeling)
+        self.keywords.has(Keyword::Changeling) && self.types.has_creature_subtypes()
     }
 
     pub fn creature_types(&self) -> super::subtype::CreatureTypes {
-        if self.has_all_creature_types() {
-            super::subtype::CreatureTypes::All
-        } else if self.types.has_creature_subtypes() {
-            super::subtype::CreatureTypes::among(&self.subtypes)
-        } else {
+        if !self.types.has_creature_subtypes() {
             super::subtype::CreatureTypes::default()
+        } else if self.has_all_creature_types() {
+            super::subtype::CreatureTypes::All
+        } else {
+            super::subtype::CreatureTypes::among(&self.subtypes)
         }
     }
 

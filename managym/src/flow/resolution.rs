@@ -4923,7 +4923,9 @@ impl Game {
                         condition: condition.clone(),
                         then: vec![if *optional {
                             Effect::OptionalPayment {
-                                cost: Box::new(crate::state::ability::PaymentCost::Mana(Default::default())),
+                                cost: Box::new(crate::state::ability::PaymentCost::Mana(
+                                    Default::default(),
+                                )),
                                 if_paid: vec![effect.clone()],
                                 if_declined: Vec::new(),
                             }
