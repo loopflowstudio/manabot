@@ -9,6 +9,7 @@
 //! it without strings. Neither raw game serialization nor storage IDs enter
 //! the policy or text view.
 
+use crate::state::permission::PlayCost;
 use serde::Serialize;
 
 use crate::{
@@ -41,10 +42,10 @@ use crate::{
         ability::{ContextRead, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
-        game_object::{AttachmentTarget, CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
+        game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
-        permanent::EntryChoice,
+        permanent::ValueChoice,
         stack_object::{CopiableSpell, Departed, SpellLki, StackObject},
     },
 };
@@ -140,6 +141,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "chosen resolution value",
     "chosen to proliferate",
     "counters removed this way",
+    "countered this way",
     "entering Aura",
     "legal attachment",
     "life bid passes",
@@ -377,12 +379,12 @@ struct Text {
 
 #[derive(Debug)]
 pub(crate) struct EncodedCharacteristics {
-    source: ObjectLki,
+    source: PermanentLki,
     tokens: Box<[(u16, i32)]>,
 }
 
-fn characteristic_values(lki: &ObjectLki) -> impl Serialize + std::fmt::Debug + '_ {
-    let ObjectLki {
+fn characteristic_values(lki: &PermanentLki) -> impl Serialize + std::fmt::Debug + '_ {
+    let PermanentLki {
         copiable: _,
         transforms,
         inherited_from,
@@ -400,7 +402,6 @@ fn characteristic_values(lki: &ObjectLki) -> impl Serialize + std::fmt::Debug + 
         toughness,
         counters,
         object: _,
-        from_zone,
         owner,
         controller,
         definition_id: _,
@@ -436,7 +437,9 @@ fn characteristic_values(lki: &ObjectLki) -> impl Serialize + std::fmt::Debug + 
             power,
             toughness,
             counter_values,
-            from_zone,
+            // Every departed permanent left the battlefield; kept so this
+            // frozen program projection's tokens do not move.
+            crate::state::zone::ZoneType::Battlefield,
             owner,
             controller,
         ),
@@ -545,7 +548,7 @@ impl<'a> Projection<'a> {
     fn once_each_turn(&mut self, key: Option<crate::state::ability::AbilityKey>) {
         if let Some(key) = key {
             self.object("once each turn source", key.source);
-            self.field("once each turn ability", &key.index);
+            self.field("once each turn ability", &key.slot.index());
         }
     }
 
@@ -1049,7 +1052,7 @@ impl<'a> Projection<'a> {
                 let spell = spell.expect("checked announced spell");
                 spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
                     ContextRead::PaidCost
-                        .in_effects(face.spell_effects_in_modes(&spell.chosen_modes))
+                        .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
                 })
             }
             Operation::Activation { ability, .. } => {
@@ -1102,7 +1105,7 @@ impl<'a> Projection<'a> {
         });
     }
 
-    fn lki(&mut self, lki: &ObjectLki, departure: Option<&RetainedDeparture>) {
+    fn lki(&mut self, lki: &PermanentLki, departure: Option<&RetainedDeparture>) {
         if !self.first_object_read(lki.object) {
             return;
         }
@@ -1238,7 +1241,7 @@ impl<'a> Projection<'a> {
         if let Some(choice) = &entry.chosen {
             self.field_tokens("chosen on entry", choice);
             self.note(|| match choice {
-                EntryChoice::CardName(name) => format!("chosen on entry: {name}"),
+                ValueChoice::CardName(name) => format!("chosen on entry: {name}"),
                 _ => format!("chosen on entry: {choice:?}"),
             });
         }
@@ -1604,6 +1607,34 @@ impl<'a> Projection<'a> {
             EventBinding::Exploit { exploiter } => {
                 self.object("exploiter", *exploiter);
             }
+            EventBinding::Draw {
+                owed,
+                start,
+                applied,
+            } => {
+                let rules = EventBinding::Draw {
+                    owed: owed.clone(),
+                    start: *start,
+                    applied: Vec::new(),
+                };
+                self.field("bind result", &rules);
+                if !applied.is_empty() {
+                    let applied: Vec<_> = applied
+                        .iter()
+                        .map(|(player, identity)| {
+                            let source =
+                                self.reference_slot(self.visible.reference(identity.source));
+                            (
+                                *player,
+                                source,
+                                identity.definition_index,
+                                identity.static_ability,
+                            )
+                        })
+                        .collect();
+                    self.field("applied replacements", &applied);
+                }
+            }
             // These variants contain only rules values and player identities.
             binding => self.field("bind result", binding),
         }
@@ -1649,6 +1680,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         How::Discarded => "discarded",
         How::Returned => "returned",
         How::Beheld => "beheld",
+        How::Chosen => "chosen",
         How::Blighted => "blighted",
         How::Exerted => "exerted",
     };
@@ -1663,10 +1695,13 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Teamwork => " to teamwork",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
+        Toward::Casualty => " for casualty",
         Toward::Forage => " to forage",
         Toward::GraveyardExile => " from your graveyard",
         Toward::Station => " to station",
         Toward::LinkedExile => " to be exiled with this",
+        Toward::Conspire => " to conspire",
+        Toward::Harmonize => " to harmonize",
     };
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));
@@ -1902,8 +1937,11 @@ impl Game {
             StackObject::TriggeredAbility(ability) => {
                 crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
             }
-            StackObject::Spell(spell) => read
-                .in_effects(self.state[spell.object].spell_effects_in_modes(&spell.chosen_modes)),
+            StackObject::Spell(spell) => read.in_effects(
+                self.state[spell.object]
+                    .spell_effects
+                    .in_modes(&spell.chosen_modes),
+            ),
         }
     }
 }
@@ -2086,6 +2124,9 @@ fn project_frame(
     if effect.counters_removed != 0 {
         out.field("counters removed this way", &effect.counters_removed);
     }
+    if effect.countered != 0 {
+        out.field("countered this way", &effect.countered);
+    }
     let source_definition = effect
         .source()
         .and_then(|object| game.observed_source_definition(object));
@@ -2098,7 +2139,7 @@ fn project_frame(
         out.field("triggering player", &player);
     }
     if let Some(key) = effect.ability_key {
-        out.field("ability", &key.index);
+        out.field("ability", &key.slot.index());
     }
     if let Some(object) = effect.chosen {
         out.object("chosen object", object);
@@ -2173,7 +2214,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 SpendCompletion::Upfront(_) => {}
             }
         }
-        Decision::SelectCards {
+        Decision::SelectObjects {
             pool,
             selected,
             min,
@@ -2391,7 +2432,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 out.target("counter on decline", target);
             }
         }
-        Decision::ChoosePaymentX { .. } | Decision::Modal { .. } => {
+        Decision::ChoosePaymentX { .. } | Decision::ChooseOption { .. } => {
             out.decision_instructions(decision);
         }
         Decision::ChooseObject {
@@ -2591,7 +2632,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 flow::decision::{Leftover, OfferedCards},
                 state::zone::ZoneType,
             };
-            out.field("pay casting costs", &!offer.free);
+            out.field(
+                "pay casting costs",
+                &(offer.cost != PlayCost::WithoutPayingManaCost),
+            );
             match &offer.cards {
                 OfferedCards::Zone(ZoneType::Graveyard) => {
                     out.field("cast from graveyard", &offer.predicate)
@@ -2687,6 +2731,10 @@ fn pending_tokens_description(
 
 #[cfg(test)]
 mod tests {
+    use crate::state::ability::DamageKind;
+    use crate::state::ability::DamageRecipientFilter;
+    use crate::state::ability::Per;
+    use crate::state::ability::TriggerSubject;
     use std::collections::BTreeMap;
 
     use super::*;
@@ -2795,6 +2843,7 @@ mod tests {
                     attached: None,
                     x: 0,
                     loyalty_change: None,
+                    linked_set: None,
                     acquired: None,
                     paid: PaymentReceipt::default(),
                 },
@@ -3257,7 +3306,8 @@ mod tests {
         game.state[spell].spell_effects = vec![Effect::GainLife {
             amount: ObjectSelector::Paid(How::Tapped)
                 .property(ObjectProperty::ManaValue, Aggregate::Sum),
-        }];
+        }]
+        .into();
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
             frame: EffectFrame {
@@ -3371,7 +3421,13 @@ mod tests {
                 source_lki: None,
                 source_face: Some(Arc::new(PrintedCharacteristics {
                     abilities: vec![Ability::Triggered {
-                        condition: TriggerCondition::SourceDealsDamage,
+                        condition: TriggerCondition::DealsDamage {
+                            kind: DamageKind::Any,
+                            source: TriggerSubject::This,
+                            to: DamageRecipientFilter::Any,
+                            per: Per::Batch,
+                            min_amount: None,
+                        },
                         intervening_if: None,
                         program: vec![Effect::draw_cards(
                             ObjectSelector::This

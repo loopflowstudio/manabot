@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::{
-    ability::{Ability, Effect, TriggerProgram},
+    ability::{Ability, Effect, Program},
     card::{
         CardDefinition, InsetSpell, PrintedCharacteristics, StaticAbility, StaticContinuous,
         StaticScope,
@@ -55,7 +55,7 @@ fn a_card_survives_json_and_the_catalog_unchanged() {
     assert!(matches!(
         &card.printed.abilities[0],
         Ability::Triggered {
-            program: TriggerProgram::Effects(effects),
+            program: Program::Effects(effects),
             ..
         } if effects.len() == 1
     ));

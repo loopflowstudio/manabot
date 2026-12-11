@@ -479,7 +479,8 @@ fn cr_117_3b_a_cast_during_resolution_does_not_open_priority() {
     s.game_mut().state[opt].spell_effects = vec![
         Effect::MayCast(CastWindow::new(CastFrom::Hand).free()),
         Effect::gain_life(2),
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(1, "U");
     s.game_mut().mana_payment[1] = ManaPayment::Auto;
 

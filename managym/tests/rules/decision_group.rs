@@ -916,7 +916,7 @@ fn order_library_bottom_two_and_three_cards_including_mid_group_raw_step() {
                         .suspended_decision
                         .as_ref()
                         .map(|d| &d.decision),
-                    Some(Decision::SelectCards { .. })
+                    Some(Decision::SelectObjects { .. })
                 )
             },
             "reach Accumulate Wisdom look".into(),

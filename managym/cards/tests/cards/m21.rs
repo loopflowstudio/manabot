@@ -2,7 +2,7 @@
 use crate::support::game::{five_color_setup, move_card};
 use crate::support::inspect::{card_of, offered_targets, permanent, permanent_of, zone_of};
 use crate::support::play::{activate, cast, settle};
-use managym::state::ability::{InlineTrigger, TriggerEvent};
+use managym::state::ability::{InlineTrigger, TriggerCarrier};
 use managym::state::game_object::{PlayerId, Target};
 use managym::state::player::ManaPayment;
 use managym::state::zone::ZoneType;
@@ -226,7 +226,7 @@ fn mazemind_tome_state_trigger_is_not_held_by_another_trigger_of_the_tome() {
         if let StackObject::TriggeredAbility(trigger) = item {
             assert_eq!(trigger.ability_index, 0);
             trigger.inline = Some(Box::new(InlineTrigger::new(
-                TriggerEvent::Delayed,
+                TriggerCarrier::Delayed,
                 Vec::new(),
             )));
         }

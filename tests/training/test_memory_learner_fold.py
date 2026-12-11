@@ -11,6 +11,7 @@ from manabot.env.memory_store import MemoryStore, PrefixIdentity, RetainedMemory
 from manabot.env.observation import ObservationSpace
 from manabot.policy.spans import ObservationSelection
 from tests.fixtures.layouts import layout
+from tests.fixtures.same_function import assert_same_function
 from tests.model.test_decision_memory import policy
 from tests.training.memory_chunks import (
     capacities,
@@ -67,7 +68,6 @@ def test_learner_fold_matches_stateless_policy_and_gradients(
     space, retained = memory_fold_observation()
     assert retained.memory is not None
     native = ObservationSelection(space, retained.coordinates)
-    batch_size = len(retained.memory.prefixes)
     model = policy(space, "gru", summaries)
     rows = layout(bucketed=True, live_tokens=live)
     expected = model.prepare(native, layout=rows)
@@ -78,40 +78,12 @@ def test_learner_fold_matches_stateless_policy_and_gradients(
     assert sum(sum(level.schedule.sizes) for level in actual.memory.fold.levels) == len(
         actual.memory.numbers
     )
-    for _ in range(2):
-        outputs = []
-        gradients = []
-        for prepared in (expected, actual):
-            model.zero_grad(set_to_none=True)
-            logits, values = model.forward_distribution(on_device(prepared, "cpu"))
-            # Unequal row contributions detect accidental tail sorting, duplicate
-            # suppression or averaging instead of summed shared gradients.
-            weights = torch.arange(1, batch_size + 1)[:, None]
-            (logits.mul(weights).sum() + values.mul(weights).sum()).backward()
-            outputs.append((logits.detach(), values.detach()))
-            gradients.append(
-                {
-                    name: p.grad.clone()
-                    for name, p in model.named_parameters()
-                    if p.grad is not None
-                }
-            )
-        for a, b in zip(*outputs, strict=True):
-            torch.testing.assert_close(a, b, atol=2e-6, rtol=2e-5)
-        assert gradients[0].keys() == gradients[1].keys()
-        for name in gradients[0]:
-            torch.testing.assert_close(
-                gradients[0][name], gradients[1][name], atol=2e-5, rtol=2e-4, msg=name
-            )
-        assert any(
-            g.abs().sum() > 0
-            for name, g in gradients[1].items()
-            if "decision_memory.gru" in name
-        )
-        with torch.no_grad():
-            for parameter in model.parameters():
-                if parameter.grad is not None:
-                    parameter.add_(parameter.grad, alpha=-1e-5)
+    gradients = assert_same_function(model, expected, actual, weighted=True, steps=2)
+    assert any(
+        g.abs().sum() > 0
+        for name, g in gradients.items()
+        if "decision_memory.gru" in name
+    )
     # Prepared owns array routes, never native prefixes or a persistent graph.
     nodes = [
         weakref.ref(node)

@@ -7,12 +7,13 @@ use crate::{
         decision::{EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{Game, GameOutcome, GameProcedure, LossCauses},
-        proposed_event::{EventBinding, ProposedEvent},
+        proposed_event::{EventBinding, EventCause, ProposedEvent},
+        resolution::TargetingSource,
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
         ability::{Ability, TargetSpec, TriggerCondition},
-        card::{Keyword, StateBasedAction},
+        card::StateBasedAction,
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         permanent::CounterKind,
@@ -246,9 +247,8 @@ impl Game {
         let mut has_non_aura_attachments = false;
         let mut has_opposing_counters = false;
         let mut has_deathtouch_damage = false;
-        let (events, rules): (Vec<_>, Vec<_>) = {
+        let (candidates, events) = {
             let mut candidates = Vec::new();
-            let mut rules = Vec::new();
             for (permanent_id, characteristics) in board.iter() {
                 let permanent = self.state.permanents[permanent_id].as_ref().unwrap();
                 has_non_aura_attachments |= permanent.attached_to.is_some()
@@ -284,7 +284,6 @@ impl Game {
                 } else if creature
                     && ((permanent.damage > 0 && permanent.damage >= characteristics.toughness)
                         || permanent.deathtouch_damage)
-                    && !characteristics.keywords.has(Keyword::Indestructible)
                 {
                     // CR 704.5g/h: only lethal and deathtouch damage destroy.
                     PresentationRule::LethalDamage
@@ -294,17 +293,21 @@ impl Game {
                 let Some(object_ref) = self.permanent_object(permanent_id) else {
                     continue;
                 };
-                rules.push((object_ref, rule));
-                candidates.push(object_ref);
+                candidates.push((object_ref, rule));
             }
-            candidates.sort();
+            candidates.sort_unstable_by_key(|&(object, _)| object);
 
             let mut events: Vec<_> = candidates
-                .into_iter()
-                .map(|target| {
-                    // State-based destruction is not an effect, so a shield
-                    // counter does not replace it (CR 122.1c, 704.5g-h).
-                    self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
+                .iter()
+                .map(|&(target, rule)| {
+                    if rule == PresentationRule::LethalDamage {
+                        ProposedEvent::Destroy {
+                            target,
+                            cause: EventCause::StateBasedAction,
+                        }
+                    } else {
+                        self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
+                    }
                 })
                 .collect();
             events.extend(board.final_chapters.iter().filter_map(|&(id, last)| {
@@ -318,29 +321,36 @@ impl Game {
                     target: self.permanent_object(id)?,
                 })
             }));
-            (events, rules)
+            (candidates, events)
         };
         // CR 704.5h: expire the record once this batch has chosen its deaths,
         // before resolving any of them can change the board.
         if has_deathtouch_damage {
             self.state.clear_deathtouch_damage();
         }
-        for (object, rule) in rules {
-            self.presentation_rule(object, rule);
-        }
         if !events.is_empty() {
+            // Proposing drops what can't be destroyed (CR 702.12b), so only
+            // the batch says what happens.
             let batch = self.event_batch(EventBinding::Deaths, events);
-            let mut frame = EffectFrame::new(self.active_player(), Vec::new());
-            frame.batch = Some(batch);
-            frame.completion = FrameCompletion::StateBased {
-                next: Box::new(FrameCompletion::Continue),
-            };
-            self.run_frame(frame);
-            return if self.state.suspended_decision.is_some() {
-                SbaProgress::Pending
-            } else {
-                SbaProgress::Changed
-            };
+            if !batch.events.is_empty() {
+                for pending in &batch.events {
+                    // Chapter sacrifices follow the candidates and carry no rule.
+                    if let Some(&(object, rule)) = candidates.get(pending.ordinal) {
+                        self.presentation_rule(object, rule);
+                    }
+                }
+                let mut frame = EffectFrame::new(self.active_player(), Vec::new());
+                frame.batch = Some(batch);
+                frame.completion = FrameCompletion::StateBased {
+                    next: Box::new(FrameCompletion::Continue),
+                };
+                self.run_frame(frame);
+                return if self.state.suspended_decision.is_some() {
+                    SbaProgress::Pending
+                } else {
+                    SbaProgress::Changed
+                };
+            }
         }
         // With no departures the same battlefield still supplies both checks.
         let canceled = has_opposing_counters && self.annihilate_opposing_counters();
@@ -451,12 +461,12 @@ impl Game {
             let ceases = match object.kind() {
                 ObjectKind::Card | ObjectKind::Emblem => false,
                 ObjectKind::Token => !matches!(zone, Some(ZoneType::Battlefield) | None),
-                ObjectKind::SpellCopy if zone == Some(ZoneType::Exile) => {
+                ObjectKind::Copy if zone == Some(ZoneType::Exile) => {
                     let prepared = self.preparation_source(object_id).is_some();
                     has_prepared_copy |= prepared;
                     !prepared
                 }
-                ObjectKind::SpellCopy => !matches!(zone, Some(ZoneType::Stack) | None),
+                ObjectKind::Copy => !matches!(zone, Some(ZoneType::Stack) | None),
             };
             if ceases {
                 tokens_to_remove.push((object_id, object.owner));
@@ -530,17 +540,16 @@ impl Game {
         })
     }
 
-    /// Whether an Aura with `enchant`, controlled by `controller`, can
-    /// enchant `player` (CR 303.4, 702.5d); protection from everything
-    /// forbids it (CR 702.16j).
+    /// Whether the Aura `source` with `enchant` can enchant `player`
+    /// (CR 303.4, 702.5d); protection from it forbids that (CR 702.16c).
     pub(crate) fn can_enchant_player(
         &self,
         player: PlayerId,
         enchant: &TargetSpec,
-        controller: PlayerId,
+        source: &TargetingSource,
     ) -> bool {
-        !self.player_protected_from(player, Some(controller))
-            && enchant.matches_player(controller, player)
+        !self.player_protected_from(player, source)
+            && enchant.matches_player(source.controller, player)
     }
 
     /// Whether something that is an Aura now (its layered `view`) is
@@ -566,7 +575,8 @@ impl Game {
             return true;
         };
         if let Some(player) = permanent.attached_player() {
-            return !self.can_enchant_player(player, enchant, permanent.controller);
+            let source = TargetingSource::layered(permanent.controller, view);
+            return !self.can_enchant_player(player, enchant, &source);
         }
         !self.attached_permanent(aura).is_some_and(|object| {
             object != aura
@@ -599,7 +609,8 @@ mod tests {
         state::{
             ability::Effect,
             card::{
-                CardType, PrintedCharacteristics, StateBasedAction, StaticAbility, StaticScope,
+                CardType, Keyword, Keywords, PrintedCharacteristics, StateBasedAction,
+                StaticAbility, StaticScope,
             },
             effect::{EffectDuration, Modification},
             game_object::{Object, ObjectKind, PermanentId, PlayerId},
@@ -885,10 +896,7 @@ mod tests {
         assert!(game.state.tap(druid));
         assert!(game.state.stable_sba.is_none());
         assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
-        assert!(!game
-            .characteristics(druid)
-            .keywords
-            .has(crate::state::card::Keyword::Hexproof));
+        assert!(!game.characteristics(druid).keywords.has(Keyword::Hexproof));
     }
 
     #[test]
@@ -1005,6 +1013,51 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .deathtouch_damage
+        );
+    }
+
+    #[test]
+    fn cr_702_12b_indestructible_lethal_damage_leaves_the_board_stable() {
+        use crate::experience::PresentationRule;
+
+        let mut game = quiet_board_with("Gray Ogre");
+        let player = PlayerId(0);
+        let survivor = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let dying = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let affected = game.affected_permanent(survivor).unwrap();
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+            EffectDuration::EndOfTurn,
+        );
+        game.state.change_counters(survivor, CounterKind::Shield, 1);
+        game.enable_presentation();
+        for id in [survivor, dying] {
+            game.state.mark_damage(id, 2, false);
+        }
+        let ids = [survivor, dying].map(|id| game.permanent_object(id).unwrap());
+        let [kept, died] = ids.map(|object| game.object_event_ref(object).unwrap());
+
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        let rules = game.presentation.as_ref().unwrap().rules.clone();
+        assert!(rules.contains(&(died, PresentationRule::LethalDamage)));
+        assert!(!rules.iter().any(|(reference, _)| *reference == kept));
+
+        // The lethal damage stays marked and proposes nothing.
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        let writes = game.state.writes();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(game.state.writes(), writes);
+        assert_eq!(
+            game.live_permanent(survivor)
+                .counter_count(CounterKind::Shield),
+            1
         );
     }
 

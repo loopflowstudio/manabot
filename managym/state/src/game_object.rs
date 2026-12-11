@@ -18,6 +18,23 @@ use super::{
 )]
 pub struct PublicId(pub u32);
 
+/// Where an object or continuous effect falls in timestamp order (CR 613.7).
+/// Drawn from the same clock as [`PublicId`].
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
+#[repr(transparent)]
+#[serde(transparent)]
+pub struct Timestamp(pub u32);
+
+impl Timestamp {
+    /// The timestamp of an object that has had no later one: it entered with
+    /// this id (CR 613.7).
+    pub fn entered_at(id: PublicId) -> Self {
+        Self(id.0)
+    }
+}
+
 /// One zone appearance of a card, token or copy (CR 109, 400.7). It goes
 /// stale when that object changes zones; only the zone move's returned id
 /// names the successor.
@@ -347,12 +364,16 @@ pub struct BattlefieldFacts {
     pub entry_turn: u32,
     /// It entered as a manifest (CR 701.40), so references to it keep the
     /// permanent alias after it was turned face up and left.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub manifested: bool,
+    #[serde(rename = "manifested", skip_serializing_if = "std::ops::Not::not")]
+    pub entered_face_down: bool,
     /// It was face down when it left (CR 708.2). Distinct from lacking a
     /// catalog definition: a face-up copy of a manifest has none either.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
+    /// The choice it made as it entered, so "the chosen type" still reads
+    /// after its source left (CR 608.2h).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<Arc<crate::permanent::ValueChoice>>,
 }
 
 impl BattlefieldFacts {
@@ -368,7 +389,7 @@ impl BattlefieldFacts {
 /// Ordinary copiable values resolve through the immutable catalog. A departure
 /// with a distinct form retains its shared definition and copy exceptions.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
-pub struct ObjectLki {
+pub struct PermanentLki {
     /// Ordinary appearances use their immutable catalog row directly.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable: Option<Arc<CopiableValues>>,
@@ -417,14 +438,13 @@ pub struct ObjectLki {
     /// The departed appearance; recorded as `object_ref` and its slot as `card`.
     #[serde(flatten, serialize_with = "serialize_lki_object")]
     pub object: ObjectId,
-    pub from_zone: ZoneType,
     pub owner: PlayerId,
     pub controller: PlayerId,
     pub definition_id: CardDefId,
     pub presentation_id: PublicId,
 }
 
-impl ObjectLki {
+impl PermanentLki {
     /// The printed triggered abilities it had as it left: none if it had lost
     /// all abilities.
     pub fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
@@ -461,8 +481,8 @@ fn serialize_lki_object<S: serde::Serializer>(
 /// events carry their own departure identity, never a latest-by-row query.
 /// Iterates in object order; the canonical state hash serializes that.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct ObjectLkiLog {
-    by_object: BTreeMap<ObjectId, ObjectLki>,
+pub struct PermanentLkiLog {
+    by_object: BTreeMap<ObjectId, PermanentLki>,
     indexes: Box<DepartureIndexes>,
 }
 
@@ -475,8 +495,8 @@ struct DepartureIndexes {
     by_permanent: Vec<Option<ObjectId>>,
 }
 
-impl ObjectLkiLog {
-    pub fn insert(&mut self, lki: ObjectLki) {
+impl PermanentLkiLog {
+    pub fn insert(&mut self, lki: PermanentLki) {
         let object = lki.object;
         let slot = lki.permanent.0;
         if self.indexes.by_permanent.len() <= slot {
@@ -504,7 +524,7 @@ impl ObjectLkiLog {
         });
     }
 
-    pub fn get(&self, object: ObjectId) -> Option<&ObjectLki> {
+    pub fn get(&self, object: ObjectId) -> Option<&PermanentLki> {
         self.by_object.get(&object)
     }
 
@@ -513,7 +533,7 @@ impl ObjectLkiLog {
     }
 
     /// The departed object that occupied a battlefield slot.
-    pub fn for_permanent(&self, permanent: PermanentId) -> Option<&ObjectLki> {
+    pub fn for_permanent(&self, permanent: PermanentId) -> Option<&PermanentLki> {
         self.indexes
             .by_permanent
             .get(permanent.0)
@@ -522,7 +542,7 @@ impl ObjectLkiLog {
             .and_then(|object| self.by_object.get(&object))
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&ObjectId, &ObjectLki)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&ObjectId, &PermanentLki)> {
         self.by_object.iter()
     }
 }
@@ -703,6 +723,10 @@ impl IdGenerator {
         out
     }
 
+    pub fn next_timestamp(&mut self) -> Timestamp {
+        Timestamp::entered_at(self.next_id())
+    }
+
     pub fn watermark(&self) -> u32 {
         self.next_id
     }
@@ -721,9 +745,9 @@ pub enum ObjectKind {
     /// A token (CR 111.1), from a [`TokenDefinition`](crate::card::TokenDefinition) or a copy effect. It
     /// ceases to exist in any zone but the battlefield (CR 111.7, 704.5d).
     Token,
-    /// A copy of a spell (CR 707.10), made on the stack. It ceases to exist
+    /// A copy of a spell (CR 707.10, 723.3c), made on the stack. It ceases to exist
     /// in any zone but the stack (CR 704.5e).
-    SpellCopy,
+    Copy,
     /// An emblem in the command zone (CR 114).
     Emblem,
 }
@@ -786,6 +810,9 @@ pub struct ObjectForm {
     /// The copy effect that made this object a copy (CR 707.2); the shown
     /// face is then the copiable values that effect produced.
     copy: Option<crate::effect::CopyEffect>,
+    /// The creature type chosen as an emblem was created (CR 114.1), which
+    /// its abilities read as "the chosen type".
+    chosen: Option<Arc<crate::permanent::ValueChoice>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -906,6 +933,24 @@ impl Object {
         );
     }
 
+    /// Keep the linked set of a retained activated ability (CR 607.5). Call
+    /// right after becoming a copy: the ability is the last exception, and a
+    /// retained ability of another kind has no set to keep.
+    pub fn link_retained_activation(&mut self, set: Option<crate::ability::AbilitySet>) {
+        let copy = self.form.as_deref_mut().and_then(|form| form.copy.as_mut());
+        let (Some(copy), Some(set)) = (copy, set) else {
+            return;
+        };
+        if let Some(crate::effect::CopyException::GrantActivated(_)) = copy.exceptions.last() {
+            let index = copy.exceptions.len() - 1;
+            copy.linked_sets.push((index, set));
+        }
+    }
+
+    fn copy_linked_sets(&self) -> &[(usize, crate::ability::AbilitySet)] {
+        self.copy().map_or(&[], |copy| &copy.linked_sets)
+    }
+
     fn become_copy(
         &mut self,
         definition_id: CardDefId,
@@ -940,6 +985,7 @@ impl Object {
             .get_or_insert_with(|| crate::effect::CopyEffect {
                 of,
                 exceptions: Vec::new(),
+                linked_sets: Vec::new(),
             })
             .exceptions
             .extend_from_slice(exceptions);
@@ -1067,7 +1113,7 @@ impl Object {
             }
         }
         // CR 111.12, 608.3f: the resolving copy's successor is a token.
-        if to == ZoneType::Battlefield && self.kind == ObjectKind::SpellCopy {
+        if to == ZoneType::Battlefield && self.kind == ObjectKind::Copy {
             self.kind = ObjectKind::Token;
         }
     }
@@ -1077,7 +1123,7 @@ impl Object {
         Self {
             id,
             owner,
-            kind: ObjectKind::SpellCopy,
+            kind: ObjectKind::Copy,
             ..source
         }
     }
@@ -1204,6 +1250,17 @@ impl Object {
         }
     }
 
+    /// The choice this emblem was created with.
+    pub fn emblem_choice(&self) -> Option<&crate::permanent::ValueChoice> {
+        self.form.as_deref()?.chosen.as_deref()
+    }
+
+    /// Bind the choice made as this emblem is created (CR 114.1).
+    pub fn set_emblem_choice(&mut self, choice: crate::permanent::ValueChoice) {
+        debug_assert_eq!(self.kind, ObjectKind::Emblem);
+        self.form.get_or_insert_with(Default::default).chosen = Some(Arc::new(choice));
+    }
+
     fn assign_definition(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
         self.definition_id = id;
         self.registry_key = PublicId(id.0);
@@ -1215,6 +1272,7 @@ impl Object {
     fn settle_form(&mut self) {
         let ordinary = self.form.as_deref().is_some_and(|form| {
             form.backing.is_none()
+                && form.chosen.is_none()
                 && form.face_down.is_none()
                 && form.copy.is_none()
                 && form
@@ -1257,6 +1315,7 @@ impl Object {
 
     pub fn shares_definition_with(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.definition, &other.definition)
+            && self.copy_linked_sets() == other.copy_linked_sets()
     }
 }
 
@@ -1272,14 +1331,16 @@ impl PrintedCharacteristics {
         if !self.has_subtype("Aura") {
             return None;
         }
-        self.spell_effects.iter().find_map(|effect| match effect {
-            Effect::Attach {
-                attachment: ObjectSelector::This,
-                what,
-                ..
-            } => what.declared_target(),
-            _ => None,
-        })
+        self.spell_effects
+            .in_modes(&[])
+            .find_map(|effect| match effect {
+                Effect::Attach {
+                    attachment: ObjectSelector::This,
+                    what,
+                    ..
+                } => what.declared_target(),
+                _ => None,
+            })
     }
 }
 
@@ -1324,5 +1385,68 @@ impl crate::walk::Walk for ObjectId {
 impl crate::walk::Walk for CardId {
     fn walk(&self, v: &mut dyn crate::walk::Visitor) {
         v.node(self);
+    }
+}
+
+#[cfg(test)]
+mod retained_link_tests {
+    use super::*;
+    use crate::ability::AbilitySet;
+    use crate::card::ActivatedAbilityDefinition;
+    use crate::effect::CopyException;
+
+    fn face(activated: usize) -> Face {
+        let definition = PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition::default(); activated],
+            ..PrintedCharacteristics::default()
+        };
+        (CardDefId::ANONYMOUS, Arc::new(definition))
+    }
+
+    fn values(object: &Object) -> CopiableValues {
+        CopiableValues {
+            definition_id: Some(object.definition_id),
+            definition: crate::card::ObjectDefinition::face(
+                (*object.copiable_definition()).clone(),
+            ),
+            faces: None,
+            copy_overrides_faces: false,
+            copy: object.copy().cloned(),
+        }
+    }
+
+    fn links(object: &Object) -> Vec<(usize, AbilitySet)> {
+        object
+            .copy()
+            .expect("a copy")
+            .retained_links(object.activated_abilities.len())
+            .collect()
+    }
+
+    #[test]
+    fn retained_link_follows_its_exception_across_faces_and_copies() {
+        let owner = PlayerId(0);
+        let set = AbilitySet::Printed(CardDefId(7));
+        let retained = CopyException::GrantActivated(Box::default());
+        let (id, definition) = face(1);
+        let printed = Object::from_definition(PublicId(1), owner, id, definition, ObjectKind::Card);
+
+        let mut copy = printed.clone();
+        copy.become_copy_of_values(values(&printed), None, std::slice::from_ref(&retained));
+        copy.link_retained_activation(Some(set));
+        assert_eq!(links(&copy), [(1, set)]);
+
+        copy.show_transforming_face(TransformingFaces {
+            front: face(3),
+            back: face(0),
+            back_up: false,
+        });
+        assert_eq!(copy.activated_abilities.len(), 4);
+        assert_eq!(links(&copy), [(3, set)]);
+
+        // A second, unlinked grant on a copy of the copy leaves the first link.
+        let mut again = printed.clone();
+        again.become_copy_of_values(values(&copy), None, std::slice::from_ref(&retained));
+        assert_eq!(links(&again), [(again.activated_abilities.len() - 2, set)]);
     }
 }

@@ -12,7 +12,7 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Discard", "what": {"select": "Target", "players": "Opponent"}}]
+          "program": [{"effect": "Discard", "who": {"Target": {"players": "Opponent"}}}]
         }
       }
     ],
@@ -68,7 +68,7 @@
       {
         "effect": "ApplyContinuous",
         "affected": {"select": "Target", "players": "Opponent"},
-        "modification": "SkipsCombatPhasesNextTurn",
+        "modification": {"Replacement": {"replace": "Skip", "who": "You", "what": "CombatPhases"}},
         "duration": "Indefinite"
       }
     ],

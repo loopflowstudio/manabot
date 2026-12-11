@@ -482,7 +482,7 @@ fn cr_713_8c_mimic_vat_makes_one_choice_for_both_meld_cards() {
     pass_until(&mut s, ActionSpaceKind::Modal);
     assert!(matches!(
         &s.game().state.suspended_decision.as_ref().unwrap().decision,
-        Decision::Modal { .. }
+        Decision::ChooseOption { .. }
     ));
     for (mode, zone) in [(0, ZoneType::Exile), (1, ZoneType::Graveyard)] {
         let mut branch = s.clone();

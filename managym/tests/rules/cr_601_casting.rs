@@ -121,7 +121,8 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
             ..TargetRequirement::one(TargetSpec::creature())
         },
         effects: vec![Effect::tap(ObjectSelector::ClauseTarget(0))],
-    }];
+    }]
+    .into();
     assert!(!castable(&mut s, spell));
     let other = s.force_permanent_on_battlefield(0, "Bear Cub");
     cast_card(&mut s, spell);
@@ -150,7 +151,8 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
             })),
             effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(index))],
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .into();
     cast_card(&mut s, spell);
     for _ in 0..2 {
         assert!(s.choose_target(Target::Permanent(land)));
@@ -779,7 +781,8 @@ fn cr_601_3a_even_mana_value_prohibition_checks_announced_x() {
     s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
         EffectValue::X,
         ObjectSelector::target(TargetSpec::any_target()),
-    )];
+    )]
+    .into();
     s.set_player_mana_pool(0, "RRRRR");
     cast_card(&mut s, spell);
     let mut values: Vec<_> = s
@@ -876,8 +879,11 @@ fn cr_601_3_cost_reduction_alone_grants_no_permission_but_rides_on_one() {
             what: ObjectSelector::Moved,
             until: PlayDuration::ThisTurn,
             terms: Box::new(PlayTerms::default()),
+            to_owner: false,
+            keyword: None,
         },
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "2U");
     for card in [mine, theirs, their_hand] {
         assert!(!castable(&mut s, card));
@@ -924,8 +930,11 @@ fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
             what: ObjectSelector::Moved,
             until: PlayDuration::ThisTurn,
             terms: Box::new(PlayTerms::default()),
+            to_owner: false,
+            keyword: None,
         },
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "2UR");
     assert!(!castable(&mut s, bolt));
     cast_card(&mut s, spell);
@@ -956,9 +965,8 @@ fn creature_chosen_by_an_opponent() -> managym::state::ability::Effect {
 /// CR 601.2c — a spell that says an opponent chooses a target offers that
 /// choice to the opponent.
 #[test]
-#[ignore = "be72cb: opponent_chooses is honored only for activated abilities"]
 fn cr_601_2c_an_opponent_chooses_a_spell_target() {
-    use crate::support::play::cast;
+    use crate::support::play::{cast_card, resolve_top};
     use managym::{agent::action::ActionSpaceKind, state::game_object::PlayerId};
 
     let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre", "Hill Giant"]);
@@ -966,18 +974,25 @@ fn cr_601_2c_an_opponent_chooses_a_spell_target() {
     s.force_permanent_on_battlefield(1, "Hill Giant");
     s.force_card_in_hand(0, "Lightning Bolt");
     let spell = crate::support::inspect::owned_card(&s, 0, "Lightning Bolt");
-    s.game_mut().state[spell].spell_effects = vec![creature_chosen_by_an_opponent()];
-    cast(&mut s, "Lightning Bolt");
+    s.game_mut().state[spell].spell_effects = vec![creature_chosen_by_an_opponent()].into();
+    // `cast` by name could pick an unmodified copy.
+    cast_card(&mut s, spell);
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    // The opponent's choice completes the announcement, and "you" is still
+    // the controller as it resolves.
+    s.choose_target_named("Hill Giant");
+    resolve_top(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
 }
 
 /// CR 603.3d — the same instruction on a triggered ability.
 #[test]
-#[ignore = "be72cb: opponent_chooses is honored only for activated abilities"]
 fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
-    use crate::support::inspect::card_of;
+    use crate::support::{inspect::card_of, play::resolve_top};
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
@@ -1003,4 +1018,11 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    // The opponent's choice completes the announcement, and "you" is still
+    // the controller as it resolves.
+    s.choose_target_named("Hill Giant");
+    resolve_top(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
 }

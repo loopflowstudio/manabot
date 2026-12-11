@@ -7,7 +7,7 @@
 //! runs next.
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::ability::{InlineTrigger, TriggerEvent};
+use crate::state::ability::{InlineTrigger, TriggerCarrier};
 use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
 use super::{
@@ -17,10 +17,10 @@ use super::{
     statics::{Asker, Characteristics},
 };
 use crate::state::{
-    ability::{DayNight, EffectValue, LibraryEnd},
+    ability::{DamageKind, DayNight, EffectValue, LibraryEnd, ObjectClause, TurnStep},
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
-        EntryUnless, GraveyardMover, Redirect, SpellProfile,
+        EntryUnless, GraveyardMover, ReplacementZone, Skipped, SpellProfile, TokenReplacement,
     },
 };
 use crate::{
@@ -31,9 +31,10 @@ use crate::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
-            AbilitySource, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
-            PublicId, Target,
+            AbilitySource, CardId, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
+            Target, Timestamp,
         },
+        payment::How,
         permanent::{CounterKind, Counters, SpellEntry},
         predicate::{CardPredicate, PredicateSource},
         zone::ZoneType,
@@ -74,7 +75,7 @@ impl DiscardCause {
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct ZoneEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub chosen: Option<crate::state::permanent::EntryChoice>,
+    pub chosen: Option<crate::state::permanent::ValueChoice>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discard: Option<DiscardCause>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,6 +84,10 @@ pub(crate) struct ZoneEntry {
     /// replacement transfers the right to cast to the exile successor.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolving_adventure: Option<PlayerId>,
+    /// The graveyard move that finishes a resolving instant or sorcery
+    /// (CR 608.2n).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub resolved_spell: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adventure_player: Option<PlayerId>,
     #[serde(
@@ -365,6 +370,7 @@ impl ZoneEntry {
             },
             ZoneType::Graveyard => Self {
                 resolving_adventure: self.resolving_adventure,
+                resolved_spell: self.resolved_spell,
                 ..Default::default()
             },
             ZoneType::Exile => Self {
@@ -398,6 +404,8 @@ pub(crate) enum EventCause {
     Effect,
     Cost,
     TurnAction,
+    /// A state-based action, which is not an effect (CR 704.1).
+    StateBasedAction,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -492,6 +500,7 @@ pub(crate) enum ProposedEvent {
     },
     Destroy {
         target: ObjectId,
+        cause: EventCause,
     },
     Sacrifice {
         target: ObjectId,
@@ -545,6 +554,14 @@ pub(crate) enum ProposedEvent {
 }
 
 impl ProposedEvent {
+    /// An effect's instruction to destroy `target` (CR 701.8b).
+    pub(crate) fn destroy(target: ObjectId) -> Self {
+        Self::Destroy {
+            target,
+            cause: EventCause::Effect,
+        }
+    }
+
     pub(super) fn put_counters(
         recipient: Affected,
         kind: CounterKind,
@@ -619,10 +636,19 @@ impl serde::Serialize for ProposedEvent {
                 variant.serialize_field("delta", delta)?;
                 variant.end()
             }
-            Self::Destroy { target } => {
-                let mut variant =
-                    serializer.serialize_struct_variant("ProposedEvent", 2, "Destroy", 1)?;
+            Self::Destroy { target, cause } => {
+                // Recorded effect destructions carry no cause.
+                let caused = *cause != EventCause::Effect;
+                let mut variant = serializer.serialize_struct_variant(
+                    "ProposedEvent",
+                    2,
+                    "Destroy",
+                    1 + usize::from(caused),
+                )?;
                 variant.serialize_field("target", &RecordedExact(target))?;
+                if caused {
+                    variant.serialize_field("cause", cause)?;
+                }
                 variant.end()
             }
             Self::Sacrifice { target } => {
@@ -730,7 +756,7 @@ pub(crate) struct ReplacementId {
     /// The timestamp of the resolved continuous effect that offers it
     /// (`Fleeting Flight`'s shield); absent for a printed replacement.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) effect: Option<PublicId>,
+    pub(crate) effect: Option<Timestamp>,
     /// An entrant can acquire a different own copy replacement at the same
     /// index (CR 616.1f). Other sources keep their battlefield identity.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -873,6 +899,13 @@ impl ReplacementCandidate {
         self.identity.source
     }
 
+    /// Whether the affected player may decline it.
+    pub(crate) fn is_optional(&self) -> bool {
+        self.effect
+            .declared()
+            .is_some_and(ReplacementEffect::is_optional)
+    }
+
     fn damage_transform(&self) -> Option<&DamageTransform> {
         match self.effect.declared()? {
             ReplacementEffect::ModifyDamage { transform, .. } => Some(transform),
@@ -886,12 +919,16 @@ impl ReplacementCandidate {
             CandidateEffect::AdventureExile => return "Exile on Adventure".into(),
         };
         match effect {
-            ReplacementEffect::GraveyardInstead {
-                to: Redirect::Exile,
+            ReplacementEffect::ExileOnResolve { counter } => {
+                format!("Exile with a {} counter", counter.name())
+            }
+            ReplacementEffect::ExileInstead
+            | ReplacementEffect::GraveyardInstead {
+                to: ReplacementZone::Exile,
                 ..
             } => "Exile instead".into(),
             ReplacementEffect::GraveyardInstead {
-                to: Redirect::OwnerLibrary { end, reveal },
+                to: ReplacementZone::OwnerLibrary { end, reveal },
                 ..
             } => {
                 let action = match end {
@@ -931,7 +968,12 @@ impl ReplacementCandidate {
                     format!("Mill {multiplier} times as many cards plus {additional}")
                 }
             },
-            ReplacementEffect::SkipExtraTurn { .. } => "Skip the extra turn".into(),
+            ReplacementEffect::ModifyDraw { additional, .. } => {
+                format!("Draw {additional} additional cards")
+            }
+            // `functioning_replacements` hands out the wrapped replacement.
+            ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
+            ReplacementEffect::Skip { .. } => "Skip it".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
@@ -940,9 +982,9 @@ impl ReplacementCandidate {
             ReplacementEffect::ExileIfWouldDie { .. } => "Exile instead of dying".into(),
             ReplacementEffect::EntersPrepared => "Enter prepared".into(),
             ReplacementEffect::ModifyDamage {
-                combat, transform, ..
+                kind, transform, ..
             } => match transform {
-                DamageTransform::PreventAll if *combat == Some(true) => {
+                DamageTransform::PreventAll if *kind == DamageKind::Combat => {
                     "Prevent all combat damage".into()
                 }
                 DamageTransform::PreventAll => "Prevent all damage".into(),
@@ -985,7 +1027,10 @@ impl ReplacementCandidate {
             ReplacementEffect::MultiplyTappedMana { multiplier, .. } => {
                 format!("Mana from tapped permanents is multiplied by {multiplier}")
             }
-            ReplacementEffect::ReplaceTokenCreation { token, .. } => {
+            ReplacementEffect::ReplaceTokenCreation {
+                with: TokenReplacement::Token(token),
+                ..
+            } => {
                 let pack = default_content_pack();
                 let name = pack
                     .token_id(token)
@@ -993,6 +1038,10 @@ impl ReplacementCandidate {
                     .map_or(token.as_str(), |row| row.registry_name());
                 format!("Create {name} tokens instead")
             }
+            ReplacementEffect::ReplaceTokenCreation {
+                with: TokenReplacement::CopyOfAttached,
+                ..
+            } => "Create copies of the enchanted permanent instead".into(),
             ReplacementEffect::MultiplyTokens { multiplier } => {
                 format!("Create {multiplier} times as many tokens")
             }
@@ -1013,6 +1062,10 @@ impl ReplacementCandidate {
                 format!("Choose {kind:?} as this enters")
             }
             ReplacementEffect::AsTransforms(_) => "As this transforms".into(),
+            ReplacementEffect::AsEntersMove { how, .. } => match how {
+                How::Sacrificed => "Sacrifice permanents as this enters".into(),
+                _ => "Exile cards as this enters".into(),
+            },
             ReplacementEffect::EntersAsCopy { .. } => "Enter as a copy".into(),
         }
     }
@@ -1040,12 +1093,21 @@ pub(crate) struct PendingEvent {
     pub(crate) second_card_first: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) entry_payment: Option<Box<crate::state::ability::PaymentCost>>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) prevented: bool,
+    /// The objects chosen to be exiled or sacrificed as this permanent
+    /// enters; `Some` once the choice is made.
+    #[serde(
+        serialize_with = "crate::state::game_object::exact",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) entry_moved: Option<Vec<ObjectId>>,
+    /// The event commits nothing: prevented (CR 615.1a), replaced with nothing
+    /// or another action (CR 614.6, 122.1c), or impossible (CR 303.4g).
+    #[serde(rename = "prevented", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) suppressed: bool,
     /// Damage prevented by `DamageTransform::PreventAndRemoveCounters`: the
     /// counters it removes and its "this way" trigger, committed with the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) counter_removal: Option<PreventedCounterRemoval>,
+    pub(crate) counter_removal: Option<ReplacedCounterRemoval>,
     /// Damage prevented by `DamageTransform::PreventAndAddCounters`: the
     /// counters it puts on the damaged permanent as the batch commits.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1093,7 +1155,7 @@ pub(crate) struct ReflexiveTrigger {
 /// What a damage prevention removes instead (CR 615.1a). `source` owns the
 /// replacement and its trigger; `amount` is the prevented damage.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub(crate) struct PreventedCounterRemoval {
+pub(crate) struct ReplacedCounterRemoval {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub source: ObjectId,
     pub kind: CounterKind,
@@ -1103,10 +1165,11 @@ pub(crate) struct PreventedCounterRemoval {
 
 impl PendingEvent {
     fn retains_choice_state(&self) -> bool {
-        self.prevented
+        self.suppressed
             || !self.applied.is_empty()
             || self.selected_copy.is_some()
             || self.second_card_first.is_some()
+            || self.entry_moved.is_some()
             || matches!(&self.event, ProposedEvent::ZoneMove { entry, .. }
                 if entry.chosen.is_some() || entry.attack_target.is_some() || entry.blocked_attacker.is_some() || entry.attached_to.is_some())
     }
@@ -1133,44 +1196,38 @@ pub(crate) struct EventBatch {
 pub struct EntryQuestion {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub object: Option<ObjectId>,
-    pub kind: crate::state::card::EntryChoiceKind,
+    pub kind: crate::state::card::ValueChoiceKind,
 }
 
 impl EntryQuestion {
     pub(super) fn decision(self, game: &Game, player: PlayerId) -> Decision {
         use crate::{
             cards::{content_pack::default_content_pack, names::NameScope},
-            state::card::EntryChoiceKind,
+            state::card::ValueChoiceKind,
         };
 
         let end = match self.kind {
-            EntryChoiceKind::CardName => {
+            ValueChoiceKind::CardName { filter } => {
                 let names = default_content_pack().name_candidates();
                 return Decision::NameCard {
                     player,
-                    scope: names.root(),
+                    scope: names.scope(filter),
                     names,
                     after: super::decision::AfterNaming::Entry { question: self },
                 };
             }
-            EntryChoiceKind::NonlandCardName => {
-                let names = default_content_pack().name_candidates();
-                return Decision::NameCard {
-                    player,
-                    scope: names.nonland_scope(),
-                    names,
-                    after: super::decision::AfterNaming::Entry { question: self },
-                };
+            ValueChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
+            ValueChoiceKind::Opponent => 1,
+            ValueChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),
+            ValueChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
+            ValueChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
+            ValueChoiceKind::LorwynCreatureType => {
+                crate::state::subtype::LORWYN_CREATURE_TYPES.len()
             }
-            EntryChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
-            EntryChoiceKind::Opponent => 1,
-            EntryChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),
-            EntryChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
-            EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
-            EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
-            EntryChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
-            EntryChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
-            EntryChoiceKind::Riot => 2,
+            ValueChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
+            ValueChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
+            ValueChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
+            ValueChoiceKind::Riot => 2,
         };
         Decision::ChooseEntryValue {
             player,
@@ -1178,7 +1235,7 @@ impl EntryQuestion {
             scope: NameScope {
                 start: 0,
                 end,
-                filter: crate::cards::names::NameFilter::Any,
+                filter: crate::state::card::NameFilter::Any,
             },
             bid: None,
         }
@@ -1265,7 +1322,7 @@ impl EventBatch {
         events: impl Iterator<Item = &'a PendingEvent>,
     ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &'a ZoneEntry)> {
         events
-            .filter(|pending| !pending.prevented)
+            .filter(|pending| !pending.suppressed)
             .filter_map(|pending| match &pending.event {
                 ProposedEvent::ZoneMove {
                     object_id,
@@ -1381,6 +1438,10 @@ pub(crate) enum EventBinding {
     Draw {
         owed: VecDeque<(PlayerId, usize)>,
         start: [u32; 2],
+        /// Replacements of the whole instruction, which cannot apply again
+        /// to a player's draws or anything that replaces them (CR 614.5).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        applied: Vec<(PlayerId, ReplacementId)>,
     },
     /// One creature's connive: the event's replacement instructions run
     /// instead, or else the connive instructions themselves.
@@ -1709,7 +1770,11 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                 CandidateEffect::Declared(
                     ReplacementEffect::MultiplyTokens { .. }
                         | ReplacementEffect::AddTokens { .. }
-                        | ReplacementEffect::ReplaceTokenCreation { .. }
+                        | ReplacementEffect::ReplaceTokenCreation {
+                            with: TokenReplacement::Token(_),
+                            optional: false,
+                            ..
+                        }
                 )
             )
         }),
@@ -1750,7 +1815,7 @@ fn prevent_all_damage() -> ReplacementEffect {
     ReplacementEffect::ModifyDamage {
         source: DamageSource::any(),
         recipient: DamageRecipient::any(),
-        combat: None,
+        kind: DamageKind::Any,
         transform: DamageTransform::PreventAll,
     }
 }
@@ -1848,7 +1913,8 @@ impl Game {
         }
         let mut sacrifice = None;
         let mut shielded_destroy = false;
-        if let ProposedEvent::Destroy { target } | ProposedEvent::Sacrifice { target } = &event {
+        if let ProposedEvent::Destroy { target, .. } | ProposedEvent::Sacrifice { target } = &event
+        {
             let id = self.lookup_current_permanent(*target).ok()?;
             let permanent = self.state.permanents[id].as_ref()?;
             if matches!(event, ProposedEvent::Destroy { .. })
@@ -1859,10 +1925,15 @@ impl Game {
             {
                 return None;
             }
-            // CR 122.1c: a shield counter is removed instead of the permanent
-            // being destroyed.
-            let shielded = matches!(event, ProposedEvent::Destroy { .. })
-                && permanent.counter_count(CounterKind::Shield) > 0;
+            // CR 122.1c: a shield counter is removed instead of an effect
+            // destroying the permanent.
+            let shielded = matches!(
+                event,
+                ProposedEvent::Destroy {
+                    cause: EventCause::Effect,
+                    ..
+                }
+            ) && permanent.counter_count(CounterKind::Shield) > 0;
             shielded_destroy = shielded;
             if matches!(event, ProposedEvent::Sacrifice { .. }) {
                 sacrifice = Some((permanent.object, permanent.controller));
@@ -1876,7 +1947,7 @@ impl Game {
         }
         let shield_removal = match &event {
             ProposedEvent::ZoneMove { object_id, .. } if shielded_destroy => {
-                Some(PreventedCounterRemoval {
+                Some(ReplacedCounterRemoval {
                     source: *object_id,
                     kind: CounterKind::Shield,
                     amount: 1,
@@ -1895,7 +1966,8 @@ impl Game {
             riot_owed: 0,
             second_card_first: None,
             entry_payment: None,
-            prevented: shield_removal.is_some(),
+            entry_moved: None,
+            suppressed: shield_removal.is_some(),
             counter_removal: shield_removal,
             counter_gain: None,
             heal_prior: None,
@@ -1910,15 +1982,25 @@ impl Game {
         batch: &mut EventBatch,
         effect_controller: Option<PlayerId>,
     ) -> Option<Decision> {
+        // What other entrants of this event have already chosen to give up.
+        let taken: Vec<ObjectId> = batch
+            .events
+            .iter()
+            .filter_map(|other| other.entry_moved.as_deref())
+            .flatten()
+            .copied()
+            .collect();
         loop {
             let mut questions = Vec::new();
-            while let Some(pending) = batch.events.get_mut(batch.cursor) {
+            while batch.cursor < batch.events.len() {
                 let member = batch.cursor;
+                let pending = &mut batch.events[member];
                 if let Some(question) = self.member_question(
                     member,
                     pending,
                     &batch.binding,
                     effect_controller,
+                    &taken,
                     |_, _| true,
                 ) {
                     questions.push(question);
@@ -1971,7 +2053,7 @@ impl Game {
                 batch.events.push(pending);
                 continue;
             };
-            let count = if pending.prevented {
+            let count = if pending.suppressed {
                 0
             } else {
                 count.max(0) as usize
@@ -1995,12 +2077,13 @@ impl Game {
         pending: &mut PendingEvent,
         binding: &EventBinding,
         effect_controller: Option<PlayerId>,
+        taken: &[ObjectId],
         mut inspect: impl FnMut(&PendingEvent, &[ReplacementCandidate]) -> bool,
     ) -> Option<MemberQuestion> {
         loop {
             // Nothing can replace a prevented event. A shielded destruction
             // is not a graveyard move (CR 122.1c, 614.17).
-            if pending.prevented {
+            if pending.suppressed {
                 return None;
             }
             // Rebuilt each round: an applied replacement changes the entry.
@@ -2050,7 +2133,7 @@ impl Game {
                     continue;
                 }
                 if let Some(entering) = &entering {
-                    if let Some(question) = self.entry_question(member, entering, pending) {
+                    if let Some(question) = self.entry_question(member, entering, pending, taken) {
                         return Some(question);
                     }
                     // CR 702.136b: collect Riot instances after copy, face and
@@ -2071,7 +2154,7 @@ impl Game {
                             object: Some(object),
                             decision: EntryQuestion {
                                 object: Some(object),
-                                kind: crate::state::card::EntryChoiceKind::Riot,
+                                kind: crate::state::card::ValueChoiceKind::Riot,
                             }
                             .decision(self, self.entry_controller(object, entering.entry)),
                             look_at_opponent_hand: false,
@@ -2136,7 +2219,7 @@ impl Game {
                         }
                     }
                     let choice = choice.or_else(|| self.enter_attached_choice(pending));
-                    if pending.prevented {
+                    if pending.suppressed {
                         if let ProposedEvent::ZoneMove {
                             object_id,
                             from: Some(ZoneType::Stack),
@@ -2148,13 +2231,13 @@ impl Game {
                                 ZoneType::Graveyard,
                                 ZoneEntry::default(),
                             );
-                            pending.prevented = false;
+                            pending.suppressed = false;
                             continue;
                         }
                     }
                     choice?
                 }
-                [candidate] => {
+                [candidate] if !candidate.is_optional() => {
                     self.apply_replacement(pending, candidate);
                     continue;
                 }
@@ -2254,7 +2337,7 @@ impl Game {
                     let lki = self.snapshot_departing_permanent(*object_id);
                     // CR 708.9: reveal the physical card when the arrival
                     // itself won't show it. Replacements fixed the destination.
-                    let reveals = !pending.prevented
+                    let reveals = !pending.suppressed
                         && (!to.is_public() || entry.is_face_down())
                         && lki.is_some()
                         && self.state[*object_id].is_face_down()
@@ -2276,16 +2359,19 @@ impl Game {
         };
         // CR 603.10a: graveyard-departure triggers look back, including when
         // the source enters the battlefield from the graveyard in this batch.
-        let graveyard_sources = if batch.events.iter().any(|pending| {
+        let departure_sources = if batch.events.iter().any(|pending| {
             matches!(
                 pending.event,
                 ProposedEvent::ZoneMove {
                     from: Some(ZoneType::Graveyard),
                     ..
+                } | ProposedEvent::ZoneMove {
+                    to: ZoneType::Exile,
+                    ..
                 }
             )
         }) {
-            self.graveyard_departure_sources()
+            self.departure_sources()
         } else {
             Vec::new()
         };
@@ -2302,7 +2388,7 @@ impl Game {
         let mut entering_blocks = Vec::new();
         // Each trigger's controller is the prevented permanent's controller
         // as its counters come off, read before this batch's deaths.
-        let mut removed_this_way: Vec<(&PreventedCounterRemoval, PlayerId, i32)> = Vec::new();
+        let mut removed_this_way: Vec<(&ReplacedCounterRemoval, PlayerId, i32)> = Vec::new();
         let mut reflexive: Vec<ReflexiveTrigger> = Vec::new();
         let mut life_gains: Vec<(PlayerId, i32)> = Vec::new();
         let mut discards: [Vec<ObjectId>; 2] = Default::default();
@@ -2361,7 +2447,7 @@ impl Game {
             if let (Some(object), ProposedEvent::Damage { amount, .. }) =
                 (pending.heal_prior, &pending.event)
             {
-                if *amount > 0 && !pending.prevented {
+                if *amount > 0 && !pending.suppressed {
                     if let Some(id) = self.state.permanent_of(object) {
                         self.state.clear_damage(id);
                     }
@@ -2414,7 +2500,7 @@ impl Game {
                     });
                 }
             }
-            if pending.prevented {
+            if pending.suppressed {
                 results.push(EventResult::default());
                 continue;
             }
@@ -2586,13 +2672,7 @@ impl Game {
                         if link.linked {
                             let ability_set = self.linked_to_printed(link.source).set;
                             self.state
-                                .exile_links_mut()
-                                .push(crate::flow::trigger::ExileLink {
-                                    source: link.source,
-                                    ability_set,
-                                    exiled_object: object,
-                                    return_to: None,
-                                });
+                                .link_exile(link.source, ability_set, object, None);
                         }
                         if link.gain_life > 0 {
                             life_gains.push((link.controller, link.gain_life));
@@ -2703,6 +2783,8 @@ impl Game {
             self.record_entering_blockers(entering_blocks);
         }
 
+        self.link_entry_exiles(batch, &results);
+        self.record_created_tokens(batch, &results);
         if let EventBinding::Moved {
             linked: Some((linked_source, returns)),
             ..
@@ -2730,15 +2812,12 @@ impl Game {
                                 ZoneEntry::default(),
                             ));
                         }
-                        _ => self
-                            .state
-                            .exile_links_mut()
-                            .push(crate::flow::trigger::ExileLink {
-                                source: linked_source.creator,
-                                ability_set: linked_source.set,
-                                exiled_object: object,
-                                return_to,
-                            }),
+                        _ => self.state.link_exile(
+                            linked_source.creator,
+                            linked_source.set,
+                            object,
+                            return_to,
+                        ),
                     }
                 }
             }
@@ -2749,7 +2828,7 @@ impl Game {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(removal.source),
                 controller,
-                InlineTrigger::new(TriggerEvent::Reflexive, removal.then.clone()),
+                InlineTrigger::new(TriggerCarrier::Reflexive, removal.then.clone()),
                 None,
             )
             .x = removed;
@@ -2761,7 +2840,7 @@ impl Game {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(trigger.source),
                 trigger.controller,
-                InlineTrigger::new(TriggerEvent::Reflexive, trigger.effects),
+                InlineTrigger::new(TriggerCarrier::Reflexive, trigger.effects),
                 trigger.context,
             );
         }
@@ -2797,7 +2876,7 @@ impl Game {
                 cards,
             });
         }
-        self.process_event_batch(&sources, &graveyard_sources);
+        self.process_event_batch(&sources, &departure_sources);
         self.settle_event_boundary();
         BatchProgress::Complete { results, followups }
     }
@@ -2823,6 +2902,7 @@ impl Game {
         member: usize,
         entering: &ProspectiveEntry<'_>,
         pending: &PendingEvent,
+        taken: &[ObjectId],
     ) -> Option<MemberQuestion> {
         let (object, entry) = (entering.object, entering.entry);
         let player = self.entry_controller(object, entry);
@@ -2840,6 +2920,16 @@ impl Game {
                 decision: progress.decision(),
                 look_at_opponent_hand: false,
             });
+        }
+        if pending.entry_moved.is_none() {
+            if let Some(decision) = self.entry_move_choice(entering, taken) {
+                return Some(MemberQuestion {
+                    member,
+                    object: Some(object),
+                    decision,
+                    look_at_opponent_hand: false,
+                });
+            }
         }
         if entry.chosen.is_some() {
             return None;
@@ -2864,6 +2954,157 @@ impl Game {
             .decision(self, player),
             look_at_opponent_hand,
         })
+    }
+
+    /// The entry's own `AsEntersMove`.
+    fn entry_move_replacement(
+        &self,
+        entering: &ProspectiveEntry<'_>,
+    ) -> Option<(
+        &ObjectClause,
+        How,
+        Option<&EffectValue>,
+        Option<(CounterKind, u8)>,
+    )> {
+        self.own_entry_replacements(entering)
+            .iter()
+            .find_map(|effect| match effect {
+                ReplacementEffect::AsEntersMove {
+                    what,
+                    how,
+                    max,
+                    counters_per_object,
+                } => Some((what, *how, max.as_ref(), *counters_per_object)),
+                _ => None,
+            })
+    }
+
+    /// `AsEntersMove`: pick any number of objects, up to `max`. X is the
+    /// entering spell's, so 0 if it was not cast. `taken` are objects other
+    /// entrants of this event already chose to give up.
+    fn entry_move_choice(
+        &self,
+        entering: &ProspectiveEntry<'_>,
+        taken: &[ObjectId],
+    ) -> Option<Decision> {
+        let (object, entry) = (entering.object, entering.entry);
+        let (what, how, max, _) = self.entry_move_replacement(entering)?;
+        let player = self.entry_controller(object, entry);
+        let frame = entry.replacement_frame(player, object);
+        let max = max.map(|max| {
+            self.effect_value_in(max, &frame, None, Asker::Frame(&frame))
+                .max(0) as usize
+        });
+        let candidates: Vec<_> = self
+            .entry_clause_objects(what, player, object)
+            .into_iter()
+            .filter_map(|target| self.target_object(target))
+            .filter(|candidate| !taken.contains(candidate))
+            .collect();
+        let max = max.map_or(candidates.len(), |max| max.min(candidates.len()));
+        (max > 0).then(|| Decision::SelectObjects {
+            origin: super::decision::SelectionOrigin::AsEnters(how),
+            player,
+            from: None,
+            pool: candidates.clone(),
+            look: None,
+            candidates,
+            selected: Vec::new(),
+            max_total_mana_value: None,
+            slots: None,
+            min: 0,
+            max,
+            may: false,
+            distinct_names: false,
+            effects: Vec::new(),
+            if_declined: Vec::new(),
+            walk: None,
+        })
+    }
+
+    /// The chosen objects leave in the same batch as the entry, which already
+    /// carries their counters (CR 614.12a).
+    pub(crate) fn choose_entry_move(
+        &mut self,
+        batch: &mut EventBatch,
+        how: How,
+        chosen: Vec<ObjectId>,
+    ) {
+        let member = batch.cursor;
+        let counters = ProspectiveEntry::of(self, &batch.events[member].event)
+            .and_then(|entering| self.entry_move_replacement(&entering)?.3);
+        let pending = &mut batch.events[member];
+        if let (Some((kind, each)), ProposedEvent::ZoneMove { entry, .. }) =
+            (counters, &mut pending.event)
+        {
+            entry
+                .counters
+                .change(kind, i32::from(each) * chosen.len() as i32);
+        }
+        pending.entry_moved = Some(chosen.clone());
+        let ordinal = pending.ordinal;
+        for object in chosen {
+            let event = match how {
+                How::Sacrificed => ProposedEvent::Sacrifice { target: object },
+                _ => self.zone_move_proposal(object, ZoneType::Exile, ZoneEntry::default()),
+            };
+            batch.events.extend(self.pending_event(ordinal, event));
+        }
+    }
+
+    /// CR 607.2a: link what an entry exiled to the permanent that arrived.
+    fn link_entry_exiles(&mut self, batch: &EventBatch, results: &[EventResult]) {
+        for (entering, arrival) in batch.events.iter().zip(results) {
+            let Some(cards) = &entering.entry_moved else {
+                continue;
+            };
+            let Some(source) = arrival
+                .arrivals()
+                .find(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Battlefield))
+            else {
+                continue;
+            };
+            let ability_set = self.linked_to_printed(source).set;
+            for (pending, result) in batch.events.iter().zip(results) {
+                if !matches!(&pending.event, ProposedEvent::ZoneMove { object_id, .. } if cards.contains(object_id))
+                {
+                    continue;
+                }
+                for object in result.arrivals() {
+                    if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+                        self.state.link_exile(source, ability_set, object, None);
+                    }
+                }
+            }
+        }
+    }
+
+    /// CR 111.2: count each token that arrived from nowhere for its creator.
+    /// Read at commit, so every member of one event is still "the first time".
+    fn record_created_tokens(&mut self, batch: &EventBatch, results: &[EventResult]) {
+        for (pending, result) in batch.events.iter().zip(results) {
+            let ProposedEvent::ZoneMove {
+                from: None, entry, ..
+            } = &pending.event
+            else {
+                continue;
+            };
+            for object in result.arrivals() {
+                if self.state.zones.zone_of(object) != Some(ZoneType::Battlefield)
+                    || self.state[object].kind() != ObjectKind::Token
+                {
+                    continue;
+                }
+                let controller = self.entry_controller(object, entry);
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(controller, PlayerHistoryFact::TokensCreated)
+                        .tokens_created,
+                    1,
+                );
+            }
+        }
     }
 
     /// CR 508.4: a creation may already specify attacking before its
@@ -2979,21 +3220,21 @@ impl Game {
         let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
             spec.permanent_clause().is_some_and(|clause| {
                 self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
-                    && !self.protected_from(id, |quality| aura.matches(quality))
+                    && !self.protected_from(id, &aura)
             })
         };
         if let Some(attachment) = entry.attached_to {
             // CR 303.4g: an Aura that can't enchant the stated object or
             // player stays where it is.
             let legal = enchant.is_some_and(|spec| match attachment.player() {
-                Some(seat) => self.can_enchant_player(seat, spec, player),
+                Some(seat) => self.can_enchant_player(seat, spec, &aura),
                 None => attachment
                     .object()
                     .and_then(|host| self.lookup_current_permanent(host).ok())
                     .is_some_and(|id| can_enchant(id, spec)),
             });
             if !legal {
-                pending.prevented = true;
+                pending.suppressed = true;
             }
             return None;
         }
@@ -3003,7 +3244,7 @@ impl Game {
             candidates.extend(
                 seats
                     .into_iter()
-                    .filter(|&seat| self.can_enchant_player(seat, spec, player))
+                    .filter(|&seat| self.can_enchant_player(seat, spec, &aura))
                     .map(Target::Player),
             );
             candidates.extend(
@@ -3015,7 +3256,7 @@ impl Game {
             );
         }
         if candidates.is_empty() {
-            pending.prevented = true;
+            pending.suppressed = true;
             return None;
         }
         Some(Decision::AttachOnEntry {
@@ -3054,7 +3295,7 @@ impl Game {
                     ..
                 } => {
                     let player = self.entry_controller(*object_id, entry);
-                    let models = self.entry_copy_models(clause, player, *object_id);
+                    let models = self.entry_clause_objects(clause, player, *object_id);
                     (!models.is_empty()).then_some((candidate, Some(models)))
                 }
                 ReplacementEffect::EntersAsCopy {
@@ -3110,9 +3351,10 @@ impl Game {
         self.apply_entry_copy(pending, source, &exceptions, additional_counters.as_ref());
     }
 
-    /// Objects an entering card may copy: battlefield permanents, and cards in
-    /// the graveyards the clause names (CR 707.5), never the card itself.
-    fn entry_copy_models(
+    /// Objects an as-enters instruction may name: battlefield permanents, and
+    /// cards in the graveyards the clause names (CR 614.12a, 707.5), never the
+    /// entering card itself.
+    fn entry_clause_objects(
         &self,
         clause: &crate::state::ability::ObjectClause,
         player: PlayerId,
@@ -3215,14 +3457,17 @@ impl Game {
 
     /// Own replacements of the face that would enter, as it would exist on
     /// the battlefield (CR 614.12): a static ability that removes its
-    /// abilities (an ability loss, or a basic land type, CR 305.7) leaves it
-    /// none. Other permanents can still replace the same entry.
+    /// abilities (an ability loss, or a basic land type, CR 305.7), or the
+    /// effect putting it there (CR 611.2e), leaves it none. Other permanents
+    /// can still replace the same entry.
     fn own_entry_replacements(&self, entering: &ProspectiveEntry<'_>) -> &[ReplacementEffect] {
         let Some(face) = self.battlefield_entry_face(entering.object, entering.entry) else {
             return &[];
         };
         if !face.replacement_effects.is_empty()
-            && (self.layer_board().removes_abilities || !face.statics.is_empty())
+            && (self.layer_board().removes_abilities
+                || !face.statics.is_empty()
+                || entering.entry.entry_modifications.is_some())
             && entering
                 .replacement_view()
                 .is_some_and(|(_, view)| view.printed_replacements(face).is_empty())
@@ -3251,6 +3496,18 @@ impl Game {
         }
     }
 
+    /// "You may": the offered replacement is spent without applying (CR 614.5).
+    pub(crate) fn decline_replacement(
+        &mut self,
+        batch: &mut EventBatch,
+        candidates: &[ReplacementCandidate],
+    ) {
+        let declined = candidates.iter().find(|candidate| candidate.is_optional());
+        batch.events[batch.cursor]
+            .applied
+            .extend(declined.map(|candidate| candidate.identity));
+    }
+
     fn affected_player(&self, event: &ProposedEvent) -> PlayerId {
         match event {
             ProposedEvent::Damage { target, .. } => self
@@ -3262,7 +3519,7 @@ impl Game {
             | ProposedEvent::Draw { player, .. }
             | ProposedEvent::Mill { player, .. } => *player,
             ProposedEvent::Connive { controller, .. } => *controller,
-            ProposedEvent::Destroy { target }
+            ProposedEvent::Destroy { target, .. }
             | ProposedEvent::Sacrifice { target }
             | ProposedEvent::CounterChange { target, .. } => {
                 let id = self
@@ -3323,6 +3580,11 @@ impl Game {
                     Decision::EnterAsCopy {
                         replacement_index, ..
                     } => self.choose_entry_copy(batch, replacement_index, None),
+                    Decision::OrderReplacement { candidates, .. }
+                        if candidates.iter().any(ReplacementCandidate::is_optional) =>
+                    {
+                        self.decline_replacement(batch, &candidates)
+                    }
                     _ => panic!("event requiring a choice needs a retained caller"),
                 },
             }
@@ -3355,11 +3617,16 @@ impl Game {
             | ProposedEvent::LifeChange { player, delta, .. } => {
                 *delta != 0 && self.state.players.get(player.0).is_some()
             }
-            ProposedEvent::Destroy { target }
-            | ProposedEvent::Sacrifice { target }
-            | ProposedEvent::CounterChange { target, .. } => {
-                self.lookup_current_permanent(*target).is_ok()
-            }
+            ProposedEvent::Destroy { target, .. } => self.lookup_current_permanent(*target).is_ok(),
+            // CR 101.2: a permanent that can't be sacrificed stays.
+            ProposedEvent::Sacrifice { target } => self
+                .lookup_current_permanent(*target)
+                .is_ok_and(|id| self.can_be_sacrificed(id)),
+            // CR 614.17c: a prohibited placement never happens, so nothing
+            // is offered the chance to replace it.
+            ProposedEvent::CounterChange { target, delta, .. } => self
+                .lookup_current_permanent(*target)
+                .is_ok_and(|id| *delta <= 0 || self.can_have_counters_put_on(id)),
             ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -3484,10 +3751,7 @@ impl Game {
             ));
         }
         let face = self.state.entry_object(object);
-        let exile = ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::This,
-            to: Redirect::Exile,
-        };
+        let exile = ReplacementEffect::ExileInstead;
         if from == Some(ZoneType::Stack) {
             let spell = self.spell_on_stack(object);
             if graveyard && entry.resolving_adventure.is_some() {
@@ -3508,6 +3772,23 @@ impl Game {
                     exile.clone(),
                 ));
             }
+            if graveyard && entry.resolved_spell && self.state.effects.has_replacement() {
+                out.extend(self.state.effects.on(object).filter_map(|record| {
+                    match &record.modification {
+                        Modification::Replacement(effect)
+                            if matches!(**effect, ReplacementEffect::ExileOnResolve { .. }) =>
+                        {
+                            Some(ReplacementCandidate::effect_replacement(
+                                object,
+                                record,
+                                record.controller,
+                                (**effect).clone(),
+                            ))
+                        }
+                        _ => None,
+                    }
+                }));
+            }
         }
         if let Some(id) = self.state.permanent_of(object) {
             if graveyard
@@ -3526,7 +3807,7 @@ impl Game {
             }
             for record in self
                 .effects_on(id)
-                .filter(|r| r.modification == Modification::ExileIfWouldLeave)
+                .filter(|r| matches!(&r.modification, Modification::Replacement(e) if **e == exile))
             {
                 out.push(ReplacementCandidate::effect_replacement(
                     object,
@@ -3575,15 +3856,54 @@ impl Game {
         matching_sources(self.functioning_replacements(controller), applies)
     }
 
-    /// Whether `player` skips an extra turn that would begin (CR 614.10):
-    /// some functioning `SkipExtraTurn` names them.
-    pub(super) fn skips_extra_turn(&self, player: PlayerId) -> bool {
-        self.matching_replacements(None, |_, controller, effect| {
-            matches!(effect, ReplacementEffect::SkipExtraTurn { who }
-                if who.includes(controller, player))
-        })
-        .next()
-        .is_some()
+    /// How many cards each instructed player draws after the replacements of
+    /// the whole instruction (CR 121.2a), with the replacements that applied.
+    /// Every `ModifyDraw` adds a fixed number, so their order cannot matter
+    /// and nobody is asked. `already` replaced an event this instruction
+    /// descends from (CR 614.5).
+    pub(super) fn instructed_draws(
+        &self,
+        instruction: impl IntoIterator<Item = (PlayerId, usize)>,
+        already: &[ReplacementId],
+    ) -> (VecDeque<(PlayerId, usize)>, Vec<(PlayerId, ReplacementId)>) {
+        let mut owed = VecDeque::new();
+        let mut applied = Vec::new();
+        for (player, mut count) in instruction {
+            // "Would draw one or more cards": nothing to replace otherwise.
+            if count > 0 {
+                for (source, controller, index, effect) in self.functioning_replacements(None) {
+                    let ReplacementEffect::ModifyDraw { who, additional } = effect else {
+                        continue;
+                    };
+                    let identity =
+                        ReplacementCandidate::printed(source, index, effect.clone()).identity;
+                    if who.includes(controller, player) && !already.contains(&identity) {
+                        count += additional;
+                        applied.push((player, identity));
+                    }
+                }
+            }
+            owed.push_back((player, count));
+        }
+        (owed, applied)
+    }
+
+    /// Whether `player` skips `what` (CR 614.10): the starting player's first
+    /// draw step (CR 103.8a), a printed replacement, or a record on a player.
+    pub(super) fn skips(&self, player: PlayerId, what: Skipped) -> bool {
+        if what == Skipped::Step(TurnStep::Draw)
+            && self.state.turn.turn_number == 1
+            && player == self.active_player()
+        {
+            return true;
+        }
+        // The layer board answers "any printed skip?" without a battlefield scan.
+        self.with_layer_board(|board| board.arithmetic.skip_replacements)
+            && self
+                .matching_replacements(None, |_, you, effect| effect.skips(you, player, what))
+                .next()
+                .is_some()
+            || self.state.effects.has_replacement() && self.record_skips(player, what)
     }
 
     fn graveyard_replacement_matcher(
@@ -3684,6 +4004,10 @@ impl Game {
             } if *count > 0 => {
                 let applies = |source, _, effect: &ReplacementEffect| match effect {
                     ReplacementEffect::MultiplyTokens { .. } => true,
+                    ReplacementEffect::ReplaceTokenCreation {
+                        with: TokenReplacement::CopyOfAttached,
+                        ..
+                    } if self.attached_host(source).is_none() => false,
                     ReplacementEffect::AddTokens { predicate, .. }
                     | ReplacementEffect::ReplaceTokenCreation { predicate, .. } => self
                         .with_predicate_source(Asker::Source(source), predicate, |source| {
@@ -3878,7 +4202,7 @@ impl Game {
                 .effect
                 .declared()
                 .is_some_and(|e| e.prevents_damage())
-        }) && !self.damage_can_be_prevented()
+        }) && !self.damage_can_be_prevented(combat)
         {
             // A shield counter still comes off; the damage is dealt anyway.
             candidates.retain(|candidate| {
@@ -3908,13 +4232,13 @@ impl Game {
             let ReplacementEffect::ModifyDamage {
                 source: dealer,
                 recipient,
-                combat: kind,
+                kind,
                 transform,
             } = effect
             else {
                 return false;
             };
-            kind.is_none_or(|c| c == combat)
+            kind.includes(combat)
                 && self.damage_transform_applies(transform, source, target)
                 && self.damage_source_matches(dealer, controller, source, damage_source)
                 && self.damage_recipient_matches(
@@ -3965,12 +4289,15 @@ impl Game {
             let source = damage_source?;
             Some(self.targeting_source(self.source_controller(source)?, source))
         });
+        let protected = self.state.permanents[id]
+            .as_ref()
+            .expect("live damage target")
+            .controller;
         for (index, ability) in view.static_abilities.iter().enumerate() {
-            if ability.protects_from(|quality| {
-                targeting_source
-                    .as_ref()
-                    .is_some_and(|source| source.matches(quality))
-            }) {
+            if targeting_source
+                .as_ref()
+                .is_some_and(|source| source.is_warded_off_by(ability, protected))
+            {
                 out.push(ReplacementCandidate::static_protection(object, index));
             }
         }
@@ -3985,7 +4312,7 @@ impl Game {
                 ReplacementEffect::ModifyDamage {
                     source: DamageSource::any(),
                     recipient: DamageRecipient::This,
-                    combat: None,
+                    kind: DamageKind::Any,
                     transform: DamageTransform::PreventAndRemoveCounters {
                         kind: CounterKind::Shield,
                         then: Vec::new(),
@@ -4010,9 +4337,21 @@ impl Game {
         damage_source: Option<ObjectId>,
     ) {
         let board = self.layer_board();
-        let source_controller = damage_source.and_then(|source| self.source_controller(source));
-        let protects = |modification: &Modification| {
-            modification.protects_player_from(player, source_controller)
+        let source = LazyCell::new(|| {
+            let source = damage_source?;
+            Some(self.targeting_source(self.source_controller(source)?, source))
+        });
+        let protects = |modification: &Modification| match modification {
+            // Matching `Protection` first keeps other grants from forcing `source`.
+            Modification::GrantStatic(ability) => {
+                matches!(**ability, StaticAbility::Protection(_))
+                    // Only protection from everything holds with no source to read.
+                    && (ability.protects_from(|_| false)
+                        || source
+                            .as_ref()
+                            .is_some_and(|source| source.is_warded_off_by(ability, player)))
+            }
+            _ => false,
         };
         let statics = board.player_modifications[player.0]
             .iter()
@@ -4370,6 +4709,9 @@ impl Game {
                 if let ProposedEvent::ZoneMove { to, entry, .. } = &mut pending.event {
                     *to = ZoneType::Exile;
                     entry.adventure_player = entry.resolving_adventure.take();
+                    // An exiled card takes no graveyard terms; a leftover
+                    // one would make the proposal read as stale.
+                    entry.resolved_spell = false;
                 }
                 return;
             }
@@ -4395,8 +4737,8 @@ impl Game {
                 ReplacementEffect::GraveyardInstead { to: redirect, .. },
             ) => {
                 *to = match *redirect {
-                    Redirect::Exile => ZoneType::Exile,
-                    Redirect::OwnerLibrary { end, reveal } => {
+                    ReplacementZone::Exile => ZoneType::Exile,
+                    ReplacementZone::OwnerLibrary { end, reveal } => {
                         entry.library_end = end;
                         if end.is_none() {
                             entry.shuffle_library = Some(reveal);
@@ -4404,6 +4746,18 @@ impl Game {
                         ZoneType::Library
                     }
                 };
+                *entry = entry.for_zone(*to);
+            }
+            (
+                ProposedEvent::ZoneMove { to, entry, .. },
+                ReplacementEffect::ExileOnResolve { counter },
+            ) => {
+                *to = ZoneType::Exile;
+                *entry = entry.for_zone(*to);
+                entry.counters.change(*counter, 1);
+            }
+            (ProposedEvent::ZoneMove { to, entry, .. }, ReplacementEffect::ExileInstead) => {
+                *to = ZoneType::Exile;
                 *entry = entry.for_zone(*to);
             }
             (
@@ -4472,7 +4826,12 @@ impl Game {
                 pending.event = self.zone_move_proposal(*object_id, *to, entry.clone());
             }
             (
-                ProposedEvent::Damage { amount, target, .. },
+                ProposedEvent::Damage {
+                    amount,
+                    target,
+                    combat,
+                    ..
+                },
                 ReplacementEffect::ModifyDamage { transform, .. },
             ) => match transform {
                 DamageTransform::RedirectToSource => {
@@ -4515,8 +4874,8 @@ impl Game {
                     }
                 }
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
-                    let unpreventable = !self.damage_can_be_prevented();
-                    pending.counter_removal = Some(PreventedCounterRemoval {
+                    let unpreventable = !self.damage_can_be_prevented(*combat);
+                    pending.counter_removal = Some(ReplacedCounterRemoval {
                         source: candidate.identity.source,
                         kind: *kind,
                         // A shield counter (CR 122.1c) takes one counter
@@ -4536,11 +4895,24 @@ impl Game {
                 ProposedEvent::CreateTokens {
                     definition, added, ..
                 },
-                ReplacementEffect::ReplaceTokenCreation { token, predicate },
+                ReplacementEffect::ReplaceTokenCreation {
+                    with, predicate, ..
+                },
             ) => {
-                let replacement = TokenSource::Registered {
-                    key: token.clone(),
-                    base_pt: None,
+                let replacement = match with {
+                    TokenReplacement::Token(key) => TokenSource::Registered {
+                        key: key.clone(),
+                        base_pt: None,
+                    },
+                    TokenReplacement::CopyOfAttached => {
+                        let Some(host) = self.attached_host(candidate.identity.source) else {
+                            return;
+                        };
+                        TokenSource::Copy {
+                            values: self.copiable_values(host),
+                            exceptions: Vec::new(),
+                        }
+                    }
                 };
                 let asker = Asker::Source(candidate.identity.source);
                 for (source, _) in added.as_deref_mut().into_iter().flatten() {
@@ -4682,10 +5054,10 @@ impl Game {
                 let mut frame = EffectFrame::new(controller, effects.clone());
                 frame.bind_source(Some(source), Some(source));
                 if let ProposedEvent::Connive { conniver, .. } = pending.event {
-                    frame.remember_conniver(conniver);
+                    frame.remember_exact(conniver);
                 }
                 frame.applied_replacements = Some(Box::new(pending.applied.clone()));
-                pending.prevented = true;
+                pending.suppressed = true;
                 pending.instead = Some(Box::new(frame));
             }
             _ => {}
@@ -4697,7 +5069,7 @@ impl Game {
         event: &ProposedEvent,
         appearance: Option<LatestAppearance>,
         shown_printing: Option<CardDefId>,
-        lki: Option<ObjectLki>,
+        lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
         let mut result = EventResult::default();
@@ -4807,10 +5179,17 @@ impl Game {
         by: PlayerId,
         training: bool,
     ) {
-        if kind == CounterKind::PlusOnePlusOne && self.layer_view(permanent).is_creature() {
-            self.state
-                .record_player(by, PlayerHistoryFact::PlusOneCountersPutOnCreatures)
-                .plus_one_counters_put_on_creatures += count.unsigned_abs();
+        if self.layer_view(permanent).is_creature() {
+            use PlayerHistoryFact::{CountersPutOnCreatures, PlusOneCountersPutOnCreatures};
+            let plus_one = kind == CounterKind::PlusOnePlusOne;
+            let facts = [CountersPutOnCreatures, PlusOneCountersPutOnCreatures];
+            let history = self
+                .state
+                .record_players(by, &facts[..1 + usize::from(plus_one)]);
+            history.counters_put_on_creatures += count.unsigned_abs();
+            if plus_one {
+                history.plus_one_counters_put_on_creatures += count.unsigned_abs();
+            }
         }
         if let Some(object) = self.permanent_object(permanent) {
             self.state.record_counter_put(object, by, kind);
@@ -4894,6 +5273,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use crate::state::ability::DamageKind;
     use std::collections::{BTreeMap, BTreeSet};
 
     use crate::{
@@ -5085,7 +5465,6 @@ mod tests {
         assert_eq!(departed.id(), battlefield);
         let lki = departed.lki(&game).unwrap();
         assert_eq!(lki.permanent, permanent);
-        assert_eq!(lki.from_zone, ZoneType::Battlefield);
         assert_ne!(arrival, battlefield);
         assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Graveyard));
         assert!(game.latest_appearance(battlefield).is_none());
@@ -5269,7 +5648,7 @@ mod tests {
             delta: 2,
             by: None,
         }));
-        assert!(!game.apply_immediate_event(ProposedEvent::Destroy { target: stale }));
+        assert!(!game.apply_immediate_event(ProposedEvent::destroy(stale)));
         assert!(!game.apply_immediate_event(ProposedEvent::ZoneMove {
             object_id: stale,
             from: Some(ZoneType::Battlefield),
@@ -5299,7 +5678,7 @@ mod tests {
                 .counter_count(CounterKind::PlusOnePlusOne),
             2
         );
-        assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: current }));
+        assert!(game.apply_immediate_event(ProposedEvent::destroy(current)));
         assert_eq!(
             game.state
                 .zones
@@ -5400,7 +5779,7 @@ mod tests {
                         vec![ReplacementEffect::ModifyDamage {
                             source: DamageSource::matching(whose, predicate.clone()),
                             recipient: DamageRecipient::player(Actor::Opponent),
-                            combat: None,
+                            kind: DamageKind::Any,
                             transform: DamageTransform::Double,
                         }];
                     game.state[watcher].abilities = vec![Ability::Triggered {
@@ -5518,7 +5897,7 @@ mod tests {
                 game.state[watcher].replacement_effects = vec![ReplacementEffect::ModifyDamage {
                     source: DamageSource::any(),
                     recipient: recipient.clone(),
-                    combat: None,
+                    kind: DamageKind::Any,
                     transform: DamageTransform::Double,
                 }];
                 assert!(game.apply_immediate_event(ProposedEvent::Damage {
@@ -5775,7 +6154,7 @@ mod tests {
         let mut frame = EffectFrame::new(active, vec![]);
         frame.batch = Some(game.event_batch(
             EventBinding::Destroyed,
-            [melded, creature].map(|target| ProposedEvent::Destroy { target }),
+            [melded, creature].map(|target| ProposedEvent::destroy(target)),
         ));
         game.run_frame(frame);
         game.tick().unwrap();
@@ -5853,7 +6232,7 @@ mod tests {
                 .scenario_force_battlefield(controller, name, true)
                 .unwrap();
             let source = game.permanent_object(permanent).unwrap();
-            assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: source }));
+            assert!(game.apply_immediate_event(ProposedEvent::destroy(source)));
             game.apply_immediate_event(ProposedEvent::Damage {
                 source: Some(source),
                 target: ProposedDamageTarget::Object(target),
@@ -5935,7 +6314,7 @@ mod tests {
             Modification::replacement(ReplacementEffect::ModifyDamage {
                 source: DamageSource::This,
                 recipient: DamageRecipient::This,
-                combat: None,
+                kind: DamageKind::Any,
                 transform: DamageTransform::Double,
             }),
         ] {
@@ -6051,7 +6430,7 @@ mod tests {
                 Modification::replacement(ReplacementEffect::ModifyDamage {
                     source: DamageSource::any(),
                     recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                    combat: None,
+                    kind: DamageKind::Any,
                     transform: DamageTransform::Double,
                 }),
                 EffectDuration::UntilYourNextTurn,
@@ -6104,7 +6483,7 @@ mod tests {
             .map(|(transform, recipient)| ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient,
-                combat: None,
+                kind: DamageKind::Any,
                 transform,
             })
             .collect();
@@ -6121,11 +6500,18 @@ mod tests {
     }
 
     fn damage_choices(game: &mut Game, batch: &mut EventBatch) -> Vec<ReplacementCandidate> {
-        game.member_question(0, &mut batch.events[0], &batch.binding, None, |_, _| true)
-            .map_or_else(Vec::new, |q| match q.decision {
-                Decision::OrderReplacement { candidates, .. } => candidates,
-                other => panic!("unexpected damage question: {other:?}"),
-            })
+        game.member_question(
+            0,
+            &mut batch.events[0],
+            &batch.binding,
+            None,
+            &[],
+            |_, _| true,
+        )
+        .map_or_else(Vec::new, |q| match q.decision {
+            Decision::OrderReplacement { candidates, .. } => candidates,
+            other => panic!("unexpected damage question: {other:?}"),
+        })
     }
 
     fn damage_outcomes(mut game: Game, mut batch: EventBatch) -> BTreeSet<i32> {
@@ -6205,9 +6591,14 @@ mod tests {
     ) -> (BTreeSet<i32>, usize) {
         let mut game = game.clone();
         let mut batch = batch.clone();
-        let Some(question) =
-            game.member_question(0, &mut batch.events[0], &batch.binding, None, |_, _| true)
-        else {
+        let Some(question) = game.member_question(
+            0,
+            &mut batch.events[0],
+            &batch.binding,
+            None,
+            &[],
+            |_, _| true,
+        ) else {
             return (BTreeSet::from([read(&game, &batch.events[0].event)]), 0);
         };
         let Decision::OrderReplacement { candidates, .. } = question.decision else {
@@ -6612,7 +7003,8 @@ mod tests {
         let multiply = || ReplacementEffect::MultiplyTokens { multiplier: 2 };
         let replace = ReplacementEffect::ReplaceTokenCreation {
             predicate: CardPredicate::default(),
-            token: "token.soldier".into(),
+            with: crate::state::card::TokenReplacement::Token("token.soldier".into()),
+            optional: false,
         };
         assert_eq!(
             folded_len(&event, object, vec![multiply(), multiply(), replace]),
@@ -6696,6 +7088,7 @@ mod tests {
 
     #[test]
     fn prevent_all_folds_overlapping_player_protection_records() {
+        use crate::state::card::{SourceQuality, StaticAbility};
         use crate::state::effect::{Affected, EffectDuration, Modification};
 
         let (mut game, ogre) = game_with_ogre();
@@ -6705,7 +7098,9 @@ mod tests {
                 None,
                 defender,
                 [Affected::Player(defender)],
-                Modification::ProtectionFromEverything,
+                Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                    SourceQuality::Everything,
+                ))),
                 EffectDuration::UntilYourNextTurn,
             );
         }
@@ -6988,7 +7383,7 @@ mod tests {
     fn sacrifice_delve_checks_each_permanent_against_the_functioning_sources() {
         use crate::state::{
             ability::{Actor, Whose},
-            card::{GraveyardMover, Redirect, ReplacementEffect},
+            card::{GraveyardMover, ReplacementEffect, ReplacementZone},
             effect::{Affected, EffectDuration, Modification},
             predicate::CardPredicate,
         };
@@ -7024,7 +7419,7 @@ mod tests {
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(1));
         game.state[emblem].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::all_cards(CardPredicate::creature()),
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         }];
         assert_eq!(arrivals(&game), [false, true]);
         game.state.permanents[mountain]
@@ -7091,8 +7486,7 @@ mod tests {
                 "live conniver with {whose:?}"
             );
 
-            let batch =
-                branch.event_batch(EventBinding::Deaths, [ProposedEvent::Destroy { target }]);
+            let batch = branch.event_batch(EventBinding::Deaths, [ProposedEvent::destroy(target)]);
             let results = branch.complete_immediate_batch(batch);
             let arrival = results[0].arrivals().next().unwrap();
             let destination = if applies {
@@ -7131,10 +7525,7 @@ mod tests {
             .as_mut()
             .unwrap()
             .change_counters(CounterKind::Finality, 1);
-        let batch = game.event_batch(
-            EventBinding::Deaths,
-            [ProposedEvent::Destroy { target: object }],
-        );
+        let batch = game.event_batch(EventBinding::Deaths, [ProposedEvent::destroy(object)]);
         assert!(
             matches!(
                 batch.events[0].event,
@@ -7170,10 +7561,7 @@ mod tests {
             linked: false,
             gain_life: 0,
         }];
-        let mut batch = game.event_batch(
-            EventBinding::Deaths,
-            [ProposedEvent::Destroy { target: object }],
-        );
+        let mut batch = game.event_batch(EventBinding::Deaths, [ProposedEvent::destroy(object)]);
         let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None) else {
             panic!("competing death-to-exile replacements should ask OrderReplacement")
         };
@@ -7210,7 +7598,8 @@ mod tests {
         let source_object = game.permanent_object(source).unwrap();
         game.state[source_object].replacement_effects =
             vec![ReplacementEffect::ReplaceTokenCreation {
-                token: "token.frog".into(),
+                with: crate::state::card::TokenReplacement::Token("token.frog".into()),
+                optional: false,
                 predicate: CardPredicate::card_type(CardType::Artifact),
             }];
         let registered = |key: &str| TokenSource::Registered {
@@ -7241,7 +7630,7 @@ mod tests {
     fn graveyard_mover_matching_respects_include_tokens_and_skips_spell_copies() {
         use crate::state::{
             ability::Actor,
-            card::{GraveyardMover, Redirect, ReplacementEffect},
+            card::{GraveyardMover, ReplacementEffect, ReplacementZone},
             predicate::CardPredicate,
         };
 
@@ -7271,7 +7660,7 @@ mod tests {
         // Cards-only mover (`include_tokens: false`): matches cards, never tokens or spell copies.
         game.state[source_object].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::all_cards(CardPredicate::default()),
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         }];
         assert_eq!(
             game.collect_replacements(&to_graveyard(ogre_object, ZoneType::Battlefield), None)
@@ -7288,7 +7677,7 @@ mod tests {
         // Card-or-token mover (`include_tokens: true`): matches cards and tokens, never spell copies.
         game.state[source_object].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::cards_or_tokens_owned_by(Actor::You),
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         }];
         assert_eq!(
             game.collect_replacements(&to_graveyard(ogre_object, ZoneType::Battlefield), None)

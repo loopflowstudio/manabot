@@ -1444,6 +1444,9 @@
           "characteristics": {
             "kind": "attribute"
           },
+          "chosen_creature_type": {
+            "kind": "attribute"
+          },
           "counters": {
             "kind": "attribute"
           },
@@ -1554,6 +1557,9 @@
           "cost": {
             "kind": "attribute"
           },
+          "cost_increase": {
+            "kind": "attribute"
+          },
           "face_down": {
             "kind": "attribute"
           },
@@ -1567,6 +1573,12 @@
             "kind": "attribute"
           },
           "foretold": {
+            "kind": "attribute"
+          },
+          "harmonize": {
+            "kind": "attribute"
+          },
+          "lands_enter_tapped": {
             "kind": "attribute"
           },
           "on_adventure": {
@@ -1603,6 +1615,9 @@
             "kind": "attribute"
           },
           "until_your_next_end_step": {
+            "kind": "attribute"
+          },
+          "warped": {
             "kind": "attribute"
           },
           "waterbend": {
@@ -3575,10 +3590,19 @@
           "cards_from_library_to_graveyard": {
             "kind": "attribute"
           },
+          "cards_left_graveyard": {
+            "kind": "attribute"
+          },
+          "cards_put_into_exile": {
+            "kind": "attribute"
+          },
           "combat_damage_taken": {
             "kind": "attribute"
           },
           "combat_phases": {
+            "kind": "attribute"
+          },
+          "counters_put_on_creatures": {
             "kind": "attribute"
           },
           "creatures_died": {
@@ -3648,6 +3672,9 @@
             "kind": "attribute"
           },
           "surveilled": {
+            "kind": "attribute"
+          },
+          "tokens_created": {
             "kind": "attribute"
           },
           "warped_this_turn": {
@@ -4011,6 +4038,9 @@
           },
           "characteristics": {
             "kind": "attribute"
+          },
+          "chosen_creature_type": {
+            "kind": "property"
           },
           "chosen_mode": {
             "kind": "attribute"

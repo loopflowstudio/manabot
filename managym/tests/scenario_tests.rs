@@ -214,8 +214,8 @@ fn ready_flag_controls_summoning_sickness() {
 
     let ready_perm = game.state.permanents[ready].as_ref().unwrap();
     let sick_perm = game.state.permanents[sick].as_ref().unwrap();
-    assert!(!ready_perm.summoning_sick);
-    assert!(sick_perm.summoning_sick);
+    assert!(!ready_perm.without_continuous_control);
+    assert!(sick_perm.without_continuous_control);
 }
 
 /// Injected lands count toward castability after a refresh: Counterspell in

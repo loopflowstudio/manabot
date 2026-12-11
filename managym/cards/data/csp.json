@@ -8,7 +8,14 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "NoCounters", "kind": "ice"},
+          "condition": {
+            "State": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "ice"}},
+              "op": "Eq",
+              "right": 0
+            }
+          },
           "program": [
             {"effect": "Sacrifice", "what": "This"},
             {

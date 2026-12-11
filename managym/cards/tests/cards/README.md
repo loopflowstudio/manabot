@@ -175,8 +175,8 @@ None
 - **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
   `missing_collation`, `collation_missing_cards`, and
   `collation_target_mismatch` fail in `## Problems` (exit status 1) only for
-  sets in `CLOSED_LIMITED_SETS` (`fdn`, `fra`, `hob`, `tla`, `vow`) or sets
-  explicitly claiming closure with `--close <set>`. Sets still in progress
+  sets in `CLOSED_LIMITED_SETS` (`fdn`, `fra`, `hob`, `tla`, `tmt`, `vow`) or
+  sets explicitly claiming closure with `--close <set>`. Sets still in progress
   (such as `fin` or `msh`) report the same lines under
   `## Collation status (informational)` and exit 0:
   - `missing_collation: <set>` — no checked-in collation file exists. A set is
@@ -188,6 +188,28 @@ None
   - `collation_target_mismatch: <set> — ...` — `<set>-boosters.tsv` is missing
     or disagrees with `managym/cards/src/collation/<set>.json` (run
     `coverage.py refresh` to regenerate it).
+- **Trophy corpus gate (`CLOSED_LIMITED_SETS` and `--close <set>`):**
+  Checks offline that a set's frozen 17Lands PremierDraft corpus is registered,
+  its committed pool card list matches the manifest, and every card its pools
+  use is an eligible `managym` definition. Findings stop at the first that
+  applies, fail in `## Problems` (exit status 1) for sets in
+  `CLOSED_LIMITED_SETS` or `--close <set>`, and report under
+  `## Trophy corpus status (informational)` (exit 0) for in-progress sets:
+  - `missing_trophy_corpus: <set> — missing <paths>` —
+    `experiments/data.manifest.json` is missing one or more of the set's frozen
+    corpus files (`experiments/data/<set>/corpus-v1/{source.json,games.csv.gz,corpus.json}`
+    and `experiments/data/<set>/pools-v1/corpus.json`; `fdn` and `tla` retain
+    their frozen `mtg540` and `mtg213`/`mtg409` paths).
+  - `stale_trophy_pool_cards: <set> — run refresh_trophy_corpus.py --set <set> --cards-only`
+    — `tests/fixtures/trophy_pool_cards/<set>.json` is absent or unreadable, or
+    its `pools_sha256` differs from the pools entry in
+    `experiments/data.manifest.json`.
+  - `trophy_pool_unsupported_cards: <set> — <N> cards: <names>` — one or more
+    distinct card names from the frozen pools are not eligible definitions in
+    `managym`.
+  `tests/infra/test_card_coverage_audit.py` runs this gate offline in CI
+  (`python_unit`) for all `CLOSED_LIMITED_SETS`. See
+  [Trophy corpora](#trophy-corpora).
 - **Tested** means the card's name appears as a string literal in
   `managym/cards/tests/cards/<definition_set>.rs`. The definition key supplies
   the set prefix. Comments are ignored. A helper argument or an ignored bug
@@ -354,9 +376,10 @@ its source version, date, and file hashes. If the live snapshot has changed,
 supply the pinned files or bump the pin before regenerating.
 
 When Arena observations or publisher evidence disagree with MTGJSON, cite the
-evidence beside the `(set, "paper" | "arena", sheet)` entry in `OVERRIDES`.
-The generator rejects unknown set codes, unknown options, unmatched sheets, and
-unmatched card names.
+evidence beside the `(set, "paper" | "arena", sheet)` entry in `OVERRIDES`
+(sheet adjustments) or `(set, "paper" | "arena")` entry in `VARIANT_SHARES`
+(pack-variant weights). The generator rejects unknown set codes, unknown
+options, unmatched sheets, and unmatched card names.
 
 - `balance_colors` enables or disables color balancing in the native sampler.
 - `card_weights` adjusts individual card membership and weights on a sheet
@@ -370,6 +393,18 @@ unmatched card names.
   `rare_or_mythic` or separate `rare` and `mythic` (never both), matching the
   buckets present on the sheet. Printings within each bucket retain their
   relative weights.
+
+When MTGJSON has no Arena booster for a set (for example, sets that ship only
+`"play"` without `"play-arena"`), referencing a missing booster name in
+`BOOSTERS` exits with the booster names MTGJSON does define and the fallback
+procedure: point both products in `BOOSTERS` at the paper booster (e.g.,
+`("play", "play")`), express Arena differences in `OVERRIDES` and
+`VARIANT_SHARES` using
+[Draftmancer `BoosterFactory.ts`](https://github.com/Senryoku/Draftmancer/blob/master/src/BoosterFactory.ts)
+(citing a pinned commit and line) or the
+[MTG Arena drop rates](https://magic.wizards.com/en/mtgarena/drop-rates) for
+candidate weights, and validate the result against 17Lands unopened Arena packs
+with `validate_collation.py`.
 
 Compare 100,000 opened Arena packs per set (adjust with `--packs`) against
 the frozen 10,000-pack 17Lands sample (`validate_collation.py` discovers sets
@@ -395,6 +430,71 @@ after rebuilding the native extension:
 uv run --extra dev python -m pytest tests/infra/test_refresh_collation.py tests/training/test_pack_collation.py -q
 ```
 
+## Trophy corpora
+
+Every closed Limited set pairs its booster collation with a frozen 17Lands
+PremierDraft trophy-deck and pool corpus registered in
+`experiments/data.manifest.json` (content-addressed in `r2://manabot/sha256/<digest>`;
+`experiments/data/` is gitignored) and a committed distinct card-name list in
+`tests/fixtures/trophy_pool_cards/<set>.json` (`{"cards": [...], "pools_sha256": "..."}`).
+
+Rebuild the [native extension](../../../AGENTS.md#rust-commands-and-bindings),
+then freeze and publish a set's corpus from the repository root:
+
+```sh
+doppler run -p manabot -c prd -- \
+  uv run --extra artifacts python scripts/cards/refresh_trophy_corpus.py --set hob
+```
+
+```text
+hob: 5,369 trophies (5,369 eligible); 5,369/5,369 pools playable (100 held out)
+wrote 193 distinct pool cards to tests/fixtures/trophy_pool_cards/hob.json
+published 4 files to experiments/data.manifest.json
+```
+
+The command downloads the public CC BY 4.0 17Lands PremierDraft game dump into
+`experiments/data/<set>/corpus-v1/{source.json,games.csv.gz}` (capped at
+256 MiB via `curl`), extracts every completed 7-win trophy deck into
+`corpus-v1/corpus.json`, derives every draft into
+`experiments/data/<set>/pools-v1/corpus.json` (`--held-out` defaults to `100`),
+prints `playable/total` pools and any unsupported card names, writes the sorted
+union of `pool.cards` and `pool.human_build` with the pools file's SHA-256 to
+`tests/fixtures/trophy_pool_cards/<set>.json`, and publishes the four corpus
+files to R2 and `experiments/data.manifest.json`. Commit both the manifest
+update and `tests/fixtures/trophy_pool_cards/<set>.json`.
+
+- **Frozen once:** Rerunning refuses to overwrite a `corpus-v1/corpus.json` or
+  `pools-v1/corpus.json` that exists locally or in the manifest (resuming from a retained
+  `source.json` + `games.csv.gz` works). To re-freeze, choose a new versioned
+  directory. To regenerate `tests/fixtures/trophy_pool_cards/<set>.json` from an
+  already-frozen pool corpus (reading the local cache or R2), pass
+  `--cards-only`:
+
+```sh
+uv run --extra artifacts python scripts/cards/refresh_trophy_corpus.py --set dft --cards-only
+```
+
+- **Pre-closure sets and local runs:** Every source draft becomes a pool so
+  defining the remaining cards later raises the playable count without moving
+  any pool between train and held-out splits. Pass `--no-publish` to build the
+  corpus and write `tests/fixtures/trophy_pool_cards/<set>.json` locally without
+  R2 credentials.
+- **Replayed matches:** 17Lands occasionally records a second game for one
+  match. The whole event is left out and its id printed; no result is repaired.
+- **17Lands card-name fixes:** If a 17Lands CSV column mangles a non-ASCII card
+  name (such as `"Bespoke B?"` for `"Bespoke Bō"`), add the mapping to
+  `CARD_NAMES` in `scripts/cards/seventeen_lands.py` so both corpus builds and
+  collation validation normalize it.
+- **Pool-bytes consistency check:** Verify that every committed
+  `tests/fixtures/trophy_pool_cards/<set>.json` matches the frozen pool
+  corpus's SHA-256 and exact distinct card set (fetches pool corpora from R2 or
+  the local cache; skips with the fetch command when R2 is unreachable):
+
+```sh
+doppler run -p manabot -c prd -- \
+  uv run --extra dev --extra artifacts python -m pytest tests/training/test_trophy_corpora.py -q
+```
+
 ## Effect vocabulary checks
 
 On the default content pack, debug builds check every stream leaving
@@ -406,7 +506,8 @@ are in the [engine guide](../../../../docs/engine.md#program-token-vocabulary).
 
 - For an engine enum serialized by a runtime projection, list one constructor
   per variant in `witnesses!` in `managym/src/agent/record_vocabulary.rs`. For
-  example, `Number(1)` registers both `EntryChoice::Number` and its closing
+  example, `Number(1)` registers both `ValueChoice::Number` (serialized as
+  `EntryChoice::Number`) and its closing
   token. List variants handled outside the serializer under `omit`. The
   compiler checks coverage. For a struct, supply a complete literal and
   populate the optional fields that the projection can emit.

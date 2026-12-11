@@ -10,7 +10,13 @@ from uuid import UUID
 
 import pytest
 
-from scripts.cards import coverage, coverage_records, limited_sheets, refresh_printings
+from scripts.cards import (
+    coverage,
+    coverage_records,
+    limited_sheets,
+    refresh_printings,
+    seventeen_lands,
+)
 from scripts.cards.printing_records import Printing, read_printings
 
 
@@ -48,7 +54,7 @@ STANDARD_GAPS = [
 @pytest.fixture
 def inventory(tmp_path):
     earlier, final, fracture = "2024-01-01", "2025-06-13", "2026-10-02"
-    strixhaven = "2026-04-24"
+    lorwyn = "2026-01-23"
     legal = {"legalities": {"standard": "legal"}}
     main = printing(11, 1, "Hero // Mask", "fin", final, booster=True, **legal)
     main["card_faces"] = [{"name": "Hero"}, {"name": "Mask"}]
@@ -70,11 +76,11 @@ def inventory(tmp_path):
             printing(12, 2, "Relic", "fca", final),
             printing(13, 2, "Relic", "old", earlier),
             printing(14, 3, "Future Duel", "fra", fracture, **legal),
-            printing(15, 4, "Guest", "spg", strixhaven),
+            printing(15, 4, "Guest", "spg", lorwyn),
             printing(16, 4, "Guest", "old", earlier, games=["paper", "arena"]),
             printing(17, 5, "Other Release Guest", "spg", fracture),
-            printing(30, 14, "Campus Card", "sos", strixhaven, **legal),
-            printing(31, 15, "Archive Card", "soa", strixhaven),
+            printing(30, 14, "Campus Card", "ecl", lorwyn, **legal),
+            printing(31, 15, "Archive Card", "soa", lorwyn),
             printing(18, 6, "Companion", "fic", final, **legal),
             printing(23, 10, "Old Companion", "old", earlier, **legal),
             printing(24, 10, "Old Companion", "fic", final, **legal),
@@ -114,7 +120,7 @@ def wave(tmp_path, inventory):
     order = (
         b"list\tkind\tlabel\r\n"
         b"fra\tstandard\tReality Fracture\r\nfin\tstandard\tFinal Fantasy\r\n"
-        b"sos\tstandard\tSecrets of Strixhaven\r\n"
+        b"ecl\tstandard\tLorwyn Eclipsed\r\n"
         b"example\tcube\tExample\r\narena\tarena\tPaper Arena\r\n"
     )
     target_order.write_bytes(order)
@@ -163,8 +169,24 @@ def cards_dir(tmp_path):
     return cards_dir
 
 
+POOLS_SHA256 = "a" * 64
+
+
+def registered(code):
+    return {
+        path: {"sha256": POOLS_SHA256}
+        for path in seventeen_lands.trophy_corpus_paths(code)
+    }
+
+
+def write_pool_cards(root, code, *cards, pools_sha256=POOLS_SHA256):
+    path = root / seventeen_lands.trophy_pool_cards_path(code)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"cards": cards, "pools_sha256": pools_sha256}))
+
+
 @pytest.fixture
-def render(cards_dir, wave, inventory, capsys):
+def render(cards_dir, wave, inventory, capsys, tmp_path):
     catalog = coverage.Catalog(
         [
             {"key": "fin.hero", "registry_name": "Hero", "scryfall_id": None},
@@ -180,7 +202,17 @@ def render(cards_dir, wave, inventory, capsys):
         tasks=None,
         pool=catalog,
         closed=coverage.CLOSED_LIMITED_SETS,
+        manifest_files=None,
     ):
+        if manifest_files is None:
+            # Every closed set's corpus is playable unless a test says otherwise.
+            manifest_files = {}
+            for code in closed:
+                manifest_files |= registered(code)
+                if not (
+                    tmp_path / seventeen_lands.trophy_pool_cards_path(code)
+                ).exists():
+                    write_pool_cards(tmp_path, code)
         run.failures = coverage.report(
             coverage_records.read_records(wave),
             pool,
@@ -190,6 +222,8 @@ def render(cards_dir, wave, inventory, capsys):
             tasks,
             cards_dir,
             closed=closed,
+            manifest_files=manifest_files,
+            root=tmp_path,
         )
         return capsys.readouterr().out
 
@@ -202,7 +236,7 @@ def test_refresh_memberships_and_preserve_target_order(wave, inventory):
     records = coverage_records.read_records(wave)
     assert records.members["fra"] == {identity(3): "Future Duel"}
     assert records.members["fra-boosters"] == {identity(3): "Future Duel"}
-    assert records.members["sos-spg"] == {identity(4): "Guest"}
+    assert records.members["ecl-spg"] == {identity(4): "Guest"}
     assert records.members["fin"] == {
         identity(1): "Hero // Mask",
         identity(16): "Meld Result",
@@ -225,7 +259,7 @@ def test_refresh_memberships_and_preserve_target_order(wave, inventory):
     } == before
     assert (wave / "targets.tsv").read_bytes() == order
     assert not (wave / "targets/arena.tsv").exists()
-    assert not (wave / "targets/sos-boosters.tsv").exists()
+    assert not (wave / "targets/ecl-boosters.tsv").exists()
 
 
 def test_release_coverage_and_ownership(render, inventory):
@@ -233,23 +267,23 @@ def test_release_coverage_and_ownership(render, inventory):
     assert "| Standard | fin | 2 | 2 | 0 | 1 | 1 | 0 | 1 |" in result
     assert "| Limited (main) | fin-boosters | 3 | 2 | 1 | 1 | 1 | 0 | 2 |" in result
     assert "| Limited (main) | fra-boosters | 1 | 1 | 0 | 0 | 0 | 0 | 1 |" in result
-    assert "| Limited (main) | sos | 1 (booster_flags_unpopulated)" in result
+    assert "| Limited (main) | ecl | 1 (booster_flags_unpopulated)" in result
     assert (
-        "| Limited (Special Guests) | sos-spg | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in result
+        "| Limited (Special Guests) | ecl-spg | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in result
     )
     assert standard_problems(result) == STANDARD_GAPS
     assert "| Stage 1 | fin-boosters | 3 | 2 |" in result
     assert "| Stage 2 | example | 4 | 1 |" in result
     assert "| old | 1 | 1 | 0 | 0 | 0 |" in result
     assert "open_defect: Hero — MTG-42" in result
-    assert "missing_booster_index: sos-spg — old.guest" in result
+    assert "missing_booster_index: ecl-spg — old.guest" in result
 
-    result = render("fin", "sos", bulk=None)
+    result = render("fin", "ecl", bulk=None)
     assert (
         "| Limited (main) | fin-boosters | 3 | requires --bulk | requires --bulk | 1 | 1 | 0 | 2 |"
         in result
     )
-    assert "| Limited (main) | sos | 1 (booster_flags_unpopulated)" in result
+    assert "| Limited (main) | ecl | 1 (booster_flags_unpopulated)" in result
 
 
 def write_collation(directory, code, *cards):
@@ -280,9 +314,9 @@ def test_collation_gates_only_closed_or_closing_sets(render, wave):
 
     # Claiming closure on an uncollated set (including one without Scryfall
     # booster flags like sos/msh) fails the collation gate in ## Problems.
-    result = render("sos", bulk=None, closed={"sos"})
-    assert "missing_collation: sos" in result.split("## Problems", 1)[1]
-    assert render.failures == {"missing_collation: sos"}
+    result = render("ecl", bulk=None, closed={"ecl"})
+    assert "missing_collation: ecl" in result.split("## Problems", 1)[1]
+    assert render.failures == {"missing_collation: ecl"}
 
     # With a partial collation, an in-progress set reports target mismatch and
     # missing cards as informational only.
@@ -381,6 +415,104 @@ def test_collation_gates_only_closed_or_closing_sets(render, wave):
     }
 
 
+def test_trophy_corpus_gates_only_closed_or_closing_sets(render):
+    paths = ", ".join(seventeen_lands.trophy_corpus_paths("ecl"))
+    finding = f"missing_trophy_corpus: ecl — missing {paths}"
+
+    result = render("ecl", bulk=None, closed=set(), manifest_files={})
+    assert f"## Trophy corpus status (informational)\n\n- {finding}" in result
+    assert finding not in result.split("## Problems", 1)[1]
+    assert not render.failures
+
+    result = render("ecl", bulk=None, closed={"ecl"}, manifest_files={})
+    assert finding in result.split("## Problems", 1)[1]
+    assert finding in render.failures
+
+    # A partial corpus names exactly what is absent; legacy sets keep old paths.
+    present = registered("tla")
+    del present[seventeen_lands.trophy_corpus_paths("tla").pools]
+    assert coverage.trophy_corpus_problems(present, set(), "tla") == {
+        "missing_trophy_corpus: tla — missing "
+        "experiments/data/mtg409/pools-v2/corpus.json"
+    }
+
+
+@pytest.mark.parametrize(
+    "record_sha256, finding",
+    [
+        (
+            None,
+            "stale_trophy_pool_cards: fin — run refresh_trophy_corpus.py "
+            "--set fin --cards-only",
+        ),
+        (
+            "b" * 64,
+            "stale_trophy_pool_cards: fin — run refresh_trophy_corpus.py "
+            "--set fin --cards-only",
+        ),
+        (
+            POOLS_SHA256,
+            "trophy_pool_unsupported_cards: fin — 2 cards: Missing One; Missing Two",
+        ),
+    ],
+)
+def test_pool_card_list_gates_only_closed_or_closing_sets(
+    render, tmp_path, record_sha256, finding
+):
+    if record_sha256:
+        write_pool_cards(
+            tmp_path,
+            "fin",
+            "Hero",
+            "Missing Two",
+            "Missing One",
+            pools_sha256=record_sha256,
+        )
+
+    result = render("fin", bulk=None, closed=set(), manifest_files=registered("fin"))
+    assert f"## Trophy corpus status (informational)\n\n- {finding}" in result
+    assert finding not in result.split("## Problems", 1)[1]
+    assert not render.failures
+
+    result = render("fin", bulk=None, closed={"fin"}, manifest_files=registered("fin"))
+    assert finding in result.split("## Problems", 1)[1]
+    assert finding in render.failures
+
+
+@pytest.mark.parametrize("text", ["<<<<<<< HEAD\n", "{}", "[]"])
+def test_unreadable_pool_card_list_is_stale(tmp_path, text):
+    path = tmp_path / seventeen_lands.trophy_pool_cards_path("fin")
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+
+    [finding] = coverage.trophy_corpus_problems(
+        registered("fin"), set(), "fin", tmp_path
+    )
+    assert finding.startswith("stale_trophy_pool_cards: fin")
+
+
+def test_coverage_report_gates_only_closed_sets_in_repo(capsys):
+    records = coverage_records.read_records(coverage.RECORDS)
+    codes = {
+        target.slug
+        for target in records.targets
+        if target.kind in coverage_records.SET_KINDS
+    }
+    catalog = coverage.Catalog.load(None, codes)
+    failures = coverage.report(
+        records,
+        catalog,
+        None,
+        (),
+        "summary",
+        None,
+        coverage.ROOT / "managym/cards",
+        manifest_files=json.loads(coverage.DATA_MANIFEST.read_bytes())["files"],
+    )
+    capsys.readouterr()
+    assert failures == set()
+
+
 def test_report_gates_only_selected_untested_cards(cards_dir, inventory, render):
     tests = cards_dir / "tests/cards"
     (tests / "fin.rs").write_text('// helper("Banned Hero");\n')
@@ -423,7 +555,7 @@ def test_report_gates_only_selected_untested_cards(cards_dir, inventory, render)
     result = render("lea", bulk=None, pool=pool)
     assert "## lea — Authored set" in result
     assert render.failures == {basic}
-    render("sos", bulk=None, pool=pool)
+    render("ecl", bulk=None, pool=pool)
     assert not render.failures
 
 
@@ -523,10 +655,10 @@ def test_offline_missing_shows_judgment_and_limited_only_cards(render):
 def test_committed_members_drive_reports_even_with_an_older_snapshot(
     wave, inventory, render
 ):
-    sheet = wave / "targets/sos-spg.tsv"
+    sheet = wave / "targets/ecl-spg.tsv"
     sheet.unlink()
     with pytest.raises(
-        ValueError, match=r"sos-spg\.tsv: missing membership list; run refresh"
+        ValueError, match=r"ecl-spg\.tsv: missing membership list; run refresh"
     ):
         coverage_records.read_records(wave)
     # A newer committed snapshot can have a member absent from the supplied bulk.
@@ -536,20 +668,20 @@ def test_committed_members_drive_reports_even_with_an_older_snapshot(
         f"{identity(3)}\t1\tFuture Duel\n"
     )
     for bulk_data in (None, inventory):
-        result = render("fra", "sos", bulk=bulk_data)
+        result = render("fra", "ecl", bulk=bulk_data)
         dates = "requires --bulk | requires --bulk" if bulk_data is None else "1 | 1"
         assert f"| Standard | fra | 2 | {dates} | 0 | 0 | 0 | 2 |" in result
         sheet_dates = (
             dates if bulk_data is None else "dates unavailable | dates unavailable"
         )
         assert (
-            f"| Limited (Special Guests) | sos-spg | 1 | {sheet_dates} | 0 | 0 | 0 | 1 |"
+            f"| Limited (Special Guests) | ecl-spg | 1 | {sheet_dates} | 0 | 0 | 0 | 1 |"
             in result
         )
         admitted = "requires --bulk" if bulk_data is None else "2"
         assert f"| Admitted | main | {admitted} | — |" in result
         assert "| Stage 1 | fra | 2 | 2 |\n| Stage 1 | fra-boosters | 1 | 0 |" in result
-        assert "| Stage 1 | sos-spg | 1 | 1 |" in result
+        assert "| Stage 1 | ecl-spg | 1 | 1 |" in result
         expected_gaps = [] if bulk_data is None else STANDARD_GAPS[1:]
         assert standard_problems(result) == expected_gaps
 
@@ -802,7 +934,9 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
 
     def fake_check_output(cmd):
         assert cmd[-1] == refresh_printings.DEFAULT_BULK_URL
-        return json.dumps({"jsonl_download_uri": "https://example.invalid/dc.jsonl.gz"}).encode()
+        return json.dumps(
+            {"jsonl_download_uri": "https://example.invalid/dc.jsonl.gz"}
+        ).encode()
 
     def fake_run(cmd, *, check):
         assert check is True
@@ -820,5 +954,7 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
     # Cached file is reused without a second download unless refresh_cache=True.
     assert refresh_printings.resolve_bulk(None, cache=cache) == cache
     assert len(downloads) == 1
-    assert refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
+    assert (
+        refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
+    )
     assert len(downloads) == 2

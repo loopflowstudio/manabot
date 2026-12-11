@@ -8,9 +8,12 @@
 
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
+use crate::state::permission::PlayCost;
 use crate::{
     agent::{
-        ability_description::{cost_description, predicate_description},
+        ability_description::{
+            cost_description, flash_surcharge_description, predicate_description,
+        },
         action::AgentError,
         continuation::ContinuationFrame,
         effect_execution::{contribution_phrase, spent_mana_phrase},
@@ -30,6 +33,7 @@ use crate::{
     state::{
         card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
+        mana::ManaCost,
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
     },
@@ -122,6 +126,14 @@ impl Game {
             Target::GraveyardCard(object) | Target::ExiledCard(object) => {
                 self.decision_object(object)
             }
+            _ => None,
+        }
+    }
+
+    /// The miracle cost of the card the pending decision asks to reveal.
+    pub(crate) fn pending_miracle_cost(&self) -> Option<&ManaCost> {
+        match &self.state.suspended_decision.as_ref()?.decision {
+            Decision::Payment(progress) => progress.miracle_cost(),
             _ => None,
         }
     }
@@ -494,6 +506,7 @@ impl Game {
             reserved_sacrifice: RequiredNullable(None),
             mana_cost: RequiredNullable(None),
             mana_progress: None,
+            life_cost: None,
             chosen_mode: RequiredNullable(None),
             recent_facts: Vec::new(),
             announcing: None,
@@ -519,6 +532,7 @@ impl Game {
             );
             return Some(view);
         }
+        use crate::agent::continuation::kind;
         for frame in frames.iter().filter(|frame| frame.triggering_amount > 0) {
             let name = frame
                 .source
@@ -533,20 +547,29 @@ impl Game {
                 frame.triggering_amount
             ));
         }
+        // A miracle reveal's instruction says it all; its own frame would
+        // word it as a payment.
+        let miracle = self.pending_miracle_cost();
         view.pending.extend(
             frames
                 .iter()
+                .filter(|frame| miracle.is_none() || frame.kind != kind::OBLIGATION)
                 .flat_map(|frame| frame.effect_execution_summary.iter().cloned()),
         );
         // Presentation consumes the same typed current facts as the native
         // observation and policy tensors. Only labels and instructions live here.
         // A mana ability being paid for names itself and its own cost (CR
         // 605.3a); the spell or ability it pays toward stays its parent frame.
-        use crate::agent::continuation::{kind, obligation};
+        use crate::agent::continuation::obligation;
         let mana_activation = frames.iter().rev().find(|frame| {
             frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
         });
+        // CR 702.94a: a miracle reveal happens as its card is drawn, inside
+        // whatever is drawing it, so the drawn card is the innermost frame.
         let subject = mana_activation
+            .or_else(|| {
+                miracle.and_then(|_| frames.iter().rfind(|frame| frame.kind == kind::RESOLUTION))
+            })
             .or_else(|| {
                 frames
                     .iter()
@@ -722,10 +745,13 @@ impl Game {
                 Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
-                Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
+                Some(CastCostPrompt::Casualty(instance)) => format!("Choose whether to pay casualty {} from {}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.source), instance.power),
+                Some(CastCostPrompt::Conspire) => "Choose whether to conspire: tap two untapped creatures you control that share a color with this spell. If you do, it is copied.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),
                 Some(CastCostPrompt::Additional(AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
+                Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
                 Some(CastCostPrompt::Additional(AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
@@ -752,6 +778,14 @@ impl Game {
                     "additional_cost",
                     "Choose a permanent you control or an eligible card in your hand to exile as a cost.",
                 ),
+                CostComponent::DiscardAtRandom => (
+                    "additional_cost",
+                    "Pay to discard a card chosen at random.",
+                ),
+                CostComponent::Choose(_) => (
+                    "additional_cost",
+                    "Choose an object this cost names. Nothing happens to it.",
+                ),
                 CostComponent::Blight(count) => (
                     "additional_cost",
                     if *count == 1 {
@@ -763,6 +797,10 @@ impl Game {
                 CostComponent::Exile { .. } => {
                     ("additional_cost", "Choose a card to exile as a cost.")
                 }
+                CostComponent::BeholdChosenType { .. } => (
+                    "additional_cost",
+                    "Choose a creature type to behold. Many types are offered in groups first.",
+                ),
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
                 CostComponent::ExileFromHand(_) => (
                     "additional_cost",
@@ -892,6 +930,10 @@ impl Game {
             Some(PendingChoice::AdditionalCost { .. }) => {
                 ("additional_cost", "Choose how to pay the additional cost.")
             }
+            Some(PendingChoice::HarmonizeTap { .. }) => (
+                "additional_cost",
+                "Choose a creature to tap for harmonize, or decline. The cost is reduced by generic mana equal to its power.",
+            ),
             Some(PendingChoice::AnnounceX {
                 object: object_id,
                 cast,
@@ -922,6 +964,7 @@ impl Game {
         view.stage = stage.into();
         view.instruction = instruction.into();
         if let Some(suspended) = &self.state.suspended_decision {
+            let name_instruction;
             let (stage, instruction) = match &suspended.decision {
                 Decision::EnterAttacking { .. } => (
                     "resolution_choice",
@@ -1042,6 +1085,16 @@ impl Game {
                     "assign_combat_damage",
                     "Assign combat damage from the attacker.",
                 ),
+                Decision::OrderReplacement { .. }
+                    if space.actions.iter().any(|action| {
+                        matches!(action, crate::agent::action::Action::Decline { .. })
+                    }) =>
+                {
+                    (
+                        "order_replacement",
+                        "Choose the next replacement to apply to the proposed event, or decline the optional one.",
+                    )
+                }
                 Decision::OrderReplacement { .. } => (
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
@@ -1092,31 +1145,18 @@ impl Game {
                         "Get the stated counters for the resolving effect, or decline. The counters are put on you at once.",
                     )
                 }
-                Decision::Payment(progress)
-                    if matches!(progress.owed.first(), Some(CostComponent::Life(_))) =>
-                {
-                    (
-                        "resolution_payment",
-                        "Pay the stated life for the resolving effect, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once.",
-                    )
-                }
                 Decision::Payment(_) => (
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
                 ),
-                Decision::NameCard { scope, .. } if scope.artifact_only() && !scope.is_leaf() => (
-                    "name_card",
-                    "Choose the group containing the artifact card name you want. Choosing a group only narrows the prompt.",
-                ),
-                Decision::NameCard { scope, .. } if scope.artifact_only() => {
-                    ("name_card", "Choose an artifact card name.")
-                }
-                Decision::NameCard { scope, .. } if scope.nonland_only() && !scope.is_leaf() => (
-                    "name_card",
-                    "Choose the group containing the nonland card name you want. Choosing a group only narrows the prompt.",
-                ),
-                Decision::NameCard { scope, .. } if scope.nonland_only() => {
-                    ("name_card", "Choose a nonland card name.")
+                Decision::NameCard { scope, .. } if !scope.filter.is_any() => {
+                    let (article, noun) = scope.filter.qualifier().expect("a narrowed filter");
+                    name_instruction = if scope.is_leaf() {
+                        format!("Choose {article} {noun} card name.")
+                    } else {
+                        format!("Choose the group containing the {noun} card name you want. Choosing a group only narrows the prompt.")
+                    };
+                    ("name_card", name_instruction.as_str())
                 }
                 Decision::NameCard { scope, .. } if !scope.is_leaf() => (
                     "name_card",
@@ -1126,14 +1166,14 @@ impl Game {
                     "name_card",
                     "Choose a card name from this group of the installed naming vocabulary.",
                 ),
-                Decision::Modal { .. } => {
+                Decision::ChooseOption { .. } => {
                     ("resolution_mode", "Choose a mode for the resolving effect.")
                 }
                 Decision::Discard { .. } => (
                     "discard",
                     "Choose a card to discard, or decline when offered.",
                 ),
-                Decision::SelectCards { .. }
+                Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Private) =>
                 {
@@ -1142,7 +1182,7 @@ impl Game {
                         "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed.",
                     )
                 }
-                Decision::SelectCards { .. }
+                Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Revealed) =>
                 {
@@ -1151,18 +1191,35 @@ impl Game {
                         "Choose from the library cards revealed to every player, or decline when offered. The resolving effect says where the chosen cards and the rest go.",
                     )
                 }
-                Decision::SelectCards { walk: Some(_), .. } => (
+                Decision::SelectObjects { walk: Some(_), .. } => (
                     "each_player_chooses",
                     "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together.",
                 ),
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::Library,
                     ..
                 } => (
                     "private_search",
                     "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
                 ),
-                Decision::SelectCards { .. } => (
+                Decision::SelectObjects {
+                    origin:
+                        crate::flow::decision::SelectionOrigin::AsEnters(
+                            crate::state::payment::How::Sacrificed,
+                        ),
+                    ..
+                } => (
+                    "as_enters_sacrifice",
+                    "Choose permanents to sacrifice as this enters, then finish selection.",
+                ),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::AsEnters(_),
+                    ..
+                } => (
+                    "as_enters_exile",
+                    "Choose cards to exile as this enters, then finish selection.",
+                ),
+                Decision::SelectObjects { .. } => (
                     "select_cards",
                     "Choose from the eligible cards, then finish selection when offered.",
                 ),
@@ -1177,7 +1234,9 @@ impl Game {
                     "revealed_hand",
                     "Choose a card from the revealed hand for its owner to discard.",
                 ),
-                Decision::CastDuringResolution { offer, .. } if offer.free => (
+                Decision::CastDuringResolution { offer, .. }
+                    if offer.cost == PlayCost::WithoutPayingManaCost =>
+                (
                     "free_cast",
                     "Choose a spell to cast without paying its mana cost, or decline.",
                 ),
@@ -1239,6 +1298,42 @@ impl Game {
             };
             view.stage = stage.into();
             view.instruction = instruction.into();
+            // The reveal is not a payment: it has no cost to show, and the
+            // card it names is the one just drawn.
+            if let Some(cost) = miracle {
+                let card = view
+                    .source
+                    .0
+                    .as_ref()
+                    .map_or("the drawn card", |source| &source.label);
+                view.stage = "miracle".into();
+                view.instruction = format!(
+                    "Reveal {card} for miracle, or don't. If you reveal it, you may cast it for {} when the miracle ability resolves.",
+                    cost_description(cost)
+                );
+                view.mana_cost = RequiredNullable(None);
+                view.mana_progress = None;
+            }
+            // A payment asked outside any frame (a land's "pay 2 life" as it
+            // enters) still names its price and the entering card.
+            if let Decision::Payment(progress) = &suspended.decision {
+                if let (None, Some(entry)) = (&view.source.0, progress.entry) {
+                    view.source = RequiredNullable(self.decision_object(entry));
+                }
+                if let Some(crate::flow::payment::CostComponent::Life(amount)) =
+                    progress.owed.first()
+                {
+                    let purpose = view
+                        .source
+                        .0
+                        .as_ref()
+                        .map_or("the resolving effect", |source| &source.label);
+                    view.instruction = format!(
+                        "Pay {amount} life for {purpose}, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once."
+                    );
+                    view.life_cost = Some(*amount);
+                }
+            }
         }
         if let Some(placement) = self
             .state

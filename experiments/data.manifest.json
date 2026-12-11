@@ -3202,6 +3202,22 @@
    "sha256": "08b6639d7857ca928001b0a97339a19101d8db4cc502080cb57c2fcf614f0434",
    "bytes": 28470
   },
+  "experiments/data/dft/corpus-v1/corpus.json": {
+   "sha256": "0d974bb4a93e2b22e88818ce05786b6b2f5ca64bbc9697950263157c75762130",
+   "bytes": 215314156
+  },
+  "experiments/data/dft/corpus-v1/games.csv.gz": {
+   "sha256": "734325afbe5c023245e7769fab66c88dcf241407666becb06b956d7fee13a28b",
+   "bytes": 67859327
+  },
+  "experiments/data/dft/corpus-v1/source.json": {
+   "sha256": "0285f74caab70503d4e42f28f6613b403fc37d56bc3a180e04b85105cf146321",
+   "bytes": 500
+  },
+  "experiments/data/dft/pools-v1/corpus.json": {
+   "sha256": "d6bfc30c56e7331d2874ac7f74861e60444f0657d836cade0e8dc105c7f30143",
+   "bytes": 34669057
+  },
   "experiments/data/environment-complexity/comparison.analysis.json": {
    "sha256": "c8621a66d064e10c0d8c8532dce6193fc37d336cc2ea593766f8a67160ed757d",
    "bytes": 101333
@@ -3213,6 +3229,22 @@
   "experiments/data/environment-complexity/comparison.ipynb": {
    "sha256": "10c783b1f86779b757e3f6f76af62881a023e28641a16a382bbc0d5aee85618d",
    "bytes": 1472
+  },
+  "experiments/data/eoe/corpus-v1/corpus.json": {
+   "sha256": "bbc8b653d5bae496506136f1dad832f65cf5921b68feb30703962f397535f02c",
+   "bytes": 92168598
+  },
+  "experiments/data/eoe/corpus-v1/games.csv.gz": {
+   "sha256": "130e7e7580a1cb4b4f635411d187a078bc7bdd9dd3436ef5ff7535e14cadaf1b",
+   "bytes": 45587793
+  },
+  "experiments/data/eoe/corpus-v1/source.json": {
+   "sha256": "f53e71f4bec71ff6f92fedec25a08774dc653bc0e9310d79d19182e4cdc3352e",
+   "bytes": 500
+  },
+  "experiments/data/eoe/pools-v1/corpus.json": {
+   "sha256": "135ea931ee3a0384940342e371fbef264c9143b9254f455ef84cba0aeeb3895a",
+   "bytes": 15304497
   },
   "experiments/data/etu105/analysis.json": {
    "sha256": "8ab016910bbe20158e932672c92e17757a41bf2a8da5b986f36df2fd7441263a",
@@ -3523,20 +3555,20 @@
    "bytes": 46732
   },
   "experiments/data/fin/corpus-v1/corpus.json": {
-   "sha256": "58781f2fd417124b451afdf64c608008c9e3fce78da59a0a09842addc2989c24",
-   "bytes": 139631757
+   "sha256": "2c8ea8fc9a6c57e2074a8531341a99ba40781e7e873229185efd0e95749b35d8",
+   "bytes": 139622137
   },
   "experiments/data/fin/corpus-v1/games.csv.gz": {
    "sha256": "f6452e622976f66dd5420c55741da5b246c7e8d25d63c080e728635e1741a6a6",
    "bytes": 65071559
   },
   "experiments/data/fin/corpus-v1/source.json": {
-   "sha256": "945b1216dc1231b30bc13d88ec632d4ce8f11955d5616b9038514e3bd53dad38",
+   "sha256": "484754d739907c0bb2ab010d516551f070fc9d2a6972a41743285dc6c820fde2",
    "bytes": 500
   },
   "experiments/data/fin/pools-v1/corpus.json": {
-   "sha256": "1d00ce4ee8cd2a54aeb2ad1c691c26533c54f5bdaf189b83483eac90c09f3a90",
-   "bytes": 23110451
+   "sha256": "170172cf409c370d22239cd45f24b8168faeb44d4c6128ab36b75a7831fa105d",
+   "bytes": 23105211
   },
   "experiments/data/fra/corpus-v1/corpus.json": {
    "sha256": "34337304f2c9adc709a38c6c0010ca0d89269c250fe13bb8b2c7059603c4761c",
@@ -3591,7 +3623,7 @@
    "bytes": 27797
   },
   "experiments/data/hob/corpus-v1/corpus.json": {
-   "sha256": "a06436335d8f4189684d06482c1bee08be21e73ba8dbb2e072630c670db22f2e",
+   "sha256": "82ae7868dd6a5b3fb422939e5f427bd08546c4ef37d3db889c553ba8f7e202ab",
    "bytes": 61504954
   },
   "experiments/data/hob/corpus-v1/games.csv.gz": {
@@ -3599,12 +3631,12 @@
    "bytes": 22072331
   },
   "experiments/data/hob/corpus-v1/source.json": {
-   "sha256": "526865fba8ef85f10bceb1f165d3eb9dc489b9612cf65c67ed1e48cedc118216",
+   "sha256": "49c5383ff9c5945d663776022a5950300aba1ab4b4d91aab6569528a5a840173",
    "bytes": 500
   },
   "experiments/data/hob/pools-v1/corpus.json": {
-   "sha256": "128041687c4e266b915defed96f1ea56250c05361b9893237149f09739b953ed",
-   "bytes": 10002938
+   "sha256": "570ec3b2b89666d6c94d770ba1f8ad14f8fe3d49c6713bb60fe571fc782ce839",
+   "bytes": 10001630
   },
   "experiments/data/inference-policy-gpu/0e85d66534f3/game-attempts.json": {
    "sha256": "a1df0fa36fd7cfdb62a3d00ed3da612793b053441ddb30b9c4b165c0bae19e74",
@@ -78190,6 +78222,22 @@
    "sha256": "7f6817b3ec4cc8827b2613b52239fd10135f7570250926a56716d45f4048bfb3",
    "bytes": 6452
   },
+  "experiments/data/sos/corpus-v1/corpus.json": {
+   "sha256": "3879c41d57eb9f474bb80a1a9e5987a90c90d54302006f5ad41a43a7577d3ed0",
+   "bytes": 92025158
+  },
+  "experiments/data/sos/corpus-v1/games.csv.gz": {
+   "sha256": "1be513933918ca243c137af0314aae099c721c408786c9cb56f08027d9b113fb",
+   "bytes": 49412352
+  },
+  "experiments/data/sos/corpus-v1/source.json": {
+   "sha256": "a385c50e7d25a59f9ce031737073de31fd35cf326fed576c83ea3b2ab821259e",
+   "bytes": 500
+  },
+  "experiments/data/sos/pools-v1/corpus.json": {
+   "sha256": "b127fb8e1ed8b38f88b6796fe9a1ed160fa234a78ccb671cd9de6e75268943a6",
+   "bytes": 16423452
+  },
   "experiments/data/spm/corpus-v1/corpus.json": {
    "sha256": "28f1259c3eadbb71c334720c23126714dc199d443c4bbeb8bfdc3ee21b8c3ba8",
    "bytes": 124322897
@@ -114311,24 +114359,20 @@
    "bytes": 185183
   },
   "experiments/data/tmt/corpus-v1/corpus.json": {
-   "sha256": "a0ff4a29407ebfcea3563427967a2eeb9e0c124af6fa6cad2c77088dfb9ff4f9",
+   "sha256": "82d7b113589d0927605c13f65c654beb095e83bb61ba2e1a27364bb88dd5acf7",
    "bytes": 35076688
   },
   "experiments/data/tmt/corpus-v1/games.csv.gz": {
    "sha256": "399f35cf89b4ad09ba811df0bc60936a5b443432f2fbad84d6264b597b49e4a9",
    "bytes": 13216842
   },
-  "experiments/data/tmt/corpus-v1/name_map.json": {
-   "sha256": "9082fb55155014635309f2303f5d74d4ea47486839e7ffb052fb3a3f325d5eca",
-   "bytes": 30
-  },
   "experiments/data/tmt/corpus-v1/source.json": {
-   "sha256": "40135e43ec66012c99a8596250b0cf48d84980fa6576e88e94bf72aa8de7fc54",
+   "sha256": "78538c2223f723d388054d5cc48392827c6019c82303f551763de4ed51fd8aa9",
    "bytes": 500
   },
   "experiments/data/tmt/pools-v1/corpus.json": {
-   "sha256": "c6cab0661393c218da75eef3e5229032bf12f837145bb6943ee9e03b11859114",
-   "bytes": 5748754
+   "sha256": "034aec290ddd14ffd7211a2bd5b0c9a0d4f0b093d9c921e262e2eb135674f0e0",
+   "bytes": 5748163
   },
   "experiments/data/token_stream/fill-tla-e1.json": {
    "sha256": "3c7dcf52a81e54e459f1712119fe6dd9f62a7cb72e871539de6e79e15606ec1a",

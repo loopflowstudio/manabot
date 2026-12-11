@@ -107,7 +107,7 @@ fn fiend_artisan_requires_another_creature_and_sorcery_timing() {
     s.game_mut().state.permanents[source]
         .as_mut()
         .unwrap()
-        .summoning_sick = true;
+        .without_continuous_control = true;
     assert!(!offers_ability(&mut s, source, 0));
     clear_summoning_sickness(&mut s, source);
     assert!(offers_ability(&mut s, source, 0));
@@ -477,7 +477,8 @@ fn bastion_sees_each_creature_die_even_when_destroyed_in_the_same_batch() {
     let wrath = crate::support::game::move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
         ObjectClause::permanent(CardPredicate::nonland()),
-    ))];
+    ))]
+    .into();
     crate::support::play::cast_card(&mut s, wrath);
     spend_colorless(&mut s);
     settle(&mut s);
@@ -509,7 +510,8 @@ fn bastion_cannot_drain_before_lethal_damage_ends_the_game() {
                 ),
                 Effect::deal_damage(2, ObjectSelector::you()),
             ],
-        }];
+        }]
+        .into();
         crate::support::play::cast_card(&mut s, damage);
         spend_colorless(&mut s);
         settle(&mut s);

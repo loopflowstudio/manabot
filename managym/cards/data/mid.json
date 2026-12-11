@@ -19,7 +19,7 @@
             "op": "Ge",
             "right": 1
           },
-          "program": [{"effect": "Discard", "what": {"Players": "EachOpponent"}}]
+          "program": [{"effect": "Discard", "who": "EachOpponent"}]
         }
       }
     ],
@@ -160,8 +160,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -233,8 +233,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -295,8 +295,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]
@@ -339,8 +339,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -393,13 +393,7 @@
       {
         "static": "CostModification",
         "subject": "This",
-        "change": {
-          "Reduce": {
-            "amount": {
-              "Generic": {"value": "Player", "who": "You", "quantity": "CreaturesAttackedThisTurn"}
-            }
-          }
-        }
+        "change": {"Reduce": {"amount": {"Generic": {"value": "AttackedThisTurn"}}}}
       }
     ],
     "text_box": "This spell costs {1} less to cast for each creature you attacked with this turn.\nWhen this creature enters, draw a card."
@@ -415,8 +409,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]

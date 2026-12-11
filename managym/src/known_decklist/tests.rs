@@ -1,4 +1,7 @@
 use super::*;
+use crate::state::ability::Actor;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TurnStep;
 use crate::state::permission::{PlayDuration, PlayTerms};
 
 use crate::state::ability::{PlayerQuantity, PlayerSelector};
@@ -141,20 +144,20 @@ fn face_down_departure_to_library_keeps_the_placed_rank() {
 
 #[test]
 fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
-    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+    use crate::state::card::{GraveyardMover, ReplacementEffect, ReplacementZone};
 
     for redirect in [
         None,
-        Some(Redirect::Exile),
-        Some(Redirect::OwnerLibrary {
+        Some(ReplacementZone::Exile),
+        Some(ReplacementZone::OwnerLibrary {
             end: Some(LibraryEnd::Bottom),
             reveal: false,
         }),
-        Some(Redirect::OwnerLibrary {
+        Some(ReplacementZone::OwnerLibrary {
             end: None,
             reveal: false,
         }),
-        Some(Redirect::OwnerLibrary {
+        Some(ReplacementZone::OwnerLibrary {
             end: None,
             reveal: true,
         }),
@@ -174,8 +177,8 @@ fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
         let arrival = game.move_object(manifest, ZoneType::Graveyard);
         let expected_zone = match redirect {
             None => ZoneType::Graveyard,
-            Some(Redirect::Exile) => ZoneType::Exile,
-            Some(Redirect::OwnerLibrary { .. }) => ZoneType::Library,
+            Some(ReplacementZone::Exile) => ZoneType::Exile,
+            Some(ReplacementZone::OwnerLibrary { .. }) => ZoneType::Library,
         };
         assert_eq!(
             game.state.zones.zone_of(arrival),
@@ -201,7 +204,7 @@ fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
         }
         let facts = if matches!(
             redirect,
-            Some(Redirect::OwnerLibrary {
+            Some(ReplacementZone::OwnerLibrary {
                 end: Some(LibraryEnd::Bottom),
                 ..
             })
@@ -411,7 +414,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
 
     game.run_frame(EffectFrame::new(
         OWNER,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -430,6 +433,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
                 Effect::ShuffleLibrary,
             ],
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     game.tick().unwrap();
@@ -476,7 +480,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     let mut game = game(&[("Island", 30)], &[]);
     let library: Vec<_> = game.library_from_top(OWNER).collect();
     assert!(main(&game).is_empty());
-    game.suspend_rule_decision(Decision::SelectCards {
+    game.suspend_rule_decision(Decision::SelectObjects {
         look: None,
         origin: SelectionOrigin::Library,
         may: false,
@@ -649,7 +653,10 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
             x: None,
-            event: DelayedEvent::Upkeep,
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::AnyPlayer,
+            ))),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
             remember: Some(ObjectSelector::Moved),
@@ -727,7 +734,10 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::Upkeep,
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::Upkeep,
+                    Actor::AnyPlayer,
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),
@@ -771,7 +781,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
     // the captured manifest must be excluded from both pool and fill slots.
     game.run_frame(EffectFrame::new(
         OWNER,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -785,6 +795,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             max: 1.into(),
             effects: Vec::new(),
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     game.tick().unwrap();
@@ -896,7 +907,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 optional: false,
             }
         } else {
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 look: None,
                 origin: SelectionOrigin::Hand,
                 may: false,

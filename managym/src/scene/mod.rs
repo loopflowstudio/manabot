@@ -48,12 +48,12 @@ use crate::{
         card::{CardDefId, PrintedCharacteristics, Restriction, SpellProfile, StaticAbility},
         effect::{Affected, Modification},
         game_object::{
-            AttachmentTarget, Object, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
+            AttachmentTarget, Object, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
             Target,
         },
         mana::Color,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, EntryChoice},
+        permanent::{CounterKind, ValueChoice},
         permission::LeaveStack,
         stack_object::StackObject,
         subtype::CreatureTypes,
@@ -512,7 +512,8 @@ impl Projection<'_> {
                 Some(
                     PendingChoice::Pay { player, .. }
                     | PendingChoice::FreeCastChoice { player, .. }
-                    | PendingChoice::CastCostChoice { player, .. },
+                    | PendingChoice::CastCostChoice { player, .. }
+                    | PendingChoice::HarmonizeTap { player, .. },
                 ) => Some(*player),
                 _ => None,
             },
@@ -558,7 +559,8 @@ impl Projection<'_> {
             let perm = game.state.permanents[id].as_ref().unwrap();
             let object = &game.state[perm.object];
             let (power, toughness) = view.pt();
-            let (exhausted_abilities, power_up_activations) = view.spent_activation_counts(perm);
+            let (exhausted_abilities, power_up_activations) =
+                view.spent_activation_counts(perm, object.definition_id);
             // CR 400.7d: the appearance keeps the choices it was cast with (a
             // sneaked Karai returns to hand); a face-down permanent shows none.
             let cast = perm
@@ -589,7 +591,7 @@ impl Projection<'_> {
                     viewer_owns: (object.owner == self.viewer).into(),
                     viewer_controls: (perm.controller == self.viewer).into(),
                     face_down: object.is_face_down().into(),
-                    summoning_sick: (perm.summoning_sick
+                    summoning_sick: (perm.without_continuous_control
                         && view.restricted_by_summoning_sickness())
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
@@ -866,6 +868,9 @@ impl Projection<'_> {
                     &card.spell_effects_for_modes(&s.chosen_modes),
                     s.leave_stack,
                 )?;
+                if let Some(name) = s.spent.creature_type() {
+                    self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
+                }
                 if let Some(keywords) = granted {
                     self.nodes[node].programs.push(fact(
                         TextTerm::EffectiveCharacteristics,
@@ -973,7 +978,7 @@ impl Projection<'_> {
                 {
                     self.edge(source, host, (EdgeKind::Attached, None));
                 }
-                if let Some(EntryChoice::Objects(chosen)) = permanent.chosen.as_deref() {
+                if let Some(ValueChoice::Objects(chosen)) = permanent.chosen.as_deref() {
                     self.permanent_edges(source, chosen.iter().copied(), AnswerLabel::Chosen);
                 }
             }
@@ -999,11 +1004,13 @@ impl Projection<'_> {
                     | Toward::Saddle
                     | Toward::Printed
                     | Toward::Station
-                    | Toward::Teamwork,
+                    | Toward::Teamwork
+                    | Toward::Harmonize,
                 ) => answer(AnswerLabel::Tapped),
                 (How::Discarded, _) => answer(AnswerLabel::Discarded),
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
                 (How::Blighted, _) => answer(AnswerLabel::Blighted),
+                (How::Chosen, _) => answer(AnswerLabel::Chosen),
                 _ => continue,
             };
             // The receipt names the card in hand that was chosen. Once the
@@ -1093,7 +1100,7 @@ impl Projection<'_> {
         ObjectNode::default()
     }
 
-    fn departed_frame(lki: &ObjectLki) -> ObjectNode {
+    fn departed_frame(lki: &PermanentLki) -> ObjectNode {
         ObjectNode::with_frame(
             (lki.power, lki.toughness),
             CardFrame {

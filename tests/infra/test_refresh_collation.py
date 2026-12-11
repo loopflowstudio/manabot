@@ -165,3 +165,104 @@ def test_card_weights_reject_unmatched_names(card_weights):
             ("fin", "arena", "sheet"),
             card_weights=card_weights,
         )
+
+
+def _paper_only(monkeypatch, boosters: tuple[str, str]) -> None:
+    """MTGJSON data for a set that ships `play` and no Arena booster."""
+    card = {
+        "uuid": "c",
+        "name": "Card",
+        "rarity": "common",
+        "types": ["Creature"],
+        "identifiers": {"scryfallOracleId": "oid"},
+    }
+    booster = {
+        "sourceSetCodes": ["NEW"],
+        "sheets": {"common": {"cards": {"c": 1}}},
+        "boosters": [{"contents": {"common": 1}, "weight": 1}],
+    }
+    payload = {
+        "meta": {"version": "fixture", "date": "2026-12-10"},
+        "data": {"cards": [card], "booster": {"play": booster}},
+    }
+    monkeypatch.setattr(refresh_collation, "fetch", lambda code: (payload, "digest"))
+    monkeypatch.setitem(refresh_collation.BOOSTERS, "new", boosters)
+
+
+def test_card_weights_override_may_add_a_card_no_sheet_draws(monkeypatch):
+    monkeypatch.setattr(refresh_collation, "BOOSTERS", {"tla": ("play", "arena")})
+    monkeypatch.setattr(
+        refresh_collation,
+        "OVERRIDES",
+        {("tla", "arena", "guest"): {"card_weights": {"Alternate": "Drawn"}}},
+    )
+    cards = [
+        {
+            "uuid": name,
+            "name": name,
+            "identifiers": {"scryfallOracleId": name},
+            "rarity": "mythic",
+            "types": ["Artifact"],
+        }
+        for name in ("Drawn", "Alternate")
+    ]
+    booster = {
+        "sourceSetCodes": ["TLA"],
+        "sheets": {"guest": {"cards": {"Drawn": 1}}},
+        "boosters": [{"contents": {"guest": 1}, "weight": 1}],
+    }
+    payload = {
+        "meta": {"version": "fixture", "date": "2026-12-06"},
+        "data": {"cards": cards, "booster": {"play": booster, "arena": booster}},
+    }
+    monkeypatch.setattr(refresh_collation, "fetch", lambda code: (payload, "digest"))
+
+    built = refresh_collation.build_set("tla")
+
+    names = [card["name"] for card in built["cards"]]
+    drawn = {
+        label: [
+            names[i] for i, _ in built["boosters"][label]["sheets"]["guest"]["cards"]
+        ]
+        for label in ("paper", "arena")
+    }
+    assert drawn == {"paper": ["Drawn"], "arena": ["Alternate", "Drawn"]}
+
+
+def test_paper_booster_serves_both_products_until_arena_departs(monkeypatch):
+    _paper_only(monkeypatch, ("play", "play"))
+    assert refresh_collation.build_set("new")["boosters"]["arena"] == "paper"
+
+    monkeypatch.setitem(
+        refresh_collation.OVERRIDES,
+        ("new", "arena", "common"),
+        {"balance_colors": True},
+    )
+    boosters = refresh_collation.build_set("new")["boosters"]
+    assert boosters["arena"]["sheets"]["common"]["balance_colors"]
+    assert not boosters["paper"]["sheets"]["common"]["balance_colors"]
+
+
+def test_missing_arena_booster_names_the_fallback(monkeypatch):
+    _paper_only(monkeypatch, ("play", "play-arena"))
+    with pytest.raises(
+        SystemExit, match=r'(?s)no play-arena booster.*\("play", "play"\)'
+    ):
+        refresh_collation.build_set("new")
+
+
+def test_source_scale_moves_only_that_set_and_rarity():
+    printings = {
+        "a": {"setCode": "EOE", "rarity": "rare"},
+        "b": {"setCode": "EOS", "rarity": "rare"},
+        "c": {"setCode": "EOS", "rarity": "mythic"},
+    }
+    cards = {"a": 8, "b": 8, "c": 4}
+    scales = {("EOS", "rare"): (9, 8)}
+    assert refresh_collation.scale_source(cards, printings, scales, "sheet") == {
+        "a": 64,
+        "b": 72,
+        "c": 32,
+    }
+    with pytest.raises(ValueError, match="match no printing"):
+        refresh_collation.scale_source({"a": 8}, printings, scales, "sheet")

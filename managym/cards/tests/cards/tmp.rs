@@ -61,7 +61,7 @@ fn cr_707_9a_clone_inherits_shapeshifters_retained_trigger() {
         inspect::{permanent, permanent_of},
         play::{cast, choose_entry_value, resolve_top, settle},
     };
-    use managym::state::{game_object::Target, mana::Color, permanent::EntryChoice};
+    use managym::state::{game_object::Target, mana::Color, permanent::ValueChoice};
 
     let mut s = five_color_setup(&[
         "Unstable Shapeshifter",
@@ -88,7 +88,7 @@ fn cr_707_9a_clone_inherits_shapeshifters_retained_trigger() {
     assert_eq!(s.game().characteristics(clone).name, "Quirion Elves");
     assert_eq!(
         permanent(&s, clone).chosen.as_deref(),
-        Some(&EntryChoice::Color(Color::Red))
+        Some(&ValueChoice::Color(Color::Red))
     );
 
     s.set_player_mana_pool(0, "3R");

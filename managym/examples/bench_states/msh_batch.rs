@@ -152,7 +152,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                     "Hydraulic Helper" | "Llanowar Elves"
                 ) {
                     p.entry_turn = turn;
-                    p.summoning_sick = true;
+                    p.without_continuous_control = true;
                 }
             }
             return;

@@ -13,7 +13,9 @@ MTGJSON is data to check, not authority: a departure from it goes in
 `OVERRIDES` with the 17Lands metric that motivated it
 (scripts/cards/validate_collation.py). Overrides set `balance_colors`, adjust
 individual `card_weights`, or rescale `rarity_weights` before printings merge by
-Oracle ID. Each source must report the pinned `MTGJSON_VERSION`.
+Oracle ID; `source_scales` first multiplies the weights of one source set's
+rarity, for a bonus set that shares sheets with the host.
+Each source must report the pinned `MTGJSON_VERSION`.
 """
 
 import argparse
@@ -34,15 +36,17 @@ else:
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/mtgjson"
 OUT = ROOT / "managym/cards/src/collation"
-MTGJSON_VERSION = "5.3.0+20261207"
+MTGJSON_VERSION = "5.3.0+20261210"
 URL = "https://mtgjson.com/api/v5/{}.json.gz"
 
 # set -> (paper booster, Arena booster) names in MTGJSON.
 BOOSTERS = {
+    "eoe": ("play", "play-arena"),
     "fdn": ("play", "play-arena"),
     "fin": ("play", "play-arena"),
     "fra": ("play", "play-arena"),
     "hob": ("play", "play-arena"),
+    "sos": ("play", "play-arena"),
     "tla": ("play", "play-arena"),
     "tmt": ("play", "play-arena"),
     "vow": ("draft", "arena"),
@@ -63,6 +67,7 @@ FIN_CID_WEIGHT = {"Cid, Timeless Artificer": "Chocobo Racetrack"}
 OVERRIDES: dict[tuple[str, str, str], dict] = {
     (code, label, "common"): {"balance_colors": True}
     for code, label in [
+        ("eoe", "arena"),
         ("fdn", "arena"),
         ("fin", "arena"),
         ("tla", "arena"),
@@ -70,8 +75,14 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("fra", "arena"),
         ("hob", "paper"),
         ("hob", "arena"),
+        ("sos", "arena"),
     ]
 } | {
+    # Stellar Sights share the wildcard and foil sheets with EOE. In 10,000
+    # EOE Arena packs the 30 rare ones were 0.122 per pack against MTGJSON's
+    # 0.110; its mythic ones matched (0.028). 9:8 on their weight closes it.
+    ("eoe", "arena", "wildcard"): {"source_scales": {("EOS", "rare"): (9, 8)}},
+    ("eoe", "arena", "foilReplacement"): {"source_scales": {("EOS", "rare"): (9, 8)}},
     ("tmt", "arena", "commonNoLegend"): {
         "balance_colors": True,
         # In 10,000 TMT unopened packs Escape Tunnel appeared 964 times, at the
@@ -159,6 +170,12 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
     ("tla", "arena", "foilReplacement"): {
         "rarity_weights": {"common": 580, "uncommon": 280, "rare_or_mythic": 140},
     },
+    # Arena swaps Special Guest Library of Leng (spg 158) for Library of
+    # Alexandria (158a), which MTGJSON's Arena sheet omits: in 10,000 SOS packs
+    # it appeared 19 times, a tenth of the sheet's 169, and Leng never.
+    ("sos", "arena", "specialGuest"): {
+        "card_weights": {"Library of Alexandria": "Sylvan Library"},
+    },
 }
 
 # (set, "paper"|"arena") -> {sheet: (weight of variants drawing it, weight of
@@ -210,6 +227,15 @@ def build_set(code: str) -> dict:
     data = payload["data"]
     files = {code.upper(): digest}
     printings = {card["uuid"]: card for card in data["cards"]}
+    if absent := sorted(set(BOOSTERS[code]) - data["booster"].keys()):
+        raise SystemExit(
+            f"{code}: MTGJSON has no {', '.join(absent)} booster (it has "
+            f"{', '.join(sorted(data['booster']))}). Without an Arena booster, point "
+            'both products in BOOSTERS at the paper one, e.g. ("play", "play"), and '
+            "record Arena departures in OVERRIDES / VARIANT_SHARES, citing Draftmancer "
+            "src/BoosterFactory.ts or the MTG Arena drop rates; check them against "
+            "17Lands with scripts/cards/validate_collation.py."
+        )
     for aux in data["booster"][BOOSTERS[code][0]]["sourceSetCodes"]:
         if aux.upper() == code.upper():
             continue
@@ -237,6 +263,20 @@ def build_set(code: str) -> dict:
                 oid = card["identifiers"]["scryfallOracleId"]
                 rarity_weight[oid][card["rarity"]] += weight
                 oracle.setdefault(oid, card)
+    # A `card_weights` override may add a card that no MTGJSON sheet draws.
+    drawn = {card["name"] for card in oracle.values()}
+    added = {
+        name
+        for (set_code, _, _), options in OVERRIDES.items()
+        if set_code == code
+        for name, reference in options.get("card_weights", {}).items()
+        if reference is not None and name not in drawn
+    }
+    for card in printings.values():
+        if card["name"] in added:
+            oid = card["identifiers"]["scryfallOracleId"]
+            rarity_weight[oid][card["rarity"]] += 1
+            oracle.setdefault(oid, card)
     order = sorted(oracle)
     index = {oid: i for i, oid in enumerate(order)}
     cards = [
@@ -339,6 +379,21 @@ def rescale_rarity(cards, printings, rarity_weights, key) -> dict[str, int]:
     return {uuid: weight * factors[buckets[uuid]] for uuid, weight in cards.items()}
 
 
+def scale_source(cards, printings, source_scales, key) -> dict[str, int]:
+    """Multiply the weights of each (source set, rarity) by its fraction."""
+    common = lcm(*(den for _, den in source_scales.values()))
+    scaled = {}
+    matched = set()
+    for uuid, weight in cards.items():
+        source = (printings[uuid]["setCode"], printings[uuid]["rarity"])
+        num, den = source_scales.get(source, (1, 1))
+        matched.add(source)
+        scaled[uuid] = weight * num * (common // den)
+    if unmatched := sorted(source_scales.keys() - matched):
+        raise ValueError(f"{key}: source_scales match no printing: {unmatched}")
+    return scaled
+
+
 def build_sheet(
     sheet,
     printings,
@@ -348,8 +403,11 @@ def build_sheet(
     balance_colors=None,
     card_weights=None,
     rarity_weights=None,
+    source_scales=None,
 ) -> dict:
     cards = sheet["cards"]
+    if source_scales is not None:
+        cards = scale_source(cards, printings, source_scales, key)
     if card_weights is not None:
         cards = adjust_card_weights(cards, printings, index, card_weights, key)
     if rarity_weights is not None:

@@ -121,7 +121,8 @@ fn frontline_heroism_retargets_every_occurrence_of_the_same_target() {
                     Modification::pump(1, 0),
                 )],
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(original)));
         assert!(s.choose_target(Target::Permanent(if same_creature {

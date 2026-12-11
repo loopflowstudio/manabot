@@ -12,9 +12,11 @@ use crate::{
         game::{Game, GameOutcome},
         priority::LoopSample,
         proposed_event::EventBinding,
-        turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
+        turn::{PhaseKind, StepKind, TurnSkips, TurnState, PHASE_STEPS},
     },
     state::{
+        ability::TurnStep,
+        card::Skipped,
         game_object::{PermanentId, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
@@ -288,19 +290,14 @@ impl Game {
             self.state.turn.current_step_kind()
         };
         self.on_step_end(step);
-        self.state.turn.start_cleanup();
+        self.state.start_cleanup();
     }
 
     /// A skipped step has no turn-based actions, triggers or priority.
     fn advance_to_next_step(&mut self) {
         let mut step = self.state.turn.current_step;
         loop {
-            let skips = if self.state.turn.extra_turns.is_empty() {
-                [false; 2]
-            } else {
-                [PlayerId(0), PlayerId(1)].map(|player| self.skips_extra_turn(player))
-            };
-            self.state.advance_step_from(step, skips);
+            self.advance_step_past_skipped_turns(step);
             let turn = &self.state.turn;
             let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
                 if !turn.player_controls.is_empty() {
@@ -313,27 +310,50 @@ impl Game {
         }
     }
 
+    /// Advance from `step`, spending the records of any turn that passes
+    /// over (CR 614.10a).
+    fn advance_step_past_skipped_turns(&mut self, step: usize) {
+        let seats = [PlayerId(0), PlayerId(1)];
+        let owed = if self.state.effects.has_replacement() {
+            seats.map(|player| self.turn_skip_records(player))
+        } else {
+            [0; 2]
+        };
+        let mut skips = TurnSkips {
+            extra_turns: if self.state.turn.extra_turns.is_empty() {
+                [false; 2]
+            } else {
+                seats.map(|player| self.skips(player, Skipped::ExtraTurn))
+            },
+            next_turns: owed,
+        };
+        self.state.advance_step_from(step, &mut skips);
+        for player in seats {
+            let spent = owed[player.0] - skips.next_turns[player.0];
+            self.spend_turn_skips(player, spent);
+        }
+    }
+
     /// Return the step of this phase to advance from when a replacement
     /// effect (CR 614.10) or an empty combat (CR 508.8) skips the step.
     /// Skipping the combat phase passes over all of its steps (CR 500.11).
     fn skipped_step(&self, (phase, step): (usize, usize)) -> Option<usize> {
         let active = self.active_player();
-        match PHASE_STEPS[phase][step] {
-            StepKind::BeginningOfCombat if self.skips_combat_phases(active) => {
-                Some(PHASE_STEPS[phase].len() - 1)
-            }
-            StepKind::DeclareBlockers | StepKind::CombatDamage
-                if self
-                    .state
-                    .combat
-                    .as_ref()
-                    .is_none_or(|c| !c.had_attackers()) =>
-            {
-                Some(step)
-            }
-            kind if self.skips_step(active, kind) => Some(step),
-            _ => None,
+        let kind = PHASE_STEPS[phase][step];
+        if matches!(kind, StepKind::DeclareBlockers | StepKind::CombatDamage)
+            && self
+                .state
+                .combat
+                .as_ref()
+                .is_none_or(|c| !c.had_attackers())
+        {
+            return Some(step);
         }
+        let turn_step = super::triggers::turn_step(kind)?;
+        if turn_step == TurnStep::Combat && self.skips(active, Skipped::CombatPhases) {
+            return Some(PHASE_STEPS[phase].len() - 1);
+        }
+        self.skips(active, Skipped::Step(turn_step)).then_some(step)
     }
 
     /// Give the active player priority with no passes yet in the round, as
@@ -518,12 +538,7 @@ impl Game {
             StepKind::Draw => {
                 // CR 504.1 — Active player draws one card in the draw step.
                 let active = self.active_player();
-                // The player who goes first skips their draw on turn 1.
-                let is_first_player_first_turn =
-                    self.state.turn.turn_number == 1 && active == PlayerId(0);
-                if !is_first_player_first_turn {
-                    self.run_draws(active, 1, true);
-                }
+                self.run_draws(active, 1, true);
                 None
             }
             StepKind::DeclareAttackers => {

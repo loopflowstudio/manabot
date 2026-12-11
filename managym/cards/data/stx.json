@@ -49,8 +49,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -278,7 +278,13 @@
     "spell_effects": [
       {
         "effect": "CreateDelayedTrigger",
-        "event": {"YouCastSpell": {"card_types_any": ["Instant", "Sorcery"]}},
+        "event": {
+          "Whenever": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          }
+        },
         "frequency": "Once",
         "expiry": "ThisTurn",
         "program": ["CopyTriggeringObject"]

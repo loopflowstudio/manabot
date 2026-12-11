@@ -12,7 +12,7 @@ use crate::state::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
     },
     effect::{ContinuousEffect, Modification, SpellCostRecord},
-    game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
+    game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
     zone::ZoneType,
@@ -300,7 +300,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> Vec<PublicId> {
+    ) -> Vec<Timestamp> {
         if !self
             .state
             .effects
@@ -433,6 +433,14 @@ impl Game {
             );
         }
 
+        // A play permission's own surcharge is an increase (CR 601.2f).
+        if let Some(extra) = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| permission.terms().cost_increase.clone())
+        {
+            cost = cost.plus(&extra);
+        }
+
         for modifier in untargeted() {
             cost = reduce_spell_cost(cost, modifier, || 1, bound);
         }
@@ -468,6 +476,13 @@ impl Game {
                 },
                 |value| self.spell_cost_value(value, controller, source, card_ref),
             );
+        }
+        // CR 702.180a: a generic reduction, after increases (CR 601.2f).
+        if let Some(creature) = cast.harmonize.creature() {
+            let generic = &mut cost.cost[crate::state::mana::Color::Generic as usize];
+            let reduction = self.harmonize_reduction(creature).min(*generic);
+            *generic -= reduction;
+            cost.mana_value -= reduction;
         }
         for modifier in self.own_spell_modifiers(player, object, cast) {
             let Some(test) = &modifier.target else {
@@ -559,7 +574,11 @@ impl Game {
                 mana_reduction(&modifier.change, |value| {
                     if let EffectValue::Objects { of, in_zone: None } = value {
                         if let Some(predicate) = of.as_each_you_control() {
-                            return i32::from(self.activation_discount(player, predicate, object));
+                            return i32::from(self.controlled_matches(
+                                player,
+                                predicate,
+                                Asker::Source(object),
+                            ));
                         }
                     }
                     self.bound_value(value, player, Some(object), None)

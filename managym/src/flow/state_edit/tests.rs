@@ -1,3 +1,6 @@
+use crate::state::ability::Actor;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TurnStep;
 use std::collections::BTreeSet;
 
 use crate::state::permission::{PlayDuration, PlayTerms};
@@ -129,7 +132,10 @@ fn quiet_entry_installs_static_abilities_and_intrinsic_counters() {
     let host = put_on_board(&mut game, OPPONENT, "Gray Ogre");
     game.process_game_events();
     assert!(game.eligible_attackers(OPPONENT).is_empty());
-    game.state.permanents[host].as_mut().unwrap().summoning_sick = false;
+    game.state.permanents[host]
+        .as_mut()
+        .unwrap()
+        .without_continuous_control = false;
     assert!(game.eligible_attackers(OPPONENT).contains(&host));
     for name in [
         "Pacifism",
@@ -191,9 +197,9 @@ fn quiet_entry_installs_static_abilities_and_intrinsic_counters() {
     }
     let turn = game.state.turn.turn_number;
     let spirit = permanents[spirit].as_ref().unwrap();
-    assert!(!spirit.summoning_sick && !spirit.entered_this_turn(turn));
+    assert!(!spirit.without_continuous_control && !spirit.entered_this_turn(turn));
     let ogre = permanents[ogre].as_ref().unwrap();
-    assert!(ogre.tapped && ogre.summoning_sick && ogre.entered_this_turn(turn));
+    assert!(ogre.tapped && ogre.without_continuous_control && ogre.entered_this_turn(turn));
     assert_eq!(
         permanents[walker]
             .as_ref()
@@ -419,6 +425,7 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
         source,
         ability_set,
         exiled_object: linked,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
 
@@ -794,6 +801,7 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
         source: host,
         ability_set,
         exiled_object: exiled,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
 
@@ -825,6 +833,7 @@ fn quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links() {
         source,
         ability_set: AbilitySet::Printed(game.state[source].definition_id),
         exiled_object: exiled,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     };
     game.state.exile_links.push(link.clone());
@@ -959,12 +968,16 @@ fn quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return() {
     let source = game.state.zones.zone_objects(ZoneType::Library, HERO)[0];
     // Kykar's mode: "exile ... return it at the beginning of the next end step".
     game.state.delayed_triggers.push(DelayedTrigger {
+        departed: None,
         remembered: vec![ObjectBinding {
             object: flickered,
             selection: None,
             known_to: [true, true],
         }],
-        event: DelayedTriggerEvent::EndStep { your_turn: false },
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::End,
+            Actor::AnyPlayer,
+        ))),
         controller: HERO,
         source_identity: AbilitySource::exact(source),
         effects: DelayedEffects::new(Vec::new()),
@@ -1175,7 +1188,7 @@ fn scalar_edits_preserve_turn_facts_and_validate_the_entire_batch() {
     assert_eq!(row.damage, 0);
     assert!(!row.tapped);
     assert!(!row.deathtouch_damage);
-    assert!(row.damage_history.taken_this_turn());
+    assert!(row.history.taken_this_turn());
     assert!(row
         .keyword_counter_timestamps
         .contains_key(&CounterKind::Trample));

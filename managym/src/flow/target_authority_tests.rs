@@ -2,7 +2,9 @@
 
 use crate::state::ability::Modes;
 use crate::state::ability::PaymentCost;
-use crate::state::ability::{InlineTrigger, TriggerEvent, TriggerProgram};
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TurnStep;
+use crate::state::ability::{EntersUnder, InlineTrigger, Program, TriggerCarrier};
 use std::collections::BTreeMap;
 
 use crate::{
@@ -96,9 +98,12 @@ fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
     )
 }
 
-fn trigger(source: ObjectId, effects: impl Into<TriggerProgram>, order: u64) -> PendingTrigger {
+fn trigger(source: ObjectId, effects: impl Into<Program>, order: u64) -> PendingTrigger {
     PendingTrigger {
-        inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
+        inline: Some(Box::new(InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            effects,
+        ))),
         ..PendingTrigger::new(
             TriggerId(order),
             PlayerId(0),
@@ -684,7 +689,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
     let opponent = PlayerId(1 - active.0);
     let mut modal = trigger(
         source,
-        TriggerProgram::Modes(Modes {
+        Program::Modes(Modes {
             modes: vec![
                 vec![Effect::destroy(ObjectSelector::target(
                     TargetSpec::permanent(CardPredicate::subtype("Dragon")),
@@ -1282,6 +1287,7 @@ fn target_player_binding_intersects_the_batch_clause() {
         except: None,
         max_mana_value: None,
         exact_mana_value: None,
+        max_toughness: None,
     };
     assert_eq!(selector.declared_target(), Some(&TargetSpec::player()));
     let mut frame = EffectFrame::new(you, vec![]);
@@ -1700,7 +1706,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             tapped: true,
             transformed: false,
             attacking: false,
-            under: Some(PlayerSelector::Owner),
+            under: Some(EntersUnder::Owner),
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
@@ -1853,7 +1859,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let object = game.state.permanents[ogre].as_ref().unwrap().object;
-    let program = TriggerProgram::Modes(Modes {
+    let program = Program::Modes(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
             ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
@@ -1959,8 +1965,12 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     let (mut game, bolt, _, _, _) = fixture();
     let source = AbilitySource::new(bolt, Some(bolt));
     let delayed = DelayedTrigger {
+        departed: None,
         remembered: vec![],
-        event: DelayedTriggerEvent::Upkeep,
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::Upkeep,
+            Actor::AnyPlayer,
+        ))),
         controller: PlayerId(1),
         source_identity: source,
         effects: crate::flow::trigger::DelayedEffects::new(vec![Effect::GainLife {
@@ -2339,6 +2349,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         &requirement,
         &targeting,
         source,
+        None,
         0,
         crate::state::payment::PaymentReceipt::none(),
         false,
@@ -2353,6 +2364,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         &requirement,
         &targeting,
         source,
+        None,
         0,
         crate::state::payment::PaymentReceipt::none(),
         false,
@@ -2594,7 +2606,9 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
         .find(|&object| game.state[object].name == name)
         .unwrap();
     // Retain the printed Equipment clause and give the creature clause a division budget.
-    let Effect::TargetClause { requirement, .. } = &mut game.state[spell].spell_effects[0] else {
+    let Effect::TargetClause { requirement, .. } =
+        &mut game.state[spell].spell_effects.effects_mut().unwrap()[0]
+    else {
         panic!("the printed program opens with its target clauses");
     };
     requirement.max = 3;
@@ -2695,6 +2709,11 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         game::{ActivatedTargeting, ActivationSource, DivisionParent},
         targeting::TargetAnnouncement,
     };
+    use crate::state::{
+        ability::{AbilitySet, GrantKey},
+        card::AbilityGrant,
+        game_object::Timestamp,
+    };
 
     let (_, _, _, Target::Permanent(source), _) = fixture() else {
         unreachable!()
@@ -2712,7 +2731,7 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         },
         x: 3,
     };
-    let definition = serde_json::to_string(&activation.ability).unwrap();
+    let definition = serde_json::to_string(&activation.ability.ability).unwrap();
     let header = format!(
         r#"{{"player":0,"source":{{"Permanent":{}}},"ability_index":0,"ability":{{"definition":{definition}}}"#,
         source.0
@@ -2720,6 +2739,23 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
     assert_eq!(
         serde_json::to_string(&activation).unwrap(),
         format!(r#"{header},"chosen":[{{"Player":0}}],"x":3}}"#),
+    );
+    // A live announcement is the one place runtime identity is written.
+    let key = GrantKey::new(None, Timestamp(9), Some(1));
+    let mut granted = activation.clone();
+    granted.ability.acquired = Some(AbilityGrant {
+        key,
+        attachment: None,
+    });
+    granted.ability.linked_set = Some(AbilitySet::Acquired(key));
+    let announced: serde_json::Value = serde_json::to_value(&granted).unwrap();
+    assert_eq!(
+        announced["ability"]["acquired"],
+        serde_json::json!({ "key": key })
+    );
+    assert_eq!(
+        announced["ability"]["linked_set"],
+        serde_json::to_value(AbilitySet::Acquired(key)).unwrap()
     );
     activation.targets = TargetAnnouncement {
         clause: 1,
@@ -3497,12 +3533,15 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         .announce_spell_on_stack(caster, second, Default::default())
         .unwrap();
     game.state.turn.casts_mut().this_turn[caster.0] = [first, bolt, second]
-        .map(|object| RecordedCast {
+        .into_iter()
+        .zip(0..)
+        .map(|(object, ordinal)| RecordedCast {
             object,
             profile: SpellProfile::Front,
             outside_hand: false,
+            ordinal,
         })
-        .into();
+        .collect();
     let condition = TriggerCondition::Casts {
         owner: Default::default(),
         who: Actor::AnyPlayer,
@@ -3511,6 +3550,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         targets: SpellTargetFilter::Any,
         cast_from: None,
         cast_outside_hand: false,
+        not_owned_by_caster: false,
     };
     let event = GameEvent::SpellCast {
         object_id: second,

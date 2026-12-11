@@ -49,8 +49,9 @@ def test_a_record_name_missing_from_the_vocabulary_fails_the_sweep(
         lambda: [n for n in names if not n[1].startswith("Modification::")],
     )
     with pytest.raises(ValueError, match="outside the catalog record vocabulary"):
+        # Names are looked up per effect row, and a few deals may emit none.
         record_coverage.coverage_sweep(
-            _GAMES_PER_CASE, seed=0, backend=resolve("torch")
+            3 * _GAMES_PER_CASE, seed=0, backend=resolve("torch")
         )
 
 

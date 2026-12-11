@@ -957,7 +957,7 @@ Belief input is opt-in: schema-bound checkpoints load through the ordinary
 `checkpoint` player and update belief before each policy/value decision.
 `belief-demo` keeps the opening hands, then compares the same in-game choice
 under two beliefs about whether the opponent holds Lightning Bolt. It reports the
-change in each legal action’s probability. `belief-learn-demo` trains a belief scorer on one scripted population and holds
+change in each legal action’s probability and in the value. `belief-learn-demo` trains a belief scorer on one scripted population and holds
 out whole episodes. Neither demonstrates strategic strength or opponent
 transfer. The generic PPO trainer does not yet produce the
 semantic belief inputs required to train a belief-enabled policy. Historical
@@ -1458,9 +1458,13 @@ Each game keeps its own attention sequence and legal action slots. Unreadable
 decisions retain their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
 
-The learner packs each minibatch's card rules on the host, then encodes them
-in one differentiable pass. Inference packs card rules on demand.
+The learner packs each execution chunk's card rules on the host, then encodes
+them in one differentiable pass. Inference packs card rules on demand.
 `SceneInference` caches one vector per definition and encodes all misses together.
+
+Damped-policy Scene updates also split a minibatch by graph size, so large
+boards do not multiply learner memory.
+[Execution budgets and micro-batching](../docs/training-loop.md#execution-budgets-and-micro-batching)
 
 CUDA BF16 self-play compiles Scene board scoring during collection and
 Transformer program encoding during both collection and learning. This

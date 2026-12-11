@@ -5,6 +5,7 @@ use crate::support::{
     game::{five_color_unfunded_setup, move_to_hand, Scenario},
     play::command,
 };
+use managym::state::ability::DamageKind;
 use managym::state::permanent::Designation;
 use managym::{
     agent::{
@@ -413,13 +414,12 @@ fn web_slinging_can_force_a_granted_cost_and_kicker_for_legal_targets() {
     let card = &mut s.game_mut().state[spell];
     card.additional_costs
         .push(AdditionalCost::kicker(ManaCost::parse("{1}")));
-    card.spell_effects
-        .push(managym::state::ability::Effect::declare_target(
-            TargetRequirement {
-                up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
-                ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
-            },
-        ));
+    card.spell_effects.effects_mut().unwrap().push(
+        managym::state::ability::Effect::declare_target(TargetRequirement {
+            up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
+            ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
+        }),
+    );
     s.set_player_mana_pool(0, "GWU");
     assert!(
         !castable(&mut s, spell),
@@ -915,6 +915,36 @@ fn the_soul_stone_harness_cost_then_upkeep_reanimation() {
     }
     settle(&mut s);
     assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+}
+
+/// A creature chosen for the harness cost is exiled only after mana abilities
+/// (CR 601.2g-h), so it can tap for the same cost.
+#[test]
+fn the_soul_stone_exiles_a_creature_after_it_taps_for_the_cost() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate_named, choose, resolve_top},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["The Soul Stone", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "The Soul Stone");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    // The Elves must have shed summoning sickness to tap.
+    s.advance_to_step(StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5B");
+    activate_named(&mut s, "The Soul Stone", 0);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_named(&s, "The Soul Stone"))
+            .triggered_abilities
+            .len(),
+        1
+    );
 }
 
 /// Wild Pack Squad's combat trigger grants first strike and vigilance to the
@@ -3095,6 +3125,7 @@ fn grant_white_web_slinging(s: &mut Scenario, granter: PermanentId) {
         .push(StaticAbility::SpellsHaveAlternative {
             predicate: CardPredicate::default(),
             cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
+            who: managym::state::ability::Actor::You,
         });
 }
 
@@ -3333,7 +3364,7 @@ fn make_damage_unpreventable(s: &mut Scenario) {
             None,
             player,
             [Affected::Player(player)],
-            Modification::DamageCantBePrevented,
+            Modification::DamageCantBePrevented(DamageKind::Any),
             EffectDuration::EndOfTurn,
         );
     }
@@ -7198,6 +7229,34 @@ fn shadow_of_the_goblin_pings_for_plays_from_outside_the_hand() {
     assert_eq!(s.life(1), life, "land from hand does not ping");
 }
 
+/// Unreliable Visions draws only for a card actually discarded.
+#[test]
+fn shadow_of_the_goblin_draws_only_after_discarding() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{hand, zone_of},
+        play::settle,
+    };
+    use managym::flow::turn::StepKind;
+    for held in [0, 1] {
+        let mut s = five_color_setup(&["Shadow of the Goblin", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Shadow of the Goblin");
+        // The opposing turn's draws leave player 0's empty hand alone.
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Draw);
+        s.game_mut()
+            .scenario_clear_hand(managym::state::game_object::PlayerId(0));
+        let ogre = (held == 1).then(|| force_new_card_in_hand(&mut s, 0, "Gray Ogre"));
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), held);
+        if let Some(ogre) = ogre {
+            let ogre = s.game().state.zones.successor(ogre).unwrap();
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        }
+    }
+}
+
 /// Ghost-Spider grows only when a land or spell comes from exile; a land
 /// played from hand adds nothing.
 #[test]
@@ -8093,7 +8152,7 @@ fn hydro_man_taps_for_blue_after_the_end_step_trigger_but_not_once_his_next_turn
         s.game().state.permanents[hydro]
             .as_ref()
             .unwrap()
-            .summoning_sick,
+            .without_continuous_control,
         "he is still the permanent that entered this turn"
     );
     assert!(

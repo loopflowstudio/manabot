@@ -8,8 +8,8 @@ use crate::support::{
     game::{
         self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
         five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
-        move_from_library, pin_top, plant_in_graveyard, player_effect, response_priority_setup,
-        set_counters, until_end_of_turn, Scenario,
+        move_from_library, pin_top, plant_in_graveyard, player_effect, protection,
+        response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         self, can_activate, can_activate_card, card_of, counters, counters_of, current_object,
@@ -22,7 +22,9 @@ use crate::support::{
         select_card, settle, spend_colorless, target_opponent,
     },
 };
-use managym::state::ability::TriggerProgram;
+use managym::state::ability::DamageKind;
+use managym::state::ability::Program;
+use managym::state::card::SourceQuality;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
@@ -578,7 +580,7 @@ fn ill_tempered_loner_does_not_trigger_on_prevented_damage() {
         Modification::replacement(ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::This,
-            combat: Some(true),
+            kind: DamageKind::Combat,
             transform: DamageTransform::PreventAll,
         }),
     );
@@ -3034,7 +3036,8 @@ fn magma_pummeler_returns_only_the_counters_lost_to_noncombat_damage() {
         s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
             damage,
             ObjectSelector::target(TargetSpec::any_target()),
-        )];
+        )]
+        .into();
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(pummeler)));
         resolve_top(&mut s);
@@ -3975,7 +3978,8 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
             controlled_permanents_named("Gray Ogre"),
             Modification::LoseAllAbilities,
         ),
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "2WW");
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
@@ -4227,7 +4231,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         },
         predicate::CardPredicate,
     };
-    let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectCards {
+    let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectObjects {
         distinct_names: false,
         random: false,
         may: false,
@@ -4241,6 +4245,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         max: EffectValue::Fixed(1),
         effects,
         if_declined: Vec::new(),
+        slot_per_color: false,
     };
     let reveal = vec![Effect::Reveal {
         what: ObjectSelector::Selected,
@@ -5383,7 +5388,10 @@ fn blood_from_a_targeted_spell_requires_at_least_one_legal_target() {
 
     // VOW has no Blood-making spell with two required targets. Add a second
     // clause so this cast can exercise partial resolution with the same effect.
-    let effects = &mut s.game_mut().state[ritual].spell_effects;
+    let effects = s.game_mut().state[ritual]
+        .spell_effects
+        .effects_mut()
+        .unwrap();
     effects[0] = Effect::TargetClause {
         requirement: TargetRequirement::one(TargetSpec::permanent(
             CardPredicate::creature_or_planeswalker(),
@@ -7043,6 +7051,31 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
     assert!(!s.game().characteristics(ogre).has_subtype("Spirit"));
 }
 
+/// CR 608.2h, 707.2: Ghastly Mimicry's trigger still copies its host after
+/// that creature has left.
+#[test]
+fn mirrorhall_mimicry_copies_a_departed_host() {
+    let mut s = five_color_setup(&["Mirrorhall Mimic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mimic = plant_in_graveyard(&mut s, 0, "Mirrorhall Mimic");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    play::cast_profile(&mut s, mimic, SpellProfile::BackFace);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waiting");
+    let card = card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1);
+    assert!(s.game().characteristics(ogres[0]).has_subtype("Spirit"));
+}
+
 #[test]
 fn mirrorhall_mimic_copies_a_token_then_another_mimics_copy() {
     let mut s = five_color_setup(&[
@@ -7428,7 +7461,7 @@ fn sinners_judgment_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7525,7 +7558,7 @@ fn curse_of_hospitality_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7629,7 +7662,7 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
         let aura = permanent_of(&s, grace).expect("Radiant Grace resolves");
         let object = permanent(&s, aura).object;
         for Ability::Triggered { program, .. } in &mut s.game_mut().state[object].abilities {
-            let TriggerProgram::Effects(effects) = program else {
+            let Program::Effects(effects) = program else {
                 panic!("expected a non-modal trigger");
             };
             for effect in effects {
@@ -7642,7 +7675,7 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
             player_effect(
                 &mut s,
                 0,
-                Modification::ProtectionFromEverything,
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             );
         }
@@ -9525,7 +9558,7 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     offered.dedup();
     assert_eq!(offered, ["Island", "Swamp"]);
     // Sampling reads the land types captured as the search began.
-    let Some(managym::flow::decision::Decision::SelectCards {
+    let Some(managym::flow::decision::Decision::SelectObjects {
         from: Some(managym::flow::decision::SelectionDomain::Zone(from)),
         ..
     }) = s
@@ -13291,7 +13324,7 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
             Case::Prevented => player_effect(
                 &mut s,
                 1,
-                Modification::ProtectionFromEverything,
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             ),
             Case::LifeLossOnly => {

@@ -56,9 +56,8 @@
     "name": "Crushing Canopy",
     "mana_cost": "{2}{G}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -79,7 +78,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment."
   },
   {
@@ -254,8 +253,8 @@
         "player": "Target",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "SelectCards",
@@ -291,7 +290,7 @@
       }
     ],
     "replacement_effects": [
-      {"replace": "AsEntersChoose", "kind": "CardName", "look_at_opponent_hand": true}
+      {"replace": "AsEntersChoose", "kind": {"CardName": {}}, "look_at_opponent_hand": true}
     ],
     "text_box": "As this artifact enters, look at an opponent's hand, then choose any card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
   },

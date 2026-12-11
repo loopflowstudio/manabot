@@ -28,7 +28,7 @@ use serde::ser::{self, Serialize};
 use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
-    ability::Effect,
+    ability::Program,
     card::{
         ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics,
         QualityLeaf,
@@ -170,7 +170,6 @@ pub(crate) fn public_activation(
 ) -> ActivatedAbilityDefinition {
     let mut public = ability.clone();
     public.mana_cost.purpose = SpendingContext::Resolving;
-    public.acquired = None;
     public
 }
 
@@ -268,7 +267,7 @@ fn append(out: &mut CatalogTokens, span: Span) {
 /// The spell's resolution, targeting clauses included.
 #[derive(serde::Serialize)]
 struct SpellProgram<'a> {
-    effects: &'a [Effect],
+    effects: &'a Program,
 }
 
 fn definition_programs_of(
@@ -650,6 +649,8 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         self.variant(name, variant);
         if (name, variant) == ("EntryChoice", "CardName") {
             self.field_value(StringField::ChosenCardName, value)?;
+        } else if (name, variant) == ("TokenReplacement", "token_name") {
+            self.field_value(StringField::Named("token_name"), value)?;
         } else if (name, variant) == ("Modification", "SetName") {
             self.field_value(StringField::Named("named"), value)?;
         } else {
@@ -875,6 +876,7 @@ impl<N: TokenNames> ser::SerializeStructVariant for Compound<'_, '_, N> {
 mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
+    use crate::state::ability::Effect;
     use crate::state::ability::{Aggregate, EffectValue, HistoryTurn, PlayerSelector, TurnCount};
 
     #[test]

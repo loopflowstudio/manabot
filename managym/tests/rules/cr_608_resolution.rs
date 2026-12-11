@@ -1,7 +1,7 @@
 //! Directed resolution boundaries, with explicit proposals for known gaps.
 //! Synthetic effects isolate rules obligations without changing card admission.
 
-use managym::state::ability::{InlineTrigger, TriggerEvent};
+use managym::state::ability::{InlineTrigger, Program, TriggerCarrier};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::{
@@ -28,7 +28,10 @@ use crate::support::{
 fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
     let source_ref = s.game().state.live(now(s, source));
     s.game_mut().state.pending_triggers.push(PendingTrigger {
-        inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
+        inline: Some(Box::new(InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            effects,
+        ))),
         ..PendingTrigger::new(
             TriggerId(0),
             PlayerId(0),
@@ -56,7 +59,9 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
         object,
         vec![
             Effect::deal_damage(1, ObjectSelector::you()),
-            Effect::choose_one(vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(3)]]),
+            Effect::ChooseOne {
+                options: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(3)]],
+            },
         ],
     );
     s.pass_priority(); // place the trigger
@@ -443,7 +448,8 @@ fn cr_608_2d_cannot_choose_to_sacrifice_without_a_creature() {
                     amount: EffectValue::Fixed(4),
                 }],
             },
-        ];
+        ]
+        .into();
         s.game_mut().skip_trivial = false;
         cast_card(&mut s, spell);
         spend_colorless(&mut s);
@@ -503,7 +509,8 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
         let mut branch = s.clone();
         branch.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
             ObjectClause::permanent(predicate),
-        ))];
+        ))]
+        .into();
         cast_card(&mut branch, spell);
         spend_colorless(&mut branch);
         settle(&mut branch);
@@ -573,10 +580,10 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
     let spell = move_to_hand(&mut s, "Opt");
     // Choose two: the land instruction offers a choice during resolution,
     // while the following pump affects every creature the caster controls.
-    s.game_mut().state[spell].spell_effects = vec![Effect::Modal(Modes {
+    s.game_mut().state[spell].spell_effects = Program::Modes(Modes {
         modes: vec![
             vec![Effect::gain_life(1)],
-            vec![Effect::SelectCards {
+            vec![Effect::SelectObjects {
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::card_type(CardType::Land),
                 max_total_mana_value: None,
@@ -593,6 +600,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
                     ZoneType::Battlefield,
                 )],
                 if_declined: vec![],
+                slot_per_color: false,
             }],
             Effect::pump_and_grant_until_end_of_turn(
                 ObjectSelector::each_you_control(CardPredicate::creature()),
@@ -604,7 +612,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
         min: 2,
         up_to: Some(EffectValue::Fixed(2)),
         ..Default::default()
-    })];
+    });
     cast_card(&mut s, spell);
     choose_mode(&mut s, 1);
     assert_eq!(top_spell(&s).chosen_modes, [1, 2]);

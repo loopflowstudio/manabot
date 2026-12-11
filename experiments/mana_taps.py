@@ -95,15 +95,17 @@ def corpus() -> UniformDecks:
     inputs = os.environ.get("ETUDE_INPUTS_DIR")
     path = Path(inputs) / CORPUS.name if inputs else CORPUS
     trophies = Corpus.model_validate_json(path.read_bytes()).trophies
+    # The population digest pins these ids.
+    ids = [f"TLA:PremierDraft:{t.event_id}:{t.games[-1].build_index}" for t in trophies]
     admitted = managym.admit_decklists(
         [
-            (t.source_id, managym.Decklist(t.decklist.source, t.decklist.filename))
-            for t in trophies
+            (id_, managym.Decklist(t.decklist.source, t.decklist.filename))
+            for id_, t in zip(ids, trophies)
         ]
     )
     source = UniformDecks(
         decks=tuple(a.deck for a in admitted),
-        entry_ids=tuple(t.source_id for t in trophies),
+        entry_ids=tuple(ids),
         sampling="uniform-independent-v1",
     )
     if source.digest != POPULATION:

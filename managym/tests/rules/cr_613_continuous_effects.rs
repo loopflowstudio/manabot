@@ -65,7 +65,8 @@ fn copy_until_end_of_turn(
         exceptions,
         retain_ability: false,
         duration: Some(EffectDuration::EndOfTurn),
-    }];
+    }]
+    .into();
     s.set_player_mana_pool(0, "2WW");
     cast_card(s, spell);
     spend_colorless(s);
@@ -117,7 +118,7 @@ fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
     // Model renewal of the grantor in its existing slot. The two reach
     // effects now sort in reverse slot order when the Hammer moves them together.
     assert!(remove_reach.0 < add_reach.0);
-    let renewed = s.game_mut().state.id_gen.next_id();
+    let renewed = s.game_mut().state.id_gen.next_timestamp();
     s.game_mut().state.permanents[remove_reach]
         .as_mut()
         .unwrap()
@@ -729,7 +730,7 @@ fn shared_effects_bind_exact_sources_before_and_after_a_zone_change() {
     let affected = s.game().affected_permanent(target).unwrap();
     let mut games = [s.game().clone(), s.game().clone()];
     for (game, source) in games.iter_mut().zip([a, b]) {
-        let timestamp = game.state.id_gen.next_id();
+        let timestamp = game.state.id_gen.next_timestamp();
         let record = ContinuousEffect {
             timestamp,
             source: Some(game.state[source_object].definition_id),
@@ -826,7 +827,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         ),
     );
     enter_and_settle(&mut s, "Forest");
-    let used = s.game().state.turn.ability_triggers_this_turn.clone();
+    let used = s.game().state.turn.ability_uses_this_turn.clone();
     assert_eq!(used.len(), 2);
     let mut keys = used.keys();
     let (first, second) = (keys.next().unwrap(), keys.next().unwrap());
@@ -2135,7 +2136,8 @@ fn cr_611_2c_resolved_boost_keeps_the_original_white_creatures() {
         affected: ObjectSelector::each(ObjectClause::permanent(white_creatures())),
         modification: Modification::pump(1, 1),
         duration: EffectDuration::EndOfTurn,
-    }];
+    }]
+    .into();
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -2351,21 +2353,26 @@ fn cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four() {
         what: ObjectSelector::each(ObjectClause::permanent(
             CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
         )),
-    }];
-    s.game_mut().state[spell].spell_effects.extend(
-        [
-            Modification::BecomeCreature,
-            Modification::SetBasePt {
-                power: Some(2.into()),
-                toughness: Some(2.into()),
-            },
-        ]
-        .map(|modification| Effect::ApplyContinuous {
-            affected: ObjectSelector::Remembered,
-            modification,
-            duration: EffectDuration::EndOfTurn,
-        }),
-    );
+    }]
+    .into();
+    s.game_mut().state[spell]
+        .spell_effects
+        .effects_mut()
+        .unwrap()
+        .extend(
+            [
+                Modification::BecomeCreature,
+                Modification::SetBasePt {
+                    power: Some(2.into()),
+                    toughness: Some(2.into()),
+                },
+            ]
+            .map(|modification| Effect::ApplyContinuous {
+                affected: ObjectSelector::Remembered,
+                modification,
+                duration: EffectDuration::EndOfTurn,
+            }),
+        );
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
     resolve_top(&mut s);

@@ -399,7 +399,8 @@ snapshot and validating Arena distributions against 17Lands live in
 
 The Torch-free `manabot.recipes.limited_pools` registry exposes nine frozen
 17Lands trophy pool corpora (`FDN`, `VOW`, `FRA`, `TLA`, `FIN`, `TMT`, `MSH`,
-`HOB`, and `SPM`), each with a fixed 90/10 train/held-out split. Restore a
+`HOB`, and `SPM`), each with a fixed train/held-out split. `FIN`, `TMT`, and
+`HOB` hold out 100 drafts; the other six hold out a tenth. Restore a
 corpus from the repository root:
 
 ```sh
@@ -435,7 +436,7 @@ print(f"HOB: train={len(train)} held_out={len(held)}/{len(all_held)} playable")
 ```
 
 ```text
-HOB: train=4833 held_out=536/536 playable
+HOB: train=5269 held_out=100/100 playable
 ```
 
 Each population is its set's `PremierDraft` dump, except `SPM`: Arena runs
@@ -478,9 +479,9 @@ run's own population is frozen in its record.
 
 Each split ranks all drafts in the corpus by SHA256 of
 `mtg-282-held-out-v1:<id>`, with the id as the tie-breaker, and holds out the
-first `held_out_count` (`len(trophies) // 10` for all complete corpora; the
-earlier 1,000-draft TLA pilot at `experiments/data/mtg282/pools-v2/corpus.json`
-holds out 100). Consumers load that saved split rather than re-splitting at
+first `held_out_count`: 100 for `FIN`, `TMT`, `HOB`, and the earlier 1,000-draft
+TLA pilot at `experiments/data/mtg282/pools-v2/corpus.json`, and
+`len(trophies) // 10` for the others. Consumers load that saved split rather than re-splitting at
 runtime. Training draws from `"train"` pools; to evaluate a builder, play its
 deck against the human build of the **same held-out pool** with a fixed
 reference pilot, and evaluate pilot changes separately on fixed trophy lists.
@@ -507,27 +508,37 @@ stops with a typed capacity error within its first few dozen games. Copy
 
 ### Deriving and publishing
 
-To fetch and freeze a new 17Lands trophy corpus (`corpus-v1`), then derive its
-90/10 `PoolCorpus` (`pools-v1`):
+A `PremierDraft` set is frozen and published in one command, which holds out
+100 drafts unless `--held-out` says otherwise
+([Trophy corpora](../managym/cards/tests/cards/README.md#trophy-corpora)):
 
 ```sh
-uv run python -m experiments.tla_corpus experiments/data/hob/corpus-v1 \
-    --expansion HOB --all-trophies
+doppler run -p manabot -c prd -- uv run --extra artifacts \
+    python scripts/cards/refresh_trophy_corpus.py --set <set>
+```
+
+The two underlying steps fetch and freeze the trophies (`corpus-v1`), then
+derive the `PoolCorpus` (`pools-v1`). `SPM` needs them separately, with
+`--expansion OM1 --event-type PickTwoDraft`:
+
+```sh
+uv run python -m experiments.tla_corpus experiments/data/<set>/corpus-v1 \
+    --expansion <CODE> --all-trophies
 uv run python -m experiments.tla_pools \
-    experiments/data/hob/corpus-v1/corpus.json \
-    experiments/data/hob/pools-v1/corpus.json \
-    --held-out 536
+    experiments/data/<set>/corpus-v1/corpus.json \
+    experiments/data/<set>/pools-v1/corpus.json \
+    --held-out <drafts>
 ```
 
 `experiments.tla_corpus` supports `--event-type PremierDraft` (default: 7 wins,
 at most 2 losses and 9 matches) and `--event-type PickTwoDraft` (4 wins, at most
-1 loss and 5 matches, as used for Arena's `OM1` → `SPM` reskin). For Bo1 draw
-rematches (`game_number > 1`), it retains one `GameEvidence` per `match_number`
-from that match's highest `game_number` while still rejecting duplicate
-`(match_number, game_number)` rows.
+1 loss and 5 matches, as used for Arena's `OM1` → `SPM` reskin). An event with
+a replayed match (`game_number > 1`) has an ambiguous record: a complete
+selection leaves it out and prints its id.
 
-When a 17Lands dump needs card-name aliases (such as `TMT`'s `Bespoke B?` →
-`Bespoke Bō` encoding fix or `OM1` → `SPM` reskin names), place `name_map.json`
+17Lands' `?` spellings of non-ASCII names are repaired from `CARD_NAMES` in
+`scripts/cards/seventeen_lands.py`. When a dump needs further aliases (such as
+`OM1` → `SPM` reskin names), place `name_map.json`
 (`{"source name": "canonical name"}`) in the source directory beside
 `source.json` and `games.csv.gz`. The CLI loads `name_map.json` automatically
 whenever it is present (including during offline rebuilds via `--source-dir`),
@@ -545,7 +556,7 @@ optional `name_map.json`, and `pools-v1/corpus.json`) to the artifact store:
 
 ```sh
 doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data publish \
-    experiments/data/hob
+    experiments/data/<set>
 ```
 
 Commit `experiments/data.manifest.json`, keeping the corpus bytes in the

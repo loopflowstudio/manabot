@@ -18,24 +18,12 @@ from manabot.pools import Pool, PoolSplit
 from manabot.recipes.tla_trophy_pools import (
     POOLS as TLA_POOLS,
     ROOT,
-    deck,
+    deck as deck,  # re-exported for registry consumers
     read_playable_pools,
     read_pools,
-    unsupported_pool_cards,
+    unsupported_pool_cards as unsupported_pool_cards,  # re-exported
 )
 import managym
-
-__all__ = [
-    "POPULATIONS",
-    "Population",
-    "corpus_input",
-    "corpus_path",
-    "deck",
-    "limited_format",
-    "playable_population_pools",
-    "read_population_pools",
-    "unsupported_pool_cards",
-]
 
 Population = Literal["FDN", "VOW", "FRA", "TLA", "FIN", "TMT", "MSH", "HOB", "SPM"]
 POPULATIONS: tuple[Population, ...] = get_args(Population)

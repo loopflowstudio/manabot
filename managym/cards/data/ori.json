@@ -37,13 +37,7 @@
                   },
                   {"effect": "GainLife", "amount": 4}
                 ],
-                [
-                  {
-                    "effect": "Discard",
-                    "what": {"select": "Target", "players": "Opponent"},
-                    "count": 2
-                  }
-                ],
+                [{"effect": "Discard", "who": {"Target": {"players": "Opponent"}}, "count": 2}],
                 [{"effect": "DrawCards", "count": 2}],
                 ["LoseGame"]
               ],
@@ -175,7 +169,7 @@
     "subtypes": ["Merfolk", "Wizard"],
     "power": 2,
     "toughness": 2,
-    "additional_costs": [{"FlashSurcharge": "{2}"}],
+    "additional_costs": [{"FlashSurcharge": {"Mana": "{2}"}}],
     "abilities": [
       {
         "Triggered": {
@@ -322,10 +316,7 @@
     "activated_abilities": [
       {
         "mana_cost": "{5}{U}",
-        "effects": [
-          {"effect": "DrawCards", "count": 1},
-          {"effect": "Discard", "what": {"Players": "You"}}
-        ]
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
       }
     ],
     "text_box": "Whenever you draw a card, target opponent mills two cards. If two nonland cards that share a color were milled this way, repeat this process.\n{5}{U}: Draw a card, then discard a card."

@@ -36,7 +36,9 @@ impl CastPermissionData {
             waterbend: grant.terms.cost == PlayCost::WaterbendManaValue,
             foretold: grant.is_keyword(PlayKeyword::Foretold),
             follows_source_controller: grant.follows_source_controller(),
-            flashback: grant.terms.leave_stack == LeaveStack::Exile,
+            flashback: grant.terms.leave_stack == LeaveStack::Exile
+                && !grant.is_keyword(PlayKeyword::Harmonize),
+            harmonize: grant.is_keyword(PlayKeyword::Harmonize),
             on_adventure: grant.is_keyword(PlayKeyword::Adventure),
             prepared: grant.is_keyword(PlayKeyword::Prepared),
             face_down: !grant.is_keyword(PlayKeyword::Foretold)
@@ -61,6 +63,9 @@ impl CastPermissionData {
             condition: grant.terms.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)
             }),
+            cost_increase: grant.terms.cost_increase.clone(),
+            lands_enter_tapped: grant.terms.lands_enter_tapped,
+            warped: grant.terms.warped,
         }
     }
 }
@@ -111,6 +116,14 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) until_your_next_end_step: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) one_of: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) cost_increase: Option<&'a ManaCost>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) lands_enter_tapped: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) warped: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) harmonize: bool,
 }
 
 impl<'a> PlayGrantTerms<'a> {
@@ -138,6 +151,10 @@ impl<'a> PlayGrantTerms<'a> {
             until_your_next_end_step,
             one_of,
             condition,
+            cost_increase,
+            lands_enter_tapped,
+            warped,
+            harmonize,
         } = grant;
         let extension = PlayGrantExtension {
             prepared: *prepared,
@@ -148,6 +165,10 @@ impl<'a> PlayGrantTerms<'a> {
             put_lore_counter_on_source: *put_lore_counter_on_source,
             until_your_next_end_step: *until_your_next_end_step,
             one_of: *one_of,
+            cost_increase: cost_increase.as_ref(),
+            lands_enter_tapped: *lands_enter_tapped,
+            warped: *warped,
+            harmonize: *harmonize,
         };
         Self {
             terms: (

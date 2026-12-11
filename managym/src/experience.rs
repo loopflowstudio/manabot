@@ -338,6 +338,9 @@ pub struct LegacyCardView {
     /// Counters on the card off the battlefield ("with a stash counter on it").
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i32>,
+    /// The creature type an emblem was created with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_creature_type: Option<String>,
 }
 
 /// A public permission to play a card in its current zone. Only set terms are present.
@@ -374,6 +377,8 @@ pub struct LegacyCastPermissionView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harmonize: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_adventure: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prepared: bool,
@@ -398,6 +403,15 @@ pub struct LegacyCastPermissionView {
     /// What must hold for the player to use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,
+    /// Mana symbols added to the cost of a spell cast with it; `cost` excludes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_increase: Option<String>,
+    /// A land played with it enters tapped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lands_enter_tapped: bool,
+    /// Its card was exiled by warp.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub warped: bool,
 }
 
 /// Mana spendable only on spells with one of `spells`' subtypes or abilities
@@ -479,6 +493,8 @@ pub enum PermanentRestriction {
     CantAttack,
     CantBecomeUntapped,
     MinBlockers,
+    CantHaveCountersPutOnIt,
+    CantBeSacrificed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -913,6 +929,12 @@ pub struct StackEntryView {
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
+    /// The keyword whose alternative cost paid for the spell, such as `Harmonize`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<String>,
+    /// The creature type chosen as the spell was cast.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_creature_type: Option<String>,
     /// The defender a sneaked creature spell will enter attacking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<SubjectRef>,
@@ -948,6 +970,9 @@ pub struct DecisionContextView {
     /// The balance after eligible floating mana, without spending it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_progress: Option<ManaProgressView>,
+    /// Life the pending payment costs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub life_cost: Option<u32>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub chosen_mode: RequiredNullable<u32>,
     /// `source` is a spell (`spell`) or an activated ability
@@ -1061,6 +1086,10 @@ pub struct CombatView {
     /// An additional main phase follows this combat phase.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub followed_by_main: bool,
+    /// Pending: it begins when the current main phase ends, with no main
+    /// phase between it and the next combat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_main: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

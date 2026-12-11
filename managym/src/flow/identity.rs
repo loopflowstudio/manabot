@@ -8,7 +8,7 @@ use crate::{
     state::{
         card::{CardDefId, ObjectDefinition},
         game_object::{
-            BattlefieldFacts, ObjectId, ObjectLki, ObjectLookupError, PermanentId, PlayerId,
+            BattlefieldFacts, ObjectId, ObjectLookupError, PermanentId, PermanentLki, PlayerId,
             PublicId,
         },
         stack_object::SpellLki,
@@ -57,7 +57,7 @@ impl DepartedObject {
         self.0
     }
 
-    pub(crate) fn lki(self, game: &Game) -> Option<&ObjectLki> {
+    pub(crate) fn lki(self, game: &Game) -> Option<&PermanentLki> {
         game.object_lki(self.0)
     }
 
@@ -184,9 +184,9 @@ impl Game {
     pub(crate) fn observed_identity(&self, object: ObjectId) -> Option<ObservedIdentity> {
         let (entity, manifested) = if let Ok(id) = self.lookup_current_permanent(object) {
             let permanent = self.state.permanents[id].as_ref()?;
-            (permanent.id, permanent.manifested)
+            (permanent.id, permanent.entered_face_down)
         } else if let Some(lki) = self.object_lki(object) {
-            (lki.presentation_id, lki.battlefield.manifested)
+            (lki.presentation_id, lki.battlefield.entered_face_down)
         } else {
             (self.state.objects.provenance(object)?.0, false)
         };
@@ -285,17 +285,17 @@ impl Game {
     }
 
     /// Snapshot the battlefield facts needed to collect triggers.
-    pub(crate) fn snapshot_current_permanent(&self, object: ObjectId) -> Option<ObjectLki> {
+    pub(crate) fn snapshot_current_permanent(&self, object: ObjectId) -> Option<PermanentLki> {
         self.snapshot_permanent(object, false)
     }
 
     /// Capture copiable values alongside battlefield facts before any move in
     /// the batch can end a copy effect (CR 603.10a, 608.2h).
-    pub(super) fn snapshot_departing_permanent(&self, object: ObjectId) -> Option<ObjectLki> {
+    pub(super) fn snapshot_departing_permanent(&self, object: ObjectId) -> Option<PermanentLki> {
         self.snapshot_permanent(object, true)
     }
 
-    fn snapshot_permanent(&self, object: ObjectId, departing: bool) -> Option<ObjectLki> {
+    fn snapshot_permanent(&self, object: ObjectId, departing: bool) -> Option<PermanentLki> {
         let permanent_id = self.lookup_current_permanent(object).ok()?;
         let permanent = self.state.permanents[permanent_id].as_ref()?;
         let definition = self.copiable_object(object);
@@ -315,7 +315,7 @@ impl Game {
                 attachments.push(object);
             }
         }
-        Some(ObjectLki {
+        Some(PermanentLki {
             copiable,
             transforms: permanent.transforms,
             inherited_from: self.inherited_definition_id(permanent_id),
@@ -338,19 +338,19 @@ impl Game {
                 tapped: permanent.tapped,
                 modified,
                 entry_turn: permanent.entry_turn,
-                manifested: permanent.manifested,
+                entered_face_down: permanent.entered_face_down,
                 face_down: definition.is_face_down(),
+                chosen: permanent.chosen.clone(),
             }),
             attached_to: permanent.attached_to,
             attachments: (!attachments.is_empty()).then(|| Box::new(attachments)),
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,
-            dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
+            dealt_damage_this_turn: permanent.history.taken_this_turn(),
             power: characteristics.power,
             toughness: characteristics.toughness,
             counters: permanent.counters.clone(),
             object,
-            from_zone: ZoneType::Battlefield,
             owner: definition.owner,
             controller: permanent.controller,
             definition_id: definition.definition_id,
@@ -358,13 +358,16 @@ impl Game {
         })
     }
 
-    pub fn object_lki(&self, object_ref: ObjectId) -> Option<&ObjectLki> {
+    pub fn object_lki(&self, object_ref: ObjectId) -> Option<&PermanentLki> {
         self.state.object_lki.get(object_ref)
     }
 
     /// Last known information of the object that occupied a battlefield
     /// slot, once it has left.
-    pub(crate) fn departed_permanent_lki(&self, permanent_id: PermanentId) -> Option<&ObjectLki> {
+    pub(crate) fn departed_permanent_lki(
+        &self,
+        permanent_id: PermanentId,
+    ) -> Option<&PermanentLki> {
         self.state.object_lki.for_permanent(permanent_id)
     }
 
@@ -383,7 +386,7 @@ impl Game {
         default_content_pack().definition(lki.definition_id)
     }
 
-    pub(crate) fn record_object_lki(&mut self, lki: ObjectLki) {
+    pub(crate) fn record_object_lki(&mut self, lki: PermanentLki) {
         self.state.object_lki_mut().insert(lki);
     }
 

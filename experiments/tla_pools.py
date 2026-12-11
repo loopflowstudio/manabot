@@ -17,14 +17,17 @@ from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
 
 
 def _entries(event_id: str, decklist: managym.Decklist) -> list[managym.DeckEntry]:
-    """Parsed entries of unchanged source text; only unknown names may fail."""
+    """Parsed entries of unchanged source text; only unplayable names may fail.
+
+    An undefined card sharing a token's printed name is "unsupported".
+    """
     # Reparse: historical admission issues are evidence, not current diagnostics.
     reparsed = managym.Decklist(decklist.source, decklist.filename)
     try:
         managym.admit_decklists([(event_id, reparsed)])
     except managym.DeckImportError as error:
         issues = error.decklists[event_id].issues
-        if not issues or any(i.code != "unknown" for i in issues):
+        if not issues or any(i.code not in ("unknown", "unsupported") for i in issues):
             raise
     return reparsed.entries
 

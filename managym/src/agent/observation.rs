@@ -6,12 +6,13 @@ use crate::cards::names::NameOption;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
-use crate::state::permission::LeaveStack;
+use crate::state::permission::{LeaveStack, PlayKeyword};
 use crate::{
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     agent::observation_encoder::representable,
     cards::content_pack::default_content_pack,
     flow::{
+        cast_permission::PlayRoute,
         decision::Decision,
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
@@ -23,7 +24,7 @@ use crate::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
-        game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
+        game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target, Timestamp},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
         predicate::GraveyardArrival,
@@ -276,6 +277,8 @@ pub struct CastPermissionData {
     pub follows_source_controller: bool,
     #[serde(default)]
     pub flashback: bool,
+    #[serde(default)]
+    pub harmonize: bool,
     /// Permanent sustaining this permission.
     #[serde(default)]
     pub source_permanent_id: Option<i32>,
@@ -316,6 +319,18 @@ pub struct CastPermissionData {
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,
+    /// Added to the cost of a spell cast with it; `cost` does not include it.
+    #[serde(
+        default,
+        deserialize_with = "super::observation_json::optional_mana_cost"
+    )]
+    pub cost_increase: Option<ManaCost>,
+    /// A land played with it enters tapped.
+    #[serde(default)]
+    pub lands_enter_tapped: bool,
+    /// Its card was exiled by warp (CR 702.185b).
+    #[serde(default)]
+    pub warped: bool,
 }
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -411,6 +426,8 @@ pub struct CardData {
     /// Counters on it off the battlefield ("with a stash counter on it"),
     /// by `CounterKind` name.
     pub counters: BTreeMap<String, i32>,
+    /// The creature type an emblem was created with (CR 114.1).
+    pub chosen_creature_type: Option<String>,
 }
 
 /// A visible outside-game copy, owned by the viewer or revealed for a choice.
@@ -581,6 +598,10 @@ pub struct StackObjectData {
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.
     pub flashback: bool,
+    /// The creature type chosen as the spell was cast (CR 601.2b): Celestial
+    /// Reunion's "choose a creature type and behold".
+    #[serde(default)]
+    pub chosen_creature_type: Option<String>,
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
@@ -704,7 +725,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 82] = [
+pub const MODIFICATION_NAMES: [&str; 88] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -718,6 +739,9 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "AddSubtypes",
     "BecomeCreature",
     "Nonlegendary",
+    "NoManaCost",
+    "GrantEmbalm",
+    "AddChosenCreatureType",
     "AddKeywords",
     "LoseAllAbilities",
     "Firebending",
@@ -729,13 +753,12 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "CantActivateAbilities",
     "MustBeBlockedByAllAble",
     "LoseKeywords",
-    "ExileIfWouldLeave",
+    "ExileInstead",
     "GraveyardInstead",
     "KeepUnspentMana",
     "NextCreatureCastFlash",
-    "SkipsCombatPhasesNextTurn",
+    "Skip",
     "LifeTotalCantChange",
-    "ProtectionFromEverything",
     "Control",
     "HasAbilitiesOfSource",
     "Saddled",
@@ -755,7 +778,6 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "CantCast",
     "EntersWithCounters",
     "CantActivatePowerUp",
-    "ProtectionFromOpponents",
     "LoseLandTypes",
     "CantBecomeUntapped",
     Restriction::CantActivateNonmanaAbilities.name(),
@@ -770,8 +792,8 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "SpellCost",
     "NextSpellFree",
     "Legendary",
-    "CombatRule",
-    "CantBeBlockedBy",
+    "CreatureRule",
+    "BlockRestriction",
     Restriction::CantAttackYou.name(),
     Restriction::CantBlockYourCreatures.name(),
     "CantGainLife",
@@ -787,6 +809,11 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "SeesOpponentsHands",
     "PayLifeForMana",
     "SpendAnyManaToCast",
+    Restriction::CantBeAttacked.name(),
+    Restriction::CantHaveCountersPutOnIt.name(),
+    Restriction::CantBeSacrificed.name(),
+    "CantDraw",
+    "ExileOnResolve",
 ];
 
 impl ContinuousEffectData {
@@ -801,6 +828,16 @@ impl ContinuousEffectData {
             (&effect.modification, effect.affected)
         {
             data.description = Some(format!("{action:?} does not apply to this permanent"));
+        }
+        // A player's granted static is described by its holder, not as a
+        // permanent's ("This").
+        if matches!(effect.affected, Affected::Player(_))
+            && matches!(effect.modification, Modification::GrantStatic(_))
+        {
+            data.describe_program(
+                &effect.modification,
+                &crate::state::ability::ObjectSelector::you(),
+            );
         }
         if matches!(effect.affected, Affected::NextSpell(_)) {
             let selector = crate::state::ability::ObjectSelector::NextSpellYouCast;
@@ -879,6 +916,8 @@ impl ContinuousEffectData {
             | Modification::SetColors(_)
             | Modification::AddColors(_)
             | Modification::SetChosenColor
+            | Modification::AddChosenCreatureType
+            | Modification::GrantEmbalm
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
@@ -948,18 +987,18 @@ impl ContinuousEffectData {
             | Modification::BecomeCreature
             | Modification::AllCreatureTypes
             | Modification::Nonlegendary
+            | Modification::NoManaCost
             | Modification::Legendary
             | Modification::LoseAllAbilities
             | Modification::Saddled
-            | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
             | Modification::NextSpellFree(_)
-            | Modification::CombatRule(_)
-            | Modification::CantBeBlockedBy(_)
-            | Modification::SkipsCombatPhasesNextTurn
+            | Modification::CreatureRule(_)
+            | Modification::BlockRestriction(_)
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
+            | Modification::CantDraw
             | Modification::CastOnlyFromHand
             | Modification::CantCastOrActivateNonmana
             | Modification::FirstCoinFlipWins
@@ -969,11 +1008,9 @@ impl ContinuousEffectData {
             | Modification::CantLoseAndOpponentsCantWin
             | Modification::CantActivatePowerUp
             | Modification::Hexproof
-            | Modification::ProtectionFromEverything
-            | Modification::ProtectionFromOpponents
             | Modification::Control
             | Modification::HasAbilitiesOfSource
-            | Modification::DamageCantBePrevented
+            | Modification::DamageCantBePrevented(_)
             | Modification::NothingCanBeCountered
             | Modification::EachCreatureAttacksAndAvoidsController => {}
         }
@@ -1163,6 +1200,7 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::HarmonizeTap { object, .. }
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
@@ -1861,7 +1899,7 @@ impl Observation {
             } else {
                 counts
                     .range(abilities)
-                    .map(|(key, count)| (key.index, count))
+                    .map(|(key, count)| (key.slot.index(), count))
                     .collect()
             }
         };
@@ -1870,10 +1908,10 @@ impl Observation {
         let activated_abilities = AbilityKey::activated(permanent.object, face, 0)
             ..=AbilityKey::activated(permanent.object, face, usize::MAX);
         let (exhausted_abilities, power_up_activations) =
-            characteristics.spent_activation_counts(permanent);
+            characteristics.spent_activation_counts(permanent, face);
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
-                Some(crate::state::permanent::EntryChoice::Objects(_)) => None,
+                Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
                 choice => choice.cloned(),
             },
             back_face_up: default_content_pack()
@@ -1904,7 +1942,7 @@ impl Observation {
             controller_id: game.state.players[permanent.controller.0].id.0 as i32,
             tapped: permanent.tapped,
             damage: permanent.damage,
-            is_summoning_sick: permanent.summoning_sick
+            is_summoning_sick: permanent.without_continuous_control
                 && characteristics.restricted_by_summoning_sickness(),
             plus1_counters: permanent.counter_count(CounterKind::PlusOnePlusOne),
             exile_if_dies_this_turn: game.exiled_if_it_would_die(perm_id),
@@ -1921,7 +1959,7 @@ impl Observation {
                 .combat
                 .as_ref()
                 .is_some_and(|combat| combat.first_strikers.contains(&perm_id)),
-            dealt_combat_damage: permanent.damage_history.dealt_combat(),
+            dealt_combat_damage: permanent.history.dealt_combat(),
             attacking: permanent.attacking,
             exhausted_abilities,
             power_up_activations,
@@ -1934,19 +1972,17 @@ impl Observation {
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
-            once_each_turn_used: (permanent.activated_this_turn.len()
-                + game
-                    .state
-                    .turn
-                    .ability_triggers_this_turn
-                    .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
-                    .take_while(|(key, _)| key.source == permanent.object)
-                    .filter(|(key, _)| match key.set {
-                        AbilitySet::Printed(printed) => printed == face,
-                        AbilitySet::Acquired(_) => true,
-                        AbilitySet::Activated(_) => false,
-                    })
-                    .count()) as i32,
+            once_each_turn_used: game
+                .state
+                .turn
+                .ability_uses_this_turn
+                .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
+                .take_while(|(key, _)| key.source == permanent.object)
+                .filter(|(key, _)| match key.set {
+                    AbilitySet::Printed(printed) => printed == face,
+                    AbilitySet::Acquired(_) => true,
+                })
+                .count() as i32,
             granted_firebending: i32::from(characteristics.firebending),
             temp_subtypes: characteristics
                 .added_subtypes
@@ -1980,8 +2016,13 @@ impl Observation {
             attached_to: permanent
                 .attached_to
                 .and_then(|attachment| match attachment {
+                    // A host that left while a cost was paid or mid-resolution
+                    // is gone before state-based actions unattach this
+                    // (CR 400.7, 704.3).
                     AttachmentTarget::Permanent(object) => game
-                        .object_event_ref(object)
+                        .lookup_current_permanent(object)
+                        .ok()
+                        .and_then(|_| game.object_event_ref(object))
                         .map(|object| object.entity.0 as i32),
                     AttachmentTarget::Player(seat) => {
                         Some(game.state.players[seat as usize].id.0 as i32)
@@ -2034,7 +2075,7 @@ impl Observation {
                 .collect(),
             abilities_lost: characteristics.abilities_lost,
             face_down,
-            dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
+            dealt_damage_this_turn: permanent.history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             cast_with: permanent
                 .spell_entry
@@ -2099,9 +2140,9 @@ impl Observation {
                 .activated_abilities
                 .iter()
                 .enumerate()
-                .filter(|(index, ability)| {
-                    permanent.activation_used(
-                        *index,
+                .filter(|(_, ability)| {
+                    game.activation_used(
+                        permanent,
                         ability,
                         game.activation_limits(permanent.controller),
                     )
@@ -2109,7 +2150,7 @@ impl Observation {
                 .map(|(index, _)| index)
                 .collect(),
             effects: D::effects(game, perm_id),
-            timestamp: (permanent.timestamp != permanent.id)
+            timestamp: (permanent.timestamp != Timestamp::entered_at(permanent.id))
                 .then_some(permanent.timestamp.0 as i32),
             copy: (viewer.is_some() || !face_down)
                 .then(|| object.copy())
@@ -2165,6 +2206,7 @@ impl Observation {
             put_into_graveyard_this_turn: card.arrival.is_some(),
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             counters: card.counters,
+            chosen_creature_type: card.chosen_creature_type,
         }
     }
 
@@ -2210,6 +2252,18 @@ impl Observation {
                 }));
         let source_power = game.stack_source_power(stack_object);
         let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
+        // A cast still being announced has no receipt yet, but its route
+        // already says whether it is harmonize or flashback.
+        let harmonizing = match stack_object {
+            StackObject::Spell(spell) => {
+                spell.spent.was_cast_with(PlayKeyword::Harmonize)
+                    || game.pending_spell_cast().is_some_and(|(object, cast)| {
+                        object == spell.object
+                            && game.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
+                    })
+            }
+            _ => false,
+        };
         StackObjectData {
             paid_amount,
             mana_spent: match stack_object {
@@ -2328,6 +2382,7 @@ impl Observation {
                 StackObject::Spell(spell) => spell
                     .spent
                     .cast_keyword()
+                    .or(harmonizing.then_some(PlayKeyword::Harmonize))
                     .map(|keyword| format!("{keyword:?}")),
                 _ => None,
             },
@@ -2347,7 +2402,12 @@ impl Observation {
                 _ => None,
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
-            flashback: matches!(stack_object, StackObject::Spell(spell) if spell.leave_stack == LeaveStack::Exile),
+            flashback: matches!(stack_object, StackObject::Spell(spell)
+                if spell.leave_stack == LeaveStack::Exile && !harmonizing),
+            chosen_creature_type: match stack_object {
+                StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
+                _ => None,
+            },
             spell: match stack_object {
                 StackObject::Spell(spell) => Some(Self::spell_data(game, spell)),
                 _ => None,
@@ -2613,8 +2673,8 @@ impl Observation {
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::PlayerTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
+            | GameEvent::CardsExiled { .. }
             | GameEvent::CardsDiscarded { .. }
-            | GameEvent::SourceDealtDamage { .. }
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }
             | GameEvent::LandPlayed { .. }
@@ -2726,7 +2786,7 @@ impl Observation {
         let (play_route, route_mana_value, quota_type) = match (action, route) {
             (Action::CastSpell { object, .. } | Action::PlayLand { object, .. }, Some(route)) => {
                 let quota = match route {
-                    crate::flow::cast_permission::PlayRoute::Static {
+                    PlayRoute::Static {
                         kind: Some(kind), ..
                     } => Some(kind as u8 + 1),
                     _ => None,
@@ -2776,7 +2836,7 @@ impl Observation {
                 }
                 _ => None,
             },
-            focus: Self::action_focus(visible, action)
+            focus: Self::routed_focus(visible, action, route)
                 .into_iter()
                 .map(|id| id.0 as i32)
                 .collect(),
@@ -2798,6 +2858,15 @@ impl Observation {
         visible: &VisibleObjects<'_>,
         action: &Action,
     ) -> SmallVec<[PublicId; 2]> {
+        Self::routed_focus(visible, action, visible.game.resolved_play_route(action))
+    }
+
+    /// [`Self::action_focus`] with `route`, the action's resolved play route.
+    fn routed_focus(
+        visible: &VisibleObjects<'_>,
+        action: &Action,
+        route: Option<PlayRoute>,
+    ) -> SmallVec<[PublicId; 2]> {
         let game = visible.game;
         match action {
             Action::ChooseTrigger { trigger_id, .. } => game
@@ -2810,11 +2879,11 @@ impl Observation {
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
-                if let Some(crate::flow::cast_permission::PlayRoute::Static {
+                if let Some(PlayRoute::Static {
                     source,
                     kind: Some(_),
                     ..
-                }) = game.resolved_play_route(action) =>
+                }) = route =>
             {
                 smallvec![game.state[object].id, game.state[source].id]
             }
@@ -3450,7 +3519,8 @@ mod characteristics_tests {
             .announce_spell_on_stack(PlayerId(0), source, Default::default())
             .unwrap();
         let target = Target::StackSpell(spell);
-        game.copy_stack_object(target, PlayerId(0)).unwrap();
+        game.copy_stack_object(target, PlayerId(0), &[], None)
+            .unwrap();
         for (index, object) in game.state.stack_objects.iter_mut().enumerate() {
             if let StackObject::Spell(spell) = object {
                 spell.x = (index + 1) as u8;
@@ -3561,12 +3631,19 @@ pub(super) struct VisibleCard {
     pub cast_permissions: Vec<CastPermissionData>,
     pub arrival: Option<GraveyardArrival>,
     pub counters: BTreeMap<String, i32>,
+    pub chosen_creature_type: Option<String>,
 }
 
 impl VisibleCard {
     fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
         let object = &game.state[object_id];
         Self {
+            chosen_creature_type: match object.emblem_choice() {
+                Some(crate::state::permanent::ValueChoice::CreatureType(name)) => {
+                    Some(name.clone())
+                }
+                _ => None,
+            },
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,
@@ -3574,7 +3651,7 @@ impl VisibleCard {
             is_token: matches!(
                 object.kind(),
                 crate::state::game_object::ObjectKind::Token
-                    | crate::state::game_object::ObjectKind::SpellCopy
+                    | crate::state::game_object::ObjectKind::Copy
             ),
             cast_permissions: game
                 .play_grants_on(object_id)
@@ -3705,14 +3782,14 @@ pub(crate) fn visit_visible_cards(
                         game.state.zones.zone_of(*object_id) == Some(ZoneType::Library)
                     })
                     .collect(),
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     from: Some(SelectionDomain::Zone(source)),
                     ..
                 } => game.selection_zone_objects(source.owner, source.zone),
                 // A search of the library and outside the game (CR 400.11)
                 // pools both; the library cards in it are as visible to the
                 // chooser as in a library-only search.
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: SelectionOrigin::OutsideGame,
                     from: None,
                     pool,
