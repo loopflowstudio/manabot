@@ -4621,7 +4621,7 @@ fn modification_sentence(
             format!("{subject} loses {}{until}", keywords_description(keywords))
         }
         Modification::Replacement(replacement) => {
-            continuous_replacement_description(triggering, affected, replacement, &subject, until)
+            continuous_replacement_description(triggering, affected, replacement, subject, until)
         }
         Modification::KeepUnspentMana(color) => format!(
             "{subject} don't lose unspent {} mana as steps and phases end{until}",
@@ -4637,10 +4637,10 @@ fn modification_sentence(
         }
         Modification::AdditionalLandPlay => format!("{subject} may play an additional land{until}"),
         Modification::SpellCost(modifier) => {
-            spell_cost_description(&subject, modifier, false, until)
+            spell_cost_description(subject, modifier, false, until)
         }
         Modification::NextSpellCost(modifier) => {
-            spell_cost_description(&subject, modifier, true, until)
+            spell_cost_description(subject, modifier, true, until)
         }
         Modification::NextSpellFree(predicate) => {
             let spells = predicate_description(predicate, "spell");
