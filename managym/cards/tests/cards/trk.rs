@@ -369,21 +369,8 @@ fn the_caretaker_casts_an_opponents_card_after_a_dilemma() {
     pin_library_top(&mut s, 1, &["Gray Ogre"]);
     play_out(&mut s, "Command Decision", Some(1), &[]);
     s.advance_to_active_step(0, StepKind::End);
-    settle_accepting(&mut s);
+    settle_taking(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-}
-
-fn settle_accepting(s: &mut Scenario) {
-    for _ in 0..40 {
-        if !s.battlefield_permanents_named(0, "Gray Ogre").is_empty() {
-            return;
-        }
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            s.pass_priority();
-        } else {
-            choose(s, |a| !matches!(a, Action::Decline { .. }));
-        }
-    }
 }
 
 #[test]
@@ -3128,10 +3115,6 @@ fn plus_ones(s: &Scenario, permanent: PermanentId) -> i32 {
     counters_of(s, permanent, CounterKind::PlusOnePlusOne)
 }
 
-fn borgs(s: &Scenario) -> usize {
-    s.battlefield_permanents_named(0, "Borg Token").len()
-}
-
 fn entered(s: &Scenario, card: ObjectId) -> PermanentId {
     permanent_of(s, now(s, card)).unwrap()
 }
@@ -3202,7 +3185,7 @@ fn conquest_mission_makes_two_borg_from_the_sixth_counter() {
         enter_and_settle(&mut s, "Assault Drone");
         assert_eq!(quest(&s, mission), had + 1);
         // The Borg tokens are artifacts but do not trigger it again.
-        assert_eq!(borgs(&s), made);
+        assert_eq!(count(&s, 0, "Borg Token"), made);
     }
 }
 
@@ -3215,7 +3198,7 @@ fn missions_use_their_last_counters_after_leaving() {
         enter_now(&mut s, "Assault Drone");
         destroy(&mut s, mission);
         settle(&mut s);
-        assert_eq!(borgs(&s), made);
+        assert_eq!(count(&s, 0, "Borg Token"), made);
     }
     for (had, given) in [(4, 1), (5, 2)] {
         let mut s = five_color_setup(&["Support Mission", "Gray Ogre"]);
@@ -4000,7 +3983,7 @@ fn collective_drone_counts_artifact_creatures_in_every_zone() {
     assert_eq!(power(&s), 0);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     enter_and_settle(&mut s, "Assembly Specialist");
-    assert_eq!(borgs(&s), 1);
+    assert_eq!(count(&s, 0, "Borg Token"), 1);
     assert_eq!(power(&s), 2);
     let drone = s.force_permanent_on_battlefield(0, NAME);
     assert_eq!(size(&s, drone), (3, 2));
@@ -4133,9 +4116,9 @@ fn ghost_of_illyria_returns_a_card_but_not_a_token() {
         aim(&mut s, &[Target::Permanent(target)]);
         settle(&mut s);
         assert_eq!(count(&s, 0, "Gray Ogre"), 0);
-        assert_eq!(borgs(&s), 0);
+        assert_eq!(count(&s, 0, "Borg Token"), 0);
         finish_at_end_step(&mut s, 0);
-        assert_eq!(borgs(&s), 0);
+        assert_eq!(count(&s, 0, "Borg Token"), 0);
         if name == "Gray Ogre" {
             let back = s.battlefield_permanents_named(0, name)[0];
             assert_eq!(plus_ones(&s, back), 0);
@@ -4149,10 +4132,6 @@ fn ghost_of_illyria_returns_a_card_but_not_a_token() {
 fn land_enters(s: &mut Scenario, land: &str) {
     enter_now(s, land);
     settle(s);
-}
-
-fn clues(s: &Scenario) -> usize {
-    count(s, 0, "Clue Token")
 }
 
 #[test]
@@ -4205,7 +4184,7 @@ fn burnham_and_jake_reward_only_the_second_resolution_of_a_turn() {
         s.assert_life(1, 20 - landed);
         s.assert_life(0, 20 + landed);
         assert_eq!(plus_ones(&s, burnham), counters, "land {landed}");
-        assert_eq!(clues(&s), found, "land {landed}");
+        assert_eq!(count(&s, 0, "Clue Token"), found, "land {landed}");
     }
 }
 
