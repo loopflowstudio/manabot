@@ -2746,6 +2746,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Chrome Dome",
             "Cityscape Leveler",
             "Conciliator's Duelist",
+            "D-7 Battle Cruiser",
             "Dalkovan Packbeasts",
             "Devastating Onslaught",
             "Dragonback Lancer",

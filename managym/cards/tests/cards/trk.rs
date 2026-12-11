@@ -5447,3 +5447,399 @@ fn starfleet_academy_adds_one_color_for_each_creature_type() {
         assert_eq!(can_cast(&s, knight), enough, "{crew} types");
     }
 }
+
+const PICARD: &str = "Captain Jean-Luc Picard";
+
+#[test]
+fn picard_pumps_others_and_recruits_on_creature_and_spacecraft_spells() {
+    let mut s = five_color_setup(&[PICARD, "Gray Ogre", "D-7 Battle Cruiser", "Lightning Bolt"]);
+    let picard = s.force_permanent_on_battlefield(0, PICARD);
+    for (spell, officers) in [
+        ("Gray Ogre", 1),
+        ("D-7 Battle Cruiser", 2),
+        ("Lightning Bolt", 2),
+    ] {
+        cast(&mut s, spell);
+        spend_colorless(&mut s);
+        if spell == "Lightning Bolt" {
+            assert!(s.choose_target(player(1)));
+        }
+        settle(&mut s);
+        let made = s.battlefield_permanents_named(0, "Officer Token");
+        assert_eq!(made.len(), officers, "{spell}");
+    }
+    let officer = s.battlefield_permanents_named(0, "Officer Token")[0];
+    assert_eq!(size(&s, officer), (2, 2));
+    assert_eq!(size(&s, picard), (2, 3));
+}
+
+/// Picard is an Officer too, and the tap is no {T} cost, so Officers that
+/// just arrived may pay it. The ship enters with the seven counters.
+#[test]
+fn picard_taps_seven_officers_for_a_stationed_spacecraft() {
+    let mut s = five_color_setup(&[
+        PICARD,
+        "D-7 Battle Cruiser",
+        "Tactical Officer",
+        "U.S.S. Enterprise-A, Free Spirit",
+    ]);
+    enter_and_settle(&mut s, "U.S.S. Enterprise-A, Free Spirit");
+    let picard = s.force_permanent_on_battlefield(0, PICARD);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Tactical Officer");
+    }
+    assert!(!offers_ability(&mut s, picard, 0), "only six Officers");
+    s.force_permanent_on_battlefield(0, "Tactical Officer");
+    activate(&mut s, picard, 0);
+    for _ in 0..20 {
+        if s.game().state.stack_objects.len() == 1
+            && s.action_space().kind == ActionSpaceKind::Priority
+        {
+            break;
+        }
+        choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    }
+    assert!(tapped(&s, picard));
+    settle_taking(&mut s);
+    let ship = s.battlefield_permanents_named(0, "D-7 Battle Cruiser")[0];
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 7);
+    assert!(!keywords(&s, ship).has(Keyword::Flying), "flies at eight");
+}
+
+/// Permanent cards come back; the instant stays in exile. The same happens
+/// at the controller's upkeep, and 9+ pumps their creatures.
+#[test]
+fn deep_space_9_puts_the_permanents_of_four_cards_onto_the_battlefield() {
+    let mut s = five_color_setup(&[
+        "Deep Space 9",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Hill Giant",
+        "Sol Ring",
+        "Craw Wurm",
+    ]);
+    let first = pin_library_top(
+        &mut s,
+        0,
+        &["Gray Ogre", "Lightning Bolt", "Forest", "Sol Ring"],
+    );
+    enter_and_settle(&mut s, "Deep Space 9");
+    assert_eq!(zone_of(&s, now(&s, first[0])), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, first[1])), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, first[2])), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, first[3])), Some(ZoneType::Battlefield));
+
+    let station = s.battlefield_permanents_named(0, "Deep Space 9")[0];
+    let ogre = entered(&s, first[0]);
+    set_counters(&mut s, station, CounterKind::Charge, 8);
+    assert_eq!(size(&s, ogre), (2, 2));
+    set_counters(&mut s, station, CounterKind::Charge, 9);
+    assert_eq!(size(&s, ogre), (5, 5));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let next = pin_library_top(&mut s, 0, &["Hill Giant", "Craw Wurm"]);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    for card in next {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+    }
+}
+
+#[test]
+fn d_7_makes_a_klingon_from_three_counters_and_sacrifices_it_at_end_of_turn() {
+    for (counters, klingons) in [(2, 0), (3, 1), (8, 1)] {
+        let mut s = five_color_setup(&["D-7 Battle Cruiser"]);
+        let ship = s.force_permanent_on_battlefield(0, "D-7 Battle Cruiser");
+        set_counters(&mut s, ship, CounterKind::Charge, counters);
+        assert_eq!(keywords(&s, ship).has(Keyword::Flying), counters == 8);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        let made = s.battlefield_permanents_named(0, "Klingon Warrior Token");
+        assert_eq!(made.len(), klingons, "{counters} counters");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(s
+            .battlefield_permanents_named(0, "Klingon Warrior Token")
+            .is_empty());
+    }
+}
+
+/// Cloaked and charging while it is no creature, neither once it is.
+#[test]
+fn romulan_bird_of_prey_cloaks_and_charges_until_it_is_a_creature() {
+    let mut s = five_color_setup(&["Romulan Bird-of-Prey", "Gray Ogre", "Opt"]);
+    let ship = s.force_permanent_on_battlefield(0, "Romulan Bird-of-Prey");
+    assert!(keywords(&s, ship).has(Keyword::Hexproof));
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 0);
+
+    set_counters(&mut s, ship, CounterKind::Charge, 8);
+    assert!(!keywords(&s, ship).has(Keyword::Hexproof));
+    cast(&mut s, "Opt");
+    spend_colorless(&mut s);
+    settle_taking(&mut s);
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 8);
+
+    set_counters(&mut s, ship, CounterKind::Charge, 0);
+    let mut s2 = five_color_setup(&["Romulan Bird-of-Prey", "Opt"]);
+    let ship = s2.force_permanent_on_battlefield(0, "Romulan Bird-of-Prey");
+    cast(&mut s2, "Opt");
+    spend_colorless(&mut s2);
+    settle_taking(&mut s2);
+    assert_eq!(counters_of(&s2, ship, CounterKind::Charge), 2);
+}
+
+/// Discover 5 passes over the six-drop; the hit is cast or goes to hand.
+#[test]
+fn uss_discovery_discovers_five_as_it_enters() {
+    for accept in [true, false] {
+        let mut s =
+            five_color_setup(&["U.S.S. Discovery, at Black Alert", "Craw Wurm", "Gray Ogre"]);
+        let top = pin_library_top(&mut s, 0, &["Craw Wurm", "Gray Ogre"]);
+        enter_battlefield(&mut s, "U.S.S. Discovery, at Black Alert");
+        s.pass_priority();
+        if accept {
+            settle_taking(&mut s);
+        } else {
+            settle(&mut s);
+        }
+        let expected = if accept {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Hand
+        };
+        assert_eq!(zone_of(&s, now(&s, top[1])), Some(expected), "{accept}");
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Library));
+        assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
+    }
+}
+
+#[test]
+fn uss_discovery_discovers_again_when_it_attacks() {
+    let mut s = five_color_setup(&["U.S.S. Discovery, at Black Alert", "Gray Ogre"]);
+    let ship = s.force_permanent_on_battlefield(0, "U.S.S. Discovery, at Black Alert");
+    set_counters(&mut s, ship, CounterKind::Charge, 6);
+    clear_summoning_sickness(&mut s, ship);
+    let ogre = pin_library_top(&mut s, 0, &["Gray Ogre"])[0];
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ship);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+}
+
+#[test]
+fn uss_enterprise_a_arrives_with_a_crew_and_wards_itself() {
+    let mut s = five_color_setup(&["U.S.S. Enterprise-A, Free Spirit", "Disenchant"]);
+    enter_and_settle(&mut s, "U.S.S. Enterprise-A, Free Spirit");
+    assert_eq!(s.battlefield_permanents_named(0, "Officer Token").len(), 3);
+    let ship = s.battlefield_permanents_named(0, "U.S.S. Enterprise-A, Free Spirit")[0];
+    set_counters(&mut s, ship, CounterKind::Charge, 6);
+    assert!(keywords(&s, ship).has(Keyword::Lifelink));
+
+    // Ward {2}: a removal spell its controller can't pay for is countered.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "1W");
+    let removal = force_new_card_in_hand(&mut s, 1, "Disenchant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, removal);
+    assert!(s.choose_target(Target::Permanent(ship)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, card_of(&s, ship)).is_some());
+}
+
+/// Only the first charge counters each turn exile a card, which stays
+/// playable for that turn.
+#[test]
+fn uss_enterprise_d_explores_once_per_turn() {
+    const SHIP: &str = "U.S.S. Enterprise-D, Galaxy-Class";
+    let mut s = five_color_setup(&[SHIP, "Gray Ogre", "Hill Giant", "Craw Wurm"]);
+    let ship = s.force_permanent_on_battlefield(0, SHIP);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
+    for _ in 0..2 {
+        activate(&mut s, ship, 0);
+        if s.game().state.stack_objects.is_empty() {
+            let crew = offered_cards(&s)[0];
+            select_card(&mut s, crew);
+        }
+        settle(&mut s);
+    }
+    assert!(tapped(&s, ogre) && tapped(&s, giant));
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 5);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    let exiled = now(&s, top);
+    assert!(castable(&mut s, exiled));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!castable(&mut s, exiled), "only that turn");
+}
+
+/// Mana value 4 or less, with a finality counter; combat damage repeats it.
+#[test]
+fn uss_reliant_reanimates_on_entry_and_on_combat_damage() {
+    const SHIP: &str = "U.S.S. Reliant, From Hell's Heart";
+    let mut s = five_color_setup(&[SHIP, "Gray Ogre", "Hill Giant", "Craw Wurm"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    enter_until_target(&mut s, SHIP);
+    let wurm_target = Target::GraveyardCard(wurm);
+    assert!(!s.choose_target(wurm_target), "mana value six");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    let returned = entered(&s, ogre);
+    assert_eq!(counters_of(&s, returned, CounterKind::Finality), 1);
+
+    let ship = s.battlefield_permanents_named(0, SHIP)[0];
+    set_counters(&mut s, ship, CounterKind::Charge, 10);
+    clear_summoning_sickness(&mut s, ship);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ship);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 16);
+    assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Battlefield));
+}
+
+const ZEFRAM: &str = "Zefram Cochrane, Warp Pioneer";
+
+#[test]
+fn zefram_casts_one_artifact_from_the_top_on_each_of_your_turns() {
+    let mut s = five_color_setup(&[ZEFRAM, "Sol Ring", "D-7 Battle Cruiser", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, ZEFRAM);
+    let ogre = pin_library_top(&mut s, 0, &["Gray Ogre"])[0];
+    assert!(!castable(&mut s, ogre), "not an artifact");
+    let top = pin_library_top(&mut s, 0, &["Sol Ring", "D-7 Battle Cruiser"]);
+    assert!(castable(&mut s, top[0]));
+    cast_card(&mut s, top[0]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let next = now(&s, top[1]);
+    assert!(!castable(&mut s, next), "once a turn");
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!castable(&mut s, next), "not on their turn");
+}
+
+/// Spacecraft enter with two more charge counters, which are the first put
+/// on Enterprise-D that turn.
+#[test]
+fn zefram_spacecraft_enter_with_two_charge_counters() {
+    const SHIP: &str = "U.S.S. Enterprise-D, Galaxy-Class";
+    let mut s = five_color_setup(&[ZEFRAM, SHIP]);
+    s.force_permanent_on_battlefield(0, ZEFRAM);
+    enter_and_settle(&mut s, SHIP);
+    let ship = s.battlefield_permanents_named(0, SHIP)[0];
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+}
+
+#[test]
+fn hemmer_shields_spacecraft_on_your_turn_and_loots_when_tapped() {
+    let mut s = five_color_setup(&["Hemmer, Fixing What Is Broken", "D-7 Battle Cruiser"]);
+    let hemmer = ready(&mut s, 0, &["Hemmer, Fixing What Is Broken"])[0];
+    let ship = s.force_permanent_on_battlefield(0, "D-7 Battle Cruiser");
+    assert!(keywords(&s, ship).has(Keyword::Hexproof));
+    assert!(!keywords(&s, hemmer).has(Keyword::Hexproof));
+    let drawn = s.zone_size(0, ZoneType::Graveyard);
+    activate(&mut s, ship, 0);
+    if s.game().state.stack_objects.is_empty() {
+        let crew = offered_cards(&s)[0];
+        select_card(&mut s, crew);
+    }
+    settle_taking(&mut s);
+    assert!(tapped(&s, hemmer));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), drawn + 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, ship).has(Keyword::Hexproof));
+}
+
+/// The Spacecraft or Equipment need only have entered this turn.
+#[test]
+fn sulu_draws_when_tapped_after_a_ship_or_equipment_entered() {
+    const SULU: &str = "Sulu, Space Swashbuckler";
+    for (entry, leaves, draws) in [
+        (None, false, 0),
+        (Some("D-7 Battle Cruiser"), false, 1),
+        (Some("Bat'leth"), true, 1),
+    ] {
+        let mut s = five_color_setup(&[SULU, "D-7 Battle Cruiser", "Bat'leth"]);
+        let sulu = ready(&mut s, 0, &[SULU])[0];
+        if let Some(name) = entry {
+            enter_and_settle(&mut s, name);
+            if leaves {
+                let gear = s.battlefield_permanents_named(0, name)[0];
+                destroy(&mut s, gear);
+            }
+        }
+        let before = hand(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, sulu);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + draws, "{entry:?}");
+    }
+}
+
+#[test]
+fn stable_wormhole_makes_one_planet_per_attack() {
+    let mut s = five_color_setup(&["Stable Wormhole", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Stable Wormhole");
+    let attackers = ready(&mut s, 0, &["Gray Ogre", "Hill Giant"]);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &attackers);
+    settle(&mut s);
+    let planets = s.battlefield_permanents_named(0, "New Planet");
+    assert_eq!(planets.len(), 1);
+    assert!(tapped(&s, planets[0]));
+}
+
+const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+#[test]
+fn genesis_device_fetches_a_basic_or_planet_tapped() {
+    let mut s = five_color_setup(&["Genesis Device", "Romulus"]);
+    enter_battlefield(&mut s, "Genesis Device");
+    s.pass_priority();
+    settle_taking(&mut s);
+    let planet = s.battlefield_permanents_named(0, "Romulus");
+    let basics: usize = BASICS
+        .iter()
+        .map(|name| s.battlefield_permanents_named(0, name).len())
+        .sum();
+    assert_eq!(planet.len() + basics, 1);
+}
+
+/// "Up to that many": the number sacrificed, tokens included, and none is a
+/// legal number.
+#[test]
+fn genesis_device_trades_lands_for_as_many() {
+    for sacrificed in [0, 2] {
+        let mut s = five_color_setup(&["Genesis Device"]);
+        let device = s.force_permanent_on_battlefield(0, "Genesis Device");
+        let lands: Vec<_> = (0..sacrificed)
+            .map(|_| s.force_permanent_on_battlefield(0, "Forest"))
+            .collect();
+        let size = s.zone_size(0, ZoneType::Library);
+        activate(&mut s, device, 0);
+        spend_colorless(&mut s);
+        for _ in 0..40 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+            } else if s.game().state.stack_objects.is_empty() {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        for land in lands {
+            assert!(s.game().state.permanents[land].is_none());
+        }
+        assert_eq!(s.zone_size(0, ZoneType::Library), size - sacrificed);
+        let found: usize = BASICS
+            .iter()
+            .map(|name| s.battlefield_permanents_named(0, name).len())
+            .sum();
+        assert_eq!(found, sacrificed);
+    }
+}
