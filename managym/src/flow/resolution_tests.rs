@@ -4411,6 +4411,36 @@ fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
     }
 }
 
+/// CR 701.17b drops only the mill; the other options keep their own effects.
+#[test]
+fn choose_one_drops_an_unaffordable_mill_and_keeps_the_other_options() {
+    let you = PlayerId(0);
+    let size = |game: &Game, zone| game.state.zones.zone_objects(zone, you).len();
+    for (mode, drawn) in [(0, 1), (1, 0)] {
+        let (mut game, _, _) = fixture(you);
+        for object in game.library_top_objects(you, usize::MAX).split_off(1) {
+            game.move_object(object, ZoneType::Exile);
+        }
+        let hand = size(&game, ZoneType::Hand);
+        game.run_frame(super::EffectFrame::new(
+            you,
+            vec![Effect::ChooseOne {
+                options: vec![
+                    vec![Effect::mill(2)],
+                    vec![Effect::draw_cards(1.into())],
+                    vec![],
+                ],
+            }],
+        ));
+        game.tick().unwrap();
+        assert_eq!(game.action_space().unwrap().actions.len(), 2);
+        checked_command(&mut game, Action::ChooseMode { player: you, mode });
+        assert_eq!(size(&game, ZoneType::Hand), hand + drawn);
+        assert_eq!(size(&game, ZoneType::Library), 1 - drawn);
+        assert_eq!(size(&game, ZoneType::Graveyard), 0);
+    }
+}
+
 #[test]
 fn manifest_dread_preserves_known_library_below_top_two_and_hides_choice() {
     use super::EffectFrame;

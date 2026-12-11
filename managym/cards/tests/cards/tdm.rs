@@ -12,7 +12,8 @@ use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
         force_new_card_in_hand, move_card, move_to_hand, pin_library_top, plant_in_graveyard,
-        player_effect, response_priority_setup, set_counters, until_end_of_turn, Scenario,
+        player_effect, response_priority_setup, set_counters, shorten_library, until_end_of_turn,
+        Scenario,
     },
     inspect::{
         can_cast, can_play_land, card_of, counters, counters_of, hand, keywords, library_card,
@@ -7376,7 +7377,7 @@ fn stalwart_successor_ignores_prevented_counters() {
 fn rainveil_rejuvenator_offers_no_mill_from_a_short_library() {
     let mut s = five_color_setup(&["Rainveil Rejuvenator"]);
     let card = force_new_card_in_hand(&mut s, 0, "Rainveil Rejuvenator");
-    shorten_library(&mut s, 2);
+    shorten_library(&mut s, 0, 2);
     s.set_player_mana_pool(0, "GGGG");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, card);
@@ -7388,19 +7389,11 @@ fn rainveil_rejuvenator_offers_no_mill_from_a_short_library() {
     assert_eq!(s.zone_size(0, ZoneType::Library), 2);
 }
 
-fn shorten_library(s: &mut Scenario, keep: usize) {
-    while s.zone_size(0, ZoneType::Library) > keep {
-        let top = library_top(s, 0);
-        move_card(s, top, ZoneType::Exile);
-    }
-    s.game_mut().scenario_refresh_priority().unwrap();
-}
-
 #[test]
 fn traveling_botanist_offers_nothing_from_an_empty_library() {
     let mut s = five_color_setup(&["Traveling Botanist"]);
     let botanist = s.force_permanent_on_battlefield(0, "Traveling Botanist");
-    shorten_library(&mut s, 0);
+    shorten_library(&mut s, 0, 0);
     ready_attackers(&mut s, &[botanist]);
     resolve_top(&mut s);
     assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);

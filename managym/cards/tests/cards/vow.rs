@@ -14724,3 +14724,26 @@ fn undying_malice_returns_the_owners_card_tapped_with_a_counter_once() {
     stack_departures(&mut s);
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+/// CR 701.17b: "you may mill two" isn't offered with fewer than two cards.
+#[test]
+fn crawling_infestation_offers_no_mill_from_a_short_library() {
+    for library in [0, 1, 2] {
+        let mut s = five_color_setup(&["Crawling Infestation"]);
+        s.force_permanent_on_battlefield(0, "Crawling Infestation");
+        s.advance_to_active_step(1, StepKind::Main);
+        game::shorten_library(&mut s, 0, library);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_top(&mut s);
+        if library < 2 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(s.zone_size(0, ZoneType::Library), library);
+            assert!(s.battlefield_permanents_named(0, "Insect").is_empty());
+            continue;
+        }
+        choose_mode(&mut s, 0);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+}
