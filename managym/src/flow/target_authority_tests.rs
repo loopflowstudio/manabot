@@ -2050,9 +2050,9 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         ))),
         controller: PlayerId(1),
         source_identity: source,
-        effects: crate::flow::trigger::DelayedEffects::new(vec![Effect::GainLife {
-            amount: EffectValue::Fixed(3),
-        }]),
+        effects: crate::flow::trigger::DelayedEffects::new(vec![Effect::gain_life(
+            EffectValue::Fixed(3),
+        )]),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         x: 0,
@@ -2069,10 +2069,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         PlayerId(1),
         vec![Effect::WhenYouDo {
             x: None,
-            program: vec![Effect::GainLife {
-                amount: EffectValue::Fixed(1),
-            }]
-            .into(),
+            program: vec![Effect::gain_life(EffectValue::Fixed(1))].into(),
         }],
     );
     frame.source_identity = Some(source);

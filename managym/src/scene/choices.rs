@@ -1264,6 +1264,7 @@ impl<'game> Projection<'game> {
                     Some(AskTerm::Bottom)
                 }
                 OpeningStage::Enter => Some(AskTerm::Battlefield),
+                OpeningStage::Exile => Some(AskTerm::ExileFromHand),
             };
             return self.offers(actions, |view, action| {
                 let (role, focus) =
@@ -1276,6 +1277,7 @@ impl<'game> Projection<'game> {
                         OpeningChoice::Enter(card) => {
                             (Some(TextTerm::Battlefield.word()), Some(view.card(card)?))
                         }
+                        OpeningChoice::Exile(card) => (None, Some(view.card(card)?)),
                         OpeningChoice::Finish => (Some(TextTerm::Decline.word()), None),
                     };
                 Ok((literal(role, Vec::new()), focus))

@@ -24,6 +24,27 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "If this card is in your opening hand, you may begin the game with it on the battlefield"
                 .into()
         }
+        StaticAbility::BeginOnBattlefieldWith {
+            not_starting_player,
+            counter,
+            exile_from_hand,
+        } => {
+            let mut text = String::from("If this card is in your opening hand");
+            if *not_starting_player {
+                text.push_str(" and you're not the starting player");
+            }
+            text.push_str(", you may begin the game with it on the battlefield");
+            if let Some(kind) = counter {
+                text.push_str(&format!(
+                    " with a {} counter on it",
+                    counter_description(*kind)
+                ));
+            }
+            if *exile_from_hand {
+                text.push_str(". If you do, exile a card from your hand");
+            }
+            text
+        }
         StaticAbility::AnyNumberInDeck => {
             "A deck can have any number of cards with this card's name".into()
         }
@@ -240,11 +261,19 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             predicate,
             subtype,
             condition,
-        }) => format!(
-            "As long as {}, each {} is a {subtype} and loses all other land types and abilities",
-            condition_text("permanent", condition),
-            predicate_description(predicate, "land")
-        ),
+        }) => {
+            let effect = format!(
+                "each {} is a {subtype} and loses all other land types and abilities",
+                predicate_description(predicate, "land")
+            );
+            match condition {
+                Some(condition) => format!(
+                    "As long as {}, {effect}",
+                    condition_text("permanent", condition)
+                ),
+                None => capitalized(effect),
+            }
+        }
         StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
             scope,
             condition,

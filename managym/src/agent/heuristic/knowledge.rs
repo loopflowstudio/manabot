@@ -516,7 +516,7 @@ impl Effects {
                 }
                 | Effect::MoveCounters {
                     to: on,
-                    kind: CounterKind::PlusOnePlusOne,
+                    kind: Some(CounterKind::PlusOnePlusOne),
                     count: amount,
                     ..
                 } => {
@@ -626,13 +626,14 @@ impl Effects {
                     self.filters_draws = true;
                     self.cards += 0.22 * weight * estimate(count)
                 }
-                Effect::GainLife { amount } => {
-                    self.life += weight * repeat as f32 * estimate(amount)
-                }
+                Effect::GainLife {
+                    who: PlayerSelector::You,
+                    amount,
+                } => self.life += weight * repeat as f32 * estimate(amount),
                 Effect::AddMana { mana, .. } => self.mana |= mana_bits(mana),
-                Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
-                    self.mana |= 0b01_1111
-                }
+                Effect::AddOneColorManaValue { .. }
+                | Effect::AddManaPerColor { .. }
+                | Effect::AddManaOfType { .. } => self.mana |= 0b01_1111,
                 Effect::AddManaCombination { colors, .. } => {
                     for color in colors {
                         self.mana |= color.bit();

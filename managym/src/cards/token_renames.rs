@@ -8,6 +8,12 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // One additional-step effect names which step (CR 500.9).
+    (
+        Variant,
+        "Effect::AdditionalEndStep",
+        Some("Effect::AdditionalStep"),
+    ),
     // A coin flip names how many coins it flips.
     (Variant, "Effect::FlipCoin", Some("Effect::FlipCoins")),
     // A nonland card name is `CardName` narrowed by its filter.

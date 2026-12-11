@@ -1,5 +1,29 @@
 [
   {
+    "key": "sth.burgeoning",
+    "scryfall_id": "fa9af8e5-bc97-4704-ae5c-e3d2d5b72586",
+    "name": "Burgeoning",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "PlaysLand", "who": "Opponent"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an opponent plays a land, you may put a land card from your hand onto the battlefield."
+  },
+  {
     "key": "sth.fling",
     "scryfall_id": "6b144452-2e91-4e46-abe9-ed76b39f8314",
     "name": "Fling",

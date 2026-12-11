@@ -4360,14 +4360,14 @@ impl Game {
             ) => {
                 turn_step(*started) == Some(*step)
                     && if *attached_controller {
-                        self.lookup_current_permanent(source_object)
-                            .ok()
-                            .and_then(|id| self.attached_permanent(id))
-                            .is_some_and(|host| {
-                                self.state.permanents[host]
-                                    .as_ref()
-                                    .is_some_and(|p| p.controller == self.active_player())
-                            })
+                        let host_controller = || {
+                            let aura = self.lookup_current_permanent(source_object).ok()?;
+                            let host = self.attached_permanent(aura)?;
+                            self.state.permanents[host].as_ref().map(|p| p.controller)
+                        };
+                        self.enchanted_player(source_object)
+                            .or_else(host_controller)
+                            == Some(self.active_player())
                     } else {
                         whose.includes(source_controller, self.active_player())
                     }

@@ -159,8 +159,12 @@ pub struct PlayerData {
     /// player's row (CR 500.8).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
+    /// Additional upkeep steps still to come this turn, on the active player's
+    /// row (CR 500.9).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_upkeep_steps: u32,
     /// Additional end steps still to come this turn, on the active player's
-    /// row (CR 500.8).
+    /// row (CR 500.9).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_end_steps: u32,
     /// Continuous effects on this player, in timestamp order.
@@ -725,7 +729,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 89] = [
+pub const MODIFICATION_NAMES: [&str; 91] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -815,6 +819,8 @@ pub const MODIFICATION_NAMES: [&str; 89] = [
     "CantDraw",
     "ExileOnResolve",
     Restriction::CantBeBeamedUp.name(),
+    "Regenerate",
+    "CantCastMoreThan",
 ];
 
 impl ContinuousEffectData {
@@ -922,6 +928,7 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::CantCastMoreThan { .. }
             | Modification::SpendAnyManaToCast(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
@@ -1778,6 +1785,11 @@ impl Observation {
                 .count() as u32,
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32
+            } else {
+                0
+            },
+            additional_upkeep_steps: if game.active_player() == player {
+                game.state.turn.additional_upkeep_steps
             } else {
                 0
             },

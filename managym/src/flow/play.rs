@@ -315,6 +315,16 @@ impl CastChoices {
                     return false;
                 }
             }
+            if let Some(last_allowed) = usize::from(prohibition.each_turn).checked_sub(1) {
+                let asker = prohibition.source.map_or(Asker::Rules, Asker::Source);
+                let casts = &game.state.turn.casts.this_turn[prohibition.player.0];
+                let mut already = casts.iter().filter(|&&cast| {
+                    game.recorded_cast_matches_predicate(cast, &prohibition.spells, asker)
+                });
+                if already.nth(last_allowed).is_none() {
+                    return false;
+                }
+            }
             game.with_predicate_source(
                 prohibition.source.map_or(Asker::Rules, Asker::Source),
                 &prohibition.spells,
@@ -4397,6 +4407,7 @@ impl Game {
                 definition.subtypes.iter().map(String::as_str),
                 definition.has_all_creature_types(),
                 &definition.types,
+                definition.color_bits(),
             ),
             equip: ability.equip,
         };

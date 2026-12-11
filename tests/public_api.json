@@ -3447,6 +3447,9 @@
           "additional_end_steps": {
             "kind": "attribute"
           },
+          "additional_upkeep_steps": {
+            "kind": "attribute"
+          },
           "combat_damage_sources": {
             "kind": "attribute"
           },

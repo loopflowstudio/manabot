@@ -2779,9 +2779,36 @@ impl Game {
                 if !self.can_have_counters_put_on(*to_id) {
                     return None;
                 }
-                let available = self.state.permanents[*from_id]
-                    .as_ref()
-                    .map_or(0, |permanent| permanent.counter_count(*kind));
+                let from_permanent = self.state.permanents[*from_id].as_ref()?;
+                let kind = match *kind {
+                    Some(kind) => kind,
+                    None => {
+                        let present: Vec<_> = CounterKind::ALL
+                            .into_iter()
+                            .filter(|kind| from_permanent.counter_count(*kind) > 0)
+                            .collect();
+                        // One kind is no choice.
+                        match present[..] {
+                            [] => return None,
+                            [only] => only,
+                            _ => {
+                                let options = present.into_iter().map(|kind| {
+                                    vec![Effect::MoveCounters {
+                                        from: from.clone(),
+                                        to: to.clone(),
+                                        kind: Some(kind),
+                                        count: EffectValue::Fixed(requested),
+                                    }]
+                                });
+                                return Some(Decision::ChooseOption {
+                                    player: frame.controller,
+                                    options: options.collect(),
+                                });
+                            }
+                        }
+                    }
+                };
+                let available = from_permanent.counter_count(kind);
                 let amount = available.min(requested);
                 if amount <= 0 {
                     return None;
@@ -2799,14 +2826,14 @@ impl Game {
                     ProposedEvent::CounterChange {
                         provenance,
                         target: from_object,
-                        kind: *kind,
+                        kind,
                         delta: -amount,
                         by: Some(frame.controller),
                     },
                     ProposedEvent::CounterChange {
                         provenance,
                         target: to_object,
-                        kind: *kind,
+                        kind,
                         delta: amount,
                         by: Some(frame.controller),
                     },
@@ -3726,8 +3753,8 @@ impl Game {
                     });
                 None
             }
-            Effect::AdditionalEndStep => {
-                self.state.add_additional_end_step();
+            Effect::AdditionalStep { step } => {
+                self.state.add_additional_step(*step);
                 None
             }
             Effect::TakeExtraTurn { during } => {
@@ -5350,16 +5377,16 @@ impl Game {
                 self.set_player_speed(who, next);
                 None
             }
-            Effect::GainLife { amount } => {
-                let amount = self.effect_value(amount, frame);
-                frame.batch = Some(self.event_batch(
-                    EventBinding::None,
-                    [ProposedEvent::LifeChange {
-                        lifelink: None,
-                        player: frame.controller,
-                        delta: amount.max(0),
-                    }],
-                ));
+            Effect::GainLife { who, amount } => {
+                let delta = self.effect_value(amount, frame).max(0);
+                let events =
+                    self.selected_players(who, frame)
+                        .map(|player| ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player,
+                            delta,
+                        });
+                frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
             Effect::Repeat { count, effect } => {
@@ -5649,7 +5676,8 @@ impl Game {
             }
             Effect::AddOneColorManaValue { .. }
             | Effect::AddManaCombination { .. }
-            | Effect::AddManaPerColor { .. } => {
+            | Effect::AddManaPerColor { .. }
+            | Effect::AddManaOfType { .. } => {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,

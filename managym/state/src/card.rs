@@ -347,6 +347,9 @@ macro_rules! for_each_keyword {
             /// CR 702.147a — Can't block, and when it attacks it is
             /// sacrificed at end of combat.
             Decayed => decayed,
+            /// CR 702.90 — Damage this deals to a creature is dealt as
+            /// `-1/-1` counters, and to a player as poison counters.
+            Infect => infect,
         }
     };
 }
@@ -659,9 +662,9 @@ pub struct StaticKeywordGrant {
     pub keywords: Keywords,
 }
 
-/// [`StaticAbility::SetsLandType`]: matching lands become `subtype` while
-/// the condition holds for the source (Zhao, the Moon Slayer: "as long as
-/// Zhao has a conqueror counter on it").
+/// [`StaticAbility::SetsLandType`]: matching lands become `subtype` (CR 305.7),
+/// always (Magus of the Moon) or while the condition holds for the source
+/// (Zhao, the Moon Slayer: "as long as Zhao has a conqueror counter on it").
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -676,7 +679,8 @@ pub struct StaticLandType {
     pub predicate: CardPredicate,
     pub subtype: String,
     /// A source question (counters): asked with the source as its permanent.
-    pub condition: Condition,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
 }
 
 /// A static triggered-ability grant (CR 613.1f layer 6): "[scope] have
@@ -1655,6 +1659,10 @@ pub enum ReplacementEffect {
     /// CR 707.9b). It leaves the battlefield as its printed card.
     EntersAsCopy {
         on: EntryCopyScope,
+        /// "Enter tapped as a copy" (CR 614.1c): only taking the copy taps.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tapped: bool,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exceptions: Vec<crate::effect::CopyException>,
         /// CR 707.9e: these counters belong to this entry instruction.
@@ -1665,6 +1673,13 @@ pub enum ReplacementEffect {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,
     },
+    /// A regeneration shield (CR 701.19a): the next time this permanent would
+    /// be destroyed, instead remove all damage from it, tap it and remove it
+    /// from combat. Applying it spends the record that holds it.
+    Regenerate,
+    /// A shield counter against an effect's destruction (CR 122.1c): instead
+    /// remove one from this permanent.
+    ShieldDestruction,
 }
 
 /// An instruction a mana ability may carry beyond its output without
@@ -1768,6 +1783,7 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
     let no_mana = with(
         tap(),
         vec![Effect::GainLife {
+            who: PlayerSelector::You,
             amount: EffectValue::Fixed(1),
         }],
     );
@@ -1990,9 +2006,9 @@ impl Effect {
     }
 }
 
-/// A leading effect that adds mana now (CR 605.1a), including outputs
-/// whose quantity or colors depend on the board.
-fn is_mana_output(effect: &Effect) -> bool {
+/// Whether `effect` only adds mana now (CR 605.1a), perhaps after a choice or
+/// a condition, in a quantity or colors that may depend on the board.
+pub fn is_mana_output(effect: &Effect) -> bool {
     match effect {
         Effect::AddMana {
             until_end_of_combat,
@@ -2000,12 +2016,13 @@ fn is_mana_output(effect: &Effect) -> bool {
         } => !until_end_of_combat,
         Effect::AddOneColorManaValue { .. }
         | Effect::AddManaCombination { .. }
-        | Effect::AddManaPerColor { .. } => true,
+        | Effect::AddManaPerColor { .. }
+        | Effect::AddManaOfType { .. } => true,
         Effect::If {
             then, otherwise, ..
         } => [then, otherwise]
             .iter()
-            .all(|branch| matches!(branch.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))),
+            .all(|branch| matches!(branch.as_slice(), [effect] if is_mana_output(effect))),
         Effect::ChooseOne { options } => options.iter().all(|option| {
             matches!(option.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))
         }),
@@ -3213,6 +3230,18 @@ pub enum StaticAbility {
     /// "This land is the chosen type" (CR 305.7): the entry-chosen basic land type.
     HasChosenBasicLandType,
     BeginOnBattlefield,
+    /// `BeginOnBattlefield` with the card's own terms (CR 103.6a).
+    BeginOnBattlefieldWith {
+        /// "...and you're not the starting player".
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        not_starting_player: bool,
+        /// "...with a [kind] counter on it".
+        #[serde(skip_serializing_if = "Option::is_none")]
+        counter: Option<crate::permanent::CounterKind>,
+        /// "If you do, exile a card from your hand."
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        exile_from_hand: bool,
+    },
     /// "A deck can have any number of cards named [this card]." Functions
     /// only during deck construction and does not affect format legality (CR 113.6n).
     AnyNumberInDeck,

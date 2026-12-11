@@ -91,6 +91,8 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       return 'Scry: keep each card on top, or put it on the bottom';
     case 'LOOK_AND_SELECT':
       // One family serves private looks, costs and public choices: say which.
+      // Opening-hand steps (mulligan bottom, begin on the battlefield, its exile) carry their own line.
+      if (context?.stage.startsWith('opening_')) return context.instruction.replace(/\.$/, '');
       if (context?.stage === 'private_inspection') return `Choose from the cards you looked at${source ? ` (${source})` : ''}`;
       if (context?.stage === 'resolution_cast' || context?.stage === 'free_cast') return `Cast a spell now, or decline${source ? ` (${source})` : ''}`;
       if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;

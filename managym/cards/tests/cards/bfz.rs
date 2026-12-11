@@ -447,3 +447,85 @@ fn stasis_snare_breaks_attachments_and_returns_a_new_nontoken_object() {
         }
     }
 }
+
+#[test]
+fn shambling_vent_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color("Shambling Vent", "WB", |_, _| {});
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn shambling_vent_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Shambling Vent",
+        "1WB",
+        (2, 3),
+        &[
+            managym::state::mana::Color::White,
+            managym::state::mana::Color::Black,
+        ],
+        &[managym::state::card::Keyword::Lifelink],
+    );
+}
+
+#[test]
+fn shambling_vent_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Shambling Vent", 1, "1WB");
+}
+
+#[test]
+fn shambling_vent_sets_base_power_under_counters_and_switches() {
+    crate::support::play::manland_sets_base_pt("Shambling Vent", "1WB", (2, 3));
+}
+
+#[test]
+fn lumbering_falls_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color("Lumbering Falls", "GU", |_, _| {});
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn lumbering_falls_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Lumbering Falls",
+        "2UG",
+        (3, 3),
+        &[
+            managym::state::mana::Color::Green,
+            managym::state::mana::Color::Blue,
+        ],
+        &[managym::state::card::Keyword::Hexproof],
+    );
+}
+
+#[test]
+fn lumbering_falls_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Lumbering Falls", 1, "2UG");
+}
+
+#[test]
+fn lumbering_falls_sets_base_power_under_counters_and_switches() {
+    crate::support::play::manland_sets_base_pt("Lumbering Falls", "2UG", (3, 3));
+}
+
+/// 2015-08-25 ruling: a second activation's lifelink gains nothing more.
+#[test]
+fn shambling_vent_lifelink_does_not_stack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    let mut s = five_color_setup(&["Shambling Vent"]);
+    let vent = s.force_permanent_on_battlefield(0, "Shambling Vent");
+    clear_summoning_sickness(&mut s, vent);
+    animate_land(&mut s, vent, 1, "1WB");
+    animate_land(&mut s, vent, 1, "1WB");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, vent);
+    s.advance_to_step(StepKind::PostcombatMain);
+    assert_eq!((s.life(0), s.life(1)), (22, 18));
+}

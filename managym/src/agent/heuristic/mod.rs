@@ -192,7 +192,7 @@ impl Heuristic {
         let choice = match prompt {
             Prompt::OpeningKeep { mulligans } => choices::opening_keep(&board, mulligans),
             Prompt::OpeningBottom { remaining } => choices::opening_bottom(&board, remaining),
-            Prompt::OpeningEntry => board.first(Action::SelectCard),
+            Prompt::OpeningEntry | Prompt::OpeningExile => board.first(Action::SelectCard),
             Prompt::AnnounceX => priority::announce_x(&board),
             Prompt::DivideDamage => choices::divide_damage(&board),
             Prompt::AssignCombatDamage => {

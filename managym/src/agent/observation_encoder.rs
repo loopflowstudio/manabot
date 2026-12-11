@@ -2123,6 +2123,7 @@ mod tests {
         let token = game.prepare_token("token.food", player, None).unwrap();
         game.state.entry_object_mut(token).replacement_effects =
             vec![ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
@@ -2377,6 +2378,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_upkeep_steps: 0,
                 additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
@@ -2424,6 +2426,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_upkeep_steps: 0,
                 additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],

@@ -1,0 +1,44 @@
+[
+  {
+    "key": "c20.nesting_grounds",
+    "scryfall_id": "cf559d4e-07a7-4ca4-b76a-d0615222cb60",
+    "name": "Nesting Grounds",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"]},
+              "min": 1,
+              "max": 1,
+              "relation": "DistinctFromEarlier"
+            },
+            "effects": [
+              {
+                "effect": "MoveCounters",
+                "from": {"ClauseTarget": 0},
+                "to": {"ClauseTarget": 1},
+                "count": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}, {T}: Move a counter from target permanent you control onto a second target permanent. Activate only as a sorcery."
+  }
+]

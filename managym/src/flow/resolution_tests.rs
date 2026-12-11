@@ -7010,10 +7010,9 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                     lki.power += choice;
                     game.record_object_lki(lki);
                     frame.bind_source(Some(object), Some(source));
-                    frame.queue = vec![Effect::GainLife {
-                        amount: ObjectSelector::This
-                            .property(ObjectProperty::Power, Aggregate::Sum),
-                    }]
+                    frame.queue = vec![Effect::gain_life(
+                        ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    )]
                     .into();
                     frame.completion = FrameCompletion::Event {
                         event: GameEvent::Scried { player },

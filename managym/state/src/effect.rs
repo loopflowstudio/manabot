@@ -209,6 +209,12 @@ pub enum Modification<N = i32> {
     /// matches ("players can't cast spells this turn"). "Can't" beats any
     /// permission to cast (CR 101.2).
     CantCast(Box<crate::predicate::CardPredicate>),
+    /// Rules effect on a player: they can't cast more than `each_turn` of the
+    /// matching spells each turn (CR 601.3).
+    CantCastMoreThan {
+        spells: Box<crate::predicate::CardPredicate>,
+        each_turn: u8,
+    },
     /// The affected player has hexproof.
     Hexproof,
     /// Layer 2 (CR 613.1b): the source's controller (static ability) or
@@ -249,6 +255,16 @@ pub enum Modification<N = i32> {
 }
 
 impl<N> Modification<N> {
+    /// For a cast prohibition (CR 601.3): the spells it names, and how many
+    /// of them the player may still cast each turn. Zero is none.
+    pub fn cast_prohibition(&self) -> Option<(&crate::predicate::CardPredicate, u8)> {
+        match self {
+            Self::CantCast(spells) => Some((spells, 0)),
+            Self::CantCastMoreThan { spells, each_turn } => Some((spells, *each_turn)),
+            _ => None,
+        }
+    }
+
     /// The first `Some` among this modification's amounts, in field order.
     pub fn find_amount<'a, T>(&'a self, mut f: impl FnMut(&'a N) -> Option<T>) -> Option<T> {
         match self {
@@ -299,6 +315,7 @@ impl<N> Modification<N> {
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
+            | Self::CantCastMoreThan { .. }
             | Self::Hexproof
             | Self::Control
             | Self::HasAbilitiesOfSource
@@ -421,6 +438,10 @@ impl<N> Modification<N> {
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::CantCastMoreThan { spells, each_turn } => Modification::CantCastMoreThan {
+                spells: spells.clone(),
+                each_turn: *each_turn,
+            },
             Self::CantGainLife => Modification::CantGainLife,
             Self::CantDraw => Modification::CantDraw,
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,

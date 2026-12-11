@@ -863,10 +863,10 @@ pub enum TriggerCondition {
     /// "At the beginning of [whose] [step]": `whose` is asked of the active
     /// player, who is "that player".
     ///
-    /// With `attached_controller`, "at the beginning of the [step] of
-    /// enchanted creature's controller" (CR 303.4): the active player must
-    /// control the permanent this source is attached to, and `whose` is
-    /// ignored.
+    /// With `attached_controller`, the step of the player this source's
+    /// attachment answers for (CR 303.4): the enchanted player's, or the
+    /// enchanted permanent's controller's. That player must be the active one,
+    /// and `whose` is ignored.
     BeginningOf {
         step: TurnStep,
         whose: Actor,
@@ -2094,6 +2094,26 @@ pub enum TurnCount {
 pub enum TurnOccurrence {
     CombatPhase,
     EndStep,
+    /// An upkeep step; every one after the turn's first is an additional step
+    /// (CR 500.9).
+    Upkeep,
+}
+
+/// A step the turn can gain another of (CR 500.9).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum AdditionalStep {
+    Upkeep,
+    End,
 }
 
 /// The turn whose completed events a condition reads.
@@ -2358,6 +2378,25 @@ pub enum PlayerSelector {
     /// player is dealt damage this way", CR 120.3), after prevention and
     /// redirection.
     DamagedThisWay,
+}
+
+/// Which mana types [`Effect::AddManaOfType`] offers.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum ManaTypeSource {
+    /// A color of a matching permanent its controller controls (CR 105.2).
+    ColorsAmong(CardPredicate),
+    /// A type a matching permanent its controller controls could produce
+    /// (CR 106.7).
+    CouldProduce(CardPredicate),
 }
 
 /// Whose control a moved card enters under, when not the resolving player's.
@@ -4624,8 +4663,10 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         after_main: bool,
     },
-    /// "There is an additional end step after this step" (CR 500.8, 513.1).
-    AdditionalEndStep,
+    /// "There is an additional [step] after this step" (CR 500.9).
+    AdditionalStep {
+        step: AdditionalStep,
+    },
     /// Ask all players in APNAP order, then run the program for those accepting.
     EachPlayerMay {
         effects: Vec<Effect>,
@@ -5095,9 +5136,12 @@ pub enum Effect {
     /// phases you may cast a copy of it from exile without paying its mana
     /// cost. The spell's program exiles it in the next instruction.
     Paradigm,
-    /// Resolving player gains `amount` life, read as the instruction
-    /// resolves.
+    /// The selected players (default you) gain `amount` life (CR 119.3),
+    /// read as the instruction resolves.
     GainLife {
+        #[author(default = PlayerSelector::You)]
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
         amount: EffectValue,
     },
     /// Change a player's speed (CR 702.179b-c): an increase gives a player
@@ -5316,6 +5360,12 @@ pub enum Effect {
     AddManaPerColor {
         predicate: CardPredicate,
     },
+    /// Add one mana whose type is read from permanents as the mana is
+    /// produced (CR 106.1b, 605.3b): Meteor Crater, Reflecting Pool. No
+    /// readable type adds nothing (CR 106.5).
+    AddManaOfType {
+        of: ManaTypeSource,
+    },
     /// Grant `amount` additional entry counters of `kind` to the resolving
     /// permanent spell(s) `spell` names (e.g., Wildgrowth Archaic). Non-copiable
     /// (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
@@ -5325,13 +5375,14 @@ pub enum Effect {
         amount: EffectValue,
     },
     /// Move `count` `kind` counters from `from` onto `to` (CR 122.5, 609.3).
-    /// Moving removes up to the available count from `from` and puts that many
+    /// With `kind` unset the controller picks a kind on `from` as the effect
+    /// resolves (CR 608.2d). Moving removes up to the available count from `from` and puts that many
     /// onto `to`; if either permanent is absent or both are the same object,
     /// nothing happens.
     MoveCounters {
         from: ObjectSelector,
         to: ObjectSelector,
-        kind: CounterKind,
+        kind: Option<CounterKind>,
         count: EffectValue,
     },
 }
@@ -6746,7 +6797,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
@@ -6810,6 +6861,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }
             | Self::ChooseOne { .. } => false,
@@ -6866,7 +6918,7 @@ impl Effect {
             | Self::DealDamage { amount, .. }
             | Self::LoseLife { amount, .. }
             | Self::SetLifeTotal { amount, .. }
-            | Self::GainLife { amount }
+            | Self::GainLife { amount, .. }
             | Self::DrainLife { amount }
             | Self::AddMana { amount, .. }
             | Self::AddOneColorManaValue { amount, .. }
@@ -6906,7 +6958,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
@@ -6973,6 +7025,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::DiscardCards { .. }
             | Self::ChooseOne { .. } => None,
         }
@@ -7087,7 +7140,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::PayLifeBid { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
@@ -7157,6 +7210,7 @@ impl Effect {
             | Self::ShuffleIntoLibrary { .. }
             | Self::RemoveCounters { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. } => None,
         }
@@ -7253,7 +7307,7 @@ impl Effect {
             | Self::SelectTargetRequirement { .. }
             | Self::DiscardHand { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
@@ -7313,6 +7367,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::MayCast(_)
             | Self::Discard { .. } => None,
         }
@@ -7333,6 +7388,7 @@ impl Effect {
             | Self::MillUntil { player: who, .. }
             | Self::ExileUntil { player: who, .. }
             | Self::LoseLife { player: who, .. }
+            | Self::GainLife { who, .. }
             | Self::SetLifeTotal { who, .. }
             | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
@@ -7387,7 +7443,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
@@ -7430,7 +7486,6 @@ impl Effect {
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
             | Self::CreateDelayedTrigger { .. }
-            | Self::GainLife { .. }
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
@@ -7460,6 +7515,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. } => None,
         }
@@ -7592,6 +7648,7 @@ impl Effect {
                 | Self::AddOneColorManaValue { .. }
                 | Self::AddManaCombination { .. }
                 | Self::AddManaPerColor { .. }
+                | Self::AddManaOfType { .. }
         ) || self
             .find_child_effect(|effect| effect.could_add_mana().then_some(()))
             .is_some()
@@ -7676,7 +7733,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
@@ -7745,6 +7802,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. } => (false, selected_in_library),
         };
@@ -7970,6 +8028,7 @@ impl Effect {
     /// "You gain [amount] life."
     pub fn gain_life(amount: impl Into<EffectValue>) -> Self {
         Effect::GainLife {
+            who: PlayerSelector::You,
             amount: amount.into(),
         }
     }

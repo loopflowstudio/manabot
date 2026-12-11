@@ -1,3 +1,4 @@
 ogw.make_a_stand
 ogw.tajuru_pathwarden
 ogw.untamed_hunger
+ogw.warping_wail

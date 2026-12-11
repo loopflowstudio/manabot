@@ -255,3 +255,25 @@ fn cr_107_1b_chameleon_colossus_negative_power_adds_no_bonus() {
     resolve_bonus(&mut s);
     assert_eq!(s.game().characteristics(colossus).pt(), (-2, 4));
 }
+
+/// 2025-07-25 ruling and CR 702.73a: every creature type, still a land.
+#[test]
+fn mutavault_becomes_a_2_2_with_every_creature_type() {
+    use crate::support::{game::five_color_setup, play::animate_land};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Mutavault"]);
+    let land = s.force_permanent_on_battlefield(0, "Mutavault");
+    animate_land(&mut s, land, 0, "1");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land() && view.creature_types.is_all());
+    assert_eq!(view.pt(), (2, 2));
+    drop(view);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s.game().characteristics(land).is_creature());
+}
+
+#[test]
+fn mutavault_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Mutavault", 0, "1");
+}

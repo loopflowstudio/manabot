@@ -38,7 +38,9 @@ use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
 use managym::flow::zones::TransformCause;
-use managym::state::ability::{AbilitySet, AbilitySlot, EntersUnder, ExileStop, Modes, Program};
+use managym::state::ability::{
+    AbilitySet, AbilitySlot, EntersUnder, ExileStop, ManaTypeSource, Modes, Program,
+};
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -83,13 +85,13 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, Aggregate, AttackSize, BoundController, CastFrom, CastManaValue,
-            CastWindow, Condition, DamageKind, DamageRecipientFilter, DayNight, DelayedEvent,
-            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, KeywordAction,
-            LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
-            Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
-            TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-            TurnOccurrence, TurnStep, Whose,
+            Ability, Actor, AdditionalStep, Aggregate, AttackSize, BoundController, CastFrom,
+            CastManaValue, CastWindow, Condition, DamageKind, DamageRecipientFilter, DayNight,
+            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except,
+            KeywordAction, LinkedChooser, LinkedExile, ObjectClause, ObjectProperty,
+            ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter,
+            SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+            TriggerSubject, TurnOccurrence, TurnStep, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost,
@@ -149,6 +151,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::StartYourEngines
         | Keyword::Wither
         | Keyword::Decayed
+        | Keyword::Infect
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -377,6 +380,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::replacement(
             ReplacementEffect::exile_this_instead_of_dying(),
         )),
+        permanent(Modification::replacement(ReplacementEffect::Regenerate)),
         permanent(Modification::replacement(ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::This,
@@ -439,6 +443,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::CantActivatePowerUp),
         (true, Modification::CantCast(Box::default())),
+        (
+            true,
+            Modification::CantCastMoreThan {
+                spells: Box::default(),
+                each_turn: 1,
+            },
+        ),
         permanent(Modification::Control),
         permanent(Modification::HasAbilitiesOfSource),
         permanent(Modification::SetName("Humble Merchant".into())),
@@ -676,7 +687,9 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         additional_combats: _,
         combat_followed_by_main: _,
         extra_main_resume: _,
+        additional_upkeep_steps: _,
         additional_end_steps: _,
+        in_additional_upkeep: _,
         combat_attackers: _,
         day_night: _,
         current_phase: _,
@@ -963,7 +976,7 @@ effect_variants! {
     LoseGame,
     EndTheTurn,
     AdditionalCombatPhase,
-    AdditionalEndStep,
+    AdditionalStep,
     Paradigm,
     PayLifeBid,
     EachPlayerChooses,
@@ -1068,6 +1081,7 @@ effect_variants! {
     AddOneColorManaValue,
     AddManaCombination,
     AddManaPerColor,
+    AddManaOfType,
     Fight,
     RemoveCounters,
     Remember,
@@ -1118,7 +1132,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::MoveCounters {
             from: ObjectSelector::This,
             to: ObjectSelector::target(target()),
-            kind: CounterKind::PlusOnePlusOne,
+            kind: Some(CounterKind::PlusOnePlusOne),
             count: EffectValue::X,
         },
         Effect::AddSpellEntryCounters {
@@ -1529,7 +1543,9 @@ fn effect_witnesses() -> Vec<Effect> {
             followed_by_main: false,
             after_main: true,
         },
-        Effect::AdditionalEndStep,
+        Effect::AdditionalStep {
+            step: AdditionalStep::Upkeep,
+        },
         Effect::Paradigm,
         Effect::PayLifeBid {
             token: "token.black_rat".to_string(),
@@ -1604,6 +1620,9 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::AddManaPerColor {
             predicate: creature(),
+        },
+        Effect::AddManaOfType {
+            of: ManaTypeSource::ColorsAmong(creature()),
         },
     ]
 }
@@ -2186,6 +2205,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::HasChosenCreatureType => witnessed("StaticAbility::HasChosenCreatureType", Seen::Via("effective subtype and entry choice fact"), "Adaptive Automaton", "m12", "entry_choice_adaptive_automaton"),
         StaticAbility::HasChosenBasicLandType => witnessed("StaticAbility::HasChosenBasicLandType", Seen::Via("effective subtype and entry choice fact"), "Multiversal Passage", "spm", "multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment"),
         StaticAbility::BeginOnBattlefield => witnessed("StaticAbility::BeginOnBattlefield", Seen::Actions("retained opening card can enter"), "Leyline Axe", "fdn", "leyline_axe_moves_its_grants_when_equipped_again"),
+        StaticAbility::BeginOnBattlefieldWith { .. } => witnessed("StaticAbility::BeginOnBattlefieldWith", Seen::Actions("retained opening card can enter, then the exile it owes"), "Gemstone Caverns", "tsp", "beginning_with_caverns_puts_a_luck_counter_on_it_and_exiles_a_card"),
         StaticAbility::AnyNumberInDeck => witnessed(
             "StaticAbility::AnyNumberInDeck",
             Seen::Via("the definition's learning tokens and the Constructed unlimited mask"),
@@ -2677,13 +2697,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::creature(),
             subtype: "Mountain".into(),
-            condition: Condition::at_least(
+            condition: Some(Condition::at_least(
                 ObjectSelector::This.property(
                     ObjectProperty::Counters(CounterKind::Conqueror),
                     Aggregate::Sum,
                 ),
                 1,
-            ),
+            )),
         }),
         StaticAbility::TriggeredGrant(StaticTriggeredGrant {
             scope: StaticScope::This,
@@ -4399,6 +4419,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         spells_cast_last_turn => [column(PlayerTurnState, turn_state::SPELLS_CAST_LAST_TURN)],
         extra_turns => [column(Player, player::EXTRA_TURNS)],
         additional_combats => [column(Player, player::ADDITIONAL_COMBATS)],
+        additional_upkeep_steps => [Encoded::Excluded("v11 columns are frozen; the Scene turn schedule carries it")],
         additional_end_steps => [column(Player, player::ADDITIONAL_END_STEPS)],
     }));
     fields.extend(encoding!(PlayerTurnHistory {

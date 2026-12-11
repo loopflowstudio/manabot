@@ -649,9 +649,7 @@ fn minus_x_loyalty_survives_target_selection_payment_and_resolution() {
                             TargetSpec::creature(),
                         ))],
                     },
-                    Effect::GainLife {
-                        amount: EffectValue::X,
-                    },
+                    Effect::gain_life(EffectValue::X),
                 ],
                 ..Default::default()
             });

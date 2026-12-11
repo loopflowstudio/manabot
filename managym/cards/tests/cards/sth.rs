@@ -208,3 +208,30 @@ fn shock_deals_two_damage_to_any_target() {
     settle(&mut s);
     s.assert_life(1, 18);
 }
+
+/// 2004-10-04 ruling: playing a land triggers Burgeoning; putting one onto the
+/// battlefield does not.
+#[test]
+fn burgeoning_answers_a_land_play_but_not_a_put_land() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, move_from_library},
+        play::{pass_until, play_land_as, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Burgeoning"]);
+    clear_hand(&mut s, 0);
+    s.force_permanent_on_battlefield(0, "Burgeoning");
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    s.advance_to_active_step(1, StepKind::Main);
+    move_from_library(&mut s, 1, "Island", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state.pending_triggers.is_empty());
+    assert!(s.game().state.stack_objects.is_empty());
+
+    play_land_as(&mut s, 1, "Island");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+}

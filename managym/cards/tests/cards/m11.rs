@@ -686,3 +686,92 @@ fn primeval_titan_attack_trigger_fetches_a_tapped_land() {
     assert_eq!(forests.len(), before + 1);
     assert!(tapped(&s, *forests.last().unwrap()));
 }
+
+/// 2010-08-15 rulings: the creature returns tapped at the next end step even
+/// if the Maze is gone, and it is still attacking in the end of combat step.
+#[test]
+fn mystifying_maze_returns_an_attacker_tapped() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card},
+        inspect::{card_of, now, zone_of},
+        play::{attack_with, choose, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    for end_of_combat in [false, true] {
+        let mut s = five_color_setup(&["Mystifying Maze", "Gray Ogre"]);
+        let maze = s.force_permanent_on_battlefield(1, "Mystifying Maze");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        if end_of_combat {
+            s.advance_to_active_step(0, StepKind::EndOfCombat);
+        }
+        s.set_player_mana_pool(1, "4");
+        s.pass_priority();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == maze),
+        );
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        let maze_card = card_of(&s, maze);
+        move_card(&mut s, maze_card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert!(s.game().state.permanents[back[0]].as_ref().unwrap().tapped);
+    }
+}
+
+/// 2010-08-15 ruling: the creature may be attacking a planeswalker.
+#[test]
+fn mystifying_maze_exiles_a_planeswalkers_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        play::{choose, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            game_object::{AttackTarget, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&["Mystifying Maze", "Gray Ogre", "Ajani, Caller of the Pride"]);
+    let maze = s.force_permanent_on_battlefield(1, "Mystifying Maze");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(AttackTarget::Permanent(_)),
+                ..
+            }
+        )
+    });
+    s.set_player_mana_pool(1, "4");
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == maze),
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
