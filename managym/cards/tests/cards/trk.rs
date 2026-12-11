@@ -17,7 +17,12 @@ use crate::support::{
     },
 };
 use managym::{
-    agent::action::{Action, ActionSpaceKind},
+    agent::{
+        action::{Action, ActionSpaceKind},
+        observation_encoder::ObservationEncoderConfig,
+        observation_layout::configured_arrays,
+        observation_rows::PackedRows,
+    },
     flow::turn::StepKind,
     state::{
         card::{Keyword, Keywords, Restriction, StaticAbility, StaticRestriction, StaticScope},
@@ -2301,6 +2306,12 @@ fn andromedan_automatons_fetches_any_number_of_its_namesakes() {
             Action::Decline { .. } => !pay,
             _ => false,
         });
+        // "Any number" is a limit an agent's observation can hold.
+        let mut config = ObservationEncoderConfig::default();
+        config.layout.limits.cards_per_player = 128;
+        PackedRows::new(&configured_arrays(&config.layout).unwrap())
+            .append_game(s.game(), PlayerId(0), &config)
+            .unwrap();
         for _ in 0..take {
             let card = offered_cards(&s)[0];
             assert_eq!(current_object(&s, card).name, NAME);

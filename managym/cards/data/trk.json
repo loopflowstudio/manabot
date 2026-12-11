@@ -95,7 +95,7 @@
                   "effect": "SelectCards",
                   "from": {"Zone": "Library"},
                   "predicate": {"named": "Andromedan Automatons"},
-                  "max": 2147483647,
+                  "max": {"value": "Objects", "of": {"Zone": "Library"}},
                   "effects": [
                     {"effect": "Move", "what": "Selected", "to": "Hand"},
                     "ShuffleLibrary"
