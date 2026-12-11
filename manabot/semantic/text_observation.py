@@ -441,6 +441,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"created {count} token{'' if count == 1 else 's'}")
     if count := history.dilemmas_faced:
         parts.append(f"faced {count} dilemma{'' if count == 1 else 's'}")
+    if count := history.permanents_returned_to_hand:
+        parts.append(
+            f"had {count} permanent{'' if count == 1 else 's'} returned to their hand"
+        )
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"

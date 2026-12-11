@@ -316,6 +316,10 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub dilemmas_faced: u16,
+    /// Permanents put into this player's hand from the battlefield (CR 400.3).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub permanents_returned_to_hand: u16,
 }
 
 impl PlayerTurnHistory {
@@ -343,6 +347,7 @@ impl PlayerTurnHistory {
             TurnCount::CardsPutIntoExile => u32::from(self.cards_put_into_exile),
             TurnCount::TokensCreated => u32::from(self.tokens_created),
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
+            TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
         })
     }
 

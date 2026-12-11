@@ -751,6 +751,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         cards_put_into_exile: _,
         tokens_created: _,
         dilemmas_faced: _,
+        permanents_returned_to_hand: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -801,6 +802,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             Seen::Via("Scene turn facts and the optional replacement offer that reads it"),
         ),
         ("history.dilemmas_faced", Seen::Via("Scene turn facts")),
+        ("history.permanents_returned_to_hand", Seen::Via("Scene turn facts")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -4307,7 +4309,8 @@ fn fact_field(kind: FactKind) -> &'static str {
         | FactKind::ChosenSubtype
         | FactKind::ChosenName
         | FactKind::ChosenOpponent
-        | FactKind::ChosenParity => "PermanentData.chosen",
+        | FactKind::ChosenParity
+        | FactKind::ChosenNumber => "PermanentData.chosen",
         FactKind::CombatDamageSource => "PlayerData.combat_damage_sources",
         FactKind::CounterPutThisTurn => "PermanentData.counters_put_this_turn",
         FactKind::EffectiveColor => "PermanentData.colors",
@@ -4461,6 +4464,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         cards_put_into_exile => [Encoded::Excluded("v11 policy inputs are frozen")],
         tokens_created => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it, and the offer to replace shows the window is open")],
         dilemmas_faced => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it")],
+        permanents_returned_to_hand => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it")],
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         counters_put_on_creatures => [Excluded("v11 columns are frozen; the Scene turn-history fact carries it")],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
@@ -4619,7 +4623,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         text_box => [Definition],
     }));
     fields.extend(encoding!(PermanentData {
-        chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName), Fact(FactKind::ChosenOpponent), Fact(FactKind::ChosenParity)],
+        chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName), Fact(FactKind::ChosenOpponent), Fact(FactKind::ChosenParity), Fact(FactKind::ChosenNumber)],
         front_mana_value => [column(Permanent, permanent::MANA_VALUE)],
         back_face_up => [column(Permanent, permanent::DOUBLE_FACED_ORIENTATION)],
         colors => [Fact(FactKind::EffectiveColor)],
@@ -5700,6 +5704,13 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
             FactKind::ChosenParity,
             ["Parity::Even"; 2],
             "EntryChoiceKind::Parity",
+        ),
+        (
+            "Nyota Uhura, Communications",
+            "7",
+            FactKind::ChosenNumber,
+            ["Number::7"; 2],
+            "EntryChoiceKind::Number",
         ),
     ] {
         let mut s = five_color_setup(&[card]);

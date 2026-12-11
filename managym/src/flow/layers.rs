@@ -939,6 +939,7 @@ impl ReadSet {
             // Mana value is not a layered field; `reads_mana_value` covers it.
             Some(
                 SourceRelation::ChosenParity
+                | SourceRelation::ManaValueEqualsChosenNumber
                 | SourceRelation::ManaValueAtMostSourcePower
                 | SourceRelation::ManaValueEqualsSourcePower,
             )

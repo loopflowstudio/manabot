@@ -2076,6 +2076,9 @@ pub enum TurnCount {
     /// Dilemmas the player faced: choices of one or more modes for a spell
     /// or ability (CR 700.17).
     DilemmasFaced,
+    /// Permanents put into their owner's hand from the battlefield, tokens
+    /// included (CR 400.3, 111.7), whoever returned them.
+    PermanentsReturnedToHand,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).

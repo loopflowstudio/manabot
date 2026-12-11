@@ -1655,6 +1655,15 @@ impl Game {
                 &mut history.creatures_died,
                 u16::from(to_zone == ZoneType::Graveyard && lki.was_creature()),
             );
+            if to_zone == ZoneType::Hand {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::PermanentsReturnedToHand)
+                        .permanents_returned_to_hand,
+                    1,
+                );
+            }
             if to_zone == ZoneType::Graveyard && self.state.combat.is_some() {
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.deaths.insert(lki.permanent);

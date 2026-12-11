@@ -2737,9 +2737,8 @@ fn every_permanent_entry_choice_changes_scene() {
             | ValueChoice::CardType(_)
             | ValueChoice::BasicLandType(_)
             | ValueChoice::AnchorWord(_)
+            | ValueChoice::Number(_)
             | ValueChoice::Objects(_) => true,
-            // Resolution-only answer; never stored on Permanent.chosen.
-            ValueChoice::Number(_) => false,
         };
         if !permanent_carried {
             continue;

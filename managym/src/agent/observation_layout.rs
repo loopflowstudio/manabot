@@ -533,7 +533,7 @@ columns! { action {
     26: ROUTE_MANA_VALUE => ("route_mana_value", ValueLayout::COUNT_TENTHS),
     27: QUOTA_TYPE => ("quota_type", ValueLayout::new(ValueKind::Category {size:9}, "Permanent type spent by this play (CardType + 1)", "0 absent; 1..9")),
     28: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:5}, "Printed spell this offer casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face, 4 cleaved", "0 front face or no spell; 1..4")),
-    29: PLAY_ROUTE => ("play_route", ValueLayout::new(ValueKind::Category {size:13}, "Permission this play uses (play_route_code): 1 hand, 2 free from hand, 3 library top, 4 printed flashback, 5 granted flashback, 6 grant, 7 graveyard type, 8 exile counter, 9 printed graveyard, 10 disturb, 11 library top once, 12 exiled with source", "0 ordinary hand play or not a play; 1..12")),
+    29: PLAY_ROUTE => ("play_route", ValueLayout::new(ValueKind::Category {size:13}, "Permission this play uses (play_route_code): 1 hand, 2 free from hand, 3 library top, 4 printed flashback, 5 granted flashback, 6 grant, 7 graveyard type, 8 exile counter, 9 printed graveyard, 10 disturb, 11 library top once, 12 exiled with source or outside the game", "0 ordinary hand play or not a play; 1..12")),
     30: DIVISION => ("division", ValueLayout::COUNT),
 } }
 
@@ -928,6 +928,7 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenName => ("chosen_name","id: chosen card name; value: 1"),
         FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
         FactKind::ChosenParity => ("chosen_parity", "id: Parity::Odd or Parity::Even token; value: 1"),
+        FactKind::ChosenNumber => ("chosen_number", "id: Number::N token for the number the permanent chose as it entered; value: 1"),
         FactKind::CombatDamageSource => ("combat_damage_source", "object: the damaged player; source_definition: the source's shown definition as it dealt combat damage this turn (0 face down); value: 1 if it was legendary then"),
         FactKind::CounterPutThisTurn => ("counter_put_this_turn", "id: counter kind token its controller put on this permanent this turn; value: 1"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),

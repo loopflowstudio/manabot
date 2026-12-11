@@ -530,6 +530,7 @@ impl TurnHistory {
                 cards_put_into_exile: _,
                 tokens_created: _,
                 dilemmas_faced: _,
+                permanents_returned_to_hand: _,
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,

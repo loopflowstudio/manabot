@@ -65,6 +65,9 @@ pub enum SourceRelation {
     /// Mana value equal to the asking source's current power (Jackal,
     /// Genius Geneticist); a spell's X counts on the stack (CR 202.3e).
     ManaValueEqualsSourcePower,
+    /// Mana value equal to the number the source chose (CR 607.2d, 202.3e: a
+    /// spell's X counts on the stack, and cost changes never alter it).
+    ManaValueEqualsChosenNumber,
 }
 
 #[derive(Clone, Copy)]
@@ -131,6 +134,8 @@ impl SourceRelation {
             }
             Self::ChosenParity => matches!(source.chosen,
                 Some(ValueChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
+            Self::ManaValueEqualsChosenNumber => matches!(source.chosen,
+                Some(ValueChoice::Number(number)) if u32::from(mana_value()) == *number),
             Self::ManaValueAtMostSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) <= source_power),
@@ -802,6 +807,7 @@ impl CardPredicate {
                 self.source_relation,
                 Some(
                     SourceRelation::ChosenParity
+                        | SourceRelation::ManaValueEqualsChosenNumber
                         | SourceRelation::ManaValueAtMostSourcePower
                         | SourceRelation::ManaValueEqualsSourcePower
                 )

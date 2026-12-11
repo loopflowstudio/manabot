@@ -13,7 +13,7 @@ use crate::support::{
         permanent_of, tapped, zone_of,
     },
     play::{
-        activate, activate_card, attack_with, attack_with_group, cast, cast_card, cast_clone_as,
+        activate, activate_card, attack_with, attack_with_group, cast, cast_card, cast_clone_as, choose_entry_value,
         castable, choose, choose_mode, enter_and_settle, enter_until_target, move_and_settle,
         offers_ability, pass_until, play_land, resolve_top, select_card, settle, spend_colorless,
         tapped_dual_land_pays_either_color, target_opponent,
@@ -32,7 +32,7 @@ use managym::{
         card::{Keyword, Keywords, Restriction, StaticAbility, StaticRestriction, StaticScope},
         effect::Modification,
         game_object::{AttachmentTarget, AttackTarget, ObjectId, PermanentId, PlayerId, Target},
-        permanent::CounterKind,
+        permanent::{CounterKind, ValueChoice},
         player::ManaPayment,
         stack_object::StackObject,
         zone::ZoneType,
@@ -6946,4 +6946,163 @@ fn holodeck_cast_survives_a_cold_restore_and_a_fork_stays_outside() {
     assert!(fork.action_space().unwrap().actions.iter().any(
         |a| matches!(a, Action::CastSpell { object, .. } if *object == elves)
     ));
+}
+
+/// Player 1 controls Uhura, who chose `number`; player 0 will cast into it.
+fn uhura_choosing(number: u32, extra: &[&str]) -> Scenario {
+    let mut names = vec!["Nyota Uhura, Communications", "Wildwood Scourge", "Lightning Bolt"];
+    names.extend(extra);
+    let mut s = five_color_setup(&names);
+    let uhura = s.force_permanent_on_battlefield(1, "Nyota Uhura, Communications");
+    s.game_mut().state.permanents[uhura].as_mut().unwrap().chosen =
+        Some(std::sync::Arc::new(ValueChoice::Number(number)));
+    s
+}
+
+fn opponent_draws_from_casting(s: &mut Scenario, name: &str, x: Option<usize>) -> usize {
+    let before = hand(s, 1).len();
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    if let Some(x) = x {
+        choose_mode(s, x);
+    }
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(player(1)));
+    }
+    settle(s);
+    hand(s, 1).len() - before
+}
+
+#[test]
+fn uhura_offers_zero_through_ten_and_records_the_answer() {
+    let mut s = five_color_setup(&["Nyota Uhura, Communications"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Nyota Uhura, Communications");
+    resolve_top(&mut s);
+    let labels: Vec<_> = s
+        .game()
+        .semantic_decision_frame()
+        .unwrap()
+        .offers
+        .iter()
+        .map(|offer| offer.label.clone())
+        .collect();
+    assert_eq!(labels.len(), 11, "{labels:?}");
+    assert!(labels.iter().any(|label| label == "Choose 0"), "{labels:?}");
+    assert!(labels.iter().any(|label| label == "Choose 10"), "{labels:?}");
+    choose_entry_value(&mut s, "7");
+    let uhura = permanent_named(&s, "Nyota Uhura, Communications");
+    assert_eq!(
+        s.game().state.permanents[uhura].as_ref().unwrap().chosen.as_deref(),
+        Some(&ValueChoice::Number(7))
+    );
+    let seen = Observation::for_player(s.game(), PlayerId(1));
+    assert!(
+        seen.opponent_permanents
+            .iter()
+            .any(|p| p.chosen == Some(ValueChoice::Number(7))),
+        "the opponent sees the chosen number"
+    );
+}
+
+#[test]
+fn uhura_draws_only_for_an_opponents_spell_of_the_chosen_mana_value() {
+    let mut s = uhura_choosing(3, &["Divination", "Chimeric Staff"]);
+    assert_eq!(opponent_draws_from_casting(&mut s, "Lightning Bolt", None), 0);
+    assert_eq!(opponent_draws_from_casting(&mut s, "Divination", None), 1);
+    // X counts on the stack: {X}{G} with X = 2.
+    assert_eq!(opponent_draws_from_casting(&mut s, "Wildwood Scourge", Some(2)), 1);
+    assert_eq!(opponent_draws_from_casting(&mut s, "Chimeric Staff", None), 0);
+}
+
+#[test]
+fn uhura_ignores_its_controllers_own_spells() {
+    let mut s = uhura_choosing(1, &["Divination"]);
+    assert_eq!(opponent_draws_from_casting(&mut s, "Divination", None), 0);
+    assert_eq!(opponent_draws_from_casting(&mut s, "Lightning Bolt", None), 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    let before = hand(&s, 1).len();
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(player(0)));
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before, "no draw for its controller's own spell");
+}
+
+fn end_step_draws(s: &mut Scenario, player_index: usize) -> usize {
+    s.advance_to_active_step(player_index, StepKind::Main);
+    let before = hand(s, 0).len();
+    s.advance_to_active_step(player_index, StepKind::End);
+    settle(s);
+    hand(s, 0).len() - before
+}
+
+#[test]
+fn miles_draws_at_either_end_step_after_something_returned_to_your_hand() {
+    for turn in [0, 1] {
+        for returned in [false, true] {
+            let mut s = five_color_setup(&["Miles O'Brien, Transporter Ops", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(0, "Miles O'Brien, Transporter Ops");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            s.advance_to_active_step(turn, StepKind::Main);
+            if returned {
+                let ogre = card_of(&s, ogre);
+                move_card(&mut s, ogre, ZoneType::Hand);
+            }
+            let before = hand(&s, 0).len();
+            s.advance_to_active_step(turn, StepKind::End);
+            settle(&mut s);
+            assert_eq!(
+                hand(&s, 0).len() - before,
+                usize::from(returned),
+                "turn {turn}, returned {returned}"
+            );
+        }
+    }
+}
+
+#[test]
+fn miles_enters_returning_up_to_one_other_creature_or_artifact() {
+    let mut s = five_color_setup(&["Miles O'Brien, Transporter Ops", "Gray Ogre", "Chimeric Staff"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Chimeric Staff");
+    let ogre_card = card_of(&s, ogre);
+    enter_until_target(&mut s, "Miles O'Brien, Transporter Ops");
+    let targets: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+        .collect();
+    // The Ogre and the Staff, never Miles himself.
+    assert_eq!(targets.len(), 2, "{targets:?}");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    assert_eq!(end_step_draws(&mut s, 0), 1);
+}
+
+#[test]
+fn miles_ignores_a_permanent_returned_to_the_opponents_hand() {
+    let mut s = five_color_setup(&["Miles O'Brien, Transporter Ops", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Miles O'Brien, Transporter Ops");
+    // An opponent's creature returned to its owner's hand is not "your hand".
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs = card_of(&s, theirs);
+    move_card(&mut s, theirs, ZoneType::Hand);
+    assert_eq!(end_step_draws(&mut s, 0), 0);
+}
+
+#[test]
+fn miles_forgets_the_returns_of_a_previous_turn() {
+    let mut s = five_color_setup(&["Miles O'Brien, Transporter Ops", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Miles O'Brien, Transporter Ops");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    move_card(&mut s, ogre, ZoneType::Hand);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(end_step_draws(&mut s, 0), 0, "the return was last turn's");
 }

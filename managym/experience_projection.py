@@ -308,6 +308,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "cards_put_into_exile": history.cards_put_into_exile,
         "tokens_created": history.tokens_created,
         "dilemmas_faced": history.dilemmas_faced,
+        "permanents_returned_to_hand": history.permanents_returned_to_hand,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,

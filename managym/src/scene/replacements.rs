@@ -118,8 +118,14 @@ impl Projection<'_> {
             ValueChoice::AnchorWord(word) => {
                 (ValueChoiceKind::AnchorWord(Vec::new()), program(word)?)
             }
-            // Number is resolution-only; Objects links permanents in standing_edges.
-            ValueChoice::Number(_) | ValueChoice::Objects(_) => return Ok(()),
+            ValueChoice::Number(number) => {
+                self.nodes[node]
+                    .programs
+                    .push(program(&("chosen_number", *number))?);
+                return Ok(());
+            }
+            // Objects link permanents in standing_edges.
+            ValueChoice::Objects(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
         terms.extend(value);

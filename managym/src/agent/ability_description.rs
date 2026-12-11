@@ -1135,6 +1135,16 @@ fn turn_history_at_least_text(
         TurnCount::DilemmasFaced => {
             format!("{subject} faced {}", amount("a dilemma", "dilemmas"))
         }
+        TurnCount::PermanentsReturnedToHand => format!(
+            "{} returned to {} hand from the battlefield",
+            amount("a permanent was", "permanents were"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a player's",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
+        ),
         TurnCount::EquipActivations => format!(
             "{subject} activated {}",
             amount("an equip ability", "equip abilities")
@@ -1701,6 +1711,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                     "that doesn't share a land type with a land you control"
                 }
                 SourceRelation::ChosenParity => "with mana value of the chosen quality",
+                SourceRelation::ManaValueEqualsChosenNumber => {
+                    "with mana value equal to the chosen number"
+                }
                 SourceRelation::ManaValueAtMostSourcePower => {
                     "with mana value less than or equal to this permanent's power"
                 }
@@ -2844,6 +2857,9 @@ fn turn_history_description(
         }
         TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
+        TurnCount::PermanentsReturnedToHand => {
+            by_player("the number of permanents returned to hand from the battlefield")
+        }
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
         TurnCount::CardsLeftGraveyard => by_player("the number of cards that left the graveyard"),
         TurnCount::CardsPutIntoExile => by_player("the number of cards put into exile"),

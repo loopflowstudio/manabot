@@ -3659,6 +3659,9 @@
           "permanents_left": {
             "kind": "attribute"
           },
+          "permanents_returned_to_hand": {
+            "kind": "attribute"
+          },
           "permanents_sacrificed": {
             "kind": "attribute"
           },

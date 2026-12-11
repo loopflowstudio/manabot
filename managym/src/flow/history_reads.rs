@@ -68,6 +68,7 @@ player_history_facts! {
     CardsPutIntoExile,
     TokensCreated,
     DilemmasFaced,
+    PermanentsReturnedToHand,
 }
 
 impl PlayerHistoryFact {
@@ -120,6 +121,7 @@ impl PlayerHistoryFact {
             TurnCount::CardsPutIntoExile => Self::CardsPutIntoExile,
             TurnCount::TokensCreated => Self::TokensCreated,
             TurnCount::DilemmasFaced => Self::DilemmasFaced,
+            TurnCount::PermanentsReturnedToHand => Self::PermanentsReturnedToHand,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)

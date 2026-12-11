@@ -2643,6 +2643,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "permanents_returned_to_hand": {
+          "description": "Permanents put into this player's hand from the battlefield (CR 400.3).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "permanents_sacrificed": {
           "description": "Permanents this player sacrificed (CR 701.21).",
           "type": "integer",

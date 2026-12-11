@@ -309,6 +309,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     cards_put_into_exile: 1,
     tokens_created: 1,
     dilemmas_faced: 1,
+    permanents_returned_to_hand: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -483,6 +484,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
+        PermanentsReturnedToHand,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
