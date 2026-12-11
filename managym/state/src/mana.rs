@@ -260,9 +260,7 @@ impl SpendPredicate {
                     added_colors,
                     ..
                 },
-            ) => {
-                spell.matches(predicate, *x, *added_colors)
-            }
+            ) => spell.matches(predicate, *x, *added_colors),
             (
                 Self::Activated {
                     source,
@@ -640,9 +638,7 @@ impl SpendEffect {
             Self::SpellGainsKeyword {
                 spell: predicate, ..
             }
-            | Self::CopySpell { spell: predicate } => {
-                spell.matches(predicate, *x, *added_colors)
-            }
+            | Self::CopySpell { spell: predicate } => spell.matches(predicate, *x, *added_colors),
         }
     }
 }

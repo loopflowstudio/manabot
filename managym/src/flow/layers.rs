@@ -2427,7 +2427,11 @@ pub(super) fn evaluate_board<T>(
                         // ability loss can silence the source (CR 613.6).
                         if layer == Layer::Color {
                             if let Some(plan) = nodes[index].plan(seeds_slice) {
-                                if matches!(plan.scope, StaticScope::AllObjects) {
+                                if matches!(plan.scope, StaticScope::AllObjects)
+                                    && plan.condition.as_ref().is_none_or(|c| {
+                                        eval.condition(c, nodes[index].source(seeds_slice))
+                                    })
+                                {
                                     for (_, operation) in &plan.parts {
                                         if let Operation::Modify(Modification::AddColors(colors)) =
                                             operation
@@ -3209,7 +3213,12 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                         game.object_mana_value(object),
                     )))
                 } else {
-                    game.card_property_with_pt(object, property, || self.eval.card_pt(object))
+                    game.card_property_with_pt(
+                        object,
+                        property,
+                        self.eval.global_added_colors,
+                        || self.eval.card_pt(object),
+                    )
                 };
                 if let Some(value) = value {
                     add(value);
