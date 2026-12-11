@@ -4297,6 +4297,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
         }
+        EffectDuration::WhileSourceTapped => " for as long as this remains tapped",
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
         EffectDuration::EndOfCombat => " until end of combat",
     }
@@ -4585,6 +4586,9 @@ fn modification_sentence(
         ),
         Modification::SetChosenColor => format!("{subject} becomes the chosen color{until}"),
         Modification::GrantEmbalm => format!("{subject} gains embalm{until}"),
+        Modification::TriggersAdditionalTime => format!(
+            "If a triggered ability of {subject} triggers, that ability triggers an additional time{until}"
+        ),
         Modification::AddChosenCreatureType => {
             format!("{subject} becomes the chosen creature type{until}")
         }

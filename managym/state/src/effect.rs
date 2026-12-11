@@ -104,6 +104,10 @@ pub enum Modification<N = i32> {
     GrantActivated(Box<ActivatedAbilityDefinition>),
     GrantTriggered(Box<Ability>),
     GrantStatic(Box<StaticAbility>),
+    /// "If a triggered ability of that creature triggers, that ability
+    /// triggers an additional time" (CR 603.2d). A record on the creature,
+    /// not an ability it has, so losing abilities doesn't remove it.
+    TriggersAdditionalTime,
     /// Layer 7d, after setters, modifiers and counters.
     SwitchPt,
     /// Layer 4: adds creature subtypes ("becomes an Ally in addition to its
@@ -281,6 +285,7 @@ impl<N> Modification<N> {
             | Self::SetColors(_)
             | Self::AddColors(_)
             | Self::GrantEmbalm
+            | Self::TriggersAdditionalTime
             | Self::NoManaCost
             | Self::GrantActivated(_)
             | Self::GrantTriggered(_)
@@ -394,6 +399,7 @@ impl<N> Modification<N> {
             Self::SetChosenColor => Modification::SetChosenColor,
             Self::AddChosenCreatureType => Modification::AddChosenCreatureType,
             Self::GrantEmbalm => Modification::GrantEmbalm,
+            Self::TriggersAdditionalTime => Modification::TriggersAdditionalTime,
             Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
@@ -929,6 +935,10 @@ pub enum EffectDuration {
     /// exact source object leaves the battlefield, whoever controls it
     /// (CR 611.2b).
     WhileSourceOnBattlefield,
+    /// "For as long as [this] remains tapped": never starts if its exact
+    /// source isn't tapped, and ends once it untaps, leaves the battlefield
+    /// or phases out, whoever controls it (CR 611.2b).
+    WhileSourceTapped,
     /// "For as long as [that permanent] has a [kind] counter on it": ends
     /// for good once the affected object has none, even if it gets another
     /// later (CR 611.2b).
@@ -944,6 +954,7 @@ impl EffectDuration {
         match self {
             Self::WhileYouControlSource
             | Self::WhileSourceOnBattlefield
+            | Self::WhileSourceTapped
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
             Self::EndOfTurn
             | Self::EndOfCombat

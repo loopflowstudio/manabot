@@ -794,6 +794,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetChosenColor,
         AddChosenCreatureType,
         GrantEmbalm,
+        TriggersAdditionalTime,
         NoManaCost,
         GrantActivated(activated()),
         GrantTriggered(triggered()),

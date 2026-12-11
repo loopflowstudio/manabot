@@ -78,13 +78,18 @@ impl Game {
         };
         let effect_source = source_object.or(source);
         let source_object = match duration {
-            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+            EffectDuration::WhileYouControlSource
+            | EffectDuration::WhileSourceOnBattlefield
+            | EffectDuration::WhileSourceTapped => {
                 let Some(permanent) = source_object.and_then(present_permanent) else {
                     return;
                 };
                 if duration == EffectDuration::WhileYouControlSource
                     && permanent.controller != controller
                 {
+                    return;
+                }
+                if duration == EffectDuration::WhileSourceTapped && !permanent.tapped {
                     return;
                 }
                 source_object
@@ -629,7 +634,9 @@ impl Game {
         // CR 702.26f: a "for as long as" duration can't see a phased-out
         // object. The duration ends rather than resuming at phase-in.
         self.end_effects(|effect| match effect.duration {
-            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+            EffectDuration::WhileYouControlSource
+            | EffectDuration::WhileSourceOnBattlefield
+            | EffectDuration::WhileSourceTapped => {
                 effect.source_object.is_some_and(|id| objects.contains(&id))
             }
             EffectDuration::WhileAffectedHasCounter(_) => {
@@ -831,6 +838,7 @@ impl Game {
                     effect.duration,
                     EffectDuration::WhileYouControlSource
                         | EffectDuration::WhileSourceOnBattlefield
+                        | EffectDuration::WhileSourceTapped
                 ) && effect.source_object == Some(object))
         });
     }

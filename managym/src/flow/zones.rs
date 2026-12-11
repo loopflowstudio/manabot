@@ -478,6 +478,51 @@ impl Game {
         }
     }
 
+    /// CR 502.3: ask `player` about the next tapped permanent that they may
+    /// choose not to untap. Choosing to untap does it at once; choosing not
+    /// to leaves a record that it doesn't untap this step. A permanent that
+    /// can't untap, or whose stun counter would be removed instead, asks
+    /// nothing.
+    pub(crate) fn ask_next_may_not_untap(&mut self, player: PlayerId) -> Option<crate::agent::action::ActionSpace> {
+        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::state::ability::{Effect, ObjectSelector};
+        use crate::state::card::Restriction;
+        use crate::state::effect::{EffectDuration, Modification};
+        if !self.layer_board().static_kinds.may_not_untap {
+            return None;
+        }
+        let asked = self
+            .layer_views(self.iter_battlefield_permanents(player))
+            .filter(|(id, view)| {
+                view.static_abilities.contains(&StaticAbility::MayNotUntap)
+                    && self.state.permanents[*id].as_ref().is_some_and(|permanent| {
+                        permanent.tapped && permanent.counter_count(CounterKind::Stun) == 0
+                    })
+                    && !self.doesnt_untap(*id)
+                    && !self.cant_become_untapped(*id)
+            })
+            .find_map(|(id, _)| self.permanent_object(id))?;
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.completion = FrameCompletion::Continue;
+        frame.bind_source(Some(asked), Some(asked));
+        let this = || ObjectSelector::This;
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame,
+            decision: Decision::ChooseOption {
+                player,
+                options: vec![
+                    vec![Effect::ApplyContinuous {
+                        affected: this(),
+                        modification: Modification::Restriction(Restriction::DoesntUntap),
+                        duration: EffectDuration::YourNextUntapStep,
+                    }],
+                    vec![Effect::Untap { what: this() }],
+                ],
+            },
+        });
+        self.suspended_decision_action_space()
+    }
+
     /// Untap the other players' permanents that untap during each other
     /// player's untap step (Bender's Waterskin), unless they've lost that
     /// ability.
@@ -717,6 +762,13 @@ impl Game {
         }
         let untapped = self.state.untap(permanent_id);
         if untapped {
+            if let Some(object) = self.permanent_object(permanent_id) {
+                // CR 611.2b: "for as long as [this] remains tapped".
+                self.end_effects(|effect| {
+                    effect.duration == EffectDuration::WhileSourceTapped
+                        && effect.source_object == Some(object)
+                });
+            }
             self.emit(GameEvent::PermanentUntapped {
                 permanent: permanent_id,
             });

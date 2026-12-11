@@ -5086,6 +5086,48 @@
     "text_box": "If you would put one or more charge counters on an artifact you control, put twice that many charge counters on that artifact instead."
   },
   {
+    "key": "trk.lwaxana_troi_charming_guest",
+    "scryfall_id": "19bf2f2f-4be2-4958-bfab-eb46c9ca1995",
+    "name": "Lwaxana Troi, Charming Guest",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Betazoid", "Advisor"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": "TriggersAdditionalTime",
+                "duration": "WhileSourceTapped"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": ["MayNotUntap"],
+    "text_box": "You may choose not to untap Lwaxana Troi during your untap step.\n{2}, {T}: Choose another target creature you control. For as long as Lwaxana Troi remains tapped, if a triggered ability of that creature triggers, that ability triggers an additional time."
+  },
+  {
     "key": "trk.make_it_so",
     "scryfall_id": "7149df19-4833-47ca-8add-b897f55b930c",
     "name": "Make It So",

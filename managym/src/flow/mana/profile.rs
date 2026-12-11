@@ -206,6 +206,7 @@ impl BoardArithmeticProfile {
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
+            | MayNotUntap
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
             | SpellsHaveConspire { .. }
@@ -299,6 +300,7 @@ impl BoardArithmeticProfile {
             | SetChosenColor
             | AddChosenCreatureType
             | GrantEmbalm
+            | TriggersAdditionalTime
             | NoManaCost
             | GrantActivated(_)
             | GrantStatic(_)

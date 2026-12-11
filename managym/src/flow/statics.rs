@@ -581,6 +581,8 @@ pub(super) struct StaticKinds {
     pub(super) cards_in_hand_have_miracle: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
+    /// Some permanent may be left tapped in its untap step (CR 502.3).
+    pub(super) may_not_untap: bool,
 }
 
 impl StaticKinds {
@@ -599,6 +601,7 @@ impl StaticKinds {
             StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
             StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
+            StaticAbility::MayNotUntap => self.may_not_untap = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
             {

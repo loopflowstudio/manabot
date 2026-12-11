@@ -3401,6 +3401,9 @@ pub enum StaticAbility {
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
     UntapsDuringOtherUntapSteps,
+    /// "You may choose not to untap this during your untap step" (CR 502.3):
+    /// asked of its controller each untap step it is tapped.
+    MayNotUntap,
     /// "[spells] you cast have casualty N" (CR 702.153a): each instance is
     /// its own optional sacrifice of a creature with power N or greater, and
     /// copies the spell when paid.

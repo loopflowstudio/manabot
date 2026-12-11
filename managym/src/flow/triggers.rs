@@ -2527,6 +2527,15 @@ impl Game {
     ) -> AdditionalTriggerCounts {
         use crate::state::card::AdditionalTriggerEvent;
         let mut counts = AdditionalTriggerCounts::default();
+        // A record on the creature (CR 603.2d), not an ability it has.
+        counts.any = self
+            .state
+            .effects
+            .on(source.object)
+            .filter(|effect| effect.modification == crate::state::effect::Modification::TriggersAdditionalTime)
+            .count()
+            .try_into()
+            .unwrap_or(u16::MAX);
         if !self.layer_board().static_kinds.trigger_doubler {
             return counts;
         }

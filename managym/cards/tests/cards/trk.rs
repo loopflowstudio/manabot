@@ -7929,3 +7929,96 @@ fn the_city_draws_and_drains_then_sacrifices_a_token_for_life() {
         assert!(!on_battlefield(&s, city_card), "the Saga is sacrificed after chapter III");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Lwaxana Troi, Charming Guest
+// ---------------------------------------------------------------------------
+
+fn lwaxana_board() -> (Scenario, PermanentId, PermanentId) {
+    let mut s = five_color_setup(&["Lwaxana Troi, Charming Guest", "Curious Farm Animals", "Gray Ogre"]);
+    let lwaxana = s.force_permanent_on_battlefield(0, "Lwaxana Troi, Charming Guest");
+    let animals = s.force_permanent_on_battlefield(0, "Curious Farm Animals");
+    clear_summoning_sickness(&mut s, lwaxana);
+    force_lands(&mut s, 0, "Forest", 2);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, lwaxana, 0);
+    aim(&mut s, &[Target::Permanent(animals)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    (s, lwaxana, animals)
+}
+
+fn lwaxana_question_at_untap(s: &mut Scenario, player: usize) {
+    s.advance_until(
+        |s| {
+            s.active_player() == player
+                && s.current_step() == StepKind::Untap
+                && s.action_space().kind == ActionSpaceKind::Modal
+        },
+        "Lwaxana's untap question".into(),
+    );
+}
+
+#[test]
+fn lwaxana_doubles_the_targets_triggers_while_she_stays_tapped() {
+    let (mut s, lwaxana, animals) = lwaxana_board();
+    assert!(permanent(&s, lwaxana).tapped);
+    die(&mut s, animals);
+    settle(&mut s);
+    // "Dies: gain 3" happens twice, the second time from the look-back.
+    s.assert_life(0, 26);
+}
+
+#[test]
+fn lwaxana_asks_at_untap_and_staying_tapped_keeps_the_doubling_across_turns() {
+    let (mut s, lwaxana, animals) = lwaxana_board();
+    s.advance_to_active_step(1, StepKind::Main);
+    lwaxana_question_at_untap(&mut s, 0);
+    // Mode 0 is "stay tapped".
+    s.step_action(0);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(permanent(&s, lwaxana).tapped, "stays tapped");
+    // The record from the first turn still binds.
+    die(&mut s, animals);
+    settle(&mut s);
+    s.assert_life(0, 26);
+}
+
+#[test]
+fn lwaxana_choosing_to_untap_untaps_her_and_ends_the_doubling() {
+    let (mut s, lwaxana, animals) = lwaxana_board();
+    s.advance_to_active_step(1, StepKind::Main);
+    lwaxana_question_at_untap(&mut s, 0);
+    s.step_action(1);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!permanent(&s, lwaxana).tapped, "untapped");
+    die(&mut s, animals);
+    settle(&mut s);
+    s.assert_life(0, 23);
+}
+
+#[test]
+fn lwaxana_asks_nothing_when_she_is_untapped_or_cannot_untap() {
+    let mut s = five_color_setup(&["Lwaxana Troi, Charming Guest"]);
+    let lwaxana = s.force_permanent_on_battlefield(0, "Lwaxana Troi, Charming Guest");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!permanent(&s, lwaxana).tapped);
+    // Stunned: the untap step removes the counter instead, and asks nothing.
+    s.game_mut().state.permanents[lwaxana].as_mut().unwrap().tapped = true;
+    set_counters(&mut s, lwaxana, CounterKind::Stun, 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(counters_of(&s, lwaxana, CounterKind::Stun), 0);
+}
+
+#[test]
+fn lwaxana_is_asked_on_her_controllers_untap_step_only() {
+    let (mut s, lwaxana, _) = lwaxana_board();
+    s.advance_until(
+        |s| s.active_player() == 1 && s.current_step() == StepKind::Untap,
+        "the opponent's untap step".into(),
+    );
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(permanent(&s, lwaxana).tapped);
+}

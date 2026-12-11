@@ -455,6 +455,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::SetName("Humble Merchant".into())),
         permanent(Modification::AllCreatureTypes),
         permanent(Modification::GrantEmbalm),
+        permanent(Modification::TriggersAdditionalTime),
         permanent(Modification::NoManaCost),
         (
             true,
@@ -507,6 +508,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::WhileAffectedHasCounter(_) => 9.0,
         EffectDuration::EndOfCombat => 10.0,
         EffectDuration::YourNextUntapStep => 11.0,
+        EffectDuration::WhileSourceTapped => 12.0,
     }
 }
 
@@ -2426,6 +2428,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "spm",
             "amazing_spider_man_grants_web_slinging_to_colored_legendary_spells",
         ),
+        StaticAbility::MayNotUntap => witnessed(
+            "StaticAbility::MayNotUntap",
+            Seen::Via("the untap step's choice and the permanent's tapped column"),
+            "Lwaxana Troi, Charming Guest",
+            "trk",
+            "lwaxana_asks_at_untap_and_staying_tapped_keeps_the_doubling_across_turns",
+        ),
         StaticAbility::UntapsDuringOtherUntapSteps => witnessed(
             "StaticAbility::UntapsDuringOtherUntapSteps",
             Seen::Via("the permanent's tapped column after another player's untap step"),
@@ -2673,6 +2682,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
+        StaticAbility::MayNotUntap,
         StaticAbility::SpellsHaveCasualty {
             predicate: CardPredicate::default(),
             power: 1,
