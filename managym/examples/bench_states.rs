@@ -14,7 +14,7 @@ use managym::{
         action::{Action, ActionSpaceKind},
         env::Env,
         observation::Observation,
-        observation_encoder::ObservationEncoderConfig,
+        observation_encoder::{relation_count, ObservationEncoderConfig},
         observation_layout::configured_arrays,
         observation_rows::PackedRows,
         player_policy::PlayerPolicy,
@@ -3072,6 +3072,10 @@ fn config(obs: &Observation) -> ObservationEncoderConfig {
         .max(obs.opponent_permanents.len())
         .max(40);
     limits.actions = obs.action_space.actions.len().max(512);
+    let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
+    limits.relations = limits
+        .relations
+        .max(relation_count(&obs.continuation, permanents));
     limits.facts = 4096;
     limits.events = obs.recent_events.len().max(32);
     config
@@ -3164,6 +3168,13 @@ fn run(
     if recipe.state == "ultron-copies" {
         // Paying for the last entry creates two animated copies under Doubling Season.
         config.layout.limits.permanents_per_player += 2;
+    }
+    if recipe.state == "mathemagics-draw-triggers" && checkpoint == "resolution" {
+        // The vector step draws 64 cards and offers every draw's triggers.
+        let limits = &mut config.layout.limits;
+        limits.cards_per_player = limits.cards_per_player.max(65);
+        limits.actions = limits.actions.max(64 * recipe.size);
+        limits.relations = limits.relations.max(64 * recipe.size + 1);
     }
     let arrays = configured_arrays(&config.layout).unwrap();
     for &layer in LAYERS {

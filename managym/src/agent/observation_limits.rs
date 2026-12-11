@@ -16,7 +16,7 @@ macro_rules! observation_limits {
             actions: 512, RowLimit, ["action"];
             events: 32, RowLimit, ["event"];
             facts: 2048, RowLimit, ["fact"];
-            relations: 256, RowLimit, ["relation"];
+            relations: 1024, RowLimit, ["relation"];
             effects: 128, RowLimit, ["effect"];
             effect_details: 4096, RowLimit, ["detail"];
             effect_members: 2048, RowLimit, ["membership"];
