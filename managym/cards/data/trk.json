@@ -1134,6 +1134,60 @@
     "text_box": "When Captain Archer enters, create Porthos, a legendary 1/1 green Dog creature token.\nFederation — {G}, {T}: Target creature you control gets +X/+X until end of turn, where X is the number of creature types among non-Borg creatures you control. Activate only as a sorcery."
   },
   {
+    "key": "trk.captain_kathryn_janeway",
+    "scryfall_id": "d17ea45c-7f9c-411f-b7d3-ca7100ffe53b",
+    "name": "Captain Kathryn Janeway",
+    "mana_cost": "{3}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            "RevealLibraryTop",
+            {
+              "effect": "If",
+              "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
+              "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}],
+              "otherwise": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Triggering",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                },
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}],
+                    []
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "AdditionalLandPlay"}],
+    "text_box": "You may play an additional land on each of your turns.\nWhenever Captain Janeway or another creature you control enters, that creature explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on the creature, then put the card back or put it into your graveyard.)"
+  },
+  {
     "key": "trk.captain_michael_burnham",
     "scryfall_id": "e10d6d71-9360-4ecf-97c8-22afb22aaeb7",
     "name": "Captain Michael Burnham",

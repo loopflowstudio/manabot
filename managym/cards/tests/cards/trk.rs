@@ -8353,3 +8353,68 @@ fn kobayashi_history_stays_with_the_enchantment_under_a_new_controller() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().actions.len(), 3, "Sensors stays chosen");
 }
+
+const JANEWAY: &str = "Captain Kathryn Janeway";
+
+fn enter_from_library(s: &mut Scenario, name: &str) -> PermanentId {
+    let id = library_card(s, 0, name);
+    move_card(s, id, ZoneType::Battlefield);
+    s.pass_priority();
+    s.battlefield_permanents_named(0, name)[0]
+}
+
+#[test]
+fn janeway_explores_a_land_into_her_hand_without_a_counter() {
+    let mut s = five_color_setup(&[JANEWAY, "Forest"]);
+    let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+    let janeway = enter_from_library(&mut s, JANEWAY);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+    assert_eq!(s.game().characteristics(janeway).power, 2);
+}
+
+#[test]
+fn janeway_explores_each_creature_that_enters_and_may_bin_a_nonland() {
+    for bin in [false, true] {
+        let mut s = five_color_setup(&[JANEWAY, "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, JANEWAY);
+        let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
+        let ogre = enter_from_library(&mut s, "Gray Ogre");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, if bin { 0 } else { 1 });
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).power, 3, "a +1/+1 counter");
+        let expected = if bin { ZoneType::Graveyard } else { ZoneType::Library };
+        assert_eq!(zone_of(&s, top), Some(expected), "bin={bin}");
+    }
+}
+
+#[test]
+fn janeway_lets_you_play_a_second_land() {
+    let mut s = five_color_setup(&[JANEWAY, "Forest", "Island", "Swamp"]);
+    s.force_permanent_on_battlefield(0, JANEWAY);
+    s.advance_to_active_step(0, StepKind::Main);
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Island");
+    let third = move_to_hand(&mut s, "Swamp");
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == third)));
+}
+
+#[test]
+fn janeway_explore_with_an_empty_library_still_adds_the_counter() {
+    let mut s = five_color_setup(&[JANEWAY, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, JANEWAY);
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    for object in crate::support::inspect::library(&s, 0) {
+        if object != ogre {
+            move_card(&mut s, object, ZoneType::Exile);
+        }
+    }
+    let ogre = enter_from_library(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+}
