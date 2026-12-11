@@ -48,27 +48,41 @@ def _card(identity: int) -> dict:
     }
 
 
-def test_exiled_card_carries_its_granted_haste_and_others_stay_bare():
-    shared = SimpleNamespace(
-        effect=_effect(),
-        members=[SimpleNamespace(target=SimpleNamespace(object_id=10))],
+def test_exiled_card_carries_its_granted_effects_in_member_order():
+    later = SimpleNamespace(
+        effect=_effect(keywords=["haste"], timestamp=9),
+        members=[SimpleNamespace(order=2, target=SimpleNamespace(object_id=10))],
+    )
+    earlier = SimpleNamespace(
+        effect=_effect(keywords=["suspend"], timestamp=7),
+        members=[SimpleNamespace(order=1, target=SimpleNamespace(object_id=10))],
     )
     data = {
         "agent": {"exile": [_card(10), _card(11)]},
         "opponent": {"exile": []},
     }
-    _attach_card_effects(data, SimpleNamespace(shared_effects=[shared]))
+    _attach_card_effects(data, SimpleNamespace(shared_effects=[later, earlier]))
 
     suspended, other = data["agent"]["exile"]
     assert suspended["effects"] == [
         {
             "modification": "AddKeywords",
-            "keywords": ["haste"],
+            "keywords": ["suspend"],
             "duration": "Indefinite",
             "source": "Suspend",
             "timestamp": 7,
-        }
+        },
+        {
+            "modification": "AddKeywords",
+            "keywords": ["haste"],
+            "duration": "Indefinite",
+            "source": "Suspend",
+            "timestamp": 9,
+        },
     ]
     assert "effects" not in other
-    assert LegacyCardView.model_validate(suspended).effects[0].keywords == ["haste"]
+    assert [e.keywords for e in LegacyCardView.model_validate(suspended).effects] == [
+        ["suspend"],
+        ["haste"],
+    ]
     assert LegacyCardView.model_validate(other).effects == []

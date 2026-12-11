@@ -7615,7 +7615,13 @@ fn suspend_haste_is_lost_when_control_changes() {
     );
     s.game_mut().scenario_refresh_priority().unwrap();
     let permanent = permanent_of(&s, card).unwrap();
-    assert_eq!(s.game().state.permanents[permanent].as_ref().unwrap().controller, PlayerId(1));
+    assert_eq!(
+        s.game().state.permanents[permanent]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
     assert!(!keywords(&s, permanent).has(Keyword::Haste));
 }
 
@@ -7629,8 +7635,14 @@ fn suspended_omen_card_may_be_cast_as_its_omen_face() {
     set_time_counters(&mut s, dragon, 1);
     advance_suspend(&mut s, dragon, -1);
     let labels = offer_labels(&s);
-    assert!(labels.iter().any(|label| label.starts_with("Cast Twinmaw")), "{labels:?}");
-    let omen = labels.iter().position(|label| label == "Cast Charring Bite").unwrap();
+    assert!(
+        labels.iter().any(|label| label.starts_with("Cast Twinmaw")),
+        "{labels:?}"
+    );
+    let omen = labels
+        .iter()
+        .position(|label| label == "Cast Charring Bite")
+        .unwrap();
     s.step_action(omen);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     s.step_action(0);
@@ -7840,11 +7852,23 @@ fn new_way_forward_is_not_used_up_by_damage_to_a_blocker() {
     s.declare_block();
     s.advance_to_active_step(1, StepKind::EndOfCombat);
     assert_eq!(s.life(0), 20, "the blocker took the damage, not you");
-    assert_eq!(s.life(1), 20, "the shield was never used, so nothing was paid back");
-    assert_eq!(s.game().state.effects.iter().count(), 1, "the shield remains");
+    assert_eq!(
+        s.life(1),
+        20,
+        "the shield was never used, so nothing was paid back"
+    );
+    assert_eq!(
+        s.game().state.effects.iter().count(),
+        1,
+        "the shield remains"
+    );
     // The shield is on player 0's list; the agent here is the active player 1.
     let observation = Observation::for_player(s.game(), PlayerId(0));
-    assert_eq!(observation.agent.effects.len(), 1, "still shown on the plate");
+    assert_eq!(
+        observation.agent.effects.len(),
+        1,
+        "still shown on the plate"
+    );
 }
 
 /// CR 400.7a: a shield watching a permanent spell as its source keeps
