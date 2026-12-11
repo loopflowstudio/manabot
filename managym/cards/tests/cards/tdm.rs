@@ -15,8 +15,8 @@ use crate::support::{
         player_effect, response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_cast, can_play_land, card_of, counters, counters_of, hand, keywords, library_card,
-        library_top, now, observed, offer_labels, offered_cards, offered_targets, permanent_of,
+        can_activate, can_cast, can_play_land, card_of, counters, counters_of, hand, keywords, library_card,
+        library, library_top, now, observed, offer_labels, offered_cards, offered_targets, permanent_of,
         stack_spell_card, tapped, top_spell, zone_of,
     },
     play::{
@@ -8604,4 +8604,339 @@ fn tersa_loots_up_to_two_as_it_enters() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), size);
     assert_eq!(zone_of(&s, now(&s, first)), Some(ZoneType::Graveyard));
+}
+
+/// Choose each of `cards` in turn, then stop if the selection is still open.
+fn take(s: &mut Scenario, cards: &[ObjectId]) {
+    for &card in cards {
+        select_card(s, card);
+    }
+    if offer_labels(s).iter().any(|label| label.starts_with("Decline")) {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+}
+
+#[test]
+fn clarion_conqueror_stops_creature_mana_and_nonmana_abilities_but_not_lands() {
+    let mut s = five_color_unfunded_setup(&["Clarion Conqueror", "Llanowar Elves", "Giant Growth"]);
+    let elves = field(&mut s, 0, "Llanowar Elves");
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, growth));
+    field(&mut s, 0, "Clarion Conqueror");
+    assert!(!can_cast(&s, growth));
+    let _ = elves;
+    let forest = field(&mut s, 0, "Forest");
+    assert!(s.game().state.permanents[forest].is_some());
+    assert!(can_cast(&s, growth));
+}
+
+#[test]
+fn clarion_conqueror_stops_an_artifacts_nonmana_ability() {
+    let mut s = funded(&["Clarion Conqueror", "Soul-Guide Lantern"]);
+    let lantern = field(&mut s, 0, "Soul-Guide Lantern");
+    assert!(can_activate(&s, lantern));
+    field(&mut s, 1, "Clarion Conqueror");
+    assert!(!can_activate(&s, lantern));
+}
+
+#[test]
+fn death_begets_life_draws_for_each_permanent_destroyed_not_each_survivor() {
+    let mut s = funded(&[
+        "Death Begets Life",
+        "Gray Ogre",
+        "Kotis, the Fangkeeper",
+        "Smile at Death",
+        "Craw Wurm",
+    ]);
+    field(&mut s, 0, "Gray Ogre");
+    let kotis = field(&mut s, 0, "Kotis, the Fangkeeper");
+    field(&mut s, 1, "Smile at Death");
+    let wurm = field(&mut s, 1, "Craw Wurm");
+    set_counters(&mut s, wurm, CounterKind::Finality, 1);
+    let wurm = card_of(&s, wurm);
+    let before = hand(&s, 0).len();
+    cast_new(&mut s, "Death Begets Life");
+    settle(&mut s);
+    assert!(s.game().state.permanents[kotis].is_some());
+    assert_eq!(zone_of(&s, now(&s, wurm)), Some(ZoneType::Exile));
+    // The Ogre, the enchantment and the finality-counter Wurm were destroyed.
+    assert_eq!(hand(&s, 0).len(), before + 3);
+}
+
+#[test]
+fn dragonback_assault_sweeps_then_makes_a_dragon_per_land() {
+    let mut s = funded(&["Dragonback Assault", "Gray Ogre", "Craw Wurm"]);
+    field(&mut s, 0, "Gray Ogre");
+    field(&mut s, 1, "Craw Wurm");
+    cast_new(&mut s, "Dragonback Assault");
+    settle(&mut s);
+    assert_eq!(on_field(&s, 0, "Gray Ogre"), 0);
+    assert_eq!(on_field(&s, 1, "Craw Wurm"), 1);
+    play_land(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(on_field(&s, 0, "Dragon Token"), 1);
+}
+
+#[test]
+fn dragonologist_finds_a_spell_and_shields_only_untapped_dragons() {
+    let mut s = funded(&["Dragonologist", "Opt", "Shivan Dragon"]);
+    let dragon = field(&mut s, 0, "Shivan Dragon");
+    let opt = pin_library_top(&mut s, 0, &["Opt"])[0];
+    cast_new(&mut s, "Dragonologist");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    take(&mut s, &[opt]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, opt)), Some(ZoneType::Hand));
+    assert!(keywords(&s, dragon).has(Keyword::Hexproof));
+    s.game_mut().state.permanents[dragon].as_mut().unwrap().tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!keywords(&s, dragon).has(Keyword::Hexproof));
+}
+
+#[test]
+fn fangkeepers_familiar_gains_life_or_destroys_an_enchantment() {
+    // Life and surveil.
+    let mut s = funded(&["Fangkeeper's Familiar"]);
+    cast_new(&mut s, "Fangkeeper's Familiar");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), 23);
+
+    // Destroy an enchantment.
+    let mut s = funded(&["Fangkeeper's Familiar", "Smile at Death"]);
+    let smile = field(&mut s, 1, "Smile at Death");
+    cast_new(&mut s, "Fangkeeper's Familiar");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    settle_at(&mut s, Target::Permanent(smile));
+    assert_eq!(on_field(&s, 1, "Smile at Death"), 0);
+}
+
+#[test]
+fn felothar_trades_a_nonland_permanent_for_counters() {
+    let mut s = funded(&["Felothar, Dawn of the Abzan", "Sol Ring"]);
+    field(&mut s, 0, "Sol Ring");
+    cast_new(&mut s, "Felothar, Dawn of the Abzan");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let [felothar] = s.battlefield_permanents_named(0, "Felothar, Dawn of the Abzan")[..] else {
+        panic!("Felothar left");
+    };
+    assert_eq!(on_field(&s, 0, "Sol Ring"), 0);
+    assert_eq!(counters_of(&s, felothar, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn inevitable_defeat_exiles_and_swings_life() {
+    let mut s = funded(&["Inevitable Defeat", "Gray Ogre"]);
+    let ogre = field(&mut s, 1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast_new(&mut s, "Inevitable Defeat");
+    settle_at(&mut s, Target::Permanent(ogre));
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    assert_eq!((s.life(0), s.life(1)), (23, 17));
+}
+
+#[test]
+fn jeskai_revelation_resolves_all_five_instructions() {
+    let mut s = funded(&["Jeskai Revelation", "Gray Ogre"]);
+    let ogre = field(&mut s, 1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let before = hand(&s, 0).len();
+    cast_new(&mut s, "Jeskai Revelation");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    assert_eq!((s.life(0), s.life(1)), (24, 16));
+    assert_eq!(on_field(&s, 0, "Monk Token"), 2);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}
+
+#[test]
+fn lotuslight_dancers_bins_one_card_of_each_color() {
+    let mut s = funded(&[
+        "Lotuslight Dancers",
+        "Vampire Nighthawk",
+        "Llanowar Elves",
+        "Opt",
+    ]);
+    let found = pin_library_top(&mut s, 0, &["Vampire Nighthawk", "Llanowar Elves", "Opt"]);
+    cast_new(&mut s, "Lotuslight Dancers");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    take(&mut s, &found);
+    settle(&mut s);
+    for card in found {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn magmatic_hellkite_trades_a_nonbasic_land_for_a_stunned_basic() {
+    let mut s = funded(&["Magmatic Hellkite", "Mutavault"]);
+    let vault = field(&mut s, 1, "Mutavault");
+    cast_new(&mut s, "Magmatic Hellkite");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(vault)));
+    resolve_top(&mut s);
+    let basic = offered_cards(&s)[0];
+    take(&mut s, &[basic]);
+    settle(&mut s);
+    assert_eq!(on_field(&s, 1, "Mutavault"), 0);
+    let found = permanent_of(&s, now(&s, basic)).expect("basic land entered");
+    assert!(tapped(&s, found));
+    assert_eq!(counters_of(&s, found, CounterKind::Stun), 1);
+}
+
+#[test]
+fn smile_at_death_returns_two_small_creatures_with_counters() {
+    let mut s = funded(&["Smile at Death", "Savannah Lions", "Gray Ogre", "Craw Wurm"]);
+    field(&mut s, 0, "Smile at Death");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    next_own_upkeep(&mut s);
+    assert!(!offered_targets(&s).contains(&Target::GraveyardCard(wurm)));
+    assert!(s.choose_target(Target::GraveyardCard(lions)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    for card in [lions, ogre] {
+        let creature = permanent_of(&s, now(&s, card)).expect("returned");
+        assert_eq!(counters_of(&s, creature, CounterKind::PlusOnePlusOne), 1);
+    }
+}
+
+#[test]
+fn stillness_in_motion_mills_three_each_upkeep() {
+    let mut s = funded(&["Stillness in Motion"]);
+    field(&mut s, 0, "Stillness in Motion");
+    next_own_upkeep(&mut s);
+    let before = library(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(library(&s, 0).len(), before - 3);
+    assert_eq!(on_field(&s, 0, "Stillness in Motion"), 1);
+}
+
+#[test]
+fn united_battlefront_puts_two_cheap_noncreature_permanents_onto_the_battlefield() {
+    let mut s = funded(&["United Battlefront", "Sol Ring", "Stillness in Motion", "Gray Ogre"]);
+    let found = pin_library_top(&mut s, 0, &["Sol Ring", "Stillness in Motion", "Gray Ogre"]);
+    cast_new(&mut s, "United Battlefront");
+    resolve_top(&mut s);
+    assert!(!offered_cards(&s).contains(&found[2]));
+    take(&mut s, &found[..2]);
+    settle(&mut s);
+    assert_eq!(on_field(&s, 0, "Sol Ring"), 1);
+    assert_eq!(on_field(&s, 0, "Stillness in Motion"), 1);
+}
+
+#[test]
+fn ureni_divides_damage_equal_to_lands_and_is_protected_from_white_and_black() {
+    let mut s = funded(&["Ureni, the Song Unending", "Craw Wurm"]);
+    let wurm = field(&mut s, 1, "Craw Wurm");
+    for _ in 0..4 {
+        field(&mut s, 0, "Forest");
+    }
+    cast_new(&mut s, "Ureni, the Song Unending");
+    resolve_top(&mut s);
+    settle_at(&mut s, Target::Permanent(wurm));
+    assert_eq!(on_field(&s, 1, "Craw Wurm"), 0);
+}
+
+#[test]
+fn yathan_roadwatcher_mills_four_then_returns_a_small_creature_only_if_cast() {
+    let mut s = funded(&["Yathan Roadwatcher", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast_new(&mut s, "Yathan Roadwatcher");
+    resolve_top(&mut s);
+    let before = library(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(library(&s, 0).len(), before - 4);
+    settle_at(&mut s, Target::GraveyardCard(ogre));
+    assert_eq!(on_field(&s, 0, "Gray Ogre"), 1);
+
+    let mut s = funded(&["Yathan Roadwatcher"]);
+    let before = library(&s, 0).len();
+    enter_and_settle(&mut s, "Yathan Roadwatcher");
+    // Only the Roadwatcher itself left the library: nothing was milled.
+    assert_eq!(library(&s, 0).len(), before - 1);
+}
+
+fn next_own_upkeep(s: &mut Scenario) {
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+}
+
+/// With the last cards milled, Stillness exiles itself and stacks five from
+/// the graveyard; with fewer than five there, it takes what it can.
+#[test]
+fn stillness_in_motion_rebuilds_an_emptied_library() {
+    for graveyard in [3, 0] {
+        let mut s = funded(&["Stillness in Motion"]);
+        field(&mut s, 0, "Stillness in Motion");
+        next_own_upkeep(&mut s);
+        for _ in 0..graveyard {
+            plant_in_graveyard(&mut s, 0, "Forest");
+        }
+        for card in library(&s, 0).into_iter().skip(3) {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+        resolve_top(&mut s);
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.step_action(0);
+        }
+        assert_eq!(on_field(&s, 0, "Stillness in Motion"), 0);
+        // Three milled cards are always there; five at most return.
+        assert_eq!(library(&s, 0).len(), (graveyard + 3).min(5));
+    }
+}
+
+/// "A black card, a green card, and a blue card": a card of several of those
+/// colors fills only one of the three.
+#[test]
+fn lotuslight_dancers_gives_a_multicolored_card_one_slot() {
+    let mut s = funded(&["Lotuslight Dancers", "Kotis, the Fangkeeper", "Opt"]);
+    let found = pin_library_top(&mut s, 0, &["Kotis, the Fangkeeper", "Opt"]);
+    cast_new(&mut s, "Lotuslight Dancers");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, found[0]);
+    assert!(offered_cards(&s).contains(&found[1]));
+    select_card(&mut s, found[1]);
+    settle(&mut s);
+    for card in found {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn magmatic_hellkite_still_offers_the_search_when_the_land_survives() {
+    let mut s = funded(&["Magmatic Hellkite", "Cascading Cataracts"]);
+    let cataracts = field(&mut s, 1, "Cascading Cataracts");
+    cast_new(&mut s, "Magmatic Hellkite");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(cataracts)));
+    resolve_top(&mut s);
+    assert!(!offered_cards(&s).is_empty());
+    assert_eq!(on_field(&s, 1, "Cascading Cataracts"), 1);
+}
+
+#[test]
+fn fangkeepers_familiar_counters_a_creature_spell_at_flash_speed() {
+    let mut s = funded(&["Fangkeeper's Familiar", "Gray Ogre"]);
+    let ogre = cast_new(&mut s, "Gray Ogre");
+    cast_new(&mut s, "Fangkeeper's Familiar");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
 }

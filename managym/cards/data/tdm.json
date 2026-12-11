@@ -1242,6 +1242,27 @@
     "text_box": "Channeled Dragonfire deals 2 damage to any target.\nHarmonize {5}{R}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
   },
   {
+    "key": "tdm.clarion_conqueror",
+    "scryfall_id": "f892d156-371c-4391-8ae6-25513c5032b0",
+    "name": "Clarion Conqueror",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {
+          "Matching": {"predicate": {"card_types_any": ["Artifact", "Creature", "Planeswalker"]}}
+        },
+        "kind": "CantActivateAbilities"
+      }
+    ],
+    "text_box": "Flying\nActivated abilities of artifacts, creatures, and planeswalkers can't be activated."
+  },
+  {
     "key": "tdm.constrictor_sage",
     "scryfall_id": "b2f160d7-c832-4b83-8f2e-aaeb190add3f",
     "name": "Constrictor Sage",
@@ -1601,6 +1622,24 @@
     "text_box": "Vigilance\nMobilize 3 (Whenever this creature attacks, create three tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)"
   },
   {
+    "key": "tdm.death_begets_life",
+    "scryfall_id": "1faab43d-587d-44f6-9516-c8e3965bbc20",
+    "name": "Death Begets Life",
+    "mana_cost": "{5}{U}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Enchantment"]}
+        }
+      },
+      {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}
+    ],
+    "text_box": "Destroy all creatures and enchantments. Draw a card for each permanent destroyed this way."
+  },
+  {
     "key": "tdm.defibrillating_current",
     "scryfall_id": "bf3a18cf-03db-4eb0-8d53-0c1a71e184da",
     "name": "Defibrillating Current",
@@ -1882,6 +1921,45 @@
     "text_box": "Reach, vigilance, deathtouch"
   },
   {
+    "key": "tdm.dragonback_assault",
+    "scryfall_id": "d54cc838-d79d-433a-99fb-d6e4d1c1431d",
+    "name": "Dragonback Assault",
+    "mana_cost": "{3}{U}{R}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker"]
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.dragon_4_4_r_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, it deals 3 damage to each creature and each planeswalker.\nLandfall — Whenever a land you control enters, create a 4/4 red Dragon creature token with flying."
+  },
+  {
     "key": "tdm.dragonback_lancer",
     "scryfall_id": "0200a8c5-3293-48d0-a523-ba148680f588",
     "name": "Dragonback Lancer",
@@ -2054,6 +2132,64 @@
       }
     ],
     "text_box": "Equipped creature gets +2/+2 and has hexproof from monocolored.\nEquip {4}. This ability costs {1} less to activate for each color of the creature it targets."
+  },
+  {
+    "key": "tdm.dragonologist",
+    "scryfall_id": "8810ebb4-9e51-46f0-a54a-a0b4d77b762a",
+    "name": "Dragonologist",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 6},
+              "predicate": {
+                "any_of": [{"card_types_any": ["Instant", "Sorcery"]}, {"subtype": "Dragon"}]
+              },
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"none_of": [{"tapped": true}], "subtype": "Dragon"}
+          }
+        },
+        "keywords": ["hexproof"]
+      }
+    ],
+    "text_box": "When this creature enters, look at the top six cards of your library. You may reveal an instant, sorcery, or Dragon card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nUntapped Dragons you control have hexproof."
   },
   {
     "key": "tdm.dragonstorm_forecaster",
@@ -2488,6 +2624,111 @@
       }
     ],
     "text_box": "At the beginning of your upkeep, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{T}: Create a 2/2 black Zombie Druid creature token. Activate only during your turn and only if a card left your graveyard this turn."
+  },
+  {
+    "key": "tdm.fangkeepers_familiar",
+    "scryfall_id": "655fa2e1-3e1c-424c-b17a-daa7b8fface4",
+    "name": "Fangkeeper's Familiar",
+    "mana_cost": "{1}{U}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "GainLife", "amount": 3}, {"effect": "Surveil", "count": 3}],
+                [
+                  {
+                    "effect": "Destroy",
+                    "what": {
+                      "select": "Target",
+                      "zones": ["Battlefield"],
+                      "card_type": "Enchantment"
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "Counter",
+                    "what": {"select": "Target", "zones": ["Stack"], "card_type": "Creature"}
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, choose one —\n• You gain 3 life and surveil 3. (Look at the top three cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\n• Destroy target enchantment.\n• Counter target creature spell."
+  },
+  {
+    "key": "tdm.felothar_dawn_of_the_abzan",
+    "scryfall_id": "83e11f20-6524-4fba-9603-0b97e2d69aac",
+    "name": "Felothar, Dawn of the Abzan",
+    "mana_cost": "{W}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"card_type": "Land"}]
+                }
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "PutCounters",
+                      "on": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Creature"
+                        }
+                      },
+                      "kind": "plus_one_plus_one",
+                      "amount": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhenever Felothar enters or attacks, you may sacrifice a nonland permanent. When you do, put a +1/+1 counter on each creature you control."
   },
   {
     "key": "tdm.feral_deathgorger",
@@ -3544,6 +3785,24 @@
     "text_box": "When this creature enters, return target creature an opponent controls to its owner's hand."
   },
   {
+    "key": "tdm.inevitable_defeat",
+    "scryfall_id": "9d677980-b608-407e-9f17-790a81263f15",
+    "name": "Inevitable Defeat",
+    "mana_cost": "{1}{W}{B}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Exile"
+      },
+      {"effect": "LoseLife", "player": "TargetController", "amount": 3},
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nExile target nonland permanent. Its controller loses 3 life and you gain 3 life."
+  },
+  {
     "key": "tdm.inspirited_vanguard",
     "scryfall_id": "c642d6ac-f0f0-4b4c-a7ee-50631531f6d1",
     "name": "Inspirited Vanguard",
@@ -3729,6 +3988,37 @@
       }
     ],
     "text_box": "When this artifact enters, search your library for a basic Island, Mountain, or Plains card, reveal it, put it into your hand, then shuffle.\n{1}{U}{R}{W}, {T}, Sacrifice this artifact: Create two 1/1 white Bird creature tokens with flying. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.jeskai_revelation",
+    "scryfall_id": "3cac0ad3-5107-4ed6-a688-d44bbd65e407",
+    "name": "Jeskai Revelation",
+    "mana_cost": "{4}{W}{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield", "Stack"]}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Hand"},
+      {"effect": "DealDamage", "amount": 4, "what": {"ClauseTarget": 1}},
+      {"effect": "CreateToken", "token": "token.monk_1_1_w_prowess", "count": 2},
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "GainLife", "amount": 4}
+    ],
+    "text_box": "Return target spell or permanent to its owner's hand. Jeskai Revelation deals 4 damage to any target. Create two 1/1 white Monk creature tokens with prowess. Draw two cards. You gain 4 life."
   },
   {
     "key": "tdm.jeskai_shrinekeeper",
@@ -4251,6 +4541,42 @@
     "text_box": "Put a +1/+1 counter on target creature. It gains flying and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
   },
   {
+    "key": "tdm.lotuslight_dancers",
+    "scryfall_id": "82aa2593-4a79-46f1-a2bd-b71fb504d0ab",
+    "name": "Lotuslight Dancers",
+    "mana_cost": "{2}{U}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Bard"],
+    "power": 3,
+    "toughness": 6,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "slots": [
+                {"colors_any": ["Black"]},
+                {"colors_any": ["Green"]},
+                {"colors_any": ["Blue"]}
+              ],
+              "max": 3,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhen this creature enters, search your library for a black card, a green card, and a blue card. Put those cards into your graveyard, then shuffle."
+  },
+  {
     "key": "tdm.loxodon_battle_priest",
     "scryfall_id": "a527cdb0-f54a-4b53-83a0-6b3e8cafa45e",
     "name": "Loxodon Battle Priest",
@@ -4428,6 +4754,60 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Dragon spell or an Omen spell.\n{4}, {T}, Sacrifice this land: Search your library for a Dragon card, reveal it, put it into your hand, then shuffle."
+  },
+  {
+    "key": "tdm.magmatic_hellkite",
+    "scryfall_id": "b3b3aec8-d931-4c7f-86b5-1e7dfb717b59",
+    "name": "Magmatic Hellkite",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"supertype": "basic"}],
+                "card_type": "Land"
+              }
+            },
+            {
+              "effect": "ForPlayer",
+              "player": "TargetController",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": "Selected",
+                      "to": "Battlefield",
+                      "tapped": true,
+                      "with_counters": [{"kind": "stun"}]
+                    },
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, destroy target nonbasic land an opponent controls. Its controller searches their library for a basic land card, puts it onto the battlefield tapped with a stun counter on it, then shuffles. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
     "key": "tdm.mammoth_bellow",
@@ -6919,6 +7299,39 @@
     "text_box": "Trample\nWhen this creature enters, each opponent loses 2 life and you gain 2 life."
   },
   {
+    "key": "tdm.smile_at_death",
+    "scryfall_id": "ae2da18f-0d7d-446c-b463-8bf170ed95da",
+    "name": "Smile at Death",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature",
+                  "max_power": 2
+                },
+                "max": 2
+              },
+              "effects": [
+                {"effect": "Move", "what": "Targets", "to": "Battlefield"},
+                {"effect": "PutCounters", "on": "Moved", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, return up to two target creature cards with power 2 or less from your graveyard to the battlefield. Put a +1/+1 counter on each of those creatures."
+  },
+  {
     "key": "tdm.snowmelt_stag",
     "scryfall_id": "a6b3b131-704a-4586-84f8-db465cd4a277",
     "name": "Snowmelt Stag",
@@ -7264,6 +7677,45 @@
       }
     ],
     "text_box": "Flash\nThis spell costs {1} less to cast for each attacking creature.\nWhen this enchantment enters, exile target artifact or creature an opponent controls until this enchantment leaves the battlefield."
+  },
+  {
+    "key": "tdm.stillness_in_motion",
+    "scryfall_id": "a6289251-17e4-4987-96b9-2fb1a8f90e2a",
+    "name": "Stillness in Motion",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Objects", "of": {"Zone": "Library"}},
+                "op": "Eq",
+                "right": 0
+              },
+              "then": [
+                {"effect": "Move", "what": "This", "to": "Exile"},
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Graveyard"},
+                  "min": 5,
+                  "max": 5,
+                  "effects": [
+                    {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, mill three cards. Then if your library has no cards in it, exile this enchantment and put five cards from your graveyard on top of your library in any order."
   },
   {
     "key": "tdm.stormbeacon_blade",
@@ -8521,6 +8973,33 @@
     "text_box": "Draw a card.\nHarmonize {5}{U} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
   },
   {
+    "key": "tdm.united_battlefront",
+    "scryfall_id": "dff398be-4ba4-4976-9acc-be99d2e07a61",
+    "name": "United Battlefront",
+    "mana_cost": "{3}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 7},
+        "predicate": {
+          "none_of": [{"card_type": "Creature"}, {"card_type": "Land"}],
+          "card_types_any": ["Artifact", "Battle", "Enchantment", "Planeswalker"]
+        },
+        "max_mana_value": 3,
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ],
+        "if_declined": [
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Look at the top seven cards of your library. Put up to two noncreature, nonland permanent cards with mana value 3 or less from among them onto the battlefield. Put the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "tdm.unrooted_ancestor",
     "scryfall_id": "6394b125-21a8-4439-9958-94b76684138e",
     "name": "Unrooted Ancestor",
@@ -8580,6 +9059,52 @@
       }
     ],
     "text_box": "When this creature enters, it deals 5 damage to target creature an opponent controls that was dealt damage this turn."
+  },
+  {
+    "key": "tdm.ureni_the_song_unending",
+    "scryfall_id": "227802c0-4ff6-43a8-a850-ed0f546dc5ac",
+    "name": "Ureni, the Song Unending",
+    "mana_cost": "{5}{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Dragon"],
+    "power": 10,
+    "toughness": 10,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Creature", "Planeswalker"]
+                },
+                "max": 2147483647,
+                "division": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  }
+                }
+              },
+              "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Protection": {"Color": "White"}}, {"Protection": {"Color": "Black"}}],
+    "text_box": "Flying, protection from white and from black\nWhen Ureni enters, it deals X damage divided as you choose among any number of target creatures and/or planeswalkers your opponents control, where X is the number of lands you control."
   },
   {
     "key": "tdm.urenis_rebuff",
@@ -9166,6 +9691,49 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nExile target creature or planeswalker."
+  },
+  {
+    "key": "tdm.yathan_roadwatcher",
+    "scryfall_id": "8e77339b-dd82-481c-9ee2-4156ca69ad35",
+    "name": "Yathan Roadwatcher",
+    "mana_cost": "{1}{W}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {"effect": "MillCards", "count": 4},
+            {
+              "effect": "WhenYouDo",
+              "program": [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "card_type": "Creature",
+                      "max_mana_value": 3
+                    },
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, if you cast it, mill four cards. When you do, return target creature card with mana value 3 or less from your graveyard to the battlefield."
   },
   {
     "key": "tdm.yathan_tombguard",
