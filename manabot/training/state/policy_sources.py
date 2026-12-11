@@ -116,6 +116,7 @@ def learner_digest(
                 "threads",
                 "run_settings",
                 "checkpoint_learner",
+                "checkpoint_every_seconds",
                 "collection_rows",
                 "bootstrap_rows",
                 "learner_rows",

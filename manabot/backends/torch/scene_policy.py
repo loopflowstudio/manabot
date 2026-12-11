@@ -749,9 +749,13 @@ class SceneInference:
         self.policy = policy
         self.compiled = compiled
         self.card_vectors: dict[int, Tensor] = {}
+        self.card_vector_hits = 0
+        self.card_vector_misses = 0
 
     def close(self) -> None:
         self.card_vectors.clear()
+        self.card_vector_hits = 0
+        self.card_vector_misses = 0
 
     def score_board(
         self, scene: SceneBatch[Tensor], programs: Tensor, max_nodes: int
@@ -784,6 +788,8 @@ class SceneInference:
         missing = tuple(
             dict.fromkeys(d for d in definitions if d not in self.card_vectors)
         )
+        self.card_vector_misses += len(missing)
+        self.card_vector_hits += len(definitions) - len(missing)
         if missing:
             encoded = self.policy.encode_card_rules(missing, compiled=self.compiled)
             self.card_vectors.update(zip(missing, encoded.unbind(), strict=True))

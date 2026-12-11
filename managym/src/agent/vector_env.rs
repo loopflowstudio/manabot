@@ -247,6 +247,14 @@ pub struct SlotRanges {
 }
 
 impl SlotRanges {
+    fn new(slots: usize, threads: usize) -> Self {
+        Self {
+            threads,
+            width: slots / threads,
+            wider: slots % threads,
+        }
+    }
+
     #[cfg(feature = "python")]
     pub fn partitions(self) -> usize {
         self.threads
@@ -711,11 +719,7 @@ impl VectorEnv {
     }
 
     pub fn slot_ranges(&self) -> SlotRanges {
-        SlotRanges {
-            threads: self.threads,
-            width: self.len() / self.threads,
-            wider: self.len() % self.threads,
-        }
+        SlotRanges::new(self.len(), self.threads)
     }
 
     /// Override the reset stride before dealing the first vector roots.

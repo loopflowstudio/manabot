@@ -8,7 +8,6 @@ from collections.abc import Callable, Sequence
 from contextlib import closing, nullcontext
 from dataclasses import dataclass, field, replace
 from functools import partial
-from itertools import islice
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -19,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 import torch
 
 from manabot.backends.torch import rl, runtime
-from manabot.backends.torch.arrays import to_numpy
+from manabot.backends.torch.arrays import on_device, to_numpy
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner, update_ema
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
@@ -66,15 +65,16 @@ from manabot.training.updates.search_target import (
     update_search_target_iteration,
 )
 import managym
-from managym.decision import DecisionFrame
 from managym.search import (
+    _ROLLOUT_SEED_SALT,
+    _WORLD_SEED_SALT,
+    FORWARD_ROWS,
     Evaluate,
     FloatArray,
     RolloutValues,
     Root,
     SearchBudget,
-    SearchError,
-    physical_search_worlds,
+    _RolloutVectorCache,
     policy_probabilities,
     restrict_prior,
     rollout_values,
@@ -97,6 +97,7 @@ class SearchTeacher(SearchBudget, BaseModel):
     prior_floor: float = Field(default=0.01, ge=0, le=1)
     alpha: float = Field(default=0.02, ge=0)
     beta: float = Field(default=0.02, gt=0)
+    rollout_mana_payment: managym.ManaPayment | None = "auto"
 
     @field_validator("gate")
     @classmethod
@@ -120,6 +121,7 @@ class SearchExit(BaseModel):
     # None collects just the initial cohort, for whole-game throughput cells.
     batch_roots: int | None = Field(default=2048, ge=1)
     search_streams: int = Field(default=64, ge=1)
+    forward_rows: int = Field(default=FORWARD_ROWS, ge=1)
     hybrid_rl_steps: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
@@ -191,6 +193,8 @@ class SearchCollection:
     root_position_sum: float
     game_errors: GameErrorState
     phases: dict[str, float]
+    card_vector_hits: int = 0
+    card_vector_misses: int = 0
 
 
 @dataclass
@@ -200,38 +204,6 @@ class GameTrace:
     started: float = field(default_factory=perf_counter)
     actions: list[int] = field(default_factory=list)
     pending: list[SearchTarget] = field(default_factory=list)
-
-
-def search_root(
-    snapshot: managym.GameSnapshot,
-    setup: managym.GameSetup,
-    actions: list[int],
-    worlds: int,
-    seed: int,
-    check: Callable[[], None],
-) -> Root:
-    engine = snapshot.restore()
-    live_frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
-    viewer = live_frame.actor
-    hidden = engine.hypothesize_decklist(
-        engine.known_decklist(viewer), setup[1 - viewer].deck, seed
-    )
-    frame = DecisionFrame.from_json(hidden.semantic_decision_frame_json())
-    if frame.actor != viewer or frame.offers != live_frame.offers:
-        raise SearchError("exit_offer_mismatch", "Hypothesis changed the live offers.")
-    samples = list(
-        islice(
-            physical_search_worlds(
-                hidden,
-                frame,
-                hidden.semantic_viewer_state_hash(viewer),
-                seed=seed,
-                check=check,
-            ),
-            worlds,
-        )
-    )
-    return Root.from_physical_worlds(viewer, samples, actions)
 
 
 def _action_overflow(base: SelfPlay) -> Literal["error", "first-legal"]:
@@ -334,17 +306,46 @@ def evaluate_search_batch(
 ) -> tuple[np.ndarray, np.ndarray]:
     if isinstance(batch, SceneRows):
         assert isinstance(inference, SceneInference)
+        device = inference.policy.words.weight.device
+        cuda_timing = profiler.enabled and device.type == "cuda"
         with profiler.track("forward"), learner.forward_precision():
-            logits, values = inference.evaluate_rows(batch)
-        illegal = np.arange(logits.shape[1]) >= batch.action_counts[:, None]
-        finite = (np.isfinite(logits) | illegal).all(-1) & np.isfinite(values)
-        rl.require(
-            torch.from_numpy(finite),
-            "nonfinite_search_forward",
-            logits=torch.from_numpy(logits),
-            value=torch.from_numpy(values),
-        )
-        return logits, values.clip(-1, 1) if clip_value else values
+            with profiler.track("prepare"):
+                inputs = on_device(
+                    inference.policy.prepare(batch, inference=True), device
+                )
+            with profiler.track("model_and_check"):
+                if cuda_timing:
+                    stream = torch.cuda.current_stream(device)
+                    model_start = torch.cuda.Event(enable_timing=True)
+                    model_end = torch.cuda.Event(enable_timing=True)
+                    model_start.record(stream)
+                logits, values = inference.forward_distribution(inputs)
+                logits = logits.float().masked_fill(~inputs.legal, -torch.inf)
+                scores = values[:, 0].float()
+                if cuda_timing:
+                    model_end.record(stream)
+            with profiler.track("readback"):
+                output = to_numpy(torch.cat((logits, scores[:, None]), dim=1))
+                policy, value = output[:, :-1], output[:, -1]
+                legal = (
+                    np.arange(policy.shape[1])
+                    < np.asarray(batch.action_counts)[:, None]
+                )
+                ok = (np.isfinite(policy) | ~legal).all(axis=1) & np.isfinite(value)
+                if not ok.all():
+                    raise rl.NumericalError(
+                        "nonfinite_search_forward",
+                        {
+                            "logits": logits,
+                            "value": scores,
+                            "failed": torch.from_numpy(~ok),
+                        },
+                    )
+                if clip_value:
+                    np.clip(value, -1, 1, out=value)
+        if cuda_timing:
+            profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
+        return policy, value
     assert isinstance(inference, PolicyInference)
     with (
         profiler.track("forward"),
@@ -363,23 +364,30 @@ def evaluate_search_batch(
             logits, scores = learner.agent(prepared)
             if cuda_timing:
                 model_end.record(stream)
-            rl.require(
-                (torch.isfinite(logits) | ~prepared.legal).all(-1)
-                & torch.isfinite(scores),
-                "nonfinite_search_forward",
-                logits=logits,
-                value=scores,
-            )
-        if cuda_timing:
-            # The finite check already waits for the stream. The events bracket
-            # model execution separately from queued observation copies.
-            profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
         with profiler.track("readback"):
-            # The scalar head is unconstrained; continuation outcomes are signed.
-            scores = scores.float()
-            return to_numpy(logits), to_numpy(
-                scores.clamp(-1, 1) if clip_value else scores
+            output = to_numpy(
+                torch.cat((logits.float(), scores.float()[:, None]), dim=1)
             )
+            policy, value = output[:, :-1], output[:, -1]
+            legal = (
+                np.arange(policy.shape[1]) < np.asarray(batch.action_counts)[:, None]
+            )
+            ok = (np.isfinite(policy) | ~legal).all(axis=1) & np.isfinite(value)
+            if not ok.all():
+                raise rl.NumericalError(
+                    "nonfinite_search_forward",
+                    {
+                        "logits": logits,
+                        "value": scores,
+                        "failed": torch.from_numpy(~ok),
+                    },
+                )
+            # The scalar head is unconstrained; continuation outcomes are signed.
+            if clip_value:
+                np.clip(value, -1, 1, out=value)
+        if cuda_timing:
+            profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
+        return policy, value
 
 
 def select_search_roots(
@@ -433,7 +441,7 @@ def select_search_roots(
                     slot,
                     row,
                     retained,
-                    prior,
+                    prior.copy(),  # The target outlives this wave's padded policy batch.
                     float(raw_values[row]),
                     int(rng.integers(2**63)),
                     None,
@@ -487,32 +495,45 @@ def determinize_search_roots(
 ) -> list[DeterminizedRoot]:
     if not selected:
         return []
-    mask = [False] * len(traces)
-    for decision in selected:
-        mask[decision.slot] = True
     roots = []
     with profiler.track("determinization"):
-        snapshots = vector.snapshot_slots(mask)
+        actors = vector.current_agent_indices()
+        requests = []
         for decision in selected:
-            snapshot = snapshots[decision.slot]
-            assert snapshot is not None
-            try:
-                root = search_root(
-                    snapshot,
-                    traces[decision.slot].setup,
-                    decision.actions,
-                    world_count(len(decision.actions)),
+            slot = decision.slot
+            viewer = actors[slot]
+            if viewer not in (0, 1):
+                raise managym.AgentError(f"selected slot {slot} has no current actor")
+            world_rng = np.random.default_rng(decision.seed ^ _WORLD_SEED_SALT)
+            requests.append(
+                (
+                    slot,
+                    traces[slot].setup[1 - viewer].deck,
                     decision.seed,
-                    check,
+                    world_rng.integers(
+                        0, 2**63, size=world_count(len(decision.actions))
+                    ).tolist(),
                 )
-            except (
-                managym.InfeasibleHypothesis,
-                managym.SamplingExhausted,
-                managym.AgentError,
-                SearchError,
-            ):
-                continue
-            roots.append(DeterminizedRoot(decision, root))
+            )
+        check()
+        samples = vector._sample_closed_deck_worlds(requests)
+        check()
+        for decision, sample in zip(selected, samples, strict=True):
+            if sample is not None:
+                viewer, offer_count, snapshots = sample
+                # Draw for all native offers before taking the retained prefix.
+                rollout_rng = np.random.default_rng(decision.seed ^ _ROLLOUT_SEED_SALT)
+                branch_seeds = rollout_rng.integers(
+                    0, 2**63, size=(len(snapshots), offer_count)
+                )[:, decision.actions].tolist()
+                root = Root(
+                    viewer,
+                    snapshots,
+                    [1 / len(snapshots)] * len(snapshots),
+                    decision.actions,
+                    branch_seeds,
+                )
+                roots.append(DeterminizedRoot(decision, root))
     return roots
 
 
@@ -524,6 +545,9 @@ def score_search_roots(
     layout: managym.ObservationLayout | SceneSpace,
     profiler: Profiler,
     check: Callable[[], None],
+    *,
+    forward_rows: int = FORWARD_ROWS,
+    vector_cache: _RolloutVectorCache | None = None,
 ) -> list[RolloutValues]:
     if not roots:
         return []
@@ -535,23 +559,47 @@ def score_search_roots(
             assert bucket is not None
             limits.append(bucket.turn_number + teacher.turn_horizon)
 
+    # Keep each root's worlds together for split-half targets. The locked
+    # teacher fits a single root under this budget at the recipe's action cap.
+    max_wave_slots = max(2048, 2 * forward_rows)
+    results = []
+    # Scene rows carry their turns.
+    reader = (
+        turn_reader(layout)
+        if limits is not None and isinstance(layout, managym.ObservationLayout)
+        else None
+    )
     with profiler.track("rollouts"):
-        return rollout_values(
-            [item.root for item in roots],
-            evaluate,
-            layout,
-            depth=teacher.depth,
-            threads=base.workers,
-            forward_rows=512,
-            action_overflow=_action_overflow(base),
-            check=check,
-            profiler=profiler,
-            _turn_limits=limits,
-            # Scene rows carry their turns.
-            _read_turns=turn_reader(layout)
-            if limits is not None and isinstance(layout, managym.ObservationLayout)
-            else None,
-        )
+        start = 0
+        while start < len(roots):
+            stop = start
+            slots = 0
+            while stop < len(roots):
+                root = roots[stop].root
+                branches = len(root.worlds) * len(root.actions)
+                if stop > start and slots + branches > max_wave_slots:
+                    break
+                slots += branches
+                stop += 1
+            results.extend(
+                rollout_values(
+                    [item.root for item in roots[start:stop]],
+                    evaluate,
+                    layout,
+                    depth=teacher.depth,
+                    threads=base.workers,
+                    forward_rows=forward_rows,
+                    action_overflow=_action_overflow(base),
+                    check=check,
+                    profiler=profiler,
+                    _turn_limits=limits[start:stop] if limits is not None else None,
+                    _read_turns=reader,
+                    _rollout_mana_payment=teacher.rollout_mana_payment,
+                    _vector_cache=vector_cache,
+                )
+            )
+            start = stop
+    return results
 
 
 def start_search_games(
@@ -667,7 +715,9 @@ def collect_search_targets(
             else agent.inference_scope(layout=collection_layout(base))
         )
         # The scope closes here, before the update steps the cached weights.
-        with scope as inference:
+        card_vector_hits = 0
+        card_vector_misses = 0
+        with scope as inference, _RolloutVectorCache() as rollout_vectors:
             evaluate = partial(evaluate_search_batch, learner, inference, profiler)
             evaluate_raw = partial(evaluate, clip_value=False)
             while any(active):
@@ -705,7 +755,15 @@ def collect_search_targets(
                     vector, traces, selected.roots, teacher.world_count, profiler, check
                 )
                 scores = score_search_roots(
-                    base, teacher, roots, evaluate, layout, profiler, check
+                    base,
+                    teacher,
+                    roots,
+                    evaluate,
+                    layout,
+                    profiler,
+                    check,
+                    forward_rows=settings.forward_rows,
+                    vector_cache=rollout_vectors,
                 )
                 actions = selected.actions
                 contested += selected.contested
@@ -820,6 +878,9 @@ def collect_search_targets(
                     for slot in finished:
                         active[slot] = True
                         traces[slot] = GameTrace(setups[slot], seeds[slot])
+            if isinstance(inference, SceneInference):
+                card_vector_hits = inference.card_vector_hits
+                card_vector_misses = inference.card_vector_misses
         runtime.synchronize(base.device)
     return SearchCollection(
         targets,
@@ -835,6 +896,8 @@ def collect_search_targets(
         root_position_sum,
         errors,
         profiler.flame_seconds(),
+        card_vector_hits,
+        card_vector_misses,
     )
 
 
@@ -918,6 +981,10 @@ def search_exit_step(
             "exit/games": collection.games,
         }
     )
+    lookups = collection.card_vector_hits + collection.card_vector_misses
+    if lookups > 0:
+        row["perf/card_vector_cache_hit_rate"] = collection.card_vector_hits / lookups
+        row["perf/card_vector_cache_misses"] = collection.card_vector_misses
     runtime.reset_peak_memory(base.device)
     if targets:
         quality = search_target_quality(

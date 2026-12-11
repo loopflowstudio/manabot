@@ -29,6 +29,9 @@ and the ExIt throughput prerequisites from `04d456` (persistent rollout
 
 from dataclasses import dataclass
 from decimal import Decimal
+import json
+import os
+from time import perf_counter
 from typing import Literal, get_args
 
 from etude import Resources
@@ -45,23 +48,48 @@ from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score, Series, markdown_file
 from etude.spec import Input, Variable
-from etude.train.tracking import track
+from etude.stopping import Stopped
+from etude.train.tracking import TrainingRun, track
+import numpy as np
 from pydantic import Field
+import torch
 
+from manabot.backends.torch import runtime
+from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import tla_trophy_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.tla_control import DEFAULT_EVAL_RESOURCES
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
+from manabot.infra.files import atomic_json
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.learning import DampedPolicyLearning
-from manabot.training.loops.search_exit import SearchExit, SearchTeacher, search_exit
-from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
+from manabot.training.loops.search_exit import (
+    SearchExit,
+    SearchTeacher,
+    search_exit,
+    search_exit_step,
+)
+from manabot.training.loops.self_play import (
+    CLOCKS,
+    Counts,
+    SelfPlay,
+    clocks,
+    close_collector,
+    create,
+    device_settings,
+    game_attempts,
+    resource_metrics,
+    sample_resources,
+    self_play,
+    self_play_collector,
+    step,
+)
 from manabot.training.panels import ML, PERF
-from manabot.training.state.game_errors import GameErrorPolicy
+from manabot.training.state.game_errors import GameErrorPolicy, GameErrorState
 from manabot.training.updates.search_target import SearchTargetLearning
 
 Stage = Literal["anchor", "probe", "train", "evaluate"]
@@ -239,6 +267,8 @@ def settings(config: Config) -> SelfPlay:
         return base.model_copy(
             update={
                 "model": None,
+                "observation": None,
+                "decisions": DecisionSettings.from_config(base.v11_observation),
                 "scene": SceneConfig(
                     width=32,
                     heads=2,
@@ -308,20 +338,276 @@ def settings(config: Config) -> SelfPlay:
     )
 
 
-def _require_scene_exit_prerequisites() -> None:
-    """Fail fast with an actionable message if called before 15c5b2 + 04d456 land."""
-    missing = []
-    if "rollout_mana_payment" not in SearchTeacher.model_fields:
-        missing.append("SearchTeacher.rollout_mana_payment (04d456 throughput PR)")
-    if "forward_rows" not in SearchExit.model_fields:
-        missing.append("SearchExit.forward_rows (04d456 throughput PR)")
-    if "checkpoint_every_seconds" not in SelfPlay.model_fields:
-        missing.append("SelfPlay.checkpoint_every_seconds (04d456 throughput PR)")
-    if missing:
-        raise NotImplementedError(
-            "Scene ExIt execution waits for sibling task 15c5b2 (Scene search parity) "
-            "and the ExIt throughput prerequisites: " + ", ".join(missing)
+def _dynamo_unique_graphs() -> int:
+    try:
+        return int(torch._dynamo.utils.counters["stats"]["unique_graphs"])
+    except Exception:
+        return 0
+
+
+def _run_probe(config: Config, run: TrainingRun) -> None:
+    """Measure pure-RL and Scene ExIt throughput, phases, memory, and GPU util."""
+    base = settings(config)
+    if not config.fixture:
+        base = base.model_copy(update={"pretrained": run.input("anchor.safetensors")})
+    assert isinstance(base.learning, DampedPolicyLearning)
+
+    def check_stop() -> None:
+        if run.should_stop:
+            raise Stopped()
+
+    cells = PROBE_CELLS[:2] if config.fixture else PROBE_CELLS
+    summary_rows: list[dict[str, object]] = []
+    log_counts = Counts()
+
+    with (
+        device_settings(base),
+        game_attempts(base, run, log_counts) as (_, record_attempt, _),
+    ):
+        # Untimed warmup compiles both pure-RL and Scene ExIt graphs before timing.
+        warm_rng = np.random.default_rng(run.seed)
+        warm_learner, warm_ema = create(base, seed=run.seed)
+        warm_counts = Counts()
+        warm_collector = self_play_collector(
+            base, seed=run.seed + 1, start=0, record_attempt=record_attempt
         )
+        try:
+            step(
+                base,
+                warm_learner,
+                warm_ema,
+                warm_collector,
+                warm_counts,
+                warm_rng,
+                out=run.out,
+                settings_digest="probe-warmup",
+            )
+        finally:
+            close_collector(warm_collector)
+
+        warm_exit = SearchExit(
+            self_play=base,
+            teacher=config.teacher.model_copy(
+                update={"rollout_mana_payment": config.rollout_mana_payment}
+            ),
+            search_probability=config.search_probability,
+            search_streams=2 if config.fixture else 16,
+            forward_rows=16 if config.fixture else 512,
+            batch_roots=6 if config.fixture else None,
+            target_learning=SearchTargetLearning(
+                target_beta=config.target_beta, tau=base.learning.tau_scale
+            ),
+            hybrid_rl_steps=0,
+        )
+        search_exit_step(
+            warm_exit,
+            warm_learner,
+            warm_ema,
+            warm_counts,
+            warm_rng,
+            seed=run.seed + 2,
+            check=check_stop,
+            game_errors=GameErrorState(),
+            record_attempt=record_attempt,
+        )
+        del warm_learner, warm_ema
+        runtime.synchronize(base.device)
+
+        for idx, cell in enumerate(cells):
+            check_stop()
+            cell_name = (
+                f"pure-rl-s{cell.search_streams}"
+                if cell.kind == "pure-rl"
+                else (
+                    f"exit-s{cell.search_streams}-f{cell.forward_rows}"
+                    f"-{cell.rollout_mana_payment}"
+                )
+            )
+            learner, ema = create(base, seed=run.seed)
+            cell_rng = np.random.default_rng(run.seed + 100 + idx)
+            cell_counts = Counts()
+            runtime.reset_peak_memory(base.device)
+            graphs_before = _dynamo_unique_graphs()
+
+            with sample_resources(base.device) as sampled:
+                wall_started = perf_counter()
+                if cell.kind == "pure-rl":
+                    n_steps = 1 if config.fixture else 4
+                    collector = self_play_collector(
+                        base,
+                        seed=run.seed + 1000 + idx,
+                        start=0,
+                        record_attempt=record_attempt,
+                    )
+                    phase_totals: dict[str, float] = {}
+                    try:
+                        for _ in range(n_steps):
+                            check_stop()
+                            metrics = step(
+                                base,
+                                learner,
+                                ema,
+                                collector,
+                                cell_counts,
+                                cell_rng,
+                                out=run.out,
+                                settings_digest=f"probe-{cell_name}",
+                            )
+                            for k, v in metrics.items():
+                                if k.startswith("time/") and isinstance(
+                                    v, (int, float)
+                                ):
+                                    phase_totals[k] = phase_totals.get(k, 0.0) + float(
+                                        v
+                                    )
+                    finally:
+                        close_collector(collector)
+                    runtime.synchronize(base.device)
+                    wall_seconds = perf_counter() - wall_started
+                    res = resource_metrics(base.device)
+                    entry: dict[str, object] = {
+                        "cell": cell_name,
+                        "kind": cell.kind,
+                        "streams": base.streams,
+                        "forward_rows": cell.forward_rows,
+                        "rollout_mana_payment": cell.rollout_mana_payment,
+                        "steps": n_steps,
+                        "wall_seconds": wall_seconds,
+                        "active_seconds": cell_counts.training_seconds,
+                        "updates_per_hour": 3600.0 * n_steps / wall_seconds,
+                        "transitions_per_second": (
+                            cell_counts.learner_transitions / wall_seconds
+                        ),
+                        "games": cell_counts.games,
+                        "decisions": cell_counts.environment_decisions,
+                        "dynamo_new_graphs": _dynamo_unique_graphs() - graphs_before,
+                        "vram_peak_gib": res.get("coordinates/vram_peak_bytes", 0)
+                        / (1024**3),
+                        "phases": phase_totals,
+                    }
+                else:
+                    exit_cfg = SearchExit(
+                        self_play=base,
+                        teacher=config.teacher.model_copy(
+                            update={"rollout_mana_payment": cell.rollout_mana_payment}
+                        ),
+                        search_probability=config.search_probability,
+                        search_streams=2 if config.fixture else cell.search_streams,
+                        forward_rows=16 if config.fixture else cell.forward_rows,
+                        batch_roots=config.batch_roots if config.fixture else None,
+                        target_learning=SearchTargetLearning(
+                            target_beta=config.target_beta,
+                            tau=base.learning.tau_scale,
+                        ),
+                        hybrid_rl_steps=0,
+                    )
+                    metrics, _ = search_exit_step(
+                        exit_cfg,
+                        learner,
+                        ema,
+                        cell_counts,
+                        cell_rng,
+                        seed=run.seed + 2000 + idx,
+                        check=check_stop,
+                        game_errors=GameErrorState(),
+                    )
+                    runtime.synchronize(base.device)
+                    wall_seconds = perf_counter() - wall_started
+                    res = resource_metrics(base.device)
+                    phases = {
+                        k: float(v)
+                        for k, v in metrics.items()
+                        if k.startswith("time/") and isinstance(v, (int, float))
+                    }
+                    retained = int(metrics.get("exit/roots", 0))
+                    repro_per_s = float(
+                        metrics.get("labels/reproducible_overrides_per_second", 0.0)
+                    )
+                    entry = {
+                        "cell": cell_name,
+                        "kind": cell.kind,
+                        "search_streams": exit_cfg.search_streams,
+                        "forward_rows": exit_cfg.forward_rows,
+                        "rollout_mana_payment": cell.rollout_mana_payment,
+                        "wall_seconds": wall_seconds,
+                        "active_seconds": cell_counts.training_seconds,
+                        "generations_per_hour": 3600.0 / wall_seconds,
+                        "retained_roots": retained,
+                        "retained_roots_per_wall_s": retained / wall_seconds,
+                        "retained_roots_per_active_s": float(
+                            metrics.get("throughput/retained_roots_per_second", 0.0)
+                        ),
+                        "reproducible_overrides_per_second": repro_per_s,
+                        "games": int(metrics.get("exit/games", 0)),
+                        "decisions": cell_counts.environment_decisions,
+                        "searched": int(metrics.get("exit/searched", 0)),
+                        "fallbacks": int(metrics.get("exit/search_fallbacks", 0)),
+                        "gate_skipped": int(metrics.get("exit/gate_skipped", 0)),
+                        "override_rate": float(
+                            metrics.get("labels/override_rate", 0.0)
+                        ),
+                        "split_half_agreement": float(
+                            metrics.get("labels/split_half_agreement", 0.0)
+                        ),
+                        "held_out_q_gain": float(
+                            metrics.get("labels/held_out_q_gain", 0.0)
+                        ),
+                        "card_vector_cache_hit_rate": float(
+                            metrics.get("perf/card_vector_cache_hit_rate", 0.0)
+                        ),
+                        "card_vector_cache_misses": int(
+                            metrics.get("perf/card_vector_cache_misses", 0)
+                        ),
+                        "dynamo_new_graphs": _dynamo_unique_graphs() - graphs_before,
+                        "vram_peak_gib": res.get("coordinates/vram_peak_bytes", 0)
+                        / (1024**3),
+                        "phases": phases,
+                    }
+            entry["peak_rss_gib"] = sampled.get("peak_process_tree_rss_bytes", 0) / (
+                1024**3
+            )
+            if "shared_gpu_utilization_mean_pct" in sampled:
+                entry["gpu_util_mean_pct"] = sampled["shared_gpu_utilization_mean_pct"]
+            summary_rows.append(entry)
+
+            log_counts.updates += 1
+            log_counts.training_seconds += cell_counts.training_seconds
+            log_counts.games += cell_counts.games
+            log_counts.environment_decisions += cell_counts.environment_decisions
+            log_counts.learner_transitions += cell_counts.learner_transitions
+            log_row: dict[str, object] = {
+                "probe/cell": cell_name,
+                "probe/wall_seconds": entry["wall_seconds"],
+                "probe/active_seconds": entry["active_seconds"],
+                "probe/peak_rss_gib": entry["peak_rss_gib"],
+                "probe/vram_peak_gib": entry["vram_peak_gib"],
+                "probe/dynamo_new_graphs": entry["dynamo_new_graphs"],
+            }
+            if "retained_roots_per_wall_s" in entry:
+                log_row["probe/retained_roots_per_wall_s"] = entry[
+                    "retained_roots_per_wall_s"
+                ]
+                log_row["probe/card_vector_cache_hit_rate"] = entry[
+                    "card_vector_cache_hit_rate"
+                ]
+            if "gpu_util_mean_pct" in entry:
+                log_row["probe/gpu_util_mean_pct"] = entry["gpu_util_mean_pct"]
+            run.log(log_row, updates=log_counts.updates, **clocks(log_counts))
+            del learner, ema
+
+    hardware = {
+        "device": base.device,
+        "precision": base.precision,
+        "cpu_count": os.cpu_count(),
+        "gpu_name": (
+            torch.cuda.get_device_name(0)
+            if base.device == "cuda" and torch.cuda.is_available()
+            else base.device
+        ),
+    }
+    payload = {"hardware": hardware, "cells": summary_rows}
+    atomic_json(run.out / "probe_summary.json", payload)
+    print(json.dumps(payload, indent=2))
 
 
 def train(config: Config) -> None:
@@ -333,8 +619,10 @@ def train(config: Config) -> None:
             self_play(settings(config), run, updates=config.updates)
         return
 
-    if config.stage == "probe" or config.arm != "pure-rl":
-        _require_scene_exit_prerequisites()
+    if config.stage == "probe":
+        with track(clocks=CLOCKS, config=config, strict=True) as run:
+            _run_probe(config, run)
+        return
 
     with track(clocks=CLOCKS, config=config, strict=True) as run:
         base = settings(config)
@@ -342,10 +630,7 @@ def train(config: Config) -> None:
             base = base.model_copy(
                 update={"pretrained": run.input("anchor.safetensors")}
             )
-        if (
-            config.checkpoint_every_seconds is not None
-            and "checkpoint_every_seconds" in SelfPlay.model_fields
-        ):
+        if config.checkpoint_every_seconds is not None:
             base = base.model_copy(
                 update={"checkpoint_every_seconds": config.checkpoint_every_seconds}
             )
@@ -356,8 +641,8 @@ def train(config: Config) -> None:
             teacher = config.teacher.model_copy(
                 update={"rollout_mana_payment": config.rollout_mana_payment}
             )
-            parent_tau = base.learning.tau_scale
             assert isinstance(base.learning, DampedPolicyLearning)
+            parent_tau = base.learning.tau_scale
             search_exit(
                 SearchExit(
                     self_play=base,

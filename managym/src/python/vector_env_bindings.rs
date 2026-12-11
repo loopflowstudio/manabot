@@ -40,11 +40,12 @@ use crate::{
         layout_bindings::ObservationLayout,
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
     },
-    state::player::PlayerConfig,
+    state::{deck::Deck, player::PlayerConfig},
 };
 
 type PyResetResult = (PyObservation, PyObject);
 type PyStepResult = (PyObservation, f64, bool, bool, PyObject);
+type PyClosedDeckWorlds = (usize, usize, Vec<PyGameSnapshot>);
 
 struct StepStateBuffers {
     shape: Vec<usize>,
@@ -529,6 +530,31 @@ impl PyVectorEnv {
             .collect()
     }
 
+    fn _active_observation_rows(
+        &self,
+        py: Python<'_>,
+        active: Vec<bool>,
+    ) -> PyResult<Vec<Option<(Py<ObservationBatch>, usize)>>> {
+        if active.len() != self.num_envs {
+            return Err(PyValueError::new_err(
+                "active mask length must match environments",
+            ));
+        }
+        let packed = self
+            .packed
+            .as_ref()
+            .ok_or_else(|| PyValueError::new_err("no registered observation layout"))?;
+        Ok(active
+            .into_iter()
+            .zip(&packed.slots)
+            .map(|(active, row)| {
+                row.as_ref()
+                    .filter(|_| active)
+                    .map(|(batch, i)| (batch.clone_ref(py), *i))
+            })
+            .collect())
+    }
+
     fn observations_for_players(
         &mut self,
         py: Python<'_>,
@@ -639,6 +665,28 @@ impl PyVectorEnv {
         .map_err(map_agent_err)
     }
 
+    fn _sample_closed_deck_worlds(
+        &mut self,
+        py: Python<'_>,
+        requests: Vec<(usize, Deck, u64, Vec<u64>)>,
+    ) -> PyResult<Vec<Option<PyClosedDeckWorlds>>> {
+        let rows = py
+            .allow_threads(|| self.inner.sample_closed_deck_worlds(&requests))
+            .map_err(map_agent_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                row.map(|worlds| {
+                    (
+                        worlds.viewer,
+                        worlds.offer_count,
+                        worlds.snapshots.into_iter().map(PyGameSnapshot).collect(),
+                    )
+                })
+            })
+            .collect())
+    }
+
     fn slot_metadata(
         &mut self,
         py: Python<'_>,
@@ -662,6 +710,23 @@ impl PyVectorEnv {
         isolated: bool,
     ) -> PyResult<Vec<SlotLoadResult>> {
         self.load_slots(py, requests, isolated, |_| Ok(()))
+    }
+
+    /// Replace branch states without publishing opening rows or outcomes.
+    /// The next masked step publishes the frontier and its outcomes.
+    fn _load_slots_unencoded(&mut self, py: Python<'_>, requests: Vec<PySlotLoad>) -> PyResult<()> {
+        if self.outcomes.is_none() {
+            return Err(unregistered_outcomes());
+        }
+        let started = Instant::now();
+        let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
+        py.allow_threads(|| self.inner.load_rollout_slots(&requests))
+            .map_err(map_slot_load_error)?;
+        if let Some(packed) = self.packed.as_mut() {
+            packed.slots.fill_with(|| None);
+        }
+        self.timings.record(started, 0);
+        Ok(())
     }
 
     #[cfg(debug_assertions)]
@@ -987,6 +1052,13 @@ fn unregistered_outcomes() -> PyErr {
     PyRuntimeError::new_err("set_observation_layout() must be called first")
 }
 
+fn map_slot_load_error(error: SlotLoadError) -> PyErr {
+    match error {
+        SlotLoadError::Write(error) => map_write_error(error),
+        SlotLoadError::Restore(error) => map_determinize_err(error),
+    }
+}
+
 fn map_write_error(error: ObservationWriteError) -> PyErr {
     match error {
         ObservationWriteError::Encoding(error) => map_encode_err(error),
@@ -1057,10 +1129,7 @@ impl PyVectorEnv {
                             outcomes: staged,
                         })
                     },
-                    |error| match error {
-                        SlotLoadError::Write(error) => map_write_error(error),
-                        SlotLoadError::Restore(error) => map_determinize_err(error),
-                    },
+                    map_slot_load_error,
                 )
             })?;
             staged.publish(py, self.packed.as_mut());

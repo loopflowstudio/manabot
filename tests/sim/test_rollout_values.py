@@ -14,7 +14,14 @@ from manabot.sim.search.deck_worlds import hypothesized_worlds
 from manabot.sim.search.flat_mirror import turn_reader
 import managym
 from managym.decision import DecisionFrame
-from managym.search import Root, physical_search_worlds, rollout_values
+from managym.search import (
+    Root,
+    SearchError,
+    _RolloutVectorCache,
+    physical_search_worlds,
+    policy_probabilities,
+    rollout_values,
+)
 from tests.env.test_game_snapshot import setup
 from tests.sim.test_closed_deck_search import _history, _tla_root
 
@@ -24,6 +31,20 @@ def uniform(
 ) -> tuple[np.ndarray, np.ndarray]:
     counts = batch.action_counts
     return np.zeros((len(counts), max(counts))), np.full(len(counts), 0.25)
+
+
+def test_policy_probabilities_mask_each_prefix_and_keep_zero_support() -> None:
+    logits = np.array([[1000, -np.inf, 1001, np.nan], [2, np.inf, np.nan, np.inf]])
+    many, one = policy_probabilities(logits, [3, 1])
+    np.testing.assert_allclose(many, np.array([1.0, 0.0, np.e]) / (1 + np.e))
+    np.testing.assert_array_equal(one, [1.0])
+    assert policy_probabilities(logits[:0], []) == []
+    for count in (0, -1, 2, 5):
+        with pytest.raises(SearchError, match="Invalid legal-action logits"):
+            policy_probabilities(logits[1:], [count])
+    for invalid in (-np.inf, np.nan, np.inf):
+        with pytest.raises(SearchError, match="Invalid legal-action logits"):
+            policy_probabilities(np.array([[invalid]]), [1])
 
 
 def test_rollout_mana_override_leaves_only_the_live_prefix_exportable() -> None:
@@ -83,8 +104,9 @@ def test_threaded_rollouts_preserve_scalar_play_and_the_source() -> None:
     )
     assert max(observed_rows) == 3
     stats = profiler.get_stats()
-    for phase in ("step", "encode", "load/step", "load/encode"):
+    for phase in ("step", "encode", "load/step"):
         assert stats[phase]["total_time"] > 0
+    assert stats["load/encode"]["total_time"] == 0
     np.testing.assert_array_equal(scalar_threads.by_depth, parallel_threads.by_depth)
     np.testing.assert_array_equal(scalar_threads.commands, parallel_threads.commands)
     np.testing.assert_array_equal(scalar_threads.terminal, parallel_threads.terminal)
@@ -115,6 +137,124 @@ def test_threaded_rollouts_preserve_scalar_play_and_the_source() -> None:
                     count = branch.action_count()
                     action = int(rng.choice(count, p=np.full(count, 1 / count)))
                 assert parallel_threads.by_depth[depth, row, col] == signed
+
+
+def test_reused_rollout_vector_packs_a_smaller_wave_in_logical_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = managym.Env(seed=42)
+    engine.reset(setup("open"))
+    snapshot = engine.snapshot()
+    viewer = snapshot.acting_player
+    assert viewer is not None
+    root = Root(viewer, [snapshot] * 3, [1 / 3] * 3, [0, 1], [[1, 2], [3, 4], [5, 6]])
+    layout = managym.ObservationLayout(limits=managym.ObservationLimits(actions=1))
+
+    def evaluate(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+        logits, _ = uniform(batch)
+        return logits, np.linspace(0.1, 0.9, batch.batch_size)
+
+    options = dict(
+        depth=3, threads=2, action_overflow="first-legal", check=lambda: None
+    )
+    trace_fresh: list[list[int]] = []
+    [fresh] = rollout_values(
+        [root], evaluate, layout, command_trace=trace_fresh, **options
+    )
+    vectors = []
+    new_vector = managym.VectorEnv
+
+    def track_vector(*args, **kwargs):
+        vector = new_vector(*args, **kwargs)
+        vectors.append(vector)
+        return vector
+
+    monkeypatch.setattr(managym, "VectorEnv", track_vector)
+    with _RolloutVectorCache() as cache:
+        rollout_values([root, root], evaluate, layout, _vector_cache=cache, **options)
+        trace_reused: list[list[int]] = []
+        profiler = Profiler()
+        [reused] = rollout_values(
+            [root],
+            evaluate,
+            layout,
+            command_trace=trace_reused,
+            profiler=profiler,
+            _vector_cache=cache,
+            **options,
+        )
+
+    assert len(vectors) == 1
+    # Six live branches fill three slots in each of the two native partitions.
+    rows = vectors[0]._active_observation_rows([True] * 16)
+    assert [slot for slot, row in enumerate(rows) if row is not None] == [
+        0,
+        1,
+        2,
+        8,
+        9,
+        10,
+    ]
+    assert not cache.vectors
+    assert trace_fresh == trace_reused
+    assert trace_reused[0] == [0, 1, 0, 1, 0, 1]
+    assert profiler.get_stats()["load/encode"]["total_time"] == 0
+    np.testing.assert_array_equal(reused.by_depth, fresh.by_depth)
+    np.testing.assert_array_equal(reused.commands, fresh.commands)
+    np.testing.assert_array_equal(reused.terminal, fresh.terminal)
+    assert reused.truncated_decisions == fresh.truncated_decisions > 0
+
+
+def test_reused_rollout_vector_works_with_scene_space(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = managym.Env(seed=42)
+    engine.reset(setup("open"))
+    snapshot = engine.snapshot()
+    viewer = snapshot.acting_player
+    assert viewer is not None
+    root = Root(viewer, [snapshot] * 3, [1 / 3] * 3, [0, 1], [[1, 2], [3, 4], [5, 6]])
+    space = SceneSpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
+
+    def evaluate(batch: SceneRows) -> tuple[np.ndarray, np.ndarray]:
+        counts = batch.action_counts
+        return np.zeros((len(counts), max(counts))), np.linspace(0.1, 0.9, len(counts))
+
+    options = dict(
+        depth=3, threads=2, action_overflow="first-legal", check=lambda: None
+    )
+    trace_fresh: list[list[int]] = []
+    [fresh] = rollout_values(
+        [root], evaluate, space, command_trace=trace_fresh, **options
+    )
+    vectors = []
+    new_vector = managym.VectorEnv
+
+    def track_vector(*args, **kwargs):
+        vector = new_vector(*args, **kwargs)
+        vectors.append(vector)
+        return vector
+
+    monkeypatch.setattr(managym, "VectorEnv", track_vector)
+    with _RolloutVectorCache() as cache:
+        rollout_values([root, root], evaluate, space, _vector_cache=cache, **options)
+        trace_reused: list[list[int]] = []
+        [reused] = rollout_values(
+            [root],
+            evaluate,
+            space,
+            command_trace=trace_reused,
+            _vector_cache=cache,
+            **options,
+        )
+
+    assert len(vectors) == 1
+    assert not cache.vectors
+    assert trace_fresh == trace_reused
+    np.testing.assert_array_equal(reused.by_depth, fresh.by_depth)
+    np.testing.assert_array_equal(reused.commands, fresh.commands)
+    np.testing.assert_array_equal(reused.terminal, fresh.terminal)
+    assert reused.truncated_decisions == fresh.truncated_decisions > 0
 
 
 def test_weighted_deck_worlds_share_a_frontier_and_leave_the_root_intact() -> None:

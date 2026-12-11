@@ -638,8 +638,8 @@ study.
 ### Closed-deck target generation
 
 A decision qualifies when at least two actions survive `teacher.prior_floor` and
-the largest prior is below 0.98. The loop samples it with
-`search_probability`, then applies `teacher.gate` before snapshotting.
+the largest prior is below 0.98. The loop selects it with
+`search_probability`, then applies `teacher.gate` before sampling search worlds.
 For example, `"no_mana_payment"` skips payment decisions. The loop reads one
 decision observation per selected root when it needs a gate classification or
 a turn cutoff. `throughput/search_skip_rate` measures sampling skips among

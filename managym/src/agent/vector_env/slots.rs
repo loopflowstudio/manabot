@@ -13,6 +13,9 @@ use crate::{
 };
 use std::{collections::HashSet, sync::Arc};
 
+#[cfg(feature = "python")]
+use crate::{agent::env::ClosedDeckWorlds, state::deck::Deck};
+
 /// Loading a branch never spends a fresh seed. A fresh load uses the slot's
 /// next scheduled seed (or an explicit seed when supplied) and the vector's
 /// ordinary roster sampler.
@@ -103,6 +106,7 @@ struct SlotLoadContext<'a> {
     skip_trivial: bool,
     memory: bool,
     memory_include_own: bool,
+    observe_snapshots: bool,
 }
 
 impl VectorEnv {
@@ -148,6 +152,41 @@ impl VectorEnv {
         self.read_slots(mask, |env| env.snapshot().map(Arc::new))
     }
 
+    /// Sample detached worlds in request order. Invalid slots reject the call;
+    /// an unsampleable decision rejects only that root.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn sample_closed_deck_worlds(
+        &mut self,
+        requests: &[(usize, Deck, u64, Vec<u64>)],
+    ) -> Result<Vec<Option<ClosedDeckWorlds>>, AgentError> {
+        if requests.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut available: Vec<_> = self.envs.iter_mut().map(Some).collect();
+        let mut roots = Vec::with_capacity(requests.len());
+        for (slot, deck, seed, world_seeds) in requests {
+            let env = available
+                .get_mut(*slot)
+                .and_then(Option::take)
+                .ok_or_else(|| AgentError(format!("invalid or duplicate slot {slot}")))?;
+            self.slots[*slot].readable()?;
+            roots.push((env, deck, *seed, world_seeds));
+        }
+        // Assign disjoint environments by request count, not vector capacity.
+        // Sparse selections still use all available workers.
+        let ranges = super::SlotRanges::new(roots.len(), self.threads.min(roots.len()));
+        Ok(map_chunks(ranges.split(&mut roots), |chunk| {
+            chunk
+                .iter_mut()
+                .map(|(env, deck, seed, worlds)| env.sample_closed_deck_worlds(deck, *seed, worlds))
+                .collect::<Vec<_>>()
+        })
+        .into_iter()
+        .flatten()
+        .collect())
+    }
+
     pub fn slot_metadata(
         &self,
         mask: &[bool],
@@ -165,7 +204,7 @@ impl VectorEnv {
         mut validate: impl FnMut(usize, &Observation) -> Result<(), ObservationWriteError>,
         mut write: impl FnMut(usize, &Observation, bool) -> Result<(), ObservationWriteError>,
     ) -> Result<Vec<(SlotLoadResult, InfoDict)>, ObservationWriteError> {
-        let replacements = self.prepare_slots(requests, false, |result, obs| {
+        let replacements = self.prepare_slots(requests, false, true, |result, obs| {
             validate(result.slot, obs.expect("strict slot load"))
         })?;
         for next in &replacements {
@@ -176,6 +215,23 @@ impl VectorEnv {
             )?;
         }
         Ok(self.install_slots(replacements))
+    }
+
+    /// Load branches that will be stepped before their first observation.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn load_rollout_slots(&mut self, requests: &[SlotLoad]) -> Result<(), SlotLoadError> {
+        if requests
+            .iter()
+            .any(|request| !matches!(request, SlotLoad::Snapshot(..)))
+        {
+            return Err(SlotLoadError::Write(
+                AgentError("rollout slots require snapshots".into()).into(),
+            ));
+        }
+        let replacements = self.prepare_slots(requests, false, false, |_, _| Ok(()))?;
+        self.install_slots(replacements);
+        Ok(())
     }
 
     /// Admit outputs in request order, then finalize the batch before any game
@@ -195,7 +251,7 @@ impl VectorEnv {
         map_error: impl FnOnce(SlotLoadError) -> Error,
     ) -> Result<(Vec<(SlotLoadResult, InfoDict)>, Output), Error> {
         let replacements = self
-            .prepare_slots(requests, isolated, |result, obs| {
+            .prepare_slots(requests, isolated, true, |result, obs| {
                 admit(&mut pending, result, obs)
             })
             .map_err(map_error)?;
@@ -226,6 +282,7 @@ impl VectorEnv {
         &mut self,
         requests: &[SlotLoad],
         isolated: bool,
+        observe_snapshots: bool,
         mut validate: impl FnMut(
             &SlotLoadResult,
             Option<&Observation>,
@@ -259,6 +316,7 @@ impl VectorEnv {
             skip_trivial: self.skip_trivial,
             memory: self.decision_memory_enabled,
             memory_include_own: self.decision_memory_include_own,
+            observe_snapshots,
         };
         let states = &self.slots;
         let mut admit = |next: Result<SlotReplacement, DeterminizeError>| {
@@ -358,13 +416,12 @@ impl SlotLoadContext<'_> {
                 if automatic_seed {
                     next_seed = dealt_seed;
                 }
-                (
-                    env,
-                    obs,
-                    info,
-                    SlotState::FreshOpening { automatic_seed },
-                    None,
-                )
+                let state = if obs.is_none() {
+                    SlotState::Poisoned
+                } else {
+                    SlotState::FreshOpening { automatic_seed }
+                };
+                (env, obs, info, state, None)
             }
             SlotLoad::Snapshot(_, source, options) => {
                 if !source.compatible(
@@ -380,20 +437,24 @@ impl SlotLoadContext<'_> {
                 }
                 let mut env = source.restore_checked(options.clone())?;
                 env.retain_slot_root(source.clone(), options.clone());
-                let obs = env.observation_for_player(env.current_agent_index().unwrap_or(0))?;
+                let obs = self
+                    .observe_snapshots
+                    .then(|| env.observation_for_player(env.current_agent_index().unwrap_or(0)))
+                    .transpose()?;
                 if rewind {
                     next_seed = previous.reset_seed();
                 }
                 (
                     env,
-                    Some(obs),
+                    obs,
                     InfoDict::new(),
                     SlotState::Playing,
                     Some(source.state_digest().to_owned()),
                 )
             }
         };
-        let terminal = obs.is_some() && env.is_game_over();
+        let poisoned = state == SlotState::Poisoned;
+        let terminal = !poisoned && env.is_game_over();
         if let Some(winner) = terminal.then(|| env.winner_index()).flatten() {
             info.insert("winner_index".into(), InfoValue::Int(winner as i64));
         }
@@ -401,7 +462,7 @@ impl SlotLoadContext<'_> {
             slot,
             generation: env.capture_generation,
             seed: env.reset_seed(),
-            acting_player: if terminal || obs.is_none() {
+            acting_player: if terminal || poisoned {
                 None
             } else {
                 env.current_agent_index()
@@ -409,7 +470,7 @@ impl SlotLoadContext<'_> {
             terminal,
             source_digest,
         };
-        let recording = if replaces_opening || state == SlotState::Poisoned {
+        let recording = if replaces_opening {
             Default::default()
         } else {
             previous.current_recording()?
@@ -421,13 +482,7 @@ impl SlotLoadContext<'_> {
             },
             result,
             env,
-            state: if obs.is_none() {
-                SlotState::Poisoned
-            } else if terminal {
-                SlotState::Terminal
-            } else {
-                state
-            },
+            state: if terminal { SlotState::Terminal } else { state },
             obs,
             info,
             next_seed,
