@@ -14,9 +14,9 @@ from numpy.typing import NDArray
 from manabot.belief.range import BeliefState
 from manabot.env.observation import encode_policy_batch
 from manabot.infra.identity import file_sha256
-from manabot.policy.game_input import require_search_space
 from manabot.policy.protocol import PolicyLoader
-import managym
+from manabot.scene.rows import SceneSpace
+from manabot.sim.player import SceneDecisionPolicy, encode_decisions
 from managym.decision import DecisionFrame, PublicCommitment, SemanticContractError
 
 
@@ -111,10 +111,14 @@ class FrozenPolicyLikelihood:
         self.device = device
         self.counterfactual_seed = counterfactual_seed
         self.batch_observer = batch_observer
-        self.agent, space = backend.load_policy(str(path))
-        self.obs_space = require_search_space(space)
+        self.agent, self.obs_space = backend.load_policy(str(path))
+        scene = isinstance(self.obs_space, SceneSpace)
+        if scene and not isinstance(self.agent, SceneDecisionPolicy):
+            raise ValueError("frozen likelihood requires a Torch Scene policy")
         self.agent.to(self.device)
         self.agent.eval()
+        if scene:
+            self.scene_inference = self.agent.scene_inference()
 
     def evaluate(
         self,
@@ -140,19 +144,26 @@ class FrozenPolicyLikelihood:
             raise ValueError("prepared likelihood materializer changed support size")
         if prepared.construction_count != 1:
             raise RuntimeError("likelihood preparation must enumerate exactly once")
+        space = self.obs_space
         likelihoods = np.zeros(belief.support_size, dtype=np.float64)
         legal_counts = np.zeros(belief.support_size, dtype=np.int64)
         matching_counts = np.zeros(belief.support_size, dtype=np.int64)
 
         def infer_batch(
-            observations: list[managym.Observation],
+            decisions: list[Any],
             matching_batch: list[list[int]],
             legal_batch: list[int],
             row_batch: list[int],
         ) -> None:
-            batch = encode_policy_batch(self.obs_space, observations)
-            prepared_batch = self.agent.prepare(batch, inference=True)
-            probabilities, _ = self.agent.evaluate_probabilities(prepared_batch)
+            if isinstance(space, SceneSpace):
+                logits, _ = self.scene_inference.evaluate_rows(
+                    space.concatenate(decisions)
+                )
+                probabilities = self.agent.normalize_logits(logits)
+            else:
+                batch = encode_policy_batch(space, decisions)
+                prepared_batch = self.agent.prepare(batch, inference=True)
+                probabilities, _ = self.agent.evaluate_probabilities(prepared_batch)
             for local, row in enumerate(row_batch):
                 matching = matching_batch[local]
                 legal_counts[row] = legal_batch[local]
@@ -172,7 +183,7 @@ class FrozenPolicyLikelihood:
                 [self.counterfactual_seed] * batch_size,
                 True,
             )
-            observations: list[managym.Observation] = []
+            decisions: list[Any] = []
             matching_batch: list[list[int]] = []
             legal_batch: list[int] = []
             for hypothesis in branches:
@@ -184,13 +195,17 @@ class FrozenPolicyLikelihood:
                     hypothesis.semantic_decision_frame_json()
                 )
                 matching, legal_count = _matching_offer_indexes(frame, commitment)
-                observations.append(hypothesis.observation_for_player(opponent))
+                decisions.append(
+                    encode_decisions(space, [hypothesis])
+                    if isinstance(space, SceneSpace)
+                    else hypothesis.observation_for_player(opponent)
+                )
                 matching_batch.append(matching)
                 legal_batch.append(legal_count)
             del hypothesis
             del branches
-            infer_batch(observations, matching_batch, legal_batch, row_batch)
-            del observations, matching_batch, legal_batch, row_batch
+            infer_batch(decisions, matching_batch, legal_batch, row_batch)
+            del decisions, matching_batch, legal_batch, row_batch
             completed_rows = stop
             batches += 1
             if self.batch_observer is not None:

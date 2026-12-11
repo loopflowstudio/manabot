@@ -2005,9 +2005,19 @@ uv run --no-project managym academy --policy challenger.json watch \
     --player challenger --player random
 ```
 
-The Manabot provider also opens private Scene `.safetensors` checkpoints in
-Play and Watch. A Scene policy scores every offered action in Academy. Its
-catalog entry shows that search is unavailable.
+The Manabot provider also opens private Scene `.safetensors` checkpoints
+(both `card_frames` layouts and `transformer`, `gru`, and `separate-gru`
+program encoders)
+in Play, Watch, Search, and Analysis on Torch and, on Apple Silicon, MLX. A
+Scene policy scores every offered action without truncation across live
+decisions and search rollouts. Loadable Scene checkpoints advertise
+`supports_search=True`; one that declares belief inputs or a `value_semantic`
+other than `signed_outcome` does not load.
+
+```bash
+uv run --no-project managym academy --policy scene.json play \
+    --opponent scene --search '{"rollouts":64,"depth":12}'
+```
 
 `opponents` lists the status of built-in, discovered, and explicitly registered
 policies without starting Academy. Add `--json` for the full catalog or
@@ -2125,10 +2135,14 @@ priority stops does not. The retry checks the match and revision. Other search
 failures report their reason without substituting another policy.
 
 Search requires open decklists, complete legal-action probabilities, a compatible
-signed-outcome or W/D/L value evaluator, and a batched `ObservationBatch`
-evaluator (`observation_layout()` and `evaluate(batch)`). Evaluation must depend
-on the current view alone. Recurrent and action-only policies still play and
-Watch, with search unavailable and a reason. Qwen v1 does not support search.
+signed-outcome or W/D/L value evaluator, and a batched current-view evaluator
+(`observation_layout()` returning a `managym.ObservationLayout` or
+`managym.search.DecisionFormat`, and `evaluate(batch)` accepting the matching
+`managym.ObservationBatch` or `DecisionRows`). Evaluation must depend
+on the current view alone. Scene checkpoints read complete legal offers at every
+ply. Recurrent, belief-input, non-`signed_outcome`, and
+action-only policies still play and Watch, with search unavailable and a reason.
+Qwen v1 does not support search.
 No missing capability is replaced by a synthetic distribution, terminal rollout,
 or raw-policy fallback. The locked `./scripts/play` environment includes MLX
 on Apple Silicon. Manabot's baseline uses MLX there when available and CUDA
@@ -2229,12 +2243,13 @@ Sessions close on replacement, completion, failed setup and server shutdown.
 
 To enable Search, a non-recurrent policy sets `supports_search=True` on its
 `PolicyDescriptor` and implements `SearchPolicySession`: `observation_layout()`
-returns the `managym.ObservationLayout` used to pack branch observations, and
-`evaluate(batch: managym.ObservationBatch)` returns `(logits, values)`—a 2D
-float array of masked legal-action logits (`-inf` for illegal or padding slots)
-and a 1D float array of acting-seat `signed_outcome` values in `[-1, 1]`. Search
-never calls `fork()` or evaluates branches one by one; all live worlds and
-actions share one `ObservationBatch` per ply.
+returns either a `managym.ObservationLayout` or a `managym.search.DecisionFormat`
+(`register`, `read`, `encode`, and `concatenate` over `DecisionRows`), and
+`evaluate(batch: managym.ObservationBatch | DecisionRows)` returns
+`(logits, values)`—a 2D float array of masked legal-action logits (`-inf` for
+illegal or padding slots) and a 1D float array of acting-seat `signed_outcome`
+values in `[-1, 1]`. Search never calls `fork()` or evaluates branches one by
+one; all live worlds and actions share one packed batch per ply.
 
 The descriptor identity pins provider, adapter contract, runner/source, artifacts
 and semantic/runtime configuration. Providers author optional `group` (defaults

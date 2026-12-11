@@ -37,7 +37,6 @@ import numpy as np
 from pydantic import Field, JsonValue
 
 from manabot.env.match import Match as EngineMatch
-from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import peak_cuda_reserved_bytes, select_device
 from manabot.eval.agents import PolicyCache, resident_policies
 from manabot.eval.batch_play import peak_rss_bytes
@@ -53,7 +52,12 @@ from manabot.eval.tla_trophy_deals import (
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.game_input import game_input, require_search_space
+from manabot.policy.game_input import (
+    PolicySpace,
+    decision_settings,
+    game_input,
+    rollout_format,
+)
 from manabot.policy.inference import Evaluator
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.heuristic import HEURISTIC_VERSION, require_heuristic_version
@@ -74,6 +78,8 @@ from managym.decision import Command, DecisionFrame
 from managym.recording import ScalarCapture, read_record
 from managym.replay import walk
 from managym.search import (
+    DecisionFormat,
+    DecisionRows,
     FloatArray,
     PhysicalSearchWorld,
     RolloutValues,
@@ -121,7 +127,7 @@ class SearchArm(StrictModel):
 @dataclass(frozen=True)
 class DecisionContext:
     evaluator: Evaluator
-    layout: managym.ObservationLayout
+    layout: managym.ObservationLayout | DecisionFormat
     actor: int
     prior: FloatArray
     offers: tuple[Mapping[str, JsonValue], ...]
@@ -135,7 +141,9 @@ class DecisionContext:
     def check_deadline(self) -> None:
         check_deadline(self.deadline)
 
-    def forward(self, batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+    def forward(
+        self, batch: managym.ObservationBatch | DecisionRows
+    ) -> tuple[np.ndarray, np.ndarray]:
         return self.evaluator.forward(self.evaluator.prepare(batch))
 
     def rollout_values(
@@ -236,7 +244,7 @@ def mirror_tree_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     ]
 
     def evaluate(
-        batch: managym.ObservationBatch,
+        batch: managym.ObservationBatch | DecisionRows,
     ) -> tuple[list[FloatArray], np.ndarray]:
         logits, values = ctx.forward(batch)
         return policy_probabilities(logits, batch.action_counts), values
@@ -310,11 +318,20 @@ def check_deadline(deadline: float) -> float:
 
 def predict_root(
     evaluator: Evaluator,
-    layout: managym.ObservationLayout,
+    layout: managym.ObservationLayout | DecisionFormat,
     obs: managym.Observation,
     action_overflow: str = "error",
+    *,
+    env: managym.Env | None = None,
 ) -> tuple[FloatArray, float]:
-    batch = managym.encode_observation_batch([obs], layout, action_overflow)
+    """The checkpoint's prior at `obs`. A `DecisionFormat` reads the live `env`."""
+    batch: managym.ObservationBatch | DecisionRows
+    if isinstance(layout, managym.ObservationLayout):
+        batch = managym.encode_observation_batch([obs], layout, action_overflow)
+    elif env is None:
+        raise ValueError("this policy input requires the live decision")
+    else:
+        batch = layout.encode(env)
     logits, values = evaluator.forward(evaluator.prepare(batch))
     (prior,) = policy_probabilities(logits, batch.action_counts)
     if np.any(prior <= 0):
@@ -326,7 +343,7 @@ def decision_context(
     env: managym.Env,
     frame: DecisionFrame,
     evaluator: Evaluator,
-    layout: managym.ObservationLayout,
+    layout: managym.ObservationLayout | DecisionFormat,
     prior: FloatArray,
     seed: int,
     deadline: float,
@@ -426,7 +443,7 @@ def play_search_match(
             select_device(checkpoints=(first.checkpoint.path,))
         )
     resident = policies.forward(first.checkpoint, deal.precision)
-    space = require_search_space(resident.inputs.space)
+    space = resident.inputs.space
     evaluator = resident.active
     if not evaluator.supports_search:
         raise ValueError(
@@ -501,14 +518,15 @@ def play_search_leg(
     seats: Mapping[str, tuple[Chooser, SearchArm] | None],
     heuristic: managym.Heuristic | None,
     evaluator: Evaluator,
-    space: ObservationSpace,
+    space: PolicySpace,
     record: Path,
     *,
     threads: int,
 ) -> tuple[int | None, float, list[Row]]:
+    inputs = game_input(space, seat_mana=True)
     options = dict(
-        decision_memory=space.config.max_decision_records > 0,
-        decision_memory_include_own=space.config.decision_memory_include_own,
+        decision_memory=inputs.decision_memory,
+        decision_memory_include_own=inputs.decision_memory_include_own,
     )
     env = managym.Env(seed=spec.deal, skip_trivial=True, **options)
     decisions: list[Row] = []
@@ -517,7 +535,8 @@ def play_search_leg(
     leg_deadline = started + spec.game_seconds
     if heuristic is not None:
         heuristic.reset()
-    overflow = space.config.action_overflow
+    layout = rollout_format(space)
+    overflow = decision_settings(space).action_overflow
     with closing(
         ScalarCapture(
             spec.deal, games_path=record, failure_directory=record.parent, **options
@@ -525,7 +544,7 @@ def play_search_leg(
     ) as capture:
         obs, _ = capture.reset(env, EngineMatch(leg.setup).to_rust())
         predict_root(
-            evaluator, space.layout, obs, overflow
+            evaluator, layout, obs, overflow, env=env
         )  # Warm the resident root outside the clock.
         with capture.guard():
             for revision in range(spec.max_commands):
@@ -559,7 +578,9 @@ def play_search_leg(
                         root_cut = 0
                     else:
                         choose, arm = seated
-                        prior, _ = predict_root(evaluator, space.layout, obs, overflow)
+                        prior, _ = predict_root(
+                            evaluator, layout, obs, overflow, env=env
+                        )
                         retained = len(prior)
                         if arm.algorithm == "flat_mirror":
                             _, actions = restrict_prior(prior, ROOT_FLOOR)
@@ -573,7 +594,7 @@ def play_search_leg(
                             env,
                             frame,
                             evaluator,
-                            space.layout,
+                            layout,
                             prior,
                             seed,
                             deadline,

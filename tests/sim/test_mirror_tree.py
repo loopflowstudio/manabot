@@ -3,8 +3,10 @@
 import numpy as np
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.observation import ObservationSpace
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneSpace
 from manabot.sim.search.mirror_tree import Leaf, Node, back_up, mirror_tree
 import managym
 from managym.search import FloatArray, regularized_update
@@ -149,9 +151,12 @@ def test_hidden_worlds_share_hero_choices_and_tail_cutoffs(
     np.testing.assert_allclose(tree.action_values, np.full_like(prior, 0.75))
 
 
+@pytest.mark.parametrize("policy_input", ["v11", "scene"])
 @pytest.mark.parametrize("action_overflow", ["error", "first-legal"])
 def test_pooled_hero_tolerates_batch_rounding_of_one_input(
-    interactive_player_configs: managym.GameSetup, action_overflow: str
+    interactive_player_configs: managym.GameSetup,
+    action_overflow: str,
+    policy_input: str,
 ) -> None:
     env = managym.Env(seed=5, skip_trivial=True)
     obs, _ = env.reset(interactive_player_configs)
@@ -170,12 +175,22 @@ def test_pooled_hero_tolerates_batch_rounding_of_one_input(
             p /= p.sum()
         return priors, values
 
-    layout = (
-        managym.ObservationLayout(limits=managym.ObservationLimits(actions=2))
-        if action_overflow == "first-legal"
-        else ObservationSpace().layout
-    )
-    count = min(len(obs.action_space.actions), layout.limits.actions)
+    layout: managym.ObservationLayout | SceneSpace
+    if policy_input == "scene":
+        settings = (
+            DecisionSettings(max_actions=2, action_overflow="first-legal")
+            if action_overflow == "first-legal"
+            else DecisionSettings()
+        )
+        layout, capacity = SceneSpace(settings), settings.max_actions
+    else:
+        layout = (
+            managym.ObservationLayout(limits=managym.ObservationLimits(actions=2))
+            if action_overflow == "first-legal"
+            else ObservationSpace().layout
+        )
+        capacity = layout.limits.actions
+    count = min(len(obs.action_space.actions), capacity)
     tree = mirror_tree(
         worlds,
         weights(count),

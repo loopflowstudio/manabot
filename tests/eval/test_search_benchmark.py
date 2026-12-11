@@ -26,11 +26,12 @@ import torch
 
 from experiments import search_ladder, search_u1868_meta
 from experiments.eval_throughput import checkpoint_ref
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match as EngineMatch
 from manabot.eval import search_benchmark as search
 from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PARTICIPANTS, pairing_legs
-from manabot.policy.game_input import require_search_space
+from manabot.policy.game_input import require_v11_space
 from manabot.sim.matchup import DeckMatchup
 from manabot.verify.text_observation import priority_root
 import managym
@@ -39,6 +40,7 @@ from managym.recording import read_record
 from managym.replay import walk
 from managym.search import PhysicalSearchWorld, physical_search_worlds
 from tests.eval import search_benchmark_experiment
+from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 
 FLAT = search.SearchArm(algorithm="flat_mirror", budget=32)
 TREE = search.SearchArm(algorithm="mirror_tree", budget=128)
@@ -67,7 +69,7 @@ def _root_state(checkpoint: Path, label: str):
     resident = resident_policies("cpu").forward(
         checkpoint_ref(checkpoint, label), "float32"
     )
-    space = require_search_space(resident.inputs.space)
+    space = require_v11_space(resident.inputs.space)
     env = managym.Env(seed=11)
     obs, _ = env.reset(EngineMatch().to_rust())
     frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
@@ -671,6 +673,42 @@ def test_search_deal_replays_both_anchor_seatings(checkpoint: Path) -> None:
             for row in result.tables["search_decisions"]
             if row["seat"] == 1
         } == {reason}
+
+
+@pytest.mark.parametrize(
+    "arm",
+    [
+        search.SearchArm(
+            algorithm="flat_mirror", budget=2, params={"depth": 2, "gate": "all"}
+        ),
+        search.SearchArm(
+            algorithm="mirror_tree", budget=2, params={"depth": 2, "worlds": 1}
+        ),
+    ],
+    ids=lambda arm: arm.algorithm,
+)
+def test_scene_checkpoint_search_deal_replays(
+    tmp_path: Path, arm: search.SearchArm
+) -> None:
+    path = tmp_path / "scene.safetensors"
+    save_scene_checkpoint(path, DecisionSettings())
+    deployment = search.SearchDeployment(
+        "fixture", checkpoint_ref(path, "fixture"), "float32", "cpu"
+    )
+    (job,) = search.search_eval_jobs(
+        deployment=deployment,
+        environment=Environment(name="fixture", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(arm,),
+        opponents=(None,),
+        panel="screen",
+        positions=(192,),
+    )
+    (match,) = job.tournament.seatings[0].matches()
+    result = job.play(match)
+    assert len(result.blobs) == 4
+    assert all(row["valid"] for row in result.tables["plays"])
+    assert sum(row["commands"] for row in result.tables["search_decisions"]) > 0
 
 
 @pytest.mark.parametrize(
@@ -1786,7 +1824,7 @@ def test_search_deadline_names_binding_clock(
 
     pin = checkpoint_ref(checkpoint, "test")
     resident = resident_policies("cpu").forward(pin, "float32")
-    space = require_search_space(resident.inputs.space)
+    space = require_v11_space(resident.inputs.space)
     deployment = search.SearchDeployment("test", pin, "float32", "cpu")
     (job,) = search.search_eval_jobs(
         deployment=deployment,

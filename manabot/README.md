@@ -386,7 +386,8 @@ player, observation_space = make_player(
 )
 ```
 
-This constructs a `LocalUpdatePlayer` and its checkpoint's observation space;
+This constructs a `LocalUpdatePlayer` and its checkpoint's policy space
+(`ObservationSpace` for v11 or `SceneSpace` for Scene, on Torch CPU);
 it does not start a game. Use it through the simulation player lifecycle, which
 starts viewer history and advances it after each transition. The checkpoint
 must match the match's world, use observation-only inputs, and supply either a
@@ -397,8 +398,10 @@ Search requires open decklists.
 search (v4 receipts) use `managym.search.rollout_values` and
 `managym.search.regularized_update`. Academy accepts up to 1024 explicit
 worlds per offer or a total rollout target per decision. Its
-`SearchPolicySession` supplies the observation layout and evaluates a batch
-of acting-seat observations. The manabot baseline records the selected device,
+`SearchPolicySession` supplies either a `managym.ObservationLayout` or a
+`managym.search.DecisionFormat` and evaluates the matching batch of acting-seat
+decisions (`ObservationBatch` or `DecisionRows`). Both v11 and Scene
+checkpoints search on Torch and Apple Silicon MLX. The manabot baseline records the selected device,
 precision and inference layout in its runner identity. The hosted width-64
 policy uses MLX float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
 CUDA hardware. Automatic selection falls back to CPU float32, and
@@ -434,7 +437,9 @@ playing-strength gain or a fixed latency.
 
 `managym.search.rollout_values` accepts pre-built worlds and weights from any
 sampler (`determinize`, `materialize_sampled_hand`, `BeliefSpace.materialize`,
-or closed-deck `hypothesized_worlds` with `DeckSample.weight`):
+or closed-deck `hypothesized_worlds` with `DeckSample.weight`), and steps any
+`managym.ObservationLayout` or `managym.search.DecisionFormat` (such as a Scene
+checkpoint's `SceneSpace`):
 
 ```python
 import numpy as np
@@ -525,17 +530,19 @@ relabels an existing experiment's receipts or registrations.
 ### Native frontier encoding
 
 Compact-evidence search (`rollout_evidence="compact"`, the default) steps and
-encodes all live branches directly inside `managym.VectorEnv` via
-`load_slots_into_buffers` and `step_into_buffers`, returning one packed
-`ObservationBatch` per ply. Full-evidence search (`rollout_evidence="full"`,
-`v3` receipts) retains `SelectedBranchRuntime(audit=True)` for per-Command
-native witnesses and actor viewer hashes, passing its live branches to
-`managym.encode_observation_batch(envs, space.layout)`. In both paths, the
-returned batch owns immutable typed rows and their int32 offsets in frontier
-order. Both backends bind the checkpoint's vocabulary and apply its saved
-readings to these rows through the shared host preparation. The teacher reads
-each branch's legal support from `batch.action_counts`. Search requires every
-legal action to fit the checkpoint's layout.
+encodes all live branches directly inside `managym.VectorEnv` — via
+`load_slots_into_buffers` and `step_into_buffers` returning one packed
+`ObservationBatch` per ply for v11, or via `DecisionFormat.read` returning
+`SceneRows` directly per ply for Scene checkpoints without v11 encoding.
+Full-evidence search (`rollout_evidence="full"`, `v3` receipts) retains
+`SelectedBranchRuntime(audit=True)` for per-Command native witnesses and actor
+viewer hashes, encoding its live branches through the checkpoint's format. In
+both paths, the returned batch owns immutable typed rows and their int32
+offsets in frontier order. Both backends bind the checkpoint's vocabulary and
+apply its saved readings to these rows through the shared host preparation. The
+teacher reads each branch's legal support from `batch.action_counts`. Search
+requires every legal action to fit the checkpoint's layout (in Academy, Scene
+reads complete legal offers at every ply).
 
 A teacher owns its search state, so only one search may use it at a time; give
 each concurrent search its own teacher. Recorded search specs that set
@@ -987,10 +994,10 @@ foreign-opponent calibration or search strength.
 `local_update` player kind; exact-history search rejects unsupported Rules
 likelihood events. Search receipts and simulation replay retain this distinction.
 
-The existing `agent_puct` player accepts flat checkpoints;
-see [PUCT policy/value compatibility](../README.md#beside-the-loop)
-for critic units and evaluation registration. This is a search
-compatibility path, not a calibrated strength preset.
+The `agent_puct` player accepts v11 and Scene checkpoints on Torch CPU; see
+[PUCT policy/value compatibility](../README.md#beside-the-loop) for critic
+units and evaluation registration. This is a search compatibility path, not a
+calibrated strength preset.
 
 Declare training comparisons with [typed Python experiments](../docs/experiments.md#declaring-a-comparison).
 
@@ -1439,7 +1446,11 @@ with different layouts, backbones, or program encoders. It chooses a common devi
 `mlx` on Apple Silicon with `--extra mlx`, `mps`, or `cpu`) for each deal and
 records the backend and device in the batch results. On Apple Silicon, Academy
 sessions also run Scene checkpoints through MLX (`bf16` at `width >= 160`,
-`float32` below) while keeping Scene search disabled.
+`float32` below). Search and closed-deck Expert Iteration (`search_exit`)
+accept every Scene card-frame layout and program encoder. `agent_puct`,
+`policy_prior_puct` and `local_update` players run on Torch CPU. The
+`RolloutPool` players (`value_greedy`, `value_search`, `policy_search`) are
+v11-only.
 All-Scene game receipts record the shared decision settings.
 
 Pass the configuration as `SelfPlay.scene` with history-free observation

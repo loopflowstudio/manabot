@@ -362,5 +362,6 @@ def load_scene_evaluator(
         run,
         profiler,
         metrics,
-        supports_search=False,
+        # The checkpoint reader admits only observation-only signed outcomes.
+        supports_search=True,
     )
