@@ -613,17 +613,23 @@ fn foundations_5e_quick_study() {
     assert_eq!(hand(&s, 0).len(), before + 2);
 }
 
-fn roles_on(s: &crate::support::game::Scenario, seat: usize, host: managym::state::game_object::PermanentId) -> Vec<String> {
+fn roles_on(
+    s: &crate::support::game::Scenario,
+    seat: usize,
+    host: managym::state::game_object::PermanentId,
+) -> Vec<String> {
     let mut names: Vec<_> = ["Monster", "Royal"]
         .into_iter()
         .flat_map(|name| {
             s.battlefield_permanents_named(seat, name)
                 .into_iter()
                 .filter(|&role| {
-                    s.game().state.permanents[role].as_ref().and_then(|p| p.attached_to)
-                        == s.game().permanent_object(host).map(
-                            managym::state::game_object::AttachmentTarget::Permanent,
-                        )
+                    s.game().state.permanents[role]
+                        .as_ref()
+                        .and_then(|p| p.attached_to)
+                        == s.game()
+                            .permanent_object(host)
+                            .map(managym::state::game_object::AttachmentTarget::Permanent)
                 })
                 .map(move |_| name.to_string())
         })
@@ -646,11 +652,8 @@ fn cast_at(
 
 #[test]
 fn monstrous_rage_and_royal_treatment_replace_the_same_players_role() {
-    let mut s = crate::support::game::five_color_setup(&[
-        "Monstrous Rage",
-        "Royal Treatment",
-        "Gray Ogre",
-    ]);
+    let mut s =
+        crate::support::game::five_color_setup(&["Monstrous Rage", "Royal Treatment", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     cast_at(&mut s, 0, "Monstrous Rage", ogre);
     settle(&mut s);
@@ -722,11 +725,8 @@ fn monstrous_rage_creates_no_role_on_a_creature_protected_from_enchantments() {
 
 #[test]
 fn monstrous_rage_doubled_by_a_token_doubler_leaves_one_role() {
-    let mut s = crate::support::game::five_color_setup(&[
-        "Monstrous Rage",
-        "Doubling Season",
-        "Gray Ogre",
-    ]);
+    let mut s =
+        crate::support::game::five_color_setup(&["Monstrous Rage", "Doubling Season", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Doubling Season");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     cast_at(&mut s, 0, "Monstrous Rage", ogre);

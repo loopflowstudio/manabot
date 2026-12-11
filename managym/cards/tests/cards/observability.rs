@@ -2111,9 +2111,10 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CastThisTurn {
             who: Actor::You,
             spell: CardPredicate {
-            card_types_any: vec![CardType::Instant, CardType::Sorcery],
-            ..Default::default()
-        } },
+                card_types_any: vec![CardType::Instant, CardType::Sorcery],
+                ..Default::default()
+            },
+        },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),

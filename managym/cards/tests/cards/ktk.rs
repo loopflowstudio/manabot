@@ -500,3 +500,25 @@ fn deflecting_palm_shields_let_the_damaged_player_order_them() {
     s.assert_life(1, 20);
     s.assert_life(0, 17);
 }
+
+#[test]
+fn deflecting_palm_names_its_chosen_source_to_both_viewers() {
+    let mut s = crate::support::game::five_color_setup(&[PALM, "Lightning Bolt"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    respond(&mut s, 1, PALM);
+    choose_source(&mut s, bolt);
+    let observed = Observation::new(s.game(), &[]);
+    let shields: Vec<_> = observed
+        .agent
+        .effects
+        .iter()
+        .chain(&observed.opponent.effects)
+        .filter_map(|effect| effect.description.as_deref())
+        .collect();
+    assert_eq!(shields.len(), 1);
+    assert!(
+        shields[0].ends_with("(chosen source: Lightning Bolt)"),
+        "{shields:?}"
+    );
+}

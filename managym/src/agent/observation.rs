@@ -22,7 +22,10 @@ use crate::{
     },
     state::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
-        card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
+        card::{
+            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, ReplacementEffect,
+            Restriction,
+        },
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target, Timestamp},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
@@ -1002,7 +1005,21 @@ impl ContinuousEffectData {
                 } else {
                     ObjectSelector::This
                 };
-                data.describe_program(modification, &affected);
+                match effect.as_ref() {
+                    // The recorded object is no part of the policy vocabulary:
+                    // encode the rule as written, and let `observed` name it.
+                    ReplacementEffect::ModifyDamage {
+                        source: DamageSource::Object(_),
+                        ..
+                    } => {
+                        let mut written = effect.clone();
+                        if let ReplacementEffect::ModifyDamage { source, .. } = &mut *written {
+                            *source = DamageSource::Chosen;
+                        }
+                        data.describe_program(&Modification::Replacement(written), &affected);
+                    }
+                    _ => data.describe_program(modification, &affected),
+                }
             }
             Modification::SwitchPt
             | Modification::LoseNonManaAbilities
@@ -1041,6 +1058,27 @@ impl ContinuousEffectData {
         data
     }
 
+    /// A record as a viewer sees it: a damage shield also names the source
+    /// chosen for it (CR 609.7a), which its rules text only calls "chosen".
+    pub(super) fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
+        let mut data = Self::new(effect);
+        if let Modification::Replacement(replacement) = &effect.modification {
+            if let ReplacementEffect::ModifyDamage {
+                source: DamageSource::Object(chosen),
+                ..
+            } = **replacement
+            {
+                if let Some(description) = &mut data.description {
+                    description.push_str(&format!(
+                        " (chosen source: {})",
+                        game.observed_object_name(chosen)
+                    ));
+                }
+            }
+        }
+        data
+    }
+
     /// The effects on `affected`, in timestamp order.
     fn list(game: &Game, affected: Option<Affected>) -> Vec<Self> {
         let mut list: Vec<Self> = game
@@ -1052,7 +1090,7 @@ impl ContinuousEffectData {
                     || matches!((effect.affected, affected),
                 (Affected::NextSpell(caster), Some(Affected::Player(player))) if caster == player)
             })
-            .map(Self::new)
+            .map(|effect| Self::observed(game, effect))
             .collect();
         if let Some(Affected::Player(player)) = affected {
             let statics = game.static_player_protections(player);

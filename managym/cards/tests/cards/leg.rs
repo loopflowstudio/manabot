@@ -76,8 +76,8 @@ mod sylvan_library {
 
 #[test]
 fn sylvan_library_offers_only_cards_drawn_this_turn_and_takes_life_or_a_card_back() {
-    use sylvan_library::{pay, sylvan, zone};
     use managym::state::zone::ZoneType;
+    use sylvan_library::{pay, sylvan, zone};
 
     let mut s = sylvan(20);
     let before = zone(&s, ZoneType::Hand);
@@ -94,7 +94,9 @@ fn sylvan_library_offers_only_cards_drawn_this_turn_and_takes_life_or_a_card_bac
     let offered = crate::support::inspect::offered_cards(&s);
     assert!(offered.len() >= 2 && offered.iter().all(|card| hand.contains(card)));
     let turn_start = hand.len() - 3;
-    assert!(offered.iter().all(|card| !hand[..turn_start].contains(card)));
+    assert!(offered
+        .iter()
+        .all(|card| !hand[..turn_start].contains(card)));
     crate::support::play::select_card(&mut s, offered[0]);
     let next = crate::support::inspect::offered_cards(&s)[0];
     crate::support::play::select_card(&mut s, next);
@@ -109,8 +111,8 @@ fn sylvan_library_offers_only_cards_drawn_this_turn_and_takes_life_or_a_card_bac
 
 #[test]
 fn sylvan_library_can_be_declined() {
-    use sylvan_library::{sylvan, zone};
     use managym::state::zone::ZoneType;
+    use sylvan_library::{sylvan, zone};
 
     let mut s = sylvan(20);
     let before = zone(&s, ZoneType::Hand).len();
@@ -121,9 +123,9 @@ fn sylvan_library_can_be_declined() {
 
 #[test]
 fn sylvan_library_without_four_life_puts_both_cards_back() {
-    use sylvan_library::{select_all, sylvan, zone};
     use managym::agent::action::ActionSpaceKind;
     use managym::state::zone::ZoneType;
+    use sylvan_library::{select_all, sylvan, zone};
 
     let mut s = sylvan(3);
     let before = zone(&s, ZoneType::Hand).len();
@@ -241,8 +243,7 @@ fn sylvan_library_may_be_ordered_with_another_draw_step_trigger() {
     use managym::agent::action::ActionSpaceKind;
     use managym::flow::turn::StepKind;
 
-    let mut s =
-        crate::support::game::five_color_setup(&["Sylvan Library", "Howling Mine"]);
+    let mut s = crate::support::game::five_color_setup(&["Sylvan Library", "Howling Mine"]);
     s.force_permanent_on_battlefield(0, "Sylvan Library");
     s.force_permanent_on_battlefield(0, "Howling Mine");
     s.advance_to_active_step(1, StepKind::Upkeep);

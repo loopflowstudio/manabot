@@ -1395,9 +1395,8 @@ fn archmage_emeritus_draws_for_a_cast_and_for_each_storm_copy() {
 
     let mut s = five_color_setup(&["Archmage Emeritus", "Brain Freeze", "Dark Ritual"]);
     s.force_permanent_on_battlefield(0, "Archmage Emeritus");
-    let hand = |s: &crate::support::game::Scenario| {
-        s.game().state.zones.size(ZoneType::Hand, PlayerId(0))
-    };
+    let hand =
+        |s: &crate::support::game::Scenario| s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
     let start = hand(&s);
     cast(&mut s, "Dark Ritual");
     settle(&mut s);
@@ -1423,8 +1422,7 @@ fn archmage_emeritus_draws_for_casting_a_card_copy_but_not_for_making_it() {
     use managym::state::zone::ZoneType;
 
     for cast_the_copy in [false, true] {
-        let mut s =
-            five_color_setup(&["Archmage Emeritus", "Uldaros Theorix", "Dark Ritual"]);
+        let mut s = five_color_setup(&["Archmage Emeritus", "Uldaros Theorix", "Dark Ritual"]);
         s.force_permanent_on_battlefield(0, "Archmage Emeritus");
         crate::support::game::plant_in_graveyard(&mut s, 0, "Dark Ritual");
         let uldaros = force_new_card_in_hand(&mut s, 0, "Uldaros Theorix");

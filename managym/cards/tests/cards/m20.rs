@@ -1300,10 +1300,16 @@ fn veil_of_summer_keeps_later_spells_from_being_countered() {
     cast(&mut s, "Lightning Bolt");
     s.choose_target(Target::Player(PlayerId(1)));
     spend_colorless(&mut s);
-    let bolt = *s.game().state.stack_objects.last().map(|o| match o {
-        managym::state::stack_object::StackObject::Spell(spell) => &spell.object,
-        _ => panic!("a spell"),
-    }).unwrap();
+    let bolt = *s
+        .game()
+        .state
+        .stack_objects
+        .last()
+        .map(|o| match o {
+            managym::state::stack_object::StackObject::Spell(spell) => &spell.object,
+            _ => panic!("a spell"),
+        })
+        .unwrap();
     s.pass_priority();
     let counter = crate::support::game::force_new_card_in_hand(&mut s, 1, "Counterspell");
     cast_card(&mut s, counter);
@@ -1366,5 +1372,11 @@ fn veil_of_summer_does_nothing_if_countered() {
     s.choose_target(Target::StackSpell(veil));
     spend_colorless(&mut s);
     settle(&mut s);
-    assert!(s.game().state.effects.on_player(PlayerId(0)).next().is_none());
+    assert!(s
+        .game()
+        .state
+        .effects
+        .on_player(PlayerId(0))
+        .next()
+        .is_none());
 }
