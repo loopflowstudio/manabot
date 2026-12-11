@@ -78,8 +78,9 @@ pending choice with the same legal offers and permitted information.
 - **`numbers.py`**: a played game's numbers (`game_numbers`), reduced with
   `managym.statistics` over one re-execution and saved in
   `attempts.numbers_json` (cleared on append when a resumed game moves on).
-- **`card_art.py`**: Scryfall art and credits, fetched on first view into a
-  local cache and served from `/api/card-art/`
+- **`card_faces.py` / `card_art.py`**: catalog definition matching, printed
+  card faces (`/api/card-faces`), and Scryfall art and credits cached on first
+  view (`/api/card-art/`)
 - **`villain.py`**: opponent policies for the hero to face
 - **`opponent.py`**: the server-scoped registered policy catalog
   (`GET /api/opponents`), chosen by exact Policy ID and verified before play
@@ -116,16 +117,41 @@ commands below are for working on Academy from a checkout.
 ./scripts/verify-clean-machine   # the clean-machine proof
 ```
 
-Card art needs no command. The server resolves a card name to its Scryfall id
-through the content pool, fetches the image and its credit on first view into
-`ACADEMY_CARD_ART_DIR` (default `~/.cache/managym/card-art`) and serves it
-same-origin under `/api/card-art/`; the browser never contacts Scryfall. It
-fetches only names a viewer's frame or deck list already holds and never
-warms the cache from a decklist, so a closed list causes no request. Missing
-art keeps the procedural card treatment, `ACADEMY_CARD_ART=off` disables
-fetching, and artist credits live in the Board's Settings → View and the setup
-screen. See
-[card art](../../docs/academy.md#card-art).
+Card art and printed faces need no setup command. Face-up permanents and
+visible cards in `decision_surface_view` carry their stable catalog
+`definition_key` (for example `token.monk_1_1_w_prowess` for a white Monk
+Token and `token.monk` for a red one; omitted on face-down permanents and from
+default `serialize_observation(obs)`). The browser asks for faces, art, and
+credits by key with `of=key` / `keys=`:
+
+```http
+GET /api/card-faces?names=token.monk_1_1_w_prowess&names=token.monk&of=key
+-> {"token.monk_1_1_w_prowess": {"cost": "", "colors": ["W"], "type_line": "Token Creature — Monk", "keywords": ["prowess"], "power": 1, "toughness": 1},
+    "token.monk": {"cost": "", "colors": ["R"], "type_line": "Token Creature — Monk", "keywords": ["prowess"], "power": 1, "toughness": 1}}
+
+GET /api/card-art/art/token.monk_1_1_w_prowess.jpg?of=key   -> 200 image/jpeg
+GET /api/card-art/art/token.monk.jpg?of=key                 -> 200 image/jpeg
+GET /api/card-art/credits?keys=token.monk_1_1_w_prowess&keys=token.monk
+-> {"token.monk_1_1_w_prowess": {"artist": "...", "source": "...", "copyright": "..."},
+    "token.monk": {"artist": "...", "source": "...", "copyright": "..."}}
+```
+
+The server resolves each key through the content pool to its Scryfall id,
+fetches the image and its credit on first view into `ACADEMY_CARD_ART_DIR`
+(default `~/.cache/managym/card-art`) as `<scryfall_id>-<kind>.jpg` and
+`<scryfall_id>.json`, and serves it same-origin under `/api/card-art/`; the
+browser never contacts Scryfall. Credits answer each `keys`, `names`, or
+`cards` query under the requested string, and the browser labels each key row
+with the name it drew so distinct printings sharing a display name stay
+separate. Deck lists (`of=card`), Arena Watch imports, back faces, bare
+history names, and recordings predating `definition_key` fall back to name
+lookup (`of=object`). The server fetches only keys or names a viewer's frame
+or deck list already holds and never warms the cache from a decklist, so a
+closed list or face-down permanent causes no request. Unprinted objects
+(returning `204` for art while keeping their printed face) and unknown keys
+keep the procedural card treatment, `ACADEMY_CARD_ART=off` disables fetching,
+and artist credits live in the Board's Settings → View and the setup screen.
+See [card art](../../docs/academy.md#card-art).
 
 The Learn demo opens `/?demo=learn`: click a Lesson in the tray to take it, an
 outlined hand card to discard it and draw, or **Decline Learn**. **Start game** repeats
