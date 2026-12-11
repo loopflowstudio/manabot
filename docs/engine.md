@@ -1827,10 +1827,14 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   library or graveyard during resolution, or optional "you may" instructions
   modeled as two options with an empty second branch) and choice-of-output mana
   abilities (CR 605.3b) use `Effect::ChooseOne { options }` instead of
-  `Program::Modes`. At resolution, `Effect::ChooseOne` suspends on
+  `Program::Modes`. At resolution, `Effect::ChooseOne` drops any option the
+  chooser cannot legally choose — in particular, an option starting with
+  `Effect::MillCards` when any selected player has fewer cards in their library
+  than the mill count (CR 701.17b) — before suspending on
   `Decision::ChooseOption` (`AskTerm::ChooseOne` in Scene, while keeping the
-  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`); an empty
-  `options` list is a no-op:
+  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`). If no remaining
+  option has any effect (an empty list or only empty decline branches), no
+  decision is offered and resolution continues:
 
   ```jsonc
   // A dual-color mana ability: picks the color when activated/resolved (CR 605.3b).
@@ -1839,6 +1843,17 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     "options": [
       [{"effect": "AddMana", "mana": "{W}"}],
       [{"effect": "AddMana", "mana": "{U}"}]
+    ]
+  }
+
+  // Optional mill (Crawling Infestation): needs no library-size If guard.
+  // With 2+ cards in library, offers mill or decline; with 0 or 1 card, the
+  // mill option is dropped and no Modal prompt opens (CR 701.17b).
+  {
+    "effect": "ChooseOne",
+    "options": [
+      [{"effect": "MillCards", "count": 2}],
+      []
     ]
   }
   ```
