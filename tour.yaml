@@ -1,0 +1,8 @@
+at: 570a39058a64b3458e2249c00551c92bda25a8d7
+first:
+  - path: experiments/reports/big_scene_9set_jace.md
+    why: question, arms, cost, and the R2 blocker status
+  - path: experiments/big_scene_9set_jace.py
+    why: the four-arm experiment definition
+  - path: tests/infra/test_module_hygiene.py
+    why: limited_pools now has a production caller
