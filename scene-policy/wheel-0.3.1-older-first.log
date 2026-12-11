@@ -1,0 +1,17 @@
+Downloading managym (9.7MiB)
+Downloading manabot (1.1MiB)
+ Downloaded manabot
+ Downloaded managym
+Installed 46 packages in 254ms
+{"version": "0.3.1", "device": "cpu", "scenario": "older-first", "catalog_before": ["manabot", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": true, "supports_search": true, "search_reason": null, "reason": null}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}
+INFO:     Started server process [34289]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [34289]
+ACADEMY_PLAY_ERROR {"code": "setup.invalid", "message": "the checkpoint was written for policy input v1 and must be run from the revision that recorded it; this revision supports policy input v11. v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8"}
+{"error": "INFO:     Started server process [34289]\nINFO:     Waiting for application startup.\nINFO:     Application startup complete.\nINFO:     Shutting down\nINFO:     Waiting for application shutdown.\nINFO:     Application shutdown complete.\nINFO:     Finished server process [34289]\nACADEMY_PLAY_ERROR {\"code\": \"setup.invalid\", \"message\": \"the checkpoint was written for policy input v1 and must be run from the revision that recorded it; this revision supports policy input v11. v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8\"}\n", "elapsed_s": 13.64}
+verified 2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8 (76535328 bytes)
+{"catalog_after": ["heuristic", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": false, "supports_search": true, "search_reason": null, "reason": "the checkpoint was written for policy input v1 and must be run from the revision that recorded it; this revision supports policy input v11. v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8"}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}

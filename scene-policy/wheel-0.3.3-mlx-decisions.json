@@ -1,0 +1,3 @@
+[{"actor":"hero","source":null,"decisions":2},
+{"actor":"hero","source":"client","decisions":16},
+{"actor":"villain","source":"policy","decisions":32}]

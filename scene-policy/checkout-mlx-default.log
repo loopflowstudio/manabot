@@ -1,0 +1,33 @@
+{"version": "0.3.4", "device": "mlx", "scenario": "default", "catalog_before": ["manabot", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": true, "supports_search": true, "search_reason": null, "reason": null}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}
+{"opening_s": 22.48, "opening_keys": ["type", "recovery", "mirror_retry", "work", "mirror", "game", "opponent", "opponent_label", "setup", "decision_group", "open_hand", "launch", "launch_setup"], "game": "osIfby8g7ztUStYSN8p7Bw", "opponent": {"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "producer": "manabot", "sha256": "1e9eb5fd6685b659759b3691d5d19dfc7a9fd04f225e080dbc756bfcc16be92b", "bot_id": "policy:1e9eb5fd6685b659759b3691d5d19dfc7a9fd04f225e080dbc756bfcc16be92b"}, "opponent_label": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema \u00b7 checkpoint"}
+{"accepted": 16, "final_revision": 50}
+INFO:     Started server process [51875]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+ACADEMY_PLAY_READY {"open": "http://127.0.0.1:60084/?launch=dc50616807f17af71251ee853aa18817", "traces_dir": "/private/var/folders/m6/r3tllnrs1yq7yfbwm680tss40000gn/T/tmp.gOKSVOlNLV/checkout-mlx/traces-default", "url": "http://127.0.0.1:60084"}
+  Academy: http://127.0.0.1:60084/?launch=dc50616807f17af71251ee853aa18817
+  Ctrl-C stops the server
+INFO:     127.0.0.1:60098 - "WebSocket /ws/play" [accepted]
+INFO:     connection open
+{"error": null, "elapsed_s": 23.77}
+{"opponent_moves": 32, "mirror_moves": 0, "native_search_moves": 0, "full_search_moves": null}
+verified 2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8 (76535328 bytes)
+{"catalog_after": ["manabot", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": true, "supports_search": true, "search_reason": null, "reason": null}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}
+       28.31 real         7.79 user         1.16 sys
+          1092567040  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              126181  page reclaims
+                 203  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                 186  messages sent
+               14059  messages received
+                   1  signals received
+                3113  voluntary context switches
+                9073  involuntary context switches
+            70031947  instructions retired
+            25709374  cycles elapsed
+             8044976  peak memory footprint

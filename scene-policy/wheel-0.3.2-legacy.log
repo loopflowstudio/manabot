@@ -1,0 +1,14 @@
+{"version": "0.3.2", "device": "cpu", "scenario": "legacy", "catalog_before": ["heuristic", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": false, "supports_search": false, "search_reason": "Search does not support Scene checkpoints.", "reason": "Scene architecture receipt differs from its model configuration"}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}
+{"opening_s": 3.16, "opening_keys": ["type", "data", "winner", "actions", "action_space", "stops", "protocol", "frame", "recovery", "deck_names", "mirror_retry", "work", "mirror", "game", "opponent", "opponent_label", "setup", "decision_group", "open_hand", "launch", "launch_setup"], "game": "OsEWUgBQOoEkd9DbNm4cow", "opponent": {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "producer": "manabot", "sha256": "bd01ea6436396b78d395a5c6aa972e4bba2475cb02a63ab50b384d14c0b24853", "bot_id": "policy:bd01ea6436396b78d395a5c6aa972e4bba2475cb02a63ab50b384d14c0b24853"}, "opponent_label": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000 \u00b7 checkpoint"}
+{"accepted": 16, "final_revision": 59}
+INFO:     Started server process [33836]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+ACADEMY_PLAY_READY {"open": "http://127.0.0.1:59501/?launch=d7a5fad824b87be56f58320f8cf044be", "traces_dir": "/private/var/folders/m6/r3tllnrs1yq7yfbwm680tss40000gn/T/tmp.gOKSVOlNLV/0.3.2-cpu/traces-legacy", "url": "http://127.0.0.1:59501"}
+  Academy: http://127.0.0.1:59501/?launch=d7a5fad824b87be56f58320f8cf044be
+  Ctrl-C stops the server
+INFO:     127.0.0.1:59504 - "WebSocket /ws/play" [accepted]
+INFO:     connection open
+{"error": null, "elapsed_s": 4.49}
+verified e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd (5671666 bytes)
+{"catalog_after": ["heuristic", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": false, "supports_search": false, "search_reason": "Search does not support Scene checkpoints.", "reason": "Scene architecture receipt differs from its model configuration"}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}

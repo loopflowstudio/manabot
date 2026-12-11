@@ -1,0 +1,14 @@
+HTTP/2 200 
+date: Fri, 11 Dec 2026 23:17:01 GMT
+content-type: application/json
+content-length: 2360
+cache-control: public, max-age=300
+etag: "9a0be825b1e25524cc5ef05d138092ce"
+last-modified: Fri, 11 Dec 2026 23:17:01 GMT
+accept-ranges: bytes
+nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+server: cloudflare
+cf-cache-status: DYNAMIC
+report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=nKVpb%2FpND9rYQPDCCkL0nROOKrmfOqhHjTiUK5zJRkrhxkYpofmlcq4W90uI1baCCRyU8DRJ3PPLKimBzJZiLpiux6PUFmUYpX1s12aYweg9OgnPGxqaUSJyOnP%2FGBCHvm7rXph1"}]}
+cf-ray: a688334d88d91949-SJC
+

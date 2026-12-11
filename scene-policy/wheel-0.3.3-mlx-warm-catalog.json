@@ -1,0 +1,282 @@
+{
+  "builtins": [
+    {
+      "group": "Scripted",
+      "id": "random",
+      "kind": "scripted",
+      "name": "Random",
+      "requires_open_decklists": false,
+      "summary": "Uniform over legal actions"
+    },
+    {
+      "group": "Scripted",
+      "id": "passive",
+      "kind": "scripted",
+      "name": "Passive",
+      "requires_open_decklists": false,
+      "summary": "Passes when possible"
+    }
+  ],
+  "catalog_error": null,
+  "default_opponent": "manabot",
+  "extension": "manabot, qwen",
+  "opponents": [
+    {
+      "aliases": [
+        "manabot"
+      ],
+      "available": true,
+      "details": [
+        {
+          "label": "Source",
+          "value": "policies.manabot.gg"
+        },
+        {
+          "label": "ID",
+          "value": "w256l12-p6.2026-12-10@u1500-ema"
+        },
+        {
+          "label": "Experiment",
+          "value": "tla_scene_big_screen"
+        },
+        {
+          "label": "Run",
+          "value": "swiglu-w256l12-p6@40903"
+        },
+        {
+          "label": "Updates",
+          "value": "1500"
+        }
+      ],
+      "group": "Hosted default",
+      "kind": "checkpoint",
+      "name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema",
+      "policy": {
+        "alias": "manabot",
+        "artifacts": {
+          "actor": "2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8"
+        },
+        "base_policy": null,
+        "config": {
+          "hosted_id": "w256l12-p6.2026-12-10@u1500-ema"
+        },
+        "contract_version": 1,
+        "details": [
+          {
+            "label": "Source",
+            "value": "policies.manabot.gg"
+          },
+          {
+            "label": "ID",
+            "value": "w256l12-p6.2026-12-10@u1500-ema"
+          },
+          {
+            "label": "Experiment",
+            "value": "tla_scene_big_screen"
+          },
+          {
+            "label": "Run",
+            "value": "swiglu-w256l12-p6@40903"
+          },
+          {
+            "label": "Updates",
+            "value": "1500"
+          }
+        ],
+        "group": "Hosted default",
+        "id": "6865dbb3903f137b6c6461294fc21a7d2dd7e273a8742d46276c4dab5c59fbb5",
+        "incompatibility": null,
+        "name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema",
+        "provider": "manabot",
+        "recommended": true,
+        "recurrent": false,
+        "runner": "manabot/0.3.3:692c0724c842f43f61926d12e6e4e5f08bdc0b71c8e4ca974509f4217329d66d:mlx/0.32.5:mlx:auto",
+        "search_reason": "Search does not support Scene checkpoints.",
+        "summary": "19.0M SwiGLU Scene policy trained on 17Lands TLA trophy decks (tla_scene_big_screen / swiglu-w256l12-p6@40903, update 1500 EMA; 75.31% \u00b1 1.60% vs native-v4 on 160 held-out TLA deals, 51.6% H2H vs 41.4M w384l12-p6).",
+        "supports_search": false,
+        "trained_settings": {
+          "decklists:closed": 393086,
+          "skip_trivial:true": 393086
+        }
+      },
+      "producer": "manabot",
+      "reason": null,
+      "recommended": true,
+      "search_reason": "Search does not support Scene checkpoints.",
+      "sha256": "6865dbb3903f137b6c6461294fc21a7d2dd7e273a8742d46276c4dab5c59fbb5",
+      "summary": "19.0M SwiGLU Scene policy trained on 17Lands TLA trophy decks (tla_scene_big_screen / swiglu-w256l12-p6@40903, update 1500 EMA; 75.31% \u00b1 1.60% vs native-v4 on 160 held-out TLA deals, 51.6% H2H vs 41.4M w384l12-p6).",
+      "supports_search": false,
+      "trained_settings": {
+        "decklists:closed": 393086,
+        "skip_trivial:true": 393086
+      }
+    },
+    {
+      "aliases": [
+        "tla-trophies-tau-x2-1000"
+      ],
+      "available": true,
+      "details": [
+        {
+          "label": "Source",
+          "value": "policies.manabot.gg"
+        },
+        {
+          "label": "ID",
+          "value": "tla-trophies-tau-x2-1000"
+        },
+        {
+          "label": "Experiment",
+          "value": "tla_trophies_floor"
+        },
+        {
+          "label": "Run",
+          "value": "tau-x2@40902"
+        },
+        {
+          "label": "Updates",
+          "value": "1000"
+        }
+      ],
+      "group": "Hosted",
+      "kind": "checkpoint",
+      "name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000",
+      "policy": {
+        "alias": "tla-trophies-tau-x2-1000",
+        "artifacts": {
+          "actor": "e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd"
+        },
+        "base_policy": null,
+        "config": {
+          "hosted_id": "tla-trophies-tau-x2-1000"
+        },
+        "contract_version": 1,
+        "details": [
+          {
+            "label": "Source",
+            "value": "policies.manabot.gg"
+          },
+          {
+            "label": "ID",
+            "value": "tla-trophies-tau-x2-1000"
+          },
+          {
+            "label": "Experiment",
+            "value": "tla_trophies_floor"
+          },
+          {
+            "label": "Run",
+            "value": "tau-x2@40902"
+          },
+          {
+            "label": "Updates",
+            "value": "1000"
+          }
+        ],
+        "group": "Hosted",
+        "id": "27f3bf05afc3e45e8156a778258c5c6130ddd9840a7d61228bda527f78858664",
+        "incompatibility": null,
+        "name": "Manabot \u00b7 TLA Trophies (u1000)",
+        "provider": "manabot",
+        "recurrent": false,
+        "runner": "manabot/0.3.3:692c0724c842f43f61926d12e6e4e5f08bdc0b71c8e4ca974509f4217329d66d:mlx/0.32.5:mlx:auto",
+        "search_reason": null,
+        "summary": "v11 policy trained on 17Lands TLA trophy decks (tla_trophies_floor / tau-x2@40902, update 1000; 0.782 vs Heuristic on 2,000 held-out deals).",
+        "supports_search": true,
+        "trained_settings": {
+          "decklists:closed": 266321,
+          "skip_trivial:true": 266321
+        }
+      },
+      "producer": "manabot",
+      "reason": null,
+      "recommended": false,
+      "search_reason": null,
+      "sha256": "27f3bf05afc3e45e8156a778258c5c6130ddd9840a7d61228bda527f78858664",
+      "summary": "v11 policy trained on 17Lands TLA trophy decks (tla_trophies_floor / tau-x2@40902, update 1000; 0.782 vs Heuristic on 2,000 held-out deals).",
+      "supports_search": true,
+      "trained_settings": {
+        "decklists:closed": 266321,
+        "skip_trivial:true": 266321
+      }
+    },
+    {
+      "aliases": [
+        "heuristic"
+      ],
+      "available": true,
+      "details": [],
+      "group": "manabot",
+      "kind": "scripted",
+      "name": "Heuristic",
+      "policy": {
+        "alias": "heuristic",
+        "artifacts": {},
+        "base_policy": null,
+        "config": {
+          "kind": "heuristic"
+        },
+        "contract_version": 1,
+        "details": [],
+        "group": null,
+        "id": "a095f30e74f77ecc338c83381bc974c78f918004ae992f060981b37ee9883fe6",
+        "incompatibility": null,
+        "name": "Heuristic",
+        "provider": "manabot",
+        "recurrent": false,
+        "runner": "manabot/0.3.3:692c0724c842f43f61926d12e6e4e5f08bdc0b71c8e4ca974509f4217329d66d",
+        "search_reason": null,
+        "supports_search": false
+      },
+      "producer": "manabot",
+      "reason": null,
+      "recommended": false,
+      "search_reason": "This policy does not support Search.",
+      "sha256": "a095f30e74f77ecc338c83381bc974c78f918004ae992f060981b37ee9883fe6",
+      "summary": null,
+      "supports_search": false,
+      "trained_settings": null
+    },
+    {
+      "aliases": [
+        "greedy"
+      ],
+      "available": true,
+      "details": [],
+      "group": "manabot",
+      "kind": "scripted",
+      "name": "Greedy",
+      "policy": {
+        "alias": "greedy",
+        "artifacts": {},
+        "base_policy": null,
+        "config": {
+          "kind": "greedy"
+        },
+        "contract_version": 1,
+        "details": [],
+        "group": null,
+        "id": "c576793ef0680a4850045e7af9f1cb6fadb9ffe7128fa0f7ace515373a4c5c78",
+        "incompatibility": null,
+        "name": "Greedy",
+        "provider": "manabot",
+        "recurrent": false,
+        "runner": "manabot/0.3.3:692c0724c842f43f61926d12e6e4e5f08bdc0b71c8e4ca974509f4217329d66d",
+        "search_reason": null,
+        "supports_search": false
+      },
+      "producer": "manabot",
+      "reason": null,
+      "recommended": false,
+      "search_reason": "This policy does not support Search.",
+      "sha256": "c576793ef0680a4850045e7af9f1cb6fadb9ffe7128fa0f7ace515373a4c5c78",
+      "summary": null,
+      "supports_search": false,
+      "trained_settings": null
+    }
+  ],
+  "watch_players": [
+    "random",
+    "search"
+  ]
+}

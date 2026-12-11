@@ -1,0 +1,40 @@
+{"version": "0.3.3", "device": "mlx", "scenario": "default", "catalog_before": ["manabot", []]}
+{"opening_s": 20.19, "opening_keys": ["type", "recovery", "mirror_retry", "work", "mirror", "game", "opponent", "opponent_label", "setup", "decision_group", "open_hand", "launch", "launch_setup"], "game": "zXj6pJqXijPMdJR4hVq4_g", "opponent": {"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "producer": "manabot", "sha256": "6865dbb3903f137b6c6461294fc21a7d2dd7e273a8742d46276c4dab5c59fbb5", "bot_id": "policy:6865dbb3903f137b6c6461294fc21a7d2dd7e273a8742d46276c4dab5c59fbb5"}}
+{"accepted": 16, "final_revision": 50}
+INFO:     Started server process [30744]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+ACADEMY_PLAY_READY {"open": "http://127.0.0.1:59374/?launch=14fb477912380b3be27c9a88287c570c", "traces_dir": "/private/var/folders/m6/r3tllnrs1yq7yfbwm680tss40000gn/T/tmp.gOKSVOlNLV/0.3.3-mlx/traces-default", "url": "http://127.0.0.1:59374"}
+  Academy: http://127.0.0.1:59374/?launch=14fb477912380b3be27c9a88287c570c
+  Ctrl-C stops the server
+INFO:     127.0.0.1:59391 - "WebSocket /ws/play" [accepted]
+INFO:     connection open
+{"error": null, "elapsed_s": 21.18}
+verified 2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8 (76535328 bytes)
+{"catalog_after": ["manabot", []]}
+Traceback (most recent call last):
+  File "/Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/.lf/scratch/scene-policy/play_smoke.py", line 147, in <module>
+    main()
+    ~~~~^^
+  File "/Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/.lf/scratch/scene-policy/play_smoke.py", line 142, in main
+    assert len(catalog_after[1]) == 2 and all(row["available"] for row in catalog_after[1])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+       25.14 real         6.44 user         1.03 sys
+          1088405504  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              125338  page reclaims
+                 237  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                 187  messages sent
+               13652  messages received
+                   1  signals received
+                2690  voluntary context switches
+                8822  involuntary context switches
+           545421876  instructions retired
+           187999237  cycles elapsed
+            80249456  peak memory footprint

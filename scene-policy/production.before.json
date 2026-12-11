@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-11-25T05:26:27Z",
+  "default_policy": "tla-trophies-tau-x2-1000",
+  "default_deck_pool": "tla-trophies-v2",
+  "policies": [
+    {
+      "id": "tla-trophies-tau-x2-1000",
+      "name": "Manabot \u00b7 TLA Trophies (u1000)",
+      "description": "v11 policy trained on 17Lands TLA trophy decks (tla_trophies_floor / tau-x2@40902, update 1000; 0.782 vs Heuristic on 2,000 held-out deals).",
+      "provider": "manabot",
+      "url": "https://policies.manabot.gg/sha256/e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd.safetensors",
+      "sha256": "e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd",
+      "size_bytes": 5671666,
+      "experiment": "tla_trophies_floor",
+      "run": "tau-x2@40902",
+      "updates": 1000,
+      "policy_input_version": 11,
+      "trained_settings": {
+        "decklists:closed": 266321,
+        "skip_trivial:true": 266321
+      }
+    }
+  ],
+  "deck_pools": [
+    {
+      "id": "tla-trophies-v2",
+      "name": "17Lands TLA Trophies (v2)",
+      "description": "8,732 7-win 17Lands Premier Draft TLA decks (873 held-out, 7,859 train).",
+      "url": "https://policies.manabot.gg/pools/tla-trophies-v2/fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb.json",
+      "sha256": "fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb",
+      "size_bytes": 17321701,
+      "default_split": "held_out",
+      "default_decklists": "closed"
+    }
+  ]
+}

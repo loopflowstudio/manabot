@@ -1,0 +1,14 @@
+{"version": "0.3.0", "device": "cpu", "scenario": "legacy", "catalog_before": ["heuristic", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": false, "supports_search": true, "search_reason": null, "reason": "the checkpoint was written for policy input v1 and must be run from the revision that recorded it; this revision supports policy input v11. v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8"}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}
+{"opening_s": 3.84, "opening_keys": ["type", "data", "winner", "actions", "action_space", "stops", "protocol", "frame", "recovery", "deck_names", "mirror_retry", "work", "mirror", "game", "opponent", "opponent_label", "setup", "decision_group", "open_hand", "launch", "launch_setup"], "game": "q12N_1bt7z_DbqA35RkKdA", "opponent": {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "producer": "manabot", "sha256": "38aace28455a621a8cb2e2d13a2a9849c0b3e92f04234bd32a8a0c77204df0a8", "bot_id": "policy:38aace28455a621a8cb2e2d13a2a9849c0b3e92f04234bd32a8a0c77204df0a8"}, "opponent_label": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000 \u00b7 checkpoint"}
+{"accepted": 16, "final_revision": 59}
+INFO:     Started server process [35769]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+ACADEMY_PLAY_READY {"open": "http://127.0.0.1:59602/?launch=b6d807b1a2f5ac007a46c39e558f4341", "traces_dir": "/private/var/folders/m6/r3tllnrs1yq7yfbwm680tss40000gn/T/tmp.gOKSVOlNLV/0.3.0-cpu/traces-legacy", "url": "http://127.0.0.1:59602"}
+  Academy: http://127.0.0.1:59602/?launch=b6d807b1a2f5ac007a46c39e558f4341
+  Ctrl-C stops the server
+INFO:     127.0.0.1:59604 - "WebSocket /ws/play" [accepted]
+INFO:     connection open
+{"error": null, "elapsed_s": 5.69}
+verified e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd (5671666 bytes)
+{"catalog_after": ["heuristic", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": false, "supports_search": true, "search_reason": null, "reason": "the checkpoint was written for policy input v1 and must be run from the revision that recorded it; this revision supports policy input v11. v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8"}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}

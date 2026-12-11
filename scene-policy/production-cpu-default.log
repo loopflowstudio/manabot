@@ -1,0 +1,36 @@
+{"version": "0.3.4", "device": "cpu", "scenario": "default", "catalog_before": ["manabot", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": true, "supports_search": true, "search_reason": null, "reason": null}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}
+{"opening_s": 7.62, "opening_keys": ["type", "recovery", "mirror_retry", "work", "mirror", "game", "opponent", "opponent_label", "setup", "decision_group", "open_hand", "launch", "launch_setup"], "game": "DctQjmsqxTPxlIORYmpsXw", "opponent": {"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "producer": "manabot", "sha256": "6aee5be9c01fed26fb643fc7aca02bef2bafd00db61cf0023dde5592ed21a3e8", "bot_id": "policy:6aee5be9c01fed26fb643fc7aca02bef2bafd00db61cf0023dde5592ed21a3e8"}, "opponent_label": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema \u00b7 checkpoint"}
+{"accepted": 16, "final_revision": 50}
+INFO:     Started server process [65919]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+ACADEMY_PLAY_READY {"open": "http://127.0.0.1:61970/?launch=2f4f4058ede03b246f5ed5e9f571affe", "traces_dir": "/private/var/folders/m6/r3tllnrs1yq7yfbwm680tss40000gn/T/tmp.gOKSVOlNLV/production-cpu/traces-default", "url": "http://127.0.0.1:61970"}
+  Academy: http://127.0.0.1:61970/?launch=2f4f4058ede03b246f5ed5e9f571affe
+  Ctrl-C stops the server
+INFO:     127.0.0.1:61997 - "WebSocket /ws/play" [accepted]
+INFO:     connection open
+W1211 15:17:33.123000 65919 torch/fx/_symbolic_trace.py:57] is_fx_tracing will return true for both fx.symbolic_trace and torch.export. Please use is_fx_tracing_symbolic_tracing() for specifically fx.symbolic_trace or torch.compiler.is_compiling() for specifically torch.export/compile.
+/Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/.venv/lib/python3.13/site-packages/torch/nested/__init__.py:113: UserWarning: The PyTorch API of nested tensors is in prototype stage and will change in the near future. We recommend specifying layout=torch.jagged when constructing a nested tensor, as this layout receives active development, has better operator coverage, and works with torch.compile. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/NestedTensorImpl.cpp:181.)
+  return torch._nested_tensor_from_tensor_list(ts, dtype, None, device, None)
+{"error": null, "elapsed_s": 9.16}
+{"opponent_moves": 32, "mirror_moves": 0, "native_search_moves": 0, "full_search_moves": null}
+verified 2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8 (76535328 bytes)
+{"catalog_after": ["manabot", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": true, "supports_search": true, "search_reason": null, "reason": null}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}
+       11.03 real         5.38 user         0.84 sys
+          1236484096  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              129835  page reclaims
+                   2  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                 186  messages sent
+               13851  messages received
+                   1  signals received
+                3258  voluntary context switches
+               53729  involuntary context switches
+            72273033  instructions retired
+            26819448  cycles elapsed
+             7995800  peak memory footprint

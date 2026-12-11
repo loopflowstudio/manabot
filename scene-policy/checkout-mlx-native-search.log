@@ -1,0 +1,32 @@
+{"version": "0.3.4", "device": "mlx", "scenario": "native-search", "catalog_before": ["manabot", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": true, "supports_search": true, "search_reason": null, "reason": null}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}
+{"opening_s": 8.22, "opening_keys": ["type", "recovery", "mirror_retry", "work", "mirror", "game", "opponent", "opponent_label", "setup", "decision_group", "open_hand", "launch", "launch_setup"], "game": "FfQbb4BmtPmbM1Uw79lRYg", "opponent": null, "opponent_label": "Search 64 \u00b7 search"}
+{"accepted": 6, "final_revision": 16}
+INFO:     Started server process [53079]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+ACADEMY_PLAY_READY {"open": "http://127.0.0.1:60122/?launch=de0865df2b4331154798becdca472bd0", "traces_dir": "/private/var/folders/m6/r3tllnrs1yq7yfbwm680tss40000gn/T/tmp.gOKSVOlNLV/checkout-mlx-native/traces-native-search", "url": "http://127.0.0.1:60122"}
+  Academy: http://127.0.0.1:60122/?launch=de0865df2b4331154798becdca472bd0
+  Ctrl-C stops the server
+INFO:     127.0.0.1:60123 - "WebSocket /ws/play" [accepted]
+INFO:     connection open
+{"error": null, "elapsed_s": 61.16}
+{"opponent_moves": 10, "mirror_moves": 0, "native_search_moves": 10, "full_search_moves": null}
+{"catalog_after": ["manabot", [{"name": "Manabot \u00b7 w256l12-p6.2026-12-10@u1500-ema", "aliases": ["manabot"], "available": true, "supports_search": true, "search_reason": null, "reason": null}, {"name": "Manabot \u00b7 TLA Trophies (u1000) \u00b7 tla-trophies-tau-x2-1000", "aliases": ["tla-trophies-tau-x2-1000"], "available": true, "supports_search": true, "search_reason": null, "reason": null}]]}
+       61.99 real        60.47 user         0.40 sys
+           356188160  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               45431  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                  97  messages sent
+                2718  messages received
+                   1  signals received
+                 118  voluntary context switches
+                3013  involuntary context switches
+            71699250  instructions retired
+            27378490  cycles elapsed
+             8077744  peak memory footprint

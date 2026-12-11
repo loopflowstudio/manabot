@@ -9,3 +9,5 @@
 7. **Promotion order:** production `index.json` is now overwritten only after staged verification of the checkout and the PyPI `0.3.3` wheel (`ACADEMY_POLICIES_URL=https://policies.manabot.gg/staging/index.json`). If `0.3.3` cannot play the checkpoint, promotion waits until `0.3.4` is on PyPI.
 8. **Catalog compatibility field (wire decision, not taken here):** whether the hosted catalog should declare which clients an entry is for before `0.4.0`. Deferred as a separate outcome.
 9. **Catalog handoff:** Keep the verified staged document and the production rollback copy under ignored `.lf/scratch/scene-policy/` so the next pass can compare or promote the same bytes. Use the public checkpoint URL for cold-cache tests.
+10. **Explicit open decklists:** Keep `--decklists open` in the neural-search command. The smoke test exercises the existing CLI contract without changing the default information available to players.
+11. **Checkout smoke:** Use a debug extension built from this checkout and the installed 0.3.3 frontend as the static mount. The WebSocket smoke exercises current CLI and backend code directly. CI verifies the new release frontend and packaged wheels.

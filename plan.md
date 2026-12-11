@@ -84,33 +84,11 @@ With a fresh `MANABOT_CACHE_DIR` and `ACADEMY_HOSTED_POLICIES=1`, run (first wit
 
 - **Pass 1 complete (R2 only, 2026-12-11 UTC).** Public checkpoint GET matched all 76,535,328 bytes, SHA-256 `2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8`, and the immutable cache header. Public `staging/index.json` matches `.lf/scratch/scene-policy/index.staged.json` with `no-store`, retains the prior policy and deck pool verbatim, and points to Scene as its default. Production GET before and after staging matched `.lf/scratch/scene-policy/index.prev.json` byte-for-byte (SHA-256 `1eda8ffa68cd6e854c608f1bf9fc9048e7e4eb5e3a2854d2eb6b64ef89470c1b`).
 
-### Pass 2: Verify against staging on MLX and Torch and on released wheels, then promote production `index.json`
-- Sync the checkout environment with MLX + Academy + dev extras and build the native `managym` extension (`uv run python scripts/build_managym_extension.py`).
-- Using a fresh temporary `MANABOT_CACHE_DIR`, `ACADEMY_HOSTED_POLICIES=1`, and `ACADEMY_POLICIES_URL=https://policies.manabot.gg/staging/index.json`, verify:
-  1. `managym opponents --json` on both `MANABOT_EVAL_DEVICE=mlx` and `MANABOT_EVAL_DEVICE=cpu` reports `default_opponent == "manabot"`, `w256l12-p6.2026-12-10@u1500-ema` (`supports_search: true`, `available: true`), and `tla-trophies-tau-x2-1000` (`available: true`).
-  2. Cold-cache `managym play --no-open --port 0` downloads and SHA-verifies the hosted Scene default into `$MANABOT_CACHE_DIR/sha256/2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8.safetensors` and plays turns cleanly over `/ws/play` on both `MANABOT_EVAL_DEVICE=mlx` and `MANABOT_EVAL_DEVICE=cpu`.
-  3. `managym play --no-open --port 0 --opponent manabot --search '{"rollouts":64,"depth":12}'` (hosted Scene default with 64-rollout search) and `managym play --no-open --port 0 --opponent search-64` (native 64-sim search) each launch and settle decisions cleanly on both `MANABOT_EVAL_DEVICE=mlx` and `MANABOT_EVAL_DEVICE=cpu`.
-  4. `managym play --no-open --port 0 --opponent tla-trophies-tau-x2-1000` still resolves and plays for `0.3.x` compatibility.
-- If verification uncovers any `HostedPolicy` / `SceneSession` / Academy bug on MLX or Torch, fix it with targeted unit tests before cutting `0.3.4`.
-- **Released-wheel check (outside the checkout, fresh `MANABOT_CACHE_DIR` each, same staging URL):**
-  - `uv run --no-project --with 'manabot[academy,mlx]==0.3.3' managym play --no-open --port 0` must download, SHA-verify, and play the Scene default on MLX and on `MANABOT_EVAL_DEVICE=cpu`. `0.3.3` is the only shipped release expected to load it (`rmsnorm_swiglu` / `rope_qk_norm` exist in `v0.3.3:manabot/scene/`), and that expectation has never been run.
-  - Run the same command on `==0.3.2` and `==0.3.1` (no `rmsnorm_swiglu`; `0.3.0`/`0.3.1` have no `manabot/scene/`). Record exactly what a player sees on first launch (expected: 73 MiB download, then an admission error) and on second launch (expected: default falls back to `heuristic`), and confirm `--opponent tla-trophies-tau-x2-1000` still plays.
-- **Promote:** once the checkout and `0.3.3` pass, upload the verified document to `s3://manabot-policies/index.json`, confirm `curl -sSf https://policies.manabot.gg/index.json` matches, rerun `managym opponents --json` and one cold-cache `managym play` without `ACADEMY_POLICIES_URL`, then delete `staging/index.json`. If `0.3.3` cannot play the checkpoint, do not promote until `manabot==0.3.4` is on PyPI (end of Pass 3).
+- **Pass 2 complete.** The checkout passed staged cold-cache Scene play, hosted 64-rollout depth-12 search with open decklists, native search-64, and the explicit v11 opponent on MLX and Torch CPU. The 0.3.3 wheel passed raw play on both devices. Versions 0.3.0–0.3.2 failed cold, played Heuristic warm, and played the explicit v11 policy. Production serves the exact staged bytes, passed cold-cache play on both backends, and staging returns 404. Commit `12ef50d357` documents compatibility. See `.lf/scratch/scene-policy/verification.md` and `index.prev.json`.
 
-### Pass 3: Prepare `0.3.4` release PR, verify staging/wheels, and cut `v0.3.4`
-- Bump version `0.3.3` → `0.3.4` in `pyproject.toml`, `managym/pyproject.toml`, `managym/Cargo.toml`, and `README.md`; refresh `uv.lock` (`uv lock`) and `managym/Cargo.lock` (`cargo metadata --manifest-path managym/Cargo.toml --format-version 1`).
-- Draft `release/v0.3.4/NOTES.md` from `git log --first-parent v0.3.3..HEAD` (matching `release/v0.3.3/NOTES.md` voice/format) and mirror into `RELEASE_NOTES.md`. State which releases receive the new hosted default (`0.3.3`+, as observed in Pass 2), what `0.3.0`–`0.3.2` observed in Pass 2 do instead, and that `--opponent tla-trophies-tau-x2-1000` selects the v11 policy on any `0.3.x`.
-- Run local release verification from `docs/development.md#build-and-verify`:
-  - `uv run --no-project python scripts/release/check.py`
-  - `uv run python scripts/public_api.py check`
-  - `npm --prefix academy/ui ci && ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build`
-  - `uv run --no-project python scripts/release/prepare.py .runs/release/staging --site academy/ui/build`
-  - `uv build --no-sources .runs/release/staging/managym --out-dir dist` and `uv build --no-sources .runs/release/staging --out-dir dist`
-  - `uv run --no-project python scripts/release/validate.py dist`
-  - `uv run --no-project --with twine twine check --strict dist/*`
-  - `uv run --no-project --with pytest pytest --confcutdir=tests/infra tests/infra/test_release.py -q`
-  - Clean-install wheel smoke outside the checkout (`scripts/release/engine_smoke.py`, `scripts/release/academy_smoke.py`, `scripts/release/smoke.py`).
-- Commit and publish the `0.3.4` release PR, confirm CI + `release.yml` PR build pass, merge to `main`, then tag `v0.3.4` on the merged `main` commit and monitor `.github/workflows/release.yml` through PyPI (`managym==0.3.4`, `manabot==0.3.4`) and GitHub Release creation (noting if the `pypi` GitHub environment pauses for manual deployment approval).
+- **Pass 3 implementation complete.** Commit `626f913d3f` prepares 0.3.4 in both Python manifests, the Cargo workspace, both lockfiles, and the README, and mirrors `release/v0.3.4/NOTES.md` to `RELEASE_NOTES.md`. The version/tag check, lock checks, notes mirror, public API check, and 46 release-tool tests passed.
+
+- **Release delivery pending.** Review and publish the release PR through the Graph. CI runs the release builds, distribution validation, Twine, and clean wheel smoke. After CI and landing on `main`, run the release workflow by tagging the merged commit `v0.3.4`. Verify both PyPI packages and the matching GitHub Release before completing this Work. Observe the GitHub `pypi` deployment approval if it pauses publication.
 
 ## Review targets
 
@@ -128,14 +106,8 @@ From the plan-stage concept review (`.lf/scratch/concept-review.html`). Each is 
 - **Stale `loopflow/prd` `manabot-policies` bucket** (separate outcome; deletion needs a person): second owner of the same bucket name.
 - **Note:** the 73 MiB blob is read in one `resp.read()` and re-hashed on every `admit`/`load`; record first-game start time during Pass 2.
 
-## Docs written & open design question
+## Docs
 
-Edited shipping docs in place:
-- `docs/academy.md` (`## Search` hosted precision note; `### Top-level CLI and hosted policies` examples, `w256l12-p6.2026-12-10@u1500-ema` default, `--decklists open --search`, `tla-trophies-tau-x2-1000`, `managym opponents --json`, `0.3.3`+ compatibility, and env vars)
-- `manabot/README.md` (`#local-update-search` hosted Scene width-256 MLX `bf16` vs. legacy width-64 `float32` note)
-- `release/v0.3.4/NOTES.md` (drafted `v0.3.4` release notes; update the `0.3.0`–`0.3.2` / `0.3.3` compatibility wording with Pass 2's observed wheel behavior and mirror into `RELEASE_NOTES.md` alongside the `README.md` `0.3.3` → `0.3.4` bump in Pass 3)
-
-**Open design question exposed while writing docs:**
-- **Should `managym play --search <json>` (and `managym.academy.launch.play(..., search=...)`) default `decklists` to `"open"` when omitted?** Today `managym/academy/cli.py:217-233` and `managym/academy/launch.py:819-834` default `decklists` to `"closed"` whenever a trophy pool is selected, exempting only `--opponent search` / `search-*` (`is_search_builtin`). Running `managym play --opponent manabot --search '{"rollouts":64,"depth":12}'` without `--decklists open` therefore fails immediately with `ValueError: Search requires open decklists.` The docs currently show `--decklists open` explicitly (which works on both `0.3.3` and `0.3.4`). Decide in Pass 2 whether to also relax the default in `cli.py`/`launch.py` when `search is not None` (matching `search-64`) or keep requiring explicit `--decklists open`.
-
-
+`docs/academy.md` and `manabot/README.md` describe the hosted policy.
+`release/v0.3.4/NOTES.md` and `RELEASE_NOTES.md` record the wheel behavior.
+The documented neural-search command keeps explicit `--decklists open`.

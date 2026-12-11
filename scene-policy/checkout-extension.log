@@ -1,0 +1,22 @@
+🍹 Building a mixed python/rust project
+🐍 Found CPython 3.13 at /Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/.venv/bin/python
+🔗 Found pyo3 bindings
+📡 Using build options features, bindings from pyproject.toml
+Using Python 3.13.15 environment at: /Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/.venv
+Audited 5 packages in 2ms
+   Compiling pyo3-build-config v0.22.6
+   Compiling managym-state-derive v0.3.4 (/Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/managym/state/derive)
+   Compiling managym-state v0.3.4 (/Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/managym/state)
+   Compiling pyo3-ffi v0.22.6
+   Compiling pyo3-macros-backend v0.22.6
+   Compiling pyo3 v0.22.6
+   Compiling libmimalloc-sys v0.1.49
+   Compiling managym-cards v0.3.4 (/Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/managym/cards)
+   Compiling pyo3-macros v0.22.6
+   Compiling mimalloc v0.1.52
+   Compiling managym-engine v0.3.4 (/Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/managym/src)
+   Compiling managym v0.3.4 (/Users/jack/.lf/workspaces/manabot-c912e343/fe4916-publish-scene-default/managym)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 1m 16s
+📦 Built wheel for CPython 3.13 to /var/folders/m6/r3tllnrs1yq7yfbwm680tss40000gn/T/.tmp5NOLSM/managym-0.3.4-cp313-cp313-macosx_11_0_arm64.whl
+✏️ Setting installed package as editable
+🛠 Installed managym-0.3.4
