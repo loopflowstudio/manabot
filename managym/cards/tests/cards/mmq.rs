@@ -99,3 +99,47 @@ fn rishadan_port_can_make_mana_or_tap_another_land() {
     settle(&mut s);
     assert!(tapped(&s, island));
 }
+
+#[test]
+fn dust_bowl_sacrifices_a_land_to_destroy_a_nonbasic_one() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{activate, pay_rest, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Dust Bowl", "Strip Mine"]);
+    let bowl = s.force_permanent_on_battlefield(0, "Dust Bowl");
+    s.force_permanent_on_battlefield(0, "Forest");
+    let basic = s.force_permanent_on_battlefield(1, "Forest");
+    let mine = s.force_permanent_on_battlefield(1, "Strip Mine");
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, bowl, 0);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(basic)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    spend_colorless(&mut s);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Strip Mine").is_empty());
+}
+
+#[test]
+fn high_market_gains_one_life_for_a_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, offers_ability, settle},
+    };
+
+    let mut s = five_color_setup(&["High Market", "Gray Ogre"]);
+    let market = s.force_permanent_on_battlefield(0, "High Market");
+    assert!(
+        !offers_ability(&mut s, market, 0),
+        "no creature to sacrifice"
+    );
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, market, 0);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}

@@ -1,5 +1,40 @@
 [
   {
+    "key": "ody.crystal_quarry",
+    "scryfall_id": "1012124a-5401-4bd1-a163-4633d934938f",
+    "name": "Crystal Quarry",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{5}",
+        "effects": [{"effect": "AddMana", "mana": "{W}{U}{B}{R}{G}"}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{5}, {T}: Add {W}{U}{B}{R}{G}."
+  },
+  {
+    "key": "ody.deserted_temple",
+    "scryfall_id": "d1fa74b2-f9bd-4617-8b65-878781f3a2fd",
+    "name": "Deserted Temple",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Untap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}, {T}: Untap target land."
+  },
+  {
     "key": "ody.entomb",
     "scryfall_id": "f60a2091-fb97-4f04-911b-fce9b6351044",
     "name": "Entomb",
@@ -15,6 +50,35 @@
       }
     ],
     "text_box": "Search your library for a card, put that card into your graveyard, then shuffle."
+  },
+  {
+    "key": "ody.petrified_field",
+    "scryfall_id": "eaeaf9f2-d196-4607-a704-06f2315d8cc5",
+    "name": "Petrified Field",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Land"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Return target land card from your graveyard to your hand."
   },
   {
     "key": "ody.recoup",

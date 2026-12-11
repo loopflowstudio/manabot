@@ -117,3 +117,32 @@ fn banishing_light_returns_an_aura_only_if_its_owner_can_choose_a_legal_host() {
         }
     }
 }
+
+#[test]
+fn mana_confluence_pays_one_life_for_any_color() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_cast,
+        play::{cast_card, settle},
+    };
+
+    for spell in [
+        "Healer's Hawk",
+        "Wind Drake",
+        "Typhoid Rats",
+        "Raging Goblin",
+        "Llanowar Elves",
+    ] {
+        let mut s = five_color_unfunded_setup(&["Mana Confluence", spell]);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        for _ in 0..if spell == "Wind Drake" { 3 } else { 1 } {
+            s.force_permanent_on_battlefield(0, "Mana Confluence");
+        }
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, card), "{spell}");
+        cast_card(&mut s, card);
+        settle(&mut s);
+        s.assert_life(0, if spell == "Wind Drake" { 17 } else { 19 });
+    }
+}

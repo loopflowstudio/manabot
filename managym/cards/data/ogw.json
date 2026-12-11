@@ -148,6 +148,57 @@
     "text_box": "Creatures you control get +1/+0 and gain indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy them.)"
   },
   {
+    "key": "ogw.mirrorpool",
+    "scryfall_id": "edbea2b5-eed3-464b-9d5c-9591f309f298",
+    "name": "Mirrorpool",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}{C}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Stack"],
+                "whose": {"controlled_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "CopySpell", "what": "Target", "targets": "MayChooseNew"}]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}{C}",
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {C}.\n{2}{C}, {T}, Sacrifice this land: Copy target instant or sorcery spell you control. You may choose new targets for the copy.\n{4}{C}, {T}, Sacrifice this land: Create a token that's a copy of target creature you control."
+  },
+  {
     "key": "ogw.needle_spires",
     "scryfall_id": "3d73700c-fa62-42be-aaca-5f8a50af20db",
     "name": "Needle Spires",
@@ -325,6 +376,39 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\n{T}: Add {U} or {R}.\n{2}{U}{R}: Until end of turn, this land becomes a 1/4 blue and red Elemental creature with \"{0}: Switch this creature's power and toughness until end of turn.\" It's still a land."
+  },
+  {
+    "key": "ogw.warping_wail",
+    "scryfall_id": "f2ef4db8-b51c-4f52-84f1-6fee31c4a14c",
+    "name": "Warping Wail",
+    "mana_cost": "{1}{C}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "any_of": [{"max_power": 1}, {"max_toughness": 1}],
+                "card_type": "Creature"
+              },
+              "to": "Exile"
+            }
+          ],
+          [
+            {
+              "effect": "Counter",
+              "what": {"select": "Target", "zones": ["Stack"], "card_type": "Sorcery"}
+            }
+          ],
+          [{"effect": "CreateToken", "token": "token.eldrazi_scion", "count": 1}]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Exile target creature with power or toughness 1 or less.\n• Counter target sorcery spell.\n• Create a 1/1 colorless Eldrazi Scion creature token. It has \"Sacrifice this token: Add {C}.\""
   },
   {
     "key": "ogw.wastes",

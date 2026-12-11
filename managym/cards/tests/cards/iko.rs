@@ -704,3 +704,29 @@ fn kinnan_adds_one_mana_for_a_sol_ring_tap() {
     assert_eq!(pool.total(), 3, "{{C}}{{C}} plus Kinnan's one: {pool:?}");
     assert_eq!(pool.unrestricted_colors()[Color::Colorless as usize], 3);
 }
+
+/// 2020-04-17 rulings: the power check happens only as the ability is
+/// activated.
+#[test]
+fn bonders_enclave_checks_power_only_on_activation() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, hand},
+        play::{activate, offers_ability, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Bonders' Enclave", "Serra Angel", "Gray Ogre"]);
+    let enclave = s.force_permanent_on_battlefield(0, "Bonders' Enclave");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3");
+    assert!(!offers_ability(&mut s, enclave, 0));
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let angel = card_of(&s, angel);
+    let before = hand(&s, 0).len();
+    activate(&mut s, enclave, 0);
+    spend_colorless(&mut s);
+    move_card(&mut s, angel, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}

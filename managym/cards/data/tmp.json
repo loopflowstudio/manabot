@@ -1,5 +1,22 @@
 [
   {
+    "key": "tmp.ancient_tomb",
+    "scryfall_id": "30e401e3-282b-4524-87e1-c6cd50cd6d00",
+    "name": "Ancient Tomb",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "AddMana", "mana": "{C}{C}"},
+          {"effect": "DealDamage", "amount": 2, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}{C}. This land deals 2 damage to you."
+  },
+  {
     "key": "tmp.goblin_bombardment",
     "scryfall_id": "179e954f-1d90-4ef4-b800-25845cc338e2",
     "name": "Goblin Bombardment",

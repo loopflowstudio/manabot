@@ -599,3 +599,22 @@ fn reflecting_pool_ignores_activation_conditions_and_follows_land_types() {
     settle(&mut s);
     assert_eq!(offered(&s), ["W", "U", "B", "R", "G"].map(Mana::parse));
 }
+
+/// One tap is {C}{C} and 2 damage.
+#[test]
+fn ancient_tomb_makes_two_colorless_and_deals_two_damage() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Ancient Tomb", "Divination"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Ancient Tomb");
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, divination);
+    s.assert_life(0, 18);
+    settle(&mut s);
+}

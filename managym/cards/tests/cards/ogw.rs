@@ -487,3 +487,259 @@ fn wandering_fumarole_switch_makes_marked_damage_lethal() {
     animate_land(&mut s, land, 2, "0");
     assert!(s.game().state.permanents[land].is_none(), "toughness 1");
 }
+
+/// 2016-01-22 rulings: the token copies what is printed, so its enter
+/// abilities work and an animated land is only a land; a copy of a copy is the
+/// copied card.
+#[test]
+fn mirrorpool_token_copies_printed_values() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, cast_clone_as, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let copy = |s: &mut crate::support::game::Scenario, creature| {
+        let pool = s.force_permanent_on_battlefield(0, "Mirrorpool");
+        s.set_player_mana_pool(0, "4C");
+        activate(s, pool, 1);
+        assert!(s.choose_target(Target::Permanent(creature)));
+        spend_colorless(s);
+        crate::support::play::pay_rest(s);
+        settle(s);
+    };
+
+    let mut s = five_color_setup(&["Mirrorpool", "Helpful Hunter", "Mutavault", "Clone"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Helpful Hunter");
+    set_counters(&mut s, visionary, CounterKind::PlusOnePlusOne, 2);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    copy(&mut s, visionary);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+    let token = *s
+        .battlefield_permanents_named(0, "Helpful Hunter")
+        .iter()
+        .find(|&&id| id != visionary)
+        .unwrap();
+    assert_eq!(s.game().characteristics(token).pt(), (1, 1));
+
+    let vault = s.force_permanent_on_battlefield(0, "Mutavault");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, vault, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    copy(&mut s, vault);
+    let token = *s
+        .battlefield_permanents_named(0, "Mutavault")
+        .iter()
+        .find(|&&id| id != vault)
+        .unwrap();
+    assert!(!s.game().characteristics(token).is_creature());
+
+    s.set_player_mana_pool(0, "20UUUU");
+    cast_clone_as(&mut s, visionary);
+    let clone = *s
+        .battlefield_permanents_named(0, "Helpful Hunter")
+        .iter()
+        .find(|&&id| id != visionary && s.game().state.permanents[id].is_some())
+        .unwrap();
+    let before = s.battlefield_permanents_named(0, "Helpful Hunter").len();
+    copy(&mut s, clone);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Helpful Hunter").len(),
+        before + 1
+    );
+}
+
+/// 2016-01-22 ruling: a copied creature's {X} is 0.
+#[test]
+fn mirrorpool_token_has_x_of_zero() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Mirrorpool", "Marketback Walker"]);
+    let ballista = s.force_permanent_on_battlefield(0, "Marketback Walker");
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 3);
+    let pool = s.force_permanent_on_battlefield(0, "Mirrorpool");
+    s.set_player_mana_pool(0, "4C");
+    activate(&mut s, pool, 1);
+    assert!(s.choose_target(Target::Permanent(ballista)));
+    spend_colorless(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    // The X=0 token has no counters and dies as a 0/0.
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Marketback Walker"),
+        [ballista]
+    );
+}
+
+/// 2016-01-22 rulings: any instant or sorcery can be copied, targets or not;
+/// the copy isn't cast and keeps modes, X and paid additional costs.
+#[test]
+fn mirrorpool_copies_modes_x_and_costs_without_casting() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::hand,
+        play::{activate, cast_card, choose, choose_mode, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    let copy_first = |name: &str, announce: fn(&mut crate::support::game::Scenario)| {
+        let mut s = five_color_setup(&["Mirrorpool", name]);
+        let pool = s.force_permanent_on_battlefield(0, "Mirrorpool");
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let spell = force_new_card_in_hand(&mut s, 0, name);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        announce(&mut s);
+        let casts = |s: &crate::support::game::Scenario| -> usize {
+            s.game()
+                .state
+                .turn
+                .casts
+                .this_turn
+                .iter()
+                .map(Vec::len)
+                .sum()
+        };
+        let before = casts(&s);
+        s.set_player_mana_pool(0, "2C");
+        activate(&mut s, pool, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        }
+        spend_colorless(&mut s);
+        crate::support::play::pay_rest(&mut s);
+        let held = hand(&s, 0).len();
+        settle(&mut s);
+        assert_eq!(casts(&s), before, "a copy is not cast");
+        (s, held)
+    };
+
+    let (s, held) = copy_first("Divination", |_| {});
+    assert_eq!(hand(&s, 0).len(), held + 4);
+
+    let (s, _) = copy_first("Warping Wail", |s| choose_mode(s, 2));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Eldrazi Scion Token")
+            .len(),
+        2
+    );
+
+    let (s, _) = copy_first("Choco-Comet", |s| {
+        choose_mode(s, 3);
+        target_face(s, 1);
+    });
+    s.assert_life(1, 14);
+
+    let (s, _) = copy_first("Burst Lightning", |s| {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            assert!(s.take_action_by_type(managym::agent::action::ActionType::PayCost));
+        }
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(s, 1);
+        }
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    });
+    s.assert_life(1, 12);
+}
+
+fn target_face(s: &mut crate::support::game::Scenario, player: usize) {
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(player)
+    )));
+}
+
+/// 2016-01-22 ruling: the copy's controller may change its targets or keep
+/// them.
+#[test]
+fn mirrorpool_copy_may_choose_a_new_target() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{activate, cast_card, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    for retarget in [true, false] {
+        let mut s = five_color_setup(&["Mirrorpool", "Lightning Bolt"]);
+        let pool = s.force_permanent_on_battlefield(0, "Mirrorpool");
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        target_face(&mut s, 1);
+        s.set_player_mana_pool(0, "2C");
+        activate(&mut s, pool, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::StackSpell(crate::support::inspect::now(&s, bolt))));
+        }
+        spend_colorless(&mut s);
+        crate::support::play::pay_rest(&mut s);
+        if retarget {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            target_face(&mut s, 0);
+        }
+        settle(&mut s);
+        s.assert_life(0, if retarget { 17 } else { 20 });
+        s.assert_life(1, if retarget { 17 } else { 14 });
+    }
+}
+
+#[test]
+fn warping_wail_exiles_counters_or_makes_a_scion() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::offered_targets,
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&[
+        "Warping Wail",
+        "Typhoid Rats",
+        "Hill Giant",
+        "Divination",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "20C");
+    let rats = s.force_permanent_on_battlefield(1, "Typhoid Rats");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let wail = force_new_card_in_hand(&mut s, 0, "Warping Wail");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let mut exile = s.clone();
+    cast_card(&mut exile, wail);
+    choose_mode(&mut exile, 0);
+    assert!(!offered_targets(&exile).contains(&Target::Permanent(giant)));
+    assert!(exile.choose_target(Target::Permanent(rats)));
+    settle(&mut exile);
+    assert!(exile
+        .battlefield_permanents_named(1, "Typhoid Rats")
+        .is_empty());
+
+    let mut scion = s.clone();
+    cast_card(&mut scion, wail);
+    choose_mode(&mut scion, 2);
+    settle(&mut scion);
+    let token = scion.battlefield_permanents_named(0, "Eldrazi Scion Token")[0];
+    assert!(scion.game().state.permanents[token].is_some());
+    let second = force_new_card_in_hand(&mut scion, 0, "Warping Wail");
+    scion.set_player_mana_pool(0, "1");
+    cast_card(&mut scion, second);
+    choose_mode(&mut scion, 2);
+    settle(&mut scion);
+    // The first Scion paid the {C}; the new one is the only Scion left.
+    let scions = scion.battlefield_permanents_named(0, "Eldrazi Scion Token");
+    assert_eq!(scions.len(), 1);
+    assert_ne!(scions[0], token);
+}

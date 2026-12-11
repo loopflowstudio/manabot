@@ -16,5 +16,28 @@
       }
     ],
     "text_box": "{T}, Exile this artifact: Shuffle your graveyard into your library."
+  },
+  {
+    "key": "atq.strip_mine",
+    "scryfall_id": "e7880157-7f27-4f1b-9cdc-ab36a6252376",
+    "name": "Strip Mine",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target land."
   }
 ]

@@ -88,6 +88,49 @@
     "text_box": "Flying\nWhen this creature enters, you may search your library for an artifact card, exile it, then shuffle.\nWhen this creature dies, you may put the exiled card into its owner's hand."
   },
   {
+    "key": "m11.mystifying_maze",
+    "scryfall_id": "16e92409-d301-49f5-a8a9-acd531a928d4",
+    "name": "Mystifying Maze",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "attacking": true,
+              "card_type": "Creature"
+            },
+            "to": "Exile"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [
+              {
+                "effect": "Move",
+                "what": "Remembered",
+                "to": "Battlefield",
+                "tapped": true,
+                "under": "Owner"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{4}, {T}: Exile target attacking creature an opponent controls. At the beginning of the next end step, return it to the battlefield tapped under its owner's control."
+  },
+  {
     "key": "m11.primeval_titan",
     "scryfall_id": "feee9327-b937-46ba-a2aa-6c015ab6cdd5",
     "notes": ["\"You may search\": declining skips the search and its shuffle."],

@@ -334,3 +334,119 @@ fn inkmoth_nexus_summoning_sickness_binds_only_while_it_is_a_creature() {
     assert!(can_cast(&s, ring));
     assert!(offers_attack(&mut s, nexus));
 }
+
+/// 2011-06-01 rulings: the creature's controller takes the land without
+/// tapping or untapping it, and "you" is whoever controls it now.
+#[test]
+fn contested_war_zone_changes_hands_on_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Contested War Zone", "Gray Ogre"]);
+    let zone = s.force_permanent_on_battlefield(1, "Contested War Zone");
+    s.game_mut().state.permanents[zone].as_mut().unwrap().tapped = true;
+    let ogres = [0, 1].map(|player| s.force_permanent_on_battlefield(player, "Gray Ogre"));
+    for ogre in ogres {
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogres[0]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Contested War Zone"),
+        [zone]
+    );
+    assert!(s.game().state.permanents[zone].as_ref().unwrap().tapped);
+
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogres[1]);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Contested War Zone"),
+        [zone]
+    );
+}
+
+/// 2011-06-01 ruling: every attacking creature gets +1/+0, whoever's it is.
+#[test]
+fn contested_war_zone_pumps_all_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, choose, settle, spend_colorless},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+
+    let mut s = five_color_setup(&["Contested War Zone", "Gray Ogre"]);
+    let zone = s.force_permanent_on_battlefield(1, "Contested War Zone");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.set_player_mana_pool(1, "1");
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == zone),
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+}
+
+/// Green Sun's Zenith finds a green creature of mana value X or less and ends
+/// up in its owner's library, even when it finds nothing.
+#[test]
+fn green_suns_zenith_searches_up_to_x_and_shuffles_itself_in() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{library_card, now, offered_cards, zone_of},
+        play::{cast_card, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    for x in [0, 1] {
+        let mut s = five_color_setup(&["Green Sun's Zenith", "Llanowar Elves", "Typhoid Rats"]);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        let zenith = force_new_card_in_hand(&mut s, 0, "Green Sun's Zenith");
+        let elves = library_card(&s, 0, "Llanowar Elves");
+        let rats = library_card(&s, 0, "Typhoid Rats");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, zenith);
+        choose_mode(&mut s, x);
+        if x == 1 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            assert!(!offered_cards(&s).contains(&rats));
+            select_card(&mut s, elves);
+        }
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), x);
+        assert_eq!(zone_of(&s, now(&s, zenith)), Some(ZoneType::Library));
+    }
+}
+
+/// 2016-06-08 and 2011-06-01 rulings: a countered Zenith goes to the
+/// graveyard.
+#[test]
+fn countered_green_suns_zenith_goes_to_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{now, zone_of},
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Green Sun's Zenith", "Counterspell"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    let zenith = force_new_card_in_hand(&mut s, 0, "Green Sun's Zenith");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, zenith);
+    choose_mode(&mut s, 0);
+    crate::counter_pending_spell(&mut s, zenith, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, zenith)), Some(ZoneType::Graveyard));
+}
