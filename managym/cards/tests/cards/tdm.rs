@@ -3663,3 +3663,191 @@ fn windcrag_siege_mardu_ignores_tapping_and_covers_decayed() {
     declare(&mut s, rakshasa);
     assert_eq!(stacked_triggers(&mut s), 2);
 }
+
+/// Player 0's Saga entering through the zone-change authority, with chapter I
+/// waiting at its first choice or resolved.
+fn enter_saga(s: &mut Scenario, name: &str) -> PermanentId {
+    let card = enter_and_settle(s, name);
+    let card = now(s, card);
+    s.game().state.permanent_of(card).unwrap()
+}
+
+/// Advance to the draw step that gives `saga` its `chapter`th lore counter,
+/// leaving that chapter ability pending.
+fn to_chapter(s: &mut Scenario, saga: PermanentId, chapter: i32) {
+    set_counters(s, saga, CounterKind::Lore, chapter - 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+}
+
+/// CR 701.10b: each creature gets its own power and toughness again, read
+/// once as the chapter resolves; later arrivals are not doubled.
+#[test]
+fn roar_of_endless_song_doubles_each_creature_once() {
+    let mut s = five_color_unfunded_setup(&[
+        "Roar of Endless Song",
+        "Gray Ogre",
+        "Hill Giant",
+        "Savannah Lions",
+    ]);
+    let saga = enter_saga(&mut s, "Roar of Endless Song");
+    to_chapter(&mut s, saga, 3);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::ModifyPt {
+            power: -3,
+            toughness: 0,
+        },
+    );
+    settle(&mut s);
+    let pt = |s: &Scenario, id| {
+        let data = observed(s, id);
+        (data.power, data.toughness)
+    };
+    // A negative power doubles too (CR 107.1b).
+    assert_eq!(pt(&s, ogre), (-2, 4));
+    assert_eq!(pt(&s, giant), (6, 6));
+    let elephants = s.battlefield_permanents_named(0, "Elephant Token");
+    assert_eq!(pt(&s, elephants[0]), (10, 10));
+
+    until_end_of_turn(
+        &mut s,
+        giant,
+        Modification::ModifyPt {
+            power: 1,
+            toughness: 1,
+        },
+    );
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    assert_eq!(pt(&s, giant), (7, 7));
+    assert_eq!(pt(&s, lions), (2, 1));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(pt(&s, giant), (3, 3));
+}
+
+/// Ruling: the delayed ability keeps triggering after the Saga is gone.
+#[test]
+fn rediscover_the_way_grants_double_strike_for_each_later_noncreature_spell() {
+    let mut s = five_color_unfunded_setup(&["Rediscover the Way", "Gray Ogre", "Lightning Bolt"]);
+    let top = pin_library_top(&mut s, 0, &["Lightning Bolt", "Gray Ogre", "Forest"]);
+    let cards = hand(&s, 0).len();
+    let saga = enter_battlefield(&mut s, "Rediscover the Way");
+    while offered_cards(&s).is_empty() {
+        s.pass_priority();
+    }
+    assert_eq!(offered_cards(&s).len(), 3);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+
+    to_chapter(&mut s, saga, 3);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Rediscover the Way")
+        .is_empty());
+    let ogres = [0, 1].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
+    for ogre in ogres {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
+    }
+}
+
+#[test]
+fn revival_of_the_ancestors_makes_spirits_divides_counters_and_grants_keywords() {
+    let mut s = five_color_unfunded_setup(&["Revival of the Ancestors", "Gray Ogre"]);
+    let saga = enter_saga(&mut s, "Revival of the Ancestors");
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(spirits.len(), 3);
+
+    to_chapter(&mut s, saga, 2);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    for &spirit in &spirits {
+        assert!(s.choose_target(Target::Permanent(spirit)));
+    }
+    // A target that leaves takes its share with it.
+    let gone = card_of(&s, spirits[0]);
+    move_card(&mut s, gone, ZoneType::Graveyard);
+    settle(&mut s);
+    for &spirit in &spirits[1..] {
+        assert_eq!(counters_of(&s, spirit, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    to_chapter(&mut s, saga, 3);
+    settle(&mut s);
+    let keywords = keywords(&s, spirits[1]);
+    assert!(keywords.has(Keyword::Trample) && keywords.has(Keyword::Lifelink));
+}
+
+/// Ruling: the reflexive ability picks its target after the discard, so the
+/// discarded card is legal and players can respond before it returns.
+#[test]
+fn awaken_the_honored_dead_returns_the_card_it_just_discarded() {
+    for discard in [true, false] {
+        let mut s =
+            five_color_unfunded_setup(&["Awaken the Honored Dead", "Gray Ogre", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let saga = enter_battlefield(&mut s, "Awaken the Honored Dead");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+
+        let library = s.zone_size(0, ZoneType::Library);
+        to_chapter(&mut s, saga, 2);
+        settle(&mut s);
+        // The turn's draw, then three milled.
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 4);
+
+        s.game_mut().scenario_clear_hand(PlayerId(0));
+        to_chapter(&mut s, saga, 3);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        resolve_top(&mut s);
+        if discard {
+            select_card(&mut s, ogre);
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            let graveyard = now(&s, ogre);
+            assert!(s.choose_target(Target::GraveyardCard(graveyard)));
+            assert_eq!(s.game().state.stack_objects.len(), 1);
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        } else {
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand), "{discard}");
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}
+
+/// Chapters II and III each leave a watcher that outlives the Saga and ends
+/// with the turn.
+#[test]
+fn thunder_of_unity_drains_for_each_creature_entering_that_turn() {
+    let mut s = five_color_unfunded_setup(&["Thunder of Unity", "Gray Ogre"]);
+    let cards = hand(&s, 0).len();
+    let saga = enter_saga(&mut s, "Thunder of Unity");
+    assert_eq!(hand(&s, 0).len(), cards + 2);
+    s.assert_life(0, 18);
+
+    to_chapter(&mut s, saga, 3);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Thunder of Unity")
+        .is_empty());
+    for _ in 0..2 {
+        enter_and_settle(&mut s, "Gray Ogre");
+    }
+    s.assert_life(0, 20);
+    s.assert_life(1, 18);
+    s.advance_to_active_step(1, StepKind::Main);
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 18);
+}

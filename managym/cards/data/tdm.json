@@ -167,6 +167,72 @@
     "text_box": "Deathtouch\nMobilize X, where X is the number of creature cards in your graveyard. (Whenever this creature attacks, create X tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)"
   },
   {
+    "key": "tdm.awaken_the_honored_dead",
+    "scryfall_id": "14078a49-2230-4ad7-aea0-0c253813c646",
+    "name": "Awaken the Honored Dead",
+    "mana_cost": "{U}{B}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [{"effect": "MillCards", "count": 3}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": 1,
+              "effects": [
+                {"effect": "DiscardCards", "what": "Selected"},
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Graveyard"],
+                          "whose": {"owned_by": "You"},
+                          "card_types_any": ["Creature", "Land"]
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Destroy target nonland permanent.\nII — Mill three cards.\nIII — You may discard a card. When you do, return target creature or land card from your graveyard to your hand."
+  },
+  {
     "key": "tdm.barrensteppe_siege",
     "scryfall_id": "2556a35b-2229-42c7-8cb3-c8c668403dd2",
     "name": "Barrensteppe Siege",
@@ -1714,6 +1780,83 @@
     "text_box": "Flying, deathtouch, lifelink\nRenew — {2}{B}, Exile this card from your graveyard: Put a flying counter, a deathtouch counter, and a lifelink counter on target creature. Activate only as a sorcery."
   },
   {
+    "key": "tdm.rediscover_the_way",
+    "scryfall_id": "79d6decf-afd5-4e96-b87e-fd7ab7e3c068",
+    "name": "Rediscover the Way",
+    "mana_cost": "{W}{U}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 3},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 3},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {
+                "Whenever": {
+                  "when": "Casts",
+                  "who": "You",
+                  "predicate": {"none_of": [{"card_type": "Creature"}]}
+                }
+              },
+              "frequency": "EachMatch",
+              "expiry": "ThisTurn",
+              "program": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "modification": {"AddKeywords": ["double_strike"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.\nIII — Whenever you cast a noncreature spell this turn, target creature you control gains double strike until end of turn."
+  },
+  {
     "key": "tdm.reigning_victor",
     "scryfall_id": "a394112a-032b-4047-887a-6522cf7b83d5",
     "name": "Reigning Victor",
@@ -1775,6 +1918,71 @@
       }
     ],
     "text_box": "Mobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nWhen this creature enters, target creature gets +1/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
+    "key": "tdm.revival_of_the_ancestors",
+    "scryfall_id": "6ae833e4-b1b8-44cf-a831-d10b78328b81",
+    "name": "Revival of the Ancestors",
+    "mana_cost": "{1}{W}{B}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "CreateToken", "token": "token.spirit_1_1_w", "count": 3}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 3,
+                "division": 3
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": "TargetDivision"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["trample", "lifelink"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create three 1/1 white Spirit creature tokens.\nII — Distribute three +1/+1 counters among one, two, or three target creatures you control.\nIII — Creatures you control gain trample and lifelink until end of turn."
   },
   {
     "key": "tdm.riling_dawnbreaker",
@@ -1857,6 +2065,54 @@
       }
     ],
     "text_box": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nHarmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.roar_of_endless_song",
+    "scryfall_id": "7a9c3531-61a8-43f5-82a2-5166e5f5a6b9",
+    "name": "Roar of Endless Song",
+    "mana_cost": "{2}{U}{R}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "CreateToken", "token": "token.elephant_5_5_g", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [{"effect": "CreateToken", "token": "token.elephant_5_5_g", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {
+                "ModifyPt": {
+                  "power": {"value": "Property", "of": "Affected", "property": "Power"},
+                  "toughness": {"value": "Property", "of": "Affected", "property": "Toughness"}
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Create a 5/5 green Elephant creature token.\nIII — Double the power and toughness of each creature you control until end of turn."
   },
   {
     "key": "tdm.rot_curse_rakshasa",
@@ -2455,6 +2711,80 @@
     ],
     "statics": [{"static": "SpellsHaveAssist", "assist": "Delve"}],
     "text_box": "Flying, lifelink\nSpells you cast have delve. (Each card you exile from your graveyard while casting those spells pays for {1}.)\nWhenever you cast a spell, you lose life equal to its mana value."
+  },
+  {
+    "key": "tdm.thunder_of_unity",
+    "scryfall_id": "5c953b36-f5e4-4258-91cb-f07e799321f7",
+    "name": "Thunder of Unity",
+    "mana_cost": "{W}{B}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {"effect": "LoseLife", "player": "You", "amount": 2}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {
+                "Whenever": {
+                  "when": "EntersTheBattlefield",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  }
+                }
+              },
+              "frequency": "EachMatch",
+              "expiry": "ThisTurn",
+              "program": [
+                {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+                {"effect": "GainLife", "amount": 1}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {
+                "Whenever": {
+                  "when": "EntersTheBattlefield",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  }
+                }
+              },
+              "frequency": "EachMatch",
+              "expiry": "ThisTurn",
+              "program": [
+                {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+                {"effect": "GainLife", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — You draw two cards and you lose 2 life.\nII, III — Whenever a creature you control enters this turn, each opponent loses 1 life and you gain 1 life."
   },
   {
     "key": "tdm.twinmaw_stormbrood",

@@ -1,6 +1,8 @@
 tdm.alchemists_assistant
 tdm.natures_rhythm
+tdm.revival_of_the_ancestors
 tdm.roamers_routine
+tdm.thunder_of_unity
 tdm.urenis_rebuff
 tdm.windcrag_siege
 tdm.zurgo_thunders_decree

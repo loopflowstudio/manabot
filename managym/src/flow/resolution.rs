@@ -1241,6 +1241,20 @@ impl Game {
         evaluate_value(&env, value)
     }
 
+    /// An amount read with `object` bound as the affected object.
+    fn effect_value_for_affected(
+        &self,
+        value: &EffectValue,
+        frame: &EffectFrame,
+        object: Option<ObjectId>,
+    ) -> i32 {
+        let env = GameValueEnv {
+            affected_object: object,
+            ..GameValueEnv::resolving(self, frame)
+        };
+        evaluate_value(&env, value)
+    }
+
     /// A simultaneous instruction can read a different amount for each recipient.
     /// Other selectors still see the complete frame and the same pre-event board.
     pub(super) fn effect_value_in(
@@ -2594,6 +2608,37 @@ impl Game {
                     (Modification::AddChosenCreatureType, _) => return None,
                     (Modification::GrantEmbalm, _) => {
                         self.grant_embalm(frame, affected, *duration);
+                        return None;
+                    }
+                    // "Double the power ... of each creature": each recipient
+                    // reads its own amount, all before any record applies
+                    // (CR 701.10b, 608.2h).
+                    (modification, _)
+                        if modification
+                            .find_amount(|value| value.needs().affected.then_some(()))
+                            .is_some() =>
+                    {
+                        let resolved: Vec<_> = affected
+                            .into_iter()
+                            .map(|recipient| {
+                                let object = match recipient {
+                                    Affected::Object(object) => Some(object),
+                                    Affected::Player(_) | Affected::NextSpell(_) => None,
+                                };
+                                let resolved = modification.resolve(|value| {
+                                    self.effect_value_for_affected(value, frame, object)
+                                });
+                                (recipient, resolved)
+                            })
+                            .collect();
+                        for (recipient, modification) in resolved {
+                            self.apply_continuous_in_frame(
+                                frame,
+                                vec![recipient],
+                                modification,
+                                *duration,
+                            );
+                        }
                         return None;
                     }
                     (modification, _) => {

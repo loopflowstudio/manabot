@@ -99,6 +99,8 @@ fn walk_values(
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
                 let bindings = match (parent, key.as_str()) {
+                    // Each recipient reads its own amount (CR 701.10b).
+                    ("ApplyContinuous", "modification") => Needs::RESOLUTION.union(Needs::AFFECTED),
                     // Ward's price is read by the ward trigger as it resolves.
                     (_, "Ward") => Needs::RESOLUTION,
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
@@ -2621,6 +2623,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
+            "Rediscover the Way",
             "Rimefire Torque",
             "Summon: Brynhildr",
             "Summon: Brynhildr",
@@ -2674,6 +2677,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Summon: Leviathan",
             "The Clone Saga",
             "The Last Ronin",
+            "Thunder of Unity",
+            "Thunder of Unity",
             "Wall of Tears",
         ],
     ),
