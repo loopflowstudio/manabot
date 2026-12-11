@@ -177,6 +177,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 EffectDuration::Indefinite,
             );
             match unless {
+                // "unless not" is the card's "as long as".
+                Some(Condition::Not(condition)) => format!(
+                    "{sentence} as long as {}",
+                    condition_text("permanent", condition)
+                ),
                 Some(condition) => format!(
                     "{sentence} unless {}",
                     condition_text("permanent", condition)
@@ -792,6 +797,37 @@ mod tests {
             sentence(ObjectSelector::you()),
             "The legend rule doesn't apply to permanents you control"
         );
+    }
+
+    #[test]
+    fn granted_wording_reads_like_a_card() {
+        let said = |name| {
+            let mut own = Statics::default();
+            default_content_pack()
+                .definitions()
+                .find(|definition| definition.printed.name == name)
+                .unwrap()
+                .printed
+                .walk(&mut own);
+            own.granted.join("\n")
+        };
+        for (card, words) in [
+            (
+                "Gutter Shortcut",
+                "can't be blocked as long as it's attacking alone",
+            ),
+            ("Wall Crawl", "can't be blocked by defender creatures"),
+            (
+                "Ms. Marvel, Kamala Khan",
+                "base power equal to the number of cards in your hand",
+            ),
+            (
+                "Beorn's Hospitality",
+                "base power and toughness each equal to the number of lands",
+            ),
+        ] {
+            assert!(said(card).contains(words), "{}", said(card));
+        }
     }
 
     #[test]

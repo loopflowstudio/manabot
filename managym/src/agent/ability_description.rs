@@ -4459,10 +4459,9 @@ fn modification_sentence(
         EffectValue::Fixed(n) => format!("{n:+}"),
         other => format!("+({})", value_description(triggering, other)),
     };
-    let base = |value: &Option<EffectValue>| match value {
-        Some(EffectValue::Fixed(n)) => n.to_string(),
-        Some(other) => value_description(triggering, other),
-        None => "unchanged".to_string(),
+    let base = |value: &EffectValue| match value {
+        EffectValue::Fixed(n) => n.to_string(),
+        other => value_description(triggering, other),
     };
     match modification {
         Modification::Copy(values) => format!(
@@ -4581,11 +4580,25 @@ fn modification_sentence(
         }
         Modification::LoseAllAbilities => format!("{subject} loses all abilities{until}"),
         Modification::Firebending(n) => format!("{subject} gains firebending {n}{until}"),
-        Modification::SetBasePt { power, toughness } => format!(
-            "{subject} has base power and toughness {}/{}{until}",
-            base(power),
-            base(toughness)
-        ),
+        Modification::SetBasePt { power, toughness } => {
+            let stats = match (power, toughness) {
+                (Some(EffectValue::Fixed(p)), Some(EffectValue::Fixed(t))) => {
+                    format!("base power and toughness {p}/{t}")
+                }
+                (Some(p), Some(t)) if base(p) == base(t) => {
+                    format!("base power and toughness each equal to {}", base(p))
+                }
+                (Some(p), Some(t)) => format!(
+                    "base power equal to {} and base toughness equal to {}",
+                    base(p),
+                    base(t)
+                ),
+                (Some(p), None) => format!("base power equal to {}", base(p)),
+                (None, Some(t)) => format!("base toughness equal to {}", base(t)),
+                (None, None) => "unchanged base power and toughness".to_owned(),
+            };
+            format!("{subject} has {stats}{until}")
+        }
         Modification::ModifyPt { power, toughness } => {
             format!(
                 "{subject} gets {}/{}{until}",
@@ -4681,11 +4694,11 @@ fn modification_sentence(
         }
         Modification::BlockRestriction(restriction) => match restriction.as_ref() {
             BlockRestriction::CantBeBlockedBy(predicate) => {
-                let blockers = predicate_description(predicate, "creature");
+                let blockers = predicate_description(predicate, "creatures");
                 format!("{subject} can't be blocked by {blockers}{until}")
             }
             BlockRestriction::CantBlock(predicate) => {
-                let attackers = predicate_description(predicate, "creature");
+                let attackers = predicate_description(predicate, "creatures");
                 format!("{subject} can't block {attackers}{until}")
             }
         },

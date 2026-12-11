@@ -62,6 +62,9 @@ impl<T: ExecutionNote + ToOwned + ?Sized> ExecutionNote for Cow<'_, T> {
 
 fn list<'a, T: ExecutionNote + 'a>(items: impl IntoIterator<Item = &'a T>) -> String {
     let words: Vec<_> = items.into_iter().map(ExecutionNote::note).collect();
+    if words.is_empty() {
+        return "none".into();
+    }
     format!("[{}]", words.join(", "))
 }
 
@@ -868,7 +871,10 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
         words.join(" and ")
     });
     facts.push(format!("mana value {mana_value}"));
-    facts.push(format!("{power}/{toughness}"));
+    // Lands and planeswalkers have no power or toughness to read.
+    if types.types.iter().any(|t| card_type(*t) == "creature") || (*power, *toughness) != (0, 0) {
+        facts.push(format!("{power}/{toughness}"));
+    }
     facts.extend(keyword_and_counter_facts(keywords, counters));
     for (set, words) in [
         (
