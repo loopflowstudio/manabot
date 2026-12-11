@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "managym"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "blake3",
  "managym-cards",
@@ -207,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "managym-cards"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "blake3",
  "managym",
@@ -220,7 +220,7 @@ dependencies = [
 
 [[package]]
 name = "managym-engine"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64",
  "blake3",
@@ -243,7 +243,7 @@ dependencies = [
 
 [[package]]
 name = "managym-state"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "managym-state-derive",
  "rand",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "managym-state-derive"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -264,7 +264,7 @@ dependencies = [
 
 [[package]]
 name = "managym-test-support"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "managym-engine",
 ]

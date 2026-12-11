@@ -501,7 +501,7 @@ wheels = [
 
 [[package]]
 name = "manabot"
-version = "0.3.3"
+version = "0.3.4"
 source = { editable = "." }
 dependencies = [
     { name = "cloudpickle" },
@@ -616,7 +616,7 @@ training-runtime = [
 
 [[package]]
 name = "managym"
-version = "0.3.3"
+version = "0.3.4"
 source = { editable = "managym" }
 dependencies = [
     { name = "numpy" },
