@@ -982,15 +982,23 @@ impl ContinuousEffectData {
             Modification::Replacement(effect) => {
                 // The pinned object is no rules token; the program reads as
                 // authored and `name_chosen_source` names the choice.
-                let mut effect = effect.clone();
-                if let ReplacementEffect::ModifyDamage {
-                    source: source @ DamageSource::Exact(_),
-                    ..
-                } = &mut *effect
-                {
-                    *source = DamageSource::Selected;
-                }
-                let modification = &Modification::Replacement(effect.clone());
+                let authored;
+                let modification = if matches!(
+                    effect.as_ref(),
+                    ReplacementEffect::ModifyDamage {
+                        source: DamageSource::Exact(_),
+                        ..
+                    }
+                ) {
+                    let mut effect = effect.clone();
+                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
+                        *source = DamageSource::Selected;
+                    }
+                    authored = Modification::Replacement(effect);
+                    &authored
+                } else {
+                    modification
+                };
                 data.amount = match effect.as_ref() {
                     ReplacementEffect::MultiplyTokens { multiplier } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {
