@@ -9,6 +9,7 @@ use super::{
     ZoneType,
 };
 use managym::flow::turn::StepKind;
+use managym::state::game_object::PermanentId;
 use managym::state::mana::Mana;
 use managym::state::permanent::ValueChoice;
 use std::sync::Arc;
@@ -261,19 +262,15 @@ fn add_counters(env: &mut Env, kinds: &[CounterKind]) {
         .permanents
         .iter()
         .enumerate()
-        .filter_map(|(index, p)| p.as_ref().map(|p| (index, p.object)))
+        .filter_map(|(index, p)| Some((PermanentId(index), p.as_ref()?.object)))
         .filter(|&(_, object)| {
             ["Hill Giant", "Gray Ogre", "Savannah Lions"]
                 .contains(&game.state[object].name.as_str())
         })
-        .map(|(index, _)| index)
         .collect();
-    for (index, &kind) in creatures.into_iter().zip(kinds.iter().cycle()) {
-        game.state
-            .permanents
-            .iter_mut()
-            .nth(index)
-            .and_then(Option::as_mut)
+    for ((id, _), &kind) in creatures.into_iter().zip(kinds.iter().cycle()) {
+        game.state.permanents[id]
+            .as_mut()
             .unwrap()
             .change_counters(kind, 1);
     }
@@ -428,11 +425,10 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             points.push(("chapter".into(), env.fork().unwrap()));
             points.push(("resolved".into(), settle(env)));
         }
-        "glacierwood-graveyard-lands" | "hybrid-payment-search" => {
-            if recipe.state == "hybrid-payment-search" {
-                cast(&mut env, "Defibrillating Current");
-                points.push(("announce-pips".into(), env));
-            }
+        "glacierwood-graveyard-lands" => {}
+        "hybrid-payment-search" => {
+            cast(&mut env, "Defibrillating Current");
+            points.push(("announce-pips".into(), env));
         }
         "stalwart-mass-counters" | "host-mass-death-counters" => {
             let spell = if recipe.state == "stalwart-mass-counters" {
