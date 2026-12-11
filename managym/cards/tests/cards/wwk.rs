@@ -327,3 +327,322 @@ fn natures_claim_with_an_illegal_target_gains_no_life() {
     assert!(s.game().state.permanents[ring].is_some());
     s.assert_life(1, 20);
 }
+
+#[test]
+fn celestial_colonnade_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color(
+        "Celestial Colonnade",
+        "WU",
+        |_, _| {},
+    );
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn celestial_colonnade_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Celestial Colonnade",
+        "3WU",
+        (4, 4),
+        &[
+            managym::state::mana::Color::White,
+            managym::state::mana::Color::Blue,
+        ],
+        &[
+            managym::state::card::Keyword::Flying,
+            managym::state::card::Keyword::Vigilance,
+        ],
+    );
+}
+
+#[test]
+fn celestial_colonnade_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Celestial Colonnade", 1, "3WU");
+}
+
+#[test]
+fn stirring_wildwood_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color("Stirring Wildwood", "GW", |_, _| {});
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn stirring_wildwood_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Stirring Wildwood",
+        "1WG",
+        (3, 4),
+        &[
+            managym::state::mana::Color::Green,
+            managym::state::mana::Color::White,
+        ],
+        &[managym::state::card::Keyword::Reach],
+    );
+}
+
+#[test]
+fn stirring_wildwood_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Stirring Wildwood", 1, "1WG");
+}
+
+#[test]
+fn creeping_tar_pit_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color("Creeping Tar Pit", "UB", |_, _| {});
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn creeping_tar_pit_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Creeping Tar Pit",
+        "1UB",
+        (3, 2),
+        &[
+            managym::state::mana::Color::Blue,
+            managym::state::mana::Color::Black,
+        ],
+        &[],
+    );
+}
+
+#[test]
+fn creeping_tar_pit_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Creeping Tar Pit", 1, "1UB");
+}
+
+#[test]
+fn lavaclaw_reaches_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color("Lavaclaw Reaches", "BR", |_, _| {});
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn lavaclaw_reaches_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Lavaclaw Reaches",
+        "1BR",
+        (2, 2),
+        &[
+            managym::state::mana::Color::Black,
+            managym::state::mana::Color::Red,
+        ],
+        &[],
+    );
+}
+
+#[test]
+fn lavaclaw_reaches_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Lavaclaw Reaches", 1, "1BR");
+}
+
+#[test]
+fn raging_ravine_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color("Raging Ravine", "RG", |_, _| {});
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn raging_ravine_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Raging Ravine",
+        "2RG",
+        (3, 3),
+        &[
+            managym::state::mana::Color::Red,
+            managym::state::mana::Color::Green,
+        ],
+        &[],
+    );
+}
+
+#[test]
+fn raging_ravine_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Raging Ravine", 1, "2RG");
+}
+
+/// 2018-12-07 ruling: tapping an attacking Colonnade for mana leaves it
+/// attacking.
+#[test]
+fn celestial_colonnade_tapped_for_mana_keeps_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::{animate_land, attack_with, pass_until, tap_for_mana},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&["Celestial Colonnade", "Sol Ring"]);
+    let land = s.force_permanent_on_battlefield(0, "Celestial Colonnade");
+    clear_summoning_sickness(&mut s, land);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    animate_land(&mut s, land, 1, "3WU");
+    s.allow_priority_floats();
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::DeclareAttacker,
+    );
+    attack_with(&mut s, land);
+    tap_for_mana(&mut s, land);
+    assert!(s.game().state.permanents[land].as_ref().unwrap().tapped);
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.assert_life(1, 16);
+}
+
+/// 2018-12-07 ruling: a vigilant Colonnade can tap for the cost of its own
+/// attack and still attacks.
+#[test]
+fn celestial_colonnade_pays_its_own_attack_cost() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::{animate_land, attack_with, pass_until, pay_rest},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Celestial Colonnade",
+        "Dáin, Lord of the Iron Hills",
+        "Sol Ring",
+        "Sol Ring",
+    ]);
+    let land = s.force_permanent_on_battlefield(0, "Celestial Colonnade");
+    clear_summoning_sickness(&mut s, land);
+    for name in ["Dáin, Lord of the Iron Hills", "Sol Ring", "Sol Ring"] {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    animate_land(&mut s, land, 1, "3WU");
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::DeclareAttacker,
+    );
+    attack_with(&mut s, land);
+    pay_rest(&mut s);
+    assert!(s.game().state.permanents[land].as_ref().unwrap().tapped);
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.assert_life(1, 16);
+}
+
+#[test]
+fn creeping_tar_pit_cannot_be_blocked_once_animated() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with, pass_until},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+
+    let mut s = five_color_setup(&["Creeping Tar Pit", "Giant Spider"]);
+    let pit = s.force_permanent_on_battlefield(0, "Creeping Tar Pit");
+    clear_summoning_sickness(&mut s, pit);
+    s.force_permanent_on_battlefield(1, "Giant Spider");
+    animate_land(&mut s, pit, 1, "1UB");
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::DeclareAttacker,
+    );
+    attack_with(&mut s, pit);
+    for _ in 0..6 {
+        if s.current_step() == StepKind::PostcombatMain {
+            break;
+        }
+        assert!(
+            !s.action_space().actions.iter().any(|a| matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )),
+            "no block is offered"
+        );
+        s.advance_default_action();
+    }
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn lavaclaw_reaches_pumps_its_power_by_x() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, animate_land, choose_mode},
+    };
+
+    let mut s = five_color_setup(&["Lavaclaw Reaches"]);
+    let land = s.force_permanent_on_battlefield(0, "Lavaclaw Reaches");
+    animate_land(&mut s, land, 1, "1BR");
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, land, 2);
+    choose_mode(&mut s, 3);
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.game().characteristics(land).pt(), (5, 2));
+}
+
+/// 2025-07-25 rulings: each activation grants another trigger, and the
+/// counters stay on the land after it stops being a creature.
+#[test]
+fn raging_ravine_triggers_once_per_activation_and_keeps_counters() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters_of,
+        play::{animate_land, attack_with, pass_until},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    for activations in [1, 2] {
+        let mut s = five_color_setup(&["Raging Ravine"]);
+        let ravine = s.force_permanent_on_battlefield(0, "Raging Ravine");
+        clear_summoning_sickness(&mut s, ravine);
+        for _ in 0..activations {
+            animate_land(&mut s, ravine, 1, "2RG");
+        }
+        pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::DeclareAttacker,
+        );
+        attack_with(&mut s, ravine);
+        s.advance_to_step(StepKind::PostcombatMain);
+        s.assert_life(1, 17 - activations);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!s.game().characteristics(ravine).is_creature());
+        assert_eq!(
+            counters_of(&s, ravine, CounterKind::PlusOnePlusOne),
+            activations
+        );
+    }
+}
+
+/// CR 305.7: Magus removes the Ravine's printed abilities, not the creature it
+/// already became or the trigger an effect granted it.
+#[test]
+fn raging_ravine_animated_before_magus_keeps_its_granted_trigger() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters_of,
+        play::{animate_land, attack_with, offers_ability, pass_until},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Raging Ravine", "Magus of the Moon"]);
+    let ravine = s.force_permanent_on_battlefield(0, "Raging Ravine");
+    clear_summoning_sickness(&mut s, ravine);
+    animate_land(&mut s, ravine, 1, "2RG");
+    s.force_permanent_on_battlefield(0, "Magus of the Moon");
+    let view = s.game().characteristics(ravine);
+    assert!(view.is_creature() && view.has_subtype("Mountain"));
+    assert_eq!(view.pt(), (3, 3));
+    drop(view);
+    s.set_player_mana_pool(0, "2RG");
+    assert!(
+        !offers_ability(&mut s, ravine, 1),
+        "printed ability is gone"
+    );
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::DeclareAttacker,
+    );
+    attack_with(&mut s, ravine);
+    s.advance_to_step(StepKind::PostcombatMain);
+    assert_eq!(counters_of(&s, ravine, CounterKind::PlusOnePlusOne), 1);
+}

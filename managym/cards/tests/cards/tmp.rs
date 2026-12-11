@@ -541,3 +541,118 @@ fn shapeshifter_loses_its_retained_trigger_to_an_earlier_ability_loss() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(shifter).name, "Gray Ogre");
 }
+
+#[test]
+fn reflecting_pool_adds_only_types_other_lands_could_produce() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::mana::Mana;
+
+    let mut s =
+        five_color_unfunded_setup(&["Reflecting Pool", "Forest", "Island", "Plaza of Heroes"]);
+    let pool = s.force_permanent_on_battlefield(0, "Reflecting Pool");
+    s.force_permanent_on_battlefield(0, "Reflecting Pool");
+    s.force_permanent_on_battlefield(1, "Island");
+    let offered = |s: &crate::support::game::Scenario| {
+        s.game().characteristics(pool).activated_abilities[0]
+            .mana_choices()
+            .unwrap()
+    };
+    // Two Pools alone help each other with nothing, and an opponent's lands
+    // don't count (CR 106.7). Activating stays legal.
+    assert_eq!(offered(&s), [Mana::default()]);
+    s.allow_priority_floats();
+    assert!(crate::support::play::offers_ability(&mut s, pool, 0));
+    // A tapped land still counts.
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().state.permanents[forest]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    assert_eq!(offered(&s), [Mana::parse("G")]);
+    // Plaza's restriction is dropped and its colorless is a type too.
+    s.force_permanent_on_battlefield(0, "Plaza of Heroes");
+    assert_eq!(offered(&s), ["W", "U", "B", "R", "G", "C"].map(Mana::parse));
+}
+
+/// Rulings: a conditional ability counts while its condition is false, and a
+/// land's changed types change what it could produce (CR 106.7, 305.6).
+#[test]
+fn reflecting_pool_ignores_activation_conditions_and_follows_land_types() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_setup(&["Reflecting Pool", "Sunbillow Verge", "Energybending"]);
+    let pool = s.force_permanent_on_battlefield(0, "Reflecting Pool");
+    s.force_permanent_on_battlefield(0, "Sunbillow Verge");
+    let offered = |s: &crate::support::game::Scenario| {
+        s.game().characteristics(pool).activated_abilities[0]
+            .mana_choices()
+            .unwrap()
+    };
+    // The Verge's {R} needs a Mountain or Plains, which nobody controls.
+    assert_eq!(offered(&s), ["W", "R"].map(Mana::parse));
+    s.set_player_mana_pool(0, "CC");
+    cast(&mut s, "Energybending");
+    settle(&mut s);
+    assert_eq!(offered(&s), ["W", "U", "B", "R", "G"].map(Mana::parse));
+}
+
+/// One tap is {C}{C} and 2 damage.
+#[test]
+fn ancient_tomb_makes_two_colorless_and_deals_two_damage() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Ancient Tomb", "Divination"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Ancient Tomb");
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, divination);
+    s.assert_life(0, 18);
+    settle(&mut s);
+}
+
+/// Pool pays with the types it reads: unrestricted, and without the other
+/// land's life gain.
+#[test]
+fn reflecting_pool_pays_with_borrowed_types() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, pay_rest, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let cases: [(&str, &str, bool); 4] = [
+        ("Forest", "Runeclaw Bear", true),
+        ("Plains", "Llanowar Elves", false),
+        ("Plaza of Heroes", "Llanowar Elves", true),
+        ("Grove of the Burnwillows", "Llanowar Elves", true),
+    ];
+    for (land, spell, payable) in cases {
+        let mut s = five_color_unfunded_setup(&["Reflecting Pool", land, spell]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Reflecting Pool");
+        let other = s.force_permanent_on_battlefield(0, land);
+        // A tapped Grove still lends its types and leaves Pool to pay.
+        s.game_mut().state.permanents[other]
+            .as_mut()
+            .unwrap()
+            .tapped = land == "Grove of the Burnwillows";
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        assert_eq!(castable(&mut s, card), payable, "{land}");
+        if payable {
+            cast_card(&mut s, card);
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, spell).len(), 1);
+            assert_eq!(s.life(1), 20);
+        }
+    }
+}

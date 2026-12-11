@@ -1392,9 +1392,11 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     if face == front && kind == AbilityKind::Static {
         match &printed.statics[index] {
             StaticAbility::SetsLandType(set) => {
-                visit_condition(&set.condition, &mut |condition| {
-                    needs.extend(threshold_need(condition, printed));
-                });
+                if let Some(condition) = &set.condition {
+                    visit_condition(condition, &mut |condition| {
+                        needs.extend(threshold_need(condition, printed));
+                    });
+                }
             }
             StaticAbility::Continuous(effect)
                 if matches!(&effect.scope, StaticScope::Matching { whose, predicate, .. }

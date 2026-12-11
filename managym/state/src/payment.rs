@@ -66,6 +66,8 @@ pub enum How {
     Exerted,
     /// An object a cost only has its payer choose.
     Chosen,
+    /// A card put on the bottom of its owner's library as a cost (CR 118.1).
+    LibraryBottom,
 }
 
 /// The part of the cost an object paid.
@@ -118,6 +120,9 @@ pub enum Toward {
     Conspire,
     /// The creature tapped to harmonize (CR 702.180a-b).
     Harmonize,
+    /// The creature returned to beam up a spell (CR 702.196a), which a
+    /// creature that can't be beamed up can't pay (CR 702.196b).
+    BeamMeUp,
 }
 
 impl Toward {
@@ -258,11 +263,12 @@ impl PaymentReceipt {
     /// neither the original's mana nor its web-slinging payment.
     pub fn without_mana(&self) -> Self {
         let mut receipt = Self::default();
-        for paid in self
-            .contributions()
-            .iter()
-            .filter(|paid| !matches!(paid.toward, Toward::Alternative | Toward::LinkedExile))
-        {
+        for paid in self.contributions().iter().filter(|paid| {
+            !matches!(
+                paid.toward,
+                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile
+            )
+        }) {
             receipt.contribute(paid.object, paid.how, paid.toward);
         }
         receipt.pay_life(self.life());

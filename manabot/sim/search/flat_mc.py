@@ -36,7 +36,7 @@ from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.player import ModelPlayer, SceneDecisionPolicy
 from manabot.sim.search.runtime import DEFAULT_MAX_PLAYOUT_STEPS, SearchStats
-from manabot.verify.games import INTERACTIVE_DECK, winner_from_info_or_obs
+from manabot.verify.games import INTERACTIVE_DECK
 import managym
 from managym.decision import Command, DecisionFrame
 
@@ -611,7 +611,7 @@ def play_games(
             finish_game = getattr(player, "finish_game", None)
             if finish_game is not None:
                 finish_game(game_index=game_index, seed=seed + game_index)
-        winner = winner_from_info_or_obs(info, env.last_raw_obs)
+        winner = info.get("winner_index")
         records.append(
             GameRecord(
                 game_index=game_index,

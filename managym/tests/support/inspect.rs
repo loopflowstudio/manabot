@@ -622,3 +622,13 @@ pub fn missing_object(s: &Scenario) -> ObjectId {
     }
     zones.allocate()
 }
+
+/// The viewer-facing text of everything on the stack.
+pub fn stack_text(s: &Scenario) -> String {
+    managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
+        .stack_objects
+        .into_iter()
+        .filter_map(|object| object.description)
+        .collect::<Vec<_>>()
+        .join("\n")
+}

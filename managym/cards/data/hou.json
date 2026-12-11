@@ -55,6 +55,53 @@
     "text_box": "Creatures you control gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nDraw a card."
   },
   {
+    "key": "hou.endless_sands",
+    "scryfall_id": "9ebd3e0a-30cc-4bc1-b9fa-6d65db9a6f5b",
+    "name": "Endless Sands",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Exile",
+            "linked": "WithSource"
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Matching",
+              "of": "ExiledWithSource",
+              "predicate": {"card_type": "Creature"}
+            },
+            "to": "Battlefield",
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{2}, {T}: Exile target creature you control.\n{4}, {T}, Sacrifice this land: Return each creature card exiled with this land to the battlefield under its owner's control."
+  },
+  {
     "key": "hou.firebrand_archer",
     "scryfall_id": "6ddc6b73-298b-4afa-990a-63706e77dd9f",
     "name": "Firebrand Archer",
@@ -76,5 +123,30 @@
       }
     ],
     "text_box": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent."
+  },
+  {
+    "key": "hou.scavenger_grounds",
+    "scryfall_id": "6cd91eeb-7abf-4538-91dc-47c736dfc237",
+    "name": "Scavenger Grounds",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Desert"}}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+            "to": "Exile"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice a Desert: Exile all graveyards."
   }
 ]

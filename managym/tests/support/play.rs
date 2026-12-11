@@ -17,9 +17,12 @@ use managym::{
     },
     state::{
         ability::{Effect, ObjectSelector, TargetSpec},
-        card::SpellProfile,
+        card::{Keyword, SpellProfile},
+        effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId},
+        mana::{Color, Colors},
         payment::{How, Toward},
+        permanent::CounterKind,
         player::ManaPayment,
         target::Target,
         zone::ZoneType,
@@ -29,8 +32,9 @@ use managym_engine as managym;
 
 use crate::{
     game::{
-        clear_hand, five_color_setup, five_color_unfunded_setup, force_lands,
-        force_new_card_in_hand, move_to_hand, Scenario,
+        animate, clear_hand, clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        force_lands, force_new_card_in_hand, move_to_hand, set_counters, until_end_of_turn,
+        Scenario,
     },
     inspect::{
         can_cast, card_of, find_object_action_index, find_owned_card, has_action, library,
@@ -1299,4 +1303,113 @@ fn pay_or_decline(s: &mut Scenario, pay: bool) {
             matches!(a, Action::Decline { .. })
         }
     });
+}
+
+// ---------------------------------------------------------------------------
+// Lands that become creatures
+// ---------------------------------------------------------------------------
+
+/// Whether this turn's attack declaration offers `attacker`.
+pub fn offers_attack(s: &mut Scenario, attacker: PermanentId) -> bool {
+    for _ in 0..8 {
+        if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let offered = s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == attacker)
+            });
+            if offered {
+                choose(s, |a| {
+                    matches!(a, Action::DeclareAttacker { attack: None, .. })
+                });
+            }
+            return offered;
+        }
+        if s.current_step() > StepKind::DeclareAttackers {
+            break;
+        }
+        s.advance_default_action();
+    }
+    false
+}
+
+/// Pay `mana` from player 0's pool for ability `index` of `land` and let it
+/// resolve.
+pub fn animate_land(s: &mut Scenario, land: PermanentId, index: usize, mana: &str) {
+    s.set_player_mana_pool(0, mana);
+    activate(s, land, index);
+    settle(s);
+}
+
+/// A dual land whose second ability makes it an Elemental creature until end
+/// of turn. It is colorless until then, stays a land, and no creature entered
+/// (CR 205.1b, 613.1d-e).
+pub fn manland_becomes_an_elemental(
+    name: &str,
+    mana: &str,
+    pt: (i32, i32),
+    colors: &[Color],
+    keywords: &[Keyword],
+) {
+    let mut s = five_color_setup(&[name, "Impact Tremors"]);
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let land = s.force_permanent_on_battlefield(0, name);
+    let printed = |s: &Scenario| {
+        let view = s.game().characteristics(land);
+        assert!(view.is_land() && !view.is_creature(), "{name}");
+        assert_eq!(view.colors, Colors::new(), "{name} is colorless");
+    };
+    printed(&s);
+    animate_land(&mut s, land, 1, mana);
+    let view = s.game().characteristics(land);
+    assert!(view.is_land() && view.is_creature(), "{name}");
+    assert_eq!(view.pt(), pt, "{name}");
+    assert!(view.has_subtype("Elemental"), "{name}");
+    assert_eq!(view.colors, colors.iter().copied().collect(), "{name}");
+    assert!(keywords.iter().all(|k| view.keywords.has(*k)), "{name}");
+    drop(view);
+    s.assert_life(1, 20);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    printed(&s);
+}
+
+/// CR 302.6: a land animated before it has been controlled since its
+/// controller's turn began can neither attack nor tap for mana; one controlled
+/// longer can do both, however recently it became a creature.
+pub fn manland_summoning_sickness(name: &str, index: usize, mana: &str) {
+    for ready in [false, true] {
+        let mut s = five_color_unfunded_setup(&[name, "Sol Ring"]);
+        let ring = move_to_hand(&mut s, "Sol Ring");
+        let land = if ready {
+            let land = s.force_permanent_on_battlefield(0, name);
+            clear_summoning_sickness(&mut s, land);
+            land
+        } else {
+            let land = play_land(&mut s, name);
+            s.game_mut().state.permanents[land].as_mut().unwrap().tapped = false;
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(can_cast(&s, ring), "the new noncreature land pays");
+            land
+        };
+        animate_land(&mut s, land, index, mana);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, ring), ready, "{name} for mana");
+        assert_eq!(offers_attack(&mut s, land), ready, "{name} attacking");
+    }
+}
+
+/// CR 613.4b-d: animating sets base power and toughness over an earlier
+/// setting, while counters and switches still apply.
+pub fn manland_sets_base_pt(name: &str, mana: &str, (power, toughness): (i32, i32)) {
+    let mut s = five_color_setup(&[name]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    animate(&mut s, land);
+    set_counters(&mut s, land, CounterKind::PlusOnePlusOne, 3);
+    assert_eq!(s.game().characteristics(land).pt(), (3, 3));
+    animate_land(&mut s, land, 1, mana);
+    let raised = (power + 3, toughness + 3);
+    assert_eq!(s.game().characteristics(land).pt(), raised, "{name}");
+    until_end_of_turn(&mut s, land, Modification::SwitchPt);
+    let switched = (raised.1, raised.0);
+    assert_eq!(s.game().characteristics(land).pt(), switched, "{name}");
+    animate_land(&mut s, land, 1, mana);
+    assert_eq!(s.game().characteristics(land).pt(), switched, "{name}");
 }

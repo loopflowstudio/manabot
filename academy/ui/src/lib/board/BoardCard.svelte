@@ -29,6 +29,7 @@
   import { artUrl, loadArt } from '$lib/card-art';
   import { cardFace, frameColors, nameRequest } from '$lib/card-faces.svelte';
   import { badgeReading, badgesOf, chipWidth, fitBadges } from './badges';
+  import ManaText from './ManaText.svelte';
   import type { StopDelta } from './beats';
   import type { CardState, PermanentState } from '$lib/types';
   import { getContext, onMount } from 'svelte';
@@ -284,7 +285,7 @@
                         <title>Summoning sick</title>
                         <path d="M8 8c.9-1 2.4-.2 2.1 1.1-.4 1.9-3.2 2.2-4.5.5-1.9-2.4 0-5.9 3-6 3.6-.2 6.1 3.5 4.5 7.1-1.8 4-7.2 4.4-10 1"/>
                       </svg>
-                    {:else}{boardLabel}{/if}
+                    {:else}<ManaText text={boardLabel} size={11} />{/if}
                   </i>
                 {:else}
                   <i class="chip overflow" title={overflowTitle}>{boardLabel}</i>

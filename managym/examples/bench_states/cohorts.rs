@@ -30,4 +30,7 @@ cohorts! {
     tdm => "tdm.rs",
     sos_final => "sos_final.rs",
     eoe_fourth => "eoe_fourth.rs",
+    trk => "trk.rs",
+    eoe_closure => "eoe_closure.rs",
+    trk_fourth => "trk_fourth.rs",
 }

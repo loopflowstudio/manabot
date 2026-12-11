@@ -18,7 +18,7 @@ from manabot.env.observation import (
     FACT_KIND_INDEX,
     FACT_VALUE_INDEX,
     ObservationSpace,
-    column,
+    v11_column,
 )
 from manabot.policy.buckets import AXES, BucketSizes, sizes_of
 import managym
@@ -191,7 +191,7 @@ class ObservationSelection:
 
     @property
     def seats(self) -> np.ndarray:
-        return self.project("agent_player")[:, 0, column("agent_player", "seat")]
+        return self.project("agent_player")[:, 0, v11_column("agent_player", "seat")]
 
     @property
     def action_capacity(self) -> int:
@@ -203,7 +203,6 @@ class ObservationSelection:
         type,
         tuple[
             ObservationSpace,
-            column,
             tuple[BatchRow, ...],
             RetainedMemory | None,
             managym.ObservationBatch | managym.ObservationLayout | None,

@@ -188,6 +188,7 @@
     "activated_abilities": [
       {
         "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Serpent"}, "another": true}],
+        "modal": true,
         "mana_cost": "{0}",
         "effects": [
           {"effect": "Tap", "what": {"select": "Target", "zones": ["Battlefield"]}},
@@ -201,6 +202,7 @@
       },
       {
         "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Serpent"}, "another": true}],
+        "modal": true,
         "mana_cost": "{0}",
         "effects": [
           {

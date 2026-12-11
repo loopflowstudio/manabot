@@ -18,8 +18,8 @@ use crate::{
     state::{
         ability::{
             Ability, AbilityOrigin, Actor, Aggregate, BoundController, Condition, Effect,
-            EffectValue, EffectiveTrigger, Except, GrantKey, ObjectProperty, ObjectSelector,
-            PlayerQuantity, PlayerSelector, PropertyValue, ValueNeeds, Whose,
+            EffectValue, EffectiveTrigger, Except, GrantKey, ManaTypeSource, ObjectProperty,
+            ObjectSelector, PlayerQuantity, PlayerSelector, PropertyValue, ValueNeeds, Whose,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
@@ -944,7 +944,9 @@ impl ReadSet {
             )
             | None => 0,
             // Candidate power is read below; the source's is not layered here.
-            Some(SourceRelation::PowerGreaterThanSource) => POWER,
+            Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource) => {
+                POWER
+            }
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };
         if p.named.is_some() {
@@ -1114,7 +1116,7 @@ impl ReadSet {
         if let Some(CostTarget::Matching {
             whose,
             predicate,
-            per_counter,
+            per,
             ..
         }) = &modifier.target
         {
@@ -1122,7 +1124,9 @@ impl ReadSet {
                 self.fields |= CONTROL;
             }
             self.predicate(predicate);
-            self.state.counters |= per_counter.is_some();
+            if let Some(property) = per {
+                self.property(*property, false);
+            }
         }
         match &modifier.change {
             CostChange::Increase(ManaAmount::Generic(amount))
@@ -1197,6 +1201,7 @@ impl ReadSet {
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
             ObjectProperty::Counters(_)
             | ObjectProperty::TotalCounters
+            | ObjectProperty::CounterKinds
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
             | ObjectProperty::AnnouncedX
@@ -1205,7 +1210,9 @@ impl ReadSet {
         };
         self.state.counters |= matches!(
             property,
-            ObjectProperty::Counters(_) | ObjectProperty::TotalCounters
+            ObjectProperty::Counters(_)
+                | ObjectProperty::TotalCounters
+                | ObjectProperty::CounterKinds
         );
         self.fields |= fields;
         if changes_on_delve {
@@ -1267,13 +1274,17 @@ impl ReadSet {
                 self.condition_history(condition);
                 self.predicate(predicate);
             }
+            Condition::FirstOfTurn(crate::state::ability::TurnOccurrence::Upkeep) => {
+                self.state.step = true
+            }
             Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
             | Condition::DealtCombatDamageBy { .. }
             | Condition::PerformedThisTurn { .. }
             | Condition::FirstOfTurn(_)
-            | Condition::SourceDealtCombatDamage => self.condition_history(condition),
+            | Condition::SourceDealtCombatDamage
+            | Condition::SourceDealtDamage => self.condition_history(condition),
             Condition::PutCounterOnSourceThisTurn { .. } => {
                 self.state.counters = true;
                 self.condition_history(condition);
@@ -1311,6 +1322,8 @@ impl ReadSet {
             | Condition::SourceSaddled { .. }
             | Condition::SourceClassLevel { .. }
             | Condition::SourceClassLevelAtLeast { .. }
+            // Fixed on entry; adds no dynamic dependency.
+            | Condition::SourceChosenAnchorWord { .. }
             | Condition::TriggeringHadCounters { .. }
             | Condition::TriggeringMatches { .. }
             | Condition::CardsThisWayMatch { .. }
@@ -1383,7 +1396,7 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             Effect::AddMana { amount, .. }
             | Effect::AddOneColorManaValue { amount, .. }
             | Effect::AddManaCombination { amount, .. }
-            | Effect::GainLife { amount }
+            | Effect::GainLife { amount, .. }
             | Effect::DrainLife { amount }
             | Effect::LoseLife { amount, .. }
             | Effect::PutCounters { amount, .. } => {
@@ -1401,8 +1414,19 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                     effect_reads(reads, effect);
                 }
             }
-            Effect::AddManaPerColor { predicate } => {
+            Effect::AddManaPerColor { predicate }
+            | Effect::AddManaOfType {
+                of: ManaTypeSource::ColorsAmong(predicate),
+            } => {
                 reads.fields |= COLORS;
+                reads.predicate(predicate);
+            }
+            Effect::AddManaOfType {
+                of: ManaTypeSource::CouldProduce(predicate),
+            } => {
+                // The other permanents' own mana abilities report the state
+                // their outputs branch on or count.
+                reads.fields |= ABILITIES | SUBTYPES | CARD_TYPES;
                 reads.predicate(predicate);
             }
             _ => {}
@@ -1764,6 +1788,10 @@ impl EvalNode {
         }
         (writes, grants_static)
     }
+}
+
+fn is_land_type(subtype: &str) -> bool {
+    subtype_category(subtype) == Some(crate::state::subtype::SubtypeCategory::Land)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2509,6 +2537,28 @@ pub(super) fn evaluate_board<T>(
     })
 }
 
+/// The slot of the next ability `key` grants, given the grants `held` by
+/// abilities of the same kind: one effect can grant several under one key.
+fn next_slot(held: impl Iterator<Item = Option<AbilityGrant>>, key: GrantKey) -> usize {
+    held.flatten().filter(|grant| grant.key == key).count()
+}
+
+fn push_granted_trigger(
+    triggers: &mut Vec<EffectiveTrigger>,
+    origin: AbilityOrigin,
+    grant: AbilityGrant,
+    ability: Ability,
+    program: bool,
+) {
+    let slot = next_slot(triggers.iter().map(|held| held.acquired), grant.key);
+    triggers.push(EffectiveTrigger {
+        origin,
+        acquired: Some(grant),
+        program,
+        ..EffectiveTrigger::printed(slot, ability)
+    });
+}
+
 /// A printed or acquired set's activated abilities, each stamped with its slot.
 fn slotted(
     abilities: &[ActivatedAbilityDefinition],
@@ -2574,14 +2624,7 @@ fn build_seed(
                 .iter()
                 .cloned()
                 .enumerate()
-                .map(|(ability_index, ability)| EffectiveTrigger {
-                    inherited_from: None,
-                    origin: AbilityOrigin::Own,
-                    acquired: None,
-                    ability_index,
-                    ability,
-                    program: false,
-                })
+                .map(|(slot, ability)| EffectiveTrigger::printed(slot, ability))
                 .collect(),
             ..Default::default()
         }),
@@ -2692,6 +2735,7 @@ fn finish_object(
                         &view.subtypes,
                         view.creature_types.is_all(),
                         &view.types,
+                        Color::bits(&view.colors),
                     ) =>
                     {
                         Some(source.clone())
@@ -2703,6 +2747,7 @@ fn finish_object(
                 view.subtypes.iter().map(String::as_str),
                 view.creature_types.is_all(),
                 &view.types,
+                Color::bits(&view.colors),
             )
         });
         let purpose = |equip: bool| SpendingContext::Activate {
@@ -2791,7 +2836,12 @@ fn assert_finished(view: &Characteristics, statics: &[StaticEntry], record: &Obj
             panic!("incremental finish_object diverged on activation spending context");
         };
         debug_assert!(
-            expected_source.describes(&view.subtypes, view.creature_types.is_all(), &view.types),
+            expected_source.describes(
+                &view.subtypes,
+                view.creature_types.is_all(),
+                &view.types,
+                Color::bits(&view.colors)
+            ),
             "incremental finish_object diverged on activation spending context"
         );
         debug_assert!(
@@ -3106,6 +3156,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                         }
                         ObjectProperty::TotalCounters => {
                             PropertyValue::Number(eval.input.permanent(id).counters.total())
+                        }
+                        ObjectProperty::CounterKinds => {
+                            PropertyValue::counter_kinds(&eval.input.permanent(id).counters)
                         }
                         ObjectProperty::Keywords(listed) => PropertyValue::keywords(
                             eval.view(id).keyword_abilities(
@@ -3829,7 +3882,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             )
                         })
                 }
-                Condition::SourceSaddled | Condition::SourceDealtCombatDamage => return false,
+                Condition::SourceSaddled
+                | Condition::SourceDealtCombatDamage
+                | Condition::SourceDealtDamage => return false,
                 Condition::PaidToward(toward) => {
                     return entry
                         .permanent
@@ -4226,12 +4281,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             .then_some(ctx.key.as_slice()[1])
             .filter(|&slot| slot != usize::MAX);
         let key = GrantKey::new(grantor, ctx.timestamp, static_slot);
-        let acquired = Some(key);
+        // What every ability `key` grants carries, except an attachment's.
+        let grant = AbilityGrant {
+            key,
+            attachment: None,
+        };
         let acquire = |ability: EffectiveActivation| EffectiveActivation {
-            acquired: Some(AbilityGrant {
-                key,
-                attachment: None,
-            }),
+            acquired: Some(grant),
             ..ability
         };
         match operation {
@@ -4241,9 +4297,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 {
                     let details = self.view_mut(id).details_mut();
-                    details
-                        .subtypes
-                        .retain(|s| !BASIC_LANDS.iter().any(|(name, _)| s == name));
+                    // CR 305.7: it loses its old land types, basic or not.
+                    details.subtypes.retain(|s| !is_land_type(s));
+                    details.added_subtypes.retain(|s| !is_land_type(s));
                     details.subtypes.push(subtype.clone());
                     details.added_subtypes.push(subtype.clone());
                 }
@@ -4271,16 +4327,18 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .activated_abilities
                     .extend(slotted(&definition.activated_abilities).map(acquire));
                 details.triggered_abilities.extend(
-                    definition.abilities.iter().cloned().enumerate().map(
-                        |(ability_index, ability)| EffectiveTrigger {
+                    definition
+                        .abilities
+                        .iter()
+                        .cloned()
+                        .enumerate()
+                        // The donor's definition index joins its catalog row.
+                        .map(|(slot, ability)| EffectiveTrigger {
                             inherited_from: Some(donor),
                             origin,
-                            acquired,
-                            ability_index,
-                            ability,
-                            program: false,
-                        },
-                    ),
+                            acquired: Some(grant),
+                            ..EffectiveTrigger::printed(slot, ability)
+                        }),
                 );
                 if has_activated {
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
@@ -4346,12 +4404,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     _ => None,
                 };
                 let details = self.view_mut(id).details_mut();
-                // One effect can grant several abilities under one key.
-                let slot = details
-                    .activated_abilities
-                    .iter()
-                    .filter(|other| other.acquired.is_some_and(|grant| grant.key == key))
-                    .count();
+                let slot = next_slot(
+                    details.activated_abilities.iter().map(|held| held.acquired),
+                    key,
+                );
                 details.activated_abilities.push(EffectiveActivation {
                     acquired: Some(AbilityGrant { key, attachment }),
                     ..EffectiveActivation::printed(slot, (**ability).clone())
@@ -4359,17 +4415,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
             }
             Operation::CatalogTrigger(ability) => {
-                self.view_mut(id)
-                    .details_mut()
-                    .triggered_abilities
-                    .push(EffectiveTrigger {
-                        inherited_from: None,
-                        origin,
-                        acquired,
-                        ability_index: 0,
-                        ability: (**ability).clone(),
-                        program: false,
-                    });
+                push_granted_trigger(
+                    &mut self.view_mut(id).details_mut().triggered_abilities,
+                    origin,
+                    grant,
+                    (**ability).clone(),
+                    false,
+                );
             }
             Operation::Modify(modification) => match modification {
                 Modification::StateBasedActionDoesntApply(action) => {
@@ -4407,10 +4459,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.object_mut(id).dirty |= DIRTY_TYPES;
                 }
                 Modification::LoseLandTypes => {
-                    let is_land_type = |s: &String| {
-                        subtype_category(s) == Some(crate::state::subtype::SubtypeCategory::Land)
-                    };
-                    if self.view(id).subtypes.iter().any(is_land_type) {
+                    if self.view(id).subtypes.iter().any(|s| is_land_type(s)) {
                         let details = self.view_mut(id).details_mut();
                         details.subtypes.retain(|s| !is_land_type(s));
                         details.added_subtypes.retain(|s| !is_land_type(s));
@@ -4513,11 +4562,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::SetColors(colors) => {
                     if self.view(id).colors != *colors {
                         self.view_mut(id).details_mut().colors = colors.clone();
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
                 Modification::AddColors(colors) => {
                     if colors.iter().any(|c| !self.view(id).colors.contains(c)) {
                         self.view_mut(id).details_mut().colors.extend(colors);
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
                 Modification::AddKeywords(keywords) => {
@@ -4576,29 +4627,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::Firebending(n) => {
                     let view = self.view_mut(id);
                     view.firebending = view.firebending.saturating_add(*n);
-                    view.details_mut()
-                        .triggered_abilities
-                        .push(EffectiveTrigger {
-                            inherited_from: None,
-                            origin,
-                            acquired,
-                            ability_index: 0,
-                            ability: Ability::firebending(*n),
-                            program: true,
-                        });
+                    push_granted_trigger(
+                        &mut view.details_mut().triggered_abilities,
+                        origin,
+                        grant,
+                        Ability::firebending(*n),
+                        true,
+                    );
                 }
                 Modification::GrantTriggered(ability) => {
-                    self.view_mut(id)
-                        .details_mut()
-                        .triggered_abilities
-                        .push(EffectiveTrigger {
-                            inherited_from: None,
-                            origin,
-                            acquired,
-                            ability_index: 0,
-                            ability: (**ability).clone(),
-                            program: true,
-                        });
+                    push_granted_trigger(
+                        &mut self.view_mut(id).details_mut().triggered_abilities,
+                        origin,
+                        grant,
+                        (**ability).clone(),
+                        true,
+                    );
                 }
                 Modification::GrantStatic(ability) => {
                     self.object_mut(id).dirty |= DIRTY_STATICS;
@@ -4606,17 +4650,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     if let StaticAbility::Ward(cost) = ability.as_ref() {
                         details.ward = Some(cost.clone());
                     }
-                    for (ability_index, trigger) in
-                        ability.keyword_triggers().into_iter().enumerate()
-                    {
-                        details.triggered_abilities.push(EffectiveTrigger {
-                            inherited_from: None,
+                    for trigger in ability.keyword_triggers() {
+                        push_granted_trigger(
+                            &mut details.triggered_abilities,
                             origin,
-                            acquired,
-                            ability_index,
-                            ability: trigger,
-                            program: true,
-                        });
+                            grant,
+                            trigger,
+                            true,
+                        );
                     }
                     let key = ctx.key.extended(id.0, ordinal);
                     let entry = StaticEntry {
@@ -4742,6 +4783,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType
         | StaticAbility::BeginOnBattlefield
+        | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::AnyNumberInDeck
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
@@ -4849,7 +4891,7 @@ fn build_source_plan(
         }
         StaticAbility::SetsLandType(set) => {
             plan.scope = StaticScope::all(set.predicate.clone());
-            plan.condition = Some(set.condition.clone());
+            plan.condition = set.condition.clone();
             plan.parts.push((
                 Layer::Type,
                 Operation::LandType {

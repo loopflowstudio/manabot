@@ -95,7 +95,7 @@ def settings(
         if smoke
         else tla_trophy.Config(checkpoint_every=8, record_games=record_games)
     )
-    base = tla_trophy.settings(config)
+    base = tla_trophy.settings(config, scene=None)
     # Retain the schedule used by the published timing cells.
     base = base.model_copy(
         update={

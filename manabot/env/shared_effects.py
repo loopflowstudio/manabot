@@ -8,18 +8,18 @@ never truncation.
 
 import numpy as np
 
-from manabot.env.observation import V11_LAYOUT, column, columns
+from manabot.env.observation import V11_LAYOUT, v11_column, v11_columns
 
-EFFECT_MODIFICATION = columns("effects", "modification_high", "modification_low")
-EFFECT_LINKS = columns("effects", "controller", "source")
-EFFECT_SOURCE_DEFINITION = column("effects", "source_definition")
-EFFECT_VALID = column("effects", "valid")
-EFFECT_SPANS = columns(
+EFFECT_MODIFICATION = v11_columns("effects", "modification_high", "modification_low")
+EFFECT_LINKS = v11_columns("effects", "controller", "source")
+EFFECT_SOURCE_DEFINITION = v11_column("effects", "source_definition")
+EFFECT_VALID = v11_column("effects", "valid")
+EFFECT_SPANS = v11_columns(
     "effects", "detail_offset", "detail_count", "member_offset", "member_count"
 )
-DETAIL_KIND = column("effect_details", "kind")
-DETAIL_VALUE = columns("effect_details", "value_high", "value_low")
-MEMBER_OBJECT = column("effect_members", "object")
+DETAIL_KIND = v11_column("effect_details", "kind")
+DETAIL_VALUE = v11_columns("effect_details", "value_high", "value_low")
+MEMBER_OBJECT = v11_column("effect_members", "object")
 
 _detail = V11_LAYOUT["effect_details"]
 DETAIL_KIND_NAMES = _detail["row_kind_names"]

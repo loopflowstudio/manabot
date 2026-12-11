@@ -363,13 +363,13 @@ def test_scene_milestone_rejects_incompatible_run_settings(
     rejects(
         arm.model_copy(
             update={
-                "observation": base.observation.model_copy(
-                    update={"max_actions": base.observation.max_actions + 1}
+                "decisions": base.decisions.model_copy(
+                    update={"max_actions": base.decisions.max_actions + 1}
                 )
             }
         ),
         tmp_path / "observation",
-        "pretrained learner.*observation config differs",
+        "pretrained learner.*decision settings differ",
     )
     rejects(
         arm.model_copy(update={"match": None, "deck_source": decks("Island")}),

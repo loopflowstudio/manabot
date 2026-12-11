@@ -494,6 +494,7 @@ impl Game {
                 action: LookAction::Scry,
             },
             Proliferated { .. } => return vec![],
+            FacedDilemma { .. } => return vec![],
             CoinFlipped { .. } => return vec![],
             Connived { .. } => return vec![],
             Surveilled { player } => Kind::Looked {

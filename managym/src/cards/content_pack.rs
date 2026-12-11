@@ -23,6 +23,7 @@ use super::names::{NameCandidate, NameVocabulary};
 #[cfg(any(feature = "python", test))]
 use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 use crate::agent::observation::KeywordData;
+use crate::allocator::immortal;
 use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
@@ -100,7 +101,7 @@ fn card_sets() -> CardSets {
 
 /// The process-wide catalog every match, authored setup and search fork reads.
 pub fn default_content_pack() -> &'static ContentPack {
-    DEFAULT_CONTENT_PACK.get_or_init(ContentPack::default)
+    DEFAULT_CONTENT_PACK.get_or_init(|| immortal(ContentPack::default))
 }
 
 #[cfg(test)]

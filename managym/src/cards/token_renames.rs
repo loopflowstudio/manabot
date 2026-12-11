@@ -8,6 +8,12 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // One additional-step effect names which step (CR 500.9).
+    (
+        Variant,
+        "Effect::AdditionalEndStep",
+        Some("Effect::AdditionalStep"),
+    ),
     // A coin flip names how many coins it flips.
     (Variant, "Effect::FlipCoin", Some("Effect::FlipCoins")),
     // A nonland card name is `CardName` narrowed by its filter.
@@ -21,6 +27,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     // `Targets` is a unit variant and spells declare targets in their effects.
     (Structure, "/ObjectSelector::Targets", None),
     (Field, "targeting", None),
+    // A target-priced change counts any object property.
+    (Field, "per_counter", Some("per")),
     (Variant, "Toward::WebSlinging", Some("Toward::Alternative")),
     (
         Structure,

@@ -1,9 +1,11 @@
 """The standing TLA recipe trains stabilized w384l8 with one epoch."""
 
+import ast
 from decimal import Decimal
 import json
 from pathlib import Path
 from unittest.mock import patch
+import warnings
 
 from etude import Resources
 from etude.carriage import publication
@@ -18,6 +20,7 @@ from experiments import (
     tla_trophies,
     tla_trophies_colab,
 )
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import validate_training_model
 from manabot.policy.catalog import fresh_policy_tables
@@ -46,46 +49,85 @@ def fixture_pools(split: PoolSplit) -> tuple[Pool, ...]:
     )
 
 
-def test_standing_settings_use_stabilized_w384l8(
+def test_standing_settings_use_scene_w384l12(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
 
-    assert tla_trophy.RECIPE_VERSION == "tla-v3"
+    assert tla_trophy.RECIPE_VERSION == "tla-v4"
     default = tla_trophy.Config()
     assert default == tla_trophy.preset_config(MEDIUM)
-    medium = tla_trophy.settings(default)
-    validate_training_model(medium.model)
-    assert medium.model.hidden_dim == 384
-    assert medium.model.attention_layers == 8
-    assert medium.model.num_attention_heads == 6
-    assert medium.model.attention_feedforward_dim == 1536
-    assert medium.model.attention_qk_norm
-    assert medium.model.attention_qk_norm_scale == 1.3
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        medium = tla_trophy.settings(default)
+        cpu_smoke = tla_trophy.settings(tla_trophy.smoke_config())
+        smaller = tla_trophy.settings(default, scene=tla_trophy.W256L12_P6)
+        candidate = tla_trial_template.settings(tla_trial_template.Config())
+    assert medium.scene == tla_trophy.W384L12_P6
+    assert (medium.model, medium.observation) == (None, None)
+    assert medium.decisions == DecisionSettings(
+        max_actions=64, action_overflow="first-legal"
+    )
+    assert medium.checkpoint_weights == "ema"
+    assert medium.run_settings.combat_probe_every == 0
+    assert (medium.learning.ema, medium.learning.ema_warmup) == (0.99, True)
     assert medium.precision == "bf16"
+    assert cpu_smoke.precision == "float32"
     assert medium.learning.minibatch_rows == 256
     assert medium.learning.epochs == 1
     assert medium.learning.iteration_schedule == IterationSchedule(
         steps=4000, reference_steps=10_000
     )
     assert medium.learning.logit_z_loss == 1e-4
-    assert (medium.learning.ema, medium.learning.ema_warmup) == (0.99, True)
-    assert medium.observation.max_facts == 2048
-    assert medium.observation.max_stack_objects == 32
-    assert medium.observation.max_permanents_per_player == 96
-    assert medium.model.world == managym.WORLD_SETUP
-    assert medium.model.catalog_records()
+    assert smaller.scene == tla_trophy.W256L12_P6
+    assert tla_trophy.training_resources(medium.scene).vram_gb == 16
+    assert tla_trophy.training_resources(smaller.scene).vram_gb == 10
+    assert candidate.scene == medium.scene
+    assert candidate.learning == medium.learning.model_copy(update={"epochs": 2})
+
+
+def test_scene_none_keeps_the_recorded_v11_recipe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
+
+    with pytest.warns(DeprecationWarning, match="scene=None"):
+        recorded = tla_trophy.settings(tla_trophy.Config(), scene=None)
+    assert (recorded.scene, recorded.decisions) == (None, None)
+    validate_training_model(recorded.model)
+    assert recorded.model.hidden_dim == 384
+    assert recorded.model.attention_layers == 8
+    assert recorded.model.num_attention_heads == 6
+    assert recorded.model.attention_feedforward_dim == 1536
+    assert recorded.model.attention_qk_norm
+    assert recorded.model.attention_qk_norm_scale == 1.3
+    assert recorded.checkpoint_weights == "raw"
+    assert recorded.run_settings == tla_trophy.Config().run_settings
+    assert recorded.observation.max_facts == 2048
+    assert recorded.observation.max_stack_objects == 32
+    assert recorded.observation.max_permanents_per_player == 96
+    assert recorded.model.world == managym.WORLD_SETUP
+    assert recorded.model.catalog_records()
     assert (
-        fresh_policy_tables(ObservationSpace(medium.observation), medium.model).catalog
+        fresh_policy_tables(
+            ObservationSpace(recorded.observation), recorded.model
+        ).catalog
         is not None
     )
 
-    cpu_smoke = tla_trophy.settings(tla_trophy.smoke_config())
-    assert cpu_smoke.precision == "float32"
 
-    candidate = tla_trial_template.settings(tla_trial_template.Config())
-    assert candidate.model == medium.model
-    assert candidate.learning == medium.learning.model_copy(update={"epochs": 2})
+def test_recorded_experiments_state_their_architecture() -> None:
+    """Only the trial template may follow the standing architecture."""
+    implicit = set()
+    for path in (tla_trophy.ROOT / "experiments").glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Call)
+                and ast.unparse(node.func) == "tla_trophy.settings"
+                and "scene" not in {keyword.arg for keyword in node.keywords}
+            ):
+                implicit.add(path.name)
+    assert implicit == {"tla_trial_template.py"}
 
 
 def test_retained_control_experiments_keep_their_training_settings(
@@ -259,9 +301,9 @@ def test_training_job_resources_do_not_change_run_config(
     resources: Resources | None,
 ) -> None:
     (standing,) = tla_trial_template.training_jobs()
-    default = tla_trophy.DEFAULT_TRAINING_RESOURCES
+    default = tla_trophy.training_resources(tla_trophy.W384L12_P6)
     plain = standing.plain()
-    assert plain.resources == default == Resources(vram_gb=10, ram_gb=9, vcpus=2)
+    assert plain.resources == default == Resources(vram_gb=16, ram_gb=9, vcpus=2)
     assert default.vcpus == tla_trophy.Config().threads
     assert {item.name: item.value for item in standing.environment} == {
         "OMP_NUM_THREADS": str(default.vcpus),

@@ -16,6 +16,7 @@ from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.profiler import Profiler
@@ -95,7 +96,14 @@ def with_scene(
     encoder: Encoder = "transformer",
 ) -> exit_loop.SearchExit:
     scene = SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames)
-    base = ex.self_play.model_copy(update={"model": None, "scene": scene})
+    base = ex.self_play.model_copy(
+        update={
+            "model": None,
+            "observation": None,
+            "scene": scene,
+            "decisions": DecisionSettings.from_config(ex.self_play.v11_observation),
+        }
+    )
     return ex.model_copy(update={"self_play": base})
 
 
@@ -138,7 +146,7 @@ def test_mana_payment_is_gated_before_snapshotting() -> None:
     assert classify_decision(payment).decision_kind == "mana_payment"
     assert len(payment.action_space.actions) >= 2
 
-    space = ObservationSpace(base.observation)
+    space = ObservationSpace(base.v11_observation)
     vector = managym.VectorEnv(2, threads=1)
     vector.set_observation_layout(
         {
@@ -147,7 +155,7 @@ def test_mana_payment_is_gated_before_snapshotting() -> None:
             "truncated": np.zeros(2, dtype=np.uint8),
         },
         space.layout,
-        base.observation.action_overflow,
+        base.v11_observation.action_overflow,
     )
     vector.reset_all_into_buffers(setup)
     vector.load_slots_into_buffers(
@@ -262,26 +270,31 @@ def test_search_exit_blends_ema_on_the_forked_ema_clock(
             1
         ],
     )
-    checks = 0
+    error_policy = ex.self_play.game_errors
+    assert error_policy is not None
 
-    def bounded() -> None:
-        nonlocal checks
-        checks += 1
-        assert checks < 2000, "fixture should finish its quota and drain"
+    def record_attempt(state: GameErrorState, attempt: GameAttempt) -> GameErrorState:
+        next_state = settle(state, attempt, error_policy)
+        assert next_state.attempted <= ex.search_streams, (
+            "fixture should finish its quota and drain"
+        )
+        return next_state
 
     counts = Counts(ema_update_offset=1000)
     with device_settings(ex.self_play):
         learner, ema = create(ex.self_play, seed=17)
-        exit_loop.search_exit_step(
+        row, _ = exit_loop.search_exit_step(
             ex,
             learner,
             ema,
             counts,
             np.random.default_rng(79101),
             seed=4,
-            check=bounded,
+            check=lambda: None,
             game_errors=GameErrorState(),
+            record_attempt=record_attempt,
         )
+    assert row["exit/games"] == ex.search_streams
     assert decays == [0.99]
     assert counts.updates == 1 and counts.ema_updates() == 1001
 
@@ -297,19 +310,16 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
     sample_root = exit_loop.search_root
     calls: list[int] = []
     attempted = 0
-    checks = 0
     attempts: list[GameAttempt] = []
     error_policy = base.game_errors
     assert error_policy is not None
 
     def record_attempt(state: GameErrorState, attempt: GameAttempt) -> GameErrorState:
         attempts.append(attempt)
+        assert len(attempts) <= ex.search_streams, (
+            "fixture should finish its quota and drain"
+        )
         return settle(state, attempt, error_policy)
-
-    def bounded() -> None:
-        nonlocal checks
-        checks += 1
-        assert checks < 2000, "fixture should finish its quota and drain"
 
     def sometimes_unavailable(*args, **kwargs):
         nonlocal attempted
@@ -337,7 +347,12 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         learner, ema = create(base, seed=17)
         assert isinstance(learner.agent, ActorCritic)
         collection = exit_loop.collect_search_targets(
-            ex, learner, rng, seed=4, check=bounded, record_attempt=record_attempt
+            ex,
+            learner,
+            rng,
+            seed=4,
+            check=lambda: None,
+            record_attempt=record_attempt,
         )
         assert max(calls) == 2
         assert collection.fallbacks == 1

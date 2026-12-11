@@ -126,6 +126,7 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError
             CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
             CostComponent::Discard => Ok(PaymentCost::Discard),
             CostComponent::DiscardAtRandom => Ok(PaymentCost::DiscardAtRandom),
+            CostComponent::DiscardHand => Ok(PaymentCost::DiscardHand),
             CostComponent::DiscardMatching(predicate) => {
                 Ok(PaymentCost::DiscardMatching(predicate.clone()))
             }
@@ -1263,6 +1264,7 @@ impl<'game> Projection<'game> {
                     Some(AskTerm::Bottom)
                 }
                 OpeningStage::Enter => Some(AskTerm::Battlefield),
+                OpeningStage::Exile => Some(AskTerm::ExileFromHand),
             };
             return self.offers(actions, |view, action| {
                 let (role, focus) =
@@ -1275,6 +1277,7 @@ impl<'game> Projection<'game> {
                         OpeningChoice::Enter(card) => {
                             (Some(TextTerm::Battlefield.word()), Some(view.card(card)?))
                         }
+                        OpeningChoice::Exile(card) => (None, Some(view.card(card)?)),
                         OpeningChoice::Finish => (Some(TextTerm::Decline.word()), None),
                     };
                 Ok((literal(role, Vec::new()), focus))
@@ -1581,7 +1584,7 @@ impl<'game> Projection<'game> {
                     } else {
                         self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     }
-                    return self.entry_value(question.kind, *scope, actions);
+                    return self.entry_value(question.kind.clone(), *scope, actions);
                 }
                 Decision::NameCard { .. } => {
                     return self.name_card(&suspended.frame, &suspended.decision, actions);
@@ -2011,6 +2014,33 @@ impl<'game> Projection<'game> {
                     ))
                 })
             }
+            (
+                Some(PendingChoice::ActivationHybrid {
+                    player,
+                    source,
+                    ability,
+                    x,
+                    hybrid,
+                    ..
+                }),
+                _,
+            ) => {
+                self.ask_term = Some(AskTerm::Hybrid);
+                self.announce_activation(*player, *source, activation_program(ability, None)?, *x);
+                let options = crate::flow::game::Game::activation_hybrid_options(ability, *hybrid)
+                    .expect("hybrid announcement");
+                self.ask_text = program(&options)?;
+                self.offers(actions, |_, action| {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        return Err(unsupported(action));
+                    };
+                    let option = options.get(*mode).ok_or_else(|| unsupported(action))?;
+                    Ok((
+                        literal(Some(TextTerm::PayCost.word()), program(option)?),
+                        None,
+                    ))
+                })
+            }
             (Some(PendingChoice::Pay { player, payment }), _) => {
                 let (power, toward, selected) = match &payment.owed[0] {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
@@ -2113,6 +2143,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
+                    | CostComponent::DiscardHand
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)

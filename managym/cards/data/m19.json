@@ -346,6 +346,18 @@
     "text_box": "{3}{U}{U}: Draw two cards."
   },
   {
+    "key": "m19.nexus_of_fate",
+    "scryfall_id": "f163cfbf-6df6-4af5-9fe4-23b0d511586a",
+    "name": "Nexus of Fate",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "TakeExtraTurn"}],
+    "replacement_effects": [
+      {"replace": "GraveyardInstead", "what": "This", "to": {"OwnerLibrary": {"reveal": true}}}
+    ],
+    "text_box": "Take an extra turn after this one.\nIf Nexus of Fate would be put into a graveyard from anywhere, reveal Nexus of Fate and shuffle it into its owner's library instead."
+  },
+  {
     "key": "m19.skeleton_archer",
     "scryfall_id": "8fee5cc4-a686-4ce6-aa6b-1b8a88e6dea3",
     "name": "Skeleton Archer",

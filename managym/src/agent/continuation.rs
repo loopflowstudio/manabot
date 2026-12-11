@@ -101,7 +101,11 @@ pub(crate) mod opening {
     pub(crate) const WAITING: u8 = 3;
     pub(crate) const BOTTOM: u8 = 4;
     pub(crate) const ENTRY: u8 = 5;
+    pub(crate) const EXILE: u8 = 6;
 }
+
+/// Highest opening-hands code a capture may carry.
+pub const MAX_OPENING_CODE: u8 = opening::EXILE;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
@@ -1311,6 +1315,30 @@ impl Game {
                 };
                 frame.ability = Some(*ability_index);
             }
+            PendingChoice::ActivationHybrid {
+                source,
+                ability_index,
+                ability,
+                x,
+                hybrid,
+                ..
+            } => {
+                frame.decision = obligation::ANNOUNCE_HYBRID;
+                frame.source = match *source {
+                    ActivationSource::Permanent(permanent) => {
+                        self.target_reference(Target::Permanent(permanent), viewer)
+                    }
+                    ActivationSource::Card(card) => {
+                        self.object_reference(self.state.object_of(card), viewer)
+                    }
+                };
+                frame.ability = Some(*ability_index);
+                frame.x = *x;
+                frame.mode = Some(hybrid.count());
+                frame.cost(&Game::activation_cost_after_hybrid_choices(
+                    ability, *hybrid,
+                ));
+            }
         }
         Ok(frame)
     }
@@ -1624,7 +1652,7 @@ pub(super) fn write_rows(
     Ok(slot)
 }
 
-fn relation_count(frames: &[ContinuationFrame]) -> usize {
+pub(super) fn relation_count(frames: &[ContinuationFrame]) -> usize {
     frames
         .iter()
         .map(|f| {

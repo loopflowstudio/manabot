@@ -11,6 +11,7 @@ from functools import partial
 from itertools import islice
 from pathlib import Path
 from time import perf_counter
+from typing import Literal
 
 from etude.train.tracking import TrainingRun
 import numpy as np
@@ -27,7 +28,6 @@ from manabot.backends.torch.scene_policy import (
     ScenePolicy,
     fixed_inference,
 )
-from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
@@ -234,6 +234,12 @@ def search_root(
     return Root.from_physical_worlds(viewer, samples, actions)
 
 
+def _action_overflow(base: SelfPlay) -> Literal["error", "first-legal"]:
+    if base.decisions is not None:
+        return base.decisions.action_overflow
+    return base.v11_observation.action_overflow
+
+
 def _settle_game(
     settings: SelfPlay,
     state: GameErrorState,
@@ -252,20 +258,15 @@ def _settle_game(
         return state
     setup = game.setup
     complete = outcome == "completed"
-    # Scene replays read `scene_settings`; only a capacity receipt needs the
-    # recipe's encoder configuration.
-    observation = (
-        settings.observation
-        if settings.scene is None or outcome == "resource_limit"
-        else None
-    )
+    # Scene replays read `scene_settings`; v11 keeps its encoder configuration.
+    observation = settings.v11_observation if settings.scene is None else None
     make_attempt: Callable[..., GameAttempt] = GameAttempt
     if outcome == "unreadable":
-        assert settings.scene is not None
+        assert settings.scene is not None and settings.decisions is not None
         make_attempt = partial(
             UnreadableAttempt,
             unreadable_site=info["unreadable_site"],
-            scene_settings=DecisionSettings.from_config(settings.observation),
+            scene_settings=settings.decisions,
             card_frames=settings.scene.card_frames,
         )
     attempt = make_attempt(
@@ -392,15 +393,14 @@ def select_search_roots(
 ) -> SearchSelection:
     """Draw raw actions and apply the teacher gate before snapshotting any root."""
     teacher = settings.teacher
-    first_legal = settings.self_play.observation.action_overflow == "first-legal"
+    overflow = _action_overflow(settings.self_play)
+    first_legal = overflow == "first-legal"
     live = [slot for slot, enabled in enumerate(active) if enabled]
     actions = [0] * len(active)
     unreadable: dict[int, SceneReadFailure] = {}
     overflows: set[int] = set()
     if isinstance(space, SceneSpace):
-        batch, unreadable = space.read_slots(
-            vector, active, settings.self_play.observation.action_overflow
-        )
+        batch, unreadable = space.read_slots(vector, active, overflow)
         live = [slot for slot in live if slot not in unreadable]
         if not live:
             return SearchSelection(None, actions, [], 0, 0, 0, unreadable)
@@ -543,7 +543,7 @@ def score_search_roots(
             depth=teacher.depth,
             threads=base.workers,
             forward_rows=512,
-            action_overflow=base.observation.action_overflow,
+            action_overflow=_action_overflow(base),
             check=check,
             profiler=profiler,
             _turn_limits=limits,
@@ -573,7 +573,9 @@ def start_search_games(
         and layout.policy_history,
     )
     if isinstance(layout, managym.ObservationLayout):
-        vector.set_observation_layout(buffers, layout, base.observation.action_overflow)
+        vector.set_observation_layout(
+            buffers, layout, base.v11_observation.action_overflow
+        )
     else:
         layout.register(vector, buffers)
     if (source := base.deck_source) is not None:

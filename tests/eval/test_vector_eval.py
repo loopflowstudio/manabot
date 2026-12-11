@@ -545,7 +545,7 @@ def test_quick_search_matches_academy_on_cpu(
 
 def test_scene_only_vector_opens_without_v11_layout() -> None:
     config = ObservationConfig(max_actions=1, action_overflow="first-legal")
-    space = SceneSpace.from_config(config)
+    space = SceneSpace(DecisionSettings.from_config(config))
     game = vector_runner.game_input(space, space, seat_mana=False)
     assert game.v11 is None
     settings = game.replay_config().model_dump()
@@ -610,7 +610,7 @@ def test_scene_and_v11_share_paired_tla_games(
     assert admission is not None and settings.scene is not None
     inputs = admission.inputs
     assert "policy_input" in inputs
-    space = SceneSpace.from_config(settings.observation)
+    space = settings.scene_space
     resume_setup(inputs, inputs, space)
     vocabulary = program_vocabulary()
     catalog = vocabulary.catalog

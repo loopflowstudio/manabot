@@ -103,6 +103,7 @@ fn entry_choice_secluded_courtyard() {
                         } else {
                             CardTypes::new([CardType::Artifact])
                         },
+                        0,
                     ),
                     equip: false,
                 }),
@@ -178,7 +179,7 @@ fn a_land_with_no_entry_choice_makes_no_spendable_colored_mana() {
         .unwrap();
     assert!(!restriction.allows(&SpendingContext::Activate {
         zone: ZoneType::Battlefield,
-        source: SpendingObject::new(["Elf"], false, &CardTypes::new([CardType::Creature])),
+        source: SpendingObject::new(["Elf"], false, &CardTypes::new([CardType::Creature]), 0),
         equip: false,
     }));
 }

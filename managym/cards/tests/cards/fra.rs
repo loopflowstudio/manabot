@@ -644,14 +644,12 @@ fn minus_x_loyalty_survives_target_selection_payment_and_resolution() {
                 .collect(),
                 effects: vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                        requirement: Box::new(TargetRequirement::up_to(1, TargetSpec::creature())),
                         effects: vec![Effect::return_to_hand(ObjectSelector::target(
                             TargetSpec::creature(),
                         ))],
                     },
-                    Effect::GainLife {
-                        amount: EffectValue::X,
-                    },
+                    Effect::gain_life(EffectValue::X),
                 ],
                 ..Default::default()
             });

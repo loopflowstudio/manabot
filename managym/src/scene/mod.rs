@@ -43,9 +43,13 @@ use crate::{
         cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
         history_reads::HistoryReads, resolution::stacked_trigger_rule, statics::Characteristics,
     },
+    permanent_details::remaining_activations,
     state::{
         ability::Effect,
-        card::{CardDefId, PrintedCharacteristics, Restriction, SpellProfile, StaticAbility},
+        card::{
+            CardDefId, DamageSource, PrintedCharacteristics, ReplacementEffect, Restriction,
+            SpellProfile, StaticAbility,
+        },
         effect::{Affected, Modification},
         game_object::{
             AttachmentTarget, Object, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
@@ -614,14 +618,14 @@ impl Projection<'_> {
                     .programs
                     .push(fact(TextTerm::CastWith, program(&keyword)?));
             }
-            // CR 122.6: kinds its controller put on this appearance this turn.
-            for kind in game
-                .state
-                .turn
-                .counters_put_by(perm.object, perm.controller)
-            {
+            // CR 122.6: kinds put on this appearance this turn; `false` marks
+            // those its controller did not put there.
+            for (by, kind) in game.state.turn.counters_put_entries(perm.object) {
                 let mut put = vec![TextTerm::CounterPutThisTurn.word()];
                 put.extend(program(&kind)?);
+                if by != perm.controller {
+                    put.extend(program(&false)?);
+                }
                 self.nodes[node].programs.push(put);
             }
             if perm.entered_this_turn(game.state.turn.turn_number) {
@@ -727,6 +731,16 @@ impl Projection<'_> {
                     )),
                     effect.duration,
                 ))?,
+                Modification::Replacement(replacement)
+                    if chosen_damage_source(replacement).is_some() =>
+                {
+                    // The chosen object is an edge, not a text literal.
+                    let mut shown = replacement.clone();
+                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *shown {
+                        *source = DamageSource::Selected;
+                    }
+                    program(&(Modification::<i32>::Replacement(shown), effect.duration))?
+                }
                 modification => program(&(modification, effect.duration))?,
             };
             if matches!(effect.affected, Affected::NextSpell(_)) {
@@ -745,6 +759,11 @@ impl Projection<'_> {
             self.edge(node, affected, (EdgeKind::Affects, None));
             if let Some(source) = effect.source_object {
                 self.object_edge(node, source, (EdgeKind::Source, None));
+            }
+            if let Modification::Replacement(replacement) = &effect.modification {
+                if let Some(chosen) = chosen_damage_source(replacement) {
+                    self.object_edge(node, chosen, (EdgeKind::Source, None));
+                }
             }
         }
         Ok(())
@@ -780,6 +799,11 @@ impl Projection<'_> {
         }
         if view.abilities_lost {
             programs.push(vec![TextTerm::AbilitiesLost.word()]);
+        }
+        for ability in remaining_activations(view) {
+            programs.push(program(&crate::cards::tokens::public_activation(
+                &ability.ability,
+            ))?);
         }
         let printed_abilities = shown.filter(|_| !view.abilities_lost);
         if let Some(ward) = view
@@ -1455,4 +1479,15 @@ fn append_term(text: &mut Program, part: Program) {
         text.push(TextTerm::NextAnswerTerm.word());
     }
     text.extend(part);
+}
+
+/// The object a "source of your choice" replacement was pinned to (CR 609.7a).
+fn chosen_damage_source(replacement: &ReplacementEffect) -> Option<ObjectId> {
+    match replacement {
+        ReplacementEffect::ModifyDamage {
+            source: DamageSource::Exact(chosen),
+            ..
+        } => Some(*chosen),
+        _ => None,
+    }
 }

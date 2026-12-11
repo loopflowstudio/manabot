@@ -52,7 +52,10 @@ use crate::{
         turn::StepKind,
     },
     state::{
-        ability::{DelayedEvent, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector},
+        ability::{
+            DelayedEvent, Effect, EffectValue, ManaTypeSource, ObjectSelector, PaymentCost,
+            PlayerSelector,
+        },
         card::{
             mana_output_choices, ActivatedAbilityDefinition, ActivationZone, EffectiveActivation,
             ReplacementEffect, SacrificeCost, TapCost, TriggeredManaOutput,
@@ -69,6 +72,19 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+/// The types present in `mana`, restricted or not (CR 106.1b).
+fn mana_types_of(mana: &Mana) -> ManaTypeSet {
+    let mut types = ManaTypeSet::EMPTY;
+    for (_, amounts) in mana.amounts_by_class() {
+        for (index, &amount) in amounts.iter().enumerate() {
+            if amount > 0 {
+                types.insert(ManaTypeSet::bit(index));
+            }
+        }
+    }
+    types
+}
 
 /// Whether a mana suffix has no effect during mana payment: empty, a
 /// reflexive trigger (CR 603.12), or a delayed trigger other than
@@ -1940,7 +1956,7 @@ pub(super) struct PaymentModel<'a> {
     sources: Arc<Vec<ManaSource>>,
     life: CostBudget,
     life_colors: u8,
-    coupled: Option<CoupledPayment<'a>>,
+    coupled: Option<Box<CoupledPayment<'a>>>,
 }
 
 /// Legality at one payment boundary. The model owns life and any
@@ -2050,6 +2066,9 @@ impl DirectTap<'_> {
 pub(super) struct ScannedSources {
     sources: Arc<Vec<ManaSource>>,
     tap_ceiling: Option<u64>,
+    /// Every activation's facts, for asking whether any of them can mutate
+    /// the board.
+    activation_facts: ActivationFacts,
     supply: OnceLock<SupplyIndex>,
     fixed_supply: OnceLock<SupplyIndex>,
 }
@@ -2071,7 +2090,14 @@ impl ScannedSources {
             }
             Some(total + units)
         });
+        let activation_facts = sources
+            .iter()
+            .flat_map(|source| &source.abilities)
+            .fold(ActivationFacts::default(), |all, ability| {
+                all.union(ability.facts)
+            });
         Self {
+            activation_facts,
             sources: Arc::new(sources),
             tap_ceiling,
             supply: OnceLock::new(),
@@ -3690,6 +3716,10 @@ impl PaymentModel<'_> {
     /// order visits every decision it makes.
     fn direct_witness(&self, mut pool: Mana, payment: &DirectPayment) -> Option<Vec<PaymentStep>> {
         let cost = payment.cost;
+        debug_assert!(
+            cost.monocolored_hybrid().is_empty(),
+            "monocolored hybrid pips must be announced before payment"
+        );
         let owed = u32::from(cost.mana_value);
         let mut need = payment.split_generic();
         // Moving a fixed output into the pool leaves this slack unchanged.
@@ -3889,21 +3919,14 @@ impl Game {
                 condition,
                 then,
                 otherwise,
-            } if [then, otherwise].iter().all(|branch| {
-                matches!(
-                    branch.as_slice(),
-                    [Effect::AddMana {
-                        until_end_of_combat: false,
-                        ..
-                    }]
-                )
-            }) =>
-            {
-                let branch = if self.check_static_condition(condition, frame.controller) {
-                    then
-                } else {
-                    otherwise
+            } if crate::state::card::is_mana_output(effect) => {
+                let holds = match frame.source_ref() {
+                    Some(source) => {
+                        self.check_source_condition(condition, frame.controller, source)
+                    }
+                    None => self.check_static_condition(condition, frame.controller),
                 };
+                let branch = if holds { then } else { otherwise };
                 Some(
                     self.current_mana_output(&branch[0], frame, chosen)
                         .unwrap_or_else(|| branch[0].clone()),
@@ -3963,7 +3986,99 @@ impl Game {
                 }
                 Some(Effect::add_mana(output))
             }
+            Effect::AddManaOfType { of } => {
+                let outputs: Vec<Mana> = self
+                    .mana_types(of, frame)
+                    .iter()
+                    .map(|index| {
+                        let mut mana = Mana::default();
+                        mana.mana[index] = 1;
+                        mana
+                    })
+                    .collect();
+                Some(match <[Mana; 1]>::try_from(outputs) {
+                    Ok([only]) => Effect::add_mana(only),
+                    Err(outputs) if outputs.is_empty() => Effect::add_mana(Mana::default()),
+                    Err(outputs) => Effect::mana_choice(outputs),
+                })
+            }
             _ => None,
+        }
+    }
+
+    /// The types `of` names for the frame's controller as the board stands.
+    fn mana_types(&self, of: &ManaTypeSource, frame: &EffectFrame) -> ManaTypeSet {
+        let mut types = ManaTypeSet::EMPTY;
+        match of {
+            ManaTypeSource::ColorsAmong(predicate) => {
+                let colors =
+                    self.colors_among_permanents(frame.controller, predicate, Asker::Frame(frame));
+                for color in Color::COLORS {
+                    if colors & color.bit() != 0 {
+                        types.insert(ManaTypeSet::of(color));
+                    }
+                }
+            }
+            ManaTypeSource::CouldProduce(predicate) => {
+                let sources: Vec<_> = self.with_layer_board(|board| {
+                    board
+                        .matching_permanents(self, frame.controller, predicate, Asker::Frame(frame))
+                        .map(|(id, _)| (id, board.view_arc(id)))
+                        .collect()
+                });
+                for (id, view) in sources {
+                    let Some(permanent) = self.state.permanents[id].as_ref() else {
+                        continue;
+                    };
+                    let mut source = EffectFrame::new(permanent.controller, Vec::new());
+                    source.bind_source(Some(permanent.object), Some(permanent.object));
+                    // Printed fixed outputs, basic lands' among them.
+                    for ability in &view.mana_abilities {
+                        types.insert(mana_types_of(&ability.mana));
+                    }
+                    for ability in &view.activated_abilities {
+                        if ability.zone != ActivationZone::Battlefield {
+                            continue;
+                        }
+                        for effect in &ability.effects {
+                            self.add_producible_types(
+                                effect,
+                                &source,
+                                permanent.chosen.as_deref(),
+                                &mut types,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        types
+    }
+
+    /// CR 106.7: the types `effect` would produce if it resolved now, costs and
+    /// activation restrictions aside. Another "could produce" ability adds
+    /// nothing of its own: every source it reads is already being read.
+    fn add_producible_types(
+        &self,
+        effect: &Effect,
+        frame: &EffectFrame,
+        chosen: Option<&ValueChoice>,
+        types: &mut ManaTypeSet,
+    ) {
+        if matches!(
+            effect,
+            Effect::AddManaOfType {
+                of: ManaTypeSource::CouldProduce(_)
+            }
+        ) {
+            return;
+        }
+        let current = self.current_mana_output(effect, frame, chosen);
+        for mana in mana_output_choices(current.as_ref().unwrap_or(effect))
+            .iter()
+            .flatten()
+        {
+            types.insert(mana_types_of(mana));
         }
     }
 
@@ -4068,7 +4183,7 @@ impl Game {
             player,
             profile,
             help,
-            &model.sources,
+            self.shared_payment_sources(player),
             graveyard,
             tapped_return,
         );
@@ -4438,7 +4553,7 @@ impl Game {
         slot.get_or_init(|| Arc::new(ScannedSources::new(self.payment_sources(player))))
     }
 
-    /// Resolve the fixed payer-local suffixes through the actual event path,
+    /// Resolve the fixed life suffixes through the actual event path,
     /// including damage prevention and life gain replacements.
     fn mana_suffix_life_delta(
         &self,
@@ -4452,6 +4567,7 @@ impl Game {
         if !matches!(
             suffix,
             [Effect::GainLife {
+                who: PlayerSelector::You | PlayerSelector::EachOpponent,
                 amount: EffectValue::Fixed(_)
             }] | [Effect::DealDamage {
                 what: ObjectSelector::Players(PlayerSelector::You),
@@ -4469,12 +4585,12 @@ impl Game {
         fork.run_frame(frame);
         let before = self.state.revisions();
         let after = fork.state.revisions();
-        // A replacement choice or a write beyond the payer's life and its
-        // turn history needs a game transition before it can be included in
-        // the payment witness.
+        // A replacement choice or a write beyond the payer's life, an
+        // opponent's life gain and turn history needs a game transition
+        // before it can be included in the payment witness.
         if fork.state.suspended_decision.is_some()
             || fork.is_game_over()
-            || self.state.players[1 - player.0].life != fork.state.players[1 - player.0].life
+            || self.state.players[1 - player.0].life > fork.state.players[1 - player.0].life
             || before
                 != (crate::flow::game::Revisions {
                     life: before.life,
@@ -4596,6 +4712,8 @@ impl Game {
                             || !is_payment_inert_mana_suffix(suffix),
                         sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
                         rule_source,
+                        read_source: source_departure.is_some()
+                            && self.mana_output_reads(&board, player, permanent),
                         unverified_suffix: life_delta.is_none(),
                         reads: board.arithmetic.mana_ability_reads_board(
                             raw.activated_abilities.get(index).unwrap_or(ability),
@@ -4719,7 +4837,7 @@ impl Game {
         ability.borrow().costs.iter().find_map(|cost| match cost {
             PaymentCost::ReturnToHand(cost) if cost.predicate.tapped => Some(TappedReturn {
                 source: self.payment_source_object(operation),
-                cost: cost.clone(),
+                cost: Box::new(cost.clone()),
             }),
             _ => None,
         })
@@ -5393,9 +5511,9 @@ impl Game {
     /// step stays open so the player can tap one for mana.
     pub(super) fn awaiting_return_needs_tap(&self, player: PlayerId, payment: &Payment) -> bool {
         payment.owed.iter().any(|component| {
-            matches!(component, CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped
+            matches!(component, CostComponent::ReturnToHand(cost, toward) if cost.predicate.tapped
                 && self
-                    .sacrifice_payment_candidates(player, payment, How::Returned, cost, None)
+                    .sacrifice_payment_candidates(player, payment, How::Returned, cost, *toward, None)
                     .next()
                     .is_none())
         })
@@ -6159,10 +6277,10 @@ impl Game {
         else {
             return false;
         };
-        let Some((how, cost)) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) => Some((How::Sacrificed, cost)),
-            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => {
-                Some((How::Returned, cost))
+        let Some((how, cost, toward)) = payment.owed.iter().find_map(|component| match component {
+            CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
+            CostComponent::ReturnToHand(cost, toward) if !cost.predicate.tapped => {
+                Some((How::Returned, cost, *toward))
             }
             _ => None,
         }) else {
@@ -6179,7 +6297,7 @@ impl Game {
             model.reserve(reservation);
         }
         let candidates: Vec<_> = self
-            .sacrifice_payment_candidates(player, payment, how, cost, None)
+            .sacrifice_payment_candidates(player, payment, how, cost, toward, None)
             .collect();
         Self::sacrifices_payable(
             &model,
@@ -6333,6 +6451,7 @@ impl Game {
         payment: &'a Payment,
         how: How,
         cost: &'a SacrificeCost,
+        toward: Toward,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let model = self
@@ -6352,6 +6471,7 @@ impl Game {
                 payment,
                 how,
                 cost,
+                toward,
                 selected.filter(|_| cost.count == 1),
             )
             .collect();
@@ -6415,10 +6535,43 @@ impl Game {
         // Price the payment after announcement has closed exhaust reuse.
         if ability.restrictions.exhaust && self.exhaust_reuse_available(player) {
             let mut branch = self.fork_unobserved();
-            branch.record_activation_start(player, ability);
+            branch.record_exhaust_start(player, ability);
             return branch.activation_operation_payable(player, source, ability_index, ability, x);
         }
         self.activation_operation_payable(player, source, ability_index, ability, x)
+    }
+
+    pub(super) fn activation_hybrid_payable(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &EffectiveActivation,
+        x: u8,
+        prefix: super::game::HybridAnnouncement,
+    ) -> bool {
+        if self.activation_has_free_alternative(player, self.activation_object(source), ability) {
+            return true;
+        }
+        let board = matches!(source, ActivationSource::Permanent(_)).then(|| self.layer_board());
+        super::play::find_payable_hybrid(
+            &ability.mana_cost,
+            false,
+            prefix,
+            &mut std::collections::HashSet::new(),
+            &|announced_cost| {
+                let mut announced = ability.clone();
+                announced.mana_cost = match (source, &board) {
+                    (ActivationSource::Permanent(permanent), Some(board)) => {
+                        self.price_activation_cost(board, permanent, ability, announced_cost)
+                    }
+                    _ => announced_cost,
+                };
+                self.activation_operation_payable(player, source, ability_index, &announced, x)
+                    .then(|| announced.mana_cost.clone())
+            },
+        )
+        .is_some()
     }
 
     fn activation_operation_payable(
@@ -6429,6 +6582,16 @@ impl Game {
         ability: &EffectiveActivation,
         x: u8,
     ) -> bool {
+        if !ability.mana_cost.monocolored_hybrid().is_empty() {
+            return self.activation_hybrid_payable(
+                player,
+                source,
+                ability_index,
+                ability,
+                x,
+                super::game::HybridAnnouncement::default(),
+            );
+        }
         let card_cost = match source {
             ActivationSource::Card(card) => Some(self.card_activation_cost(player, card, ability)),
             ActivationSource::Permanent(_) => None,
@@ -8220,6 +8383,7 @@ impl Game {
                     || ability.is_use_limited();
                 if ability.zone != ActivationZone::Battlefield
                     || ability.mana_cost.mana_value == 0
+                    || !ability.mana_cost.monocolored_hybrid().is_empty()
                     || ability.mana_choices().is_some()
                     || self.activation_used(permanent, ability, self.activation_limits(player))
                     || self

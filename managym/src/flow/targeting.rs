@@ -17,7 +17,7 @@ use crate::{
         trigger::PendingTrigger,
     },
     state::{
-        ability::{TargetRelation, TargetRequirement, TargetsTogether},
+        ability::{TargetClauseRef, TargetRelation, TargetsTogether},
         card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
         payment::PaymentReceipt,
@@ -168,19 +168,19 @@ impl<'a> TargetContext<'a> {
         }
     }
 
-    fn chooser(self, clause: &TargetRequirement) -> PlayerId {
-        if clause.opponent_chooses {
+    fn chooser(self, clause: TargetClauseRef) -> PlayerId {
+        if clause.opponent_chooses() {
             PlayerId(1 - self.controller.0)
         } else {
             self.controller
         }
     }
 
-    fn minimum(self, clause: &TargetRequirement) -> usize {
+    fn minimum(self, clause: TargetClauseRef) -> usize {
         clause.min_for(self.x, self.kicked)
     }
 
-    fn can_decline(self, clause: &TargetRequirement, count: usize, max: usize) -> bool {
+    fn can_decline(self, clause: TargetClauseRef, count: usize, max: usize) -> bool {
         let min = self.minimum(clause);
         count >= min && count < max && max > min
     }
@@ -273,10 +273,10 @@ impl Game {
     /// Unresolved availability checks have no chosen prefix. For spells they
     /// also precede price checks, and related clauses count their raw candidates
     /// here while predecessor clauses test their forward relation.
-    fn clause_candidates<R>(
+    fn clause_candidates<'r, R>(
         &self,
         context: TargetContext,
-        requirements: &[TargetRequirement],
+        requirements: &[TargetClauseRef<'r>],
         targets: &TargetAnnouncement,
         availability: bool,
         read: impl FnOnce(&mut dyn Iterator<Item = Target>) -> R,
@@ -284,7 +284,7 @@ impl Game {
         let Some(identity) = context.identity else {
             return read(&mut std::iter::empty());
         };
-        let clause = &requirements[targets.clause];
+        let clause = requirements[targets.clause];
         let player = context.controller;
         let spell = match context.producer {
             TargetProducer::Spell { object, cast } => Some((object, cast)),
@@ -300,7 +300,7 @@ impl Game {
             TargetProducer::Activation { ability, .. } => ability.linked_set,
             _ => None,
         };
-        let raw = |requirement| {
+        let raw = |requirement: TargetClauseRef<'r>| {
             self.targets_for_characteristics(
                 requirement,
                 identity,
@@ -407,7 +407,7 @@ impl Game {
         let chosen = targets.clause_targets();
         let can_add = self.clause_target_filter(clause, player, context.x, chosen.clone());
         let check_relation = !availability
-            || clause.relation.is_none()
+            || clause.relation().is_none()
             || matches!(context.producer, TargetProducer::Activation { .. });
         let mut eligible = raw(clause).filter(|&target| {
             if !host_funded(target) {
@@ -472,10 +472,10 @@ impl Game {
     fn clause_available(
         &self,
         context: TargetContext,
-        requirements: &[TargetRequirement],
+        requirements: &[TargetClauseRef<'_>],
         index: usize,
     ) -> bool {
-        let clause = &requirements[index];
+        let clause = requirements[index];
         let min = context.minimum(clause);
         min == 0
             || (self.target_limit(context, clause).0 >= min
@@ -496,7 +496,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-        requirements: &[TargetRequirement],
+        requirements: &[TargetClauseRef<'_>],
     ) -> bool {
         let context = TargetContext::spell(player, object, cast);
         (0..requirements.len()).all(|index| self.clause_available(context, requirements, index))
@@ -511,14 +511,14 @@ impl Game {
         x: i32,
     ) -> bool {
         let context = self.activation_target_context(player, source, ability_index, ability, x);
-        let requirements = ability.target_requirements();
+        let requirements = ability.target_clauses();
         (0..requirements.len()).all(|index| self.clause_available(context, &requirements, index))
     }
 
     pub(super) fn trigger_mode_targets_available(
         &self,
         trigger: &PendingTrigger,
-        requirements: &[TargetRequirement],
+        requirements: &[TargetClauseRef<'_>],
     ) -> bool {
         let context = TargetContext::trigger(trigger);
         (0..requirements.len()).all(|index| self.clause_available(context, requirements, index))
@@ -528,7 +528,7 @@ impl Game {
     fn target_limit(
         &self,
         context: TargetContext,
-        clause: &TargetRequirement,
+        clause: TargetClauseRef,
     ) -> (usize, Option<i32>) {
         let mut max = clause.max_for(context.x, context.kicked);
         let announcement = || {
@@ -543,12 +543,11 @@ impl Game {
             frame.triggering_amount = context.triggering_amount;
             frame
         };
-        if let Some(value) = &clause.max_value {
+        if let Some(value) = clause.max_value() {
             max = max.min(self.effect_value(value, &announcement()).max(0) as usize);
         }
         let division = clause
-            .division
-            .as_ref()
+            .division()
             .map(|amount| self.effect_value(amount, &announcement()).max(0));
         (
             division.map_or(max, |total| max.min(total as usize)),
@@ -559,12 +558,12 @@ impl Game {
     fn advance_target_announcement<T>(
         &self,
         context: TargetContext,
-        requirements: &[TargetRequirement],
+        requirements: &[TargetClauseRef<'_>],
         targets: &mut TargetAnnouncement,
         mut declined: bool,
         mut read: impl FnMut(&mut dyn Iterator<Item = Target>, usize) -> Option<T>,
     ) -> TargetStep<T> {
-        while let Some(clause) = requirements.get(targets.clause) {
+        while let Some(&clause) = requirements.get(targets.clause) {
             let count = targets.current_count();
             let min = context.minimum(clause);
             let (max, division) = self.target_limit(context, clause);
@@ -605,14 +604,14 @@ impl Game {
     fn select_clause_target<T>(
         &self,
         context: TargetContext,
-        requirements: &[TargetRequirement],
+        requirements: &[TargetClauseRef<'_>],
         targets: &mut TargetAnnouncement,
         actor: PlayerId,
         target: Option<Target>,
         cached: Option<&[Target]>,
         read: impl FnMut(&mut dyn Iterator<Item = Target>, usize) -> Option<T>,
     ) -> Result<TargetStep<T>, AgentError> {
-        let clause = requirements
+        let clause = *requirements
             .get(targets.clause)
             .ok_or_else(|| AgentError("no target clause is pending".into()))?;
         if actor != context.chooser(clause) {
@@ -661,8 +660,8 @@ impl Game {
     ) -> Option<ActionSpace> {
         let context = TargetContext::spell(targeting.player, targeting.object, targeting.cast);
         let spell = targeting.cast.spell(&self.state[targeting.object]);
-        let requirements = spell.target_requirements_for_modes(&targeting.chosen_modes);
-        let clause = requirements.get(targeting.targets.clause)?;
+        let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
+        let clause = *requirements.get(targeting.targets.clause)?;
         // A populated cache already proves that the clause has room for a target.
         let can_decline = targeting.targets.current_count() >= context.minimum(clause);
         Some(target_actions(
@@ -685,8 +684,8 @@ impl Game {
             targeting.x,
         );
         let targets = &targeting.targets;
-        let requirements = targeting.ability.target_requirements();
-        let clause = requirements.get(targets.clause)?;
+        let requirements = targeting.ability.target_clauses();
+        let clause = *requirements.get(targets.clause)?;
         let can_decline = targets.current_count() >= context.minimum(clause);
         Some(
             self.clause_candidates(context, &requirements, targets, false, |legal| {
@@ -702,7 +701,7 @@ impl Game {
         let context = TargetContext::spell(targeting.player, targeting.object, targeting.cast);
         let step = {
             let spell = targeting.cast.spell(&self.state[targeting.object]);
-            let requirements = spell.target_requirements_for_modes(&targeting.chosen_modes);
+            let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
             self.advance_target_announcement(
                 context,
                 &requirements,
@@ -748,7 +747,7 @@ impl Game {
         );
         let step = self.advance_target_announcement(
             context,
-            &targeting.ability.target_requirements(),
+            &targeting.ability.target_clauses(),
             &mut targeting.targets,
             false,
             enough_targets,
@@ -788,7 +787,7 @@ impl Game {
                     let context =
                         TargetContext::spell(targeting.player, targeting.object, targeting.cast);
                     let spell = targeting.cast.spell(&self.state[targeting.object]);
-                    let requirements = spell.target_requirements_for_modes(&targeting.chosen_modes);
+                    let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
                     self.select_clause_target(
                         context,
                         &requirements,
@@ -820,7 +819,7 @@ impl Game {
                 );
                 let step = self.select_clause_target(
                     context,
-                    &targeting.ability.target_requirements(),
+                    &targeting.ability.target_clauses(),
                     &mut targeting.targets,
                     actor,
                     target,
@@ -847,7 +846,7 @@ impl Game {
         let step = self
             .pending_trigger_rule(trigger)
             .map_or(TargetStep::Impossible, |rule| {
-                let requirements = rule.target_requirements(trigger.final_modes());
+                let requirements = rule.target_clauses(trigger.final_modes());
                 self.advance_target_announcement(
                     TargetContext::trigger(trigger),
                     &requirements,
@@ -883,7 +882,7 @@ impl Game {
             .pending_trigger_rule(&trigger)
             .ok_or_else(|| AgentError("missing triggered ability".into()))
             .and_then(|rule| {
-                let requirements = rule.target_requirements(trigger.final_modes());
+                let requirements = rule.target_clauses(trigger.final_modes());
                 self.select_clause_target(
                     TargetContext::trigger(&trigger),
                     &requirements,
@@ -951,31 +950,29 @@ impl Game {
     /// replacing one chosen slot.
     pub(super) fn clause_target_filter<'a>(
         &'a self,
-        requirement: &'a TargetRequirement,
+        requirement: impl Into<TargetClauseRef<'a>>,
         controller: PlayerId,
         x: i32,
         chosen: impl Iterator<Item = Target> + Clone + 'a,
     ) -> impl Fn(Target) -> bool + 'a {
-        let chosen_names = if requirement.together == Some(TargetsTogether::DistinctNames) {
+        let requirement = requirement.into();
+        let chosen_names = if requirement.together() == Some(TargetsTogether::DistinctNames) {
             self.distinct_target_names(chosen.clone())
         } else {
             None
         };
         move |target| {
             !chosen.clone().any(|previous| previous == target)
-                && requirement
-                    .total_mana_value_at_most
-                    .as_ref()
-                    .is_none_or(|limit| {
-                        let frame = EffectFrame::at_announcement(controller, None, x, false);
-                        let total: u32 = chosen
-                            .clone()
-                            .chain([target])
-                            .map(|target| self.target_mana_value(target))
-                            .sum();
-                        i64::from(total) <= i64::from(self.effect_value(limit, &frame))
-                    })
-                && match requirement.together {
+                && requirement.total_mana_value_at_most().is_none_or(|limit| {
+                    let frame = EffectFrame::at_announcement(controller, None, x, false);
+                    let total: u32 = chosen
+                        .clone()
+                        .chain([target])
+                        .map(|target| self.target_mana_value(target))
+                        .sum();
+                    i64::from(total) <= i64::from(self.effect_value(limit, &frame))
+                })
+                && match requirement.together() {
                     Some(TargetsTogether::DistinctNames) => {
                         chosen_names.as_ref().is_some_and(|names| {
                             names.is_empty()
@@ -995,14 +992,14 @@ impl Game {
     /// Whether `target`, in clause `clause`, keeps the clause's relation to
     /// the targets `others` holds as `(clause, target)` pairs. Controllers
     /// are last known (CR 608.2h) so a departed target still compares.
-    pub(crate) fn relation_admits(
+    pub(crate) fn relation_admits<'a>(
         &self,
-        requirement: &TargetRequirement,
+        requirement: impl Into<TargetClauseRef<'a>>,
         clause: usize,
         target: Target,
         others: impl IntoIterator<Item = (usize, Target)>,
     ) -> bool {
-        let Some(relation) = requirement.relation else {
+        let Some(relation) = requirement.into().relation() else {
             return true;
         };
         let mut others = others.into_iter();
@@ -1049,14 +1046,14 @@ impl Game {
     /// earlier clause.
     fn relations_admit<'a, I: Iterator<Item = Target>>(
         &self,
-        requirements: &'a [TargetRequirement],
+        requirements: &[TargetClauseRef<'a>],
         clause: usize,
         target: Target,
         chosen: impl Iterator<Item = (usize, Target)> + Clone,
-        candidates: impl Fn(&'a TargetRequirement) -> I,
-        minimum: impl Fn(&TargetRequirement) -> usize,
+        candidates: impl Fn(TargetClauseRef<'a>) -> I,
+        minimum: impl Fn(TargetClauseRef) -> usize,
     ) -> bool {
-        let Some(requirement) = requirements.get(clause) else {
+        let Some(&requirement) = requirements.get(clause) else {
             return true;
         };
         if !self.relation_admits(requirement, clause, target, chosen.clone()) {
@@ -1068,8 +1065,8 @@ impl Game {
             .enumerate()
             .skip(clause + 1)
             .filter(|(_, later)| {
-                minimum(later) > 0
-                    && match later.relation {
+                minimum(**later) > 0
+                    && match later.relation() {
                         Some(TargetRelation::DistinctFromEarlier) => true,
                         Some(
                             TargetRelation::AttachedToEarlier(host)
@@ -1081,8 +1078,8 @@ impl Game {
                     }
             })
             .all(|(index, later)| {
-                candidates(later)
-                    .any(|candidate| self.relation_admits(later, index, candidate, with.clone()))
+                candidates(*later)
+                    .any(|candidate| self.relation_admits(*later, index, candidate, with.clone()))
             })
     }
 

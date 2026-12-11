@@ -30,6 +30,7 @@
     "activated_abilities": [
       {
         "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
+        "modal": true,
         "mana_cost": "{0}",
         "effects": [
           {
@@ -42,6 +43,7 @@
       },
       {
         "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
+        "modal": true,
         "mana_cost": "{0}",
         "effects": [
           {
@@ -64,6 +66,7 @@
       },
       {
         "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
+        "modal": true,
         "mana_cost": "{0}",
         "effects": [{"effect": "GainLife", "amount": 2}]
       },

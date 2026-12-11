@@ -1406,3 +1406,76 @@ fn training_grounds_does_not_reduce_a_payment_during_resolution() {
     s.assert_zone_size(0, ZoneType::Hand, hand + 2);
     assert_eq!(zone_of(&s, lesson), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn eldrazi_temple_mana_pays_only_colorless_eldrazi() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::{
+        mana::{Mana, SpendingContext},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Eldrazi Temple",
+        "Three Tree Mascot",
+        "Chomping Changeling",
+        "Gray Ogre",
+    ]);
+    let temple = s.force_permanent_on_battlefield(0, "Eldrazi Temple");
+    // Changelings are Eldrazi; only the colorless one qualifies.
+    let colorless = s.force_permanent_on_battlefield(0, "Three Tree Mascot");
+    let outputs = s.game().characteristics(temple).activated_abilities[1]
+        .mana_choices()
+        .unwrap();
+    let (class, amounts) = outputs[0].amounts_by_class().nth(1).unwrap();
+    assert_eq!(amounts[5], 2);
+    let restriction = class.unwrap().restriction.clone().unwrap();
+    assert_eq!(
+        restriction.describe(),
+        "colorless Eldrazi spells or abilities of colorless Eldrazi"
+    );
+    let purpose = s.game().characteristics(colorless).activated_abilities[0]
+        .mana_cost
+        .purpose
+        .clone();
+    assert!(restriction.allows(&purpose));
+    // "Abilities of colorless Eldrazi" names permanents (CR 109.2).
+    let SpendingContext::Activate { source, equip, .. } = purpose else {
+        panic!("an activation");
+    };
+    assert!(!restriction.allows(&SpendingContext::Activate {
+        zone: ZoneType::Hand,
+        source,
+        equip,
+    }));
+    assert_ne!(outputs[0], Mana::parse("CC"));
+}
+
+/// The mana as it is paid: {C}{C} is a colorless Eldrazi spell's whole cost,
+/// and gives a green Eldrazi nothing.
+#[test]
+fn eldrazi_temple_pays_for_colorless_eldrazi_spells_only() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+
+    let cases: [(&str, usize, bool); 3] = [
+        ("Three Tree Mascot", 0, true),
+        ("Chomping Changeling", 1, false),
+        ("Chomping Changeling", 2, true),
+    ];
+    for (spell, forests, payable) in cases {
+        let mut s = five_color_unfunded_setup(&["Eldrazi Temple", spell]);
+        s.force_permanent_on_battlefield(0, "Eldrazi Temple");
+        for _ in 0..forests {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        assert_eq!(
+            castable(&mut s, card),
+            payable,
+            "{spell}, {forests} Forests"
+        );
+    }
+}
