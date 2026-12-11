@@ -168,6 +168,7 @@ _STAGES = frozenset(
         "order_library_top",
         "order_spell_copies",
         "choose_conniver",
+        "choose_damage_source",
     )
 )
 
@@ -639,6 +640,9 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
         "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
+        "DamageLifeFloor": (
+            "damage that would reduce life total below 1 reduces it to 1 instead"
+        ),
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
         "ProtectionFromOpponents": "protection from opponents",

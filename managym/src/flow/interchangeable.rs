@@ -539,7 +539,7 @@ impl<'a> ReferenceCensus<'a> {
             }
         }
         let reads = self.game.history_reads();
-        if reads.reads(HistoryReads::DRAWN) {
+        if !drawn_this_turn.is_empty() && self.game.drawn_this_turn_matters() {
             for &object in drawn_this_turn {
                 self.mark_object(object);
             }
@@ -3053,6 +3053,32 @@ impl Game {
             }
         }
         self.same_combat_role(left_id, right_id)
+    }
+
+    /// Whether a drawn card is currently unlike its twins: a permanent or a
+    /// stacked ability asks for "cards drawn this turn". Closed decklists read
+    /// every history fact, so gating on the pool would split every draw.
+    fn drawn_this_turn_matters(&self) -> bool {
+        let reads = |facts: HistoryReads| facts.reads(HistoryReads::DRAWN);
+        self.history_reads().reads(HistoryReads::DRAWN)
+            && (self
+                .state
+                .permanents
+                .iter()
+                .enumerate()
+                .any(|(index, slot)| {
+                    slot.is_some()
+                        && reads(
+                            self.characteristics(PermanentId(index))
+                                .source_history_reads,
+                        )
+                })
+                || self.state.stack_objects.iter().any(|object| {
+                    object.ability_kind().is_some()
+                        && object
+                            .source_definition_id()
+                            .is_some_and(|id| reads(HistoryReads::definition(id)))
+                }))
     }
 
     pub(crate) fn history_reads(&self) -> HistoryReads {

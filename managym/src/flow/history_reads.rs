@@ -368,6 +368,12 @@ impl HistoryReads {
         {
             facts = facts.union(Self::ENTRY);
         }
+        // CR 121.1: which source can ask for the cards drawn this turn.
+        if possible.reads(Self::DRAWN) {
+            for trigger in &view.triggered_abilities {
+                facts = facts.union(Self::program(&trigger.ability).intersection(Self::DRAWN));
+            }
+        }
         if possible.reads(Self::SOURCE_FACTS) {
             for trigger in &view.triggered_abilities {
                 facts =
