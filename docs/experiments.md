@@ -381,6 +381,13 @@ uv run etude eval experiments/<name>.py --source r2://manabot/jobs
 uv run etude report experiments/<name>.py --source r2://manabot/jobs --open
 ```
 
+For a trial on `--rent colab-g4-s8`, import `MEDIUM_COLAB_G4` from
+`manabot.recipes.tla_trophy_cohort` and set `PRESET = MEDIUM_COLAB_G4`.
+It uses the medium checkpoint grid and spending cap with an 11.9-hour
+allowance. For a short probe with its own job cap, reserve the machine
+first with `etude rent colab-g4-s8 --hours 11.9` so later jobs can share
+the full lease.
+
 `uv run etude smoke experiments/<name>.py` trains one update on this computer,
 plays the heuristic family against it and draws the report, spending nothing.
 Its checkpoints sit on no control grid, so it never loads a control pin. Until
