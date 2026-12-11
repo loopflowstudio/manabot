@@ -2883,6 +2883,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Summon: Leviathan",
             "Summon: Leviathan",
             "The Clone Saga",
+            "The Inner Light",
             "The Last Ronin",
             "The Naked Time",
             "The Wrath of Khan",

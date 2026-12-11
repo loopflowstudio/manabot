@@ -8977,3 +8977,64 @@ fn erica_ortegas_puts_a_land_from_hand_and_returns_a_land_at_end_step() {
     }
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
 }
+
+/// Chapter I returns a green or white creature card, never a red one.
+#[test]
+fn the_inner_light_returns_only_a_green_or_white_creature_card() {
+    let mut s = five_color_setup(&["The Inner Light", "Llanowar Elves", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    enter_battlefield(&mut s, "The Inner Light");
+    s.pass_priority();
+    assert!(!s.choose_target(Target::GraveyardCard(ogre)));
+    aim(&mut s, &[Target::GraveyardCard(elves)]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Chapter II: the chosen creature's combat damage to a player draws that
+/// many cards this turn; a creature it was not aimed at draws nothing.
+#[test]
+fn the_inner_light_draws_for_the_chosen_creatures_combat_damage() {
+    let mut s = five_color_setup(&["The Inner Light", "Gray Ogre", "Hill Giant"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Inner Light");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, giant);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    aim(&mut s, &[Target::Permanent(ogre)]);
+    settle(&mut s);
+    let before = hand(&s, 0).len();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre, giant]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    // Gray Ogre has power 2.
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}
+
+/// Chapter III gains the greatest power among your creatures and makes a
+/// Treasure.
+#[test]
+fn the_inner_light_gains_life_for_the_greatest_power_and_makes_a_treasure() {
+    let mut s = five_color_setup(&["The Inner Light", "Gray Ogre", "Hill Giant"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Inner Light");
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let life = s.game().state.players[0].life;
+    next_chapter(&mut s);
+    // Hill Giant has power 3.
+    assert_eq!(s.game().state.players[0].life, life + 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

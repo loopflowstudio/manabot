@@ -9451,6 +9451,94 @@
     "text_box": "Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard."
   },
   {
+    "key": "trk.the_inner_light",
+    "scryfall_id": "af92a773-b237-4cd8-b50d-4f7c3b9290ed",
+    "name": "The Inner Light",
+    "mana_cost": "{3}{W}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "colors_any": ["Green", "White"],
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {
+                    "Whenever": {
+                      "when": "DealsCombatDamage",
+                      "subject": "Remembered",
+                      "to": "AnyPlayer",
+                      "per": "Object"
+                    }
+                  },
+                  "frequency": "EachMatch",
+                  "expiry": "ThisTurn",
+                  "remember": "Target",
+                  "program": [{"effect": "DrawCards", "count": "TriggeringAmount"}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Power",
+                "aggregate": "Max"
+              }
+            },
+            {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Return target green or white creature card from your graveyard to the battlefield.\nII — Choose target creature. Whenever it deals combat damage to a player this turn, you draw that many cards.\nIII — You gain life equal to the greatest power among creatures you control. Create a Treasure token."
+  },
+  {
     "key": "trk.the_measure_of_a_man",
     "scryfall_id": "e9e6b01d-7eb5-4632-9d51-0012b58006da",
     "name": "The Measure of a Man",
