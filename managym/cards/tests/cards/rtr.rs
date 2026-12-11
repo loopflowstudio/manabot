@@ -254,7 +254,7 @@ fn cyclonic_rift_overload_returns_each_opposing_nonland_permanent() {
         if !profile.is_front() {
             let spell = top_spell(&s).object;
             assert_eq!(s.game().state[spell].mana_value_with_x(0), 2);
-            assert!(top_spell(&s).targets.is_empty());
+            assert!(top_spell(&s).answers.chosen.is_empty());
         } else {
             assert_eq!(offered_targets(&s), [Target::Permanent(ring)]);
             assert!(s.choose_target(Target::Permanent(ring)));
