@@ -2,13 +2,12 @@
 
 use crate::support::{
     game::{
-        animate, clear_summoning_sickness, player_effect, five_color_setup, five_color_unfunded_setup, move_card,
-        plant_in_graveyard, until_end_of_turn, Scenario,
+        animate, clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_card,
+        plant_in_graveyard, player_effect, until_end_of_turn, Scenario,
     },
     inspect::{
-        card_of, keywords, library, library_card, now, library_top, offered_cards, offered_targets,
-        offer_labels, permanent_named,
-        permanent_of, tapped, zone_of,
+        card_of, keywords, library, library_card, library_top, now, offer_labels, offered_cards,
+        offered_targets, permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
         activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
@@ -805,9 +804,11 @@ fn emergent_ultimatum_shuffles_the_opponents_pick_and_casts_the_rest_free() {
             s.pass_priority();
             continue;
         }
-        let cast = s.action_space().actions.iter().position(|action| {
-            !matches!(action, Action::Decline { .. })
-        });
+        let cast = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| !matches!(action, Action::Decline { .. }));
         cast_count += 1;
         s.step_action(cast.unwrap_or(0));
     }
@@ -943,7 +944,10 @@ fn genesis_ultimatum_is_exiled_before_enters_triggers_are_stacked() {
     let genesis = cast(&mut s, "Genesis Ultimatum");
     resolve_top(&mut s);
     select_card(&mut s, wall);
-    if offer_labels(&s).iter().any(|label| label.starts_with("Decline")) {
+    if offer_labels(&s)
+        .iter()
+        .any(|label| label.starts_with("Decline"))
+    {
         choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     }
     assert_eq!(zone_of(&s, now(&s, genesis)), Some(ZoneType::Exile));
@@ -995,12 +999,7 @@ fn inspired_ultimatum_resolves_unless_every_target_is_illegal() {
         assert!(s.choose_target(Target::Player(gainer)));
         assert!(s.choose_target(Target::Permanent(ogre)));
         if both {
-            player_effect(
-                &mut s,
-                1,
-                Modification::Hexproof,
-                EffectDuration::EndOfTurn,
-            );
+            player_effect(&mut s, 1, Modification::Hexproof, EffectDuration::EndOfTurn);
         }
         let card = card_of(&s, ogre);
         move_card(&mut s, card, ZoneType::Graveyard);

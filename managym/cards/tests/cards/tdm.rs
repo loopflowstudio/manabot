@@ -15,16 +15,15 @@ use crate::support::{
         player_effect, response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_activate, can_cast, can_play_land, card_of, counters, counters_of, hand, keywords, library_card,
-        library, library_top, now, observed, offer_labels, offered_cards, offered_targets, permanent_of,
-        stack_spell_card, tapped, top_spell, zone_of,
+        can_activate, can_cast, can_play_land, card_of, counters, counters_of, hand, keywords,
+        library, library_card, library_top, now, observed, offer_labels, offered_cards,
+        offered_targets, permanent_of, stack_spell_card, tapped, top_spell, zone_of,
     },
     play::{
         activate, activate_card, animate_land, attack_with, attack_with_group, bolt, cast_card,
-        choose, counter_stacked_ability,
-        choose_mode, enter_and_settle, fork_stepping, offers_ability, pass_until, pay_rest,
-        play_land, resolve_top, select_card, settle, spend_colorless,
-        tapped_dual_land_pays_either_color, target_opponent,
+        choose, choose_mode, counter_stacked_ability, enter_and_settle, fork_stepping,
+        offers_ability, pass_until, pay_rest, play_land, resolve_top, select_card, settle,
+        spend_colorless, tapped_dual_land_pays_either_color, target_opponent,
     },
 };
 use managym::agent::action::{Action, ActionSpaceKind, ActionType};
@@ -35,8 +34,8 @@ use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
 use managym::state::ability::{Ability, DamageKind, Effect, Per, TriggerCondition, TriggerSubject};
 use managym::state::card::{
-    ActivatedAbilityDefinition, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, ReplacementEffect,
-    Restriction, StaticAbility, StaticScope,
+    ActivatedAbilityDefinition, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
+    ReplacementEffect, Restriction, StaticAbility, StaticScope,
 };
 use managym::state::effect::{Affected, EffectDuration, Modification};
 use managym::state::game_object::{AttachmentTarget, ObjectId, PermanentId, Target};
@@ -8613,7 +8612,10 @@ fn take(s: &mut Scenario, cards: &[ObjectId]) {
     for &card in cards {
         select_card(s, card);
     }
-    if offer_labels(s).iter().any(|label| label.starts_with("Decline")) {
+    if offer_labels(s)
+        .iter()
+        .any(|label| label.starts_with("Decline"))
+    {
         choose(s, |a| matches!(a, Action::Decline { .. }));
     }
 }
@@ -8692,7 +8694,10 @@ fn dragonologist_finds_a_spell_and_shields_only_untapped_dragons() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, opt)), Some(ZoneType::Hand));
     assert!(keywords(&s, dragon).has(Keyword::Hexproof));
-    s.game_mut().state.permanents[dragon].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[dragon]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!keywords(&s, dragon).has(Keyword::Hexproof));
 }
@@ -8827,7 +8832,12 @@ fn stillness_in_motion_mills_three_each_upkeep() {
 
 #[test]
 fn united_battlefront_puts_two_cheap_noncreature_permanents_onto_the_battlefield() {
-    let mut s = funded(&["United Battlefront", "Sol Ring", "Stillness in Motion", "Gray Ogre"]);
+    let mut s = funded(&[
+        "United Battlefront",
+        "Sol Ring",
+        "Stillness in Motion",
+        "Gray Ogre",
+    ]);
     let found = pin_library_top(&mut s, 0, &["Sol Ring", "Stillness in Motion", "Gray Ogre"]);
     cast_new(&mut s, "United Battlefront");
     resolve_top(&mut s);
@@ -9039,7 +9049,11 @@ fn marked_damage_kills_a_dragon_when_call_the_spirit_dragons_leaves() {
 #[test]
 fn cori_steel_cutter_offers_one_of_two_monks_before_anyone_acts() {
     for doubled in [false, true] {
-        let mut s = funded(&["Cori-Steel Cutter", "Raging Goblin", "Elspeth, Storm Slayer"]);
+        let mut s = funded(&[
+            "Cori-Steel Cutter",
+            "Raging Goblin",
+            "Elspeth, Storm Slayer",
+        ]);
         field(&mut s, 0, "Cori-Steel Cutter");
         if doubled {
             enter_and_settle(&mut s, "Elspeth, Storm Slayer");
@@ -9107,7 +9121,11 @@ fn elspeth_doubled_tokens_arrive_tapped_and_attacking_too() {
 /// Neriv: damage is divided before it is doubled.
 #[test]
 fn neriv_doubles_each_share_after_damage_is_divided() {
-    let mut s = funded(&["Neriv, Heart of the Storm", "Ureni, the Song Unending", "Craw Wurm"]);
+    let mut s = funded(&[
+        "Neriv, Heart of the Storm",
+        "Ureni, the Song Unending",
+        "Craw Wurm",
+    ]);
     field(&mut s, 0, "Neriv, Heart of the Storm");
     let wurms = [field(&mut s, 1, "Craw Wurm"), field(&mut s, 1, "Craw Wurm")];
     for _ in 0..4 {
