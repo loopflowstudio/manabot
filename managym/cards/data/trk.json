@@ -5001,6 +5001,46 @@
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, exile the top card of your library. You may play that card this turn.\n{2}, Sacrifice Kirk: Destroy target artifact or enchantment."
   },
   {
+    "key": "trk.kobayashi_maru_scenario",
+    "scryfall_id": "c7fb72cc-1bc6-4774-9798-44824de46c72",
+    "name": "Kobayashi Maru Scenario",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Creature",
+                        "max_mana_value": 3
+                      },
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                  }
+                ],
+                [{"effect": "DrawCards", "count": 2}],
+                [{"effect": "CreateToken", "token": "token.officer", "count": 2}],
+                ["LoseGame"]
+              ],
+              "unchosen": true
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, choose one that hasn't been chosen —\n• Hail — Return up to one target creature an opponent controls with mana value 3 or less to its owner's hand.\n• Sensors — Draw two cards.\n• Transport — Create two 1/1 red Officer creature tokens.\n• Abandon Ship — You lose the game."
+  },
+  {
     "key": "trk.laan_noonien_singh_security",
     "scryfall_id": "afe08bef-b184-4b91-8d69-0101e183c3ff",
     "name": "La'An Noonien-Singh, Security",

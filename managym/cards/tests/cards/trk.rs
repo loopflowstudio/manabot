@@ -8285,3 +8285,71 @@ fn rules_of_acquisition_gives_a_permanent_away_and_draws_three() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1, "given");
     s.assert_zone_size(0, ZoneType::Hand, hand + 3);
 }
+
+const KOBAYASHI: &str = "Kobayashi Maru Scenario";
+
+fn kobayashi_upkeep(s: &mut Scenario) {
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+}
+
+#[test]
+fn kobayashi_offers_each_mode_once_and_never_the_loss_twice_over() {
+    let mut s = five_color_setup(&[KOBAYASHI]);
+    s.force_permanent_on_battlefield(0, KOBAYASHI);
+    kobayashi_upkeep(&mut s);
+    assert_eq!(s.action_space().actions.len(), 4);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    s.advance_to_active_step(0, StepKind::Main);
+    kobayashi_upkeep(&mut s);
+    assert_eq!(s.action_space().actions.len(), 3, "Sensors is used up");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(officers(&s), 2);
+}
+
+#[test]
+fn kobayashi_hail_returns_an_opponents_small_creature_only() {
+    let mut s = five_color_setup(&[KOBAYASHI, "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, KOBAYASHI);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let bears = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    kobayashi_upkeep(&mut s);
+    choose_mode(&mut s, 0);
+    assert!(!s.choose_target(Target::Permanent(wurm)), "mana value 4");
+    assert!(s.choose_target(Target::Permanent(bears)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn kobayashi_abandon_ship_loses_the_game() {
+    let mut s = five_color_setup(&[KOBAYASHI]);
+    s.force_permanent_on_battlefield(0, KOBAYASHI);
+    kobayashi_upkeep(&mut s);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    s.assert_winner(1);
+}
+
+#[test]
+fn kobayashi_history_stays_with_the_enchantment_under_a_new_controller() {
+    let mut s = five_color_setup(&[KOBAYASHI, "Rules of Acquisition"]);
+    s.force_permanent_on_battlefield(0, KOBAYASHI);
+    kobayashi_upkeep(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Rules of Acquisition");
+    choose_mode(&mut s, 1);
+    settle_taking(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, KOBAYASHI).len(), 1, "given away");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 3, "Sensors stays chosen");
+}
