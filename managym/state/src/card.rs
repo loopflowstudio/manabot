@@ -2,6 +2,7 @@ use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
+use strum::VariantArray;
 
 use super::{
     ability::{
@@ -62,6 +63,7 @@ impl CardDefId {
     serde::Serialize,
     serde::Deserialize,
     crate::walk::Walk,
+    VariantArray,
 )]
 pub enum CardType {
     Creature,
@@ -110,27 +112,16 @@ pub struct CardTypes {
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct CardTypeSet(u16);
 
-impl CardTypeSet {
-    /// Every card type, in `CardType` order.
-    const ALL: [CardType; 9] = [
-        CardType::Creature,
-        CardType::Instant,
-        CardType::Sorcery,
-        CardType::Planeswalker,
-        CardType::Land,
-        CardType::Enchantment,
-        CardType::Artifact,
-        CardType::Kindred,
-        CardType::Battle,
-    ];
-    const _IN_ORDER: () = {
-        let mut i = 0;
-        while i < Self::ALL.len() {
-            assert!(Self::ALL[i] as usize == i);
-            i += 1;
-        }
-    };
+const _: () = {
+    assert!(CardType::VARIANTS.len() <= u16::BITS as usize);
+    let mut i = 0;
+    while i < CardType::VARIANTS.len() {
+        assert!(CardType::VARIANTS[i] as usize == i);
+        i += 1;
+    }
+};
 
+impl CardTypeSet {
     #[inline]
     const fn bit(ty: CardType) -> u16 {
         1 << ty as u16
@@ -206,7 +197,7 @@ impl Iterator for CardTypeIter {
         }
         let index = self.0.trailing_zeros() as usize;
         self.0 &= self.0 - 1;
-        Some(&CardTypeSet::ALL[index])
+        Some(&CardType::VARIANTS[index])
     }
 
     #[inline]

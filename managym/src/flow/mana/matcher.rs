@@ -383,15 +383,7 @@ impl SupplyIndex {
             untapped.push((source.permanent, groups.add(supply)));
         }
         let classes = groups.into_classes();
-        // A permanent listed twice keeps its last class.
         untapped.sort_by_key(|&(id, _)| id);
-        untapped.dedup_by(|later, earlier| {
-            let same = later.0 == earlier.0;
-            if same {
-                *earlier = *later;
-            }
-            same
-        });
         // Every counted activation consumes at least the cheapest number of
         // distinct taps. Allow any output from any of those activations and
         // ignore competition with ordinary taps: this can only add supply.
@@ -414,10 +406,12 @@ impl SupplyIndex {
     }
 
     fn class_of(&self, id: PermanentId) -> Option<usize> {
-        self.untapped
-            .binary_search_by_key(&id, |&(id, _)| id)
-            .ok()
-            .map(|at| self.untapped[at].1)
+        // The stable sort preserves projection order for repeated permanents.
+        let end = self
+            .untapped
+            .partition_point(|&(permanent, _)| permanent <= id);
+        let &(permanent, class) = self.untapped[..end].last()?;
+        (permanent == id).then_some(class)
     }
 
     /// Reserved taps add no supply, indexed or otherwise. Abilities that

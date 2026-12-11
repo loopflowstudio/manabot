@@ -9,8 +9,10 @@ use rand::{seq::SliceRandom, Rng};
 use crate::{
     agent::action::AgentError,
     flow::{
-        decision::Decision, game::Game, selection_sampling::HiddenCommitments,
-        statics::LibraryTopAccess,
+        decision::Decision,
+        game::Game,
+        selection_sampling::HiddenCommitments,
+        statics::{BoardFeature, LibraryTopAccess},
     },
     state::{
         card::CardDefId,
@@ -317,7 +319,7 @@ impl Game {
     /// Retain evidence after a complete rules instruction, before the next
     /// instruction can change the exposed cards or remove access.
     pub(crate) fn refresh_visible_cards(&mut self) {
-        let has_grant = self.may_have_visibility_statics();
+        let has_grant = self.may_have_board_feature(BoardFeature::Visibility);
         if has_grant {
             for owner in [PlayerId(0), PlayerId(1)] {
                 if !self
@@ -339,7 +341,7 @@ impl Game {
     /// Sampling refreshes the branch's library facts without recording a
     /// sampled hand as real evidence for its other seat.
     pub(crate) fn refresh_visible_library_tops(&mut self) {
-        self.reconcile_library_tops(self.may_have_visibility_statics());
+        self.reconcile_library_tops(self.may_have_board_feature(BoardFeature::Visibility));
     }
 
     fn reconcile_library_tops(&mut self, has_grant: bool) {

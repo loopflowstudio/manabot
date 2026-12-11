@@ -2550,6 +2550,7 @@ impl WatchList {
 /// Candidate counts up to this are compared pairwise inline; larger sets sort
 /// by key hash first.
 const FOLD_INLINE: usize = 8;
+pub(super) type Representatives = SmallVec<[Option<usize>; FOLD_INLINE]>;
 
 /// Deterministic FNV-1a hasher (no `RandomState`): bucket order never feeds
 /// gameplay, but a fixed hash keeps runs reproducible.
@@ -2693,7 +2694,6 @@ enum FoldSubject {
 /// Cheap bucket key for foldable actions. Two actions can fold only if they
 /// share both their invariant shell and cheap subject bucket.
 type FoldKey = (ActionShell, SubjectKey);
-type FoldCandidate = (FoldKey, usize, ObjectId);
 
 /// Decompose a foldable action into its invariant shell and the subject it
 /// names. Face-down `TurnFaceUp`, library/stack targets, `ChooseMode`,
@@ -3470,8 +3470,7 @@ impl Game {
     /// survives; folded copies are returned as `(surviving_index, object)`
     /// alias pairs.
     ///
-    /// Fast path: zero heap allocations when no two foldable actions share a
-    /// cheap bucket key.
+    /// Small sets of distinct candidates return without allocating.
     pub(crate) fn fold_action_space(&self, mut space: ActionSpace) -> (ActionSpace, ActionAliases) {
         if space.actions.len() < 2
             || matches!(
@@ -3488,59 +3487,21 @@ impl Game {
 
         let allow_select_card = self.select_card_decision_allows_fold();
 
-        // Register-only fast path for 0, 1, or 2 foldable actions (the vast
-        // majority of priority prompts have `PassPriority` + 1–2 actions).
-        // Avoids zero-initializing an inline array or touching the heap.
-        let mut first: Option<FoldCandidate> = None;
-        let mut second: Option<FoldCandidate> = None;
-        let mut candidates: Vec<FoldCandidate> = Vec::new();
-        let mut has_dup = false;
-
+        let mut candidates: SmallVec<[(FoldKey, usize, ObjectId); FOLD_INLINE]> = SmallVec::new();
+        let mut needs_grouping = false;
         for (index, action) in space.actions.iter().enumerate() {
             let Some((key, object)) = self.fold_candidate(action, allow_select_card) else {
                 continue;
             };
-            let cand = (key, index, object);
-            if !candidates.is_empty() {
-                if !has_dup
-                    && candidates.len() <= FOLD_INLINE
-                    && candidates.iter().any(|(k, _, _)| *k == key)
-                {
-                    has_dup = true;
-                }
-                candidates.push(cand);
-            } else if let Some(c0) = first {
-                if let Some(c1) = second {
-                    candidates.reserve(space.actions.len());
-                    candidates.push(c0);
-                    candidates.push(c1);
-                    if !has_dup && (c0.0 == key || c1.0 == key) {
-                        has_dup = true;
-                    }
-                    candidates.push(cand);
-                } else {
-                    if c0.0 == key {
-                        has_dup = true;
-                    }
-                    second = Some(cand);
-                }
-            } else {
-                first = Some(cand);
-            }
+            // Larger sets check for duplicate keys in hash order.
+            needs_grouping = needs_grouping
+                || candidates.len() == FOLD_INLINE
+                || candidates.iter().any(|(earlier, _, _)| *earlier == key);
+            candidates.push((key, index, object));
         }
-
-        if !has_dup && candidates.len() <= FOLD_INLINE {
+        if !needs_grouping {
             return (space, None);
         }
-
-        let mut pair;
-        let candidates = match (first, second) {
-            (Some(a), Some(b)) if candidates.is_empty() => {
-                pair = [a, b];
-                &mut pair[..]
-            }
-            _ => candidates.as_mut_slice(),
-        };
 
         let Some(rep_of) = self.find_interchangeable_reps(candidates.len(), |i| {
             let (key, _, obj) = candidates[i];
@@ -3609,14 +3570,13 @@ impl Game {
     pub(super) fn interchangeable_permanent_reps(
         &self,
         permanents: impl Iterator<Item = Option<PermanentId>>,
-    ) -> Option<Vec<Option<usize>>> {
+    ) -> Option<Representatives> {
         let buckets: Vec<_> = permanents
             .map(|permanent| permanent.and_then(|id| self.permanent_fingerprint(id)))
             .collect();
         self.find_interchangeable_reps(buckets.len(), |i| {
             buckets[i].map(|(fingerprint, obj)| (fingerprint, true, obj))
         })
-        .map(SmallVec::into_vec)
     }
 
     /// Keep the first representative of each equivalence class of
@@ -3662,7 +3622,7 @@ impl Game {
     pub(crate) fn interchangeable_object_reps(
         &self,
         objects: &[ObjectId],
-    ) -> Option<SmallVec<[Option<usize>; FOLD_INLINE]>> {
+    ) -> Option<Representatives> {
         let keys: Vec<_> = objects
             .iter()
             .map(|&object| {
@@ -3685,7 +3645,7 @@ impl Game {
         &self,
         len: usize,
         item: impl Fn(usize) -> Option<(K, bool, ObjectId)>,
-    ) -> Option<SmallVec<[Option<usize>; FOLD_INLINE]>> {
+    ) -> Option<Representatives> {
         // Candidate indices in ascending order, partitioned into runs that
         // share a key hash; only items inside one run can share a key.
         let mut order: Vec<(u64, usize)> = Vec::new();

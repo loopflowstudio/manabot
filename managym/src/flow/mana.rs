@@ -4383,7 +4383,7 @@ impl Game {
                         }
                         rep
                     })
-                    .collect::<Vec<_>>(),
+                    .collect(),
             )
         } else {
             self.interchangeable_permanent_reps(candidates.iter().map(|&(id, _)| Some(id)))

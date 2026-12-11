@@ -3437,7 +3437,7 @@ impl Game {
     /// The indexed objects as they are now with an ability of any of
     /// `kinds`, in object order.
     fn indexed_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
-        if !self.watches(kinds) {
+        if !self.may_watch(kinds) {
             return Vec::new();
         }
         self.trigger_index()

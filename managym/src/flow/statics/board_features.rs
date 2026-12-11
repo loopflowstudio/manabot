@@ -203,12 +203,10 @@ impl Game {
     }
 
     #[inline]
-    fn board_features(&self) -> BoardFeatures {
-        self.state.board_features.get().unwrap_or_else(|| {
-            let features = self.scan_board_features();
-            self.state.board_features.set(Some(features));
-            features
-        })
+    fn board_features(&self) -> &BoardFeatures {
+        self.state
+            .board_features
+            .get_or_init(|| self.scan_board_features())
     }
 
     fn scan_board_features(&self) -> BoardFeatures {

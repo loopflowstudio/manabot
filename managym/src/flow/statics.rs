@@ -112,7 +112,7 @@ pub(super) fn count_distinct_names<'a>(
         .count()
 }
 
-/// CoW-shared heap fields of [`Characteristics`] (identity, types, subtypes,
+/// CoW-shared heap fields of [`Characteristics`] (identity, subtypes,
 /// colors, and ability lists). Kept behind an `Arc` so frequent layer 6/7
 /// keyword, counter, and P/T updates clone only the small flat outer struct.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1213,12 +1213,6 @@ impl Game {
 
     pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
         self.player_has(viewer, &Modification::SeesOpponentsHands)
-    }
-
-    /// Skip layer evaluation at instruction boundaries in games with no
-    /// potential visibility grant. The board still decides which grants apply.
-    pub(super) fn may_have_visibility_statics(&self) -> bool {
-        self.may_have_board_feature(BoardFeature::Visibility)
     }
 
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {

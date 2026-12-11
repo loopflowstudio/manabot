@@ -8,7 +8,7 @@ use crate::state::player::{ManaFloats, ManaPayment};
 use crate::state::predicate::GraveyardArrival;
 use std::{
     borrow::Borrow,
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
     sync::Arc,
@@ -990,7 +990,7 @@ pub struct TrackedState {
     graveyard_triggers_absent: Cell<bool>,
     /// Mechanics and trigger kinds the current faces and effect records can
     /// supply, including graveyard listeners regardless of conditions.
-    pub(super) board_features: Cell<Option<super::statics::BoardFeatures>>,
+    pub(super) board_features: OnceCell<super::statics::BoardFeatures>,
     /// Live permanents currently phased out (CR 702.26b); zero lets
     /// `is_phased_out` and `phase_in` short-circuit without indexing `permanents`.
     phased_out_count: u16,
@@ -1045,7 +1045,7 @@ impl TrackedState {
             history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
-            board_features: Cell::new(None),
+            board_features: OnceCell::new(),
             graveyard_triggers_absent: Cell::new(false),
             phased_out_count,
             help_taps: Default::default(),
@@ -1112,8 +1112,7 @@ impl TrackedState {
     #[inline(always)]
     fn note_payment_write(&mut self) {
         self.payment_sources = Default::default();
-        self.help_taps.take();
-        self.note_debug_write();
+        self.note_decision_write();
     }
 
     /// A write to state no mana source reads, such as the event ledger, ids,
@@ -2163,7 +2162,7 @@ impl TrackedState {
         }
         let supplies_rules = |zone| matches!(zone, ZoneType::Battlefield | ZoneType::Command);
         if supplies_rules(to_zone) || from_zone.is_some_and(supplies_rules) {
-            self.board_features.set(None);
+            self.board_features.take();
         }
         if to_zone == ZoneType::Battlefield || from_zone == Some(ZoneType::Battlefield) {
             self.revisions.triggers += 1;
@@ -2180,7 +2179,7 @@ impl TrackedState {
             && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
         {
             self.graveyard_triggers_absent.set(false);
-            self.board_features.set(None);
+            self.board_features.take();
         }
         let arrival = self
             .state
@@ -2218,7 +2217,7 @@ impl Deref for TrackedState {
 
 impl TrackedState {
     fn invalidate_all(&mut self) {
-        self.board_features.set(None);
+        self.board_features.take();
         self.transients_checked = false;
         self.graveyard_triggers_absent.set(false);
         self.revisions.characteristics += 1;

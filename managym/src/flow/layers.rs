@@ -40,7 +40,7 @@ use crate::{
 };
 use std::{
     borrow::Cow,
-    cell::{Cell, RefCell},
+    cell::{Cell, LazyCell, RefCell},
     collections::BTreeMap,
     ops::Range,
     sync::Arc,
@@ -2252,10 +2252,8 @@ pub(super) fn evaluate_board<T>(
                 nodes.push(EvalNode::Dynamic(node));
             }
         } else if has_effects {
-            // Only inheritances with the latest timestamp apply; an earlier one
-            // leaves its node when a later one arrives.
-            let mut inherit_nodes: smallvec::SmallVec<[usize; 2]> = smallvec::SmallVec::new();
-            let mut inherit_timestamp = None;
+            let latest_inherit =
+                LazyCell::new(|| game.latest_inheritance(p.object).map(|r| r.timestamp));
             for (i, record) in game.effects_on(id).enumerate() {
                 let Some(layer) = layer(&record.modification) else {
                     continue;
@@ -2270,13 +2268,9 @@ pub(super) fn evaluate_board<T>(
                         | Modification::AddKeywords(_)
                 );
                 let operation = if record.modification == Modification::HasAbilitiesOfSource {
-                    if inherit_timestamp.replace(record.timestamp) != Some(record.timestamp) {
-                        for &earlier in inherit_nodes.iter().rev() {
-                            nodes.remove(earlier);
-                        }
-                        inherit_nodes.clear();
+                    if Some(record.timestamp) != *latest_inherit {
+                        continue;
                     }
-                    inherit_nodes.push(nodes.len());
                     Operation::Inherit
                 } else if record.modification == Modification::Control {
                     Operation::Control(record.controller)
