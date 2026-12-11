@@ -193,6 +193,7 @@ impl BoardArithmeticProfile {
             | FlashIf(_)
             | CastOnlyIf(_)
             | Foretell(_)
+            | Morph(_)
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop

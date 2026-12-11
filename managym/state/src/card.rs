@@ -3396,6 +3396,9 @@ pub enum StaticAbility {
     SpellsHaveConspire {
         predicate: crate::predicate::CardPredicate,
     },
+    /// Morph [cost] (CR 702.37a): the card may be cast face down for {3},
+    /// and its controller may turn the permanent face up for this cost.
+    Morph(ManaCost),
 }
 
 /// A state-based action a static ability can exempt permanents from.
@@ -3930,6 +3933,8 @@ pub enum SpellProfile {
     BackFace,
     /// Cast for its cleave cost, with the bracketed text removed (CR 702.148a).
     Cleaved,
+    /// Cast face down as a morph (CR 702.37c, 708.4).
+    FaceDown,
 }
 
 impl SpellProfile {
@@ -3946,6 +3951,7 @@ impl serde::Serialize for SpellProfile {
             Self::Omen => serializer.serialize_unit_variant("SpellProfile", 2, "Omen"),
             Self::BackFace => serializer.serialize_unit_variant("SpellProfile", 3, "BackFace"),
             Self::Cleaved => serializer.serialize_unit_variant("SpellProfile", 4, "Cleaved"),
+            Self::FaceDown => serializer.serialize_unit_variant("SpellProfile", 5, "FaceDown"),
         }
     }
 }
@@ -4278,10 +4284,14 @@ impl PrintedCharacteristics {
     pub fn spell_profiles(&self) -> impl Iterator<Item = SpellProfile> {
         std::iter::once(SpellProfile::Front)
             .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
+            .chain(self.morph().map(|_| SpellProfile::FaceDown))
             .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
     }
 
     pub fn inset_definition(&self, profile: SpellProfile) -> Option<&Arc<Self>> {
+        if profile == SpellProfile::FaceDown {
+            return self.morph().map(|_| Self::face_down());
+        }
         self.inset
             .as_ref()
             .filter(|inset| inset.casting_profile() == Some(profile))
@@ -4650,6 +4660,30 @@ impl PrintedCharacteristics {
                 matches!(play.from, PlayScope::ThisCard(_))
                     && play.terms.face == PlayFace::TransformedBack
             })
+    }
+
+    /// The morph cost (CR 702.37a): the card may be cast face down, and the
+    /// permanent turned face up for this cost.
+    pub fn morph(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Morph(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// What a face-down spell or permanent shows: a 2/2 creature with no
+    /// name, mana cost, subtypes, colors or abilities (CR 708.2a).
+    pub fn face_down() -> &'static Arc<Self> {
+        static FACE_DOWN: std::sync::LazyLock<Arc<PrintedCharacteristics>> =
+            std::sync::LazyLock::new(|| {
+                Arc::new(PrintedCharacteristics {
+                    types: CardTypes::new([CardType::Creature]),
+                    power: Some(2),
+                    toughness: Some(2),
+                    ..Default::default()
+                })
+            });
+        &FACE_DOWN
     }
 
     pub fn foretell(&self) -> Option<&ManaCost> {

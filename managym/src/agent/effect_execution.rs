@@ -1336,7 +1336,7 @@ impl<'a> Projection<'a> {
         match entry.face {
             EntryFace::Transformed => self.field("enters transformed", &true),
             EntryFace::ModalBack => self.field("enters back face up", &true),
-            EntryFace::Front | EntryFace::Manifested | EntryFace::Melded { .. } => {}
+            EntryFace::Front | EntryFace::FaceDown | EntryFace::Melded { .. } => {}
         }
         if let Some(attachment) = entry.attached_to {
             self.attachment("enters attached to", attachment);
@@ -4010,7 +4010,7 @@ mod tests {
             with(r#""transformed":false,"modal_back":true"#)
         );
         assert_eq!(
-            bytes(EntryFace::Manifested),
+            bytes(EntryFace::FaceDown),
             with(r#""manifested":true,"transformed":false"#)
         );
         assert_eq!(

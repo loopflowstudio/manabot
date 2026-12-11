@@ -47,17 +47,6 @@ use crate::{
     },
 };
 
-/// The prospective entry and the permanent share these copiable values.
-static MANIFESTED: std::sync::LazyLock<std::sync::Arc<PrintedCharacteristics>> =
-    std::sync::LazyLock::new(|| {
-        std::sync::Arc::new(PrintedCharacteristics {
-            types: crate::state::card::CardTypes::new([crate::state::card::CardType::Creature]),
-            power: Some(2),
-            toughness: Some(2),
-            ..Default::default()
-        })
-    });
-
 /// What makes a permanent transform (CR 701.27). Daybound and nightbound
 /// permanents transform only with day and night (CR 702.145).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,7 +69,7 @@ impl ZoneEntry {
     ) -> Permanent {
         let mut permanent = Permanent::new(id, object_id, object);
         permanent.chosen = self.chosen.map(std::sync::Arc::new);
-        permanent.entered_face_down = self.face == EntryFace::Manifested;
+        permanent.entered_face_down = self.face == EntryFace::FaceDown;
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
         permanent.without_continuous_control = without_continuous_control;
@@ -96,7 +85,10 @@ impl ZoneEntry {
             EntryFace::ModalBack | EntryFace::Transformed if !object.is_transformed() => {
                 show_back_face(object);
             }
-            EntryFace::Manifested => object.turn_face_down(MANIFESTED.clone()),
+            // A face-down spell's profile has already turned it face down.
+            EntryFace::FaceDown if !object.is_face_down() => {
+                object.turn_face_down(PrintedCharacteristics::face_down().clone());
+            }
             EntryFace::Melded { result, .. } if !self.entry_copy => {
                 let row = default_content_pack()
                     .definition(result)
@@ -1452,7 +1444,7 @@ impl Game {
     ) -> Option<&PrintedCharacteristics> {
         let object = self.state.entry_object(object);
         let face: &PrintedCharacteristics = match entry.face {
-            EntryFace::Manifested => &MANIFESTED,
+            EntryFace::FaceDown => PrintedCharacteristics::face_down(),
             _ if entry.entry_copy => object,
             EntryFace::Front => object,
             EntryFace::ModalBack => {

@@ -465,9 +465,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
-    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0), Mana(two));
+    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, FaceDown, Cost(0), Mana(two));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0), Conspire);
-    witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
+    witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved, FaceDown);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen);
     witnesses!(out, Toward;

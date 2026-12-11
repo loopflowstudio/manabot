@@ -230,6 +230,7 @@ impl ExecutionNote for SpellProfile {
             SpellProfile::Omen => "omen",
             SpellProfile::BackFace => "back face",
             SpellProfile::Cleaved => "cleaved",
+            SpellProfile::FaceDown => "face down",
         }
         .into()
     }
@@ -404,6 +405,7 @@ impl ExecutionNote for CastChoices {
             Some(CastAlternative::Permission) => facts.push("for the permission's cost".into()),
             Some(CastAlternative::Warp) => facts.push("for its warp cost".into()),
             Some(CastAlternative::Cleave) => facts.push("for its cleave cost".into()),
+            Some(CastAlternative::FaceDown) => facts.push("face down".into()),
             Some(CastAlternative::Mana(mana)) => {
                 facts.push(format!("for {}", cost_description(&mana.cost())));
             }

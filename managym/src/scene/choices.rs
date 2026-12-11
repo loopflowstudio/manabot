@@ -2266,7 +2266,9 @@ impl<'game> Projection<'game> {
                         None,
                     )),
                     Action::TurnFaceUp { object, .. } => {
-                        let cost = game.manifest_cost(*object).ok_or_else(|| unsupported(a))?;
+                        // Where two rules allow it, the first (morph) is shown.
+                        let costs = game.turn_up_mana_costs(*object);
+                        let cost = *costs.first().ok_or_else(|| unsupported(a))?;
                         Ok((
                             literal(Some(TextTerm::TurnFaceUp.word()), pips(cost)?),
                             Some(view.card(*object)?),

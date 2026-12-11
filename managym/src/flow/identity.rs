@@ -185,6 +185,13 @@ impl Game {
         let (entity, manifested) = if let Ok(id) = self.lookup_current_permanent(object) {
             let permanent = self.state.permanents[id].as_ref()?;
             (permanent.id, permanent.entered_face_down)
+        } else if let Some(spell) = self
+            .spell_on_stack(object)
+            .filter(|_| self.state[object].is_face_down())
+        {
+            // The stack entry's id names a face-down spell: the card's own
+            // id would say which card it was (CR 708.4).
+            (spell.id, true)
         } else if let Some(lki) = self.object_lki(object) {
             (lki.presentation_id, lki.battlefield.entered_face_down)
         } else {

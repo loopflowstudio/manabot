@@ -242,8 +242,9 @@ pub(crate) enum EntryFace {
     /// A modal double-faced card played or cast as its back face enters
     /// with that face up (CR 712.9, 712.10). It never transforms.
     ModalBack,
-    /// Manifested: a face-down nameless 2/2 creature (CR 701.40a, 708.2).
-    Manifested,
+    /// A face-down nameless 2/2 creature (CR 708.2a): a manifest
+    /// (CR 701.40a) or a resolving face-down spell (CR 702.37c).
+    FaceDown,
     /// This card and `partner` enter melded as the `result` card
     /// (CR 701.42a, 713.6).
     Melded { partner: CardId, result: CardDefId },
@@ -260,6 +261,7 @@ impl EntryFace {
         match profile {
             SpellProfile::BackFace if card.retained_base().1.modal_back => Self::ModalBack,
             SpellProfile::BackFace => Self::Transformed,
+            SpellProfile::FaceDown => Self::FaceDown,
             _ => Self::Front,
         }
     }
@@ -281,7 +283,7 @@ impl serde::Serialize for EntryFace {
             meld: Option<(CardId, CardDefId)>,
         }
         Keys {
-            manifested: *self == EntryFace::Manifested,
+            manifested: *self == EntryFace::FaceDown,
             transformed: *self == EntryFace::Transformed,
             modal_back: *self == EntryFace::ModalBack,
             meld: match *self {
@@ -317,16 +319,16 @@ impl ZoneEntry {
 
     pub(super) fn manifested(controller: PlayerId) -> Self {
         Self {
-            face: EntryFace::Manifested,
+            face: EntryFace::FaceDown,
             controller: Some(controller),
             ..Default::default()
         }
     }
 
-    /// The entering object shows no printing: a foretold exile or a manifest
-    /// (CR 406.3, 708.2).
+    /// The entering object shows no printing: a foretold exile or a
+    /// face-down permanent (CR 406.3, 708.2).
     pub(crate) fn is_face_down(&self) -> bool {
-        self.face_down || self.face == EntryFace::Manifested
+        self.face_down || self.face == EntryFace::FaceDown || self.profile == SpellProfile::FaceDown
     }
 
     /// Apply entry counters granted by the mana spent to cast this spell and
@@ -2403,6 +2405,24 @@ impl Game {
             .map(|pending| match &pending.event {
                 ProposedEvent::ZoneMove {
                     object_id,
+                    from: Some(ZoneType::Stack),
+                    to,
+                    entry,
+                } => {
+                    // CR 708.9: a face-down spell that doesn't resolve onto
+                    // the battlefield is revealed.
+                    let reveals = !pending.suppressed
+                        && *to != ZoneType::Battlefield
+                        && (!to.is_public() || entry.is_face_down())
+                        && self.state[*object_id].is_face_down()
+                        && self.proposal_is_current(&pending.event);
+                    if reveals {
+                        revealed_departures.push(*object_id);
+                    }
+                    (None, reveals)
+                }
+                ProposedEvent::ZoneMove {
+                    object_id,
                     from: Some(ZoneType::Battlefield),
                     to,
                     entry,
@@ -3514,7 +3534,7 @@ impl Game {
         self.state
             .entry_object_mut(*object)
             .become_copy_of_values(source, faces, exceptions);
-        if !matches!(entry.face, EntryFace::Manifested | EntryFace::Melded { .. }) {
+        if !matches!(entry.face, EntryFace::FaceDown | EntryFace::Melded { .. }) {
             entry.face = EntryFace::Front;
         }
         entry.entry_copy = true;

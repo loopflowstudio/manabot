@@ -13,6 +13,8 @@ use crate::flow::play::CastCostPrompt;
 use crate::state::ability::LibraryEnd;
 
 use crate::cards::names::NameOption;
+use smallvec::SmallVec;
+
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     cards::content_pack::default_content_pack,
@@ -30,7 +32,7 @@ use crate::{
             ActivationZone, AdditionalCost, AlternativeCost, EffectiveActivation,
             PrintedCharacteristics, SpellProfile,
         },
-        game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
+        game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::Toward,
         player::ManaFloats,
@@ -265,6 +267,12 @@ impl Game {
             Action::CastSpell {
                 object,
                 route: None,
+                profile: SpellProfile::FaceDown,
+                ..
+            } => Some(face_down_label(self.state[*object].retained_base().1)),
+            Action::CastSpell {
+                object,
+                route: None,
                 ..
             }
             | Action::PlayLand {
@@ -395,7 +403,11 @@ impl Game {
             Action::TurnFaceUp { object, .. } => Some(format!(
                 "Turn {} face up for {}",
                 self.state[*object].retained_base().1.name,
-                cost_description(self.manifest_cost(*object)?)
+                self.turn_up_mana_costs(*object)
+                    .iter()
+                    .map(|cost| cost_description(cost))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
             )),
             Action::Foretell {
                 object: object_id, ..
@@ -1315,16 +1327,55 @@ impl Game {
                     })
             }),
             Action::TurnFaceUp { object, .. } => self
-                .manifest_cost(object)
-                .is_some_and(|cost| cost.mana_value > 0),
+                .turn_up_mana_costs(object)
+                .iter()
+                .any(|cost| cost.mana_value > 0),
             Action::Foretell { .. } => true,
             _ => false,
         }
     }
 
-    pub(crate) fn manifest_cost(&self, object: ObjectId) -> Option<&ManaCost> {
-        self.state.permanent_of(object)?;
-        manifest_turn_up_cost(&self.state[object])
+    /// The mana costs that turn this face-down permanent face up, cheapest
+    /// rule first: its morph cost (CR 702.37e) and, for a manifested creature
+    /// card, its mana cost (CR 701.40b). A manifested morph card has both
+    /// (CR 701.40c).
+    pub(crate) fn turn_up_mana_costs(&self, object: ObjectId) -> SmallVec<[&ManaCost; 2]> {
+        let mut costs = SmallVec::new();
+        let Some(permanent) = self
+            .state
+            .permanent_of(object)
+            .and_then(|id| self.state.permanents[id].as_ref())
+        else {
+            return costs;
+        };
+        let card = &self.state[object];
+        if !card.is_face_down() {
+            return costs;
+        }
+        let (_, printing) = card.retained_base();
+        costs.extend(printing.morph());
+        // A permanent that was cast face down was not manifested.
+        if permanent.spell_entry.is_none() && printing.types.is_creature() {
+            costs.extend(printing.mana_cost.as_ref());
+        }
+        costs
+    }
+
+    /// The cost of turning `object` face up, as one payment: a choice when
+    /// two rules each allow it.
+    pub(crate) fn turn_up_cost(&self, object: ObjectId) -> Option<CostComponent> {
+        let mut parts: Vec<_> = self
+            .turn_up_mana_costs(object)
+            .into_iter()
+            .map(|cost| CostComponent::mana(cost.clone()))
+            .collect();
+        match parts.len() {
+            0 => None,
+            1 => parts.pop(),
+            _ => Some(CostComponent::AnyOf(
+                parts.into_iter().map(|part| vec![part]).collect(),
+            )),
+        }
     }
 
     /// `locked` is `nonmana_priority_locked(player)` for this enumeration.
@@ -1342,11 +1393,15 @@ impl Game {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
             };
-            if manifest_turn_up_cost(&self.state[permanent.object]).is_some_and(|cost| {
-                self.can_pay_mana_cost(player, cost)
-                    || self.offers_life_for_mana(player, cost)
-                        && self.can_pay_with_mana_abilities(player, cost, None)
-            }) {
+            if self
+                .turn_up_mana_costs(permanent.object)
+                .into_iter()
+                .any(|cost| {
+                    self.can_pay_mana_cost(player, cost)
+                        || self.offers_life_for_mana(player, cost)
+                            && self.can_pay_with_mana_abilities(player, cost, None)
+                })
+            {
                 actions.push(Action::TurnFaceUp {
                     player,
                     object: permanent.object,
@@ -2049,7 +2104,7 @@ impl Game {
                 use super::payment::PaymentProgress;
                 let permanent = self
                     .lookup_current_permanent(*object)
-                    .map_err(|_| AgentError("manifest has departed".into()))?;
+                    .map_err(|_| AgentError("face-down permanent has departed".into()))?;
                 if self.state.priority.holder != *player
                     || self.state.permanents[permanent]
                         .as_ref()
@@ -2057,22 +2112,16 @@ impl Game {
                         .controller
                         != *player
                 {
-                    return Err(AgentError("manifest controller must have priority".into()));
+                    return Err(AgentError("its controller must have priority".into()));
                 }
                 let cost = self
-                    .manifest_cost(*object)
-                    .ok_or_else(|| AgentError("no manifest turn-up cost".into()))?
-                    .clone();
+                    .turn_up_cost(*object)
+                    .ok_or_else(|| AgentError("no turn-up cost".into()))?;
                 self.announce(super::knowledge::Announcement::TurnFaceUp, |game| {
                     let mut frame = EffectFrame::new(*player, Vec::new());
                     frame.bind_source(Some(*object), Some(*object));
                     frame.completion = FrameCompletion::TurnFaceUp(*object);
-                    let mut payment = PaymentProgress::new(
-                        *player,
-                        vec![CostComponent::mana(cost)],
-                        vec![],
-                        vec![],
-                    );
+                    let mut payment = PaymentProgress::new(*player, vec![cost], vec![], vec![]);
                     payment.committed = true;
                     *game.state.suspended_decision_mut() = Some(SuspendedResolution {
                         frame,
@@ -2277,18 +2326,6 @@ impl Game {
     }
 }
 
-/// Turning a battlefield object face up uses the creature printing it conceals.
-fn manifest_turn_up_cost(card: &Object) -> Option<&ManaCost> {
-    if !card.is_face_down() {
-        return None;
-    }
-    let (_, printing) = card.retained_base();
-    printing
-        .mana_cost
-        .as_ref()
-        .filter(|_| printing.types.is_creature())
-}
-
 /// Announcing X offers each payable value as a `ChooseMode` whose mode is X.
 fn x_action_space(
     player: PlayerId,
@@ -2360,6 +2397,12 @@ fn choice_verb(effect: &Effect) -> &'static str {
         } => "Return",
         _ => "Choose",
     }
+}
+
+/// A face-down spell shows no name, so its offer names the card its caster
+/// is casting.
+fn face_down_label(card: &PrintedCharacteristics) -> String {
+    format!("Cast {} face down for {{3}}", card.name)
 }
 
 /// A cleaved cast keeps the card's name (CR 702.148a), so its offer names

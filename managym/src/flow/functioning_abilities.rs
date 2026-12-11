@@ -112,7 +112,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
-        | StaticAbility::Foretell(_) => FunctionZones::InZone(ZoneType::Hand),
+        | StaticAbility::Foretell(_)
+        | StaticAbility::Morph(_) => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
             if matches!(
                 modifier.subject,

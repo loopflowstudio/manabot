@@ -467,7 +467,9 @@ not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
 A face-down permanent reveals its printing when it leaves the battlefield or
-the game ends. A bounce adds one known copy to its owner's hand.
+the game ends, and a face-down spell when it leaves the stack without
+resolving. A bounce adds one known copy to its owner's hand. A sampled world
+backs a card that was cast face down only with a morph card.
 [Face-down reveals](../docs/engine.md#recent-events-and-hidden-zone-moves)
 
 Private moves discard uncertain locations and both world samplers preserve the

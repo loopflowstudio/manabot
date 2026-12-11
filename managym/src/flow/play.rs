@@ -219,6 +219,7 @@ impl CastChoices {
         let cast = Self { profile, ..self };
         match profile {
             SpellProfile::Cleaved => cast.choose_alternative(CastAlternative::Cleave),
+            SpellProfile::FaceDown => cast.choose_alternative(CastAlternative::FaceDown),
             _ => Some(cast),
         }
     }
@@ -445,7 +446,7 @@ impl Game {
         let free_cast = self.free_cast_offered(player, object, cast);
         if cast.route.is_none()
             && !cast.flash_surcharge
-            && profile != SpellProfile::Cleaved
+            && !matches!(profile, SpellProfile::Cleaved | SpellProfile::FaceDown)
             && !free_cast
         {
             return None;
@@ -1062,6 +1063,8 @@ impl Game {
             // CR 702.148a: the cleave cost replaces the mana cost wherever
             // the card is cast from; face admission refuses other alternatives.
             Some(CastAlternative::Cleave) => spell.cleave_cost().cloned(),
+            // CR 702.37c, 708.4: casting face down costs {3}.
+            Some(CastAlternative::FaceDown) => Some(ManaCost::parse("{3}")),
             Some(CastAlternative::Cost(index)) => self
                 .alternative_costs(object, cast)
                 .get(index)
@@ -4625,11 +4628,12 @@ impl Game {
 mod alternative_cost_tests {
     use super::*;
 
-    const ALL: [CastAlternative; 5] = [
+    const ALL: [CastAlternative; 6] = [
         CastAlternative::Free,
         CastAlternative::Permission,
         CastAlternative::Warp,
         CastAlternative::Cleave,
+        CastAlternative::FaceDown,
         CastAlternative::Cost(0),
     ];
 

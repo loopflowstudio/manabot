@@ -606,7 +606,10 @@ impl ContentPack {
     ) -> &'a PrintedCharacteristics {
         match profile {
             SpellProfile::Front => printing,
-            SpellProfile::Adventure | SpellProfile::Omen | SpellProfile::Cleaved => printing
+            SpellProfile::Adventure
+            | SpellProfile::Omen
+            | SpellProfile::Cleaved
+            | SpellProfile::FaceDown => printing
                 .inset_definition(profile)
                 .map_or(printing, |spell| &**spell),
             SpellProfile::BackFace => self

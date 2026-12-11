@@ -8902,7 +8902,7 @@ fn pending_manifest_entry(owner: PlayerId, controller: PlayerId, name: &str) -> 
     let mut counters = Counters::default();
     counters.change(CounterKind::PlusOnePlusOne, 1);
     let entry = ZoneEntry {
-        face: EntryFace::Manifested,
+        face: EntryFace::FaceDown,
         controller: Some(controller),
         counters,
         ..Default::default()
@@ -9027,7 +9027,7 @@ fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
             object,
             ZoneType::Battlefield,
             ZoneEntry {
-                face: EntryFace::Manifested,
+                face: EntryFace::FaceDown,
                 library_departure: crate::flow::proposed_event::LibraryDeparture::Top,
                 counters,
                 ..Default::default()
@@ -9126,7 +9126,7 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
     ));
     assert!(game.hides_face_down_exile(exiled, viewer));
     assert!(!game.sees_printing(exiled, viewer));
-    for face in [EntryFace::Front, EntryFace::Manifested] {
+    for face in [EntryFace::Front, EntryFace::FaceDown] {
         let mut source = game.clone();
         let mut counters = Counters::default();
         counters.change(CounterKind::PlusOnePlusOne, 1);

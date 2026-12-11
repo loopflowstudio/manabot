@@ -24,7 +24,7 @@
 - Open-ended vocabularies (counters, added subtypes, sets, used abilities, continuous/copy effects) belong in fact rows, never fixed columns.
 - A stacked activation owns its chosen effects (catalog joins are observation provenance, never resolution authority); project effective activated abilities with `cards::tokens::public_activation` before encoding text.
 - Model rules state/observations directly after the CR, not derived consequence flags. Extend wire/checkpoint enums by name (or append discriminants); keep legacy `v11` policy inputs frozen for `0.4.0` removal (project new state into `Observation`, `Experience`, `Scene`, `text_observation`, `Academy`).
-- Record hidden-info reveals at their rules site and update the viewer ledger before moves/shuffles erase evidence. Deal unseen opponent zones (hand/library/face-down exile/manifests) jointly respecting slot constraints; unexposed pending moves keep source zones.
+- Record hidden-info reveals at their rules site and update the viewer ledger before moves/shuffles erase evidence. Deal unseen opponent zones (hand/library/face-down exile/manifests/morphs) jointly respecting slot constraints; unexposed pending moves keep source zones.
 - Face-down exile can emit `CardMoved` before look-at resolves — public board capture must honor `face_down`. Only `FaceDownExile` grants look-at permission, never play grants.
 - Card names (`Decision::NameCard`) are not game objects; never allocate card slots or invent definitions for them.
 - `PlayerConfig::new` bypasses submitted-deck admission; admission-rejection fixtures must call `.submit_to_world()`.

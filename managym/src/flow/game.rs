@@ -589,6 +589,8 @@ pub enum CastAlternative {
     Warp,
     /// Cleave (CR 702.148a); the spell profile selects the cleaved text.
     Cleave,
+    /// {3} to cast face down (CR 702.37c); the spell profile selects it.
+    FaceDown,
     /// The mana cost a resolving effect states in place of the spell's own
     /// (miracle, CR 702.94a).
     Mana(OfferedMana),

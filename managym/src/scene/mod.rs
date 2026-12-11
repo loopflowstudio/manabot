@@ -382,7 +382,7 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
         SpellProfile::Adventure => "adventure",
         SpellProfile::Omen => "omen",
         SpellProfile::Cleaved => "cleave",
-        SpellProfile::Front | SpellProfile::BackFace => return None,
+        SpellProfile::Front | SpellProfile::BackFace | SpellProfile::FaceDown => return None,
     };
     Some((TokenKind::Field as u16, name_value(field)))
 }
@@ -861,9 +861,17 @@ impl Projection<'_> {
                         x: s.x.into(),
                         zone: ZoneType::Stack as i32 + 1,
                         viewer_owns: (card.owner == self.viewer).into(),
+                        face_down: card.is_face_down().into(),
                         ..frame
                     },
-                    card.definition_id,
+                    // CR 708.5: its controller may look at a face-down spell.
+                    if card.is_face_down()
+                        && self.game.shares_information(self.viewer, s.controller)
+                    {
+                        card.retained_base().0
+                    } else {
+                        card.definition_id
+                    },
                     s.profile,
                     &card.spell_effects_for_modes(&s.chosen_modes),
                     s.leave_stack,

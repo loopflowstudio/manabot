@@ -144,7 +144,8 @@ impl Game {
     /// - face-down exile slots hidden from `perspective` (the opponent's
     ///   foretold cards, either player's unviewable Flameshape cards) are
     ///   drawn from their owner's unseen pool. Foretold slots draw uniformly
-    ///   from cards with foretell. Other face-down slots, hidden manifests,
+    ///   from cards with foretell, and face-down spells and permanents that
+    ///   were cast from cards with morph. Other face-down slots, hidden manifests,
     ///   the unknown hand and the library draw uniformly from the remainder.
     ///
     /// Public facts and own choices are preserved; opponent private choices refresh.
