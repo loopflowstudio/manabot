@@ -14951,7 +14951,7 @@
             {
               "effect": "If",
               "condition": {"FirstOfTurn": "EndStep"},
-              "then": ["AdditionalEndStep"]
+              "then": [{"effect": "AdditionalStep", "step": "End"}]
             }
           ]
         }

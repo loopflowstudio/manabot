@@ -661,6 +661,10 @@ pub(crate) struct CastProhibition {
     /// The static ability's source, or a rules effect's source object.
     pub source: Option<ObjectId>,
     pub spells: CardPredicate,
+    /// The affected player may cast this many matching spells each turn
+    /// before the rest are prohibited; zero prohibits them outright.
+    pub each_turn: u8,
+    pub player: PlayerId,
     /// A condition on the source's controller ("during your turn").
     pub when: Option<(Condition, PlayerId)>,
 }
@@ -930,6 +934,8 @@ impl Game {
                         .push(CastProhibition {
                             source: effect.source_object,
                             spells: (**spells).clone(),
+                            each_turn: 0,
+                            player: *player,
                             when: None,
                         });
                 }
@@ -956,6 +962,17 @@ impl Game {
                                     rules.cast_prohibitions.push(CastProhibition {
                                         source: Some(object_id),
                                         spells: (**spells).clone(),
+                                        each_turn: 0,
+                                        player: PlayerId(seat),
+                                        when,
+                                    });
+                                }
+                                Modification::CantCastMoreThan { spells, each_turn } => {
+                                    rules.cast_prohibitions.push(CastProhibition {
+                                        source: Some(object_id),
+                                        spells: (**spells).clone(),
+                                        each_turn: *each_turn,
+                                        player: PlayerId(seat),
                                         when,
                                     });
                                 }

@@ -1997,7 +1997,8 @@ impl Effect {
 
 /// A leading effect that adds mana now (CR 605.1a), including outputs
 /// whose quantity or colors depend on the board.
-fn is_mana_output(effect: &Effect) -> bool {
+/// Whether `effect` only adds mana, perhaps after a choice or a condition.
+pub fn is_mana_output(effect: &Effect) -> bool {
     match effect {
         Effect::AddMana {
             until_end_of_combat,
@@ -2011,7 +2012,7 @@ fn is_mana_output(effect: &Effect) -> bool {
             then, otherwise, ..
         } => [then, otherwise]
             .iter()
-            .all(|branch| matches!(branch.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))),
+            .all(|branch| matches!(branch.as_slice(), [effect] if is_mana_output(effect))),
         Effect::ChooseOne { options } => options.iter().all(|option| {
             matches!(option.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))
         }),
@@ -3174,6 +3175,18 @@ pub enum StaticAbility {
     /// "This land is the chosen type" (CR 305.7): the entry-chosen basic land type.
     HasChosenBasicLandType,
     BeginOnBattlefield,
+    /// `BeginOnBattlefield` with the card's own terms (CR 103.6a).
+    BeginOnBattlefieldWith {
+        /// "...and you're not the starting player".
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        not_starting_player: bool,
+        /// "...with a [kind] counter on it".
+        #[serde(skip_serializing_if = "Option::is_none")]
+        counter: Option<crate::permanent::CounterKind>,
+        /// "If you do, exile a card from your hand."
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        exile_from_hand: bool,
+    },
     /// "A deck can have any number of cards named [this card]." Functions
     /// only during deck construction and does not affect format legality (CR 113.6n).
     AnyNumberInDeck,

@@ -669,6 +669,8 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             attached_controller,
         } => {
             let whose = match whose {
+                // A player Aura's host already names the player.
+                _ if *attached_controller && attached.contains("player") => format!("{attached}'s"),
                 _ if *attached_controller => format!("{attached}'s controller's"),
                 Actor::You => "your".into(),
                 Actor::Opponent => "each opponent's".into(),
@@ -1194,6 +1196,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::DuringEndStep => "during an end step".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
+        }
+        Condition::FirstOfTurn(TurnOccurrence::Upkeep) => {
+            "it's the first upkeep of the turn".into()
         }
         Condition::FirstOfTurn(TurnOccurrence::EndStep) => {
             "it's the first end step of the turn".into()
@@ -3646,7 +3651,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 predicate_description(predicate, "creatures")
             ),
         },
-        AdditionalEndStep => "There is an additional end step after this step".into(),
+        AdditionalStep { step } => format!(
+            "There is an additional {} after this step",
+            match step {
+                crate::state::ability::AdditionalStep::Upkeep => "upkeep step",
+                crate::state::ability::AdditionalStep::End => "end step",
+            }
+        ),
         MayExileTriggeringWithSource => "You may exile it".into(),
         ChooseExiledWithSource { predicate } => format!("Choose a {} exiled with this", predicate_description(predicate, "card")),
         HaveAbilitiesOf { .. } => "This has all activated and triggered abilities of the chosen card".into(),
@@ -4367,6 +4378,10 @@ fn continuous_description_in(
             };
             format!("{subject} can't lose the game and {possessive} opponents can't win the game{until}")
         }
+        Modification::CantCastMoreThan { spells, each_turn } => format!(
+            "{subject} can't cast more than {each_turn} of {} each turn{until}",
+            predicate_description(spells, "spells")
+        ),
         Modification::CantCast(spells) => format!(
             "{subject} can't cast {}{until}",
             predicate_description(spells, "spells")

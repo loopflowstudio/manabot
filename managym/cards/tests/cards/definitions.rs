@@ -1096,7 +1096,7 @@ impl TargetAudit {
                 | Effect::Destroy { .. }
                 | Effect::Airbend { .. }
                 | Effect::AdditionalCombatPhase { .. }
-                | Effect::AdditionalEndStep
+                | Effect::AdditionalStep { .. }
                 | Effect::PayLifeBid { .. }
                 | Effect::NameAndExileFromTargetPlayer { .. }
                 | Effect::ExileNamed { .. }

@@ -3659,8 +3659,8 @@ impl Game {
                     });
                 None
             }
-            Effect::AdditionalEndStep => {
-                self.state.add_additional_end_step();
+            Effect::AdditionalStep { step } => {
+                self.state.add_additional_step(*step);
                 None
             }
             Effect::TakeExtraTurn { during } => {

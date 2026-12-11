@@ -1,9 +1,21 @@
 //! Time Spiral card behavior.
-use crate::support::game::five_color_setup;
-use crate::support::play::settle;
-use managym::state::game_object::PlayerId;
-use managym::state::permission::LeaveStack;
-use managym::state::zone::ZoneType;
+use crate::support::game::{
+    five_color_setup, force_new_card_in_hand, player_effect, set_counters, Scenario,
+};
+use crate::support::inspect::{counters_of, mode_labels, now, permanent, permanent_named, zone_of};
+use crate::support::play::{cast_card, choose, settle, tap_for_mana};
+use managym::agent::action::Action;
+use managym::flow::turn::StepKind;
+use managym::state::{
+    ability::{Actor, TurnStep},
+    card::{ReplacementEffect, Skipped},
+    effect::{EffectDuration, Modification},
+    game_object::{PlayerId, Target},
+    mana::Mana,
+    permanent::CounterKind,
+    permission::LeaveStack,
+    zone::ZoneType,
+};
 
 #[test]
 fn foundations_spell_cancel() {
@@ -528,4 +540,259 @@ fn cr_614_4_regeneration_must_precede_the_destruction() {
             assert!(!can_activate(&s, yard), "no Spider is left to target");
         }
     }
+}
+
+fn enchant_with_haze(s: &mut Scenario, player: usize) {
+    let card = force_new_card_in_hand(s, 0, "Paradox Haze");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(player))));
+    settle(s);
+}
+
+/// The upkeep steps `player`'s next turn takes, and the Haze triggers put
+/// on the stack during them.
+fn haze_upkeeps(s: &mut Scenario, player: usize) -> (u32, usize) {
+    s.advance_to_active_step(player, StepKind::Upkeep);
+    // `peak` is the most the stack held during the upkeep under way.
+    let (mut steps, mut triggers, mut peak) = (1, 0, 0);
+    let mut pending = 0;
+    loop {
+        let turn = &s.game().state.turn;
+        let upkeep = turn.current_step_kind() == StepKind::Upkeep;
+        if !upkeep || turn.additional_upkeep_steps < pending {
+            triggers += std::mem::take(&mut peak);
+            if !upkeep {
+                return (steps, triggers);
+            }
+            steps += 1;
+        }
+        pending = turn.additional_upkeep_steps;
+        peak = peak.max(s.game().state.stack_objects.len());
+        // Passes, or orders two Haze triggers.
+        s.step_action(0);
+    }
+}
+
+#[test]
+fn paradox_haze_adds_an_upkeep_for_the_enchanted_player_alone() {
+    for enchanted in [0, 1] {
+        let mut s = five_color_setup(&["Paradox Haze"]);
+        enchant_with_haze(&mut s, enchanted);
+        assert_eq!(haze_upkeeps(&mut s, 1), (1 + enchanted as u32, enchanted));
+        assert_eq!(
+            haze_upkeeps(&mut s, 0),
+            (2 - enchanted as u32, 1 - enchanted)
+        );
+    }
+}
+
+/// Oracle ruling (2006-09-25): two Hazes both trigger when the first upkeep
+/// begins, and the player gets two additional upkeep steps.
+#[test]
+fn paradox_haze_twice_adds_two_upkeeps_and_never_a_third() {
+    let mut s = five_color_setup(&["Paradox Haze"]);
+    enchant_with_haze(&mut s, 1);
+    enchant_with_haze(&mut s, 1);
+    for _ in 0..2 {
+        assert_eq!(haze_upkeeps(&mut s, 1), (3, 2));
+        haze_upkeeps(&mut s, 0);
+    }
+}
+
+/// Oracle ruling (2006-09-25): "at the beginning of your upkeep" abilities
+/// trigger at the beginning of each additional upkeep as well. The draw
+/// step still comes once.
+#[test]
+fn paradox_haze_upkeep_triggers_fire_in_every_upkeep() {
+    let mut s = five_color_setup(&["Paradox Haze", "Phyrexian Arena"]);
+    enchant_with_haze(&mut s, 0);
+    s.force_permanent_on_battlefield(0, "Phyrexian Arena");
+    s.advance_to_active_step(1, StepKind::Main);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::Main);
+    // Two Arena triggers and one draw step.
+    s.assert_life(0, 18);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
+}
+
+/// Oracle ruling (2006-09-25): Paradox Haze targets a player as it's cast
+/// and enters attached to that player.
+#[test]
+fn paradox_haze_enters_attached_to_the_player_it_targeted() {
+    let mut s = five_color_setup(&["Paradox Haze"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Paradox Haze");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+    let haze = permanent_named(&s, "Paradox Haze");
+    assert_eq!(
+        s.game().state.permanents[haze]
+            .as_ref()
+            .unwrap()
+            .attached_player(),
+        Some(PlayerId(1))
+    );
+}
+
+const CAVERNS: &str = "Gemstone Caverns";
+
+fn caverns_opening(starting: &str, other: &str) -> Scenario {
+    let deck = |name: &str| [(name.to_string(), 40)].into_iter().collect();
+    Scenario::opening(deck(starting), deck(other), 7)
+}
+
+/// Both players keep seven.
+fn keep_both_hands(s: &mut Scenario) {
+    for _ in 0..2 {
+        choose(s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    }
+}
+
+fn first_offered_card(s: &mut Scenario) {
+    choose(s, |a| matches!(a, Action::SelectCard { .. }));
+}
+
+fn caverns_in_play(s: &Scenario) -> usize {
+    s.battlefield_permanents_named(1, CAVERNS).len()
+}
+
+#[test]
+fn gemstone_caverns_begins_with_a_luck_counter_and_exiles_a_card() {
+    let mut s = caverns_opening("Mountain", CAVERNS);
+    keep_both_hands(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    first_offered_card(&mut s);
+    let caverns = s.battlefield_permanents_named(1, CAVERNS)[0];
+    assert_eq!(counters_of(&s, caverns, CounterKind::Luck), 1);
+
+    // A fork taken mid-stage makes the same exile.
+    let mut fork = s.clone();
+    for s in [&mut s, &mut fork] {
+        first_offered_card(s);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 5);
+    }
+    assert_eq!(
+        s.game().state.deterministic_hash(),
+        fork.game().state.deterministic_hash()
+    );
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.game().state.opening().is_none());
+}
+
+#[test]
+fn gemstone_caverns_declined_keeps_all_seven_cards() {
+    let mut s = caverns_opening("Mountain", CAVERNS);
+    keep_both_hands(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.game().state.opening().is_none());
+    assert_eq!(caverns_in_play(&s), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 7);
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+}
+
+#[test]
+fn gemstone_caverns_offers_the_starting_player_nothing() {
+    let mut s = caverns_opening(CAVERNS, "Mountain");
+    keep_both_hands(&mut s);
+    assert!(s.game().state.opening().is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 7);
+}
+
+/// Oracle ruling (2021-03-19): the "opening hand" is the hand left after
+/// every mulligan. Kept as the only card, Caverns has nothing to exile.
+#[test]
+fn gemstone_caverns_alone_after_mulligans_has_nothing_to_exile() {
+    let mut s = caverns_opening("Mountain", CAVERNS);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    for bottomed in 1..=6 {
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        for _ in 0..bottomed {
+            first_offered_card(&mut s);
+        }
+    }
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    first_offered_card(&mut s);
+    assert_eq!(caverns_in_play(&s), 1);
+    assert!(s.game().state.opening().is_none());
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+}
+
+/// Oracle ruling (2021-03-19): a second Caverns begins on the battlefield
+/// too; the legend rule waits for the first upkeep and neither can be
+/// tapped before it.
+#[test]
+fn gemstone_caverns_twice_waits_for_priority_to_apply_the_legend_rule() {
+    let mut s = caverns_opening("Mountain", CAVERNS);
+    keep_both_hands(&mut s);
+    for _ in 0..2 {
+        first_offered_card(&mut s);
+        first_offered_card(&mut s);
+    }
+    assert_eq!(caverns_in_play(&s), 2);
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 2);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 3);
+    // The first state-based check, before anyone has priority (CR 704.5j).
+    assert_eq!(s.game().state.turn.current_step_kind(), StepKind::Upkeep);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    first_offered_card(&mut s);
+    assert_eq!(caverns_in_play(&s), 1);
+}
+
+#[test]
+fn gemstone_caverns_adds_any_color_only_with_a_luck_counter() {
+    let mut s = five_color_setup(&[CAVERNS]);
+    let caverns = s.force_permanent_on_battlefield(0, CAVERNS);
+    s.set_player_mana_pool(0, "0");
+    s.allow_priority_floats();
+    let mut plain = s.clone();
+    tap_for_mana(&mut plain, caverns);
+    assert_eq!(
+        plain.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("C")
+    );
+
+    set_counters(&mut s, caverns, CounterKind::Luck, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| {
+        matches!(a, Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+            if *permanent == caverns)
+    });
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 5, "{labels:?}");
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("R")
+    );
+    assert!(permanent(&s, caverns).tapped);
+}
+
+/// Oracle ruling (2006-09-25): if the enchanted player skips their upkeep
+/// step, the ability won't trigger.
+#[test]
+fn paradox_haze_does_not_trigger_for_a_skipped_upkeep() {
+    let mut s = five_color_setup(&["Paradox Haze"]);
+    enchant_with_haze(&mut s, 1);
+    player_effect(
+        &mut s,
+        1,
+        Modification::replacement(ReplacementEffect::Skip {
+            who: Actor::You,
+            what: Skipped::Step(TurnStep::Upkeep),
+        }),
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    while s.active_player() == 0 {
+        s.pass_priority();
+    }
+    // Their first priority of the turn is already past the upkeep.
+    assert_eq!(s.current_step(), StepKind::Draw);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.turn.additional_upkeep_steps, 0);
 }

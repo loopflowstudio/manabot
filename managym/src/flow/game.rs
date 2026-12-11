@@ -1851,9 +1851,9 @@ impl TrackedState {
         self.state.turn.additional_combats.push(combat);
     }
 
-    pub(crate) fn add_additional_end_step(&mut self) {
+    pub(crate) fn add_additional_step(&mut self, step: crate::state::ability::AdditionalStep) {
         self.note_turn_or_stack_write();
-        self.state.turn.additional_end_steps += 1;
+        *self.state.turn.additional_steps_mut(step) += 1;
     }
 
     pub(crate) fn push_extra_turn(&mut self, turn: crate::flow::turn::ExtraTurn) {

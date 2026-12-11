@@ -3905,21 +3905,14 @@ impl Game {
                 condition,
                 then,
                 otherwise,
-            } if [then, otherwise].iter().all(|branch| {
-                matches!(
-                    branch.as_slice(),
-                    [Effect::AddMana {
-                        until_end_of_combat: false,
-                        ..
-                    }]
-                )
-            }) =>
-            {
-                let branch = if self.check_static_condition(condition, frame.controller) {
-                    then
-                } else {
-                    otherwise
+            } if crate::state::card::is_mana_output(effect) => {
+                let holds = match frame.source_ref() {
+                    Some(source) => {
+                        self.check_source_condition(condition, frame.controller, source)
+                    }
+                    None => self.check_static_condition(condition, frame.controller),
                 };
+                let branch = if holds { then } else { otherwise };
                 Some(
                     self.current_mana_output(&branch[0], frame, chosen)
                         .unwrap_or_else(|| branch[0].clone()),

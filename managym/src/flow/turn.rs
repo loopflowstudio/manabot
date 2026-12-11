@@ -7,8 +7,8 @@ use ecow::EcoVec;
 
 use crate::state::{
     ability::{
-        AbilityKey, Actor, DayNight, Effect, HistoryTurn, KeywordAction, PlayerControlDuration,
-        TurnCount, TurnOccurrence,
+        AbilityKey, Actor, AdditionalStep, DayNight, Effect, HistoryTurn, KeywordAction,
+        PlayerControlDuration, TurnCount, TurnOccurrence,
     },
     game_object::{AbilitySource, ObjectId, PlayerId},
     predicate::{CardPredicate, GraveyardArrival},
@@ -698,9 +698,15 @@ pub struct TurnState {
     /// 500.8), the most recently created last; each may limit its attackers.
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
     pub additional_combats: EcoVec<AdditionalCombat>,
-    /// Additional end steps to follow the current end step (CR 500.8).
+    /// Additional upkeep steps to follow the current one (CR 500.9).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub additional_upkeep_steps: u32,
+    /// Additional end steps to follow the current one (CR 500.9).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub additional_end_steps: u32,
+    /// The current upkeep is an additional step, so not the turn's first.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub in_additional_upkeep: bool,
     /// During an additional combat phase that limits its attackers: which
     /// creatures can attack ("only land creatures can attack"). Boxed: it is
     /// rarely set and would otherwise hold a whole predicate inline in every
@@ -965,7 +971,9 @@ impl TurnState {
             additional_combats: EcoVec::new(),
             combat_followed_by_main: false,
             extra_main_resume: None,
+            additional_upkeep_steps: 0,
             additional_end_steps: 0,
+            in_additional_upkeep: false,
             combat_attackers: None,
             day_night: None,
             current_phase: 0,
@@ -1014,6 +1022,9 @@ impl TurnState {
             TurnOccurrence::EndStep => {
                 self.current_step_kind() == StepKind::End && history.end_steps == 1
             }
+            TurnOccurrence::Upkeep => {
+                self.current_step_kind() == StepKind::Upkeep && !self.in_additional_upkeep
+            }
         }
     }
 
@@ -1059,6 +1070,7 @@ impl TurnState {
                     )
                 })
                 .collect(),
+            additional_upkeep_steps: self.additional_upkeep_steps,
             additional_end_steps: self.additional_end_steps,
         }
     }
@@ -1103,7 +1115,9 @@ impl TurnState {
             self.phase_segments_completed[self.active_player.0] += 1;
         }
         self.additional_combats.clear();
+        self.additional_upkeep_steps = 0;
         self.additional_end_steps = 0;
+        self.in_additional_upkeep = false;
         self.combat_attackers = None;
         self.combat_followed_by_main = false;
         self.extra_main_resume = None;
@@ -1143,6 +1157,14 @@ impl TurnState {
         }
     }
 
+    /// The count of additional steps pending after the current `step`.
+    pub(crate) fn additional_steps_mut(&mut self, step: AdditionalStep) -> &mut u32 {
+        match step {
+            AdditionalStep::Upkeep => &mut self.additional_upkeep_steps,
+            AdditionalStep::End => &mut self.additional_end_steps,
+        }
+    }
+
     pub(super) fn reset_step(&mut self) {
         self.cleanup_priority = false;
         self.active_drew_this_step = false;
@@ -1175,15 +1197,17 @@ impl TurnState {
         }
         let repeats = match kind {
             StepKind::EndOfCombat => self.next_combat_repeats(),
+            StepKind::Upkeep => self.additional_upkeep_steps > 0,
             StepKind::End => self.additional_end_steps > 0,
             _ => false,
         };
-        // Both repeat from the start of their phase: the end step is the
-        // ending phase's first step.
-        if repeats {
+        if !repeats {
+            position_after(self.current_phase, self.current_step)
+        } else if kind == StepKind::EndOfCombat {
+            // A whole additional combat phase (CR 500.8).
             (self.current_phase, 0)
         } else {
-            position_after(self.current_phase, self.current_step)
+            (self.current_phase, self.current_step)
         }
     }
 
@@ -1238,6 +1262,11 @@ impl TurnState {
             }
         } else if ended == StepKind::End && started == StepKind::End {
             self.additional_end_steps -= 1;
+        } else if ended == StepKind::Upkeep {
+            self.in_additional_upkeep = started == StepKind::Upkeep;
+            if self.in_additional_upkeep {
+                self.additional_upkeep_steps -= 1;
+            }
         }
         if matches!(
             started,
@@ -1553,6 +1582,24 @@ mod schedule_tests {
         assert_eq!(turn.additional_end_steps, 0);
         turn.advance_step();
         assert_eq!(turn.current_step_kind(), StepKind::Untap);
+    }
+
+    #[test]
+    fn additional_upkeep_steps_repeat_only_the_upkeep() {
+        use StepKind::*;
+        let mut turn = TurnState::new(PlayerId(0));
+        turn.advance_step();
+        assert!(turn.first_of_turn(TurnOccurrence::Upkeep));
+        *turn.additional_steps_mut(AdditionalStep::Upkeep) = 2;
+        for left in [1, 0] {
+            turn.advance_step();
+            assert_eq!(turn.current_step_kind(), Upkeep);
+            assert_eq!(turn.additional_upkeep_steps, left);
+            assert!(!turn.first_of_turn(TurnOccurrence::Upkeep));
+        }
+        turn.advance_step();
+        assert_eq!(turn.current_step_kind(), Draw);
+        assert!(!turn.in_additional_upkeep);
     }
 
     #[test]

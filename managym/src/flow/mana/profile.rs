@@ -174,6 +174,7 @@ impl BoardArithmeticProfile {
             // Cast prices and permissions are settled before the first mana
             // payment. Combat, untap and ordinary triggers wait for priority.
             BeginOnBattlefield
+            | BeginOnBattlefieldWith { .. }
             | AnyNumberInDeck
             | HexproofFrom(_)
             | Protection(_)
@@ -323,6 +324,7 @@ impl BoardArithmeticProfile {
             | CreatureRule(_)
             | BlockRestriction(_)
             | CantCast(_)
+            | CantCastMoreThan { .. }
             | CastOnlyFromHand
             | CantCastOrActivateNonmana
             | SeesOpponentsHands

@@ -1266,6 +1266,9 @@ impl ReadSet {
                 self.condition_history(condition);
                 self.predicate(predicate);
             }
+            Condition::FirstOfTurn(crate::state::ability::TurnOccurrence::Upkeep) => {
+                self.state.step = true
+            }
             Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
@@ -4754,6 +4757,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType
         | StaticAbility::BeginOnBattlefield
+        | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::AnyNumberInDeck
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)

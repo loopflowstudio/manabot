@@ -107,6 +107,7 @@ _STAGES = frozenset(
         "opening_hand",
         "opening_bottom",
         "opening_entry",
+        "opening_exile",
         "priority",
         "targets",
         "divide",
@@ -1185,6 +1186,11 @@ class _Renderer:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "
                     "still to come this turn."
+                )
+            if player.additional_upkeep_steps:
+                lines.append(
+                    f"Has {player.additional_upkeep_steps} additional upkeep step(s) "
+                    "to take."
                 )
             if player.additional_end_steps:
                 lines.append(

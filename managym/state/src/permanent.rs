@@ -129,6 +129,8 @@ pub enum CounterKind {
     Dream,
     /// CR 122.1b keyword counter.
     Decayed,
+    /// No rules meaning of its own; Gemstone Caverns reads it.
+    Luck,
 }
 
 impl CounterKind {
@@ -189,6 +191,7 @@ impl CounterKind {
             CounterKind::Growth => "growth",
             CounterKind::Dream => "dream",
             CounterKind::Decayed => "decayed",
+            CounterKind::Luck => "luck",
         }
     }
 

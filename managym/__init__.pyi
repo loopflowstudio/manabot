@@ -1144,6 +1144,7 @@ class Player:
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
     # Additional end steps still to come this turn (active player only).
+    additional_upkeep_steps: int
     additional_end_steps: int
     combat_mana: int
     mana: tuple[int, int, int, int, int, int]

@@ -859,10 +859,10 @@ pub enum TriggerCondition {
     /// "At the beginning of [whose] [step]": `whose` is asked of the active
     /// player, who is "that player".
     ///
-    /// With `attached_controller`, "at the beginning of the [step] of
-    /// enchanted creature's controller" (CR 303.4): the active player must
-    /// control the permanent this source is attached to, and `whose` is
-    /// ignored.
+    /// With `attached_controller`, the step of the player this source's
+    /// attachment answers for (CR 303.4): the enchanted player's, or the
+    /// enchanted permanent's controller's. That player must be the active one,
+    /// and `whose` is ignored.
     BeginningOf {
         step: TurnStep,
         whose: Actor,
@@ -2077,6 +2077,26 @@ pub enum TurnCount {
 pub enum TurnOccurrence {
     CombatPhase,
     EndStep,
+    /// An upkeep step; every one after the turn's first is an additional step
+    /// (CR 500.9).
+    Upkeep,
+}
+
+/// A step the turn can gain another of (CR 500.9).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum AdditionalStep {
+    Upkeep,
+    End,
 }
 
 /// The turn whose completed events a condition reads.
@@ -4594,8 +4614,10 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         after_main: bool,
     },
-    /// "There is an additional end step after this step" (CR 500.8, 513.1).
-    AdditionalEndStep,
+    /// "There is an additional [step] after this step" (CR 500.9).
+    AdditionalStep {
+        step: AdditionalStep,
+    },
     /// Ask all players in APNAP order, then run the program for those accepting.
     EachPlayerMay {
         effects: Vec<Effect>,
@@ -6719,7 +6741,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
@@ -6880,7 +6902,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
@@ -7062,7 +7084,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::PayLifeBid { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
@@ -7229,7 +7251,7 @@ impl Effect {
             | Self::SelectTargetRequirement { .. }
             | Self::DiscardHand { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
@@ -7365,7 +7387,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
@@ -7655,7 +7677,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
-            | Self::AdditionalEndStep
+            | Self::AdditionalStep { .. }
             | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }

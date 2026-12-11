@@ -110,11 +110,11 @@ def test_player_rule_effect_text_without_native_description(
 
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenCreatureType AddColors AddTypes CantCast Copy EntersWithCounters
-    ExileOnResolve GrantActivated GrantEmbalm GrantStatic GrantTriggered
-    GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize ModifyDamage
-    MultiplyTokens SetChosenColor SetColors SetName SetTypes
-    StateBasedActionDoesntApply""".split()
+    """AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan Copy
+    EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm GrantStatic
+    GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
+    ModifyDamage MultiplyTokens Regenerate SetChosenColor SetColors SetName
+    SetTypes StateBasedActionDoesntApply""".split()
 )
 
 
@@ -1930,6 +1930,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
         "additional_combats": "additional combat phase",
+        "additional_upkeep_steps": "additional upkeep step",
         "additional_end_steps": "additional end step",
         "restricted_mana": "Restricted mana for",
         "pooled_mana_classes": "Of the mana above",
