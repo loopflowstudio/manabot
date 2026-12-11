@@ -512,21 +512,18 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             strict=True,
         )
     }
+
+    def symbol(value: int | str) -> str:
+        if isinstance(value, int):
+            return _enum(tuple("WUBRGC2"), value)
+        return colors[value]
+
     for color in cost.monocolored_hybrid:
-        symbols += "{2/" + _enum(tuple("WUBRGC"), color) + "}"
+        symbols += "{2/" + symbol(color) + "}"
     for pair in cost.hybrid:
         if len(pair) != 2:
             raise TextEncodingError("unsupported hybrid cost")
-        symbols += (
-            "{"
-            + "/".join(
-                _enum(tuple("WUBRGC2"), value)
-                if isinstance(value, int)
-                else colors[value]
-                for value in pair
-            )
-            + "}"
-        )
+        symbols += "{" + "/".join(symbol(value) for value in pair) + "}"
     symbols += (
         "".join(
             f"{{{symbol}/P}}" * count

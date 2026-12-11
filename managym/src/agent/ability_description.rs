@@ -1521,7 +1521,7 @@ fn color_word(color: Color) -> &'static str {
 }
 
 pub(crate) fn with_indefinite_article(phrase: &str) -> String {
-    let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
+    let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
         "an"
     } else {
         "a"
@@ -4647,6 +4647,16 @@ mod tests {
     }
 
     #[test]
+    fn behold_description_leads_with_the_article() {
+        for (subtype, wanted) in [("Dragon", "a Dragon"), ("Elf", "an Elf")] {
+            assert_eq!(
+                behold_description(&CardPredicate::subtype(subtype), 1, false),
+                format!("Behold {wanted}")
+            );
+        }
+    }
+
+    #[test]
     fn predicate_description_names_the_mana_symbol() {
         let predicate = CardPredicate {
             has_mana_symbol: Some(Color::Blue),
@@ -5435,7 +5445,12 @@ fn creature_rule_description(rule: crate::state::card::CreatureRule) -> String {
 /// "Behold a Kithkin and exile it", "Behold 3 Elementals".
 pub(crate) fn behold_description(predicate: &CardPredicate, count: u8, exile: bool) -> String {
     let what = if count == 1 {
-        predicate_description(predicate, "a card")
+        // The article leads the whole phrase: "a Dragon", never "Dragon a card".
+        let named = predicate_description(predicate, "");
+        match named.trim() {
+            "" => "a card".into(),
+            named => with_indefinite_article(named),
+        }
     } else {
         format!("{count} {}", predicate_description(predicate, "cards"))
     };

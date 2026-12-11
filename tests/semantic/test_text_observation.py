@@ -5243,3 +5243,9 @@ def test_an_effect_on_a_spell_names_its_stack_entry() -> None:
     _choose(env, "Pass priority")  # Daydreamer's cast trigger resolves.
     text = capture_text_decision(env).text
     assert "dream counter" in text
+
+
+def test_monocolored_hybrid_cost_reaches_text() -> None:
+    """The capture names hybrid colors; a {2/color} card failed to render."""
+    env = priority_root((), ("Reigning Victor",))
+    assert "{2/R}{2/W}{2/B}" in capture_text_decision(env).text

@@ -345,6 +345,13 @@ fn a_harmonize_offer_sits_beside_flashback_and_its_tap_has_a_payer() {
         game.pending_choice,
         Some(PendingChoice::HarmonizeTap { .. })
     ));
+    // Nothing is paid yet, and the spell on the stack is already harmonize.
+    let observed = crate::agent::observation::Observation::new(&game, &[]);
+    let [spell] = &observed.stack_objects[..] else {
+        panic!("expected the announced spell")
+    };
+    assert_eq!(spell.cast_with.as_deref(), Some("Harmonize"));
+    assert!(!spell.flashback);
     let scene = project(&game).unwrap().admit().unwrap();
     assert!(scene
         .nodes
