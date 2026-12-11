@@ -9,8 +9,10 @@ trk.deanna_troi_psychic_counsel
 trk.dominion_assault_force
 trk.federation_probe
 trk.gaseous_anomaly
+trk.hemmer_fixing_what_is_broken
 trk.perils_of_the_past
 trk.set_phasers_to
+trk.stable_wormhole
 trk.subspace_anomaly
 trk.tal_shiar_operative
 trk.tea_earl_grey_hot

@@ -5712,12 +5712,17 @@ fn zefram_casts_one_artifact_from_the_top_on_each_of_your_turns() {
     let ogre = pin_library_top(&mut s, 0, &["Gray Ogre"])[0];
     assert!(!castable(&mut s, ogre), "not an artifact");
     let top = pin_library_top(&mut s, 0, &["Sol Ring", "D-7 Battle Cruiser"]);
+    s.set_player_mana_pool(0, "");
+    assert!(!castable(&mut s, top[0]), "its cost is still due");
+    s.set_player_mana_pool(0, "20");
     assert!(castable(&mut s, top[0]));
     cast_card(&mut s, top[0]);
     spend_colorless(&mut s);
     settle(&mut s);
     let next = now(&s, top[1]);
     assert!(!castable(&mut s, next), "once a turn");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!castable(&mut s, next), "artifacts keep their timing");
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!castable(&mut s, next), "not on their turn");
 }
@@ -5823,6 +5828,11 @@ fn genesis_device_trades_lands_for_as_many() {
         let size = s.zone_size(0, ZoneType::Library);
         activate(&mut s, device, 0);
         spend_colorless(&mut s);
+        // The lands are chosen as it resolves, not paid as a cost.
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            sacrificed
+        );
         for _ in 0..40 {
             if s.action_space().kind != ActionSpaceKind::Priority {
                 choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
@@ -5842,4 +5852,44 @@ fn genesis_device_trades_lands_for_as_many() {
             .sum();
         assert_eq!(found, sacrificed);
     }
+}
+
+#[test]
+fn picard_trigger_survives_the_spell_being_countered() {
+    let mut s = five_color_setup(&[PICARD, "Gray Ogre", "Essence Scatter"]);
+    s.force_permanent_on_battlefield(0, PICARD);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let scatter = force_new_card_in_hand(&mut s, 1, "Essence Scatter");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, scatter);
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Officer Token").len(), 1);
+}
+
+#[test]
+fn romulan_bird_of_prey_checks_again_as_its_trigger_resolves() {
+    let mut s = five_color_setup(&["Romulan Bird-of-Prey", "Opt"]);
+    let ship = s.force_permanent_on_battlefield(0, "Romulan Bird-of-Prey");
+    cast(&mut s, "Opt");
+    spend_colorless(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "it triggered");
+    set_counters(&mut s, ship, CounterKind::Charge, 8);
+    settle_taking(&mut s);
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 8);
+}
+
+/// {X} counts as 0 in a graveyard.
+#[test]
+fn uss_reliant_reads_x_as_zero_in_the_graveyard() {
+    const SHIP: &str = "U.S.S. Reliant, From Hell's Heart";
+    let mut s = five_color_setup(&[SHIP, "Altered Ego"]);
+    let card = plant_in_graveyard(&mut s, 0, "Altered Ego");
+    enter_until_target(&mut s, SHIP);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
 }

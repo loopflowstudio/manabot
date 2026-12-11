@@ -5,3 +5,4 @@
 {"id":"d760eee8-e49a-4662-8bfc-fcf8ed2ad2d8","set":"ttrk","layout":"token","name":"Illusion","type_line":"Token Artifact Creature — Illusion","mana_cost":"","colors":[],"power":"3","toughness":"3","oracle_text":"","keywords":[]}
 {"id":"662d060a-719c-42bf-8bee-cf602a045ff0","set":"ttrk","layout":"token","name":"Borg","type_line":"Token Artifact Creature — Borg","mana_cost":"","colors":[],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
 {"id":"e7cde898-fc1f-4261-8f71-cfc4275bab54","set":"ttrk","layout":"token","name":"Worm","type_line":"Token Creature — Worm","mana_cost":"","colors":["G","R"],"power":"2","toughness":"2","oracle_text":"This token can't block.","keywords":[]}
+{"id":"edd98ca8-9a23-4fb5-9719-27ac2795bfa3","set":"ttrk","layout":"token","name":"Porthos","type_line":"Token Legendary Creature — Dog","mana_cost":"","colors":["G"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
