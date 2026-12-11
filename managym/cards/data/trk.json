@@ -8360,6 +8360,61 @@
     "text_box": "Vigilance, ward {2}\nAt the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.the_city_on_the_edge_of_forever",
+    "scryfall_id": "aac6f64d-d39a-4994-bc70-6b477b2640f8",
+    "name": "The City on the Edge of Forever",
+    "mana_cost": "{3}{W}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "PhaseOut",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]}
+              }
+            },
+            {"effect": "CreateToken", "token": "token.human_0_1_w", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {"effect": "LoseLife", "player": "EachPlayer", "amount": 2}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true,
+                  "card_type": "Creature"
+                }
+              }
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "GainLife", "amount": 5}]}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — All artifacts and creatures phase out. Create a 0/1 white Human creature token with \"Permanents can't phase in.\" (Treat phased-out permanents and anything attached to them as though they don't exist.)\nII — You draw two cards and each player loses 2 life.\nIII — Sacrifice a creature token. If you do, you gain 5 life."
+  },
+  {
     "key": "trk.the_destruction_of_praxis",
     "scryfall_id": "3d33ac2a-73a9-4804-bf9f-c8cf4eea1c76",
     "name": "The Destruction of Praxis",

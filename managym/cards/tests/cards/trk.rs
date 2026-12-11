@@ -7854,3 +7854,78 @@ fn kira_lets_you_choose_a_planeswalker_as_the_defender_of_an_entering_creature()
         .iter()
         .any(|&(_, defender)| defender == Some(AttackTarget::Permanent(walker_object))));
 }
+
+fn city_board() -> (Scenario, PermanentId, PermanentId, PermanentId, PermanentId) {
+    let mut s = five_color_setup(&["The City on the Edge of Forever", "Gray Ogre", "Meteorite"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let rock = s.force_permanent_on_battlefield(1, "Meteorite");
+    let city = enter_now(&mut s, "The City on the Edge of Forever");
+    settle(&mut s);
+    (s, city, mine, theirs, rock)
+}
+
+fn human_token(s: &Scenario) -> PermanentId {
+    *s.battlefield_permanents_named(0, "Human Token")
+        .first()
+        .expect("the Human token")
+}
+
+#[test]
+fn the_city_phases_out_artifacts_and_creatures_and_the_token_keeps_them_out() {
+    let (mut s, city, mine, theirs, rock) = city_board();
+    for id in [mine, theirs, rock] {
+        assert!(permanent(&s, id).phased_out);
+    }
+    // The enchantment and the token it made are not phased out.
+    assert!(!permanent(&s, city).phased_out);
+    let token = human_token(&s);
+    assert!(!permanent(&s, token).phased_out);
+    // Neither player's untap step brings anything back while the token is here.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    for id in [mine, theirs, rock] {
+        assert!(permanent(&s, id).phased_out);
+    }
+}
+
+#[test]
+fn the_city_things_phase_in_on_their_controllers_untap_after_the_token_goes() {
+    let (mut s, _, mine, theirs, rock) = city_board();
+    let token = human_token(&s);
+    destroy(&mut s, token);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    // Their untap step: theirs return, mine wait for mine.
+    assert!(!permanent(&s, theirs).phased_out);
+    assert!(!permanent(&s, rock).phased_out);
+    assert!(permanent(&s, mine).phased_out);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!permanent(&s, mine).phased_out);
+}
+
+#[test]
+fn the_city_draws_and_drains_then_sacrifices_a_token_for_life() {
+    for token_alive in [true, false] {
+        let (mut s, city, ..) = city_board();
+        let city_card = card_of(&s, city);
+        if !token_alive {
+            let token = human_token(&s);
+            destroy(&mut s, token);
+        }
+        let hand_before = hand(&s, 0).len();
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        // Chapter II: two cards beside the draw step's, and 2 life each.
+        assert_eq!(hand(&s, 0).len(), hand_before + 3);
+        s.assert_life(0, 18);
+        s.assert_life(1, 18);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        // Chapter III: one creature token is sacrificed for 5 life, if there is one.
+        s.assert_life(0, if token_alive { 23 } else { 18 });
+        assert!(s.battlefield_permanents_named(0, "Human Token").is_empty());
+        assert!(!on_battlefield(&s, city_card), "the Saga is sacrificed after chapter III");
+    }
+}

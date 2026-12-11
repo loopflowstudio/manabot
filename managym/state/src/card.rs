@@ -792,6 +792,10 @@ pub enum Restriction {
     /// "Can't be beamed up" (CR 702.196b): it can't be returned to pay a
     /// beam me up cost. It can still be returned any other way.
     CantBeBeamedUp,
+    /// "Permanents can't phase in" (CR 702.26, 101.2): while any phased-in
+    /// permanent has it, nothing phases in. Read from the phased-in battlefield
+    /// because the permanents it holds back don't exist (CR 702.26d).
+    CantPhaseIn,
 }
 
 impl Restriction {
@@ -818,6 +822,7 @@ impl Restriction {
         Self::CantHaveCountersPutOnIt,
         Self::CantBeSacrificed,
         Self::CantBeBeamedUp,
+        Self::CantPhaseIn,
     ];
 
     pub const fn name(self) -> &'static str {

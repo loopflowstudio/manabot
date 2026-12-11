@@ -680,12 +680,25 @@ impl Game {
         set
     }
 
+    /// CR 702.26, 101.2: a phased-in permanent says permanents can't phase in.
+    /// Only asked while something is phased out.
+    fn phasing_in_is_prevented(&self) -> bool {
+        self.state
+            .permanents
+            .iter()
+            .enumerate()
+            .any(|(slot, permanent)| {
+                permanent.as_ref().is_some_and(|permanent| !permanent.phased_out)
+                    && self.has_restriction(PermanentId(slot), Restriction::CantPhaseIn)
+            })
+    }
+
     /// CR 702.26a: as `player`'s untap step begins, the permanents they
     /// control that phased out directly phase in, and with each one
     /// whatever phased out attached to it. Phasing in is no zone change: no
     /// trigger sees it, and counters and attachments stay (CR 702.26d).
     pub(crate) fn phase_in(&mut self, player: PlayerId) {
-        if !self.state.any_phased_out() {
+        if !self.state.any_phased_out() || self.phasing_in_is_prevented() {
             return;
         }
         let phased: Vec<(PermanentId, ObjectId, PlayerId, Option<ObjectId>)> = self

@@ -4716,6 +4716,7 @@ fn modification_sentence(
             }
             Restriction::CantBlock => format!("{subject} can't block{until}"),
             Restriction::CantBeBeamedUp => format!("{subject} can't be beamed up{until}"),
+            Restriction::CantPhaseIn => format!("Permanents can't phase in{until}"),
             Restriction::BlocksEachCombat => format!("{subject} blocks each combat if able{until}"),
             Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
             Restriction::CantAttack => format!("{subject} can't attack{until}"),
