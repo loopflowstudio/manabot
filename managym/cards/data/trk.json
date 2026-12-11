@@ -376,6 +376,45 @@
     "text_box": "At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. Then that creature gains menace until end of turn if creatures you control have total power 8 or greater. (It can't be blocked except by two or more creatures.)"
   },
   {
+    "key": "trk.captains_tutelage",
+    "scryfall_id": "0c340eba-645d-416a-9ed4-f2303aa8c919",
+    "name": "Captain's Tutelage",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Attached",
+              "modification": {"AddKeywords": ["first_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nWhen this Aura enters, enchanted creature gains first strike until end of turn.\nEnchanted creature gets +2/+0."
+  },
+  {
     "key": "trk.cardassia_prime",
     "scryfall_id": "d634424f-9148-46a5-95e3-4965a9226bb4",
     "name": "Cardassia Prime",
@@ -547,6 +586,56 @@
       }
     ],
     "text_box": "Flash\nWhen this creature enters, draw a card, then discard a card."
+  },
+  {
+    "key": "trk.cold_blooded_crew",
+    "scryfall_id": "4f2d1830-baea-4735-b029-cb8c0b538d83",
+    "name": "Cold-Blooded Crew",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Gorn", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 2}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [{"BlockRestriction": {"CantBeBlockedBy": {"max_power": 2}}}],
+    "text_box": "When this creature enters, put two +1/+1 counters on target creature.\nThis creature can't be blocked by creatures with power 2 or less.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
   },
   {
     "key": "trk.command_decision",
@@ -727,6 +816,63 @@
     "text_box": "When this creature enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{1}, {T}: Put target card from your graveyard on the bottom of your library."
   },
   {
+    "key": "trk.dahar_master",
+    "scryfall_id": "1122fe1c-97f7-409d-ad37-0fed46f9f963",
+    "name": "Dahar Master",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Warrior"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "except": "This"
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "players": "AnyPlayer",
+                          "zones": ["Battlefield"],
+                          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may sacrifice another nonland permanent. When you do, this creature deals 2 damage to any target."
+  },
+  {
     "key": "trk.dathon_and_picard_at_el_adrel",
     "scryfall_id": "94e9d400-f2bb-46e7-8d41-6038ebdc6c8b",
     "name": "Dathon and Picard at El-Adrel",
@@ -826,6 +972,49 @@
       }
     ],
     "text_box": "Vigilance\nWhen this creature enters, choose one —\n• Exile target card from a graveyard.\n• Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "trk.dominion_supervisor",
+    "scryfall_id": "5fa76320-24c0-4294-8ae4-fb39e171fbe6",
+    "name": "Dominion Supervisor",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Vorta", "Doctor"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"counters": "Present", "card_type": "Creature"}
+          }
+        },
+        "keywords": ["trample"]
+      }
+    ],
+    "text_box": "When this creature enters, put a +1/+1 counter on target creature.\nCreatures you control with counters on them have trample."
   },
   {
     "key": "trk.dot_7_repair_squad",
@@ -1492,6 +1681,36 @@
     "text_box": "Destroy target creature. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "trk.horta",
+    "scryfall_id": "abf44662-62ad-47fb-9cfe-6bed47133de5",
+    "name": "Horta",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 7,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
     "key": "trk.hoshi_sato_exolinguist",
     "scryfall_id": "24589f4d-c530-4f6a-b2d0-450ef70fca71",
     "name": "Hoshi Sato, Exolinguist",
@@ -1867,6 +2086,31 @@
     "text_box": "Flying, vigilance\nWhenever you face a dilemma, put a +1/+1 counter on this creature. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.moopsy",
+    "scryfall_id": "dfbaf597-6be2-4aa0-88ae-cc4c94878add",
+    "name": "Moopsy",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["deathtouch"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["reach"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Deathtouch\n{2}: This creature gains reach until end of turn."
+  },
+  {
     "key": "trk.nivar_science_academy",
     "scryfall_id": "a785dcd0-2df5-4d31-a01a-61fa7a1f1806",
     "name": "Ni'Var Science Academy",
@@ -2127,6 +2371,27 @@
     "text_box": "This creature can't attack alone."
   },
   {
+    "key": "trk.photosynthetic_physician",
+    "scryfall_id": "88b87ddb-fbf8-4e6e-9895-1b30ae5ad63a",
+    "name": "Photosynthetic Physician",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Doctor"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["reach"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "CreateToken", "token": "token.officer", "count": 1}]
+      }
+    ],
+    "text_box": "Reach\n{G}, Exile this card from your graveyard: Create a 1/1 red Officer creature token. Activate only as a sorcery."
+  },
+  {
     "key": "trk.planetary_bombardment",
     "scryfall_id": "4d9c39ce-f598-48d1-afa0-22f9513f1483",
     "name": "Planetary Bombardment",
@@ -2156,6 +2421,37 @@
       }
     ],
     "text_box": "Planetary Bombardment deals 2 damage to target creature. Planetary Bombardment deals 4 damage to that creature instead if a creature died this turn."
+  },
+  {
+    "key": "trk.planetary_patrol",
+    "scryfall_id": "163f5474-138d-4b47-a6f5-b1a0974e56a4",
+    "name": "Planetary Patrol",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Scout"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, this creature gets +1/+1 until end of turn."
   },
   {
     "key": "trk.plasma_cascade",
@@ -2546,6 +2842,29 @@
     "text_box": "Landfall — Whenever a land you control enters, this creature gets +2/+2 until end of turn.\n{6}: Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\" Activate only as a sorcery."
   },
   {
+    "key": "trk.savvy_profiteer",
+    "scryfall_id": "8256376f-011f-4cc8-9be4-47f5121ca75e",
+    "name": "Savvy Profiteer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Ferengi", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{R}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      }
+    ],
+    "text_box": "{T}: Add {R}.\n{3}, {T}: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "trk.set_phasers_to",
     "scryfall_id": "54dbf416-973d-46c8-b9be-e863283d328b",
     "name": "Set Phasers to . . .",
@@ -2658,6 +2977,34 @@
     "text_box": "During your turn, this creature has flying.\nWhenever this creature becomes tapped, you gain 2 life."
   },
   {
+    "key": "trk.silicate_surveyor",
+    "scryfall_id": "6359ab5d-4151-4a0c-af13-d59c1b381bb0",
+    "name": "Silicate Surveyor",
+    "mana_cost": "{4}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Tholian", "Scout"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card."
+  },
+  {
     "key": "trk.spatial_anomaly",
     "scryfall_id": "2f683f37-4291-410d-b179-ed6139c06877",
     "name": "Spatial Anomaly",
@@ -2689,6 +3036,30 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{4}{R}, {T}, Sacrifice this land: It deals 2 damage to target creature. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.starfleet_security",
+    "scryfall_id": "62acde0e-791d-4259-83bc-3690e498f3b0",
+    "name": "Starfleet Security",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "YourTurn",
+            "condition": {"when": "Dies", "subject": "This"}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen this creature dies during your turn, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "trk.starfleet_spanner_jockey",
@@ -2960,6 +3331,36 @@
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, put a +1/+1 counter on this creature. Untap it."
   },
   {
+    "key": "trk.tal_shiar_analyst",
+    "scryfall_id": "66daae4f-8024-4d87-b42f-e5271d29e646",
+    "name": "Tal Shiar Analyst",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Romulan", "Scientist"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "Untap", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+      }
+    ],
+    "text_box": "{T}: This creature deals 1 damage to each opponent.\nWhenever you cast a noncreature spell, untap this creature."
+  },
+  {
     "key": "trk.tal_shiar_operative",
     "scryfall_id": "ebe9c7bd-5528-41fd-9c51-2306086c7887",
     "name": "Tal Shiar Operative",
@@ -3080,6 +3481,36 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{3}{G}, {T}, Sacrifice this land: Mill four cards. You may put a permanent card from among them into your hand. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.temporal_conqueror",
+    "scryfall_id": "b0bb51a7-1ae2-45d0-8be9-5454a3c8f751",
+    "name": "Temporal Conqueror",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Na'kuhl", "Warrior"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {"card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
+              "if_declined": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, mill three cards. Then return a land card from your graveyard to your hand. If you can't, create a Treasure token. (To mill three cards, put the top three cards of your library into your graveyard.)"
   },
   {
     "key": "trk.tenacious_drone",
@@ -3797,5 +4228,60 @@
       }
     ],
     "text_box": "When this artifact enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{1}, {T}: Put two charge counters on target Spacecraft. Activate only as a sorcery."
+  },
+  {
+    "key": "trk.xenobotanist",
+    "scryfall_id": "20a97cda-42b2-44f1-8e77-f64dd1c98f6f",
+    "name": "Xenobotanist",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Vulcan", "Scientist"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color."
+  },
+  {
+    "key": "trk.xindi_surveyors",
+    "scryfall_id": "803608aa-ae69-45d2-ae48-f1688d2a6a0d",
+    "name": "Xindi Surveyors",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Xindi", "Scientist"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on this creature."
   }
 ]

@@ -2810,3 +2810,285 @@ fn malfunctioning_holodeck_returns_an_aura_to_a_host_its_owner_picks() {
         Some(AttachmentTarget::Permanent(chosen))
     );
 }
+
+// TRK 2 red and green commons.
+
+#[test]
+fn captains_tutelage_grants_first_strike_for_the_turn_and_power_for_good() {
+    let mut s = five_color_setup(&["Captain's Tutelage", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    play_out(
+        &mut s,
+        "Captain's Tutelage",
+        None,
+        &[Target::Permanent(ogre)],
+    );
+    assert_eq!(size(&s, ogre), (4, 2));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, ogre).has(Keyword::FirstStrike));
+    assert_eq!(size(&s, ogre), (4, 2));
+}
+
+#[test]
+fn dahar_master_targets_only_after_the_sacrifice() {
+    // The land and Dahar Master themselves are never offered.
+    for sacrifice in [true, false] {
+        let mut s = five_color_setup(&["Dahar Master", "Warp Core"]);
+        let core = s.force_permanent_on_battlefield(0, "Warp Core");
+        enter_now(&mut s, "Dahar Master");
+        // CR 603.12: no target until the reflexive ability goes on the stack.
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        resolve_top(&mut s);
+        let fodder = card_of(&s, core);
+        let offered = offered_cards(&s);
+        assert!(offered.iter().all(|&card| card == fodder), "{offered:?}");
+        choose(&mut s, |a| match a {
+            Action::Decline { .. } => !sacrifice,
+            _ => sacrifice,
+        });
+        if sacrifice {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+            aim(&mut s, &[player(1)]);
+        }
+        settle(&mut s);
+        s.assert_life(1, if sacrifice { 18 } else { 20 });
+        assert_eq!(zone_of(&s, fodder) == Some(ZoneType::Graveyard), sacrifice);
+    }
+}
+
+#[test]
+fn horta_tramples_and_landcycles() {
+    let mut s = five_color_setup(&["Horta"]);
+    let horta = s.force_permanent_on_battlefield(0, "Horta");
+    assert!(keywords(&s, horta).has(Keyword::Trample));
+    assert_eq!(size(&s, horta), (7, 6));
+    let card = move_to_hand(&mut s, "Horta");
+    activate_card(&mut s, card, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let found = offered_cards(&s)[0];
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Hand));
+}
+
+#[test]
+fn planetary_patrol_and_xindi_surveyors_trigger_on_each_land() {
+    let mut s = five_color_setup(&["Planetary Patrol", "Xindi Surveyors", "Mountain"]);
+    let patrol = s.force_permanent_on_battlefield(0, "Planetary Patrol");
+    let surveyors = s.force_permanent_on_battlefield(0, "Xindi Surveyors");
+    play_land(&mut s, "Mountain");
+    settle(&mut s);
+    assert_eq!(size(&s, patrol), (3, 3));
+    assert_eq!(size(&s, surveyors), (4, 3));
+    // Put onto the battlefield without being played.
+    enter_now(&mut s, "Mountain");
+    settle(&mut s);
+    assert_eq!(size(&s, patrol), (4, 4));
+    assert_eq!(counters_of(&s, surveyors, CounterKind::PlusOnePlusOne), 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(size(&s, patrol), (2, 2));
+    assert_eq!(size(&s, surveyors), (5, 4));
+}
+
+#[test]
+fn savvy_profiteer_taps_for_red_or_a_treasure() {
+    let mut s = five_color_setup(&["Savvy Profiteer"]);
+    let profiteer = ready_creature(&mut s, "Savvy Profiteer");
+    assert!(offers_ability(&mut s, profiteer, 1));
+    activate(&mut s, profiteer, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert!(tapped(&s, profiteer));
+}
+
+#[test]
+fn silicate_surveyor_lets_you_play_the_card_through_your_next_turn() {
+    let mut s = five_color_setup(&["Silicate Surveyor", "Mountain"]);
+    let land = pin_library_top(&mut s, 0, &["Mountain"])[0];
+    enter_and_settle(&mut s, "Silicate Surveyor");
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
+    let playable = |s: &Scenario| {
+        has_action(
+            s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == now(s, land)),
+        )
+    };
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(playable(&s));
+    // A land still needs a land play.
+    play_land(&mut s, "Mountain");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!playable(&s));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(playable(&s));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!playable(&s));
+}
+
+#[test]
+fn starfleet_security_investigates_only_when_it_dies_on_your_turn() {
+    for (seat, clues) in [(0, 1), (1, 0)] {
+        let mut s = five_color_setup(&["Starfleet Security"]);
+        let security = s.force_permanent_on_battlefield(0, "Starfleet Security");
+        assert!(keywords(&s, security).has(Keyword::Haste));
+        s.advance_to_active_step(seat, StepKind::Main);
+        kill(&mut s, security);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), clues);
+    }
+}
+
+#[test]
+fn tal_shiar_analyst_untaps_before_a_noncreature_spell_even_if_countered() {
+    let mut s = five_color_setup(&["Tal Shiar Analyst", "Command Decision"]);
+    let analyst = ready_creature(&mut s, "Tal Shiar Analyst");
+    activate(&mut s, analyst, 0);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    assert!(tapped(&s, analyst));
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    put_on_stack(&mut s, "Command Decision", Some(1), &[]);
+    let spell = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Stack, PlayerId(0))[0];
+    resolve_top(&mut s);
+    assert!(!tapped(&s, analyst));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    s.game_mut().move_object(spell, ZoneType::Graveyard);
+    assert!(!tapped(&s, analyst));
+}
+
+#[test]
+fn cold_blooded_crew_places_two_counters_and_slips_past_small_creatures() {
+    let mut s = five_color_setup(&["Cold-Blooded Crew", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let crew = enter_now(&mut s, "Cold-Blooded Crew");
+    aim(&mut s, &[Target::Permanent(crew)]);
+    settle(&mut s);
+    assert_eq!(size(&s, crew), (6, 6));
+    clear_summoning_sickness(&mut s, crew);
+    declare(&mut s, &at_opponent(&[crew]));
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    let blockers: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::DeclareBlocker {
+                blocker,
+                attacker: Some(_),
+                ..
+            } => Some(*blocker),
+            _ => None,
+        })
+        .collect();
+    // The Ogre's power is 2; only the Giant may block.
+    assert_eq!(blockers, vec![giant]);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    // Shrinking the blocker afterwards does not unblock the Crew (CR 509.1h).
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 1);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn dominion_supervisor_gives_trample_to_your_countered_creatures() {
+    let mut s = five_color_setup(&["Dominion Supervisor", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 1);
+    let supervisor = enter_now(&mut s, "Dominion Supervisor");
+    aim(&mut s, &[Target::Permanent(mine)]);
+    settle(&mut s);
+    assert!(keywords(&s, mine).has(Keyword::Trample));
+    assert!(!keywords(&s, theirs).has(Keyword::Trample));
+    assert!(!keywords(&s, supervisor).has(Keyword::Trample));
+    // Any kind of counter counts.
+    set_counters(&mut s, supervisor, CounterKind::MinusOneMinusOne, 1);
+    assert!(keywords(&s, supervisor).has(Keyword::Trample));
+}
+
+#[test]
+fn moopsy_buys_reach_until_end_of_turn() {
+    let mut s = five_color_setup(&["Moopsy"]);
+    let moopsy = s.force_permanent_on_battlefield(0, "Moopsy");
+    assert!(keywords(&s, moopsy).has(Keyword::Deathtouch));
+    assert!(!keywords(&s, moopsy).has(Keyword::Reach));
+    activate(&mut s, moopsy, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, moopsy).has(Keyword::Reach));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, moopsy).has(Keyword::Reach));
+}
+
+#[test]
+fn photosynthetic_physician_leaves_an_officer_from_the_graveyard() {
+    let mut s = five_color_setup(&["Photosynthetic Physician"]);
+    let card = plant_in_graveyard(&mut s, 0, "Photosynthetic Physician");
+    activate_card(&mut s, card, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Officer Token").len(), 1);
+}
+
+#[test]
+fn temporal_conqueror_must_return_a_land_and_pays_treasure_only_without_one() {
+    for land_waiting in [true, false] {
+        let mut s = five_color_setup(&["Temporal Conqueror", "Gray Ogre", "Mountain"]);
+        // The land is older than the three milled cards.
+        let land = land_waiting.then(|| plant_in_graveyard(&mut s, 0, "Mountain"));
+        pin_library_top(&mut s, 0, &["Gray Ogre"; 3]);
+        let hand = hand_size(&s, 0);
+        enter_now(&mut s, "Temporal Conqueror");
+        resolve_top(&mut s);
+        if let Some(land) = land {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+                select_card(&mut s, land);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(hand_size(&s, 0), hand + usize::from(land_waiting));
+        if let Some(land) = land {
+            assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+        }
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            usize::from(!land_waiting)
+        );
+    }
+}
+
+#[test]
+fn xenobotanist_taps_for_any_color() {
+    for name in ["Moopsy", "Savvy Profiteer"] {
+        let mut s = five_color_unfunded_setup(&["Xenobotanist", name]);
+        let card = move_to_hand(&mut s, name);
+        s.force_permanent_on_battlefield(0, "Mountain");
+        assert!(!castable(&mut s, card), "{name}");
+        ready_creature(&mut s, "Xenobotanist");
+        assert!(castable(&mut s, card), "{name}");
+    }
+}
