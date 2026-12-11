@@ -5178,6 +5178,11 @@ fn ensign_chekov_lets_you_play_a_land_an_opponent_exiled() {
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     assert!(can_play_land(&s, taken), "later turns too");
+    play_land(&mut s, "Plains");
+    assert!(!can_play_land(&s, taken), "it takes the land drop");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(can_play_land(&s, taken));
     let hand = move_card(&mut s, taken, ZoneType::Hand);
     let exiled = move_card(&mut s, hand, ZoneType::Exile);
     s.game_mut().scenario_refresh_priority().unwrap();
