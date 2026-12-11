@@ -7790,6 +7790,41 @@ fn new_way_forward_is_not_used_up_by_damage_to_a_blocker() {
     assert_eq!(s.life(0), 20, "the blocker took the damage, not you");
     assert_eq!(s.life(1), 20, "the shield was never used, so nothing was paid back");
     assert_eq!(s.game().state.effects.iter().count(), 1, "the shield remains");
+    // The shield is on player 0's list; the agent here is the active player 1.
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(observation.agent.effects.len(), 1, "still shown on the plate");
+}
+
+/// CR 400.7a: a shield watching a permanent spell as its source keeps
+/// watching the permanent the spell becomes.
+#[test]
+fn new_way_forward_follows_a_permanent_spell_onto_the_battlefield() {
+    let mut s = five_color_setup(&SHIELD_DECK);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "WW");
+    let ace = force_new_card_in_hand(&mut s, 1, "Fencing Ace");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ace);
+    let spell = now(&s, ace);
+    s.pass_priority();
+    new_way_forward_against(&mut s, spell);
+    settle(&mut s);
+    let permanent = permanent_of(&s, ace).expect("the spell resolved");
+    let object = s.game().permanent_object(permanent).unwrap();
+    let watched: Vec<DamageSource> = s
+        .game()
+        .state
+        .effects
+        .iter()
+        .filter_map(|record| match &record.modification {
+            Modification::Replacement(effect) => match &**effect {
+                ReplacementEffect::ModifyDamage { source, .. } => Some(source.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(watched, vec![DamageSource::Exact(object)]);
 }
 
 /// CR 603.12, 702.15b: the reflexive damage comes from New Way Forward, not
