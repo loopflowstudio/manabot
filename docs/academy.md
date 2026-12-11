@@ -2147,10 +2147,12 @@ No missing capability is replaced by a synthetic distribution, terminal rollout,
 or raw-policy fallback. The locked `./scripts/play` environment includes MLX
 on Apple Silicon. Manabot's baseline uses MLX there when available and CUDA
 when available on other hosts, with CPU float32 as the automatic fallback. The
-hosted width-64 checkpoint uses MLX float32. Wider models use bf16 where the
-backend and model shape support it. `MANABOT_EVAL_DEVICE` can select a device
-explicitly. The runner identity records the backend, device, precision and
-inference layout.
+hosted Scene default (`width=256`) uses MLX bf16 on Apple Silicon and float32
+on CPU and CUDA; narrower checkpoints such as the legacy width-64 v11 policy
+(`tla-trophies-tau-x2-1000`) use MLX float32. Models with width ≥ 160 use bf16
+on MLX (and 8-aligned v11 models on supported CUDA hardware).
+`MANABOT_EVAL_DEVICE` can select a device explicitly. The runner identity
+records the backend, device, precision and inference layout.
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact
@@ -2534,20 +2536,39 @@ track across the game. See
 ### Top-level CLI and hosted policies
 
 ```sh
-managym play                                             # Play vs recommended policy (TLA trophies)
-managym play --order draw --deck ur_lessons --opponent search-64
-managym play --opponent ./my_bot.py:choose               # Play against any Python callable
-managym watch --bot1 heuristic --bot2 manabot            # Watch bot vs bot
-managym opponents                                        # List available built-ins & policies
+managym play                                                                       # Play vs hosted Scene default (TLA trophies, closed decklists)
+managym play --opponent manabot --decklists open --search '{"rollouts":64,"depth":12}'  # Search the hosted Scene default
+managym play --order draw --deck ur_lessons --opponent search-64                   # Checkpoint-free native 64-sim search
+managym play --opponent tla-trophies-tau-x2-1000                                   # Previous hosted v11 policy (0.3.x compatibility)
+managym play --opponent ./my_bot.py:choose                                         # Play against any Python callable
+managym watch --bot1 heuristic --bot2 manabot                                      # Watch bot vs bot
+managym opponents --json                                                           # Inspect default_opponent, hosted ids, and search support
 ```
 
-When `manabot` is installed, its `managym.bots` provider discovers the hosted
-default policy from `https://policies.manabot.gg/index.json`, verifies its
-SHA-256 into `~/.cache/manabot/sha256/`, and loads it alongside any local
-checkpoints. Set `ACADEMY_HOSTED_POLICIES=0` to disable hosted catalog fetches
-offline, or pass `--no-discover` to hide discovered policies when testing a
-single custom policy. In a repo checkout, `./scripts/play` runs the same
-packaged launcher with the `play-runtime` dependency group.
+When `manabot` is installed, its `managym.bots` provider fetches the hosted
+catalog from `https://policies.manabot.gg/index.json` (cached for 5 minutes),
+resolves the `manabot` alias to the catalog's `default_policy`
+(`w256l12-p6.2026-12-10@u1500-ema`, a 19.0M SwiGLU Scene policy, ~73 MiB), and
+lists prior entries such as `tla-trophies-tau-x2-1000` by id alongside any
+local checkpoints. On first play, the checkpoint downloads once, is SHA-256
+verified into `$MANABOT_CACHE_DIR/sha256/` (default `~/.cache/manabot/sha256/`),
+and plays on Apple Silicon MLX (`bf16`), CUDA, or CPU (`MANABOT_EVAL_DEVICE`
+overrides automatic selection). Because hosted entries are inspected only after
+their bytes are cached locally, `managym opponents --json` reports verified
+`supports_search` and compatibility status after the first cached load.
+
+Search over a neural policy requires open decklists (`--decklists open`), while
+`--opponent search-64` runs the checkpoint-free native `FlatSearchPolicy` and
+defaults to open decklists automatically. The Scene default requires
+`manabot>=0.3.3`; earlier `0.3.0`–`0.3.2` installs cannot load `rmsnorm_swiglu`
+Scene checkpoints and can play `--opponent tla-trophies-tau-x2-1000` instead.
+
+Set `ACADEMY_HOSTED_POLICIES=0` to disable hosted catalog fetches offline (falling
+back to `heuristic` → `search-64`), `ACADEMY_POLICIES_URL` to point at an
+alternate catalog index, `MANABOT_CACHE_DIR` to relocate the checkpoint cache,
+or `--no-discover` to hide discovered policies when testing a single custom
+policy. In a repo checkout, `./scripts/play` runs the same packaged launcher
+with the `play-runtime` dependency group.
 
 From Python, pass any `Policy` or plain callable `(obs) -> int | Sequence[float] | PolicyDecision`:
 

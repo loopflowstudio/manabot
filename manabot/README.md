@@ -402,9 +402,11 @@ worlds per offer or a total rollout target per decision. Its
 `managym.search.DecisionFormat` and evaluates the matching batch of acting-seat
 decisions (`ObservationBatch` or `DecisionRows`). Both v11 and Scene
 checkpoints search on Torch and Apple Silicon MLX. The manabot baseline records the selected device,
-precision and inference layout in its runner identity. The hosted width-64
-policy uses MLX float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
-CUDA hardware. Automatic selection falls back to CPU float32, and
+precision and inference layout in its runner identity. The hosted Scene
+default (`width=256`) uses MLX bf16 on Apple Silicon and float32 on CPU and
+CUDA; narrower policies such as the legacy width-64 v11 checkpoint
+(`tla-trophies-tau-x2-1000`) use MLX float32, and wider v11 policies can also
+use bf16 on supported CUDA hardware. Automatic selection falls back to CPU float32, and
 `MANABOT_EVAL_DEVICE` selects a device explicitly. Qwen v1 remains
 search-disabled.
 
