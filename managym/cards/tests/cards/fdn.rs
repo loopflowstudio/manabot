@@ -3557,7 +3557,8 @@ fn ravenous_amulet_drains_by_the_soul_counters_it_had_when_sacrificed() {
     assert!(capture.frames.iter().any(|frame| frame
         .effect_execution_summary
         .iter()
-        .any(|line| line.starts_with("Last known Ravenous Amulet") && line.contains("(Soul, 3)"))));
+        .any(|line| line.starts_with("Last known Ravenous Amulet")
+            && line.contains("3 soul counters"))));
     settle(&mut s);
     assert_eq!(s.life(1), life - 3);
 }
