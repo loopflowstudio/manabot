@@ -1,0 +1,14 @@
+at: 1a76d913351a76af1a90390a991231fce57c6464
+first:
+  - path: release/v0.3.4/NOTES.md
+    why: release notes and compatibility caveats
+  - path: RELEASE_NOTES.md
+  - path: docs/academy.md
+    why: hosted Scene default guidance
+  - path: manabot/README.md
+  - path: README.md
+hide:
+  - path: uv.lock
+    why: version bump fallout
+  - path: managym/Cargo.lock
+    why: version bump fallout
