@@ -23,6 +23,7 @@ from manabot.policy.spans import ObservationSelection, batch_layout
 from manabot.training.rollout.actions import PackedActions
 from manabot.verify.text_observation import reset_to_first_main
 import managym
+from managym.policy import encode_policy_observations
 
 
 def test_limit_defaults_and_layout_pickle() -> None:
@@ -30,6 +31,7 @@ def test_limit_defaults_and_layout_pickle() -> None:
     assert defaults.permanents_per_player == 256
     assert defaults.facts == 2048
     assert defaults.stack_objects == 32
+    assert defaults.relations == 1024
     assert ObservationConfig().limits == defaults
     assert {f"max_{name}" for name in defaults.as_dict()} == {
         name
@@ -56,7 +58,7 @@ def test_limit_defaults_and_layout_pickle() -> None:
     assert layout != managym.ObservationLayout(limits=limits, focus_objects=3)
     assert layout != managym.ObservationLayout(limits=limits, policy_history=True)
     assert layout != managym.ObservationLayout(focus_objects=3, policy_history=True)
-    assert ObservationConfig().model_dump()["max_relations"] == 256
+    assert ObservationConfig().model_dump()["max_relations"] == 1024
     assert ObservationConfig(max_relations=66).model_dump()["max_relations"] == 66
 
 
@@ -106,7 +108,7 @@ def test_relation_and_permanent_limits_reach_native_archive_and_policy(
 ) -> None:
     layout = managym.ObservationLayout()
     batch = managym.encode_observation_batch([crowded_board], layout)
-    assert layout.limits.relations == 256
+    assert layout.limits.relations == 1024
     tables = batch.tables()
     assert np.frombuffer(tables["relations"][1], np.int32).tolist() == [0, 66]
     assert np.frombuffer(tables["agent_permanents"][1], np.int32).tolist() == [0, 97]
@@ -131,14 +133,51 @@ def test_relation_and_permanent_limits_reach_native_archive_and_policy(
         ModelConfig(hidden_dim=16, num_attention_heads=2),
     ).eval()
     served = InferenceLayout.fastest("cpu", True, rows=2 if bucketed_shapes else 1)
+    strided = ObservationSpace(ObservationConfig(max_permanents_per_player=96))
     with policy.inference_scope(layout=served) as inference:
         with pytest.raises(
-            managym.ObservationCapacity, match="continuation relations 66 > 64"
+            managym.ObservationCapacity, match="agent_permanents 97 > 96"
         ):
-            evaluate_observation(inference, space, crowded_board)
-        # The baseline's serving path widens actions from one to the legal count.
-        probabilities, value = evaluate_observation(inference, runtime, crowded_board)
+            evaluate_observation(inference, strided, crowded_board)
+        # Serving widens actions from one to the legal count, and narrow relations.
+        probabilities, value = evaluate_observation(inference, space, crowded_board)
+        expected, _ = evaluate_observation(inference, runtime, crowded_board)
+    assert probabilities == pytest.approx(expected)
     assert len(probabilities) == len(crowded_board.action_space.actions) > 1
+    assert sum(probabilities) == pytest.approx(1.0)
+    assert np.isfinite(value)
+
+
+@pytest.mark.parametrize("bucketed_shapes", [False, True])
+@pytest.mark.parametrize("relations", [64, 256, 1024])
+def test_serving_widens_relations_for_a_trigger_heavy_offer(
+    crowded_board: managym.Observation,
+    relations: int,
+    bucketed_shapes: bool,
+) -> None:
+    frames = json.loads(crowded_board.continuation_json())
+    # One more row than the default holds when the saved limit is the default.
+    count = 1025 if relations == 1024 else 513
+    heavy = managym.Observation.from_json(
+        crowded_board.toJSON(), continuation_json=json.dumps(frames[:1] * count)
+    )
+    space = ObservationSpace(ObservationConfig(max_relations=relations))
+
+    batch = encode_policy_observations([heavy], space.layout)
+    assert batch.layout.limits.relations == max(relations, count)
+    assert np.frombuffer(batch.tables()["relations"][1], np.int32).tolist() == [
+        0,
+        count,
+    ]
+
+    policy = ActorCritic(
+        space,
+        ModelConfig(hidden_dim=16, num_attention_heads=2),
+    ).eval()
+    served = InferenceLayout.fastest("cpu", True, rows=2 if bucketed_shapes else 1)
+    with policy.inference_scope(layout=served) as inference:
+        probabilities, value = evaluate_observation(inference, space, heavy)
+    assert len(probabilities) == len(heavy.action_space.actions)
     assert sum(probabilities) == pytest.approx(1.0)
     assert np.isfinite(value)
 

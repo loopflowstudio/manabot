@@ -188,10 +188,23 @@ def encode_policy_observations(
     layout: managym.ObservationLayout,
     action_overflow: str = "error",
 ) -> managym.ObservationBatch:
-    """Encode complete offers, widening the action axis when a chooser needs it."""
-    count = max(len(obs.action_space.actions) for obs in observations)
-    if count > layout.limits.actions:
-        capacities = layout.limits.as_dict() | {"actions": count}
+    """Encode complete offers, widening their row limits when a chooser needs it.
+
+    A complete offer is every legal action and the continuation relations those
+    actions join, so ``actions`` and ``relations`` widen. No other limit does.
+    """
+    needed = {
+        "actions": max(
+            (len(obs.action_space.actions) for obs in observations), default=0
+        ),
+        "relations": max(
+            map(managym._managym._relation_count, observations), default=0
+        ),
+    }
+    capacities = layout.limits.as_dict()
+    widened = {name: n for name, n in needed.items() if n > capacities[name]}
+    if widened:
+        capacities |= widened
         layout = managym.ObservationLayout(
             limits=managym.ObservationLimits(**capacities),
             focus_objects=layout.focus_objects,
