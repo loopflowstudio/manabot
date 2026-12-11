@@ -1878,7 +1878,13 @@
               "effect": "ExileUntil",
               "player": {"Target": {"players": "Opponent"}},
               "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
-              "effects": [{"effect": "MayCast", "from": {"Objects": "Selected"}, "cost": "WithoutPayingManaCost"}]
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Selected"},
+                  "cost": "WithoutPayingManaCost"
+                }
+              ]
             }
           ]
         }
