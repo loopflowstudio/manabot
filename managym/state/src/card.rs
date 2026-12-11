@@ -4424,10 +4424,31 @@ impl PrintedCharacteristics {
     }
 
     pub fn spell_profiles(&self) -> impl Iterator<Item = SpellProfile> {
+        self.cast_profiles(true)
+    }
+
+    /// The spell profiles, skipping the morph scan when `may_morph` is false
+    /// (no card in the match has morph).
+    pub fn cast_profiles(&self, may_morph: bool) -> impl Iterator<Item = SpellProfile> {
+        debug_assert!(may_morph || self.morph().is_none());
         std::iter::once(SpellProfile::Front)
             .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
-            .chain(self.morph().map(|_| SpellProfile::FaceDown))
+            .chain(
+                may_morph
+                    .then(|| self.morph().map(|_| SpellProfile::FaceDown))
+                    .flatten(),
+            )
             .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
+    }
+
+    /// Whether this card has morph or suspend (CR 702.37a, 702.62a).
+    pub fn may_morph_or_suspend(&self) -> bool {
+        self.statics.iter().any(|ability| {
+            matches!(
+                ability,
+                StaticAbility::Morph(_) | StaticAbility::Suspend { .. }
+            )
+        })
     }
 
     pub fn inset_definition(&self, profile: SpellProfile) -> Option<&Arc<Self>> {

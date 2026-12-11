@@ -879,6 +879,7 @@ impl Game {
                 HistoryReads::definition(definition)
             };
             self.pool_history_reads.include(reads);
+            self.pool_morph_or_suspend |= printed.may_morph_or_suspend();
         }
         self.state.objects.push(object);
         self.state.object_to_permanent.push(None);

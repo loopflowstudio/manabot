@@ -1297,15 +1297,24 @@ impl Game {
                     object: self.state.object_of(card),
                 }),
         );
-        actions.extend(
-            self.state
-                .zone_cards(ZoneType::Hand, player)
-                .filter(|card| self.can_suspend(player, *card, locked))
-                .map(|card| Action::Suspend {
-                    player,
-                    object: self.state.object_of(card),
-                }),
+        debug_assert!(
+            self.pool_morph_or_suspend
+                || self
+                    .state
+                    .zone_cards(ZoneType::Hand, player)
+                    .all(|card| self.state[self.state.object_of(card)].suspend().is_none())
         );
+        if self.pool_morph_or_suspend {
+            actions.extend(
+                self.state
+                    .zone_cards(ZoneType::Hand, player)
+                    .filter(|card| self.can_suspend(player, *card, locked))
+                    .map(|card| Action::Suspend {
+                        player,
+                        object: self.state.object_of(card),
+                    }),
+            );
+        }
         actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
@@ -1575,7 +1584,7 @@ impl Game {
         // Preserve the original single-route Command. When routes overlap
         // for one face, each of its offers names its route, even if only one
         // survives the affordability check.
-        for profile in self.state[object].spell_profiles() {
+        for profile in self.state[object].cast_profiles(self.pool_morph_or_suspend) {
             let mut casts = self
                 .permitted_priority_casts(player, object, profile, rules)
                 .peekable();

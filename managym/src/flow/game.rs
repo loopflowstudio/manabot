@@ -2316,6 +2316,10 @@ impl Game {
 #[derive(Debug)]
 pub struct Game {
     pub(crate) pool_history_reads: super::history_reads::HistoryReads,
+    /// Whether any card in the match may have morph or suspend, so priority
+    /// skips scanning each hand card's statics for them. Always set for a
+    /// closed decklist, whose hidden cards a sampled world may replace.
+    pub(crate) pool_morph_or_suspend: bool,
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
@@ -2452,6 +2456,7 @@ impl Game {
                 self.state.clone_without_observation_events()
             },
             pool_history_reads: self.pool_history_reads,
+            pool_morph_or_suspend: self.pool_morph_or_suspend,
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
             staged_announced: Default::default(),
