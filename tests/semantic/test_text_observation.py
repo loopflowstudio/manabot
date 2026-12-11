@@ -5307,6 +5307,33 @@ def test_teferis_protection_reaches_text_as_the_casters_protection() -> None:
             submit_response(env, decision, decision.actions[0].reference)
 
 
+def test_absolute_virtue_static_protection_reaches_text_and_experience() -> None:
+    env = priority_root((), ("Absolute Virtue",))
+    controller = env.current_agent_index()
+    for viewer in (controller, 1 - controller):
+        projected = serialize_observation(env.observation_for_player(viewer))
+        holder, other = (
+            ("agent", "opponent") if viewer == controller else ("opponent", "agent")
+        )
+        [listed] = projected[holder]["effects"]
+        assert listed["description"] == "You: protection from each opponent"
+        assert listed["duration"] == "Indefinite"
+        assert not projected[other].get("effects")
+    # Both seats read the line, so it names the holder only under "affects",
+    # and a static's effect carries no duration to print.
+    for holder in ("You", "Opponent"):
+        decision = capture_text_decision(env)
+        [effect] = [
+            line
+            for line in decision.text.splitlines()
+            if "protection from" in line and line.startswith("Effect ")
+        ]
+        assert re.match(r"Effect \S+ protection from each opponent \(", effect), effect
+        assert effect.endswith(f"affects {holder} (record 1).")
+        if holder == "You":
+            submit_response(env, decision, decision.actions[0].reference)
+
+
 def test_a_chosen_behold_type_is_public_on_the_stack() -> None:
     """Celestial Reunion's chosen type reaches text, Observation and Scene."""
     env = priority_root(

@@ -321,9 +321,12 @@ After retrieval, both viewers know a minimum count of the revealed Lesson in
 hand without identifying a hand slot.
 [Experimental Scene graph](../docs/engine.md#experimental-scene-graph)
 
-The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
-before admission: complete equal payloads share one header and typed detail
-slice, with one explicit membership per original record. Controller, exact
+The policy input factors resolved `EffectRecords` and functioning static
+player-protection grants (`PlayerHas` with `GrantStatic(Protection(_))`) through
+`agent/shared_effects.rs` before admission: complete equal payloads share one
+header and typed detail slice, with one explicit membership per entry (static
+player protections use `Indefinite` duration and their source's timestamp,
+continuing the membership order after resolved records). Controller, exact
 source appearance, timestamps, fixed affected sets and duplicate edges survive.
 Public object IDs are joins; private object storage slots do not enter this view.
 The native encoder writes bounded arrays sized by `ObservationLimits`
