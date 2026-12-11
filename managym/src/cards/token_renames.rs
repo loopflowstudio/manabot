@@ -609,6 +609,27 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Condition::GraveyardAtLeast", None),
     (Variant, "Condition::LifeAtLeast", None),
     (Structure, "/Condition::LifeAtLeast", None),
+    (Variant, "Condition::PermanentsEnteredThisTurnAtLeast", None),
+    (
+        Structure,
+        "/Condition::PermanentsEnteredThisTurnAtLeast",
+        None,
+    ),
+    (
+        Variant,
+        "PlayerQuantity::CreaturesAttackedThisTurn",
+        Some("EffectValue::AttackedThisTurn"),
+    ),
+    (
+        Variant,
+        "Modification::ProtectionFromEverything",
+        Some("StaticAbility::Protection"),
+    ),
+    (
+        Variant,
+        "Modification::ProtectionFromOpponents",
+        Some("StaticAbility::Protection"),
+    ),
     (Variant, "Condition::OpponentControlsMoreCreatures", None),
     (Variant, "Condition::OpponentHasMoreCardsInHand", None),
     (Variant, "Condition::OpponentLostLifeThisTurnAtLeast", None),
@@ -1474,6 +1495,9 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
+    // The live record is `Modification::GrantStatic`, which has its own row.
+    ("token", "Modification::ProtectionFromEverything", None),
+    ("token", "Modification::ProtectionFromOpponents", None),
     ("token", "ReplacementEffect::SkipExtraTurn", None),
     ("token", "StaticAbility::SkipStep", None),
     (
@@ -2255,6 +2279,52 @@ mod tests {
                 !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
                 "{old}"
             );
+        }
+    }
+
+    #[test]
+    fn turn_history_and_player_protection_variants_keep_checkpoint_dispositions() {
+        for (kind, old, successor) in [
+            (Variant, "Condition::PermanentsEnteredThisTurnAtLeast", None),
+            (
+                Structure,
+                "/Condition::PermanentsEnteredThisTurnAtLeast",
+                None,
+            ),
+            (
+                Variant,
+                "PlayerQuantity::CreaturesAttackedThisTurn",
+                Some("EffectValue::AttackedThisTurn"),
+            ),
+            (
+                Variant,
+                "Modification::ProtectionFromEverything",
+                Some("StaticAbility::Protection"),
+            ),
+            (
+                Variant,
+                "Modification::ProtectionFromOpponents",
+                Some("StaticAbility::Protection"),
+            ),
+        ] {
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+        }
+        for old in [
+            "Modification::ProtectionFromEverything",
+            "Modification::ProtectionFromOpponents",
+        ] {
+            assert!(record_renames()
+                .iter()
+                .any(|(namespace, name, successor)| *namespace == "token"
+                    && name == old
+                    && successor.is_none()));
         }
     }
 

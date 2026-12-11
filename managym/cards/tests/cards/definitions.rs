@@ -2569,6 +2569,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Chrome Dome",
             "Cityscape Leveler",
             "Conciliator's Duelist",
+            "Devastating Onslaught",
             "Elrond, Moon-Reader",
             "Ennis, Debate Moderator",
             "Explosive Getaway",

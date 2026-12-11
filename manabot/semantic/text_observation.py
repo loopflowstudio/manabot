@@ -1554,7 +1554,12 @@ class _Renderer:
             if effect.source_registry_key is not None
             else ""
         )
-        return f"{until}{effect_phrase(effect)}{source}"
+        phrase = effect_phrase(effect)
+        # A player's grant is described as "You…" for the holder's own plate.
+        # Here "you" is the viewer, and the line already names who it affects.
+        if effect.modification == "GrantStatic":
+            phrase = phrase.removeprefix("You: ").removeprefix("You ")
+        return f"{until}{phrase}{source}"
 
     def _definitions_lines(self) -> list[str]:
         capture = self.capture

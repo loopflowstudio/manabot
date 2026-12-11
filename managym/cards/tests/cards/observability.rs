@@ -16,6 +16,7 @@
 //! an otherwise equal baseline.
 //! Viewer-safety tests check hidden cards change neither.
 
+use managym::state::card::SourceQuality;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay};
 
@@ -24,7 +25,7 @@ use crate::support::inspect::{current_object, zone_of};
 use crate::support::{
     game::{
         clear_summoning_sickness, deck, five_color_setup, five_color_unfunded_setup,
-        force_new_card_in_hand, move_to_hand, put_onto_battlefield, until_end_of_turn,
+        force_new_card_in_hand, move_to_hand, protection, put_onto_battlefield, until_end_of_turn,
         ur_lessons_setup, Scenario,
     },
     inspect::{card_of, library_card},
@@ -437,8 +438,6 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::CantActivatePowerUp),
         (true, Modification::CantCast(Box::default())),
-        (true, Modification::ProtectionFromEverything),
-        (true, Modification::ProtectionFromOpponents),
         permanent(Modification::Control),
         permanent(Modification::HasAbilitiesOfSource),
         permanent(Modification::SetName("Humble Merchant".into())),
@@ -1985,9 +1984,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AttackingYou(_) => "Condition::AttackingYou",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
-        Condition::PermanentsEnteredThisTurnAtLeast { .. } => {
-            "Condition::PermanentsEnteredThisTurnAtLeast"
-        }
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
@@ -2052,10 +2048,6 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::AttackedThisCombat(CardPredicate::creature()),
         Condition::AttackingYou(CardPredicate::creature()),
         Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
-        Condition::PermanentsEnteredThisTurnAtLeast {
-            predicate: CardPredicate::creature(),
-            count: 2,
-        },
         Condition::PermanentLeftThisTurn {
             who: Actor::You,
             nonland: false,
@@ -8319,4 +8311,34 @@ fn moment_of_reckoning_reoffers_the_same_mode_under_trivial_skipping() {
         "the viewer can repeat the selected mode or finish"
     );
     s.assert_exact_restore(|s| choose_mode(s, 0));
+}
+
+/// A player's granted protection reads as the same program a permanent's
+/// does, described by its holder.
+#[test]
+fn player_protection_records_share_the_permanent_grants_program() {
+    let observed = |quality| {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let grant = protection(quality);
+        apply(&mut s, Affected::Player(PlayerId(0)), grant.clone());
+        let permanent = on_permanent(&s, ogre);
+        apply(&mut s, permanent, grant);
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let player = observation.agent.effects[0].clone();
+        let granted = observation
+            .agent_permanents
+            .iter()
+            .find_map(|permanent| permanent.effects.first())
+            .expect("the permanent's grant")
+            .clone();
+        assert_eq!(player.modification, "GrantStatic");
+        assert_eq!(player.program, granted.program);
+        (player.program, player.description.unwrap())
+    };
+    let (everything, everything_text) = observed(SourceQuality::Everything);
+    let (opponents, opponents_text) = observed(SourceQuality::Opponents);
+    assert_ne!(everything, opponents);
+    assert_eq!(everything_text, "You: protection from everything");
+    assert_eq!(opponents_text, "You: protection from each opponent");
 }

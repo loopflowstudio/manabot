@@ -20,8 +20,8 @@ use crate::state::{
     },
     card::{
         BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
-        Keywords, ReplacementEffect, ReplacementZone, Restriction, Skipped, StaticAbility,
-        StaticRestriction, StaticScope,
+        Keywords, ReplacementEffect, ReplacementZone, Restriction, Skipped, SourceQuality,
+        StaticAbility, StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostChange, CostModification, CostSubject, ManaAmount},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -1220,10 +1220,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::PermanentEnteredThisTurn(predicate) => format!(
             "{} entered the battlefield under your control this turn",
             with_indefinite_article(&predicate_description(predicate, "permanent"))
-        ),
-        Condition::PermanentsEnteredThisTurnAtLeast { predicate, count } => format!(
-            "{count} or more {} entered the battlefield under your control this turn",
-            predicate_description(predicate, "permanents")
         ),
         Condition::AttackedThisTurn(predicate) => format!(
             "you attacked with {} this turn",
@@ -2844,12 +2840,6 @@ fn player_value_description(
             format!("the number of cards in {} graveyard", possessive())
         }
         PlayerQuantity::TurnsTaken => format!("the number of turns {player} has taken"),
-        PlayerQuantity::CreaturesAttackedThisTurn if *who == PlayerSelector::You => {
-            "the number of creatures you attacked with this turn".into()
-        }
-        PlayerQuantity::CreaturesAttackedThisTurn => {
-            format!("the number of creatures attacked with this turn by {player}")
-        }
     }
 }
 
@@ -4175,9 +4165,16 @@ fn continuous_description_in(
         {
             format!("{subject} can't block{until}")
         }
-        Modification::GrantStatic(ability) => {
-            format!("{subject} gains a static ability: {ability:?}{until}")
-        }
+        Modification::GrantStatic(ability) => match ability.as_ref() {
+            StaticAbility::Protection(quality) => {
+                let quality = match quality {
+                    SourceQuality::Opponents => "each opponent",
+                    quality => quality.wire_name(),
+                };
+                format!("{subject}: protection from {quality}{until}")
+            }
+            _ => format!("{subject} gains a static ability: {ability:?}{until}"),
+        },
         Modification::SwitchPt => format!("Switch {subject}'s power and toughness{until}"),
         Modification::AddSubtypes(subtypes) => format!(
             "{subject} becomes {} in addition to its other types{until}",
@@ -4358,12 +4355,6 @@ fn continuous_description_in(
             predicate_description(spells, "spells")
         ),
         Modification::Hexproof => format!("{subject} has hexproof{until}"),
-        Modification::ProtectionFromEverything => {
-            format!("{subject}: protection from everything{until}")
-        }
-        Modification::ProtectionFromOpponents => {
-            format!("{subject}: protection from each opponent{until}")
-        }
         Modification::Control => {
             format!("You control {}{until}", subject.to_lowercase())
         }

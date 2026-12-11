@@ -681,6 +681,15 @@ impl ValueEnv for GameValueEnv<'_> {
                 };
                 Some(aggregate.properties(value.into_iter()))
             }
+            // The enchanted creature's power, live or last known. A static
+            // reads the present host through the general arm below.
+            ObjectSelector::Attached if self.frame.is_some() => Some(
+                aggregate.properties(
+                    game.frame_attached_object(self.frame?)
+                        .and_then(live_or_lki)
+                        .into_iter(),
+                ),
+            ),
             ObjectSelector::Triggering => Some(
                 aggregate.properties(
                     self.triggering
@@ -833,13 +842,16 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 
     fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
-        if self.game.state.turn.active_player != self.controller {
+        let turn = &self.game.state.turn;
+        if turn.active_player != self.controller {
             return 0;
         }
-        self.game
-            .state
-            .turn
-            .attacks_this_turn
+        // The default predicate counts every declared attacker, including one
+        // that has since left or phased out, without a history lookup.
+        if predicate.is_default() {
+            return turn.attacks_this_turn.len();
+        }
+        turn.attacks_this_turn
             .iter()
             .filter(|&&(object, _)| {
                 self.game
@@ -2059,18 +2071,31 @@ impl Game {
     }
 
     /// The permanent the resolving ability's Aura or Equipment is attached
-    /// to as it resolves (CR 608.2h). Once the source leaves, read its
-    /// last attachment, falling back to the attachment paid as a cost.
+    /// to as it resolves, if that permanent is still here.
     pub(crate) fn frame_attached(&self, frame: &EffectFrame) -> Option<PermanentId> {
-        let source = frame.source_ref()?;
-        if let Ok(permanent) = self.lookup_current_permanent(source) {
-            return self.attached_permanent(permanent);
+        self.lookup_current_permanent(self.frame_attached_object(frame)?)
+            .ok()
+    }
+
+    /// The object that ability's source is attached to, which may have left.
+    /// A source that left with no last known information falls back to the
+    /// attachment paid as a cost.
+    fn frame_attached_object(&self, frame: &EffectFrame) -> Option<ObjectId> {
+        self.attachment_of(frame.source_ref()?)
+            .unwrap_or(frame.attached)
+    }
+
+    /// What `source` is attached to, or was as it left the battlefield
+    /// (CR 303.4, 608.2h). `None` when neither is known.
+    fn attachment_of(&self, source: ObjectId) -> Option<Option<ObjectId>> {
+        match self.lookup_current_permanent(source) {
+            Ok(id) => Some(self.state.permanents[id].as_ref()?.attached_object()),
+            Err(_) => Some(
+                self.object_lki(source)?
+                    .attached_to
+                    .and_then(AttachmentTarget::object),
+            ),
         }
-        let attached = match self.object_lki(source) {
-            Some(lki) => lki.attached_to.and_then(AttachmentTarget::object),
-            None => frame.attached,
-        }?;
-        self.lookup_current_permanent(attached).ok()
     }
 
     /// The player the resolving ability's Aura enchants, or enchanted as it
@@ -4523,9 +4548,11 @@ impl Game {
                         }
                         _ => return None,
                     }],
-                    // The permanent that triggered the ability, or what it
+                    // The triggering or enchanted permanent, or what it
                     // last was if it has left (CR 608.2h, 707.2).
-                    ObjectSelector::Triggering => vec![self.select_one_or_lki(of, frame)?],
+                    ObjectSelector::Triggering | ObjectSelector::Attached => {
+                        vec![self.select_one_or_lki(of, frame)?]
+                    }
                     selector => self.select(selector, frame),
                 };
                 if copied.is_empty() {
@@ -5812,16 +5839,17 @@ impl Game {
     ) -> Vec<ObjectId> {
         match selector {
             ObjectSelector::This => frame.source_ref().into_iter().collect(),
-            ObjectSelector::Triggering | ObjectSelector::Remembered => self
-                .select_one_or_lki(selector, frame)
-                .into_iter()
-                .collect(),
+            ObjectSelector::Triggering | ObjectSelector::Remembered | ObjectSelector::Attached => {
+                self.select_one_or_lki(selector, frame)
+                    .into_iter()
+                    .collect()
+            }
             _ => self.select(selector, frame),
         }
     }
 
-    /// The first object `what` names. A triggering or remembered permanent
-    /// that has left is read as it last existed (CR 608.2h), for verbs that use its
+    /// The first object `what` names. A triggering, remembered or enchanted
+    /// permanent that has left is read as it last existed (CR 608.2h), for verbs that use its
     /// characteristics: a copy's values, a damage source.
     fn select_one_or_lki(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<ObjectId> {
         if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (what, frame.context) {
@@ -5829,16 +5857,18 @@ impl Game {
                 .permanent_object(id)
                 .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object));
         }
-        if *what == ObjectSelector::Remembered {
-            return frame
+        let known = |&object: &ObjectId| {
+            self.state.live(object).is_some() || self.object_lki(object).is_some()
+        };
+        match what {
+            ObjectSelector::Remembered => frame
                 .remembered
                 .iter()
                 .map(|binding| binding.object)
-                .find(|&object| {
-                    self.state.live(object).is_some() || self.object_lki(object).is_some()
-                });
+                .find(known),
+            ObjectSelector::Attached => self.frame_attached_object(frame).filter(known),
+            _ => self.select(what, frame).into_iter().next(),
         }
-        self.select(what, frame).into_iter().next()
     }
 
     /// The objects a selector names as the instruction resolves. A `Chosen`
@@ -6329,10 +6359,10 @@ impl Game {
         let Some(permanent) = self.state.permanents[aura].as_ref() else {
             return;
         };
-        let controller = permanent.controller;
+        let source = self.targeting_source(permanent.controller, permanent.object);
         let legal = self.state[permanent.object]
             .enchant()
-            .is_some_and(|enchant| self.can_enchant_player(player, enchant, controller));
+            .is_some_and(|enchant| self.can_enchant_player(player, enchant, &source));
         if legal {
             self.attach(aura, AttachmentTarget::of_player(player));
         }
@@ -6447,10 +6477,10 @@ impl Game {
                             )
                     })
             }
-            // Protection from everything: no spell or ability can target
-            // the player, theirs included (CR 702.16b, 702.16j).
+            // A protected player can't be targeted by a matching source,
+            // their own included unless the quality is opponents (CR 702.16b).
             Target::Player(player)
-                if self.player_protected_from(player, Some(controller))
+                if self.player_protected_from(player, source)
                     || (player != controller
                         && self.player_has(player, &Modification::Hexproof)) =>
             {
@@ -6668,15 +6698,14 @@ impl Game {
         }
     }
 
-    /// Whether `target` is the permanent `source` is attached to now.
+    /// Whether `target` is the permanent `source` is, or was last, attached to.
     fn target_is_sources_host(&self, target: Target, source: Option<AbilitySource>) -> bool {
         let (Target::Permanent(target), Some(source)) = (target, source) else {
             return false;
         };
-        self.state
-            .permanent_of(source.object())
-            .and_then(|id| self.attached_permanent(id))
-            == Some(target)
+        self.attachment_of(source.object())
+            .flatten()
+            .is_some_and(|host| self.permanent_object(target) == Some(host))
     }
 
     fn target_is_source(
