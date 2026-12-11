@@ -7170,14 +7170,25 @@ fn bounty_takes_no_extra_turn_without_a_whale_or_after_one_was_begun() {
     assert_eq!(bounty_hit(true, 1), (1, 0));
 }
 
+fn whales_in(s: &Scenario, zone: ZoneType) -> usize {
+    let game = s.game();
+    game.state
+        .zones
+        .zone_objects(zone, PlayerId(0))
+        .iter()
+        .filter(|id| game.state[**id].name == "Humpback Whales")
+        .count()
+}
+
 #[test]
 fn bounty_enters_and_fetches_a_whale_from_the_library() {
     let mut s = five_color_setup(&["H.M.S. Bounty, Unlikely Timeship", "Humpback Whales"]);
-    let before = s.zone_size(0, ZoneType::Hand);
-    play_out(&mut s, "H.M.S. Bounty, Unlikely Timeship", None, &[]);
-    let after = s.zone_size(0, ZoneType::Hand);
-    assert!(after >= before, "the search finds at most one card");
-    assert_eq!(s.battlefield_permanents_named(0, "H.M.S. Bounty, Unlikely Timeship").len(), 1);
+    let (hand, library) = (whales_in(&s, ZoneType::Hand), whales_in(&s, ZoneType::Library));
+    assert!(library > 0, "a Whale is in the library");
+    put_on_stack(&mut s, "H.M.S. Bounty, Unlikely Timeship", None, &[]);
+    settle_taking(&mut s);
+    assert_eq!(whales_in(&s, ZoneType::Hand), hand + 1, "accepting fetches a Whale");
+    assert_eq!(whales_in(&s, ZoneType::Library), library - 1);
 }
 
 /// The nonland card Q exiled, which now carries "Exile a card from your hand".
@@ -7398,6 +7409,14 @@ fn infinite_diversity_ignores_borg_creatures() {
     let (lost, exiled) = infinite_diversity_total_damage(&["Gray Ogre", "Collective Drone"]);
     assert_eq!(lost, 3);
     assert_eq!(exiled, 2);
+}
+
+#[test]
+fn infinite_diversity_excludes_a_changeling_because_it_is_a_borg() {
+    // CR 702.73a: a changeling has every creature type, Borg included, so it
+    // is not a non-Borg creature and adds nothing beside the Ogre's one type.
+    let (lost, _) = infinite_diversity_total_damage(&["Gray Ogre", "Chomping Changeling"]);
+    assert_eq!(lost, 3);
 }
 
 #[test]
