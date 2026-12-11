@@ -975,7 +975,10 @@ impl ReplacementCandidate {
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
             ReplacementEffect::Skip { .. } => "Skip it".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
-                format!("Discard into {to:?} instead")
+                format!(
+                    "Discard into {} instead",
+                    crate::agent::ability_description::zone_word(*to)
+                )
             }
             ReplacementEffect::DrawInstead { .. } => "Replace the draw".into(),
             ReplacementEffect::ConniveInstead { .. } => "Replace the connive".into(),
@@ -1059,7 +1062,10 @@ impl ReplacementCandidate {
                 ..
             } => format!("Place {multiplier} times the counters, plus {additional}"),
             ReplacementEffect::AsEntersChoose { kind, .. } => {
-                format!("Choose {kind:?} as this enters")
+                format!(
+                    "{} as this enters",
+                    crate::agent::ability_description::value_choice_description(kind)
+                )
             }
             ReplacementEffect::AsTransforms(_) => "As this transforms".into(),
             ReplacementEffect::AsEntersMove { how, .. } => match how {

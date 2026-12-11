@@ -334,6 +334,54 @@ def test_suspected_creature_reaches_text_without_rust_debug() -> None:
     assert "StaticRestriction" not in text
 
 
+# Rust `Debug` names that once reached model text.
+_RUST_DEBUG = re.compile(
+    r"StaticAbility|ObjectClause|ZoneSet|CardPredicate|CastChoices|CostComponent"
+    r"|PlayTerms|EffectiveTrigger|GrantKey|AbilityGrant|\w::\w|Some\("
+)
+
+
+def test_an_authored_static_grant_reads_as_card_text() -> None:
+    env = priority_root(("Rancor",), ("Steelclad Spirit", "Forest", "Gray Ogre"))
+    _choose(env, "(Rancor)")
+    _choose(env, "(Gray Ogre)")
+    text = _advance_quietly(env, lambda d: "Effect 1:" in d.text).text
+    assert "gains ‘This can attack as though it didn't have defender’" in text
+    assert not _RUST_DEBUG.search(text)
+
+
+def test_a_resolution_choice_states_what_may_be_chosen() -> None:
+    env = priority_root(("Cycle of Renewal",), ("Forest",) * 3)
+    _choose(env, "(Cycle of Renewal)")
+    text = _advance_quietly(env, lambda d: "choice:" in d.text).text
+    assert "choice: Choose a land you control;" in text
+    assert not _RUST_DEBUG.search(text)
+
+
+def test_a_departed_creature_keeps_its_granted_triggers_as_text() -> None:
+    env = priority_root(
+        ("Astrologian's Planisphere", "Fling"),
+        ("Island",) * 5 + ("Mountain",) * 3,
+    )
+    _choose(env, "(Astrologian's Planisphere)")
+    _advance_quietly(
+        env,
+        lambda d: (
+            not env.observation_for_player(0).stack_objects
+            and any(a.description.endswith("(Fling)") for a in d.actions)
+            and "(Hero Token)" in d.text
+        ),
+    )
+    _choose(env, "(Fling)")
+    _choose(env, "(Hero Token)")
+    _choose(env, "Sacrifice Hero Token")
+    text = _advance_quietly(env, lambda d: "last known characteristics" in d.text).text
+    assert "last known characteristics: Hero Token; creature — Hero Wizard;" in text
+    assert "granted ‘Whenever you cast a noncreature spell," in text
+    assert "granted ‘Whenever you draw your third card each turn," in text
+    assert not _RUST_DEBUG.search(text)
+
+
 def test_waiting_mana_trigger_reaches_text() -> None:
     """Molten Tide's "whenever you tap a Mountain for mana" waits as delayed
     event 9; capture admission must accept it and the text names it."""
