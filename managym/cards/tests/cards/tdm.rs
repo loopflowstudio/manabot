@@ -9775,3 +9775,42 @@ fn taigam_external_removal_of_the_last_time_counter_offers_the_cast() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
 }
+
+/// CR 122.6, 101.2: a Dragon that can't have counters put on it takes none,
+/// so Call the Spirit Dragons' five counters fall on four Dragons and nobody
+/// wins.
+#[test]
+fn call_the_spirit_dragons_skips_a_dragon_that_cant_have_counters() {
+    let mut s = five_color_unfunded_setup(&[
+        "Call the Spirit Dragons",
+        "Armament Dragon",
+        "Savage Ventmaw",
+        "Dirgur Island Dragon",
+        "Twinflame Tyrant",
+        "Scavenger Regent",
+        "Blossombind",
+    ]);
+    s.force_permanent_on_battlefield(0, "Call the Spirit Dragons");
+    let [armament, ventmaw, island, tyrant, regent] = [
+        "Armament Dragon",
+        "Savage Ventmaw",
+        "Dirgur Island Dragon",
+        "Twinflame Tyrant",
+        "Scavenger Regent",
+    ]
+    .map(|name| s.force_permanent_on_battlefield(0, name));
+    let bind = force_new_card_in_hand(&mut s, 0, "Blossombind");
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bind);
+    assert!(s.choose_target(Target::Permanent(ventmaw)));
+    settle(&mut s);
+    call_the_spirit_dragons_upkeep(&mut s, &[armament, island, regent, tyrant, ventmaw]);
+    assert_eq!(counters(&s, ventmaw), 0);
+    let total: i32 = [armament, island, tyrant, regent]
+        .map(|id| counters(&s, id))
+        .iter()
+        .sum();
+    assert_eq!(total, 4);
+    assert!(!s.game().is_game_over());
+}
