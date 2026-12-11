@@ -8281,6 +8281,12 @@ fn maelstrom_mana_casts_dragons_and_omens_only_and_finds_a_dragon() {
     select_card(&mut s, dragon);
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, dragon)), Some(ZoneType::Hand));
+    let definition = s.game().state[now(&s, dragon)].definition_id;
+    assert_eq!(
+        s.game().state.players[0].known_hand.get(&definition),
+        Some(&1),
+        "the revealed Dragon is public to the opponent"
+    );
 }
 
 #[test]
@@ -8448,6 +8454,24 @@ fn stormscale_scion_storms_once_per_earlier_spell_and_its_copies_pump_each_other
     let scions = s.battlefield_permanents_named(0, "Stormscale Scion");
     assert_eq!(scions.len(), 3);
     assert_eq!(observed(&s, scions[0]).power, 6);
+}
+
+/// CR 702.40a: storm counts every spell cast before it this turn, whoever
+/// cast it.
+#[test]
+fn stormscale_scion_counts_an_opponents_earlier_spell() {
+    let mut s = funded(&["Stormscale Scion", "Raging Goblin", "Lightning Bolt"]);
+    cast_new(&mut s, "Raging Goblin");
+    s.pass_priority();
+    s.set_player_mana_pool(1, "R");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    cast_new(&mut s, "Stormscale Scion");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Stormscale Scion").len(), 3);
 }
 
 #[test]
