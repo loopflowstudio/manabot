@@ -1442,6 +1442,13 @@ impl TrackedState {
         self.state.turn.cleanup_priority = value;
     }
 
+    /// Leave the current step for a new cleanup step (CR 725.1d).
+    pub(super) fn start_cleanup(&mut self) {
+        self.note_turn_or_stack_write();
+        self.revisions.speed_and_step += 1;
+        self.state.turn.start_cleanup();
+    }
+
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
     pub(super) fn advance_step_from(&mut self, step: usize, skips: [bool; 2]) {

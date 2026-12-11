@@ -4481,6 +4481,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         waterbend => [column(Card, card::PERMISSION_WATERBEND)],
         flashback => [FactOccurrence(FactKind::EffectProgram)],
         follows_source_controller => [FactOccurrence(FactKind::EffectProgram)],
+        harmonize => [FactOccurrence(FactKind::EffectProgram)],
         on_adventure => [FactOccurrence(FactKind::EffectProgram)],
         prepared => [FactOccurrence(FactKind::EffectProgram)],
         face_down => [FactOccurrence(FactKind::EffectProgram)],

@@ -135,6 +135,9 @@ pub(crate) struct CastPrice {
     pub enters_with: Option<CounterKind>,
     pub warped: bool,
     pub cost_increase: Option<ManaCost>,
+    /// Harmonize shares flashback's exit replacement but not its name or its
+    /// creature tap (CR 702.180a), so equal prices stay two routes.
+    pub harmonize: bool,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -470,6 +473,7 @@ impl Game {
             enters_with: permission.and_then(|p| p.terms().enters_with),
             warped: cast.alternative == Some(CastAlternative::Warp),
             cost_increase: permission.and_then(|p| p.terms().cost_increase.clone()),
+            harmonize: permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Harmonize),
         }
     }
 

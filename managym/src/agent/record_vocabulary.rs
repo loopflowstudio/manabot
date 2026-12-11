@@ -948,6 +948,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             cost_increase: Some(&ManaCost::parse("{1}")),
             lands_enter_tapped: true,
             warped: true,
+            harmonize: true,
         },
     );
     register_rules(

@@ -290,7 +290,7 @@ impl Game {
             self.state.turn.current_step_kind()
         };
         self.on_step_end(step);
-        self.state.turn.start_cleanup();
+        self.state.start_cleanup();
     }
 
     /// A skipped step has no turn-based actions, triggers or priority.

@@ -1291,6 +1291,11 @@ class _Renderer:
             terms.append("they put a lore counter on its source this turn")
         if permission.flashback:
             terms.append("with flashback, exiling the spell when it leaves the stack")
+        if permission.harmonize:
+            terms.append(
+                "with harmonize, optionally tapping a creature to reduce it, "
+                "exiling the spell when it leaves the stack"
+            )
         if permission.on_adventure:
             terms.append("permanent spell only")
         if permission.this_turn:

@@ -512,7 +512,8 @@ impl Projection<'_> {
                 Some(
                     PendingChoice::Pay { player, .. }
                     | PendingChoice::FreeCastChoice { player, .. }
-                    | PendingChoice::CastCostChoice { player, .. },
+                    | PendingChoice::CastCostChoice { player, .. }
+                    | PendingChoice::HarmonizeTap { player, .. },
                 ) => Some(*player),
                 _ => None,
             },

@@ -59,6 +59,7 @@ export interface CastPermission {
   waterbend?: boolean;
   foretold?: boolean;
   flashback?: boolean;
+  harmonize?: boolean;
   follows_source_controller?: boolean;
   on_adventure?: boolean;
   /** This exact exiled copy stays prepared while linked to its source. */
@@ -448,6 +449,8 @@ export interface StackEntryView {
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** The keyword whose alternative cost paid for the spell, such as `Harmonize`. */
+  cast_with?: string;
   /** The creature type chosen as the spell was cast. */
   chosen_creature_type?: string | null;
 }

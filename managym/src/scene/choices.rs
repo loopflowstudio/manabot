@@ -2298,7 +2298,9 @@ impl<'game> Projection<'game> {
                             if price.warped {
                                 terms.extend(program(&PlayKeyword::Warp)?);
                             }
-                            if price.leave_stack == LeaveStack::Exile {
+                            if price.harmonize {
+                                terms.extend(program(&PlayKeyword::Harmonize)?);
+                            } else if price.leave_stack == LeaveStack::Exile {
                                 match route {
                                     Some(PlayRoute::SelfCard(_)) => {
                                         terms.push(TextTerm::PrintedFlashback.word());

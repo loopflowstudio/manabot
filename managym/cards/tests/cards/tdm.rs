@@ -8,7 +8,7 @@ use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_unfunded_setup,
         force_new_card_in_hand, move_card, move_to_hand, pin_library_top, plant_in_graveyard,
-        response_priority_setup, set_counters, until_end_of_turn, Scenario,
+        player_effect, response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         can_cast, can_play_land, card_of, counters_of, hand, keywords, library_card, now, observed,
@@ -24,8 +24,8 @@ use managym::agent::observation::Observation;
 use managym::flow::combat::AttackTarget;
 use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
-use managym::state::card::{CardType, Keyword};
-use managym::state::effect::Modification;
+use managym::state::card::{CardType, Keyword, Restriction, StaticAbility, StaticScope};
+use managym::state::effect::{EffectDuration, Modification};
 use managym::state::game_object::{ObjectId, PermanentId, Target};
 use managym::state::permanent::CounterKind;
 use managym::state::{
@@ -3120,4 +3120,210 @@ fn naga_renew_copies_a_token_s_original_characteristics() {
     renew_naga(&mut s, goblin);
     assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
     assert_eq!(s.game().characteristics(goblin).pt(), (2, 2));
+}
+
+/// CR 107.1b, 702.180a: a 0-power creature may be tapped and reduces nothing.
+#[test]
+fn harmonize_may_tap_a_zero_power_creature() {
+    let (mut s, card, creatures) =
+        harmonize_board("Channeled Dragonfire", &["Wall of Stone"], "RRCCCCC");
+    let (wall, wall_card) = creatures[0];
+    harmonize(&mut s, card, Some(wall_card));
+    target_opponent(&mut s);
+    assert!(tapped(&s, wall));
+    assert_eq!(top_spell(&s).spent.total(), 7);
+}
+
+/// Routes `player` is offered for the graveyard `card`.
+fn cast_routes(s: &Scenario, card: ObjectId) -> usize {
+    s.action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::CastSpell { object, .. } if *object == card))
+        .count()
+}
+
+/// The granted harmonize ends at cleanup; the printed one stays.
+#[test]
+fn songcrafter_mage_grant_expires_at_cleanup() {
+    let mut s = five_color_unfunded_setup(&["Songcrafter Mage", "Unending Whisper"]);
+    let whisper = plant_in_graveyard(&mut s, 0, "Unending Whisper");
+    let whisper = now(&s, whisper);
+    enter_and_settle(&mut s, "Songcrafter Mage");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "UCCCCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(cast_routes(&s, whisper), 1);
+}
+
+/// CR 721.4: an Omen card in a graveyard is only its creature card, so
+/// Songcrafter Mage has nothing to target.
+#[test]
+fn songcrafter_mage_cannot_grant_harmonize_to_an_omen_creature_card() {
+    let name = "Disruptive Stormbrood";
+    let mut s = five_color_unfunded_setup(&["Songcrafter Mage", name]);
+    let card = plant_in_graveyard(&mut s, 0, name);
+    let card = now(&s, card);
+    enter_and_settle(&mut s, "Songcrafter Mage");
+    s.set_player_mana_pool(0, "GGGGGGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card));
+}
+
+/// CR 119.8: while life can't change, only X = 0 is payable.
+#[test]
+fn krumar_initiate_cannot_pay_life_that_cant_change() {
+    let mut s = five_color_unfunded_setup(&["Krumar Initiate"]);
+    let initiate = s.force_permanent_on_battlefield(0, "Krumar Initiate");
+    clear_summoning_sickness(&mut s, initiate);
+    player_effect(
+        &mut s,
+        0,
+        Modification::LifeTotalCantChange,
+        EffectDuration::Indefinite,
+    );
+    s.set_player_mana_pool(0, "BCCCC");
+    activate(&mut s, initiate, 0);
+    // The only announcement left is X = 0, which is taken without a choice.
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode > 0)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.life(0), 20);
+    assert_eq!(plus_one(&s, initiate), 0);
+    assert!(spirits(&s, 0).is_empty());
+}
+
+fn forbid_sacrifice(s: &mut Scenario, permanent: PermanentId) {
+    let ability = StaticAbility::restriction(StaticScope::This, Restriction::CantBeSacrificed);
+    until_end_of_turn(s, permanent, Modification::GrantStatic(Box::new(ability)));
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+/// CR 118.3: a permanent that can't be sacrificed can't pay "sacrifice this",
+/// for an ability or for a Treasure's mana.
+#[test]
+fn cant_be_sacrificed_stops_sacrifice_this_costs() {
+    let (mut s, card) = renew_setup(
+        "Agent of Kotis",
+        &["Kheru Goldkeeper", "Evolving Wilds", "Hill Giant"],
+        "UUUU",
+    );
+    let kheru = s.force_permanent_on_battlefield(0, "Kheru Goldkeeper");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    renew(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(kheru)));
+    }
+    settle(&mut s);
+    let treasure = s.battlefield_permanents_named(0, "Treasure Token")[0];
+    let wilds = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    // {3}{R}: only the Treasure makes the red.
+    s.set_player_mana_pool(0, "CCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let activates = |s: &Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == wilds))
+    };
+    assert!(activates(&s));
+    assert!(can_cast(&s, giant));
+    forbid_sacrifice(&mut s, wilds);
+    forbid_sacrifice(&mut s, treasure);
+    assert!(!activates(&s));
+    assert!(!can_cast(&s, giant));
+}
+
+/// A Hill Giant with a decayed counter, about to attack.
+fn decayed_giant() -> (Scenario, PermanentId) {
+    let mut s = five_color_unfunded_setup(&["Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::Decayed, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, giant)
+}
+
+/// CR 702.147a: the attack trigger makes a delayed trigger, so losing decayed
+/// after it resolves doesn't save the attacker; CR 101.2 does.
+#[test]
+fn decayed_sacrifices_even_after_it_is_lost() {
+    for protected in [false, true] {
+        let (mut s, giant) = decayed_giant();
+        declare(&mut s, giant);
+        resolve_top(&mut s);
+        set_counters(&mut s, giant, CounterKind::Decayed, 0);
+        assert!(!keywords(&s, giant).has(Keyword::Decayed));
+        if protected {
+            forbid_sacrifice(&mut s, giant);
+        }
+        s.advance_to_step(StepKind::Main);
+        let survivors = s.battlefield_permanents_named(0, "Hill Giant").len();
+        assert_eq!(survivors, usize::from(protected));
+    }
+}
+
+/// Lost before attackers are declared, decayed neither triggers nor lingers.
+#[test]
+fn decayed_lost_before_attacking_does_not_sacrifice() {
+    let (mut s, giant) = decayed_giant();
+    set_counters(&mut s, giant, CounterKind::Decayed, 0);
+    declare(&mut s, giant);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.advance_to_step(StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+}
+
+/// CR 508.4: a creature that entered attacking was never declared, so a
+/// decayed counter on it triggers nothing.
+#[test]
+fn decayed_ignores_a_creature_that_entered_attacking() {
+    let (mut s, _) = zurgo_mobilized(&[]);
+    for token in warriors(&s, 0) {
+        set_counters(&mut s, token, CounterKind::Decayed, 1);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.advance_to_step(StepKind::Main);
+    assert_eq!(warriors(&s, 0).len(), 2);
+}
+
+/// Ending the turn during your end step (CR 725.1d) leaves it: with priority
+/// in that cleanup step, the Warriors can be sacrificed again.
+#[test]
+fn ending_the_turn_in_the_end_step_turns_zurgos_protection_off() {
+    let (mut s, _) = zurgo_mobilized(&[
+        "Sundial of the Infinite",
+        "Hobgoblin, Mantled Marauder",
+        "Altar's Reap",
+    ]);
+    let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    s.force_permanent_on_battlefield(0, "Hobgoblin, Mantled Marauder");
+    let reap = force_new_card_in_hand(&mut s, 0, "Altar's Reap");
+    // Over the hand limit, so cleanup discards and Hobgoblin triggers.
+    while hand(&s, 0).len() < 8 {
+        force_new_card_in_hand(&mut s, 0, "Forest");
+    }
+    s.advance_to_step(StepKind::End);
+    s.set_player_mana_pool(0, "C");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, sundial, 0);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        choose(
+            &mut s,
+            |a| !matches!(a, Action::SelectCard { object, .. } if *object == reap),
+        );
+    }
+    assert_eq!(s.game().state.turn.current_step_kind(), StepKind::Cleanup);
+    s.set_player_mana_pool(0, "BC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, reap);
+    // Zurgo, Hobgoblin and the Warriors (offered as one) can all pay.
+    assert_eq!(s.action_space().actions.len(), 3);
 }

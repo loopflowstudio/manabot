@@ -277,6 +277,8 @@ pub struct CastPermissionData {
     pub follows_source_controller: bool,
     #[serde(default)]
     pub flashback: bool,
+    #[serde(default)]
+    pub harmonize: bool,
     /// Permanent sustaining this permission.
     #[serde(default)]
     pub source_permanent_id: Option<i32>,
@@ -2386,7 +2388,9 @@ impl Observation {
                 _ => None,
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
-            flashback: matches!(stack_object, StackObject::Spell(spell) if spell.leave_stack == LeaveStack::Exile),
+            flashback: matches!(stack_object, StackObject::Spell(spell)
+                if spell.leave_stack == LeaveStack::Exile
+                    && !spell.spent.was_cast_with(crate::state::permission::PlayKeyword::Harmonize)),
             chosen_creature_type: match stack_object {
                 StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
                 _ => None,

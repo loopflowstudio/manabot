@@ -1802,6 +1802,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "foretold": "foretold, face down",
         "follows_source_controller": "permission follows the controller of <source>",
         "flashback": "with flashback, exiling the spell when it leaves the stack",
+        "harmonize": "with harmonize, optionally tapping a creature to reduce it, "
+        "exiling the spell when it leaves the stack",
         "on_adventure": "permanent spell only",
         "prepared": "prepared copy, kept while linked to its source",
         "face_down": "face down in exile",
@@ -5208,9 +5210,7 @@ def _choose_until(env: managym.Env, done: str, *wordings: str) -> None:
         actions = capture_text_decision(env).actions
         if any(done in action.description for action in actions):
             return
-        wording = next(
-            w for w in wordings if any(w in a.description for a in actions)
-        )
+        wording = next(w for w in wordings if any(w in a.description for a in actions))
         _choose(env, wording)
     raise AssertionError(f"{done} never offered")
 

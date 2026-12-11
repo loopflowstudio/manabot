@@ -18,6 +18,7 @@ use crate::{
         game_object::{ObjectId, PermanentId},
         mana::{Mana, ManaCost},
         permanent::CounterKind,
+        permission::PlayKeyword,
         player::{DecklistMode, GameSetup, ManaPayment, PlayerConfig},
     },
 };
@@ -310,6 +311,45 @@ fn flashback_fixture(card: &str, mana: &str, iroh: bool) -> (Game, ObjectId) {
         .add(&Mana::parse(mana), None);
     game.scenario_refresh_priority().unwrap();
     (game, object)
+}
+
+#[test]
+fn a_harmonize_offer_sits_beside_flashback_and_its_tap_has_a_payer() {
+    // Iroh grants flashback; the printed harmonize keeps its own name.
+    let (mut game, object) = flashback_fixture("Channeled Dragonfire", "7RR", true);
+    let scene = project(&game).unwrap().admit().unwrap();
+    let actions = &game.action_space().unwrap().actions;
+    let harmonize = program(&PlayKeyword::Harmonize).unwrap();
+    let (named, other): (Vec<_>, Vec<_>) = offers(&scene)
+        .filter(|offer| {
+            matches!(
+                actions[offer.offered.unwrap()],
+                Action::CastSpell { object: card, .. } if card == object
+            )
+        })
+        .partition(|offer| {
+            offer
+                .literal
+                .windows(harmonize.len())
+                .any(|window| window == harmonize)
+        });
+    let ([offer], [flashback]) = (&named[..], &other[..]) else {
+        panic!("expected one harmonize and one flashback offer")
+    };
+    assert!(!offer.literal.contains(&TextTerm::PrintedFlashback.word()));
+    assert!(flashback
+        .literal
+        .contains(&TextTerm::GrantedFlashback.word()));
+    game.step(offer.offered.unwrap()).unwrap();
+    assert!(matches!(
+        game.pending_choice,
+        Some(PendingChoice::HarmonizeTap { .. })
+    ));
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(scene
+        .nodes
+        .iter()
+        .any(|node| matches!(&node.data, NodeData::Player(player) if player.payer != 0)));
 }
 
 fn flashback_nodes(scene: &Scene) -> impl Iterator<Item = &Node> {

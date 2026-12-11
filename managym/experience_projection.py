@@ -88,6 +88,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "foretold",
         "flashback",
         "follows_source_controller",
+        "harmonize",
         "on_adventure",
         "prepared",
         "face_down",
@@ -698,6 +699,7 @@ def stack_entries(
             else None,
             "from_prepared": entry.from_prepared,
             "flashback": entry.flashback,
+            "cast_with": entry.cast_with,
             "chosen_creature_type": entry.chosen_creature_type,
         }
         for entry in entries
