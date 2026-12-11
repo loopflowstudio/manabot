@@ -2806,6 +2806,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         &[
             "Codie, Vociferous Codex",
             "Ether",
+            "Glimpse of Nature",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",

@@ -287,7 +287,7 @@ fn all_will_be_one_triggers_once_for_simultaneous_toxic_counters() {
 fn sheoldreds_edict_nontoken_mode_spares_tokens() {
     use crate::support::{
         game::five_color_setup,
-        play::{choose_mode, cast_owned, select_card, settle, spend_colorless},
+        play::{cast_owned, choose_mode, select_card, settle, spend_colorless},
     };
     let mut s = five_color_setup(&["Sheoldred's Edict", "Gray Ogre", "Craw Wurm"]);
     s.force_permanent_on_battlefield(1, "Gray Ogre");

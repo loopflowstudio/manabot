@@ -43,5 +43,31 @@
       }
     ],
     "text_box": "When this artifact enters, it deals 2 damage to any target.\n{T}: Add one mana of any color."
+  },
+  {
+    "key": "m15.return_to_the_ranks",
+    "scryfall_id": "9fccce64-abac-4b90-bbe5-dbba8434b3b4",
+    "name": "Return to the Ranks",
+    "mana_cost": "{X}{W}{W}",
+    "types": ["Sorcery"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_type": "Creature",
+            "max_mana_value": 2
+          },
+          "min": 1,
+          "max": 1,
+          "max_x": true
+        },
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Battlefield"}]
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nReturn X target creature cards with mana value 2 or less from your graveyard to the battlefield."
   }
 ]

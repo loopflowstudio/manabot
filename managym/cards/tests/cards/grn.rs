@@ -511,5 +511,9 @@ fn murmuring_mystic_makes_a_bird_illusion_for_each_instant_or_sorcery_cast() {
     cast_owned(&mut s, "Deduce");
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Bird Illusion Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Bird Illusion Token")
+            .len(),
+        1
+    );
 }

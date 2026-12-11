@@ -873,3 +873,27 @@ fn repel_calamity_destroys_a_creature_with_power_or_toughness_four_or_more() {
     assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+#[test]
+fn stargaze_takes_x_of_the_top_two_x_and_mills_the_rest_for_x_life() {
+    use crate::support::{
+        game::pin_top,
+        play::{choose_mode, select_card},
+    };
+    let mut s = five_color_setup(&["Stargaze", "Craw Wurm", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
+    cast_owned(&mut s, "Stargaze");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    let zone = crate::support::inspect::zone_of;
+    assert_eq!(zone(&s, top[0]), Some(managym::state::zone::ZoneType::Hand));
+    assert_eq!(
+        zone(&s, top[1]),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
+    assert_eq!(s.life(0), 19);
+}

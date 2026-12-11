@@ -81,3 +81,29 @@ fn pongify_makes_an_ape_only_if_it_resolves() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
     assert_eq!(apes(&s, 1), 1);
 }
+
+#[test]
+fn magus_of_the_library_draws_only_with_exactly_seven_cards_in_hand() {
+    use crate::support::{game::clear_hand, game::force_new_card_in_hand, inspect::can_activate};
+    let mut s = five_color_setup(&["Magus of the Library", "Gray Ogre", "Craw Wurm"]);
+    let magus = s.force_permanent_on_battlefield(0, "Magus of the Library");
+    crate::support::game::clear_summoning_sickness(&mut s, magus);
+    clear_hand(&mut s, 0);
+    for _ in 0..4 {
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    }
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let draw_offered = |s: &Scenario| {
+        crate::support::inspect::offer_labels(s)
+            .iter()
+            .any(|label| label == "PriorityActivateAbility")
+    };
+    let _ = can_activate;
+    assert!(!draw_offered(&s));
+    force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(draw_offered(&s));
+}

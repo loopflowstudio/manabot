@@ -787,7 +787,13 @@ fn preordain_scries_two_then_draws_one() {
     let mut scried = 0;
     while s.action_space().kind == ActionSpaceKind::Scry {
         crate::support::play::choose(&mut s, |a| {
-            matches!(a, Action::ScryCard { to_bottom: false, .. })
+            matches!(
+                a,
+                Action::ScryCard {
+                    to_bottom: false,
+                    ..
+                }
+            )
         });
         scried += 1;
     }

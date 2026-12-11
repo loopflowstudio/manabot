@@ -61,6 +61,9 @@ fn daze_returns_an_island_instead_of_paying_and_counters_unless_one_is_paid() {
     s.step_action(alternative);
     assert!(s.choose_target(Target::StackSpell(wurm)));
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(1, "Island").len(), islands - 1);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Island").len(),
+        islands - 1
+    );
     assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
 }

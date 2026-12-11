@@ -68,6 +68,9 @@ fn sleight_of_hand_takes_one_of_the_top_two_and_bottoms_the_other() {
     settle(&mut s);
     let hand = crate::support::inspect::hand(&s, 0);
     assert!(hand.contains(&top[1]) || hand.iter().any(|h| s.game().state[*h].name == "Gray Ogre"));
-    assert_eq!(*library(&s, 0).first().unwrap(), crate::support::inspect::now(&s, top[0]));
+    assert_eq!(
+        *library(&s, 0).first().unwrap(),
+        crate::support::inspect::now(&s, top[0])
+    );
     assert_eq!(s.zone_size(0, ZoneType::Library), library(&s, 0).len());
 }

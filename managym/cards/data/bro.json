@@ -9,6 +9,42 @@
     "text_box": "Create X 1/1 green Forest Dryad land creature tokens. (They're affected by summoning sickness.)"
   },
   {
+    "key": "bro.brotherhoods_end",
+    "scryfall_id": "50f7666d-0d60-4fe5-b144-286d4e47b704",
+    "name": "Brotherhood's End",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker"]
+                }
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Artifact", "max_mana_value": 3}
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Brotherhood's End deals 3 damage to each creature and each planeswalker.\n• Destroy all artifacts with mana value 3 or less."
+  },
+  {
     "key": "bro.bushwhack",
     "scryfall_id": "712a0640-d9c8-46fc-b38b-bf20a40fa902",
     "name": "Bushwhack",

@@ -203,6 +203,9 @@ fn shamanic_revelation_draws_per_creature_and_gains_four_per_ferocious_creature(
     let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand + 2);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand + 2
+    );
     assert_eq!(s.life(0), 24);
 }

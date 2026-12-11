@@ -1234,9 +1234,11 @@ fn empty_the_warrens_storm_counts_both_players_spells() {
 #[test]
 fn smallpox_costs_each_player_a_life_card_creature_and_land() {
     use crate::support::play::{cast_owned, spend_colorless};
-    let mut s = five_color_setup(&["Smallpox", "Gray Ogre", "Craw Wurm"]);
+    let mut s = five_color_setup(&["Smallpox", "Gray Ogre", "Craw Wurm", "Forest"]);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(1, "Forest");
     for player in [0, 1] {
         crate::support::game::force_new_card_in_hand(&mut s, player, "Craw Wurm");
     }
@@ -1250,6 +1252,14 @@ fn smallpox_costs_each_player_a_life_card_creature_and_land() {
     assert_eq!((s.life(0), s.life(1)), (19, 19));
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hands[0] - 1);
-    assert_eq!(s.zone_size(1, managym::state::zone::ZoneType::Hand), hands[1] - 1);
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hands[0] - 1
+    );
+    assert_eq!(
+        s.zone_size(1, managym::state::zone::ZoneType::Hand),
+        hands[1] - 1
+    );
 }

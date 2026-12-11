@@ -1471,3 +1471,64 @@ fn fracture_destroys_artifact_enchantment_or_planeswalker_but_not_a_creature() {
     assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+#[test]
+fn culling_ritual_destroys_cheap_nonland_permanents_only() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    let mut s = five_color_setup(&["Culling Ritual", "Llanowar Elves", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let lands = s.zone_size(1, managym::state::zone::ZoneType::Battlefield);
+    cast_owned(&mut s, "Culling Ritual");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(
+        s.zone_size(1, managym::state::zone::ZoneType::Battlefield),
+        lands - 1
+    );
+}
+
+#[test]
+fn expressive_iteration_keeps_one_bottoms_one_and_exiles_one_playable() {
+    use crate::support::{
+        game::pin_top,
+        play::{cast_owned, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Expressive Iteration",
+        "Craw Wurm",
+        "Gray Ogre",
+        "Llanowar Elves",
+    ]);
+    let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Llanowar Elves"]);
+    cast_owned(&mut s, "Expressive Iteration");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, top[0]);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Exile));
+}
+
+#[test]
+fn crackle_with_power_deals_five_times_x_to_each_chosen_target() {
+    use crate::support::play::{cast_owned, choose_mode, spend_colorless};
+    let mut s = five_color_setup(&["Crackle with Power"]);
+    s.set_player_mana_pool(0, "RRRRR");
+    cast_owned(&mut s, "Crackle with Power");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+}

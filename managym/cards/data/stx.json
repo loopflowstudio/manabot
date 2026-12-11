@@ -170,6 +170,66 @@
     "text_box": "You can't cast permanent spells.\n{4}, {T}: Add {W}{U}{B}{R}{G}. When you next cast a spell this turn, exile cards from the top of your library until you exile an instant or sorcery card with lesser mana value. Until end of turn, you may cast that card without paying its mana cost. Put each other card exiled this way on the bottom of your library in a random order."
   },
   {
+    "key": "stx.crackle_with_power",
+    "scryfall_id": "de547f52-3798-4b3a-947d-24873251204b",
+    "name": "Crackle with Power",
+    "mana_cost": "{X}{X}{X}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "max": 1,
+          "max_x": true
+        },
+        "effects": [
+          {
+            "effect": "ForEachTarget",
+            "effects": [
+              {
+                "effect": "DealDamage",
+                "amount": {"value": "Arithmetic", "op": "Mul", "left": 5, "right": "X"},
+                "what": "Target"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Crackle with Power deals five times X damage to each of up to X targets."
+  },
+  {
+    "key": "stx.culling_ritual",
+    "scryfall_id": "8f6f91d3-cc07-4a42-99a0-5fb83b29cc25",
+    "name": "Culling Ritual",
+    "mana_cost": "{2}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "none_of": [{"card_type": "Land"}],
+            "max_mana_value": 2
+          }
+        }
+      },
+      {
+        "effect": "AddManaCombination",
+        "amount": {"value": "Objects", "of": "Moved"},
+        "colors": ["Black", "Green"]
+      }
+    ],
+    "text_box": "Destroy each nonland permanent with mana value 2 or less. Add {B} or {G} for each permanent destroyed this way."
+  },
+  {
     "key": "stx.deadly_brew",
     "scryfall_id": "87d33e48-90fc-4aac-b09a-68050bc053b5",
     "name": "Deadly Brew",
@@ -258,6 +318,41 @@
       "Learn"
     ],
     "text_box": "Target creature gets +3/+1 and gains trample until end of turn.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.expressive_iteration",
+    "scryfall_id": "31b770cc-09e7-4c0b-b2a4-462ab4f7200d",
+    "name": "Expressive Iteration",
+    "mana_cost": "{U}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 3},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {
+            "effect": "SelectCards",
+            "from": "Unselected",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "library_end": "Bottom", "what": "Selected", "to": "Library"},
+              {"effect": "Move", "what": "Unselected", "to": "Exile"},
+              {
+                "effect": "GrantPlay",
+                "what": "Moved",
+                "until": "ThisTurn",
+                "terms": {"play_lands": true}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them. You may play the exiled card this turn."
   },
   {
     "key": "stx.eyetwitch",
