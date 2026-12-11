@@ -4412,46 +4412,25 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "If",
-              "condition": {
-                "if": "Compare",
-                "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
-                "op": "Ge",
-                "right": {
-                  "value": "Objects",
-                  "of": {
-                    "select": "Each",
-                    "clause": {
-                      "zones": ["Battlefield"],
-                      "whose": {"controlled_by": "You"},
-                      "card_type": "Land"
-                    }
-                  }
-                }
-              },
-              "then": [
-                {
-                  "effect": "ChooseOne",
-                  "options": [
-                    [
-                      {
-                        "effect": "MillCards",
-                        "count": {
-                          "value": "Objects",
-                          "of": {
-                            "select": "Each",
-                            "clause": {
-                              "zones": ["Battlefield"],
-                              "whose": {"controlled_by": "You"},
-                              "card_type": "Land"
-                            }
-                          }
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "MillCards",
+                    "count": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Land"
                         }
                       }
-                    ],
-                    []
-                  ]
-                }
+                    }
+                  }
+                ],
+                []
               ]
             }
           ]
@@ -5761,18 +5740,7 @@
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
-            {
-              "effect": "If",
-              "condition": {
-                "if": "Compare",
-                "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
-                "op": "Ge",
-                "right": 3
-              },
-              "then": [
-                {"effect": "ChooseOne", "options": [[{"effect": "MillCards", "count": 3}], []]}
-              ]
-            }
+            {"effect": "ChooseOne", "options": [[{"effect": "MillCards", "count": 3}], []]}
           ]
         }
       }

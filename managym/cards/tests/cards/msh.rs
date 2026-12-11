@@ -12712,3 +12712,40 @@ fn teamwork_leaves_a_creature_to_waterbend() {
         },
     );
 }
+
+#[test]
+fn moloid_token_attack_mill_requires_a_card_in_library() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, plant_in_graveyard, put_onto_battlefield,
+            shorten_library,
+        },
+        play::{attack_with, choose, pass_until, settle},
+    };
+    use managym::state::zone::ZoneType;
+    for library in [0, 1] {
+        let mut s = five_color_setup(&["Mole Man, Moloid Master", "Forest"]);
+        put_onto_battlefield(&mut s, 0, "Mole Man, Moloid Master");
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == forest),
+        );
+        settle(&mut s);
+        let moloid = s.battlefield_permanents_named(0, "Moloid")[0];
+        clear_summoning_sickness(&mut s, moloid);
+        shorten_library(&mut s, 0, library);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, moloid);
+        resolve_top(&mut s);
+        if library == 0 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+        } else {
+            choose_mode(&mut s, 0);
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), library);
+    }
+}
