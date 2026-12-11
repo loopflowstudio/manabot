@@ -198,3 +198,160 @@ fn countered_black_sun_s_zenith_goes_to_the_graveyard_without_shrinking_creature
     assert_eq!(zone_of(&s, zenith), Some(ZoneType::Graveyard));
     assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 0);
 }
+
+mod inkmoth_nexus {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, until_end_of_turn, Scenario},
+        inspect::{counters_of, keywords},
+        play::{activate, attack_with, choose, pass_until, resolve_top, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        game_object::{PermanentId, PlayerId, Target},
+        permanent::CounterKind,
+    };
+
+    pub fn animate(s: &mut Scenario, nexus: PermanentId) {
+        s.set_player_mana_pool(0, "1");
+        activate(s, nexus, 0);
+        resolve_top(s);
+    }
+
+    fn board(extra: &[&str]) -> (Scenario, PermanentId) {
+        let mut names = vec!["Inkmoth Nexus"];
+        names.extend(extra);
+        let mut s = five_color_setup(&names);
+        let nexus = s.force_permanent_on_battlefield(0, "Inkmoth Nexus");
+        clear_summoning_sickness(&mut s, nexus);
+        (s, nexus)
+    }
+
+    fn poison(s: &Scenario) -> i32 {
+        s.game().state.players[1].counters.get(CounterKind::Poison)
+    }
+
+    fn gains(s: &mut Scenario, id: PermanentId, keywords: &[Keyword]) {
+        until_end_of_turn(s, id, Modification::AddKeywords(Keywords::of(keywords)));
+    }
+
+    /// CR 120.3b, 702.90b: poison instead of life loss, and the tenth counter
+    /// loses (CR 704.5c).
+    #[test]
+    fn unblocked_infect_gives_poison_and_no_life_loss() {
+        for before in [0, 9] {
+            let (mut s, nexus) = board(&[]);
+            s.game_mut().state.players[1]
+                .counters
+                .change(CounterKind::Poison, before);
+            animate(&mut s, nexus);
+            assert!(keywords(&s, nexus).has(Keyword::Infect));
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            attack_with(&mut s, nexus);
+            for _ in 0..8 {
+                if s.game().is_game_over() || s.current_step() == StepKind::PostcombatMain {
+                    break;
+                }
+                s.advance_default_action();
+            }
+            assert_eq!(poison(&s), before + 1);
+            assert_eq!(s.life(1), 20);
+            assert_eq!(s.game().state.turn.history[1].life_lost, 0);
+            assert_eq!(s.game().is_game_over(), before == 9);
+        }
+    }
+
+    /// CR 120.3d, 702.90c: a damaged creature gets -1/-1 counters and no
+    /// marked damage. Infect with wither is one set of them, lifelink still
+    /// gains, and a pump counts.
+    #[test]
+    fn infect_damage_to_a_blocker_is_counters() {
+        let (mut s, nexus) = board(&["Giant Spider"]);
+        let spider = s.force_permanent_on_battlefield(1, "Giant Spider");
+        animate(&mut s, nexus);
+        gains(&mut s, nexus, &[Keyword::Wither, Keyword::Lifelink]);
+        until_end_of_turn(&mut s, nexus, Modification::pump(2, 0));
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, nexus);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.advance_to_step(StepKind::PostcombatMain);
+        assert_eq!(counters_of(&s, spider, CounterKind::MinusOneMinusOne), 3);
+        assert_eq!(
+            s.game().state.permanents[spider].as_ref().unwrap().damage,
+            0
+        );
+        assert_eq!(s.life(0), 23);
+        assert_eq!(poison(&s), 0);
+    }
+
+    /// CR 702.90a: any damage from a source with infect, not only combat.
+    #[test]
+    fn gained_infect_applies_to_noncombat_damage() {
+        let mut s = five_color_setup(&["Goblin Sharpshooter"]);
+        let shooter = s.force_permanent_on_battlefield(0, "Goblin Sharpshooter");
+        clear_summoning_sickness(&mut s, shooter);
+        gains(&mut s, shooter, &[Keyword::Infect]);
+        activate(&mut s, shooter, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(poison(&s), 1);
+        assert_eq!(s.life(1), 20);
+    }
+
+    /// Whether this turn's attack declaration offers `nexus`.
+    pub fn offers_attack(s: &mut Scenario, nexus: PermanentId) -> bool {
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+                let offered = s.action_space().actions.iter().any(|a| {
+                    matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == nexus)
+                });
+                if offered {
+                    choose(s, |a| {
+                        matches!(a, Action::DeclareAttacker { attack: None, .. })
+                    });
+                }
+                return offered;
+            }
+            if s.current_step() > StepKind::DeclareAttackers {
+                break;
+            }
+            s.advance_default_action();
+        }
+        false
+    }
+}
+
+/// 2011-06-01 rulings: if it entered this turn and is not a creature it
+/// can be tapped for mana, and once a creature it can't attack or be
+/// tapped for mana. Controlled since the turn began, it can do both.
+#[test]
+fn inkmoth_nexus_summoning_sickness_binds_only_while_it_is_a_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},
+        inspect::can_cast,
+        play::play_land,
+    };
+    use inkmoth_nexus::{animate, offers_attack};
+
+    let mut s = five_color_unfunded_setup(&["Inkmoth Nexus", "Sol Ring"]);
+    let ring = move_to_hand(&mut s, "Sol Ring");
+    let nexus = play_land(&mut s, "Inkmoth Nexus");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ring), "the new land pays {{1}}");
+    animate(&mut s, nexus);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ring), "a new creature can't tap for mana");
+    assert!(!offers_attack(&mut s, nexus));
+
+    let mut s = five_color_unfunded_setup(&["Inkmoth Nexus", "Sol Ring"]);
+    let ring = move_to_hand(&mut s, "Sol Ring");
+    let nexus = s.force_permanent_on_battlefield(0, "Inkmoth Nexus");
+    clear_summoning_sickness(&mut s, nexus);
+    animate(&mut s, nexus);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ring));
+    assert!(offers_attack(&mut s, nexus));
+}

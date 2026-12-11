@@ -281,3 +281,251 @@ fn terramorphic_expanse_sacrifices_for_a_tapped_basic() {
     assert_eq!(entered.len(), before);
     assert!(entered.iter().all(|p| p.tapped));
 }
+
+mod swarmyard {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, set_counters, until_end_of_turn, Scenario,
+        },
+        inspect::{counters_of, mode_labels, now, observed, permanent, permanent_of, tapped},
+        play::{
+            activate, attack_with, bolt, cast, choose, flicker_permanent, offers_ability,
+            pass_until, resolve_top, settle, spend_colorless,
+        },
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        game_object::{PermanentId, Target},
+        permanent::CounterKind,
+    };
+
+    /// Giant Spider for the player, a Swarmyard to protect it with.
+    fn board(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+        let mut names = vec!["Swarmyard", "Giant Spider", "Lightning Bolt"];
+        names.extend(extra);
+        let mut s = five_color_setup(&names);
+        let yard = s.force_permanent_on_battlefield(0, "Swarmyard");
+        let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+        (s, yard, spider)
+    }
+
+    fn regenerate(s: &mut Scenario, yard: PermanentId, target: PermanentId) {
+        activate(s, yard, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        resolve_top(s);
+    }
+
+    fn day_of_judgment(s: &mut Scenario) {
+        s.set_player_mana_pool(0, "WWWW");
+        cast(s, "Day of Judgment");
+    }
+
+    fn alive(s: &Scenario, id: PermanentId) -> bool {
+        s.game().state.permanents[id].is_some()
+    }
+
+    /// CR 701.19a: lethal damage is a destruction the shield replaces. The
+    /// permanent is tapped and healed, the shield is spent, and the next
+    /// lethal damage destroys it.
+    #[test]
+    fn a_shield_saves_once_from_lethal_damage() {
+        let (mut s, yard, spider) = board(&[]);
+        regenerate(&mut s, yard, spider);
+        assert!(observed_text(&s, spider).contains("Regenerate"));
+        // 3 damage on a 2/4 is not lethal; the second Bolt makes it so.
+        bolt(&mut s, spider);
+        bolt(&mut s, spider);
+        settle(&mut s);
+        assert!(alive(&s, spider));
+        assert!(tapped(&s, spider));
+        assert_eq!(permanent(&s, spider).damage, 0);
+        assert!(!observed_text(&s, spider).contains("Regenerate"));
+        bolt(&mut s, spider);
+        bolt(&mut s, spider);
+        settle(&mut s);
+        assert!(!alive(&s, spider));
+    }
+
+    fn observed_text(s: &Scenario, id: PermanentId) -> String {
+        format!("{:?}", observed(s, id))
+    }
+
+    /// CR 701.19a, 616.1f: two shields replace two destructions, one each.
+    #[test]
+    fn two_shields_survive_two_mass_destroys() {
+        let (mut s, yard, spider) = board(&["Day of Judgment"]);
+        let other = s.force_permanent_on_battlefield(0, "Swarmyard");
+        regenerate(&mut s, yard, spider);
+        regenerate(&mut s, other, spider);
+        for _ in 0..2 {
+            day_of_judgment(&mut s);
+            settle(&mut s);
+            assert!(alive(&s, spider));
+        }
+        day_of_judgment(&mut s);
+        settle(&mut s);
+        assert!(!alive(&s, spider));
+    }
+
+    /// CR 514.2, 400.7: the shield ends at cleanup and does not follow the
+    /// card to a new object.
+    #[test]
+    fn a_shield_ends_with_the_turn_and_with_the_object() {
+        let (mut s, yard, spider) = board(&["Day of Judgment", "Unsummon"]);
+        regenerate(&mut s, yard, spider);
+        let card = permanent(&s, spider).object;
+        flicker_permanent(&mut s, spider);
+        settle(&mut s);
+        let returned = permanent_of(&s, now(&s, card)).unwrap();
+        day_of_judgment(&mut s);
+        settle(&mut s);
+        assert!(!alive(&s, returned));
+
+        let (mut s, yard, spider) = board(&["Day of Judgment"]);
+        regenerate(&mut s, yard, spider);
+        // Through cleanup into the opponent's turn.
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        day_of_judgment(&mut s);
+        settle(&mut s);
+        assert!(!alive(&s, spider));
+    }
+
+    /// CR 701.19a, 704.5h: deathtouch damage destroys, so a shield answers it.
+    #[test]
+    fn a_shield_answers_deathtouch() {
+        let (mut s, yard, spider) = board(&["Typhoid Rats"]);
+        let rats = s.force_permanent_on_battlefield(1, "Typhoid Rats");
+        clear_summoning_sickness(&mut s, spider);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, spider);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        regenerate(&mut s, yard, spider);
+        s.advance_to_step(StepKind::PostcombatMain);
+        assert!(alive(&s, spider) && tapped(&s, spider));
+        assert!(!alive(&s, rats));
+    }
+
+    /// CR 506.4: a regenerated attacker is out of combat and deals no damage.
+    #[test]
+    fn a_regenerated_attacker_leaves_combat() {
+        let (mut s, yard, spider) = board(&[]);
+        clear_summoning_sickness(&mut s, spider);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, spider);
+        regenerate(&mut s, yard, spider);
+        bolt(&mut s, spider);
+        bolt(&mut s, spider);
+        s.advance_to_step(StepKind::PostcombatMain);
+        assert!(alive(&s, spider) && tapped(&s, spider));
+        assert_eq!(s.life(1), 20);
+    }
+
+    /// CR 616.1: a shield counter and a regeneration shield both apply to an
+    /// effect's destruction, so the controller chooses and keeps the other.
+    #[test]
+    fn a_shield_counter_and_regeneration_are_a_choice() {
+        for (wanted, counters, regenerated) in [
+            ("Remove a shield counter", 0, false),
+            ("Regenerate", 1, true),
+        ] {
+            let (mut s, yard, spider) = board(&["Day of Judgment"]);
+            regenerate(&mut s, yard, spider);
+            set_counters(&mut s, spider, CounterKind::Shield, 1);
+            day_of_judgment(&mut s);
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            let labels = mode_labels(&s);
+            let mode = labels
+                .iter()
+                .position(|label| label.contains(wanted))
+                .unwrap_or_else(|| panic!("{wanted} not offered in {labels:?}"));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+            );
+            settle(&mut s);
+            assert!(alive(&s, spider));
+            assert_eq!(counters_of(&s, spider, CounterKind::Shield), counters);
+            assert_eq!(tapped(&s, spider), regenerated);
+        }
+    }
+
+    /// CR 701.19: only destruction. Zero toughness and exile ignore it, and
+    /// CR 702.12b: an indestructible permanent leaves it unspent.
+    #[test]
+    fn a_shield_replaces_destruction_only() {
+        let (mut s, yard, spider) = board(&["Day of Judgment"]);
+        regenerate(&mut s, yard, spider);
+        until_end_of_turn(
+            &mut s,
+            spider,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        );
+        day_of_judgment(&mut s);
+        settle(&mut s);
+        assert!(!tapped(&s, spider));
+        assert!(observed_text(&s, spider).contains("Regenerate"));
+        until_end_of_turn(
+            &mut s,
+            spider,
+            Modification::ModifyPt {
+                power: 0,
+                toughness: -4,
+            },
+        );
+        s.pass_priority();
+        assert!(!alive(&s, spider));
+    }
+
+    /// Swarmyard names four creature types.
+    #[test]
+    fn swarmyard_targets_only_its_creature_types() {
+        let (mut s, yard, spider) = board(&["Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(offers_ability(&mut s, yard, 0));
+        activate(&mut s, yard, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(!s.choose_target(Target::Permanent(ogre)));
+            assert!(s.choose_target(Target::Permanent(spider)));
+        }
+        resolve_top(&mut s);
+        assert!(observed_text(&s, spider).contains("Regenerate"));
+        assert!(!observed_text(&s, ogre).contains("Regenerate"));
+    }
+}
+
+/// CR 614.4: regeneration has to be set up before the destroy spell resolves.
+/// In response it saves the creature; afterwards there is nothing to save.
+#[test]
+fn cr_614_4_regeneration_must_precede_the_destruction() {
+    use crate::support::inspect::can_activate;
+    use crate::support::play::{activate, cast, resolve_top};
+    use managym::state::game_object::Target;
+
+    for in_response in [true, false] {
+        let mut s = five_color_setup(&["Swarmyard", "Giant Spider", "Day of Judgment"]);
+        let yard = s.force_permanent_on_battlefield(0, "Swarmyard");
+        let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+        s.set_player_mana_pool(0, "WWWW");
+        cast(&mut s, "Day of Judgment");
+        crate::support::play::spend_colorless(&mut s);
+        if in_response {
+            activate(&mut s, yard, 0);
+            assert!(s.choose_target(Target::Permanent(spider)));
+            resolve_top(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[spider].is_some(), in_response);
+        if !in_response {
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(!can_activate(&s, yard), "no Spider is left to target");
+        }
+    }
+}

@@ -241,6 +241,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
             FunctionZones::Default
         }
+        ReplacementEffect::Regenerate | ReplacementEffect::ShieldDestruction => {
+            FunctionZones::Default
+        }
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::AsEntersMove { .. }

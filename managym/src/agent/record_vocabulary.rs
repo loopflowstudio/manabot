@@ -863,6 +863,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer
         },
         MultiplyTokens { multiplier: 2 },
+        Regenerate,
+        ShieldDestruction,
         AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
         ReplaceTokenCreation {
             predicate: creature(),

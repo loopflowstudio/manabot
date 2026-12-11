@@ -13,17 +13,23 @@ use crate::{
     state::{
         ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
-        effect::Modification,
+        effect::{Affected, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
         predicate::CardPredicate,
     },
 };
 
+/// CR 120.3d: this source's damage to a creature is `-1/-1` counters.
+fn deals_damage_as_counters(keywords: Keywords) -> bool {
+    keywords.has(Keyword::Wither) || keywords.has(Keyword::Infect)
+}
+
 impl Game {
     /// The consequences a batch's surviving damage proposes once its
-    /// replacements settle: CR 702.80a wither `-1/-1` counters on damaged
-    /// creatures, then CR 119.9 / 120.3f lifelink gains (one per source across
+    /// replacements settle: CR 120.3d wither and infect `-1/-1` counters on
+    /// damaged creatures, CR 120.3b infect poison counters on damaged
+    /// players, then CR 119.9 / 120.3f lifelink gains (one per source across
     /// simultaneous recipients). Proposing them after prevention and doubling
     /// but before committing any member lets counter and life replacements
     /// apply, and a gain's replacement choice also suspends the damage.
@@ -47,26 +53,34 @@ impl Game {
                 continue;
             }
             let keywords = self.source_keywords(source);
-            let withered = match target {
-                ProposedDamageTarget::Object(target) if keywords.has(Keyword::Wither) => self
-                    .lookup_current_permanent(target)
-                    .is_ok_and(|id| self.layer_view(id).is_creature())
-                    .then_some(target),
+            let placed = match target {
+                // One set of counters from a source with both (CR 702.90e).
+                ProposedDamageTarget::Object(target)
+                    if deals_damage_as_counters(keywords)
+                        && self
+                            .lookup_current_permanent(target)
+                            .is_ok_and(|id| self.layer_view(id).is_creature()) =>
+                {
+                    Some((Affected::Object(target), CounterKind::MinusOneMinusOne))
+                }
+                ProposedDamageTarget::Player(player) if keywords.has(Keyword::Infect) => {
+                    Some((Affected::Player(player), CounterKind::Poison))
+                }
                 _ => None,
             };
-            if let Some(target) = withered {
-                let cause = if combat {
-                    super::proposed_event::EventCause::TurnAction
-                } else {
-                    super::proposed_event::EventCause::Effect
-                };
-                counters.push(ProposedEvent::CounterChange {
-                    provenance: super::proposed_event::CounterProvenance::new(cause),
-                    target,
-                    kind: CounterKind::MinusOneMinusOne,
-                    delta: amount,
-                    by: self.source_controller(source),
-                });
+            if let Some((recipient, kind)) = placed {
+                // CR 120.3: the source's controller places them.
+                if let Some(mut placement) = self
+                    .source_controller(source)
+                    .and_then(|by| ProposedEvent::put_counters(recipient, kind, amount, by))
+                {
+                    if let (true, ProposedEvent::CounterChange { provenance, .. }) =
+                        (combat, &mut placement)
+                    {
+                        provenance.cause = super::proposed_event::EventCause::TurnAction;
+                    }
+                    counters.push(placement);
+                }
             }
             if !keywords.has(Keyword::Lifelink) {
                 continue;
@@ -145,7 +159,8 @@ impl Game {
                 // Damage is still dealt to a player whose life total can't
                 // change; only the life loss doesn't happen (CR 119.7).
                 self.player_damage_capture(source, player, amount);
-                let locked = self.life_total_cant_change(player);
+                // CR 120.3b: infect gives poison instead of losing life.
+                let locked = keywords.has(Keyword::Infect) || self.life_total_cant_change(player);
                 let Some(life) = self.state.life_mut(player) else {
                     return result;
                 };
@@ -228,7 +243,7 @@ impl Game {
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
                 }
-                if view.is_creature() && keywords.has(Keyword::Wither) {
+                if view.is_creature() && deals_damage_as_counters(keywords) {
                     self.state
                         .mark_wither_damage(permanent_id, source_has_deathtouch);
                 } else if view.is_creature() {

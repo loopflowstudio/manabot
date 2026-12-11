@@ -2152,6 +2152,61 @@ fn mill_replacement_order_projects_in_scene() {
         .any(|line| line == "Pending: player 1 mills 3 cards."));
 }
 
+/// A destruction stays proposed while a shield counter and a regeneration
+/// shield compete to replace it (CR 616.1), and both projections read it.
+#[test]
+fn destruction_replacement_order_projects_in_scene_and_text() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{Effect, ObjectSelector},
+            card::ReplacementEffect,
+            effect::{EffectDuration, Modification},
+            permanent::CounterKind,
+        },
+    };
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(ogre).unwrap();
+    assert!(game.change_counters(ogre, CounterKind::Shield, 1));
+    let affected = game.affected_permanent(ogre).unwrap();
+    game.apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::replacement(ReplacementEffect::Regenerate),
+        EffectDuration::EndOfTurn,
+    );
+    game.process_game_events();
+    let mut frame = EffectFrame::new(
+        PlayerId(1),
+        vec![Effect::Destroy {
+            what: ObjectSelector::This,
+        }],
+    );
+    frame.bind_source(Some(object), Some(object));
+    game.run_frame(frame);
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { player, candidates }
+            if *player == PlayerId(0) && candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&scene).contains(&EventWord::Destroy.word()));
+    assert_eq!(offers(&scene).count(), 2);
+    let mut frames = game.continuation_frames(PlayerId(0));
+    game.project_effect_execution(PlayerId(0), &mut frames, true)
+        .unwrap();
+    assert!(frames
+        .iter()
+        .flat_map(|frame| &frame.effect_execution_summary)
+        .any(|line| line.ends_with("would be destroyed.")));
+}
+
 #[test]
 fn adventure_replacement_order_projects_in_scene() {
     use crate::state::{card::SpellProfile, permission::LeaveStack, stack_object::StackObject};

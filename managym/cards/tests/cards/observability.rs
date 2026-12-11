@@ -150,6 +150,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Storied
         | Keyword::StartYourEngines
         | Keyword::Wither
+        | Keyword::Infect
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -378,6 +379,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::replacement(
             ReplacementEffect::exile_this_instead_of_dying(),
         )),
+        permanent(Modification::replacement(ReplacementEffect::Regenerate)),
         permanent(Modification::replacement(ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::This,

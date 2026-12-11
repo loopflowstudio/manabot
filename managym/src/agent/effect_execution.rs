@@ -142,10 +142,12 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "chosen to proliferate",
     "counters removed this way",
     "countered this way",
+    "destruction cause",
     "entering Aura",
     "legal attachment",
     "life bid passes",
     "life bid totals",
+    "pending destruction",
     "player counter placement",
     "players accepting",
     "revealed cards",
@@ -1521,9 +1523,18 @@ impl<'a> Projection<'a> {
                         });
                     }
                 }
-                ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
-                    unreachable!("normalized batch")
+                ProposedEvent::Destroy { target, cause } => {
+                    self.object("pending destruction", *target);
+                    self.field("destruction cause", cause);
+                    let visible = self.visible;
+                    self.summary(|| {
+                        format!(
+                            "Pending: {} would be destroyed.",
+                            Self::label(visible.reference(*target))
+                        )
+                    });
                 }
+                ProposedEvent::Sacrifice { .. } => unreachable!("normalized batch"),
             }
             if let Some((object_id, controller)) = pending.sacrifice {
                 self.object_id("sacrificed object", object_id);

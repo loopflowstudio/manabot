@@ -4938,8 +4938,11 @@ zone movement are submitted as a typed `ProposedEvent` before any state mutates.
 State-based destruction for lethal damage or damage from a source with
 deathtouch (CR 704.5g–h) submits `ProposedEvent::Destroy` with
 `EventCause::StateBasedAction`, sharing the single `Keyword::Indestructible`
-check with spell and ability destruction while keeping shield counters
-(`CounterKind::Shield`, CR 122.1c) scoped to `EventCause::Effect`.
+check with spell and ability destruction. A destruction stays a proposed
+`Destroy` while something can replace it: a regeneration shield (an
+until-end-of-turn `ReplacementEffect::Regenerate` record, CR 701.19a) or a
+shield counter (CR 122.1c, `EventCause::Effect` only). Otherwise it becomes the
+graveyard move, which has replacements of its own.
 The affected player or object's controller chooses among competing applicable
 replacements (CR 616.1). The engine retains the batch and its caller through
 each choice, rechecks applicability, then commits the results together. When

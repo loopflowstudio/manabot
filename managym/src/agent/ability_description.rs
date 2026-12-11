@@ -4420,6 +4420,7 @@ fn continuous_replacement_description(
         ("that player", "they control")
     };
     match replacement {
+        ReplacementEffect::Regenerate => format!("Regenerate {}", subject.to_lowercase()),
         ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, source: DamageSource::This, .. } => format!(
             "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()

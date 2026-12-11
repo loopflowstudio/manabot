@@ -971,6 +971,8 @@ impl ReplacementCandidate {
             ReplacementEffect::ModifyDraw { additional, .. } => {
                 format!("Draw {additional} additional cards")
             }
+            ReplacementEffect::Regenerate => "Regenerate".into(),
+            ReplacementEffect::ShieldDestruction => "Remove a shield counter".into(),
             // `functioning_replacements` hands out the wrapped replacement.
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
             ReplacementEffect::Skip { .. } => "Skip it".into(),
@@ -1108,6 +1110,10 @@ pub(crate) struct PendingEvent {
     /// counters it removes and its "this way" trigger, committed with the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) counter_removal: Option<ReplacedCounterRemoval>,
+    /// The regeneration shield spent on this destruction (CR 701.19a), by its
+    /// record's timestamp; the permanent regenerates as the batch commits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    regeneration: Option<Timestamp>,
     /// Damage prevented by `DamageTransform::PreventAndAddCounters`: the
     /// counters it puts on the damaged permanent as the batch commits.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1623,6 +1629,7 @@ fn matching_records<'a>(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DuplicateFoldKey {
     PreventAll,
+    Regenerate,
     Double,
     Prevent(u32),
     AddFixed(i32),
@@ -1648,6 +1655,10 @@ fn duplicate_fold_key(
 ) -> Option<DuplicateFoldKey> {
     use DamageTransform::*;
     match (event, effect) {
+        // CR 701.19a: any one shield saves it and leaves the others unspent.
+        (ProposedEvent::Destroy { .. }, ReplacementEffect::Regenerate) => {
+            Some(DuplicateFoldKey::Regenerate)
+        }
         (ProposedEvent::Damage { .. }, ReplacementEffect::ModifyDamage { transform, .. }) => {
             match transform {
                 PreventAll => Some(DuplicateFoldKey::PreventAll),
@@ -1904,58 +1915,37 @@ impl Game {
         }
     }
 
-    /// A current proposal ready for replacement. Destruction and sacrifice
-    /// become the graveyard move they cause (an indestructible permanent is
-    /// not destroyed). Their destination is still open to replacement.
+    /// A current proposal ready for replacement. A sacrifice becomes the
+    /// graveyard move it causes. So does a destruction nothing can replace; one
+    /// that can be (CR 701.19, 122.1c) stays proposed until those replacements
+    /// are settled. An indestructible permanent is not destroyed (CR 702.12b).
     fn pending_event(&self, ordinal: usize, mut event: ProposedEvent) -> Option<PendingEvent> {
         if !self.proposal_is_current(&event) {
             return None;
         }
         let mut sacrifice = None;
-        let mut shielded_destroy = false;
-        if let ProposedEvent::Destroy { target, .. } | ProposedEvent::Sacrifice { target } = &event
-        {
-            let id = self.lookup_current_permanent(*target).ok()?;
-            let permanent = self.state.permanents[id].as_ref()?;
-            if matches!(event, ProposedEvent::Destroy { .. })
-                && self
+        match event {
+            ProposedEvent::Destroy { target, cause } => {
+                let id = self.lookup_current_permanent(target).ok()?;
+                if self
                     .characteristics(id)
                     .keywords
                     .has(Keyword::Indestructible)
-            {
-                return None;
-            }
-            // CR 122.1c: a shield counter is removed instead of an effect
-            // destroying the permanent.
-            let shielded = matches!(
-                event,
-                ProposedEvent::Destroy {
-                    cause: EventCause::Effect,
-                    ..
+                {
+                    return None;
                 }
-            ) && permanent.counter_count(CounterKind::Shield) > 0;
-            shielded_destroy = shielded;
-            if matches!(event, ProposedEvent::Sacrifice { .. }) {
+                if self.destruction_replacements(target, cause).is_empty() {
+                    event = self.destroyed_move(target)?;
+                }
+            }
+            ProposedEvent::Sacrifice { target } => {
+                let id = self.lookup_current_permanent(target).ok()?;
+                let permanent = self.state.permanents[id].as_ref()?;
                 sacrifice = Some((permanent.object, permanent.controller));
+                event = self.destroyed_move(target)?;
             }
-            event = ProposedEvent::ZoneMove {
-                object_id: permanent.object,
-                from: Some(ZoneType::Battlefield),
-                to: ZoneType::Graveyard,
-                entry: ZoneEntry::default(),
-            };
+            _ => {}
         }
-        let shield_removal = match &event {
-            ProposedEvent::ZoneMove { object_id, .. } if shielded_destroy => {
-                Some(ReplacedCounterRemoval {
-                    source: *object_id,
-                    kind: CounterKind::Shield,
-                    amount: 1,
-                    then: Vec::new(),
-                })
-            }
-            _ => None,
-        };
         Some(PendingEvent {
             event,
             ordinal,
@@ -1967,14 +1957,60 @@ impl Game {
             second_card_first: None,
             entry_payment: None,
             entry_moved: None,
-            suppressed: shield_removal.is_some(),
-            counter_removal: shield_removal,
+            suppressed: false,
+            counter_removal: None,
+            regeneration: None,
             counter_gain: None,
             heal_prior: None,
             instead: None,
             reflexive: None,
             exile_link: None,
         })
+    }
+
+    /// The battlefield-to-graveyard move a destruction or sacrifice causes
+    /// (CR 701.8a, 701.21a). Its destination is still open to replacement.
+    fn destroyed_move(&self, target: ObjectId) -> Option<ProposedEvent> {
+        let id = self.lookup_current_permanent(target).ok()?;
+        Some(ProposedEvent::ZoneMove {
+            object_id: self.state.permanents[id].as_ref()?.object,
+            from: Some(ZoneType::Battlefield),
+            to: ZoneType::Graveyard,
+            entry: ZoneEntry::default(),
+        })
+    }
+
+    /// What can be applied instead of destroying `target`: each regeneration
+    /// shield on it and, against an effect, its shield counters.
+    fn destruction_replacements(
+        &self,
+        target: ObjectId,
+        cause: EventCause,
+    ) -> Vec<ReplacementCandidate> {
+        let Ok(id) = self.lookup_current_permanent(target) else {
+            return Vec::new();
+        };
+        let Some(permanent) = &self.state.permanents[id] else {
+            return Vec::new();
+        };
+        let object = permanent.object;
+        let mut out = Vec::new();
+        if cause == EventCause::Effect && permanent.counter_count(CounterKind::Shield) > 0 {
+            out.push(ReplacementCandidate::rule(
+                object,
+                &self.copiable_printed(object).replacement_effects,
+                0,
+                ReplacementEffect::ShieldDestruction,
+            ));
+        }
+        if self.state.effects.has_replacement() {
+            out.extend(matching_records(
+                self.state.effects.on(object),
+                |_| Some((object, permanent.controller)),
+                |_, _, effect| matches!(effect, ReplacementEffect::Regenerate),
+            ));
+        }
+        out
     }
 
     fn prepare_event_members(
@@ -2081,8 +2117,8 @@ impl Game {
         mut inspect: impl FnMut(&PendingEvent, &[ReplacementCandidate]) -> bool,
     ) -> Option<MemberQuestion> {
         loop {
-            // Nothing can replace a prevented event. A shielded destruction
-            // is not a graveyard move (CR 122.1c, 614.17).
+            // Nothing can replace a prevented event. A shielded or
+            // regenerated destruction is no graveyard move (CR 614.6).
             if pending.suppressed {
                 return None;
             }
@@ -2108,6 +2144,14 @@ impl Game {
                         },
                         look_at_opponent_hand: false,
                     });
+                }
+            }
+            // Every destruction replacement spends the event, so one that is
+            // left unreplaced has none to apply.
+            if let ProposedEvent::Destroy { target, .. } = pending.event {
+                if candidates.is_empty() {
+                    pending.event = self.destroyed_move(target)?;
+                    continue;
                 }
             }
             let eligible = if copy_choices.is_empty() {
@@ -2289,6 +2333,21 @@ impl Game {
         Some(self.begin_member_question(batch, questions.into_iter().next()?))
     }
 
+    /// CR 701.19a: spend the shield, remove all damage, tap the permanent and
+    /// remove it from combat.
+    fn regenerate(&mut self, target: ObjectId, shield: Timestamp) {
+        let Ok(id) = self.lookup_current_permanent(target) else {
+            return;
+        };
+        self.state.effects.retain(|record| {
+            record.timestamp != shield || record.affected != Affected::Object(target)
+        });
+        self.state.clear_damage(id);
+        // The rest of a mass destruction stays one simultaneous event.
+        self.tap_in_batch(id, false);
+        self.remove_permanent_from_combat(id);
+    }
+
     pub(crate) fn advance_event_batch(
         &mut self,
         batch: &mut EventBatch,
@@ -2466,7 +2525,8 @@ impl Game {
                 }
                 | ProposedEvent::ZoneMove {
                     object_id: object, ..
-                },
+                }
+                | ProposedEvent::Destroy { target: object, .. },
             ) = (&pending.counter_removal, event)
             {
                 let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
@@ -2481,6 +2541,11 @@ impl Game {
                         None => removed_this_way.push((removal, controller, removed)),
                     }
                 }
+            }
+            if let (Some(shield), ProposedEvent::Destroy { target, .. }) =
+                (pending.regeneration, event)
+            {
+                self.regenerate(*target, shield);
             }
             if let (
                 Some((kind, amount, by)),
@@ -3978,6 +4043,9 @@ impl Game {
                 to,
                 entry,
             } => self.zone_move_replacements(*object_id, *from, *to, entry, entering),
+            ProposedEvent::Destroy { target, cause } => {
+                self.destruction_replacements(*target, *cause)
+            }
             ProposedEvent::LifeChange { player, delta, .. }
                 if *delta > 0 && self.can_gain_life(*player) =>
             {
@@ -4730,6 +4798,19 @@ impl Game {
             return;
         }
         match (&mut pending.event, effect) {
+            (ProposedEvent::Destroy { .. }, ReplacementEffect::Regenerate) => {
+                pending.regeneration = identity.effect;
+                pending.suppressed = true;
+            }
+            (ProposedEvent::Destroy { .. }, ReplacementEffect::ShieldDestruction) => {
+                pending.counter_removal = Some(ReplacedCounterRemoval {
+                    source: identity.source,
+                    kind: CounterKind::Shield,
+                    amount: 1,
+                    then: Vec::new(),
+                });
+                pending.suppressed = true;
+            }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
                 ReplacementEffect::GraveyardInstead { to: redirect, .. },

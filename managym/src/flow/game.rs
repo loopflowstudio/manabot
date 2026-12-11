@@ -1904,7 +1904,7 @@ impl TrackedState {
         }
     }
 
-    /// CR 702.80a: wither damage marks nothing, but the creature was still
+    /// CR 120.3d: wither and infect damage mark nothing, but the creature was still
     /// dealt damage (and deathtouch damage) this turn.
     pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
         self.note_write();

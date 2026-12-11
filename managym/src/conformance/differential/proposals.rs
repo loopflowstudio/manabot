@@ -650,7 +650,8 @@ mod tests {
             branch.advance_event_batch(&mut batch, None),
             BatchProgress::Complete { .. }
         ));
-        assert!(batch.events[0].applied.is_empty());
+        // Only the shield counter itself replaced the destruction.
+        assert_eq!(batch.events[0].applied.len(), 1);
 
         let before = checkpoint(&game).unwrap();
         let checked = check_replacements(&game, 1).unwrap();

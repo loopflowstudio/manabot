@@ -17,6 +17,45 @@
     "text_box": "Put X -1/-1 counters on each creature. Shuffle Black Sun's Zenith into its owner's library."
   },
   {
+    "key": "mbs.inkmoth_nexus",
+    "scryfall_id": "ec50c1c3-885e-47d3-ada7-cc0edbf09df1",
+    "name": "Inkmoth Nexus",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddTypes": ["Artifact", "Creature"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Phyrexian", "Blinkmoth"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["flying", "infect"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}: This land becomes a 1/1 Phyrexian Blinkmoth artifact creature with flying and infect until end of turn. It's still a land. (It deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)"
+  },
+  {
     "key": "mbs.massacre_wurm",
     "scryfall_id": "cdd32ec2-02a8-41fc-bf45-c9585bb2b3ee",
     "notes": [

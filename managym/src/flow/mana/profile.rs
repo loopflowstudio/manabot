@@ -355,6 +355,8 @@ impl BoardArithmeticProfile {
                 self.counter_or_zone_replacements = true;
             }
             ReplacementEffect::Skip { .. } => self.skip_replacements = true,
+            // Destruction is no payment event.
+            ReplacementEffect::Regenerate | ReplacementEffect::ShieldDestruction => {}
             ReplacementEffect::ModifyDamage {
                 source,
                 recipient,

@@ -62,6 +62,32 @@
     "text_box": "As this artifact enters, choose a color.\nWhenever a player casts a spell of the chosen color, you may gain 1 life.\n{T}: Add one mana of the chosen color."
   },
   {
+    "key": "tsp.swarmyard",
+    "scryfall_id": "25bfe849-a508-4fa8-8999-909fe8ec34fa",
+    "name": "Swarmyard",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "subtypes_any": ["Insect", "Rat", "Spider", "Squirrel"]
+            },
+            "modification": {"Replacement": "Regenerate"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Regenerate target Insect, Rat, Spider, or Squirrel. (The next time it would be destroyed this turn, instead tap it, remove it from combat, and heal all damage on it.)"
+  },
+  {
     "key": "tsp.terramorphic_expanse",
     "scryfall_id": "fd097ea2-0a1c-44a0-824b-d5373df513fb",
     "name": "Terramorphic Expanse",

@@ -344,6 +344,9 @@ macro_rules! for_each_keyword {
             /// CR 702.80a — Damage this deals to a creature is dealt as
             /// `-1/-1` counters instead of being marked.
             Wither => wither,
+            /// CR 702.90 — Damage this deals to a creature is dealt as
+            /// `-1/-1` counters, and to a player as poison counters.
+            Infect => infect,
         }
     };
 }
@@ -1652,6 +1655,13 @@ pub enum ReplacementEffect {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,
     },
+    /// A regeneration shield (CR 701.19a): the next time this permanent would
+    /// be destroyed, instead remove all damage from it, tap it and remove it
+    /// from combat. Applying it spends the record that holds it.
+    Regenerate,
+    /// A shield counter against an effect's destruction (CR 122.1c): instead
+    /// remove one from this permanent.
+    ShieldDestruction,
 }
 
 /// An instruction a mana ability may carry beyond its output without
