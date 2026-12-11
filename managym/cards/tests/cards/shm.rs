@@ -811,3 +811,44 @@ fn painters_servant_keeps_hand_colors_after_ability_loss_and_hides_the_opponents
         .iter()
         .all(|card| card.zone != ZoneType::Hand || card.colors.is_none()));
 }
+
+/// CR 702.16b, 613.1e: Painter's Servant makes a red Lightning Bolt blue as it
+/// is cast, so a creature with protection from blue is no longer a legal
+/// target, and is again once the Servant is gone.
+#[test]
+fn painters_servant_makes_a_spell_a_source_of_the_chosen_color_for_protection() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, offered_targets},
+        play::cast_card,
+    };
+    use managym::state::{
+        card::{SourceQuality, StaticAbility},
+        game_object::Target,
+        mana::Color,
+        permanent::ValueChoice,
+    };
+    for painted in [false, true] {
+        let mut s = five_color_setup(&["Painter's Servant", "Lightning Bolt", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        s.game_mut().state[ogre_card]
+            .statics
+            .push(StaticAbility::Protection(SourceQuality::Color(Color::Blue)));
+        if painted {
+            let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+            s.game_mut().state.permanents[servant]
+                .as_mut()
+                .unwrap()
+                .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, bolt);
+        assert_eq!(
+            offered_targets(&s).contains(&Target::Permanent(ogre)),
+            !painted
+        );
+    }
+}
