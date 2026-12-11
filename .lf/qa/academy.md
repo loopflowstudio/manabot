@@ -26,7 +26,8 @@
   `offer_id` and `prompt_id`, is sent as
   `{"type": "command", "command": {…}}`, and is
   answered by `command_outcome`, whose frame is `update.frame`). One Command
-  can send several updates, so drain the socket before choosing the next offer
+  can send several updates, so drain the socket (about 0.5 s idle; `thinking`
+  frames carry no offers) before choosing the next offer
   (a reply's frame is `update.frame`, an observation's `recovery.frame`)
   or it is rejected as `stale_revision`. An unknown
   card fails as "Could not prepare the requested game" (the name is in the

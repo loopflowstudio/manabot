@@ -477,6 +477,28 @@ def test_copy_order_reaches_text_and_packed_policy_input() -> None:
     )
 
 
+def test_a_partly_ordered_library_bottom_reaches_text() -> None:
+    deck = {"Island": 30, "Stock Up": 10}
+    env = managym.Env(seed=0)
+    env.reset([managym.PlayerConfig("a", deck), managym.PlayerConfig("b", deck)])
+    placed = 0
+    for _ in range(200):
+        decision = capture_text_decision(env)
+        picked = next(
+            (
+                action
+                for action in decision.actions
+                if action.description.startswith(("Play", "Tap", "Cast", "Select"))
+            ),
+            decision.actions[0],
+        )
+        submit_response(env, decision, picked.reference)
+        placed += "next on the bottom" in picked.description
+        if placed == 3:
+            break
+    assert placed == 3
+
+
 def test_telepathy_hand_capture_and_deck_evidence_survive_replay() -> None:
     env = managym.Env(seed=23, skip_trivial=False)
     actor = reset_to_first_main(
