@@ -3357,6 +3357,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Chosen => "Choose",
         How::Blighted => "Blight",
         How::Exerted => "Exert",
+        How::LibraryBottom => "Put on the bottom of your library",
     }
 }
 
@@ -4919,6 +4920,13 @@ fn continuous_replacement_description(
     } else {
         ("that player", "they control")
     };
+    // "Until end of turn, if ..." or, without a duration, "If ...".
+    let during = |rule: String| {
+        capitalized(match until.trim_start() {
+            "" => rule,
+            until => format!("{until}, {rule}"),
+        })
+    };
     match replacement {
         ReplacementEffect::Regenerate => format!("Regenerate {}", subject.to_lowercase()),
         ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventNext { then }, .. } => {
@@ -4984,6 +4992,18 @@ fn continuous_replacement_description(
             what: Skipped::Turn,
             ..
         } => format!("{subject}: skip the next turn"),
+        ReplacementEffect::ModifyCounters {
+            controlled_by: Actor::You,
+            effects_only: false,
+            kind: None,
+            predicate,
+            multiplier: 1,
+            additional,
+            who: Actor::AnyPlayer,
+        } => during(format!(
+            "if one or more counters would be put on {} {control}, each gets that many plus {additional} of each of those kinds of counters instead",
+            predicate_description(predicate, "permanents")
+        )),
         ReplacementEffect::MultiplyTokens { multiplier } => {
             let times = match multiplier {
                 2 => "twice".to_string(),
@@ -4993,11 +5013,7 @@ fn continuous_replacement_description(
                 ObjectSelector::Players(PlayerSelector::You) => "your".to_string(),
                 _ => format!("{subject}'s"),
             };
-            let rule = format!("one or more tokens would be created under {whose} control, {times} that many of those tokens are created instead");
-            match until.trim_start().split_at_checked(1) {
-                Some((first, rest)) => format!("{}{rest}, if {rule}", first.to_uppercase()),
-                None => format!("If {rule}"),
-            }
+            during(format!("if one or more tokens would be created under {whose} control, {times} that many of those tokens are created instead"))
         }
         _ => format!("{subject} has {}{until}", replacement.name()),
     }
@@ -5028,6 +5044,7 @@ pub(crate) fn state_based_action_description(action: StateBasedAction) -> &'stat
     match action {
         StateBasedAction::LegendRule => "The legend rule",
         StateBasedAction::ZeroLoyalty => "The zero-loyalty rule",
+        StateBasedAction::ZeroLife => "The zero-life rule",
     }
 }
 

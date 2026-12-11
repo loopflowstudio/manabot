@@ -165,6 +165,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
             "EntersWithCounters"
                 | "ExileInstead"
                 | "GraveyardInstead"
+                | "ModifyCounters"
                 | "ModifyDamage"
                 | "MultiplyTokens"
                 | "Skip"
@@ -464,13 +465,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     }
     register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
-    witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
+    witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule, ZeroLife);
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0), Mana(two));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0), Conspire);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
-    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen);
+    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen, LibraryBottom);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,

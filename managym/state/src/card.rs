@@ -3183,6 +3183,9 @@ pub enum AdditionalTriggerEvent {
     /// "If a creature attacking causes a triggered ability ... to trigger":
     /// the attack declaration, whoever controls the attacker (CR 508.1m).
     CreatureAttacks,
+    /// "If you gaining life causes a triggered ability ... to trigger": the
+    /// gain is the static's controller's (CR 603.2d).
+    GainsLife,
 }
 
 impl AdditionalTriggers {
@@ -3462,6 +3465,8 @@ pub enum StateBasedAction {
     /// name chooses one and puts the rest into their owners' graveyards
     /// (CR 704.5j).
     LegendRule = 1,
+    /// A player with 0 or less life loses the game (CR 704.5a).
+    ZeroLife = 2,
 }
 
 /// Bitset of state-based actions a permanent is exempt from via layer 6.
