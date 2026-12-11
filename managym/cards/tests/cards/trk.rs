@@ -4900,6 +4900,27 @@ fn borg_cube_exiles_first_and_assimilates_what_it_exiled() {
 }
 
 #[test]
+fn borg_cube_that_assimilates_leaves_its_target_alone() {
+    let mut s = five_color_setup(&["Borg Cube", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let cube = enter_until_target(&mut s, "Borg Cube");
+    s.choose_target(Target::Permanent(ogre));
+    settle(&mut s);
+
+    let cube = entered(&s, cube);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    set_counters(&mut s, cube, CounterKind::Charge, 12);
+    clear_summoning_sickness(&mut s, cube);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cube);
+    s.choose_target(Target::Permanent(wurm));
+    settle(&mut s);
+    assert!(permanent_of(&s, now(&s, card)).is_some(), "assimilated");
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+#[test]
 fn death_is_irrelevant_assimilates_from_any_graveyard() {
     let mut s = five_color_setup(&["Death Is Irrelevant", "Dryad Arbor"]);
     s.force_permanent_on_battlefield(0, "Death Is Irrelevant");
