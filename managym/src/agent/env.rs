@@ -994,7 +994,9 @@ impl Env {
             .as_ref()
             .ok_or_else(|| AgentError("env.decision_surface_view called before reset".into()))?;
         if viewer >= game.state.players.len() {
-            return Err(AgentError(format!("player index {viewer} is out of bounds")));
+            return Err(AgentError(format!(
+                "player index {viewer} is out of bounds"
+            )));
         }
         Observation::try_board(game, PlayerId(viewer))
     }
