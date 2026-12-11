@@ -7016,6 +7016,19 @@ fn morningtides_light_exiles_and_returns_creatures_tapped() {
 }
 
 #[test]
+fn morningtides_light_returns_an_opponents_creature_to_its_owner() {
+    let mut s = five_color_setup(&["Morningtide's Light", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_owned(&mut s, "Morningtide's Light");
+    s.choose_target(Target::Permanent(ogre));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    resolve_end_step(&mut s);
+    assert_eq!(on_battlefield(&s, 0, "Gray Ogre"), 0);
+    assert_eq!(on_battlefield(&s, 1, "Gray Ogre"), 1);
+}
+
+#[test]
 fn scarblades_malice_replaces_a_creature_that_dies_this_turn_with_an_elf() {
     let mut s = five_color_setup(&["Scarblade's Malice", "Gray Ogre", "Lightning Bolt"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");

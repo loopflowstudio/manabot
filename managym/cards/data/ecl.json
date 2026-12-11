@@ -6797,7 +6797,7 @@
             "expiry": "Never",
             "remember": "Moved",
             "program": [
-              {"effect": "Move", "what": "Remembered", "to": "Battlefield", "tapped": true}
+              {"effect": "Move", "what": "Remembered", "to": "Battlefield", "tapped": true, "under": "Owner"}
             ]
           }
         ]

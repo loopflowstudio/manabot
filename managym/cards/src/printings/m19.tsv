@@ -15,3 +15,4 @@ m19.vampire_neonate	c0045925-25bf-403c-b721-5f05ba30985b	fdn jmp	jmp m19
 m19.viashino_pyromancer	5e78e6e0-60f0-4c3c-b8dd-bd673f5152b8	fdn j22	j22 m19
 m19.vivien_reid	b5f20a6d-8c3e-452f-9d98-4886f0fa052a	fdn m3c pfdn plst pm19 pw27	m19
 m19.volley_veteran	bf4268e6-170a-445b-b215-718f7494ae28	fdn j22 j25 jmp	j22 jmp m19
+m19.nexus_of_fate	6c1d22d4-f28e-4041-a9b6-1575e8929b61	plst sld slp spg	-
