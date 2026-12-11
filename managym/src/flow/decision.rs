@@ -4006,7 +4006,7 @@ impl Game {
                         } else {
                             *player = self.next_player(*player);
                             let Decision::ChooseEntryValue { scope: next, .. } =
-                                question.decision(self, *player)
+                                question.clone().decision(self, *player)
                             else {
                                 unreachable!("life questions are entry values")
                             };
@@ -4025,7 +4025,7 @@ impl Game {
                             self.run_frame(suspended.frame);
                             return Ok(());
                         }
-                        let value = match question.kind {
+                        let value = match &question.kind {
                             ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
                             ValueChoiceKind::Opponent => {
                                 ValueChoice::Opponent(self.next_player(*player))
@@ -4037,7 +4037,7 @@ impl Game {
                                 crate::state::subtype::LORWYN_CREATURE_TYPES[row].into(),
                             ),
                             ValueChoiceKind::Number { min, .. } => {
-                                ValueChoice::Number(u32::from(min) + row as u32)
+                                ValueChoice::Number(u32::from(*min) + row as u32)
                             }
                             ValueChoiceKind::LifeToPay => {
                                 let life = row as u32;
@@ -4060,6 +4060,9 @@ impl Game {
                                 ValueChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
                             ValueChoiceKind::Riot => unreachable!("riot answers apply directly"),
+                            ValueChoiceKind::AnchorWord(words) => {
+                                ValueChoice::AnchorWord(words[row].clone())
+                            }
                             ValueChoiceKind::CardName { .. } => {
                                 unreachable!("card naming has its own vocabulary")
                             }

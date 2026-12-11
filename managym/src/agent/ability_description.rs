@@ -1430,6 +1430,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::SourceAttacking => "it's attacking".into(),
         Condition::SourceSaddled => "this is saddled".into(),
         Condition::SourceClassLevel(level) => format!("this Class is level {level}"),
+        Condition::SourceChosenAnchorWord(word) => format!("{word} was chosen"),
         Condition::SourceClassLevelAtLeast(level) => {
             format!("this Class is level {level} or greater")
         }

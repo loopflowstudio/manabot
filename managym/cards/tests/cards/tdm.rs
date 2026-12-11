@@ -27,7 +27,7 @@ use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
 use managym::state::card::{CardType, Keyword, Restriction, StaticAbility, StaticScope};
 use managym::state::effect::{EffectDuration, Modification};
 use managym::state::game_object::{ObjectId, PermanentId, Target};
-use managym::state::permanent::CounterKind;
+use managym::state::permanent::{CounterKind, ValueChoice};
 use managym::state::{
     game_object::PlayerId,
     mana::Color,
@@ -3378,4 +3378,288 @@ fn ending_the_turn_in_the_end_step_turns_zurgos_protection_off() {
     cast_card(&mut s, reap);
     // Zurgo, Hobgoblin and the Warriors (offered as one) can all pay.
     assert_eq!(s.action_space().actions.len(), 3);
+}
+
+const SIEGES: [(&str, [&str; 2]); 5] = [
+    ("Barrensteppe Siege", ["Abzan", "Mardu"]),
+    ("Frostcliff Siege", ["Jeskai", "Temur"]),
+    ("Glacierwood Siege", ["Temur", "Sultai"]),
+    ("Hollowmurk Siege", ["Sultai", "Abzan"]),
+    ("Windcrag Siege", ["Mardu", "Jeskai"]),
+];
+
+/// A Siege already on the battlefield as though `word` had been chosen.
+fn siege(s: &mut Scenario, player: usize, name: &str, word: &str) -> PermanentId {
+    let id = s.force_permanent_on_battlefield(player, name);
+    s.game_mut().state.permanents[id].as_mut().unwrap().chosen =
+        Some(std::sync::Arc::new(ValueChoice::AnchorWord(word.into())));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    id
+}
+
+/// CR 614.12c: the word is chosen as the Siege enters, not on the stack.
+#[test]
+fn each_siege_offers_its_two_anchor_words_as_it_enters() {
+    for (name, words) in SIEGES {
+        for word in words {
+            let mut s = five_color_unfunded_setup(&[name]);
+            let card = force_new_card_in_hand(&mut s, 0, name);
+            s.set_player_mana_pool(0, "WWUUBBRRGG");
+            cast_card(&mut s, card);
+            pay_rest(&mut s);
+            assert!(s.game().state.stack_objects.len() == 1, "{name}");
+            resolve_top(&mut s);
+            let offered = offer_labels(&s);
+            assert_eq!(
+                offered,
+                words.map(|word| format!("Choose {word}")),
+                "{name}"
+            );
+            // A restored fork answers the same pending choice.
+            s.assert_exact_restore(|s| {
+                crate::support::play::choose_entry_value(s, word);
+            });
+            let siege = s.battlefield_permanents_named(0, name)[0];
+            assert_eq!(
+                observed(&s, siege).chosen,
+                Some(ValueChoice::AnchorWord(word.into())),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// Rulings: a copy that never entered made no choice, so neither ability
+/// functions. Choosing happens again for a new object (CR 400.7).
+#[test]
+fn a_siege_with_no_choice_has_neither_ability() {
+    let mut s = five_color_unfunded_setup(&[
+        "Barrensteppe Siege",
+        "Frostcliff Siege",
+        "Glacierwood Siege",
+        "Hollowmurk Siege",
+        "Windcrag Siege",
+        "Dalkovan Packbeasts",
+    ]);
+    for (name, _) in SIEGES {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let beast = s.force_permanent_on_battlefield(0, "Dalkovan Packbeasts");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, now(&s, land)));
+    assert!(!keywords(&s, beast).has(Keyword::Haste));
+    declare(&mut s, beast);
+    resolve_top(&mut s);
+    // Mobilize 3, undoubled.
+    assert_eq!(warriors(&s, 0).len(), 3);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, beast, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn barrensteppe_siege_runs_only_the_chosen_end_step_ability() {
+    for (word, died, counters, survivors) in [
+        ("Abzan", true, 1, 1),
+        ("Mardu", true, 0, 0),
+        ("Mardu", false, 0, 1),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Barrensteppe Siege", "Gray Ogre", "Hill Giant"]);
+        siege(&mut s, 0, "Barrensteppe Siege", word);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let doomed = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        if died {
+            let card = card_of(&s, doomed);
+            move_card(&mut s, card, ZoneType::Graveyard);
+            s.game_mut().scenario_refresh_priority().unwrap();
+        }
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, mine, CounterKind::PlusOnePlusOne),
+            counters,
+            "{word}"
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Hill Giant").len(),
+            survivors,
+            "{word} {died}"
+        );
+    }
+}
+
+#[test]
+fn frostcliff_siege_either_draws_for_combat_damage_or_pumps() {
+    for word in ["Jeskai", "Temur"] {
+        let mut s = five_color_unfunded_setup(&["Frostcliff Siege", "Gray Ogre", "Hill Giant"]);
+        siege(&mut s, 0, "Frostcliff Siege", word);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let temur = word == "Temur";
+        assert_eq!(keywords(&s, ogre).has(Keyword::Trample), temur);
+        assert_eq!(keywords(&s, ogre).has(Keyword::Haste), temur);
+        clear_summoning_sickness(&mut s, ogre);
+        clear_summoning_sickness(&mut s, giant);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::attack_with_group(&mut s, &[ogre, giant]);
+        let cards = hand(&s, 0).len();
+        s.advance_to_step(StepKind::EndOfCombat);
+        settle(&mut s);
+        // One draw for the whole batch of two attackers.
+        assert_eq!(hand(&s, 0).len(), cards + usize::from(!temur), "{word}");
+        assert_eq!(s.life(1), if temur { 13 } else { 15 }, "{word}");
+        if temur {
+            // CR 613.1f: a Siege that loses its abilities stops pumping.
+            let id = s.battlefield_permanents_named(0, "Frostcliff Siege")[0];
+            until_end_of_turn(&mut s, id, Modification::LoseAllAbilities);
+            assert!(!keywords(&s, ogre).has(Keyword::Trample));
+        }
+    }
+}
+
+/// Rulings: the permission follows normal land timing and the land-play limit,
+/// and playing is not the same as cycling from the graveyard.
+#[test]
+fn glacierwood_siege_sultai_plays_lands_from_the_graveyard() {
+    for word in ["Sultai", "Temur"] {
+        let mut s = five_color_unfunded_setup(&["Glacierwood Siege", "Capital City"]);
+        siege(&mut s, 0, "Glacierwood Siege", word);
+        let first = plant_in_graveyard(&mut s, 0, "Forest");
+        let city = plant_in_graveyard(&mut s, 0, "Capital City");
+        s.set_player_mana_pool(0, "WW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let (first, city) = (now(&s, first), now(&s, city));
+        assert_eq!(can_play_land(&s, first), word == "Sultai", "{word}");
+        assert!(!crate::support::inspect::can_activate_card(&s, city));
+        if word == "Sultai" {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == first),
+            );
+            assert!(!can_play_land(&s, city));
+        }
+    }
+}
+
+#[test]
+fn glacierwood_siege_temur_mills_four_on_an_instant() {
+    for word in ["Temur", "Sultai"] {
+        let mut s = five_color_unfunded_setup(&["Glacierwood Siege", "Lightning Bolt"]);
+        siege(&mut s, 0, "Glacierwood Siege", word);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        let library = s.zone_size(1, ZoneType::Library);
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        if word == "Temur" {
+            target_opponent(&mut s);
+        }
+        settle(&mut s);
+        let milled = if word == "Temur" { 4 } else { 0 };
+        assert_eq!(
+            s.zone_size(1, ZoneType::Library),
+            library - milled,
+            "{word}"
+        );
+    }
+}
+
+/// Ruling: counters a creature enters with count as being put on it.
+#[test]
+fn hollowmurk_siege_sultai_draws_once_for_entry_counters() {
+    for (word, draws) in [("Sultai", 1), ("Abzan", 0)] {
+        let mut s = five_color_unfunded_setup(&["Hollowmurk Siege", "Heroes' Bane"]);
+        siege(&mut s, 0, "Hollowmurk Siege", word);
+        let cards = hand(&s, 0).len();
+        enter_and_settle(&mut s, "Heroes' Bane");
+        enter_and_settle(&mut s, "Heroes' Bane");
+        assert_eq!(hand(&s, 0).len(), cards + draws, "{word}");
+    }
+}
+
+#[test]
+fn hollowmurk_siege_abzan_grows_an_attacker_and_windcrag_doubles_it() {
+    for (sieges, counters) in [(0, 1), (1, 2), (2, 3)] {
+        let mut s = five_color_unfunded_setup(&["Hollowmurk Siege", "Windcrag Siege", "Gray Ogre"]);
+        siege(&mut s, 0, "Hollowmurk Siege", "Abzan");
+        for _ in 0..sieges {
+            // Each call takes the next Windcrag Siege off the library.
+            siege(&mut s, 0, "Windcrag Siege", "Mardu");
+        }
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        declare(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+            counters,
+            "{sieges}"
+        );
+        assert!(keywords(&s, ogre).has(Keyword::Menace));
+    }
+}
+
+#[test]
+fn windcrag_siege_jeskai_makes_a_hasty_lifelink_goblin() {
+    for (word, goblins) in [("Jeskai", 1), ("Mardu", 0)] {
+        let mut s = five_color_unfunded_setup(&["Windcrag Siege"]);
+        siege(&mut s, 0, "Windcrag Siege", word);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        let made = s.battlefield_permanents_named(0, "Goblin Token");
+        assert_eq!(made.len(), goblins, "{word}");
+        for goblin in made {
+            let keywords = keywords(&s, goblin);
+            assert!(keywords.has(Keyword::Haste) && keywords.has(Keyword::Lifelink));
+        }
+    }
+}
+
+/// Put any waiting triggers on the stack and count it.
+fn stacked_triggers(s: &mut Scenario) -> usize {
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    s.game().state.stack_objects.len()
+}
+
+/// CR 603.2d: the cause is an attack by any creature, including an opponent's,
+/// and the mobilized Warriors, never declared (CR 508.4), cause nothing.
+#[test]
+fn windcrag_siege_mardu_doubles_triggers_that_attacking_causes() {
+    let mut s = five_color_unfunded_setup(&["Windcrag Siege", "Dalkovan Packbeasts"]);
+    siege(&mut s, 0, "Windcrag Siege", "Mardu");
+    let beast = s.force_permanent_on_battlefield(0, "Dalkovan Packbeasts");
+    declare(&mut s, beast);
+    assert_eq!(stacked_triggers(&mut s), 2);
+    settle(&mut s);
+    assert_eq!(warriors(&s, 0).len(), 6);
+
+    let mut s = five_color_unfunded_setup(&["Windcrag Siege", "Sabotage Strategist", "Hill Giant"]);
+    siege(&mut s, 1, "Windcrag Siege", "Mardu");
+    s.force_permanent_on_battlefield(1, "Sabotage Strategist");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    declare(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::pt_modifications(&s, giant),
+        (-2, 0)
+    );
+}
+
+#[test]
+fn windcrag_siege_mardu_ignores_tapping_and_covers_decayed() {
+    let mut s = five_color_unfunded_setup(&["Windcrag Siege", "Mechan Navigator"]);
+    siege(&mut s, 0, "Windcrag Siege", "Mardu");
+    let navigator = s.force_permanent_on_battlefield(0, "Mechan Navigator");
+    declare(&mut s, navigator);
+    assert_eq!(stacked_triggers(&mut s), 1);
+
+    let mut s = five_color_unfunded_setup(&["Windcrag Siege", "Rot-Curse Rakshasa"]);
+    siege(&mut s, 0, "Windcrag Siege", "Mardu");
+    let rakshasa = s.force_permanent_on_battlefield(0, "Rot-Curse Rakshasa");
+    declare(&mut s, rakshasa);
+    assert_eq!(stacked_triggers(&mut s), 2);
 }

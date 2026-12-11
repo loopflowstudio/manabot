@@ -1386,7 +1386,10 @@ fn facts<'a>(
                 // A number is chosen only while an instruction resolves
                 // (`Effect::ChooseValue`); no permanent records one. Chosen
                 // objects are relation rows (`chosen_permanents`).
-                ValueChoice::Number(_) | ValueChoice::Objects(_) => None,
+                // The frozen layout has no anchor-word fact.
+                ValueChoice::AnchorWord(_) | ValueChoice::Number(_) | ValueChoice::Objects(_) => {
+                    None
+                }
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);

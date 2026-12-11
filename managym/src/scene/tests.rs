@@ -1362,6 +1362,40 @@ fn life_payment_scene_keeps_the_highest_payable_amount() {
 }
 
 #[test]
+fn anchor_word_scene_offers_each_word() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{card::ValueChoiceKind, player::PlayerConfig},
+    };
+    use std::collections::BTreeMap;
+
+    let chooser = PlayerId(0);
+    let deck = BTreeMap::from([("Forest".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("chooser", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        609,
+        false,
+    );
+    game.keep_opening_hands();
+    game.run_frame(EffectFrame::new(
+        chooser,
+        vec![Effect::ChooseValue {
+            kind: ValueChoiceKind::AnchorWord(vec!["Abzan".into(), "Mardu".into()]),
+            effects: vec![],
+        }],
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let words: Vec<_> = offers(&scene).map(|offer| offer.literal.clone()).collect();
+    assert_eq!(words.len(), 2);
+    assert_ne!(words[0], words[1]);
+}
+
+#[test]
 fn concealed_manifest_has_the_same_scene_for_different_printings() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
@@ -2614,6 +2648,7 @@ fn every_permanent_entry_choice_changes_scene() {
         ValueChoice::BasicLandType("Island".into()),
         ValueChoice::Objects(vec![ogre_obj]),
         ValueChoice::Number(2),
+        ValueChoice::AnchorWord("Abzan".into()),
     ];
     for choice in witnesses {
         #[deny(unreachable_patterns)]
@@ -2625,6 +2660,7 @@ fn every_permanent_entry_choice_changes_scene() {
             | ValueChoice::Parity(_)
             | ValueChoice::CardType(_)
             | ValueChoice::BasicLandType(_)
+            | ValueChoice::AnchorWord(_)
             | ValueChoice::Objects(_) => true,
             // Resolution-only answer; never stored on Permanent.chosen.
             ValueChoice::Number(_) => false,

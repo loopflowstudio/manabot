@@ -1163,6 +1163,9 @@ pub enum Condition {
     SourceClassLevel(u8),
     /// "As long as this Class is level N or greater".
     SourceClassLevelAtLeast(u8),
+    /// This anchor word was chosen as the source entered (CR 607.2d). False
+    /// for a source that made no choice.
+    SourceChosenAnchorWord(String),
     /// The exact ability source has these current characteristics.
     SourceMatches(CardPredicate),
     /// Triggering question: the permanent whose event fired the trigger has
@@ -1663,6 +1666,7 @@ impl Condition {
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
+            | Self::SourceChosenAnchorWord(_)
             | Self::PutCounterOnSourceThisTurn { .. } => read == ContextRead::SourceRecordedState,
             Self::TargetMatches { another, .. } => *another && read == ContextRead::SourceObject,
             Self::DayNight(_)
@@ -1724,6 +1728,7 @@ impl Condition {
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
+            | Self::SourceChosenAnchorWord(_)
             | Self::SourceDealtCombatDamage
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,

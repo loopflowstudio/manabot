@@ -1581,7 +1581,7 @@ impl<'game> Projection<'game> {
                     } else {
                         self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     }
-                    return self.entry_value(question.kind, *scope, actions);
+                    return self.entry_value(question.kind.clone(), *scope, actions);
                 }
                 Decision::NameCard { .. } => {
                     return self.name_card(&suspended.frame, &suspended.decision, actions);

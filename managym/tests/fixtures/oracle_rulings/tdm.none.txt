@@ -2,5 +2,6 @@ tdm.alchemists_assistant
 tdm.natures_rhythm
 tdm.roamers_routine
 tdm.urenis_rebuff
+tdm.windcrag_siege
 tdm.zurgo_thunders_decree
 tdm.zurgos_vanguard

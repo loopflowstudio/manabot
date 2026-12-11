@@ -933,7 +933,7 @@ impl Game {
                 use crate::state::{
                     card::ValueChoiceKind, mana::Color, subtype::creature_type_names,
                 };
-                Some(match (question.kind, scope.option(mode)?) {
+                Some(match (&question.kind, scope.option(mode)?) {
                     (ValueChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
                     (ValueChoiceKind::Color, NameOption::Name(row)) => {
                         format!("Choose {:?}", Color::COLORS[row])
@@ -948,7 +948,7 @@ impl Game {
                         )
                     }
                     (ValueChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
-                        format!("Choose {}", usize::from(min) + row)
+                        format!("Choose {}", usize::from(*min) + row)
                     }
                     (ValueChoiceKind::LifeToPay, NameOption::Name(row)) => {
                         format!("Pay {row} life")
@@ -973,6 +973,9 @@ impl Game {
                             crate::state::permanent::Parity::Odd => "Choose odd".into(),
                             crate::state::permanent::Parity::Even => "Choose even".into(),
                         }
+                    }
+                    (ValueChoiceKind::AnchorWord(words), NameOption::Name(row)) => {
+                        format!("Choose {}", words[row])
                     }
                     (ValueChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)

@@ -1241,7 +1241,9 @@ impl<'a> Projection<'a> {
         if let Some(choice) = &entry.chosen {
             self.field_tokens("chosen on entry", choice);
             self.note(|| match choice {
-                ValueChoice::CardName(name) => format!("chosen on entry: {name}"),
+                ValueChoice::CardName(name) | ValueChoice::AnchorWord(name) => {
+                    format!("chosen on entry: {name}")
+                }
                 _ => format!("chosen on entry: {choice:?}"),
             });
         }
@@ -2332,7 +2334,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             if let Some(object) = question.object {
                 out.object_id("entering card", object);
             }
-            out.field("entry choice", &(question.kind, scope.start, scope.end));
+            out.field("entry choice", &(&question.kind, scope.start, scope.end));
             if let Some(bid) = bid {
                 out.field("life bid totals", &bid.totals);
                 out.field("life bid passes", &bid.passes);

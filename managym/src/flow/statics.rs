@@ -3040,6 +3040,10 @@ impl Game {
             Condition::SourceClassLevelAtLeast(level) => {
                 source_permanent().is_some_and(|p| self.class_level(p.object) >= *level)
             }
+            Condition::SourceChosenAnchorWord(word) => source_permanent().is_some_and(|p| {
+                matches!(p.chosen.as_deref(),
+                    Some(crate::state::permanent::ValueChoice::AnchorWord(chosen)) if chosen == word)
+            }),
             Condition::SourceSaddled => source_id().is_some_and(|id| {
                 self.permanent_has_modification(id, &crate::state::effect::Modification::Saddled)
             }),

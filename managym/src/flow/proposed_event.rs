@@ -1192,7 +1192,7 @@ pub(crate) struct EventBatch {
     pub binding: EventBinding,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct EntryQuestion {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub object: Option<ObjectId>,
@@ -1206,8 +1206,8 @@ impl EntryQuestion {
             state::card::ValueChoiceKind,
         };
 
-        let end = match self.kind {
-            ValueChoiceKind::CardName { filter } => {
+        let end = match &self.kind {
+            &ValueChoiceKind::CardName { filter } => {
                 let names = default_content_pack().name_candidates();
                 return Decision::NameCard {
                     player,
@@ -1224,10 +1224,11 @@ impl EntryQuestion {
             ValueChoiceKind::LorwynCreatureType => {
                 crate::state::subtype::LORWYN_CREATURE_TYPES.len()
             }
-            ValueChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
+            &ValueChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
             ValueChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
             ValueChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
             ValueChoiceKind::Riot => 2,
+            ValueChoiceKind::AnchorWord(words) => words.len(),
         };
         Decision::ChooseEntryValue {
             player,
@@ -2941,7 +2942,7 @@ impl Game {
                     ReplacementEffect::AsEntersChoose {
                         kind,
                         look_at_opponent_hand,
-                    } => Some((*kind, *look_at_opponent_hand)),
+                    } => Some((kind.clone(), *look_at_opponent_hand)),
                     _ => None,
                 })?;
         Some(MemberQuestion {

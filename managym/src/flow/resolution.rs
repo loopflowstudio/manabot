@@ -5088,7 +5088,7 @@ impl Game {
                 Some(
                     super::proposed_event::EntryQuestion {
                         object: None,
-                        kind: *kind,
+                        kind: kind.clone(),
                     }
                     .decision(self, frame.controller),
                 )

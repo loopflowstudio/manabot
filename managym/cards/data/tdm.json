@@ -167,6 +167,87 @@
     "text_box": "Deathtouch\nMobilize X, where X is the number of creature cards in your graveyard. (Whenever this creature attacks, create X tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)"
   },
   {
+    "key": "tdm.barrensteppe_siege",
+    "scryfall_id": "2556a35b-2229-42c7-8cb3-c8c668403dd2",
+    "name": "Barrensteppe Siege",
+    "mana_cost": "{2}{W}{B}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceChosenAnchorWord": "Abzan"},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+                "program": [
+                  {
+                    "effect": "PutCounters",
+                    "on": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceChosenAnchorWord": "Mardu"},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+                "intervening_if": {
+                  "if": "Compare",
+                  "left": {"value": "TurnHistory", "who": "You", "count": "CreaturesDied"},
+                  "op": "Ge",
+                  "right": 1
+                },
+                "program": [
+                  {
+                    "effect": "ForPlayer",
+                    "player": "EachOpponent",
+                    "effects": [
+                      {
+                        "effect": "Sacrifice",
+                        "what": {
+                          "select": "Chosen",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_type": "Creature"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"AnchorWord": ["Abzan", "Mardu"]}}
+    ],
+    "text_box": "As this enchantment enters, choose Abzan or Mardu.\n• Abzan — At the beginning of your end step, put a +1/+1 counter on each creature you control.\n• Mardu — At the beginning of your end step, if a creature died under your control this turn, each opponent sacrifices a creature of their choice."
+  },
+  {
     "key": "tdm.bloomvine_regent",
     "scryfall_id": "10e0a9a3-f63a-4f92-a083-9d181580e498",
     "notes": ["It is a Dragon itself: \"this creature or another Dragon\"."],
@@ -779,6 +860,55 @@
     "text_box": "When this creature enters, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
   },
   {
+    "key": "tdm.frostcliff_siege",
+    "scryfall_id": "a750aabb-9788-494a-841f-bf75717970a7",
+    "name": "Frostcliff Siege",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceChosenAnchorWord": "Jeskai"},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsCombatDamage",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "to": "AnyPlayer",
+                  "per": "Batch"
+                },
+                "program": [{"effect": "DrawCards", "count": 1}]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "condition": {"SourceChosenAnchorWord": "Temur"},
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 0}},
+          {"AddKeywords": ["haste", "trample"]}
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"AnchorWord": ["Jeskai", "Temur"]}}
+    ],
+    "text_box": "As this enchantment enters, choose Jeskai or Temur.\n• Jeskai — Whenever one or more creatures you control deal combat damage to a player, draw a card.\n• Temur — Creatures you control get +1/+0 and have trample and haste."
+  },
+  {
     "key": "tdm.glacial_dragonhunt",
     "scryfall_id": "95994c88-e404-4a4f-8be6-b99d703d4609",
     "name": "Glacial Dragonhunt",
@@ -821,6 +951,145 @@
       }
     ],
     "text_box": "Draw a card, then you may discard a card. When you discard a nonland card this way, Glacial Dragonhunt deals 3 damage to target creature.\nHarmonize {4}{U}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.glacierwood_siege",
+    "scryfall_id": "0f37fad7-2385-409b-8375-fa5dfbcad833",
+    "name": "Glacierwood Siege",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceChosenAnchorWord": "Temur"},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Casts",
+                  "who": "You",
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                },
+                "program": [
+                  {
+                    "effect": "MillCards",
+                    "player": {"Target": {"players": "AnyPlayer"}},
+                    "count": 4
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "terms": {
+          "predicate": {"card_type": "Land"},
+          "play_lands": true,
+          "condition": {"SourceChosenAnchorWord": "Sultai"}
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"AnchorWord": ["Temur", "Sultai"]}}
+    ],
+    "text_box": "As this enchantment enters, choose Temur or Sultai.\n• Temur — Whenever you cast an instant or sorcery spell, target player mills four cards.\n• Sultai — You may play lands from your graveyard."
+  },
+  {
+    "key": "tdm.hollowmurk_siege",
+    "scryfall_id": "5ac0e136-8877-4bfc-a831-2bf7b7b5ad1e",
+    "name": "Hollowmurk Siege",
+    "mana_cost": "{B}{G}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceChosenAnchorWord": "Sultai"},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "OnceEachTurn",
+                  "condition": {
+                    "when": "PutsCountersOn",
+                    "subject": {
+                      "Matching": {
+                        "whose": {"controlled_by": "You"},
+                        "predicate": {"card_type": "Creature"}
+                      }
+                    }
+                  }
+                },
+                "program": [{"effect": "DrawCards", "count": 1}]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceChosenAnchorWord": "Abzan"},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "per": "Batch",
+                  "attackers": "Any"
+                },
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": "Target",
+                        "kind": "plus_one_plus_one",
+                        "amount": 1
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["menace"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"AnchorWord": ["Sultai", "Abzan"]}}
+    ],
+    "text_box": "As this enchantment enters, choose Sultai or Abzan.\n• Sultai — Whenever a counter is put on a creature you control, draw a card. This ability triggers only once each turn.\n• Abzan — Whenever you attack, put a +1/+1 counter on target attacking creature. It gains menace until end of turn."
   },
   {
     "key": "tdm.inspirited_vanguard",
@@ -2544,6 +2813,48 @@
       }
     ],
     "text_box": "Target creature gets +3/+0 and gains haste until end of turn.\nHarmonize {4}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.windcrag_siege",
+    "scryfall_id": "31a8329b-23a1-4c49-a579-a5da8d01435a",
+    "name": "Windcrag Siege",
+    "mana_cost": "{1}{W}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "condition": {"SourceChosenAnchorWord": "Mardu"},
+        "on": "CreatureAttacks"
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceChosenAnchorWord": "Jeskai"},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+                "program": [
+                  {"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 1},
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "CreatedThisWay",
+                    "modification": {"AddKeywords": ["haste", "lifelink"]},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"AnchorWord": ["Mardu", "Jeskai"]}}
+    ],
+    "text_box": "As this enchantment enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.\n• Jeskai — At the beginning of your upkeep, create a 1/1 red Goblin creature token. It gains lifelink and haste until end of turn."
   },
   {
     "key": "tdm.wingblade_disciple",

@@ -1778,7 +1778,11 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
             ),
         ));
     let printed = TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap());
-    assert_eq!(game.additional_trigger_counts(&printed).for_event(false), 0);
+    assert_eq!(
+        game.additional_trigger_counts(&printed)
+            .for_event(false, false),
+        0
+    );
 
     let template = game.state[grantor].clone();
     game.state[object].become_copy_of(&template, &[]);
@@ -1793,13 +1797,25 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
         .find(|source| source.object == object)
         .unwrap();
     // The land doubles it, and so does the departing copy itself (CR 603.10a).
-    assert_eq!(game.additional_trigger_counts(&source).for_event(false), 2);
+    assert_eq!(
+        game.additional_trigger_counts(&source)
+            .for_event(false, false),
+        2
+    );
     let graveyard = game.move_object(object, ZoneType::Graveyard);
-    assert_eq!(game.additional_trigger_counts(&source).for_event(false), 2);
+    assert_eq!(
+        game.additional_trigger_counts(&source)
+            .for_event(false, false),
+        2
+    );
     let reentered = game.move_object(graveyard, ZoneType::Battlefield);
     let template = game.state[bolt].clone();
     game.state[reentered].become_copy_of(&template, &[]);
-    assert_eq!(game.additional_trigger_counts(&source).for_event(false), 2);
+    assert_eq!(
+        game.additional_trigger_counts(&source)
+            .for_event(false, false),
+        2
+    );
     assert_eq!(game.state.source_base(object).1.name, "Gray Ogre");
     assert!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| &game.state[object])).is_err()
@@ -1829,12 +1845,12 @@ fn other_you_control_doubles_another_permanents_trigger_not_its_own() {
     };
     assert_eq!(
         game.additional_trigger_counts(&snapshot(&game, other))
-            .for_event(false),
+            .for_event(false, false),
         1
     );
     assert_eq!(
         game.additional_trigger_counts(&snapshot(&game, grantor))
-            .for_event(false),
+            .for_event(false, false),
         0
     );
     let opponents = game
@@ -1843,7 +1859,7 @@ fn other_you_control_doubles_another_permanents_trigger_not_its_own() {
     let opponents = game.state.permanents[opponents].as_ref().unwrap().object;
     assert_eq!(
         game.additional_trigger_counts(&snapshot(&game, opponents))
-            .for_event(false),
+            .for_event(false, false),
         0
     );
 }
