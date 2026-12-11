@@ -74,6 +74,43 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {R}."
   },
   {
+    "key": "trk.andromedan_automatons",
+    "scryfall_id": "fc386662-0fe3-432f-85a8-9a06e1274245",
+    "name": "Andromedan Automatons",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Android"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"named": "Andromedan Automatons"},
+                  "max": 2147483647,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for any number of cards named Andromedan Automatons, reveal them, put them into your hand, then shuffle."
+  },
+  {
     "key": "trk.artificial_anomaly",
     "scryfall_id": "7dfead74-0625-4f6a-b66b-6d5d363a387c",
     "name": "Artificial Anomaly",
@@ -98,6 +135,29 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{3}{B}, {T}, Sacrifice this land: Each opponent loses 2 life and you gain 2 life. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.assault_drone",
+    "scryfall_id": "5ca2da7a-afbf-4b32-8ff6-ae899b9f70ad",
+    "name": "Assault Drone",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 2,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Artifact creatures you control get +1/+0."
   },
   {
     "key": "trk.astute_terraformer",
@@ -135,6 +195,41 @@
     "text_box": "Strange new worlds — {6}: This creature gets +2/+2 until end of turn. This ability costs {X} less to activate, where X is the number of differently named lands you control. Activate only once each turn."
   },
   {
+    "key": "trk.automated_warfare_system",
+    "scryfall_id": "3deae89b-b207-487b-9e82-1fa7fcd7854b",
+    "name": "Automated Warfare System",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Creature", "Artifact"]
+                },
+                "except": "This"
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 1}]}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature attacks, you may sacrifice another creature or artifact. If you do, draw a card."
+  },
+  {
     "key": "trk.bajor",
     "scryfall_id": "ff5254a6-4961-4604-b65b-2eb0ce9b1c82",
     "name": "Bajor",
@@ -165,6 +260,34 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {W}."
+  },
+  {
+    "key": "trk.battle_scarred_survivalist",
+    "scryfall_id": "c567253e-a2ee-45de-b3c6-3aeafbf8237b",
+    "name": "Battle-Scarred Survivalist",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Scout"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "Dies",
+              "subject": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever another creature dies, put a +1/+1 counter on this creature. This ability triggers only once each turn."
   },
   {
     "key": "trk.boarding_action",
@@ -285,6 +408,51 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {B}."
   },
   {
+    "key": "trk.cetacean_ops",
+    "scryfall_id": "a8dc7ecd-e6f0-4050-9d5b-8436f60a1395",
+    "name": "Cetacean Ops",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Whale", "Officer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{1}"}}],
+    "text_box": "Ward {1} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nWhenever you cast a noncreature spell, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "trk.chadich_investigator",
+    "scryfall_id": "16281200-4660-4871-afd2-d4720e6a3197",
+    "name": "Cha'DIch Investigator",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.klingon_warrior", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a 2/1 red Klingon Warrior creature token with haste."
+  },
+  {
     "key": "trk.class_f_shuttlecraft",
     "scryfall_id": "55e0a183-4145-472f-8bed-a1f247febe06",
     "name": "Class-F Shuttlecraft",
@@ -359,6 +527,26 @@
       }
     ],
     "text_box": "Strange new worlds — This spell costs {X} less to cast, where X is the number of differently named lands you control.\nCreate two 2/2 black Romulan creature tokens. Draw two cards, then discard a card."
+  },
+  {
+    "key": "trk.cloistered_telepath",
+    "scryfall_id": "959318c1-3f7e-4418-91ce-be529af27972",
+    "name": "Cloistered Telepath",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Talosian", "Advisor"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, draw a card, then discard a card."
   },
   {
     "key": "trk.command_decision",
@@ -506,6 +694,39 @@
     "text_box": "Choose one —\n• Interfere — Counter target spell unless its controller pays {3}.\n• Observe — Tap up to one target creature and put a stun counter on it. Draw a card. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
+    "key": "trk.cybernetic_specialist",
+    "scryfall_id": "b147f16e-a2d6-4d43-9213-9a2723b0d3ef",
+    "name": "Cybernetic Specialist",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Scientist"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Move",
+            "library_end": "Bottom",
+            "what": {"select": "Target", "zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+            "to": "Library"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{1}, {T}: Put target card from your graveyard on the bottom of your library."
+  },
+  {
     "key": "trk.dathon_and_picard_at_el_adrel",
     "scryfall_id": "94e9d400-f2bb-46e7-8d41-6038ebdc6c8b",
     "name": "Dathon and Picard at El-Adrel",
@@ -605,6 +826,30 @@
       }
     ],
     "text_box": "Vigilance\nWhen this creature enters, choose one —\n• Exile target card from a graveyard.\n• Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "trk.dot_7_repair_squad",
+    "scryfall_id": "fca1528c-84cc-42d2-99ae-9f10f0e28743",
+    "name": "DOT-7 Repair Squad",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{W}",
+        "restrictions": {"sorcery_timing": true, "once_each_turn": true},
+        "effects": [
+          {
+            "effect": "Untap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\n{1}{W}: Untap target creature. Activate only as a sorcery and only once each turn."
   },
   {
     "key": "trk.earth_sector_001",
@@ -731,6 +976,38 @@
       }
     ],
     "text_box": "When this creature enters, choose one —\n• Return target Spacecraft card from your graveyard to your hand.\n• Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "trk.emergency_medical_hologram",
+    "scryfall_id": "dda6f965-cbdf-4dbc-b0b1-00c27e32f5f2",
+    "name": "Emergency Medical Hologram",
+    "mana_cost": "{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Illusion", "Doctor"],
+    "power": 0,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {"effect": "GainLife", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, put a +1/+1 counter on target creature. You gain 1 life."
   },
   {
     "key": "trk.energize",
@@ -1016,6 +1293,76 @@
     "text_box": "Search your library for a basic land card or Planet card, put it onto the battlefield tapped, then shuffle.\nBeam me up {1}{G} (You may cast this card from your graveyard for {1}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.free_borg_revolutionaries",
+    "scryfall_id": "6711e910-e5a8-4602-9559-de5374bffff2",
+    "name": "Free Borg Revolutionaries",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg", "Rebel"],
+    "power": 4,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, creatures you control get +1/+1 until end of turn.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
+    "key": "trk.fugitive_listener",
+    "scryfall_id": "bd04c738-b4e3-481e-9a68-d257524bf40e",
+    "name": "Fugitive Listener",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["El-Aurian", "Scout"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Discard", "who": "EachOpponent"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, each opponent discards a card."
+  },
+  {
     "key": "trk.gabriel_lorca_mirror_menace",
     "scryfall_id": "a98d0f01-8e5e-4ff1-88e5-684b8f4c015c",
     "name": "Gabriel Lorca, Mirror Menace",
@@ -1196,6 +1543,37 @@
     "text_box": "Federation — When Hoshi Sato enters, look at the top X cards of your library, where X is the number of creature types among non-Borg creatures you control. Put one of them into your hand and the rest on the bottom of your library in a random order."
   },
   {
+    "key": "trk.humpback_whales",
+    "scryfall_id": "605263f0-08b6-4cc7-aba7-eb49850f8832",
+    "name": "Humpback Whales",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Whale"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["vigilance"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Vigilance, ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
     "key": "trk.im_a_doctor_not_a",
     "scryfall_id": "c07979d4-8a58-4cfb-bffa-74e8bd97c7ff",
     "name": "I'm a Doctor, Not a . . .",
@@ -1232,6 +1610,36 @@
       }
     ],
     "text_box": "Put a +1/+1 counter on target creature you control. Untap it. Until end of turn, it gets +1/+1 and becomes a Doctor. (It loses all other creature types.)"
+  },
+  {
+    "key": "trk.interstellar_effigy",
+    "scryfall_id": "4b7d505f-2a6b-4525-87c7-19e06d49c9df",
+    "name": "Interstellar Effigy",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "to": "Hand"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return target creature an opponent controls to its owner's hand."
   },
   {
     "key": "trk.jett_reno_problem_solver",
@@ -1368,6 +1776,35 @@
       }
     },
     "text_box": "Choose one —\n• Untap target permanent you control. Target player draws two cards.\n• Create a 1/1 red Officer creature token and draw two cards."
+  },
+  {
+    "key": "trk.malfunctioning_holodeck",
+    "scryfall_id": "0faeffee-bb07-4b9d-8cdd-e9731bbd2396",
+    "name": "Malfunctioning Holodeck",
+    "mana_cost": "{2}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"card_type": "Land"}]
+              },
+              "to": "Exile",
+              "linked": "UntilSourceLeaves"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Ward {2} (Whenever this artifact becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhen this artifact enters, exile target nonland permanent an opponent controls until this artifact leaves the battlefield."
   },
   {
     "key": "trk.marooned",
@@ -1678,6 +2115,18 @@
     "text_box": "Choose one —\n• Use the Relic — Target creature gets +3/+2 until end of turn.\n• Destroy the Relic — Destroy target artifact."
   },
   {
+    "key": "trk.pet_sehlat",
+    "scryfall_id": "477a6a46-7fda-4666-87d9-a35c953dd94d",
+    "name": "Pet Sehlat",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Bear"],
+    "power": 4,
+    "toughness": 3,
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantAttackAlone"}],
+    "text_box": "This creature can't attack alone."
+  },
+  {
     "key": "trk.planetary_bombardment",
     "scryfall_id": "4d9c39ce-f598-48d1-afa0-22f9513f1483",
     "name": "Planetary Bombardment",
@@ -1929,6 +2378,29 @@
     "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• This land deals 1 damage to each opponent.\n• Surveil 1.\n{T}: Add {R}."
   },
   {
+    "key": "trk.relentless_drednok",
+    "scryfall_id": "ce538db8-373d-4554-821e-cd96e795e37a",
+    "name": "Relentless Drednok",
+    "mana_cost": "{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{B}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Lifelink\n{2}{B}, Exile this card from your graveyard: You draw a card and lose 1 life."
+  },
+  {
     "key": "trk.risa",
     "scryfall_id": "c89e7680-9868-4fea-9aaf-6af03bfa0692",
     "name": "Risa",
@@ -2164,6 +2636,28 @@
     "text_box": "Target artifact or creature you control gains hexproof and indestructible until end of turn. If it's a creature, put a +1/+1 counter on it. (It can't be the target of spells or abilities your opponents control. Damage and effects that say \"destroy\" don't destroy it.)"
   },
   {
+    "key": "trk.shuttle_ace",
+    "scryfall_id": "559f838a-24ac-4f18-8c40-23cfde6f65cc",
+    "name": "Shuttle Ace",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kelpien", "Pilot"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "KeywordGrant", "scope": "This", "condition": "YourTurn", "keywords": ["flying"]}
+    ],
+    "text_box": "During your turn, this creature has flying.\nWhenever this creature becomes tapped, you gain 2 life."
+  },
+  {
     "key": "trk.spatial_anomaly",
     "scryfall_id": "2f683f37-4291-410d-b179-ed6139c06877",
     "name": "Spatial Anomaly",
@@ -2195,6 +2689,26 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{4}{R}, {T}, Sacrifice this land: It deals 2 damage to target creature. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.starfleet_spanner_jockey",
+    "scryfall_id": "16bc9660-2bef-4926-b0e6-f49b22817bea",
+    "name": "Starfleet Spanner Jockey",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["defender"],
+    "statics": [
+      {
+        "static": "CreatureRule",
+        "scope": "This",
+        "rule": "AttacksDespiteDefender",
+        "condition": {"if": "CastThisTurn", "none_of": [{"card_type": "Creature"}]}
+      }
+    ],
+    "text_box": "Defender\nAs long as you've cast a noncreature spell this turn, this creature can attack as though it didn't have defender."
   },
   {
     "key": "trk.stray_from_history",
@@ -2566,6 +3080,25 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{3}{G}, {T}, Sacrifice this land: Mill four cards. You may put a permanent card from among them into your hand. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.tenacious_drone",
+    "scryfall_id": "206ae042-09af-4fc1-8441-69cecdd087de",
+    "name": "Tenacious Drone",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.borg", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, create a 1/1 colorless Borg artifact creature token."
   },
   {
     "key": "trk.test_of_conviction",
@@ -2956,6 +3489,54 @@
     "text_box": "Transporter Malfunction deals 3 damage to any target.\nBeam me up {3}{R}{R}{R} (You may cast this card from your graveyard for {3}{R}{R}{R} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.tricorder",
+    "scryfall_id": "3c872f02-80ac-49e3-a777-3526d35ad7cc",
+    "name": "Tricorder",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "Attached",
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1.\nWhenever equipped creature attacks, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "trk.una_chin_riley_number_one",
     "scryfall_id": "5585c90d-3fe7-41f4-9728-36b9410ecc53",
     "name": "Una Chin-Riley, Number One",
@@ -3029,6 +3610,40 @@
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, target attacking creature gets +2/+0 and gains first strike until end of turn."
   },
   {
+    "key": "trk.unexplored_territory",
+    "scryfall_id": "ca1e60f1-11a9-4bb8-9f6e-5b652b49c517",
+    "name": "Unexplored Territory",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{1}, {T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "trk.uss_cerritos_following_up",
     "scryfall_id": "76bf7521-5024-4fdc-9ea1-5e10f2647efb",
     "name": "U.S.S. Cerritos, Following Up",
@@ -3074,6 +3689,35 @@
     "text_box": "When U.S.S. Cerritos enters, create two 1/1 red Officer creature tokens.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying"
   },
   {
+    "key": "trk.vexing_drone",
+    "scryfall_id": "6f4b2476-8f93-4d4e-b664-233e82fcf212",
+    "name": "Vexing Drone",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, tap target creature an opponent controls."
+  },
+  {
     "key": "trk.vulcan",
     "scryfall_id": "4103795c-dbb8-414f-b580-6b0084b8e212",
     "name": "Vulcan",
@@ -3104,5 +3748,54 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "trk.warp_core",
+    "scryfall_id": "de8e2bde-b368-4d10-8409-86f5da6997f6",
+    "name": "Warp Core",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "subtype": "Spacecraft"},
+            "kind": "charge",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{1}, {T}: Put two charge counters on target Spacecraft. Activate only as a sorcery."
   }
 ]
