@@ -102,11 +102,17 @@ impl Game {
         }
         self.state.procedure = GameProcedure::Finished(outcome);
 
-        // CR 708.9: reveal the retained printing, leaving the permanent face down.
+        // CR 708.9: reveal each face-down permanent's and spell's retained
+        // printing, leaving the object face down.
         let reveals: Vec<_> = [PlayerId(0), PlayerId(1)]
             .into_iter()
             .flat_map(|player| self.state.zones.battlefield_objects(player))
-            .filter_map(|&id| {
+            .copied()
+            .chain(self.state.stack_objects.iter().filter_map(|item| match item {
+                StackObject::Spell(spell) => Some(spell.object),
+                _ => None,
+            }))
+            .filter_map(|id| {
                 let object = &self.state[id];
                 if !object.is_face_down() {
                     return None;

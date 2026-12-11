@@ -2,12 +2,16 @@
 
 use crate::support::{
     game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, Scenario},
-    inspect::{counters, now, offered_targets, zone_of},
-    play::{cast, cast_card, castable, choose, settle, spend_colorless},
+    inspect::{counters, now, offered_targets, top_spell, zone_of},
+    play::{
+        activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, settle,
+        spend_colorless,
+    },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
+        card::{SpellProfile, TextSwap},
         game_object::{ObjectId, PlayerId, Target},
         zone::ZoneType,
     },
@@ -223,4 +227,169 @@ fn return_the_favor_spree_copy_of_a_spree_spell_keeps_its_modes() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(counters(&s, bear), 2);
+}
+
+/// CR 601.2f, 202.3b: a tax applies to the overload cost and the spell's mana
+/// value doesn't change.
+#[test]
+fn overload_cost_takes_taxes_without_changing_mana_value() {
+    for (name, pool_before) in [("Cyclonic Rift", "7U"), ("Winds of Abandon", "5WW")] {
+        let mut s = five_color_unfunded_setup(&[name, "Thalia, Guardian of Thraben"]);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        let card = in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, pool_before);
+        cast_profile(&mut s, card, SpellProfile::Swapped(TextSwap::Overload));
+        spend_colorless(&mut s);
+        let spell = top_spell(&s).object;
+        // {1}{U} and {1}{W}.
+        assert_eq!(s.game().state[spell].mana_value_with_x(0), 2, "{name}");
+        assert_eq!(pool(&s, 0), 0, "{name}");
+    }
+}
+
+/// CR 118.9a, 702.96a: a free cast can't also pay the overload cost.
+#[test]
+fn a_free_cast_is_never_overloaded() {
+    for name in ["Cyclonic Rift", "Winds of Abandon"] {
+        let mut s = five_color_unfunded_setup(&[name, "Omniscience", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "Omniscience");
+        s.force_permanent_on_battlefield(1, "Bear Cub");
+        let card = in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, "");
+        assert_eq!(cast_profiles(&mut s, card), [SpellProfile::Front], "{name}");
+    }
+}
+
+/// An overloaded Winds of Abandon doesn't target, so hexproof doesn't help, and
+/// a token that ceases to exist in exile was still exiled this way.
+#[test]
+fn winds_of_abandon_overload_counts_every_creature_it_exiled() {
+    let mut s =
+        five_color_unfunded_setup(&["Winds of Abandon", "The Terror of Serpent's Pass", "Forest"]);
+    let terror = s.force_permanent_on_battlefield(1, "The Terror of Serpent's Pass");
+    s.game_mut()
+        .create_token("token.ally", PlayerId(1))
+        .unwrap();
+    let winds = in_hand(&mut s, 0, "Winds of Abandon");
+    s.set_player_mana_pool(0, "4WW");
+    cast_profile(&mut s, winds, SpellProfile::Swapped(TextSwap::Overload));
+    spend_colorless(&mut s);
+    for _ in 0..20 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[terror].is_none());
+    // The creature and the token each count.
+    assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 2);
+}
+
+/// CR 700.2h, 702.172a: no mode is paid twice, the mana value ignores paid
+/// modes, and both modes resolve before anyone can respond.
+#[test]
+fn spree_modes_are_chosen_once_and_resolve_together() {
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Bear Cub"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(offered_modes(&s), [2]);
+    choose_modes(&mut s, &[2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    let spell = top_spell(&s).object;
+    assert_eq!(s.game().state[spell].mana_value_with_x(0), 1);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(counters(&s, bear), 1);
+}
+
+/// CR 608.2b: with every chosen mode's target illegal the spell doesn't resolve.
+#[test]
+fn spree_spell_with_no_legal_target_left_does_not_resolve() {
+    let mut s = five_color_setup(&["Requisition Raid", "Sol Ring", "Disenchant"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let raid = cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, raid), Some(ZoneType::Graveyard));
+}
+
+/// CR 115.7a: a spell with two targets doesn't have a single target, even after
+/// one of them has become illegal.
+#[test]
+fn return_the_favor_cannot_redirect_a_spell_with_two_targets() {
+    let mut s = five_color_setup(&[
+        "Return the Favor",
+        "Twin Bolt",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+    cast(&mut s, "Twin Bolt");
+    target(
+        &mut s,
+        &[Target::Player(PlayerId(1)), Target::Permanent(bear)],
+    );
+    spend_colorless(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Permanent(bear)]);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.game().state.permanents[bear].is_none());
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    cast(&mut s, "Return the Favor");
+    assert_eq!(offered_modes(&s), [0], "only the copy mode");
+}
+
+/// CR 707.10: a copy of an activated ability keeps the costs already paid; the
+/// sacrificed source isn't needed again.
+#[test]
+fn return_the_favor_copies_an_ability_without_paying_its_costs() {
+    let mut s = five_color_setup(&["Return the Favor", "Fanatical Firebrand"]);
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    activate(&mut s, firebrand, 0);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    assert!(s.game().state.permanents[firebrand].is_none());
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    cast(&mut s, "Return the Favor");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[ability]);
+    spend_colorless(&mut s);
+    for _ in 0..20 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        // Decline to choose a new target for the copy.
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    s.assert_life(0, 20);
+    s.assert_life(1, 18);
 }
