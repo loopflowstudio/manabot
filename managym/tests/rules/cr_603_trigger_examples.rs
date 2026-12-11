@@ -621,12 +621,12 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
     let victim = card_of(&s, ogre);
     let spell = move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![Effect::OptionalPayment {
-        cost: PaymentCost::Sacrifice(SacrificeCost {
+        cost: Box::new(PaymentCost::Sacrifice(SacrificeCost {
             count: 1,
             predicate: CardPredicate::card_type(CardType::Artifact),
             another: false,
             attached_to_source: false,
-        }),
+        })),
         if_paid: vec![Effect::destroy(ObjectSelector::target(
             TargetSpec::creature(),
         ))],

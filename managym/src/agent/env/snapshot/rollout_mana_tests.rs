@@ -218,7 +218,7 @@ fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
     game.run_frame(EffectFrame::new(
         player,
         vec![Effect::OptionalPayment {
-            cost: PaymentCost::waterbend(2),
+            cost: Box::new(PaymentCost::waterbend(2)),
             if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
             if_declined: Vec::new(),
         }],

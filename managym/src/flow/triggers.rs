@@ -14,7 +14,7 @@ use crate::{
         event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
-        statics::Asker,
+        statics::{Asker, Characteristics},
         targeting::TargetStep,
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, PendingTrigger, TriggerId, TriggerPlacement,
@@ -23,7 +23,7 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
+            effect_target_clauses, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
             AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, HistoryTurn, InlineTrigger, KeywordAction,
             LinkedAbilitySource, Per, Program, SpellTargetFilter, SpellTargetQuantifier,
@@ -175,9 +175,18 @@ enum TriggerMember {
     DamageTotal(i32),
 }
 
-/// An event-time source. Only battlefield sources carry last-known facts for
-/// simultaneous departures (CR 603.6c, 704.3).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+/// A live battlefield source's layered abilities.
+#[derive(Clone)]
+struct LiveTriggers {
+    view: Arc<Characteristics>,
+    /// Where the abilities it didn't print start in the view's list.
+    granted_from: usize,
+}
+
+/// An event-time source. One captured before a possible departure carries
+/// last-known facts (CR 603.6c, 704.3); one read from the current board
+/// carries its live abilities until a trigger fires.
+#[derive(Clone, serde::Serialize)]
 pub(crate) struct TriggerSourceSnapshot {
     #[serde(rename = "card")]
     pub(crate) object: ObjectId,
@@ -185,6 +194,8 @@ pub(crate) struct TriggerSourceSnapshot {
     #[serde(skip)]
     definition: CardDefId,
     pub(crate) lki: Option<Arc<PermanentLki>>,
+    #[serde(skip)]
+    live: Option<LiveTriggers>,
     /// A card discarded from hand: only its abilities that function in a
     /// hand see the discard (CR 113.6m, 603.10a).
     #[serde(skip)]
@@ -244,7 +255,31 @@ fn is_life_gain_by(event: &GameEvent, player: PlayerId) -> bool {
 
 impl TriggerSourceSnapshot {
     fn granted_abilities(&self) -> &[EffectiveTrigger] {
-        self.lki.as_ref().map_or(&[], |lki| &lki.granted_abilities)
+        match (&self.lki, &self.live) {
+            (Some(lki), _) => &lki.granted_abilities,
+            (None, Some(live)) => live
+                .view
+                .triggered_abilities
+                .get(live.granted_from..)
+                .unwrap_or_default(),
+            (None, None) => &[],
+        }
+    }
+
+    fn printed_abilities<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+        match (&self.lki, &self.live) {
+            (Some(lki), _) => lki.printed_triggers(face),
+            (None, Some(live)) => live.view.printed_triggers(face),
+            (None, None) => &face.abilities,
+        }
+    }
+
+    /// The facts a fired trigger keeps about its source.
+    fn fired_lki(&self, game: &Game) -> Option<Arc<PermanentLki>> {
+        if self.live.is_some() {
+            return game.snapshot_current_permanent(self.object).map(Arc::new);
+        }
+        self.lki.clone()
     }
 }
 
@@ -255,6 +290,7 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
             controller: lki.controller,
             definition: lki.definition_id,
             lki: Some(Arc::new(lki)),
+            live: None,
             discarded: false,
             additional_triggers: None,
         }
@@ -516,17 +552,34 @@ enum TriggerLocation {
 }
 
 impl TriggerSourceEntry {
-    fn snapshot(&self, game: &Game) -> TriggerSourceSnapshot {
+    /// The source as it is now, with no facts to outlive the current board.
+    fn live(&self, game: &Game) -> TriggerSourceSnapshot {
         match self.location {
-            TriggerLocation::Battlefield(_) => game
-                .snapshot_current_permanent(self.object)
-                .expect("indexed permanent")
-                .into(),
+            TriggerLocation::Battlefield(id) => {
+                let permanent = game.state.permanents[id]
+                    .as_ref()
+                    .expect("indexed permanent");
+                let definition = game.copiable_object(self.object);
+                let view = game.layer_view(id);
+                TriggerSourceSnapshot {
+                    object: self.object,
+                    controller: permanent.controller,
+                    definition: definition.definition_id,
+                    lki: None,
+                    live: Some(LiveTriggers {
+                        granted_from: view.printed_triggers(&definition).len(),
+                        view,
+                    }),
+                    discarded: false,
+                    additional_triggers: None,
+                }
+            }
             TriggerLocation::Command(controller) => TriggerSourceSnapshot {
                 object: self.object,
                 controller,
                 definition: game.state[self.object].definition_id,
                 lki: None,
+                live: None,
                 discarded: false,
                 additional_triggers: None,
             },
@@ -778,7 +831,7 @@ impl Game {
                 !source.is_some_and(|permanent| permanent.has_chosen_mode(index))
                     && self.trigger_mode_targets_available(
                         trigger,
-                        &effect_target_requirements(&rule.modes[index]),
+                        &effect_target_clauses(&rule.modes[index]),
                     )
             },
         )
@@ -1337,8 +1390,7 @@ impl Game {
             let face = self
                 .source_face(source.object, source.definition)
                 .expect("source face");
-            let lki = source.lki.as_deref();
-            let printed = lki.map_or(face.abilities.as_slice(), |lki| lki.printed_triggers(face));
+            let printed = source.printed_abilities(face);
             let granted = source.granted_abilities();
             for (origin, ability) in trigger_abilities(printed, granted) {
                 let Ability::Triggered {
@@ -1418,7 +1470,7 @@ impl Game {
                                 follows_departure: self.trigger_follows_departure(
                                     leaf,
                                     source.object,
-                                    lki,
+                                    source.lki.as_deref(),
                                     event,
                                     &member,
                                 ),
@@ -1534,6 +1586,7 @@ impl Game {
 
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.triggers_found += fired.len() as u64);
+        let mut source_lki: Option<(&TriggerSourceSnapshot, Option<Arc<PermanentLki>>)> = None;
         for FiredTrigger {
             context,
             remembered,
@@ -1560,10 +1613,14 @@ impl Game {
                 }
                 self.spend_once_each_turn(key);
             }
+            // One source's triggers share its facts.
+            if !matches!(&source_lki, Some((captured, _)) if std::ptr::eq(*captured, source)) {
+                source_lki = Some((source, source.fired_lki(self)));
+            }
             let mut trigger = PendingTrigger {
                 follows_departure,
                 triggering_amount: amount,
-                source_lki: source.lki.clone(),
+                source_lki: source_lki.as_ref().and_then(|(_, lki)| lki.clone()),
                 context,
                 remembered,
                 player,
@@ -2839,13 +2896,13 @@ impl Game {
                     _ => unreachable!("non-state condition passed the state trigger check"),
                 };
                 if holds && !self.state_trigger_waiting(source.object, origin, granted) {
-                    fired.push((source.snapshot(self), origin));
+                    fired.push((source.live(self), origin));
                 }
             }
         }
         for (source, origin) in fired {
             let mut trigger = origin.pending(self.next_trigger_id(), &source);
-            trigger.source_lki = source.lki;
+            trigger.source_lki = source.fired_lki(self);
             self.state.pending_triggers_mut().push(trigger);
         }
     }
@@ -3347,12 +3404,14 @@ impl Game {
     fn snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
         let mut sources = self.indexed_sources(kinds);
         for source in &mut sources {
+            source.lki = source.fired_lki(self);
+            source.live = None;
             source.additional_triggers = Some(self.current_additional_trigger_counts(source));
         }
         sources
     }
 
-    /// Current snapshots of the indexed objects with an ability of any of
+    /// The indexed objects as they are now with an ability of any of
     /// `kinds`, in object order.
     fn indexed_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
         if !self.watches(kinds) {
@@ -3360,7 +3419,7 @@ impl Game {
         }
         self.trigger_index()
             .sources(kinds)
-            .map(|entry| entry.snapshot(self))
+            .map(|entry| entry.live(self))
             .collect()
     }
 
@@ -3514,7 +3573,7 @@ impl Game {
         }
         let mut sources: Vec<_> = index
             .sources(observers)
-            .map(|entry| entry.snapshot(self))
+            .map(|entry| entry.live(self))
             .collect();
         if !index.kinds.intersects(EventKinds::SELF_ENTERS) {
             return sources;
@@ -3530,7 +3589,7 @@ impl Game {
                 && !entrant.kinds.intersects(observers)
             {
                 let at = sources.partition_point(|source| source.object < object);
-                sources.insert(at, entrant.snapshot(self));
+                sources.insert(at, entrant.live(self));
             }
         }
         sources
@@ -3559,6 +3618,7 @@ impl Game {
                         controller: *player,
                         definition: card.definition_id,
                         lki: None,
+                        live: None,
                         discarded: false,
                         additional_triggers: None,
                     });
@@ -3580,6 +3640,7 @@ impl Game {
                 controller: card.owner,
                 definition: card.definition_id,
                 lki: None,
+                live: None,
                 discarded: true,
                 additional_triggers: None,
             };

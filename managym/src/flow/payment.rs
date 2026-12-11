@@ -31,8 +31,8 @@ use crate::{
     state::subtype::{canonical_subtype, creature_type_names},
     state::{
         ability::{
-            CastWindow, Effect, EffectValue, LibraryEnd, ObjectClause, ObjectProperty,
-            ObjectSelector, PaymentCost, Program, PropertyValue,
+            Effect, EffectValue, LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector,
+            PaymentCost, Program, PropertyValue,
         },
         card::{
             ActivatedAbilityDefinition, EffectiveActivation, Restriction, SacrificeCost, TapCost,
@@ -1075,7 +1075,7 @@ impl<A> Payment<A> {
 /// own cost), as `source` sees them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GraveyardExile {
-    pub predicate: CardPredicate,
+    pub predicate: Box<CardPredicate>,
     pub count: u8,
     pub source: Option<ObjectId>,
     pub excluded: Option<ObjectId>,
@@ -1085,7 +1085,7 @@ pub(crate) struct GraveyardExile {
 #[derive(Clone)]
 pub(super) struct TappedReturn {
     pub(super) source: Option<ObjectId>,
-    pub(super) cost: SacrificeCost,
+    pub(super) cost: Box<SacrificeCost>,
 }
 
 impl TappedReturn {
@@ -1093,7 +1093,7 @@ impl TappedReturn {
         components.iter().find_map(|component| match component {
             CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped => Some(Self {
                 source,
-                cost: cost.clone(),
+                cost: Box::new(cost.clone()),
             }),
             _ => None,
         })
@@ -1191,10 +1191,10 @@ impl PaymentProgress {
                 return None;
             };
             match effects.as_slice() {
-                [Effect::MayCast(CastWindow {
-                    cost: PlayCost::Miracle(cost),
-                    ..
-                })] => Some(cost),
+                [Effect::MayCast(window)] => match &window.cost {
+                    PlayCost::Miracle(cost) => Some(cost),
+                    _ => None,
+                },
                 _ => None,
             }
         })
@@ -2153,7 +2153,7 @@ impl Game {
         };
         GraveyardExile {
             count,
-            predicate: predicate.clone(),
+            predicate: Box::new(predicate.clone()),
             source,
             excluded,
         }

@@ -1956,7 +1956,7 @@ pub(super) struct PaymentModel<'a> {
     sources: Arc<Vec<ManaSource>>,
     life: CostBudget,
     life_colors: u8,
-    coupled: Option<CoupledPayment<'a>>,
+    coupled: Option<Box<CoupledPayment<'a>>>,
 }
 
 /// Legality at one payment boundary. The model owns life and any
@@ -2066,6 +2066,9 @@ impl DirectTap<'_> {
 pub(super) struct ScannedSources {
     sources: Arc<Vec<ManaSource>>,
     tap_ceiling: Option<u64>,
+    /// Every activation's facts, for asking whether any of them can mutate
+    /// the board.
+    activation_facts: ActivationFacts,
     supply: OnceLock<SupplyIndex>,
     fixed_supply: OnceLock<SupplyIndex>,
 }
@@ -2087,7 +2090,14 @@ impl ScannedSources {
             }
             Some(total + units)
         });
+        let activation_facts = sources
+            .iter()
+            .flat_map(|source| &source.abilities)
+            .fold(ActivationFacts::default(), |all, ability| {
+                all.union(ability.facts)
+            });
         Self {
+            activation_facts,
             sources: Arc::new(sources),
             tap_ceiling,
             supply: OnceLock::new(),
@@ -4173,7 +4183,7 @@ impl Game {
             player,
             profile,
             help,
-            &model.sources,
+            self.shared_payment_sources(player),
             graveyard,
             tapped_return,
         );
@@ -4827,7 +4837,7 @@ impl Game {
         ability.borrow().costs.iter().find_map(|cost| match cost {
             PaymentCost::ReturnToHand(cost) if cost.predicate.tapped => Some(TappedReturn {
                 source: self.payment_source_object(operation),
-                cost: cost.clone(),
+                cost: Box::new(cost.clone()),
             }),
             _ => None,
         })
