@@ -2018,7 +2018,12 @@ impl Game {
         let reads_pt = predicate.reads_pt();
         let reads_arrival = predicate.reads_graveyard_arrival();
         let reads_warped = predicate.reads_warped();
-        let added_colors = self.global_added_colors();
+        // Reading the board here would recurse when a layer pass matches cards.
+        let added_colors = if predicate.reads_colors() {
+            self.global_added_colors()
+        } else {
+            0
+        };
         move |id| {
             let object = &self.state[id];
             predicate.matches_printing_with_source(
@@ -2179,7 +2184,11 @@ impl Game {
                 None,
                 false,
                 source.as_ref(),
-                self.global_added_colors(),
+                if predicate.reads_colors() {
+                    self.global_added_colors()
+                } else {
+                    0
+                },
             )
         })
     }
@@ -2243,7 +2252,11 @@ impl Game {
                 spell,
                 kind,
                 source.as_ref(),
-                self.global_added_colors(),
+                if predicate.reads_colors() {
+                    self.global_added_colors()
+                } else {
+                    0
+                },
             )
         })
     }

@@ -351,6 +351,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         }),
         permanent(Modification::SetColors([Color::Red].into_iter().collect())),
         permanent(Modification::SetChosenColor),
+        permanent(Modification::AddChosenColor),
         permanent(Modification::AddChosenCreatureType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
         permanent(Modification::GrantActivated(Box::default())),

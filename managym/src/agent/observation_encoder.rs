@@ -2769,7 +2769,6 @@ mod tests {
                 flashback: false,
                 chosen_creature_type: None,
                 colors: None,
-            colors: None,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
                     spell, 0,
                 )),
@@ -2798,7 +2797,6 @@ mod tests {
                 flashback: false,
                 chosen_creature_type: None,
                 colors: None,
-            colors: None,
                 spell: None,
             },
         ];

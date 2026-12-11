@@ -736,6 +736,15 @@ impl CardPredicate {
             || self.any_child(Self::reads_graveyard_arrival)
     }
 
+    /// Whether matching reads the object's colors, the only reading a global
+    /// color addition (CR 613.1e) changes.
+    #[inline]
+    pub fn reads_colors(&self) -> bool {
+        !self.colors_any.is_empty()
+            || self.min_colors.is_some()
+            || self.any_child(Self::reads_colors)
+    }
+
     #[inline]
     pub fn reads_warped(&self) -> bool {
         self.warped || self.any_child(Self::reads_warped)

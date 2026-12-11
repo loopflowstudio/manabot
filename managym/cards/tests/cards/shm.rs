@@ -524,7 +524,10 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
         &mut s, "1RR", bolt
     ));
     let observation = managym::agent::observation::Observation::new(s.game(), []);
-    assert!(observation.agent_cards.iter().all(|card| card.colors.is_none()));
+    assert!(observation
+        .agent_cards
+        .iter()
+        .all(|card| card.colors.is_none()));
     let _ = castable;
 }
 

@@ -70,9 +70,10 @@ impl Projection<'_> {
             self.entry_answer(node, choice)?;
         }
         for (node, colors) in added_colors {
-            self.nodes[node]
-                .programs
-                .push(super::fact(super::TextTerm::EffectiveColors, program(&colors)?));
+            self.nodes[node].programs.push(super::fact(
+                super::TextTerm::EffectiveColors,
+                program(&colors)?,
+            ));
         }
         for (node, counters) in counters {
             for counter in counters.iter() {
