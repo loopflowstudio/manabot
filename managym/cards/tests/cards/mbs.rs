@@ -203,9 +203,9 @@ mod inkmoth_nexus {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, until_end_of_turn, Scenario},
         inspect::{counters_of, keywords},
-        play::{activate, attack_with, choose, pass_until, resolve_top, settle},
+        play::{activate, attack_with, pass_until, resolve_top, settle},
     };
-    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::agent::action::ActionSpaceKind;
     use managym::flow::turn::StepKind;
     use managym::state::{
         card::{Keyword, Keywords},
@@ -300,28 +300,6 @@ mod inkmoth_nexus {
         assert_eq!(poison(&s), 1);
         assert_eq!(s.life(1), 20);
     }
-
-    /// Whether this turn's attack declaration offers `nexus`.
-    pub fn offers_attack(s: &mut Scenario, nexus: PermanentId) -> bool {
-        for _ in 0..8 {
-            if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-                let offered = s.action_space().actions.iter().any(|a| {
-                    matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == nexus)
-                });
-                if offered {
-                    choose(s, |a| {
-                        matches!(a, Action::DeclareAttacker { attack: None, .. })
-                    });
-                }
-                return offered;
-            }
-            if s.current_step() > StepKind::DeclareAttackers {
-                break;
-            }
-            s.advance_default_action();
-        }
-        false
-    }
 }
 
 /// 2011-06-01 rulings: if it entered this turn and is not a creature it
@@ -329,12 +307,13 @@ mod inkmoth_nexus {
 /// tapped for mana. Controlled since the turn began, it can do both.
 #[test]
 fn inkmoth_nexus_summoning_sickness_binds_only_while_it_is_a_creature() {
+    use crate::support::play::offers_attack;
     use crate::support::{
         game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},
         inspect::can_cast,
         play::play_land,
     };
-    use inkmoth_nexus::{animate, offers_attack};
+    use inkmoth_nexus::animate;
 
     let mut s = five_color_unfunded_setup(&["Inkmoth Nexus", "Sol Ring"]);
     let ring = move_to_hand(&mut s, "Sol Ring");

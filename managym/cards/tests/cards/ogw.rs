@@ -337,3 +337,153 @@ fn refute_loots_even_when_it_cannot_counter_the_sphinx() {
     settle(&mut s);
     assert_eq!(zone_of(&s, sphinx), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn needle_spires_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color("Needle Spires", "RW", |_, _| {});
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn needle_spires_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Needle Spires",
+        "2WR",
+        (2, 1),
+        &[
+            managym::state::mana::Color::Red,
+            managym::state::mana::Color::White,
+        ],
+        &[managym::state::card::Keyword::DoubleStrike],
+    );
+}
+
+#[test]
+fn needle_spires_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Needle Spires", 1, "2WR");
+}
+
+#[test]
+fn needle_spires_sets_base_power_under_counters_and_switches() {
+    crate::support::play::manland_sets_base_pt("Needle Spires", "2WR", (2, 1));
+}
+
+#[test]
+fn wandering_fumarole_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color("Wandering Fumarole", "UR", |_, _| {});
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn wandering_fumarole_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Wandering Fumarole",
+        "2UR",
+        (1, 4),
+        &[
+            managym::state::mana::Color::Blue,
+            managym::state::mana::Color::Red,
+        ],
+        &[],
+    );
+}
+
+#[test]
+fn wandering_fumarole_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Wandering Fumarole", 1, "2UR");
+}
+
+#[test]
+fn wandering_fumarole_sets_base_power_under_counters_and_switches() {
+    crate::support::play::manland_sets_base_pt("Wandering Fumarole", "2UR", (1, 4));
+}
+
+#[test]
+fn hissing_quagmire_enters_tapped_and_pays_either_color() {
+    crate::support::play::tapped_dual_land_pays_either_color("Hissing Quagmire", "BG", |_, _| {});
+}
+
+/// 2015-08-25 and 2010-03-01 rulings: colorless until animated, still a land,
+/// and no creature entered the battlefield.
+#[test]
+fn hissing_quagmire_becomes_an_elemental_until_end_of_turn() {
+    crate::support::play::manland_becomes_an_elemental(
+        "Hissing Quagmire",
+        "1BG",
+        (2, 2),
+        &[
+            managym::state::mana::Color::Black,
+            managym::state::mana::Color::Green,
+        ],
+        &[managym::state::card::Keyword::Deathtouch],
+    );
+}
+
+#[test]
+fn hissing_quagmire_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Hissing Quagmire", 1, "1BG");
+}
+
+#[test]
+fn hissing_quagmire_sets_base_power_under_counters_and_switches() {
+    crate::support::play::manland_sets_base_pt("Hissing Quagmire", "1BG", (2, 2));
+}
+
+/// The animated Fumarole after `switches` activations of its granted ability,
+/// with a +2/+0 given after the first of them.
+fn switched_fumarole(switches: usize) -> (i32, i32) {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        play::animate_land,
+    };
+
+    let mut s = five_color_setup(&["Wandering Fumarole"]);
+    let land = s.force_permanent_on_battlefield(0, "Wandering Fumarole");
+    animate_land(&mut s, land, 1, "2UR");
+    for switch in 0..switches {
+        // The granted ability follows the two printed ones.
+        animate_land(&mut s, land, 2, "0");
+        if switch == 0 {
+            until_end_of_turn(
+                &mut s,
+                land,
+                managym::state::effect::Modification::pump(2, 0),
+            );
+        }
+    }
+    s.game().characteristics(land).pt()
+}
+
+/// 2021-03-19 ruling: a switch applies after a pump given later.
+#[test]
+fn wandering_fumarole_switch_applies_after_later_pumps() {
+    assert_eq!(switched_fumarole(1), (4, 3));
+}
+
+/// 2021-03-19 ruling: an even number of switches restores the order.
+#[test]
+fn wandering_fumarole_switched_twice_is_unswitched() {
+    assert_eq!(switched_fumarole(2), (3, 4));
+    assert_eq!(switched_fumarole(3), (4, 3));
+}
+
+/// 2021-03-19 ruling: marked damage that wasn't lethal can become lethal.
+#[test]
+fn wandering_fumarole_switch_makes_marked_damage_lethal() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{animate_land, bolt},
+    };
+
+    let mut s = five_color_setup(&["Wandering Fumarole", "Lightning Bolt"]);
+    let land = s.force_permanent_on_battlefield(0, "Wandering Fumarole");
+    animate_land(&mut s, land, 1, "2UR");
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, land);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[land].as_ref().unwrap().damage, 3);
+    animate_land(&mut s, land, 2, "0");
+    assert!(s.game().state.permanents[land].is_none(), "toughness 1");
+}

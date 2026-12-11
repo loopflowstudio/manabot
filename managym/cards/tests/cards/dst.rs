@@ -187,3 +187,71 @@ fn arcbound_ravager_grows_by_sacrifice_and_passes_its_counters_on_dying() {
     settle(&mut s);
     assert_eq!(counters_of(&s, colossus, CounterKind::PlusOnePlusOne), 2);
 }
+
+/// 2020-08-07 ruling: it can target itself once animated.
+#[test]
+fn blinkmoth_nexus_flies_and_pumps_itself() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, animate_land, settle},
+    };
+    use managym::state::{card::Keyword, target::Target};
+
+    let mut s = five_color_setup(&["Blinkmoth Nexus"]);
+    let nexus = s.force_permanent_on_battlefield(0, "Blinkmoth Nexus");
+    clear_summoning_sickness(&mut s, nexus);
+    animate_land(&mut s, nexus, 0, "1");
+    let view = s.game().characteristics(nexus);
+    assert!(view.is_creature() && view.is_land() && view.types.is_artifact());
+    assert!(view.has_subtype("Blinkmoth") && view.keywords.has(Keyword::Flying));
+    assert_eq!(view.pt(), (1, 1));
+    drop(view);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, nexus, 1);
+    assert!(s.choose_target(Target::Permanent(nexus)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(nexus).pt(), (2, 2));
+}
+
+/// 2020-08-07 ruling: animating it again after it blocked leaves it blocking.
+#[test]
+fn blinkmoth_nexus_activated_after_blocking_stays_in_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{choose, pass_until, resolve_top},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+    };
+
+    let mut s = five_color_setup(&["Blinkmoth Nexus", "Gray Ogre"]);
+    let nexus = s.force_permanent_on_battlefield(0, "Blinkmoth Nexus");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    clear_summoning_sickness(&mut s, ogre);
+    crate::support::play::attack_with(&mut s, ogre);
+    // The defender holds priority second, so `activate`'s refresh won't do.
+    let animate = |s: &mut crate::support::game::Scenario| {
+        s.set_player_mana_pool(0, "1");
+        s.pass_priority();
+        choose(s, |a| {
+            matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. }
+                if *permanent == nexus)
+        });
+        resolve_top(s);
+    };
+    animate(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    animate(&mut s);
+    s.advance_to_step(StepKind::PostcombatMain);
+    assert!(s.game().state.permanents[nexus].is_none(), "dealt damage");
+    s.assert_life(0, 20);
+    assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn blinkmoth_nexus_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Blinkmoth Nexus", 0, "1");
+}
