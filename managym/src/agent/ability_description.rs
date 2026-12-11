@@ -1245,9 +1245,14 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::AttackedThisTurn(predicate) if predicate.is_default() => {
             "you attacked this turn".into()
         }
-        Condition::CastThisTurn(predicate) => format!(
-            "you've cast {} this turn",
-            with_indefinite_article(&predicate_description(predicate, "spell"))
+        Condition::CastThisTurn { who, spell } => format!(
+            "{} cast {} this turn",
+            match who {
+                Actor::You => "you've",
+                Actor::Opponent => "an opponent has",
+                Actor::AnyPlayer => "a player has",
+            },
+            with_indefinite_article(&predicate_description(spell, "spell"))
         ),
         Condition::CastAnotherThisTurn(predicate) => format!(
             "you've cast another {} this turn",

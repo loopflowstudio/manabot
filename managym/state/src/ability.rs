@@ -1129,7 +1129,14 @@ pub enum Condition {
     },
     /// "if you've cast a [predicate] spell this turn", read from the
     /// turn's recorded casts as each spell was cast.
-    CastThisTurn(CardPredicate),
+    CastThisTurn {
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        who: Actor,
+        #[author(flatten)]
+        #[serde(flatten)]
+        spell: CardPredicate,
+    },
     /// "if you've cast another [predicate] spell this turn": a recorded cast
     /// other than the resolving spell. A copy of a spell was never cast (CR
     /// 707.10), so for a copy the original counts.
@@ -1747,7 +1754,7 @@ impl Condition {
             | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
-            | Self::CastThisTurn(_)
+            | Self::CastThisTurn { .. }
             | Self::CastAnotherThisTurn(_)
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
@@ -1822,7 +1829,9 @@ impl Condition {
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
             Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::CountersPut => Needs::FRAME,
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
-            | Self::CastThisTurn(predicate)
+            | Self::CastThisTurn {
+                spell: predicate, ..
+            }
             | Self::PermanentEnteredThisTurn(predicate)
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisCombat(predicate)

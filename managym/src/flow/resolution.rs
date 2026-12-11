@@ -1580,10 +1580,18 @@ impl Game {
         {
             return false;
         }
-        !self.has_functioning_static(Some(spell.controller), |source, ability| {
-            matches!(ability, StaticAbility::SpellsCantBeCountered(predicate)
-                if self.object_matches_predicate(object, predicate, Asker::Source(source.object)))
-        })
+        // "Spells you control can't be countered this turn" is a player's
+        // granted static, so it covers spells cast afterwards too.
+        let granted = self.player_effects(spell.controller).any(|effect| {
+            matches!(&effect.modification, Modification::GrantStatic(ability)
+                if matches!(&**ability, StaticAbility::SpellsCantBeCountered(predicate)
+                    if self.object_matches_predicate(object, predicate, Asker::Rules)))
+        });
+        !granted
+            && !self.has_functioning_static(Some(spell.controller), |source, ability| {
+                matches!(ability, StaticAbility::SpellsCantBeCountered(predicate)
+                    if self.object_matches_predicate(object, predicate, Asker::Source(source.object)))
+            })
     }
 
     /// CR 607.1a, 607.5: exact creating object and ability set for a linked
@@ -6753,7 +6761,8 @@ impl Game {
             Target::Player(player)
                 if self.player_protected_from(player, source)
                     || (player != controller
-                        && self.player_has(player, &Modification::Hexproof)) =>
+                        && (self.player_has(player, &Modification::Hexproof)
+                            || self.player_hexproof_from(player, source))) =>
             {
                 false
             }

@@ -1234,3 +1234,113 @@ fn lotus_field_makes_three_of_one_color() {
     assert!(can_cast(&s, divination));
     assert!(!can_cast(&s, charm), "three of one color, not two colors");
 }
+
+/// Veil of Summer resolved by seat 0 after seat 1 cast `provocation`.
+fn veiled(provocation: Option<&str>) -> (crate::support::game::Scenario, usize) {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Veil of Summer",
+        "Dark Ritual",
+        "Lightning Bolt",
+        "Counterspell",
+        "Gray Ogre",
+    ]);
+    if let Some(name) = provocation {
+        s.pass_priority();
+        let card = crate::support::game::force_new_card_in_hand(&mut s, 1, name);
+        cast_card(&mut s, card);
+        if name == "Lightning Bolt" {
+            s.choose_target(managym::state::game_object::Target::Player(PlayerId(0)));
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let drawn = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) - hand;
+    (s, drawn)
+}
+
+#[test]
+fn veil_of_summer_draws_only_after_an_opponents_blue_or_black_spell() {
+    // The cast Veil came into the hand and left it, so the net is the draw.
+    assert_eq!(veiled(None).1, 0);
+    assert_eq!(veiled(Some("Lightning Bolt")).1, 0);
+    assert_eq!(veiled(Some("Dark Ritual")).1, 1);
+}
+
+#[test]
+fn veil_of_summer_gives_you_and_your_permanents_hexproof_from_blue_and_black() {
+    use crate::support::play::{cast_card, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+
+    let (mut s, _) = veiled(None);
+    s.pass_priority();
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    // Hexproof from blue and black leaves red targets alone.
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+}
+
+#[test]
+fn veil_of_summer_keeps_later_spells_from_being_countered() {
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::zone::ZoneType;
+
+    let (mut s, _) = veiled(None);
+    cast(&mut s, "Lightning Bolt");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    let bolt = *s.game().state.stack_objects.last().map(|o| match o {
+        managym::state::stack_object::StackObject::Spell(spell) => &spell.object,
+        _ => panic!("a spell"),
+    }).unwrap();
+    s.pass_priority();
+    let counter = crate::support::game::force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    // A counter may still target the spell; it just does nothing to it.
+    s.choose_target(Target::StackSpell(bolt));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Graveyard, PlayerId(1)),
+        1
+    );
+}
+
+#[test]
+fn veil_of_summer_stops_black_targets_on_you_and_your_creatures() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Veil of Summer", "Duress", "Fatal Push", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let blade = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    cast_card(&mut s, blade);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    // The protection ended at cleanup.
+    s.set_player_mana_pool(1, "BB");
+    let duress = force_new_card_in_hand(&mut s, 1, "Duress");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, duress);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+}

@@ -2030,7 +2030,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
-        Condition::CastThisTurn(_) => "Condition::CastThisTurn",
+        Condition::CastThisTurn { .. } => "Condition::CastThisTurn",
         Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
@@ -2103,7 +2103,9 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::WarpedThisTurn {
             who: Actor::AnyPlayer,
         },
-        Condition::CastThisTurn(CardPredicate {
+        Condition::CastThisTurn {
+            who: Actor::You,
+            spell: CardPredicate {
             card_types_any: vec![CardType::Instant, CardType::Sorcery],
             ..Default::default()
         }),
