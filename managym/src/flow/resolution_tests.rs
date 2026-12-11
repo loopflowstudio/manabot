@@ -3301,6 +3301,36 @@ fn cost_effect_completion_retains_output_and_parent_payment_across_choices() {
     assert_eq!(game.state.deterministic_hash(), after_sacrifice);
 }
 
+/// A library reveal names one appearance, even if another watched card
+/// shares its census bit or the same appearance occurs at multiple indices.
+#[test]
+fn a_library_reveal_names_every_watched_occurrence_of_only_that_object() {
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let library: Vec<_> = [PlayerId(0), PlayerId(1)]
+        .into_iter()
+        .flat_map(|player| game.library_from_top(player))
+        .collect();
+    let (shown, hidden) = library
+        .iter()
+        .find_map(|&a| {
+            library
+                .iter()
+                .find(|b| a.slot().abs_diff(b.slot()) == 64)
+                .map(|&b| (a, b))
+        })
+        .expect("two library slots sharing their low six bits");
+
+    game.reveal_cards(&[shown]);
+    for count in [3, 19, 66] {
+        let mut watch = vec![hidden; count];
+        watch[0] = shown;
+        watch[count - 1] = shown;
+        for (object, named) in game.object_references(&watch) {
+            assert_eq!(named, object == shown);
+        }
+    }
+}
+
 /// A player who ordered the top of their own library knows that order until
 /// a draw, shuffle or move disturbs it: no sampled world may contradict it.
 #[test]
