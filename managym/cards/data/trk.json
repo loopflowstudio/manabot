@@ -9583,6 +9583,102 @@
     "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• Put target creature card from your graveyard on top of your library.\n• Surveil 1.\n{T}: Add {B}."
   },
   {
+    "key": "trk.the_wrath_of_khan",
+    "scryfall_id": "426d627e-bb88-4879-8d9f-db1babf22b15",
+    "name": "The Wrath of Khan",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "DealDamage", "amount": 4, "what": "Target"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "Combat"}},
+                  "frequency": "Once",
+                  "expiry": "ThisTurn",
+                  "remember": "Target",
+                  "program": [
+                    {
+                      "effect": "GainControl",
+                      "player": "You",
+                      "what": "Remembered",
+                      "duration": "EndOfTurn"
+                    },
+                    {"effect": "Untap", "what": "Remembered"},
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Remembered",
+                      "modification": {"AddKeywords": ["haste"]},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {"effect": "DrawCards", "count": 1}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "none_of": [{"token": true}]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga deals 4 damage to target creature an opponent controls. At the beginning of the next combat this turn, gain control of that creature until end of turn. Untap it. It gains haste until end of turn.\nII — You may exile a card from your hand. If you do, draw a card.\nIII — Each opponent sacrifices a nontoken permanent of their choice."
+  },
+  {
     "key": "trk.theres_coffee_in_that_nebula",
     "scryfall_id": "07b3f211-1ff1-47c3-9063-9a1ac0fd814c",
     "name": "There's Coffee in that Nebula",
@@ -10884,6 +10980,44 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "trk.year_of_hell",
+    "scryfall_id": "4ab931e9-fb07-4da2-a0d9-acfec2ac9e19",
+    "name": "Year of Hell",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {"effect": "DrawCards", "who": "EachPlayer", "count": 1},
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachPlayer"}}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {"effect": "DrawCards", "who": "EachPlayer", "count": 1},
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachPlayer"}}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "DrawCards", "who": "EachPlayer", "count": 1},
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachPlayer"}}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II, III — Each player draws a card. This Saga deals 2 damage to each player."
   },
   {
     "key": "trk.zefram_cochrane_warp_pioneer",

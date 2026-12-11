@@ -8812,3 +8812,61 @@ fn hit_it_gives_every_creature_you_control_haste() {
     s.force_permanent_on_battlefield(0, HIT_IT);
     assert!(keywords(&s, ogre).has(Keyword::Haste));
 }
+
+/// Each chapter has both players draw and take 2.
+#[test]
+fn year_of_hell_draws_and_damages_every_player_each_chapter() {
+    let mut s = five_color_setup(&["Year of Hell"]);
+    let ours = s.zone_size(0, ZoneType::Hand);
+    let theirs = s.zone_size(1, ZoneType::Hand);
+    enter_battlefield(&mut s, "Year of Hell");
+    s.pass_priority();
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, ours + 1);
+    s.assert_zone_size(1, ZoneType::Hand, theirs + 1);
+    s.assert_life(0, 18);
+    s.assert_life(1, 18);
+}
+
+/// Chapter I damages the creature, and at the next combat this turn it
+/// changes hands untapped with haste.
+#[test]
+fn the_wrath_of_khan_steals_the_damaged_creature_at_the_next_combat() {
+    let mut s = five_color_setup(&["The Wrath of Khan", "Aegis Turtle"]);
+    let turtle = s.force_permanent_on_battlefield(1, "Aegis Turtle");
+    enter_battlefield(&mut s, "The Wrath of Khan");
+    s.pass_priority();
+    aim(&mut s, &[Target::Permanent(turtle)]);
+    settle(&mut s);
+    assert_eq!(permanent(&s, turtle).controller, PlayerId(1));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(permanent(&s, turtle).controller, PlayerId(0));
+    assert!(keywords(&s, turtle).has(Keyword::Haste));
+}
+
+#[test]
+fn the_wrath_of_khan_exiles_a_card_to_draw_and_then_forces_a_sacrifice() {
+    let mut s = five_color_setup(&["The Wrath of Khan", "Gray Ogre", "Hill Giant"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Wrath of Khan");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let junk = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, junk);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, junk), Some(ZoneType::Exile));
+    // The turn's draw, then chapter II exiles one card and draws one.
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    next_chapter(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}

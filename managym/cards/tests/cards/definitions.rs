@@ -2883,6 +2883,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "The Clone Saga",
             "The Last Ronin",
             "The Naked Time",
+            "The Wrath of Khan",
             "Thunder of Unity",
             "Thunder of Unity",
             "Wall of Tears",
