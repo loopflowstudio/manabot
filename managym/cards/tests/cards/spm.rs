@@ -9695,3 +9695,32 @@ fn spider_gwen_discard_is_a_discard() {
     assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
     assert_eq!(s.life(1), 19);
 }
+
+#[test]
+fn madame_web_attack_mill_requires_a_card_in_library() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, shorten_library},
+        play::{attack_with, choose_mode, pass_until, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    // (cards in library, mode chosen, cards milled)
+    for (library, mode, milled) in [(0, None, 0), (1, Some(0), 1), (1, Some(1), 0)] {
+        let mut s = five_color_setup(&["Madame Web, Clairvoyant"]);
+        let web = s.force_permanent_on_battlefield(0, "Madame Web, Clairvoyant");
+        clear_summoning_sickness(&mut s, web);
+        shorten_library(&mut s, 0, library);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, web);
+        resolve_top(&mut s);
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::Modal,
+            mode.is_some()
+        );
+        if let Some(mode) = mode {
+            choose_mode(&mut s, mode);
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - milled);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), milled);
+    }
+}

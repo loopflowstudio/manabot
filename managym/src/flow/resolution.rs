@@ -2175,6 +2175,17 @@ impl Game {
         })
     }
 
+    /// CR 701.17b: a player given the choice to mill more cards than their
+    /// library holds can't choose to. (A mandatory mill mills what it can.)
+    fn can_choose(&self, option: &[Effect], frame: &EffectFrame) -> bool {
+        let Some(Effect::MillCards { count, player }) = option.first() else {
+            return true;
+        };
+        let count = self.effect_value(count, frame).max(0) as usize;
+        self.selected_players(player, frame)
+            .all(|player| count <= self.state.zones.size(ZoneType::Library, player))
+    }
+
     /// The players a selector names as the effect resolves; a target player
     /// that is no longer a legal target is skipped.
     fn selected_players(
@@ -5571,12 +5582,24 @@ impl Game {
                 player: frame.controller,
             }),
             Effect::ChooseOne { options } => {
-                if options.is_empty() {
-                    return None;
-                }
-                Some(Decision::ChooseOption {
+                // The common case clones the options once, unfiltered.
+                let options = if options.iter().all(|option| self.can_choose(option, frame)) {
+                    options.clone()
+                } else {
+                    let open: Vec<_> = options
+                        .iter()
+                        .filter(|option| self.can_choose(option, frame))
+                        .cloned()
+                        .collect();
+                    // Only declining is left, so there is nothing to ask.
+                    if open.iter().all(Vec::is_empty) {
+                        return None;
+                    }
+                    open
+                };
+                (!options.is_empty()).then(|| Decision::ChooseOption {
                     player: frame.controller,
-                    options: options.clone(),
+                    options,
                 })
             }
             Effect::CounterUnlessPays {
