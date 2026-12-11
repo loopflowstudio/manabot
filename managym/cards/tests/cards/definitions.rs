@@ -2411,6 +2411,66 @@ enum ModesReader {
     Trigger,
 }
 
+fn names_a_hand(selector: &ObjectSelector) -> bool {
+    match selector {
+        ObjectSelector::Zone(ZoneType::Hand)
+        | ObjectSelector::ZoneOf {
+            zone: ZoneType::Hand,
+            ..
+        } => true,
+        ObjectSelector::Matching { of, .. } => names_a_hand(of),
+        _ => false,
+    }
+}
+
+/// The instructions a selection from a hand runs over what was chosen, or
+/// none for any other node.
+fn hand_selection(effect: &Effect) -> Option<(&[Effect], &[Effect])> {
+    match effect {
+        Effect::SelectObjects {
+            from,
+            effects,
+            if_declined,
+            ..
+        } if names_a_hand(from) => Some((effects, if_declined)),
+        Effect::EachPlayerChooses { from, effects, .. } if names_a_hand(from) => {
+            Some((effects, &[]))
+        }
+        _ => None,
+    }
+}
+
+/// CR 701.9a — a card leaving a hand for a graveyard is discarded, and the
+/// discard verbs say so to every reader of the program. `DiscardCards` binds
+/// `CardsThisWay` and leaves `Moved` as it was.
+#[derive(Default)]
+struct ChosenFromHand {
+    discarded: bool,
+    moves_chosen_to_graveyard: bool,
+    reads_stale_moved: bool,
+}
+
+impl Visitor for ChosenFromHand {
+    fn node(&mut self, node: &dyn Any) {
+        match node.downcast_ref::<Effect>() {
+            Some(Effect::DiscardCards { .. }) => self.discarded = true,
+            Some(Effect::Move { what, to, .. }) => {
+                self.discarded = false;
+                self.moves_chosen_to_graveyard |= *to == ZoneType::Graveyard
+                    && matches!(what, ObjectSelector::Selected | ObjectSelector::Unselected);
+            }
+            Some(Effect::Sacrifice { .. }) => self.discarded = false,
+            _ => {}
+        }
+        let reads_moved = matches!(node.downcast_ref::<Condition>(), Some(Condition::Moved))
+            || matches!(
+                node.downcast_ref::<ObjectSelector>(),
+                Some(ObjectSelector::Moved)
+            );
+        self.reads_stale_moved |= self.discarded && reads_moved;
+    }
+}
+
 /// Authored fields the engine accepts and then ignores. A typed node is keyed
 /// by its address; the walk visits an owner before what it owns.
 #[derive(Default)]
@@ -2439,10 +2499,41 @@ impl SilentFields {
             }
         }
     }
+
+    fn hand_discards(&mut self, effect: &Effect) {
+        if let Effect::Move {
+            what,
+            to: ZoneType::Graveyard,
+            ..
+        } = effect
+        {
+            if names_a_hand(what) {
+                self.findings.push("Move spells a hand discard".into());
+            }
+        }
+        let Some((effects, if_declined)) = hand_selection(effect) else {
+            return;
+        };
+        for branch in [effects, if_declined] {
+            let mut chosen = ChosenFromHand::default();
+            for effect in branch {
+                effect.walk(&mut chosen);
+            }
+            if chosen.moves_chosen_to_graveyard {
+                self.findings.push("Move spells a hand discard".into());
+            }
+            if chosen.reads_stale_moved {
+                self.findings.push("Moved never names a discard".into());
+            }
+        }
+    }
 }
 
 impl Visitor for SilentFields {
     fn node(&mut self, node: &dyn Any) {
+        if let Some(effect) = node.downcast_ref::<Effect>() {
+            self.hand_discards(effect);
+        }
         if let Some(face) = node.downcast_ref::<PrintedCharacteristics>() {
             if let Some(rule) = face.spell_modes() {
                 self.modes.insert(rule, ModesReader::Spell);
@@ -2493,6 +2584,53 @@ fn authored_programs_set_only_fields_the_engine_reads() {
         })
         .collect();
     assert!(findings.is_empty(), "{}", findings.join("\n"));
+}
+
+#[test]
+fn rejects_hand_to_graveyard_move_discards() {
+    let found = |effect: Effect| {
+        let mut definition = PrintedCharacteristics::default();
+        definition.spell_effects = vec![effect].into();
+        silent_fields(&definition)
+    };
+    let from_hand = |effects| {
+        Effect::select_cards(
+            ObjectSelector::Zone(ZoneType::Hand),
+            CardPredicate::default(),
+            0,
+            EffectValue::Fixed(1),
+            effects,
+            Vec::new(),
+        )
+    };
+    let bin = |what| Effect::move_to(what, ZoneType::Graveyard);
+    let discard = Effect::DiscardCards {
+        what: ObjectSelector::Selected,
+    };
+
+    for effect in [
+        from_hand(vec![bin(ObjectSelector::Selected)]),
+        from_hand(vec![Effect::if_you_do(vec![bin(ObjectSelector::Selected)])]),
+        bin(ObjectSelector::Zone(ZoneType::Hand)),
+    ] {
+        assert_eq!(found(effect), ["Move spells a hand discard"]);
+    }
+    for read in [
+        Effect::if_you_do(Vec::new()),
+        Effect::draw_cards(ObjectSelector::Moved.count()),
+    ] {
+        assert_eq!(
+            found(from_hand(vec![discard.clone(), read])),
+            ["Moved never names a discard"]
+        );
+    }
+    for effect in [
+        Effect::may_discard(1, vec![Effect::gain_life(1)]),
+        Effect::discard_draw(2, 1),
+        Effect::discard_at_random(ObjectSelector::Zone(ZoneType::Hand), 1),
+    ] {
+        assert_eq!(found(effect), Vec::<String>::new());
+    }
 }
 
 #[test]
