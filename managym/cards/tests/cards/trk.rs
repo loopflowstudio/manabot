@@ -8261,3 +8261,27 @@ fn kai_winn_punishes_the_chosen_name_cast_or_activated_by_an_opponent() {
     settle(&mut s);
     s.assert_life(1, 17);
 }
+
+#[test]
+fn rules_of_acquisition_steals_and_gives_an_opponent_three_cards() {
+    let mut s = five_color_setup(&["Rules of Acquisition", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let hand = s.zone_size(1, ZoneType::Hand);
+    cast(&mut s, "Rules of Acquisition");
+    choose_mode(&mut s, 0);
+    settle_taking(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1, "stolen");
+    s.assert_zone_size(1, ZoneType::Hand, hand + 3);
+}
+
+#[test]
+fn rules_of_acquisition_gives_a_permanent_away_and_draws_three() {
+    let mut s = five_color_setup(&["Rules of Acquisition", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Rules of Acquisition");
+    choose_mode(&mut s, 1);
+    settle_taking(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1, "given");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 3);
+}
