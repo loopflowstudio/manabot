@@ -2851,6 +2851,40 @@
     "text_box": "When this creature enters, put a +1/+1 counter on target creature. You gain 1 life."
   },
   {
+    "key": "trk.encounter_the_unknown",
+    "scryfall_id": "9a49f66c-7017-4ddd-8787-21d68fe1bff5",
+    "name": "Encounter the Unknown",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ],
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            },
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachPlayer"}}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Come in Peace — Exile the top two cards of your library. Until the end of your next turn, you may play those cards.\n• Shoot to Kill — Encounter the Unknown deals 2 damage to each creature and each player."
+  },
+  {
     "key": "trk.energize",
     "scryfall_id": "24e72db3-a8d9-4553-92fe-ba6e40c4f62e",
     "name": "Energize",

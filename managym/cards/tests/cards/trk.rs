@@ -8101,3 +8101,22 @@ fn lwaxana_is_asked_on_her_controllers_untap_step_only() {
     assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
     assert!(permanent(&s, lwaxana).tapped);
 }
+
+#[test]
+fn encounter_the_unknown_exiles_two_to_play_or_burns_everything() {
+    let mut s = five_color_setup(&["Encounter the Unknown", "Dawn's Light Archer"]);
+    let before = s.zone_size(0, ZoneType::Exile);
+    cast(&mut s, "Encounter the Unknown");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), before + 2);
+
+    let mut s = five_color_setup(&["Encounter the Unknown", "Dawn's Light Archer"]);
+    s.force_permanent_on_battlefield(1, "Dawn's Light Archer");
+    cast(&mut s, "Encounter the Unknown");
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    s.assert_life(0, 18);
+    s.assert_life(1, 18);
+    assert_eq!(s.battlefield_permanents_named(1, "Dawn's Light Archer").len(), 0);
+}
