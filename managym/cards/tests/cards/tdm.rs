@@ -1525,6 +1525,30 @@ fn channeled_dragonfire_harmonizes_with_and_without_a_tap() {
     assert_eq!(top_spell(&s).spent.total(), 7);
 }
 
+/// Choosing which mana to spend projects the whole cast, tapped creature
+/// included, and every token of it stays inside the policy vocabulary.
+#[test]
+fn harmonize_tap_projects_while_mana_is_chosen() {
+    let (mut s, card, creatures) =
+        harmonize_board("Channeled Dragonfire", &["Gray Ogre"], "RRWUBGC");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    harmonize(&mut s, card, Some(creatures[0].1));
+    let mut chose_mana = false;
+    for _ in 0..12 {
+        s.game().capture_decision(PlayerId(0), 0).unwrap();
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        chose_mana |= s
+            .game()
+            .semantic_decision_frame()
+            .is_ok_and(|f| f.offers.iter().any(|o| o.label.starts_with("Spend ")));
+        choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    }
+    assert!(chose_mana);
+}
+
 /// A harmonize reduction is generic only (CR 702.180a): {R}{R} remain.
 #[test]
 fn harmonize_never_reduces_colored_pips() {

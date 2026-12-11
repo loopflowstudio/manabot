@@ -30,7 +30,7 @@ use crate::{
             RetainedDeparture, SpendCompletion,
         },
         event::GameEvent,
-        game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
+        game::{ActivationSource, CastChoices, DivisionParent, Game, HarmonizeTap, PendingChoice},
         payment::{CostComponent, Operation, Payment},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
@@ -249,6 +249,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "finish state-based actions",
     "grant index",
     "grantor",
+    "harmonize tap",
     "face-up pile",
     "first pile",
     "second pile",
@@ -972,10 +973,19 @@ impl<'a> Projection<'a> {
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
                 // viewer-safe object reference, including when it left to pay a cost.
+                // The creature tapped for harmonize is a reference for the same reason.
+                let harmonize = match cast.harmonize {
+                    HarmonizeTap::Creature(creature) => {
+                        self.object("harmonize tap", creature);
+                        HarmonizeTap::Unchosen
+                    }
+                    unpaid => unpaid,
+                };
                 self.field(
                     "cast choices",
                     &CastChoices {
                         route: None,
+                        harmonize,
                         x: spell.x,
                         ..*cast
                     },
@@ -3886,7 +3896,7 @@ mod tests {
         let viewer = PlayerId(0);
         for (name, token) in [
             ("Mountain", (TokenKind::Text as u16, name_value("Mountain"))),
-            ("70,000 Light-Years from Home", (TokenKind::Null as u16, 0)),
+            ("Aboshan, Cephalid Emperor", (TokenKind::Null as u16, 0)),
         ] {
             let mut game = mountain_game(0);
             game.keep_opening_hands();
