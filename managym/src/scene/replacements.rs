@@ -119,9 +119,10 @@ impl Projection<'_> {
                 (ValueChoiceKind::AnchorWord(Vec::new()), program(word)?)
             }
             ValueChoice::Number(number) => {
-                self.nodes[node]
-                    .programs
-                    .push(program(&("chosen_number", *number))?);
+                let kind = ValueChoiceKind::Number { min: 0, max: 0 };
+                let mut terms = program(&kind)?;
+                terms.extend(super::number(*number as i32));
+                self.nodes[node].programs.push(terms);
                 return Ok(());
             }
             // Objects link permanents in standing_edges.

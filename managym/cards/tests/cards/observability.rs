@@ -816,9 +816,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             "extra_turns",
             Seen::Player(player::EXTRA_TURNS, player::EXTRA_TURNS + 1),
         ),
-        // TODO(TRK 5 pass 3): project into the Scene turn facts, Experience and text observation.
-        ("extra_turns_begun", Seen::Via("unprojected: TRK 5 pass 3")),
-        ("casts.cast_in_earlier_turn", Seen::Via("unprojected: TRK 5 pass 3")),
+        ("extra_turns_begun", Seen::Via("Scene player facts")),
+        ("casts.cast_in_earlier_turn", Seen::Via("Scene player facts")),
         (
             "beginning",
             Seen::Via("the scheduled-turn continuation program until the turn starts, then its records and delayed triggers"),

@@ -146,6 +146,8 @@ scene_words!(TextTerm {
     SpeedTriggerFired => field("speed_trigger_fired"),
     EnteredThisTurn => field("entered_this_turn"),
     ExtraTurn => field("extra_turn"),
+    ExtraTurnsBegun => field("extra_turns_begun"),
+    CastInEarlierTurn => field("cast_in_earlier_turn"),
     Face => field("face"),
     FaceDown => field("face_down"),
     FaceUp => field("face_up"),

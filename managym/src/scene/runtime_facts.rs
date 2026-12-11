@@ -156,6 +156,17 @@ pub(super) fn player_programs(
         }
         programs.extend(hits);
     }
+    if turn.extra_turns_begun[seat.0] > 0 {
+        programs.push(fact(
+            TextTerm::ExtraTurnsBegun,
+            number(i32::from(turn.extra_turns_begun[seat.0])),
+        ));
+    }
+    flag(
+        programs,
+        turn.casts.cast_in_earlier_turn[seat.0],
+        TextTerm::CastInEarlierTurn,
+    );
     let extra_turns = turn
         .extra_turns
         .iter()
