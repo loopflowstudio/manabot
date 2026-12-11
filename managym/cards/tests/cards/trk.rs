@@ -8612,3 +8612,62 @@ fn bones_mccoy_death_after_the_end_step_began_returns_at_the_next_end_step() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
+
+const SISKO: &str = "Captain Benjamin Sisko";
+
+#[test]
+fn sisko_makes_an_officer_for_each_dilemma_faced_this_turn() {
+    for faced in 0..3 {
+        let mut s = five_color_setup(&[SISKO, "Command Decision"]);
+        s.force_permanent_on_battlefield(0, SISKO);
+        for _ in 0..faced {
+            cast(&mut s, "Command Decision");
+            choose_mode(&mut s, 1);
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        assert_eq!(dilemmas(&s), faced);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(officers(&s), faced as usize, "{faced} dilemmas");
+    }
+}
+
+#[test]
+fn sisko_casts_free_spells_from_the_top_five_up_to_his_officers() {
+    for (tokens, offered) in [(0, 1), (2, 2)] {
+        let mut s = five_color_setup(&[SISKO, "Lightning Bolt", "Gray Ogre", "Forest", "Starfleet Security"]);
+        let sisko = s.force_permanent_on_battlefield(0, SISKO);
+        clear_summoning_sickness(&mut s, sisko);
+        for _ in 0..tokens {
+            s.force_permanent_on_battlefield(0, "Starfleet Security");
+        }
+        pin_library_top(&mut s, 0, &["Lightning Bolt", "Gray Ogre", "Forest"]);
+        s.set_player_mana_pool(0, "2WUBRG");
+        activate(&mut s, sisko, 0);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let choices = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::SelectCard { .. }))
+            .count();
+        assert_eq!(choices, offered, "{tokens} extra Officers: Forest is never offered");
+        let name = if tokens == 0 { "Lightning Bolt" } else { "Gray Ogre" };
+        let game = s.game().clone();
+        choose(&mut s, |a| {
+            matches!(a, Action::SelectCard { object, .. } if game.state[*object].name == name)
+        });
+        s.set_player_mana_pool(0, "");
+        if tokens == 0 {
+            assert!(s.choose_target(player(1)));
+        }
+        settle(&mut s);
+        if tokens == 0 {
+            s.assert_life(1, 17);
+        } else {
+            assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1, "free");
+        }
+    }
+}

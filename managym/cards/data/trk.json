@@ -984,6 +984,65 @@
     "text_box": "At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. Then that creature gains menace until end of turn if creatures you control have total power 8 or greater. (It can't be blocked except by two or more creatures.)"
   },
   {
+    "key": "trk.captain_benjamin_sisko",
+    "scryfall_id": "51338fb2-13a3-41b8-981f-05fa35e87e2e",
+    "name": "Captain Benjamin Sisko",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.officer",
+              "count": {"value": "TurnHistory", "who": "You", "count": "DilemmasFaced"}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}{W}{U}{B}{R}{G}",
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 5}, "to": "Exile"},
+          {
+            "effect": "MayCast",
+            "from": {"Objects": "Moved"},
+            "mana_value": {
+              "Below": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Officer"
+                    }
+                  }
+                },
+                "right": 1
+              }
+            },
+            "any_number": true,
+            "cost": "WithoutPayingManaCost"
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of your end step, create a 1/1 red Officer creature token for each dilemma you've faced this turn.\n{2}{W}{U}{B}{R}{G}, {T}: Exile the top five cards of your library. You may cast any number of spells with mana value less than or equal to the number of Officers you control from among those cards without paying their mana costs."
+  },
+  {
     "key": "trk.captain_james_t_kirk",
     "scryfall_id": "40a0466d-20bb-4ed5-858d-947fb9144580",
     "name": "Captain James T. Kirk",
