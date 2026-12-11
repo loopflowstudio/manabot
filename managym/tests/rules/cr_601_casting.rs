@@ -880,6 +880,7 @@ fn cr_601_3_cost_reduction_alone_grants_no_permission_but_rides_on_one() {
             until: PlayDuration::ThisTurn,
             terms: Box::new(PlayTerms::default()),
             to_owner: false,
+            keyword: None,
         },
     ]
     .into();
@@ -930,6 +931,7 @@ fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
             until: PlayDuration::ThisTurn,
             terms: Box::new(PlayTerms::default()),
             to_owner: false,
+            keyword: None,
         },
     ]
     .into();

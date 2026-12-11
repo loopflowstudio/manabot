@@ -83,6 +83,7 @@ it('names who can cast before a source changes control', () => {
     'Alice may cast this while they control Blossom-Blessed Angel.',
     'Alice may cast this with flashback this turn. Exile it when it leaves the stack.',
   ]);
+  expect(permissionTerms({ cast_permission: { ...grant, harmonize: true } }, source, player).at(-1)).toContain('with harmonize');
 });
 
 it('lists every term of a grant, playing only with a play grant', () => {

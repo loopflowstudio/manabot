@@ -502,6 +502,26 @@ fn match_state_hash_distinguishes_graveyard_arrival_origins() {
 }
 
 #[test]
+fn retained_links_are_outside_serialized_copy_effects() {
+    use managym::state::{ability::AbilitySet, effect::CopyEffect};
+
+    let plain = CopyEffect {
+        of: CardDefId(7),
+        exceptions: Vec::new(),
+        linked_sets: Vec::new(),
+    };
+    let linked = CopyEffect {
+        linked_sets: vec![(0, AbilitySet::Printed(CardDefId(7)))],
+        ..plain.clone()
+    };
+    assert_ne!(plain, linked);
+    assert_eq!(
+        serde_json::to_value(&plain).unwrap(),
+        serde_json::to_value(&linked).unwrap()
+    );
+}
+
+#[test]
 fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     use managym::{
         flow::trigger::{PendingTrigger, TriggerId},

@@ -18,6 +18,7 @@ use crate::{
         game_object::{ObjectId, PermanentId},
         mana::{Mana, ManaCost},
         permanent::CounterKind,
+        permission::PlayKeyword,
         player::{DecklistMode, GameSetup, ManaPayment, PlayerConfig},
     },
 };
@@ -312,12 +313,90 @@ fn flashback_fixture(card: &str, mana: &str, iroh: bool) -> (Game, ObjectId) {
     (game, object)
 }
 
+#[test]
+fn a_harmonize_offer_sits_beside_flashback_and_its_tap_has_a_payer() {
+    // Iroh grants flashback; the printed harmonize keeps its own name.
+    let (mut game, object) = flashback_fixture("Channeled Dragonfire", "7RR", true);
+    let scene = project(&game).unwrap().admit().unwrap();
+    let actions = &game.action_space().unwrap().actions;
+    let harmonize = program(&PlayKeyword::Harmonize).unwrap();
+    let (named, other): (Vec<_>, Vec<_>) = offers(&scene)
+        .filter(|offer| {
+            matches!(
+                actions[offer.offered.unwrap()],
+                Action::CastSpell { object: card, .. } if card == object
+            )
+        })
+        .partition(|offer| {
+            offer
+                .literal
+                .windows(harmonize.len())
+                .any(|window| window == harmonize)
+        });
+    let ([offer], [flashback]) = (&named[..], &other[..]) else {
+        panic!("expected one harmonize and one flashback offer")
+    };
+    assert!(!offer.literal.contains(&TextTerm::PrintedFlashback.word()));
+    assert!(flashback
+        .literal
+        .contains(&TextTerm::GrantedFlashback.word()));
+    game.step(offer.offered.unwrap()).unwrap();
+    assert!(matches!(
+        game.pending_choice,
+        Some(PendingChoice::HarmonizeTap { .. })
+    ));
+    // Nothing is paid yet, and the spell on the stack is already harmonize.
+    let observed = crate::agent::observation::Observation::new(&game, &[]);
+    let [spell] = &observed.stack_objects[..] else {
+        panic!("expected the announced spell")
+    };
+    assert_eq!(spell.cast_with.as_deref(), Some("Harmonize"));
+    assert!(!spell.flashback);
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(scene
+        .nodes
+        .iter()
+        .any(|node| matches!(&node.data, NodeData::Player(player) if player.payer != 0)));
+}
+
 fn flashback_nodes(scene: &Scene) -> impl Iterator<Item = &Node> {
     let exile = program(&LeaveStack::Exile).unwrap();
     scene
         .nodes
         .iter()
         .filter(move |node| node.programs.contains(&exile))
+}
+
+/// CR 702.94a: the ask is about the miracle cost, and accepting is not a payment.
+#[test]
+fn scene_asks_a_miracle_reveal_as_a_miracle() {
+    let player = PlayerId(0);
+    let mut names = vec!["Lorehold, the Historian"];
+    names.extend(["Lightning Bolt"; 20]);
+    let mut game = priority_fixture(&names);
+    game.scenario_force_battlefield(player, "Lorehold, the Historian", true)
+        .unwrap();
+    let bolt = (game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, player)
+        .iter())
+    .copied()
+    .find(|&object| game.state[object].name == "Lightning Bolt")
+    .unwrap();
+    game.state
+        .zones
+        .reposition(ZoneType::Library, player, bolt, usize::MAX);
+    game.state.turn.history[player.0].cards_drawn = 0;
+    game.draw_cards(player, 1);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let ask = ask_text(&scene);
+    assert!(ask.contains(&AskTerm::Miracle.word()));
+    assert!(!ask.contains(&AskTerm::MayPay.word()));
+    let paid = TextTerm::PayCost.word();
+    assert!(offers(&scene).all(|offer| !offer.literal.contains(&paid)));
 }
 
 #[test]

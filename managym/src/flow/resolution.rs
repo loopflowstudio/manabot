@@ -887,6 +887,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::LifeLostThisWay => frame.life_lost,
             EffectValue::CardsDrawnThisWay => frame.cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.counters_removed,
+            EffectValue::CoinsHeads => frame.heads,
             EffectValue::CounteredThisWay => frame.countered,
             EffectValue::StationAmount => frame
                 .spent
@@ -1419,6 +1420,7 @@ impl Game {
                             ..PlayTerms::default()
                         }),
                         to_owner: false,
+                        keyword: None,
                     }],
                 },
             ]),
@@ -2112,10 +2114,11 @@ impl Game {
         }
     }
 
-    /// `player` flips a coin (CR 705.1) and returns whether they won. The
-    /// only authority for coin flips: one fair bit from the game's random
+    /// `player` flips `count` coins in one instruction (CR 705.1) and
+    /// returns how many came up heads, each a won flip (CR 705.2). The only
+    /// authority for coin flips: one fair bit per coin from the game's random
     /// source, so replays and forks agree on every outcome.
-    pub(crate) fn flip_coin(&mut self, player: PlayerId) -> bool {
+    pub(crate) fn flip_coins(&mut self, player: PlayerId, count: u8) -> i32 {
         let first_flip = !std::mem::replace(
             &mut self
                 .state
@@ -2123,14 +2126,16 @@ impl Game {
                 .flipped_coin,
             true,
         );
-        // Replaced flips draw no randomness (CR 614.1a, 705.1).
-        let won = if first_flip && self.player_has(player, &Modification::FirstCoinFlipWins) {
-            true
-        } else {
-            self.state.rng_mut().gen_bool(0.5)
-        };
-        self.emit(GameEvent::CoinFlipped { player, won });
-        won
+        // "The first time you flip one or more coins" covers the whole set,
+        // and replaced flips draw no randomness (CR 614.1a, 705.1).
+        let replaced = first_flip && self.player_has(player, &Modification::FirstCoinFlipWins);
+        let mut heads = 0;
+        for _ in 0..count {
+            let won = replaced || self.state.rng_mut().gen_bool(0.5);
+            self.emit(GameEvent::CoinFlipped { player, won });
+            heads += i32::from(won);
+        }
+        heads
     }
 
     fn search_and_exile_named(
@@ -3976,6 +3981,7 @@ impl Game {
                 until,
                 terms,
                 to_owner,
+                keyword,
             } => {
                 let origin = frame
                     .source_ref()
@@ -4001,6 +4007,7 @@ impl Game {
                     let grant = PlayGrant {
                         origin,
                         group,
+                        keyword: *keyword,
                         source: match until {
                             PlayDuration::WhileControllingSource
                             | PlayDuration::WhileSourceOnBattlefield
@@ -4492,8 +4499,12 @@ impl Game {
                 let copied = self.select_one_or_lki(of, frame)?;
                 let values = self.copiable_values_or_lki(copied)?;
                 let mut exceptions = self.resolve_copy_exceptions(exceptions, frame);
+                // CR 607.5: a retained activated ability stays linked to what
+                // it exiled, which the copied printed abilities do not share.
+                let mut retained_link = None;
                 if *retain_ability {
                     exceptions.push(frame.copiable_ability.as_deref()?.clone());
+                    retained_link = self.linked_ability_source(frame).map(|source| source.set);
                 }
                 let content = default_content_pack();
                 let copies = std::iter::repeat_n(values, affected.len());
@@ -4502,6 +4513,7 @@ impl Game {
                     if let Some(duration) = duration {
                         let mut copy = self.state[object].clone();
                         copy.become_copy_of_values(values, faces, &exceptions);
+                        copy.link_retained_activation(retained_link);
                         self.apply_continuous_in_frame(
                             frame,
                             vec![Affected::Object(object)],
@@ -4511,6 +4523,7 @@ impl Game {
                     } else {
                         self.supersede_copy_effects(object);
                         self.state[object].become_copy_of_values(values, faces, &exceptions);
+                        self.state[object].link_retained_activation(retained_link);
                     }
                 }
                 self.refresh_control();
@@ -4750,6 +4763,52 @@ impl Game {
                 ));
                 None
             }
+            Effect::Endure { what, count, token } => {
+                // CR 608.2h: N is read once. CR 701.63b: enduring 0 is nothing.
+                let amount = self.effect_value(count, frame);
+                if amount <= 0 {
+                    return None;
+                }
+                // "This creature" is named by its source even once it has left.
+                let object = match what {
+                    ObjectSelector::This => frame.source_ref(),
+                    _ => self.select_one_or_lki(what, frame),
+                }?;
+                let permanent = self.lookup_current_permanent(object).ok();
+                let controller = match permanent {
+                    Some(id) => self.live_permanent(id).controller,
+                    None => self.object_lki(object)?.controller,
+                };
+                let size = EffectValue::Fixed(amount);
+                let spirit = vec![Effect::CreateToken {
+                    token: token.clone(),
+                    count: EffectValue::Fixed(1),
+                    tapped_and_attacking: false,
+                    tapped: false,
+                    base_pt: Some(Box::new((size.clone(), size.clone()))),
+                }];
+                // "You" is the enduring permanent's controller (CR 701.63a).
+                frame
+                    .queue
+                    .push_front(Effect::RestoreController(frame.controller));
+                frame.resolve_for(controller);
+                if permanent.is_some_and(|id| self.can_have_counters_put_on(id)) {
+                    frame.remember_exact(object);
+                    return Some(Decision::ChooseOption {
+                        player: controller,
+                        options: vec![
+                            vec![Effect::PutCounters {
+                                on: ObjectSelector::Remembered,
+                                kind: CounterKind::PlusOnePlusOne,
+                                amount: size,
+                            }],
+                            spirit,
+                        ],
+                    });
+                }
+                frame.prepend_effects(spirit.into_iter());
+                None
+            }
             Effect::Amass {
                 subtype,
                 token,
@@ -4953,7 +5012,7 @@ impl Game {
                 let names = default_content_pack().name_candidates();
                 Some(Decision::NameCard {
                     scope: if *artifact_only {
-                        names.artifact_scope()
+                        names.scope(crate::state::card::NameFilter::ArtifactOnly)
                     } else {
                         names.root()
                     },
@@ -5318,8 +5377,8 @@ impl Game {
                     }
                 })
             }
-            Effect::FlipCoin => {
-                frame.won_flip = self.flip_coin(frame.controller);
+            Effect::FlipCoins { count } => {
+                frame.heads = self.flip_coins(frame.controller, *count);
                 None
             }
             Effect::Proliferate => {
@@ -5354,6 +5413,19 @@ impl Game {
                     self.resolve_affected(what, frame),
                     frame.controller,
                 ));
+                None
+            }
+            Effect::RememberChoice { on } => {
+                if let Some(value) = frame.chosen_value.as_deref() {
+                    let value = Arc::new(value.clone());
+                    for object in self.select(on, frame) {
+                        if let Ok(permanent) = self.lookup_current_permanent(object) {
+                            self.state.edit_permanent(permanent, |permanent| {
+                                permanent.chosen = Some(value.clone());
+                            });
+                        }
+                    }
+                }
                 None
             }
             Effect::Surveil { count } => {
@@ -5714,7 +5786,7 @@ impl Game {
             remaining: window
                 .max_casts
                 .or_else(|| (!window.any_number).then_some(1)),
-            free: window.free,
+            cost: window.cost.clone(),
             leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),
             leftover,

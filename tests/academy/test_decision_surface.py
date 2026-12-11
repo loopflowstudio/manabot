@@ -14,7 +14,7 @@ from managym.academy.server import GameSession, viewer_view
 from managym.academy.trace import GameConfig, Trace, TraceEvent
 from managym.bots import BeliefSummary, BotDecision, PolicyFactor
 from managym.experience import Command, ExperienceFrame, InteractionOffer
-from managym.experience_projection import serialize_observation
+from managym.experience_projection import label_offers_in_context, serialize_observation
 from tests.academy.recordings import choices
 
 
@@ -325,3 +325,12 @@ def test_permanent_details_in_recovery_after_a_lesson_resolves(tmp_path: Path) -
         assert env.permanent_details_json(0) == details
     finally:
         session.close("session_closed")
+
+
+def test_a_miracle_reveal_is_not_offered_as_a_payment() -> None:
+    offers = [{"action_type": "PAY_COST", "verb": "pay"}]
+    label_offers_in_context(offers, {"stage": "resolution_payment"})
+    assert offers[0]["verb"] == "pay"
+    # A client submits a "pay" offer by default; revealing must be asked for.
+    label_offers_in_context(offers, {"stage": "miracle"})
+    assert offers[0]["verb"] == "choose"

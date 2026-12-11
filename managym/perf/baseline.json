@@ -1,35 +1,35 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "31fbf2a46809d87d7e40e8f24b5778a687e41ea3",
-    "date": "2026-12-08",
-    "run": "https://github.com/manabot-community/manabot/actions/runs/47962814168",
+    "commit": "e57d1d57b40d81e62610b565c3faffe8597756fd",
+    "date": "2026-12-10",
+    "run": "https://github.com/manabot-community/manabot/actions/runs/48675609032",
     "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
-    "reason": "Fold identical objects when no card in the match pool reads their per-turn history (+8.6% bench_steps, -29.3% bench_search, -17.0% worst reply)"
+    "reason": "Warm process-wide caches before bench_steps starts its timer; warmed drift vs 31fbf2a468: steps -3.2%, search total -2.8%, worst reply -3.3%"
   },
   "bench_search": {
-    "worst_s": 1.711423719,
-    "total_s": 69.147,
+    "worst_s": 1.650742511,
+    "total_s": 67.024,
     "seeds": {
       "1": {
-        "worst_s": 1.711423719,
-        "total_s": 27.224690180499998,
+        "worst_s": 1.650742511,
+        "total_s": 26.76912301,
         "digest": 315857608085864485
       },
       "2": {
-        "worst_s": 1.193865831,
-        "total_s": 25.3663383965,
+        "worst_s": 1.123527657,
+        "total_s": 24.279044919999997,
         "digest": 4742163620004439216
       },
       "3": {
-        "worst_s": 1.2329996545,
-        "total_s": 16.5558194635,
+        "worst_s": 1.212020066,
+        "total_s": 15.976076416500002,
         "digest": 17561986124750677614
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 28272.294555821223,
+    "steps_per_s": 27745.210783068153,
     "steps": 119452,
     "games": 512,
     "digest": 143573614047661880

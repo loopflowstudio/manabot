@@ -201,7 +201,8 @@ impl BoardArithmeticProfile {
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
             | SpellsHaveConspire { .. }
-            | SpellsHaveAlternative { .. } => return None,
+            | SpellsHaveAlternative { .. }
+            | CardsInHandHaveMiracle { .. } => return None,
         }
         profile.reads_keywords |= reads.reads_keywords();
         if inert_keywords {
@@ -441,7 +442,7 @@ impl BoardArithmeticProfile {
         self.stateful_triggers || self.writes_non_pt
     }
 
-    pub(super) fn stateful_delve(self) -> bool {
+    pub(in crate::flow) fn stateful_delve(self) -> bool {
         self.reads().graveyard.any
     }
 

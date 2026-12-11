@@ -512,7 +512,8 @@ impl Projection<'_> {
                 Some(
                     PendingChoice::Pay { player, .. }
                     | PendingChoice::FreeCastChoice { player, .. }
-                    | PendingChoice::CastCostChoice { player, .. },
+                    | PendingChoice::CastCostChoice { player, .. }
+                    | PendingChoice::HarmonizeTap { player, .. },
                 ) => Some(*player),
                 _ => None,
             },
@@ -1003,7 +1004,8 @@ impl Projection<'_> {
                     | Toward::Saddle
                     | Toward::Printed
                     | Toward::Station
-                    | Toward::Teamwork,
+                    | Toward::Teamwork
+                    | Toward::Harmonize,
                 ) => answer(AnswerLabel::Tapped),
                 (How::Discarded, _) => answer(AnswerLabel::Discarded),
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),

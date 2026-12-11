@@ -9,6 +9,7 @@
 //! it without strings. Neither raw game serialization nor storage IDs enter
 //! the policy or text view.
 
+use crate::state::permission::PlayCost;
 use crate::state::stack_object::TargetAnswers;
 use serde::Serialize;
 
@@ -1651,6 +1652,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Station => " to station",
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
+        Toward::Harmonize => " to harmonize",
     };
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));
@@ -1875,6 +1877,9 @@ impl Game {
             project_stack_object(&mut out, object);
             retain(out);
         }
+        // A miracle reveal's instruction says it all; its own frame would
+        // word it as a payment.
+        let miracle = self.pending_miracle_cost();
         let parts = self.resolution_continuation();
         let announced_at = self
             .state
@@ -1899,7 +1904,10 @@ impl Game {
                     );
                     project_frame(&mut out, effect, &parts[index + 1..])?;
                 }
-                ResolutionRef::Decision(decision) => project_decision(&mut out, decision)?,
+                ResolutionRef::Decision(decision) if miracle.is_none() => {
+                    project_decision(&mut out, decision)?
+                }
+                ResolutionRef::Decision(_) => {}
             }
             retain(out);
         }
@@ -2657,7 +2665,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 flow::decision::{Leftover, OfferedCards},
                 state::zone::ZoneType,
             };
-            out.field("pay casting costs", &!offer.free);
+            out.field(
+                "pay casting costs",
+                &(offer.cost != PlayCost::WithoutPayingManaCost),
+            );
             match &offer.cards {
                 OfferedCards::Zone(ZoneType::Graveyard) => {
                     out.field("cast from graveyard", &offer.predicate)

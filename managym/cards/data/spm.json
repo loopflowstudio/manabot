@@ -2553,7 +2553,7 @@
                 "property": {"Counters": "ingenuity"}
               }
             },
-            "free": true
+            "cost": "WithoutPayingManaCost"
           }
         ]
       }
@@ -6579,7 +6579,7 @@
           "program": [
             {
               "effect": "ChooseValue",
-              "kind": "CardName",
+              "kind": {"CardName": {}},
               "effects": [
                 {
                   "effect": "CreateDelayedTrigger",

@@ -18,7 +18,7 @@ use crate::{
     },
     state::{
         ability::{TargetRelation, TargetRequirement, TargetsTogether},
-        card::ActivatedAbilityDefinition,
+        card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
         payment::PaymentReceipt,
         stack_object::TargetAnswers,
@@ -145,7 +145,7 @@ enum TargetProducer<'a> {
     Activation {
         source: ActivationSource,
         index: usize,
-        ability: &'a ActivatedAbilityDefinition,
+        ability: &'a EffectiveActivation,
     },
     Trigger,
 }
@@ -271,7 +271,7 @@ impl Game {
         controller: PlayerId,
         source: ActivationSource,
         index: usize,
-        ability: &'a ActivatedAbilityDefinition,
+        ability: &'a EffectiveActivation,
         x: i32,
     ) -> TargetContext<'a> {
         TargetContext {
@@ -529,7 +529,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
         x: i32,
     ) -> bool {
         let context = self.activation_target_context(player, source, ability_index, ability, x);

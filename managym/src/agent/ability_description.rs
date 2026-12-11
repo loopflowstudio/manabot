@@ -2,7 +2,7 @@
 //! Offers, public stack inspection and text capture share this projection. It never
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
 use crate::state::ability::{Program, TriggerCarrier, TriggerRuleBody};
-use crate::state::permission::{LeaveStack, PlayCost, PlayDuration};
+use crate::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword};
 
 use crate::cards::content_pack::default_content_pack;
 use crate::state::ability::{Modes, WhenKicked, SELECT_EXACTLY_MAX};
@@ -1190,6 +1190,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
         Condition::DuringMainPhase => "during a main phase".into(),
+        Condition::DuringEndStep => "during an end step".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
         }
@@ -1520,7 +1521,7 @@ fn color_word(color: Color) -> &'static str {
 }
 
 pub(crate) fn with_indefinite_article(phrase: &str) -> String {
-    let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
+    let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
         "an"
     } else {
         "a"
@@ -2373,7 +2374,7 @@ fn selector_subject(triggering: TriggerText, selector: &ObjectSelector) -> Strin
     })
 }
 
-fn capitalized(mut text: String) -> String {
+pub(crate) fn capitalized(mut text: String) -> String {
     if let Some(first) = text.get(..1) {
         text.replace_range(..1, &first.to_uppercase());
     }
@@ -2691,6 +2692,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
+        EffectValue::CoinsHeads => "the number of coins that came up heads".into(),
         EffectValue::CounteredThisWay => {
             "the number of spells and abilities countered this way".into()
         }
@@ -2930,6 +2932,14 @@ fn describe_mana_classes(mana: &Mana, text: &mut String) {
         if let Some(effect) = &class.effect {
             text.push_str(&format!(" (puts {})", spend_effect_description(effect)));
         }
+    }
+}
+
+/// What a flash surcharge asks: "pay {2} more", "behold a dragon".
+pub(crate) fn flash_surcharge_description(cost: &PaymentCost) -> String {
+    match cost {
+        PaymentCost::Mana(cost) => format!("pay {} more", cost_description(cost)),
+        other => payment_description(other),
     }
 }
 
@@ -3333,10 +3343,16 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         ),
         None => String::new(),
     };
-    let free = match (window.free, window.any_number) {
-        (false, _) => "",
-        (true, false) => " without paying its mana cost",
-        (true, true) => " without paying their mana costs",
+    let free = match (&window.cost, window.any_number) {
+        (PlayCost::WithoutPayingManaCost, false) => " without paying its mana cost".into(),
+        (PlayCost::WithoutPayingManaCost, true) => " without paying their mana costs".into(),
+        (PlayCost::Mana(cost) | PlayCost::Miracle(cost), false) => {
+            format!(
+                " by paying {} rather than its mana cost",
+                cost_description(cost)
+            )
+        }
+        _ => String::new(),
     };
     let mut text = format!("{found}You may cast {cards}{bound}{free}");
     if window.spending.is_some() {
@@ -3522,7 +3538,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
-        GrantPlay { what, until, terms, to_owner } => {
+        GrantPlay { what, until, terms, to_owner, keyword } => {
             let window = match until {
                 PlayDuration::ThisTurn => "this turn",
                 PlayDuration::ThroughYourNextTurn if *to_owner => "until the end of their next turn",
@@ -3537,7 +3553,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             };
             let condition = terms.condition.as_ref().map(|c| format!(" if {}", condition_text_in(triggering, c))).unwrap_or_default();
             if terms.leave_stack == LeaveStack::Exile {
-                format!("{} gains flashback at its mana cost {window}{condition}", selector_description(triggering, what))
+                let keyword = if *keyword == Some(PlayKeyword::Harmonize) { "harmonize" } else { "flashback" };
+                format!("{} gains {keyword} at its mana cost {window}{condition}", selector_description(triggering, what))
             } else {
                 let verb = if terms.play_lands { "play" } else { "cast" };
                 let spending = match terms.spending {
@@ -3598,6 +3615,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 .collect::<Vec<_>>()
                 .join("; or ")
         ),
+        Endure { what, count, .. } => format!("{} endures {}", selector_description(triggering, what), value_description(triggering, count)),
         Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
         Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering.targeting_only(), count)),
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
@@ -3826,8 +3844,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Proliferate => "Proliferate".into(),
+        RememberChoice { on } => format!(
+            "{} remembers the choice",
+            selector_description(triggering, on)
+        ),
         AddCounterOfEachKind { what } => format!("For each kind of counter on {}, give it another counter of that kind", selector_description(triggering, what)),
-        FlipCoin => "Flip a coin".into(),
+        FlipCoins { count: 1 } => "Flip a coin".into(),
+        FlipCoins { count } => format!("Flip {count} coins"),
         Surveil { count } => format!("Surveil {}", value_description(triggering.targeting_only(), count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
@@ -4223,6 +4246,7 @@ fn continuous_description_in(
             Restriction::CantHaveCountersPutOnIt => {
                 format!("{subject} can't have counters put on it{until}")
             }
+            Restriction::CantBeSacrificed => format!("{subject} can't be sacrificed{until}"),
             Restriction::AttacksEachCombat => {
                 format!("{subject} attacks each combat if able{until}")
             }
@@ -4450,6 +4474,10 @@ fn continuous_replacement_description(
             what: Skipped::CombatPhases,
             ..
         } => format!("{subject}: skip all combat phases of the next turn"),
+        ReplacementEffect::Skip {
+            what: Skipped::Turn,
+            ..
+        } => format!("{subject}: skip the next turn"),
         ReplacementEffect::MultiplyTokens { multiplier } => {
             let times = match multiplier {
                 2 => "twice".to_string(),
@@ -4632,6 +4660,16 @@ mod tests {
             predicate_description(&unrelated, "permanent"),
             "not (flying creature) permanent"
         );
+    }
+
+    #[test]
+    fn behold_description_leads_with_the_article() {
+        for (subtype, wanted) in [("Dragon", "a Dragon"), ("Elf", "an Elf")] {
+            assert_eq!(
+                behold_description(&CardPredicate::subtype(subtype), 1, false),
+                format!("Behold {wanted}")
+            );
+        }
     }
 
     #[test]
@@ -5423,7 +5461,12 @@ fn creature_rule_description(rule: crate::state::card::CreatureRule) -> String {
 /// "Behold a Kithkin and exile it", "Behold 3 Elementals".
 pub(crate) fn behold_description(predicate: &CardPredicate, count: u8, exile: bool) -> String {
     let what = if count == 1 {
-        predicate_description(predicate, "a card")
+        // The article leads the whole phrase: "a Dragon", never "Dragon a card".
+        let named = predicate_description(predicate, "");
+        match named.trim() {
+            "" => "a card".into(),
+            named => with_indefinite_article(named),
+        }
     } else {
         format!("{count} {}", predicate_description(predicate, "cards"))
     };

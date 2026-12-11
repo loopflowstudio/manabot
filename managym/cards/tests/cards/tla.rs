@@ -9812,7 +9812,8 @@ fn joo_dee_declined_surveil_keeps_the_card_and_a_token_copies_itself() {
         object.copy(),
         Some(&CopyEffect {
             of: printed,
-            exceptions: vec![]
+            exceptions: vec![],
+            linked_sets: vec![],
         }),
         "a copy of a copy records the printed definition at the chain's root"
     );
@@ -10581,6 +10582,7 @@ fn phoenix_fleet_airship_copies_itself_at_your_end_step_only_after_a_sacrifice()
         Some(&CopyEffect {
             of: s.game().state[card_of(&s, airship)].definition_id,
             exceptions: vec![],
+            linked_sets: vec![],
         })
     );
     assert!(
@@ -10753,6 +10755,7 @@ fn ran_and_shaw_copy_records_its_copy_effect_and_exception() {
         Some(&CopyEffect {
             of: objects[source].definition_id,
             exceptions: vec![CopyException::Nonlegendary],
+            linked_sets: vec![],
         })
     );
     assert_eq!(objects[copy].registry_key, objects[source].registry_key);

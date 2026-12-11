@@ -54,7 +54,12 @@
         "Triggered": {
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
-            {"effect": "MayCast", "from": "EachLibraryTop", "any_number": true, "free": true}
+            {
+              "effect": "MayCast",
+              "from": "EachLibraryTop",
+              "any_number": true,
+              "cost": "WithoutPayingManaCost"
+            }
           ]
         }
       }

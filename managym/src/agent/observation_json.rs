@@ -335,6 +335,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.follows_source_controller {
             map.serialize_entry("follows_source_controller", &true)?;
         }
+        if value.harmonize {
+            map.serialize_entry("harmonize", &true)?;
+        }
         if value.lands_enter_tapped {
             map.serialize_entry("lands_enter_tapped", &true)?;
         }

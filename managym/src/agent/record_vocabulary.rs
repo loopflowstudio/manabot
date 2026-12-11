@@ -7,6 +7,7 @@
 //! including those aliases. Together with printed [`catalog_tokens`] they
 //! form the policy's program vocabulary.
 
+use crate::state::card::NameFilter;
 use std::{
     collections::{BTreeSet, HashSet},
     sync::LazyLock,
@@ -327,7 +328,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         flow::{
             cast_permission::PlayRoute,
             event::GameEvent,
-            game::{CastAlternative, CastChoiceStep, CastChoices, HybridAnnouncement},
+            game::{
+                CastAlternative, CastChoiceStep, CastChoices, HarmonizeTap, HybridAnnouncement,
+                OfferedMana,
+            },
             payment::{CostComponent, Help},
             proposed_event::{CandidateEffect, CounterProvenance, EventBinding, EventCause},
             turn::{AdditionalCombat, Bending},
@@ -428,8 +432,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         LorwynCreatureType,
-        CardName,
-        NonlandCardName,
+        CardName {
+            filter: NameFilter::Nonland
+        },
         NoncreatureCardType,
         BasicLandType,
         Opponent,
@@ -456,7 +461,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
-    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0));
+    let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
+    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0), Mana(two));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0), Conspire);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
@@ -464,6 +470,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
+        Harmonize,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -603,6 +610,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
         Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue,
+        Miracle(ManaCost::parse("{1}")),
     );
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
     register_rules(out, &CandidateEffect::AdventureExile);
@@ -884,6 +892,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &CastChoices {
+            harmonize: HarmonizeTap::Declined,
             leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             profile: SpellProfile::Omen,
             // Projection clears the route; this retains the original route keys.
@@ -944,6 +953,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             cost_increase: Some(&ManaCost::parse("{1}")),
             lands_enter_tapped: true,
             warped: true,
+            harmonize: true,
         },
     );
     register_rules(
@@ -969,6 +979,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         &CopyEffect {
             of: CardDefId::ANONYMOUS,
             exceptions: vec![CopyException::Nonlegendary],
+            linked_sets: Vec::new(),
         },
     );
     // Frame completion projects only these operation events.
@@ -979,6 +990,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);
     register_rules(out, &Condition::DuringMainPhase);
+    register_rules(out, &Condition::DuringEndStep);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);
     register_rules(
@@ -1207,6 +1219,7 @@ mod tests {
                     ..PlayTerms::default()
                 }),
                 to_owner: false,
+                keyword: None,
             }],
             otherwise: Effect::exile_top_to_play(1, PlayDuration::ThisTurn),
         };

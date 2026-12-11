@@ -2712,6 +2712,11 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         game::{ActivatedTargeting, ActivationSource, DivisionParent},
         targeting::TargetAnnouncement,
     };
+    use crate::state::{
+        ability::{AbilitySet, GrantKey},
+        card::AbilityGrant,
+        game_object::Timestamp,
+    };
 
     let (_, _, _, Target::Permanent(source), _) = fixture() else {
         unreachable!()
@@ -2732,7 +2737,7 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         },
         x: 3,
     };
-    let definition = serde_json::to_string(&activation.ability).unwrap();
+    let definition = serde_json::to_string(&activation.ability.ability).unwrap();
     let header = format!(
         r#"{{"player":0,"source":{{"Permanent":{}}},"ability_index":0,"ability":{{"definition":{definition}}}"#,
         source.0
@@ -2740,6 +2745,23 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
     assert_eq!(
         serde_json::to_string(&activation).unwrap(),
         format!(r#"{header},"chosen":[{{"Player":0}}],"x":3}}"#),
+    );
+    // A live announcement is the one place runtime identity is written.
+    let key = GrantKey::new(None, Timestamp(9), Some(1));
+    let mut granted = activation.clone();
+    granted.ability.acquired = Some(AbilityGrant {
+        key,
+        attachment: None,
+    });
+    granted.ability.linked_set = Some(AbilitySet::Acquired(key));
+    let announced: serde_json::Value = serde_json::to_value(&granted).unwrap();
+    assert_eq!(
+        announced["ability"]["acquired"],
+        serde_json::json!({ "key": key })
+    );
+    assert_eq!(
+        announced["ability"]["linked_set"],
+        serde_json::to_value(AbilitySet::Acquired(key)).unwrap()
     );
     activation.targets = TargetAnnouncement {
         clause: 1,

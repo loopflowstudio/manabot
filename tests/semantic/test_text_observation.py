@@ -210,7 +210,8 @@ def test_every_native_continuation_stage_is_admitted() -> None:
         Path(__file__).parents[2] / "managym" / "src" / "decision_context.rs"
     ).read_text()
     native = set(re.findall(r'\(\s*"([a-z_]+)",\s*(?:"|cast_option)', source))
-    assert {"behold", "proliferate", "attach_on_entry", "each_player_may"} <= native
+    native |= set(re.findall(r'view\.stage = "([a-z_]+)"', source))
+    assert {"behold", "miracle", "proliferate", "attach_on_entry"} <= native
     assert native <= _STAGES, sorted(native - _STAGES)
 
 
@@ -1802,6 +1803,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "foretold": "foretold, face down",
         "follows_source_controller": "permission follows the controller of <source>",
         "flashback": "with flashback, exiling the spell when it leaves the stack",
+        "harmonize": "with harmonize, optionally tapping a creature to reduce it, "
+        "exiling the spell when it leaves the stack",
         "on_adventure": "permanent spell only",
         "prepared": "prepared copy, kept while linked to its source",
         "face_down": "face down in exile",
@@ -5208,9 +5211,7 @@ def _choose_until(env: managym.Env, done: str, *wordings: str) -> None:
         actions = capture_text_decision(env).actions
         if any(done in action.description for action in actions):
             return
-        wording = next(
-            w for w in wordings if any(w in a.description for a in actions)
-        )
+        wording = next(w for w in wordings if any(w in a.description for a in actions))
         _choose(env, wording)
     raise AssertionError(f"{done} never offered")
 
@@ -5257,3 +5258,9 @@ def test_monocolored_hybrid_cards_render_their_cost(name: str, pip: str) -> None
         ]
     )
     assert pip in capture_text_decision(env).text
+
+
+def test_monocolored_hybrid_cost_reaches_text() -> None:
+    """The capture names hybrid colors; a {2/color} card failed to render."""
+    env = priority_root((), ("Reigning Victor",))
+    assert "{2/R}{2/W}{2/B}" in capture_text_decision(env).text

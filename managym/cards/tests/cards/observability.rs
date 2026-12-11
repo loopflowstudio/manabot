@@ -138,7 +138,7 @@ enum Seen {
 }
 
 /// Evergreen keywords have fixed columns. Changeling, split second,
-/// daybound, nightbound, storied and shroud use keyword facts.
+/// daybound, nightbound, storied, shroud and decayed use keyword facts.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
         Keyword::Changeling
@@ -148,6 +148,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Storied
         | Keyword::StartYourEngines
         | Keyword::Wither
+        | Keyword::Decayed
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -1000,6 +1001,7 @@ effect_variants! {
     MayCast,
     CreateToken,
     Amass,
+    Endure,
     PutCounters,
     AddSpellEntryCounters,
     PutCountersFrom,
@@ -1023,7 +1025,8 @@ effect_variants! {
     SeparatePiles,
     Proliferate,
     AddCounterOfEachKind,
-    FlipCoin,
+    RememberChoice,
+    FlipCoins,
     Surveil,
     RevealLibraryTop,
     PutTopCardsInHand,
@@ -1146,6 +1149,11 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Connive {
             what: ObjectSelector::This,
+        },
+        Effect::Endure {
+            what: ObjectSelector::This,
+            count: EffectValue::X,
+            token: "token.spirit_x_w".into(),
         },
         Effect::RemoveAllCounters {
             from: ObjectSelector::Attached,
@@ -1320,7 +1328,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AddCounterOfEachKind {
             what: ObjectSelector::This,
         },
-        Effect::FlipCoin,
+        Effect::RememberChoice {
+            on: ObjectSelector::This,
+        },
+        Effect::FlipCoins { count: 1 },
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
@@ -1368,6 +1379,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..PlayTerms::default()
             }),
             to_owner: false,
+            keyword: Some(managym::state::permission::PlayKeyword::Harmonize),
         },
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
@@ -1970,6 +1982,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
         Condition::DuringMainPhase => "Condition::DuringMainPhase",
+        Condition::DuringEndStep => "Condition::DuringEndStep",
         Condition::FirstOfTurn(_) => "Condition::FirstOfTurn",
         Condition::Always => "Condition::Always",
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
@@ -2032,6 +2045,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
         Condition::DuringMainPhase,
+        Condition::DuringEndStep,
         Condition::FirstOfTurn(TurnOccurrence::EndStep),
         Condition::Always,
         Condition::AnyGraveyardAtLeast { count: 20 },
@@ -2254,6 +2268,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Serpent of the Pass",
             "tla",
             "serpent_of_the_pass_is_cheaper_per_graveyard_spell_and_flashes_with_three_lessons",
+        ),
+        StaticAbility::CardsInHandHaveMiracle { .. } => witnessed(
+            "StaticAbility::CardsInHandHaveMiracle",
+            Seen::Actions("the first card drawn each turn is offered a reveal"),
+            "Lorehold, the Historian",
+            "sos",
+            "lorehold_miracle_reveals_before_the_second_draw_and_casts_for_two",
         ),
         StaticAbility::Foretell(_) => witnessed(
             "StaticAbility::Foretell",
@@ -2678,7 +2699,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             attached_to_source: false,
         })),
         AdditionalCost::kicker(ManaCost::parse("{4}")),
-        AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),
+        AdditionalCost::FlashSurcharge(PaymentCost::Mana(ManaCost::parse("{2}"))),
         AdditionalCost::Optional(PaymentCost::waterbend(6)),
         AdditionalCost::Optional(PaymentCost::Blight(1)),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
@@ -4472,6 +4493,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         waterbend => [column(Card, card::PERMISSION_WATERBEND)],
         flashback => [FactOccurrence(FactKind::EffectProgram)],
         follows_source_controller => [FactOccurrence(FactKind::EffectProgram)],
+        harmonize => [FactOccurrence(FactKind::EffectProgram)],
         on_adventure => [FactOccurrence(FactKind::EffectProgram)],
         prepared => [FactOccurrence(FactKind::EffectProgram)],
         face_down => [FactOccurrence(FactKind::EffectProgram)],

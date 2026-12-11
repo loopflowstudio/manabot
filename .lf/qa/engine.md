@@ -11,6 +11,10 @@
   decks of every changed card and record (rendered text, chosen index, offer
   count) per decision. Equal (index, count) sequences mean only wording moved;
   anything else is a play change to explain, including twins that stop folding.
+- To reach one interaction on a live board, `Env.edit_game_state` places the
+  permanents; pick offers by `capture_text_decision(env).actions[i].description`
+  (`Env` action descriptions are `None` for printed abilities). Copy exceptions
+  render as Rust `Debug`, so a struct field change moves observation text.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` at every decision:
@@ -44,6 +48,13 @@
 
 - Compare uninstrumented release `bench_steps` and `bench_search` (`cargo run --release --locked --manifest-path managym/Cargo.toml --example bench_steps`) against an isolated Loopflow checkout of the base on the same idle host.
 - Match Cargo package flags (`-p managym` vs workspace default `fixtures`) so feature unification stays identical across arms, and confirm game digests match byte-for-byte.
+- Before trusting local wall time or a local `engine_budget.py compare`, read
+  `uptime`: under load, unchanged search code has failed by 50%. Compare
+  `/usr/bin/time -l` instructions retired instead.
+- To rehearse CI's pairing locally, `git archive <reference>` into
+  `.runs/ref`, copy `managym/examples/curated` and both `bench_*.rs` over it,
+  build, then `scripts/engine_budget.py sample --candidate … --reference …
+  --artifact .runs/budget`.
 
 - For card-data or description changes, seeded games reach few cards. Also
   dump text on both trees: append a temporary `#[test]` to

@@ -6,7 +6,7 @@ use crate::state::permanent::Designation;
 use crate::state::stack_object::TargetAnswers;
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
+use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::{
     agent::action::AgentError,
     cards::content_pack::default_content_pack,
@@ -25,16 +25,19 @@ use crate::{
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        ability::{DayNight, LibraryEnd},
+        ability::{
+            CastFrom, CastWindow, DayNight, Effect, LibraryEnd, ObjectSelector, PaymentCost,
+        },
         card::{
             CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             TransformAction,
         },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
-            CardId, Object, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId, Target,
-            TransformingFaces,
+            AbilitySource, CardId, Object, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId,
+            Target, TransformingFaces,
         },
+        mana::ManaCost,
         payment::{How, Toward},
         permanent::CounterKind,
         permanent::ValueChoice,
@@ -236,14 +239,18 @@ impl Game {
             .filter(move |object| *object != source && self.state[*object].owner == player)
     }
 
-    pub(crate) fn sacrifice_candidates<'a>(
+    /// Permanents `player` controls that a cost taking them `how` (sacrificed,
+    /// returned or tapped) may pick.
+    pub(crate) fn cost_candidates<'a>(
         &'a self,
         player: PlayerId,
+        how: How,
         predicate: &'a CardPredicate,
         asker: Asker<'a>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         self.iter_battlefield_permanents(player)
             .filter(move |&id| self.permanent_matches_predicate(id, predicate, asker))
+            .filter(move |&id| how != How::Sacrificed || self.can_be_sacrificed(id))
     }
 
     /// Zone inspection never reveals a library's order. All consumers use
@@ -529,6 +536,46 @@ impl Game {
         frame.batch = Some(self.draw_instruction(&frame, [(player, amount)], draw_step));
         frame.completion = FrameCompletion::Continue;
         self.run_frame(frame);
+    }
+
+    /// CR 702.94a: as `player` draws `card`, the first card they've drawn
+    /// this turn, each miracle it has lets them reveal it. The reveal's linked
+    /// trigger then offers the cast at that miracle's cost. The returned frame
+    /// asks before any further draw.
+    pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<EffectFrame> {
+        if !self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle) {
+            return None;
+        }
+        let mut reveals = Vec::new();
+        self.for_each_functioning_static(Some(player), |source, ability| {
+            if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
+                if self.object_matches_predicate(card, predicate, Asker::Source(source.object)) {
+                    let cast = CastWindow {
+                        cost: PlayCost::Miracle(cost.clone()),
+                        ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
+                    };
+                    reveals.push(Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::default()),
+                        if_paid: vec![
+                            Effect::Reveal {
+                                what: ObjectSelector::This,
+                            },
+                            Effect::WhenYouDo {
+                                x: None,
+                                program: vec![Effect::MayCast(cast)].into(),
+                            },
+                        ],
+                        if_declined: Vec::new(),
+                    });
+                }
+            }
+        });
+        if reveals.is_empty() {
+            return None;
+        }
+        let mut frame = EffectFrame::new(player, reveals);
+        frame.source_identity = Some(AbilitySource::exact(card));
+        Some(frame)
     }
 
     /// CR 101.2, 121.3: whether `player` can draw at all.

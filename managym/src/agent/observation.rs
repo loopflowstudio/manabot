@@ -6,7 +6,7 @@ use crate::cards::names::NameOption;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
-use crate::state::permission::LeaveStack;
+use crate::state::permission::{LeaveStack, PlayKeyword};
 use crate::{
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     agent::observation_encoder::representable,
@@ -277,6 +277,8 @@ pub struct CastPermissionData {
     pub follows_source_controller: bool,
     #[serde(default)]
     pub flashback: bool,
+    #[serde(default)]
+    pub harmonize: bool,
     /// Permanent sustaining this permission.
     #[serde(default)]
     pub source_permanent_id: Option<i32>,
@@ -723,7 +725,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 87] = [
+pub const MODIFICATION_NAMES: [&str; 88] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -809,6 +811,7 @@ pub const MODIFICATION_NAMES: [&str; 87] = [
     "SpendAnyManaToCast",
     Restriction::CantBeAttacked.name(),
     Restriction::CantHaveCountersPutOnIt.name(),
+    Restriction::CantBeSacrificed.name(),
     "CantDraw",
     "ExileOnResolve",
 ];
@@ -1208,6 +1211,7 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::HarmonizeTap { object, .. }
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
@@ -2291,6 +2295,18 @@ impl Observation {
                 }));
         let source_power = game.stack_source_power(stack_object);
         let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
+        // A cast still being announced has no receipt yet, but its route
+        // already says whether it is harmonize or flashback.
+        let harmonizing = match stack_object {
+            StackObject::Spell(spell) => {
+                spell.spent.was_cast_with(PlayKeyword::Harmonize)
+                    || game.pending_spell_cast().is_some_and(|(object, cast)| {
+                        object == spell.object
+                            && game.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
+                    })
+            }
+            _ => false,
+        };
         StackObjectData {
             paid_amount,
             mana_spent: match stack_object {
@@ -2409,6 +2425,7 @@ impl Observation {
                 StackObject::Spell(spell) => spell
                     .spent
                     .cast_keyword()
+                    .or(harmonizing.then_some(PlayKeyword::Harmonize))
                     .map(|keyword| format!("{keyword:?}")),
                 _ => None,
             },
@@ -2428,7 +2445,8 @@ impl Observation {
                 _ => None,
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
-            flashback: matches!(stack_object, StackObject::Spell(spell) if spell.leave_stack == LeaveStack::Exile),
+            flashback: matches!(stack_object, StackObject::Spell(spell)
+                if spell.leave_stack == LeaveStack::Exile && !harmonizing),
             chosen_creature_type: match stack_object {
                 StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
                 _ => None,
