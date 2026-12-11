@@ -964,7 +964,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             inherited_from: None,
             origin: AbilityOrigin::Own,
             acquired: None,
-            ability_index: 0,
+            slot: 0,
             ability: *triggered(),
             program: true,
         },

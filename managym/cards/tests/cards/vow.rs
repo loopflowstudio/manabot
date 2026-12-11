@@ -3760,8 +3760,8 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
     let lki = waiting.source_lki.as_ref().unwrap();
     assert_eq!(lki.object, ogre_now);
     assert_eq!(lki.granted_abilities.as_ref(), std::slice::from_ref(grant));
-    assert_eq!(waiting.acquired, grant.acquired);
-    assert_eq!(waiting.ability_index, grant.ability_index);
+    assert_eq!(waiting.acquired, grant.acquired.map(|grant| grant.key));
+    assert_eq!(waiting.ability_index, grant.slot);
     assert_eq!(waiting.program, grant.program);
     assert_eq!(waiting.inline.as_ref().unwrap().body, rule.shown(None));
 
@@ -3964,7 +3964,7 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
     let [grant] = view.triggered_abilities.as_slice() else {
         panic!("one grant from Olivia")
     };
-    let acquired = grant.acquired;
+    let acquired = grant.acquired.map(|grant| grant.key);
     let ability = grant.ability.clone();
     let spell = game::move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![

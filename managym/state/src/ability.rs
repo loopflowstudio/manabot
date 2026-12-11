@@ -8807,6 +8807,21 @@ impl AbilityKey {
             slot: AbilitySlot::Activated(ability.slot),
         }
     }
+
+    /// `trigger` as the permanent `source`, showing `face`, has it now.
+    pub fn for_trigger(
+        source: ObjectId,
+        face: crate::card::CardDefId,
+        trigger: &EffectiveTrigger,
+    ) -> Self {
+        Self {
+            source,
+            set: trigger.acquired.map_or(AbilitySet::Printed(face), |grant| {
+                AbilitySet::Acquired(grant.key)
+            }),
+            slot: AbilitySlot::Triggered(trigger.slot),
+        }
+    }
 }
 
 impl serde::Serialize for AbilityKey {
@@ -8851,14 +8866,31 @@ pub struct EffectiveTrigger {
     #[serde(skip)]
     pub inherited_from: Option<crate::card::CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
-    /// trigger, or `None` for printed / Layer-1 copied triggers.
+    /// trigger, or `None` for printed / Layer-1 copied triggers. Its
+    /// `attachment` is always `None`: no trigger carrier keeps one.
     #[serde(skip)]
-    pub acquired: Option<GrantKey>,
-    /// Slot within the acquiring ability set (0 for single-ability grants).
+    pub acquired: Option<crate::card::AbilityGrant>,
+    /// Slot within the printed or acquired ability set, so the ability keeps
+    /// its [`AbilityKey`] when earlier abilities come or go. Not the position
+    /// in an effective ability list.
     #[serde(skip)]
-    pub ability_index: usize,
+    pub slot: usize,
     pub ability: Ability,
     pub program: bool,
+}
+
+impl EffectiveTrigger {
+    /// A printed or copied ability at `slot` of its object's printed set.
+    pub fn printed(slot: usize, ability: Ability) -> Self {
+        Self {
+            origin: AbilityOrigin::Own,
+            inherited_from: None,
+            acquired: None,
+            slot,
+            ability,
+            program: false,
+        }
+    }
 }
 
 impl TriggerCondition {

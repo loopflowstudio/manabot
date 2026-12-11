@@ -23,8 +23,8 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, AbilityKey, AbilitySet, AbilitySlot, Actor,
-            AttackSize, AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
+            effect_target_requirements, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
+            AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, HistoryTurn, InlineTrigger, KeywordAction,
             LinkedAbilitySource, Per, Program, SpellTargetFilter, SpellTargetQuantifier,
             TargetSpec, TriggerCarrier, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
@@ -76,16 +76,11 @@ impl TriggerAbility {
     fn key(self, source: &TriggerSourceSnapshot) -> AbilityKey {
         match self {
             Self::Printed(index) => AbilityKey::printed(source.object, source.definition, index),
-            Self::Granted(slot) => {
-                let grant = &source.granted_abilities()[slot];
-                AbilityKey {
-                    source: source.object,
-                    set: grant
-                        .acquired
-                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
-                    slot: AbilitySlot::Triggered(grant.ability_index),
-                }
-            }
+            Self::Granted(position) => AbilityKey::for_trigger(
+                source.object,
+                source.definition,
+                &source.granted_abilities()[position],
+            ),
         }
     }
 
@@ -93,18 +88,18 @@ impl TriggerAbility {
         let identity = AbilitySource::exact(source.object);
         match self {
             Self::Printed(index) => PendingTrigger::new(id, source.controller, identity, index),
-            Self::Granted(slot) => {
-                let grant = &source.granted_abilities()[slot];
-                let Ability::Triggered { condition, .. } = &grant.ability;
+            Self::Granted(position) => {
+                let trigger = &source.granted_abilities()[position];
+                let Ability::Triggered { condition, .. } = &trigger.ability;
                 PendingTrigger {
                     inline: Some(Box::new(InlineTrigger {
                         event: TriggerCarrier::Condition(condition.clone()),
-                        body: grant.ability.trigger_rule().shown(None),
+                        body: trigger.ability.trigger_rule().shown(None),
                     })),
-                    inherited_from: grant.inherited_from,
-                    acquired: grant.acquired,
-                    program: grant.program,
-                    ..PendingTrigger::new(id, source.controller, identity, grant.ability_index)
+                    inherited_from: trigger.inherited_from,
+                    acquired: trigger.acquired.map(|grant| grant.key),
+                    program: trigger.program,
+                    ..PendingTrigger::new(id, source.controller, identity, trigger.slot)
                 }
             }
         }
@@ -123,7 +118,7 @@ fn trigger_abilities<'a>(
             granted
                 .iter()
                 .enumerate()
-                .map(|(slot, grant)| (TriggerAbility::Granted(slot), &grant.ability)),
+                .map(|(position, grant)| (TriggerAbility::Granted(position), &grant.ability)),
         )
 }
 
@@ -2821,15 +2816,15 @@ impl Game {
                     TriggerAbility::Printed(index) => {
                         ability_index == index && acquired.is_none() && inline.is_none()
                     }
-                    TriggerAbility::Granted(slot) => {
-                        let grant = &granted[slot];
-                        ability_index == grant.ability_index
-                            && acquired == grant.acquired
+                    TriggerAbility::Granted(position) => {
+                        let trigger = &granted[position];
+                        ability_index == trigger.slot
+                            && acquired == trigger.acquired.map(|grant| grant.key)
                             && inline.as_deref().is_some_and(|inline| {
                                 matches!(inline.event, TriggerCarrier::Condition(_))
-                                    && (grant.acquired.is_some()
+                                    && (trigger.acquired.is_some()
                                         || &inline.body.program
-                                            == grant.ability.trigger_rule().program)
+                                            == trigger.ability.trigger_rule().program)
                             })
                     }
                 }
