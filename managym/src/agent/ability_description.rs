@@ -5171,7 +5171,7 @@ mod tests {
     fn a_five_color_mana_choice_reads_as_any_color() {
         let describe = |effect| {
             activated_ability_description(&ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::TapSelf],
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![effect],
                 ..Default::default()
             })

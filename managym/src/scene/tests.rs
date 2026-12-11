@@ -1631,7 +1631,7 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
         check(&game, true, card_frames);
     }
     // An ability granted after the loss survives it and reaches the scene.
-    let granted = ActivatedAbilityDefinition {
+    let granted = crate::state::card::ActivatedAbilityDefinition {
         effects: vec![Effect::untap(ObjectSelector::This)],
         ..Default::default()
     };
