@@ -438,11 +438,11 @@
     "key": "m20.risen_reef",
     "scryfall_id": "82389aaa-9f32-4169-a71c-1aea5af9e935",
     "name": "Risen Reef",
-    "mana_cost": "{3}{G}",
+    "mana_cost": "{1}{U}{G}",
     "types": ["Creature"],
     "subtypes": ["Elemental"],
-    "power": 3,
-    "toughness": 3,
+    "power": 1,
+    "toughness": 1,
     "abilities": [
       {
         "Triggered": {
@@ -465,19 +465,14 @@
                 {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
               ],
               "if_declined": [
-                {
-                  "effect": "SelectCards",
-                  "from": {"LibraryTop": 1},
-                  "max": 1,
-                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                }
+                {"effect": "Move", "unrevealed": true, "what": "Unselected", "to": "Hand"}
               ]
             }
           ]
         }
       }
     ],
-    "text_box": "Whenever Risen Reef or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the revealed card onto the battlefield, put it into your hand."
+    "text_box": "Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand."
   },
   {
     "key": "m20.spectral_sailor",

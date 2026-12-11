@@ -50,13 +50,13 @@
       }
     ],
     "mana_abilities": [{"mana": "{G}"}],
-    "text_box": "{T}: Add {G}.\nPut a -1/-1 counter on Devoted Druid: Untap Devoted Druid."
+    "text_box": "{T}: Add {G}.\nPut a -1/-1 counter on this creature: Untap this creature."
   },
   {
     "key": "shm.faerie_macabre",
     "scryfall_id": "ead8befa-27dd-4ec4-b317-1c231407e0ac",
     "name": "Faerie Macabre",
-    "mana_cost": "{2}{B}{B}",
+    "mana_cost": "{1}{B}{B}",
     "types": ["Creature"],
     "subtypes": ["Faerie", "Rogue"],
     "power": 2,
@@ -76,7 +76,7 @@
         ]
       }
     ],
-    "text_box": "Flying\nDiscard Faerie Macabre: Exile up to two target cards from graveyards."
+    "text_box": "Flying\nDiscard this card: Exile up to two target cards from graveyards."
   },
   {
     "key": "shm.manamorphose",
@@ -107,7 +107,7 @@
       {"static": "Continuous", "scope": "AllObjects", "modifications": ["AddChosenColor"]}
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
-    "text_box": "As Painter's Servant enters, choose a color.\nAll cards that aren't on the battlefield, spells, and permanents are the chosen color in addition to their other colors."
+    "text_box": "As this creature enters, choose a color.\nAll cards that aren't on the battlefield, spells, and permanents are the chosen color in addition to their other colors."
   },
   {
     "key": "shm.plague_of_vermin",

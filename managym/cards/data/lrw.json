@@ -126,7 +126,7 @@
         ]
       }
     ],
-    "text_box": "Create a token that's a copy of target creature, except it has haste and \"At the beginning of the end step, exile this permanent.\""
+    "text_box": "Create a token that's a copy of target creature, except it has haste and \"At the beginning of the end step, exile this token.\""
   },
   {
     "key": "lrw.imperious_perfect",

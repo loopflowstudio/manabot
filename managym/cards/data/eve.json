@@ -44,7 +44,7 @@
         "effects": [{"effect": "PutCounters", "on": "This", "kind": "tower", "amount": "X"}]
       }
     ],
-    "text_box": "Shroud (This enchantment can't be the target of spells or abilities.)\n{X}: Put X tower counters on Helix Pinnacle.\nAt the beginning of your upkeep, if there are 100 or more tower counters on Helix Pinnacle, you win the game."
+    "text_box": "Shroud (This enchantment can't be the target of spells or abilities.)\n{X}: Put X tower counters on this enchantment.\nAt the beginning of your upkeep, if there are 100 or more tower counters on this enchantment, you win the game."
   },
   {
     "key": "eve.regal_force",
@@ -79,7 +79,7 @@
         }
       }
     ],
-    "text_box": "When Regal Force enters, draw a card for each green creature you control."
+    "text_box": "When this creature enters, draw a card for each green creature you control."
   },
   {
     "key": "eve.slippery_bogle",

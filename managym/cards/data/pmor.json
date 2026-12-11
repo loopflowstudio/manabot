@@ -37,6 +37,6 @@
       }
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
-    "text_box": "As Door of Destinies enters, choose a creature type.\nWhenever you cast a spell of the chosen type, put a charge counter on Door of Destinies.\nCreatures you control of the chosen type get +1/+1 for each charge counter on Door of Destinies."
+    "text_box": "As this artifact enters, choose a creature type.\nWhenever you cast a spell of the chosen type, put a charge counter on this artifact.\nCreatures you control of the chosen type get +1/+1 for each charge counter on this artifact."
   }
 ]
