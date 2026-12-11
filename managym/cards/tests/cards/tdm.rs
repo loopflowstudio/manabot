@@ -7589,6 +7589,36 @@ fn suspend_haste_is_lost_when_the_creature_is_bounced_and_recast() {
     assert!(!keywords(&s, permanent_of(&s, back).unwrap()).has(Keyword::Haste));
 }
 
+/// CR 702.62a: the suspend haste lasts only while you control the creature,
+/// so it ends when an opponent takes control.
+#[test]
+fn suspend_haste_is_lost_when_control_changes() {
+    let (mut s, card) = taigam_flurry("Gray Ogre");
+    settle(&mut s);
+    set_time_counters(&mut s, card, 1);
+    advance_suspend(&mut s, card, -1);
+    let spell = now(&s, card);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == spell),
+    );
+    settle(&mut s);
+    let permanent = permanent_of(&s, card).unwrap();
+    assert!(keywords(&s, permanent).has(Keyword::Haste));
+    let affected = s.game().affected_permanent(permanent).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let permanent = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().state.permanents[permanent].as_ref().unwrap().controller, PlayerId(1));
+    assert!(!keywords(&s, permanent).has(Keyword::Haste));
+}
+
 /// Both viewers' policy rows encode: effects granted to an exiled card end
 /// when it leaves exile (CR 400.7).
 fn encodes(s: &Scenario) {
