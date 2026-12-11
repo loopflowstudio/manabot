@@ -62,6 +62,30 @@ pub(super) const STATES: &[State] = &[
         "revival-counter-division",
         "Revival of the Ancestors' second chapter divides three counters among N creatures",
     ),
+    State::new(
+        "stalwart-mass-counters",
+        "Duty Beyond Death puts counters on N creatures under Stalwart Successor",
+    ),
+    State::new(
+        "host-mass-death-counters",
+        "Day of Judgment destroys Host of the Hereafter and N countered creatures beside an indestructible one",
+    ),
+    State::new(
+        "veteran-counter-kinds",
+        "Hundred-Battle Veteran counts counter kinds across N creatures as one changes",
+    ),
+    State::new(
+        "hybrid-payment-search",
+        "Two three-pip two-or-color spells beside N mixed lands",
+    ),
+    State::new(
+        "formation-breaker-blockers",
+        "Formation Breaker attacks into N blockers of mixed power",
+    ),
+    State::new(
+        "armament-counter-division",
+        "Armament Dragon divides three counters among N creatures",
+    ),
 ];
 
 fn mana(name: &str, size: usize) -> String {
@@ -72,6 +96,9 @@ fn mana(name: &str, size: usize) -> String {
         "endure-fan-out" => "WWWW".into(),
         "rakshasa-renew-x" => "B".repeat(size + 2),
         "dragonstorm-bounce-chain" => "RRRRRRRR".into(),
+        "stalwart-mass-counters" => "WW".into(),
+        "host-mass-death-counters" => "WWWW".into(),
+        "armament-counter-division" => "WWWBBG".into(),
         _ => String::new(),
     }
 }
@@ -160,6 +187,36 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             seat.add("Revival of the Ancestors", 1);
             seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
         }
+        "stalwart-mass-counters" => {
+            seat.add("Stalwart Successor", 1);
+            seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+            seat.hand.push("Duty Beyond Death".into());
+        }
+        "host-mass-death-counters" => {
+            seat.add("Host of the Hereafter", 1);
+            seat.add("Darksteel Colossus", 1);
+            seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+            seat.hand.push("Day of Judgment".into());
+        }
+        "veteran-counter-kinds" => {
+            seat.add("Hundred-Battle Veteran", 1);
+            seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+        }
+        "hybrid-payment-search" => {
+            seat.cycle(&["Plains", "Swamp", "Mountain", "Island", "Forest"], n);
+            seat.hand.extend(
+                ["Defibrillating Current", "Rakshasa's Bargain"].map(String::from),
+            );
+            opponent.add("Hill Giant", 1);
+        }
+        "formation-breaker-blockers" => {
+            seat.add("Formation Breaker", 1);
+            opponent.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+        }
+        "armament-counter-division" => {
+            seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+            seat.hand.push("Armament Dragon".into());
+        }
         _ => unreachable!(),
     }
     for player in seats {
@@ -188,7 +245,37 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         // The lore counter already there, so the next one starts the chapter.
         "roar-double-pt" => add_lore(env, "Roar of Endless Song", 2),
         "revival-counter-division" => add_lore(env, "Revival of the Ancestors", 1),
+        "host-mass-death-counters" => add_counters(env, &[CounterKind::PlusOnePlusOne]),
+        "veteran-counter-kinds" => {
+            add_counters(env, &[CounterKind::PlusOnePlusOne, CounterKind::Stun])
+        }
         _ => {}
+    }
+}
+
+/// One counter on each of the first seat's vanilla creatures, cycling `kinds`.
+fn add_counters(env: &mut Env, kinds: &[CounterKind]) {
+    let game = env.fixture_game_mut();
+    let creatures: Vec<_> = game
+        .state
+        .permanents
+        .iter()
+        .enumerate()
+        .filter_map(|(index, p)| p.as_ref().map(|p| (index, p.object)))
+        .filter(|&(_, object)| {
+            ["Hill Giant", "Gray Ogre", "Savannah Lions"]
+                .contains(&game.state[object].name.as_str())
+        })
+        .map(|(index, _)| index)
+        .collect();
+    for (index, &kind) in creatures.into_iter().zip(kinds.iter().cycle()) {
+        game.state
+            .permanents
+            .iter_mut()
+            .nth(index)
+            .and_then(Option::as_mut)
+            .unwrap()
+            .change_counters(kind, 1);
     }
 }
 
@@ -341,7 +428,46 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             points.push(("chapter".into(), env.fork().unwrap()));
             points.push(("resolved".into(), settle(env)));
         }
-        "glacierwood-graveyard-lands" => {}
+        "glacierwood-graveyard-lands" | "hybrid-payment-search" => {
+            if recipe.state == "hybrid-payment-search" {
+                cast(&mut env, "Defibrillating Current");
+                points.push(("announce-pips".into(), env));
+            }
+        }
+        "stalwart-mass-counters" | "host-mass-death-counters" => {
+            let spell = if recipe.state == "stalwart-mass-counters" {
+                "Duty Beyond Death"
+            } else {
+                "Day of Judgment"
+            };
+            cast(&mut env, spell);
+            env = until(env, "counter triggers", |env| {
+                let game = env.fixture_game_mut();
+                let resolved = game.state.zones.zone_objects(ZoneType::Graveyard, PlayerId(0));
+                resolved.iter().any(|&id| game.state[id].name == spell)
+            });
+            points.push(("triggers".into(), env.fork().unwrap()));
+            points.push(("resolved".into(), settle(env)));
+        }
+        "veteran-counter-kinds" => {
+            add_counters(&mut env, &[CounterKind::Flying]);
+            points.push(("third-kind".into(), env));
+        }
+        "formation-breaker-blockers" => {
+            env = advance_to(env, ActionSpaceKind::DeclareAttacker);
+            attack_with_all(&mut env);
+            env = until(env, "blocks", |env| {
+                env.action_space_kind() == Some(ActionSpaceKind::DeclareBlocker)
+            });
+            points.push(("block".into(), env));
+        }
+        "armament-counter-division" => {
+            cast(&mut env, "Armament Dragon");
+            env = until(env, "counter targets", |env| {
+                env.action_space_kind() == Some(ActionSpaceKind::ChooseTarget)
+            });
+            points.push(("targets".into(), env));
+        }
         "dragonstorm-bounce-chain" => {
             cast(&mut env, "Boulderborn Dragon");
             env = before_resolution(env, false);
