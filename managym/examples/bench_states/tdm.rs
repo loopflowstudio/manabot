@@ -189,8 +189,8 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
         }
         "stalwart-mass-counters" => {
-            seat.add("Stalwart Successor", 1);
             seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+            seat.add("Stalwart Successor", 1);
             seat.hand.push("Duty Beyond Death".into());
         }
         "host-mass-death-counters" => {
