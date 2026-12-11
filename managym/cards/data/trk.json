@@ -2078,6 +2078,54 @@
     "text_box": "Choose one —\n• Temba, His Arms Wide — Target creature gets +3/+3 and gains trample until end of turn.\n• Shaka, When the Walls Fell — Each opponent sacrifices a nontoken artifact or enchantment of their choice."
   },
   {
+    "key": "trk.dathon_his_heart_open",
+    "scryfall_id": "f2fe4663-eaaf-42c3-90f9-07e68129352c",
+    "name": "Dathon, His Heart Open",
+    "mana_cost": "{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Tamarian", "Officer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Enchantment"}},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {"if": "TriggeringSpellMatches", "subtype": "Saga"},
+              "then": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Enchantment"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "AddAnotherCounter", "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast an enchantment spell, draw a card. If it's a Saga spell, Dathon deals 2 damage to each opponent.\n{2}: Choose a counter on target enchantment you control. Put another counter of that kind on it. Activate only as a sorcery."
+  },
+  {
     "key": "trk.david_and_carol_marcus_creators",
     "scryfall_id": "43091ed3-a412-48b4-8794-62c0a279e4b2",
     "name": "David and Carol Marcus, Creators",

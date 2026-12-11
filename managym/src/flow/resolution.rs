@@ -2882,6 +2882,55 @@ impl Game {
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
+            Effect::AddAnotherCounter { what, kind } => {
+                // CR 122.1, 608.2d: the kind is chosen among those present as it resolves.
+                let [id] = self.selected_permanents(what, frame)[..] else {
+                    return None;
+                };
+                let permanent = self.state.permanents[id].as_ref()?;
+                let kind = match *kind {
+                    Some(kind) => kind,
+                    None => {
+                        let present: Vec<_> = CounterKind::ALL
+                            .into_iter()
+                            .filter(|kind| permanent.counter_count(*kind) > 0)
+                            .collect();
+                        match present[..] {
+                            [] => return None,
+                            [only] => only,
+                            _ => {
+                                let options = present.into_iter().map(|kind| {
+                                    vec![Effect::AddAnotherCounter {
+                                        what: what.clone(),
+                                        kind: Some(kind),
+                                    }]
+                                });
+                                return Some(Decision::ChooseOption {
+                                    player: frame.controller,
+                                    options: options.collect(),
+                                });
+                            }
+                        }
+                    }
+                };
+                if permanent.counter_count(kind) <= 0 || !self.can_have_counters_put_on(id) {
+                    return None;
+                }
+                let object = self.permanent_object(id)?;
+                frame.batch = Some(self.event_batch(
+                    EventBinding::None,
+                    [ProposedEvent::CounterChange {
+                        provenance: crate::flow::proposed_event::CounterProvenance::new(
+                            crate::flow::proposed_event::EventCause::Effect,
+                        ),
+                        target: object,
+                        kind,
+                        delta: 1,
+                        by: Some(frame.controller),
+                    }],
+                ));
+                None
+            }
             Effect::Sacrifice {
                 who,
                 what,

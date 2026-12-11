@@ -7478,3 +7478,77 @@ fn species_8472_gains_life_for_each_differently_named_land_and_dodges_artifact_b
         .collect();
     assert_eq!(blockers, vec![ogre]);
 }
+
+fn dathon_casting(spell: &str) -> (i32, usize) {
+    let mut s = five_color_setup(&["Dathon, His Heart Open", spell, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Dathon, His Heart Open");
+    let hand_before = hand(&s, 0).len();
+    cast(&mut s, spell);
+    settle(&mut s);
+    // The spell came to the hand, was cast, and the trigger drew one.
+    let drawn = hand(&s, 0).len() - hand_before;
+    (s.game().state.players[1].life, drawn)
+}
+
+#[test]
+fn dathon_draws_for_an_enchantment_spell_and_hits_opponents_for_a_saga() {
+    let (life, drawn) = dathon_casting("Anthem of Champions");
+    assert_eq!((life, drawn), (20, 1));
+    // Kuruk's chapter I draws a card of its own.
+    let (life, drawn) = dathon_casting("The Legend of Kuruk");
+    assert_eq!((life, drawn), (18, 2));
+}
+
+#[test]
+fn dathon_adds_another_counter_of_the_one_kind_without_asking() {
+    let mut s = five_color_setup(&["Dathon, His Heart Open", "The Legend of Kuruk"]);
+    let dathon = s.force_permanent_on_battlefield(0, "Dathon, His Heart Open");
+    let saga = s.force_permanent_on_battlefield(0, "The Legend of Kuruk");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    force_lands(&mut s, 0, "Forest", 2);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, dathon, 0);
+    aim(&mut s, &[Target::Permanent(saga)]);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, saga, CounterKind::Lore), 2);
+}
+
+#[test]
+fn dathon_asks_which_kind_when_there_are_two_and_grows_only_that_one() {
+    let mut s = five_color_setup(&["Dathon, His Heart Open", "The Legend of Kuruk"]);
+    let dathon = s.force_permanent_on_battlefield(0, "Dathon, His Heart Open");
+    let saga = s.force_permanent_on_battlefield(0, "The Legend of Kuruk");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    set_counters(&mut s, saga, CounterKind::PlusOnePlusOne, 1);
+    force_lands(&mut s, 0, "Forest", 2);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, dathon, 0);
+    aim(&mut s, &[Target::Permanent(saga)]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 2);
+    s.step_action(0);
+    settle(&mut s);
+    let lore = counters_of(&s, saga, CounterKind::Lore);
+    let plus = counters_of(&s, saga, CounterKind::PlusOnePlusOne);
+    assert_eq!(lore + plus, 3);
+    assert!(lore == 1 || plus == 1);
+}
+
+#[test]
+fn dathon_counter_ability_is_sorcery_speed_and_needs_a_counter() {
+    let mut s = five_color_setup(&["Dathon, His Heart Open", "Anthem of Champions"]);
+    let dathon = s.force_permanent_on_battlefield(0, "Dathon, His Heart Open");
+    let anthem = s.force_permanent_on_battlefield(0, "Anthem of Champions");
+    force_lands(&mut s, 0, "Forest", 2);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, dathon, 0);
+    aim(&mut s, &[Target::Permanent(anthem)]);
+    settle(&mut s);
+    // No counter on the target, so nothing was added.
+    assert_eq!(counters_of(&s, anthem, CounterKind::Lore), 0);
+    assert_eq!(counters_of(&s, anthem, CounterKind::PlusOnePlusOne), 0);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!offers_ability(&mut s, dathon, 0));
+}

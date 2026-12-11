@@ -5397,6 +5397,14 @@ pub enum Effect {
         kind: Option<CounterKind>,
         count: EffectValue,
     },
+    /// "Choose a counter on [what]. Put another counter of that kind on it"
+    /// (CR 122.1, 608.2d): the controller picks among the kinds `what` has,
+    /// no choice when it has one, and nothing happens when it has none.
+    AddAnotherCounter {
+        what: ObjectSelector,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
+    },
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -6876,6 +6884,7 @@ impl Effect {
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }
+            | Self::AddAnotherCounter { .. }
             | Self::ChooseOne { .. } => false,
         }
     }
@@ -6947,6 +6956,7 @@ impl Effect {
             | Self::RemoveCounters { count: amount, .. }
             | Self::Repeat { count: amount, .. } => f(amount),
             Self::Train
+            | Self::AddAnotherCounter { .. }
             | Self::PutCountersFrom { .. }
             | Self::Sacrifice { .. }
             | Self::Tap { .. }
@@ -7224,7 +7234,8 @@ impl Effect {
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
-            | Self::MoveCounters { .. } => None,
+            | Self::MoveCounters { .. }
+            | Self::AddAnotherCounter { .. } => None,
         }
     }
 
@@ -7253,6 +7264,7 @@ impl Effect {
             Effect::SelectObjects { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::AddCounterOfEachKind { what: selector }
+            | Effect::AddAnotherCounter { what: selector, .. }
             | Effect::RememberChoice { on: selector }
             | Effect::AddSpellEntryCounters {
                 spell: selector, ..
@@ -7529,7 +7541,8 @@ impl Effect {
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
-            | Self::MoveCounters { .. } => None,
+            | Self::MoveCounters { .. }
+            | Self::AddAnotherCounter { .. } => None,
         }
     }
 
@@ -7816,7 +7829,8 @@ impl Effect {
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
-            | Self::MoveCounters { .. } => (false, selected_in_library),
+            | Self::MoveCounters { .. }
+            | Self::AddAnotherCounter { .. } => (false, selected_in_library),
         };
         moves
             || self
