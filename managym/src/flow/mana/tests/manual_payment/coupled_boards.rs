@@ -874,14 +874,17 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             restrictions: ActivationRestrictions {
-                condition: needs_hexproof.then_some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        keyword: Some(Keyword::Hexproof),
-                        ..Default::default()
-                    })
-                    .count(),
-                    1,
-                ).into()),
+                condition: needs_hexproof.then_some(
+                    Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate {
+                            keyword: Some(Keyword::Hexproof),
+                            ..Default::default()
+                        })
+                        .count(),
+                        1,
+                    )
+                    .into(),
+                ),
                 ..Default::default()
             },
             effects: vec![Effect::add_mana(Mana::parse("CC"))],
@@ -2494,14 +2497,17 @@ fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             restrictions: ActivationRestrictions {
-                condition: reads_keyword.then_some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        keyword: Some(Keyword::Indestructible),
-                        ..Default::default()
-                    })
-                    .count(),
-                    1,
-                ).into()),
+                condition: reads_keyword.then_some(
+                    Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate {
+                            keyword: Some(Keyword::Indestructible),
+                            ..Default::default()
+                        })
+                        .count(),
+                        1,
+                    )
+                    .into(),
+                ),
                 ..Default::default()
             },
             effects: vec![Effect::add_mana(Mana::parse("C"))],

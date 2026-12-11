@@ -2344,11 +2344,14 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         restrictions: ActivationRestrictions {
-            condition: Some(Condition::at_least(
-                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
-                    .count(),
-                1,
-            ).into()),
+            condition: Some(
+                Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                        .count(),
+                    1,
+                )
+                .into(),
+            ),
             ..Default::default()
         },
         costs: vec![PaymentCost::source(How::Tapped)],
