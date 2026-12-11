@@ -124,6 +124,8 @@ pub(crate) struct TargetingSource {
     colors: u8,
     types: u16,
     subtypes: SubtypeSet,
+    /// The source is an ability, not a spell (CR 115.9, 113.3).
+    from_ability: bool,
 }
 
 #[inline]
@@ -145,6 +147,7 @@ impl TargetingSource {
             colors: face.color_bits(),
             types: types_mask(&face.types),
             subtypes: SubtypeSet::new(&face.subtypes, face.has_all_creature_types()),
+            from_ability: false,
         }
     }
 
@@ -155,6 +158,7 @@ impl TargetingSource {
             colors: Color::bits(&view.colors),
             types: types_mask(&view.types),
             subtypes: SubtypeSet::new(&view.subtypes, view.has_all_creature_types()),
+            from_ability: false,
         }
     }
 
@@ -168,6 +172,7 @@ impl TargetingSource {
                 &facts.subtypes,
                 lki.creature_types.is_all() && facts.types.has_creature_subtypes(),
             ),
+            from_ability: false,
         }
     }
 
@@ -962,10 +967,14 @@ impl Game {
         controller: PlayerId,
         source: ObjectId,
     ) -> TargetingSource {
+        let ability = |source: TargetingSource| TargetingSource {
+            from_ability: true,
+            ..source
+        };
         if let Some(id) = self.state.permanent_of(source) {
-            TargetingSource::layered(controller, &self.layer_view(id))
+            ability(TargetingSource::layered(controller, &self.layer_view(id)))
         } else if let Some(lki) = self.object_lki(source) {
-            TargetingSource::from_lki(controller, lki)
+            ability(TargetingSource::from_lki(controller, lki))
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
             let printing = self.recorded_spell_printing(source, spell.profile);
             TargetingSource {
@@ -973,7 +982,10 @@ impl Game {
                 ..TargetingSource::printed(controller, printing)
             }
         } else {
-            TargetingSource::printed(controller, self.state.source_base(source).1)
+            ability(TargetingSource::printed(
+                controller,
+                self.state.source_base(source).1,
+            ))
         }
     }
 
@@ -6624,6 +6636,7 @@ impl Game {
                 colors: 0,
                 types: 0,
                 subtypes: SubtypeSet::default(),
+                from_ability: false,
             },
             Asker::Rules,
         )
@@ -6659,6 +6672,9 @@ impl Game {
                             || (opposing && view.keywords.has(Keyword::Hexproof))
                             || view.static_abilities.iter().any(|ability| match ability {
                                 StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
+                                StaticAbility::AbilitiesCantTarget(q) => {
+                                    opposing && source.from_ability && source.matches(*q)
+                                }
                                 _ => source.is_warded_off_by(ability, permanent.controller),
                             });
                         !disallowed

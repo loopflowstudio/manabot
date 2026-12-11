@@ -51,6 +51,12 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::HexproofFrom(quality) => {
             format!("Hexproof from {}", quality.wire_name())
         }
+        StaticAbility::AbilitiesCantTarget(quality) => {
+            format!(
+                "Can't be the target of abilities from {} sources your opponents control",
+                quality.wire_name()
+            )
+        }
         StaticAbility::Protection(quality) => {
             format!("Protection from {}", protection_quality(*quality))
         }

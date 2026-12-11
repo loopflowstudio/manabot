@@ -124,6 +124,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::FlashIf(_) | StaticAbility::CastOnlyIf(_) => FunctionZones::Casting,
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
+        | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::Protection(_)
         | StaticAbility::PlayerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)

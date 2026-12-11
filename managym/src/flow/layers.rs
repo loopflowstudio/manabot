@@ -4787,6 +4787,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::AnyNumberInDeck
         | StaticAbility::HexproofFrom(_)
+        | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::Protection(_)
         | StaticAbility::PlayerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)

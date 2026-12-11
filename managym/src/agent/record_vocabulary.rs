@@ -192,6 +192,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.record(Token, "CopyEffect", None);
     out.record(Token, POOLED_MANA, None);
     out.variant("StaticAbility::HexproofFrom");
+    out.variant("StaticAbility::AbilitiesCantTarget");
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
@@ -464,6 +465,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         register_rules(out, &quality);
     }
     register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
+    register_rules(
+        out,
+        &StaticAbility::AbilitiesCantTarget(SourceQuality::Everything),
+    );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule, ZeroLife);
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");

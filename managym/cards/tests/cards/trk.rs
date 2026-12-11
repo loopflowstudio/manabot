@@ -7425,3 +7425,56 @@ fn infinite_diversity_with_no_creatures_copies_nothing() {
     assert_eq!(lost, 0);
     assert_eq!(exiled, 2);
 }
+
+#[test]
+fn species_8472_cannot_be_targeted_by_opponents_artifact_abilities() {
+    // Meteorite's "enters" ability targets; it is an artifact source.
+    let mut s = five_color_setup(&["Meteorite", "Species 8472"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Species 8472");
+    enter_until_target(&mut s, "Meteorite");
+    let targets = crate::support::inspect::offered_targets(&s);
+    assert!(!targets.is_empty());
+    assert!(!targets.contains(&Target::Permanent(theirs)));
+
+    // Its own controller's artifact abilities may.
+    let mut s = five_color_setup(&["Meteorite", "Species 8472"]);
+    let mine = s.force_permanent_on_battlefield(0, "Species 8472");
+    enter_until_target(&mut s, "Meteorite");
+    assert!(crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(mine)));
+
+    // A spell that is not an artifact's ability may target it (it is not hexproof).
+    let mut s = five_color_setup(&["Lightning Bolt", "Species 8472"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Species 8472");
+    cast(&mut s, "Lightning Bolt");
+    assert!(crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(theirs)));
+}
+
+#[test]
+fn species_8472_gains_life_for_each_differently_named_land_and_dodges_artifact_blockers() {
+    let mut s = five_color_setup(&["Species 8472", "Locutus, the One Who Speaks", "Gray Ogre"]);
+    // Three Forests and a Plains are two differently named lands.
+    force_lands(&mut s, 0, "Forest", 3);
+    force_lands(&mut s, 0, "Plains", 1);
+    let species = enter_now(&mut s, "Species 8472");
+    settle(&mut s);
+    s.assert_life(0, 22);
+    s.force_permanent_on_battlefield(1, "Locutus, the One Who Speaks");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, species);
+    declare(&mut s, &at_opponent(&[species]));
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    let blockers: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::DeclareBlocker {
+                blocker,
+                attacker: Some(_),
+                ..
+            } => Some(*blocker),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(blockers, vec![ogre]);
+}

@@ -183,6 +183,7 @@ impl BoardArithmeticProfile {
             | BeginOnBattlefieldWith { .. }
             | AnyNumberInDeck
             | HexproofFrom(_)
+            | AbilitiesCantTarget(_)
             | Protection(_)
             | SpellsCantBeCountered(_)
             | PlayPermission(_)

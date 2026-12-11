@@ -3252,6 +3252,9 @@ pub enum StaticAbility {
     /// only during deck construction and does not affect format legality (CR 113.6n).
     AnyNumberInDeck,
     HexproofFrom(SourceQuality),
+    /// "This creature can't be the target of abilities from [quality] sources
+    /// your opponents control" (CR 115.9): hexproof from abilities only.
+    AbilitiesCantTarget(SourceQuality),
     Protection(SourceQuality),
     /// Each matching player has this rule while `condition` holds for the
     /// source's controller ("During your turn, your opponents can't cast spells").
