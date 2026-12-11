@@ -29,7 +29,9 @@ export function gameResult(
   const loser = winner === null ? null : winner === agent.player_index ? opponent : agent;
   const on = `on turn ${turn.turn_number}`;
   const how = loser === null ? `Neither player won, ${on}`
-    : loser.life <= 0 ? `${nameOf(loser.player_index)} went to ${signed(loser.life)} life ${on}`
+    // At an empty library, 0 life may not be what ended it: a player can be
+    // exempt from losing to it (CR 704.5a) and then draw from nothing.
+    : loser.life <= 0 && loser.library_count !== 0 ? `${nameOf(loser.player_index)} went to ${signed(loser.life)} life ${on}`
       : `${nameOf(loser.player_index)} lost ${on}`;
   const life = `${names.you} ${signed(agent.life)} · ${names.opponent} ${signed(opponent.life)}`;
   return { headline, how, life };

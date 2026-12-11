@@ -2547,6 +2547,7 @@ impl Game {
                     How::Exiled,
                     How::Returned,
                     How::Discarded,
+                    How::LibraryBottom,
                 ] {
                     if ability.pays_with(&ObjectSelector::This, how) {
                         owed.push(CostComponent::Source(how));

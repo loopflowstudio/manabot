@@ -3,7 +3,7 @@
 use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
-        force_lands, move_to_hand, pin_library_top, plant_in_graveyard, set_counters,
+        force_lands, force_new_card_in_hand, move_card, move_to_hand, pin_library_top, plant_in_graveyard, set_counters,
         until_end_of_turn, Scenario,
     },
     inspect::{
@@ -12,10 +12,11 @@ use crate::support::{
     },
     play::{
         activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose,
-        choose_mode, enter_and_settle, offers_ability, pass_until, play_land, resolve_top,
+        choose_mode, enter_and_settle, enter_until_target, offers_ability, pass_until, play_land, resolve_top,
         select_card, settle, spend_colorless, tapped_dual_land_pays_either_color, target_opponent,
     },
 };
+use crate::support::cards::lifelink_combat;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -4608,4 +4609,346 @@ fn the_measure_of_a_man_returns_every_card_its_first_chapter_exiled() {
     next_chapter(&mut s);
     assert_eq!(count(&s, 1, "Gray Ogre"), 1);
     assert_eq!(count(&s, 1, "Craw Wurm"), 1);
+}
+
+// ---- TRK 4: counters, life gain, zero life and assimilation ----
+
+/// Jadzia Dax's Transfer Symbiont: `owner` puts two +1/+1 counters on `target`.
+fn transfer_symbiont(s: &mut Scenario, owner: usize, target: PermanentId) {
+    let card = force_new_card_in_hand(s, owner, "Jadzia Dax, Living Legacy");
+    force_lands(s, owner, "Forest", 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(s, card, 0);
+    pay_rest_if_asked(s);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        s.choose_target(Target::Permanent(target));
+    }
+    pay_rest_if_asked(s);
+    settle(s);
+}
+
+fn pay_rest_if_asked(s: &mut Scenario) {
+    spend_colorless(s);
+}
+
+fn next_declare_attackers(s: &mut Scenario) {
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    pass_until(s, ActionSpaceKind::DeclareAttacker);
+}
+
+#[test]
+fn beckett_mariner_pays_out_on_the_third_promotion() {
+    let mut s = five_color_setup(&["Beckett Mariner, Impetuous Ensign"]);
+    let mariner = s.force_permanent_on_battlefield(0, "Beckett Mariner, Impetuous Ensign");
+    set_counters(&mut s, mariner, CounterKind::PlusOnePlusOne, 1);
+    clear_summoning_sickness(&mut s, mariner);
+    for taps in 1..=3 {
+        if taps == 1 {
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        } else {
+            next_declare_attackers(&mut s);
+        }
+        attack_with(&mut s, mariner);
+        resolve_top(&mut s);
+        assert_eq!(
+            counters_of(&s, mariner, CounterKind::Promotion),
+            taps % 3,
+            "tap {taps}"
+        );
+    }
+    // Three attacks of 3 power and her 2 damage; her +1/+1 counter stays.
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20 - 3 * 3 - 2);
+    assert_eq!(plus_ones(&s, mariner), 1);
+}
+
+#[test]
+fn brad_boimler_adds_one_of_each_kind_for_the_turn() {
+    let mut s = five_color_setup(&[
+        "Brad Boimler, Eager Ensign",
+        "Beckett Mariner, Impetuous Ensign",
+        "Jadzia Dax, Living Legacy",
+        "Gray Ogre",
+    ]);
+    let boimler = s.force_permanent_on_battlefield(0, "Brad Boimler, Eager Ensign");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, boimler);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, boimler);
+    resolve_top(&mut s);
+    // The replacement belongs to the player, so it outlives him.
+    destroy(&mut s, boimler);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+
+    transfer_symbiont(&mut s, 0, ogre);
+    assert_eq!(plus_ones(&s, ogre), 3);
+    transfer_symbiont(&mut s, 0, theirs);
+    assert_eq!(plus_ones(&s, theirs), 2);
+    // A permanent entering with counters gets one more of each kind.
+    let drone = enter_and_settle(&mut s, "Beckett Mariner, Impetuous Ensign");
+    assert!(permanent_of(&s, now(&s, drone)).is_some());
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    transfer_symbiont(&mut s, 0, ogre);
+    assert_eq!(plus_ones(&s, ogre), 5);
+}
+
+#[test]
+fn dr_mbenga_doubles_counters_and_shields_the_others() {
+    let mut s = five_color_setup(&[
+        "Dr. Joseph M'Benga",
+        "Jadzia Dax, Living Legacy",
+        "Gray Ogre",
+    ]);
+    let doctor = s.force_permanent_on_battlefield(0, "Dr. Joseph M'Benga");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+    transfer_symbiont(&mut s, 0, ogre);
+    assert_eq!(plus_ones(&s, ogre), 4);
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    transfer_symbiont(&mut s, 0, doctor);
+    assert_eq!(plus_ones(&s, doctor), 4);
+    assert!(!keywords(&s, doctor).has(Keyword::Hexproof));
+}
+
+#[test]
+fn geordi_la_forge_doubles_only_charge_counters_on_artifacts() {
+    let mut s = five_color_setup(&[
+        "Lt. Cmdr. Geordi La Forge",
+        "Borg Cube",
+        "Jadzia Dax, Living Legacy",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Lt. Cmdr. Geordi La Forge");
+    let cube = s.force_permanent_on_battlefield(0, "Borg Cube");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    activate(&mut s, cube, 0);
+    settle_taking(&mut s);
+    // La Forge stationed with her own power of 3.
+    assert_eq!(counters_of(&s, cube, CounterKind::Charge), 6);
+    let drone = s.force_permanent_on_battlefield(0, "Borg Cube");
+    transfer_symbiont(&mut s, 0, ogre);
+    assert_eq!(plus_ones(&s, ogre), 2);
+    assert_eq!(counters_of(&s, drone, CounterKind::Charge), 0);
+}
+
+#[test]
+fn deanna_troi_counts_for_others_only() {
+    let mut s = five_color_setup(&["Deanna Troi, Psychic Counsel", "Gray Ogre"]);
+    let troi = enter_and_settle(&mut s, "Deanna Troi, Psychic Counsel");
+    let troi = permanent_of(&s, now(&s, troi)).unwrap();
+    assert_eq!(plus_ones(&s, troi), 0);
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    let ogre = permanent_of(&s, now(&s, ogre)).unwrap();
+    assert_eq!(plus_ones(&s, ogre), 1);
+}
+
+#[test]
+fn jadzia_dax_grows_then_adds_mana_for_every_counter() {
+    let mut s = five_color_setup(&["Jadzia Dax, Living Legacy"]);
+    let jadzia = s.force_permanent_on_battlefield(0, "Jadzia Dax, Living Legacy");
+    set_counters(&mut s, jadzia, CounterKind::PlusOnePlusOne, 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    resolve_top(&mut s);
+    assert_eq!(plus_ones(&s, jadzia), 3);
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &managym::state::mana::Mana::parse("GGG"));
+}
+
+#[test]
+fn dr_crusher_triggers_twice_for_each_of_your_gains() {
+    let s = lifelink_combat(&["Dr. Beverly Crusher"], false);
+    let crusher = permanent_named(&s, "Dr. Beverly Crusher");
+    assert_eq!(plus_ones(&s, crusher), 4);
+}
+
+/// One lifelinker dealing damage to several things is one gain (CR 702.15f).
+#[test]
+fn dr_crusher_counts_split_lifelink_damage_once() {
+    let s = lifelink_combat(&["Dr. Beverly Crusher"], true);
+    let crusher = permanent_named(&s, "Dr. Beverly Crusher");
+    assert_eq!(plus_ones(&s, crusher), 2);
+}
+
+#[test]
+fn dr_crusher_doubles_other_listeners_but_not_an_opponents_gain() {
+    let mut s = five_color_setup(&[
+        "Dr. Beverly Crusher",
+        "Neelix, Moral Support",
+        "Daniels, Temporal Agent",
+    ]);
+    let crusher = s.force_permanent_on_battlefield(0, "Dr. Beverly Crusher");
+    let neelix = s.force_permanent_on_battlefield(0, "Neelix, Moral Support");
+    let daniels = plant_in_graveyard(&mut s, 0, "Daniels, Temporal Agent");
+    activate_card(&mut s, daniels, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(plus_ones(&s, crusher), 2);
+    assert_eq!(plus_ones(&s, neelix), 2);
+
+    let theirs = plant_in_graveyard(&mut s, 1, "Daniels, Temporal Agent");
+    force_lands(&mut s, 1, "Island", 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    activate_card(&mut s, theirs, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 22);
+    assert_eq!(plus_ones(&s, crusher), 2);
+}
+
+#[test]
+fn georgiou_survives_zero_life_but_not_her_departure() {
+    let mut s = five_color_setup(&["Georgiou, Terran Emperor"]);
+    let georgiou = s.force_permanent_on_battlefield(0, "Georgiou, Terran Emperor");
+    s.game_mut().scenario_set_life(PlayerId(0), -4);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert!(!s.game().is_game_over());
+    destroy(&mut s, georgiou);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert!(s.game().is_game_over());
+}
+
+#[test]
+fn georgiou_loses_three_draws_and_then_raises_ten_officers() {
+    for (life, officers) in [(4, 0), (3, 10)] {
+        let mut s = five_color_setup(&["Georgiou, Terran Emperor"]);
+        s.force_permanent_on_battlefield(0, "Georgiou, Terran Emperor");
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s.assert_life(0, life - 3);
+        s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Officer Token").len(), officers);
+    }
+}
+
+/// Only the zero-life rule is switched off (CR 704.5a).
+#[test]
+fn georgiou_still_loses_to_an_empty_library() {
+    let mut s = five_color_setup(&["Georgiou, Terran Emperor"]);
+    s.force_permanent_on_battlefield(0, "Georgiou, Terran Emperor");
+    s.game_mut().scenario_set_life(PlayerId(0), -3);
+    for card in library(&s, 0) {
+        move_card(&mut s, card, ZoneType::Exile);
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.assert_winner(1);
+}
+
+#[test]
+fn daniels_returns_a_creature_then_goes_under_the_library() {
+    let mut s = five_color_setup(&["Daniels, Temporal Agent", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    enter_and_settle(&mut s, "Daniels, Temporal Agent");
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+
+    let daniels = permanent_named(&s, "Daniels, Temporal Agent");
+    let object = card_of(&s, daniels);
+    destroy(&mut s, daniels);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let card = now(&s, object);
+    activate_card(&mut s, card, 0);
+    spend_colorless(&mut s);
+    // The cost is paid before the ability resolves.
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Library));
+    assert_eq!(library(&s, 0).first().copied(), Some(now(&s, card)));
+    s.assert_life(0, 20);
+    settle(&mut s);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn borg_cube_exiles_first_and_assimilates_what_it_exiled() {
+    let mut s = five_color_setup(&["Borg Cube", "Gray Ogre"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, theirs);
+    let cube = enter_until_target(&mut s, "Borg Cube");
+    s.choose_target(Target::Permanent(theirs));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+
+    let cube = permanent_of(&s, now(&s, cube)).unwrap();
+    set_counters(&mut s, cube, CounterKind::Charge, 12);
+    clear_summoning_sickness(&mut s, cube);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cube);
+    settle(&mut s);
+    let borg = permanent_of(&s, now(&s, card)).expect("assimilated");
+    assert_eq!(permanent(&s, borg).controller, PlayerId(0));
+    assert_eq!(plus_ones(&s, borg), 1);
+    let seen = observed(&s, borg);
+    assert_eq!(size(&s, borg), (3, 3));
+    assert!(keywords(&s, borg).has(Keyword::Flying), "{seen:?}");
+    let types = s.game().characteristics(borg);
+    assert!(types.types.is_artifact() && types.types.is_creature());
+    assert_eq!(types.subtypes.iter().collect::<Vec<_>>().len(), 1);
+}
+
+#[test]
+fn death_is_irrelevant_assimilates_from_any_graveyard() {
+    let mut s = five_color_setup(&["Death Is Irrelevant", "Dryad Arbor"]);
+    s.force_permanent_on_battlefield(0, "Death Is Irrelevant");
+    let arbor = plant_in_graveyard(&mut s, 1, "Dryad Arbor");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let borg = permanent_of(&s, now(&s, arbor)).expect("assimilated");
+    assert_eq!(permanent(&s, borg).controller, PlayerId(0));
+    assert!(keywords(&s, borg).has(Keyword::Indestructible));
+    let types = s.game().characteristics(borg);
+    assert!(types.types.is_land() && types.types.is_artifact());
+}
+
+/// The gain and the lethal damage are simultaneous, so both triggers exist
+/// before she dies (CR 603.2d, 704.5g).
+#[test]
+fn dr_crusher_doubles_a_gain_that_arrives_with_her_death() {
+    let mut s = five_color_setup(&[
+        "Dr. Beverly Crusher",
+        "Healer's Hawk",
+        "Craw Wurm",
+    ]);
+    let crusher = s.force_permanent_on_battlefield(0, "Dr. Beverly Crusher");
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    for id in [crusher, hawk] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[crusher, hawk]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    let mut triggers = 0;
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+            continue;
+        }
+        triggers = triggers.max(s.game().state.stack_objects.len());
+        if s.game().state.turn.current_step_kind() == StepKind::PostcombatMain {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(triggers, 2);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}
+
+#[test]
+fn borg_cube_may_decline_and_never_assimilates_a_noncreature() {
+    let mut s = five_color_setup(&["Borg Cube", "Sol Ring"]);
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    let cube = enter_and_settle(&mut s, "Borg Cube");
+    assert!(permanent_of(&s, now(&s, cube)).is_some());
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
 }
