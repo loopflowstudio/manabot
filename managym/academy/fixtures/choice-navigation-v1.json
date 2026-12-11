@@ -1501,7 +1501,7 @@
           ],
           "decision_context": {
             "pending": [
-              "Last known South Pole Voyager: power 2, toughness 2; counters Counters([]).",
+              "Last known South Pole Voyager: power 2, toughness 2.",
               "moved: an unrevealed object."
             ],
             "recent_facts": [

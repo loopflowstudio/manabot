@@ -831,10 +831,15 @@ impl ContinuousEffectData {
             effect.source,
             effect.timestamp.0 as i32,
         );
-        if let (Modification::StateBasedActionDoesntApply(action), Affected::Object(_)) =
-            (&effect.modification, effect.affected)
+        if matches!(
+            effect.modification,
+            Modification::StateBasedActionDoesntApply(_)
+        ) && matches!(effect.affected, Affected::Object(_))
         {
-            data.description = Some(format!("{action:?} does not apply to this permanent"));
+            data.describe(
+                &effect.modification,
+                &crate::state::ability::ObjectSelector::This,
+            );
         }
         // A player's granted static is described by its holder, not as a
         // permanent's ("This").
@@ -868,6 +873,15 @@ impl ContinuousEffectData {
     ) {
         self.program = crate::cards::tokens::rules_tokens(modification, default_content_pack())
             .expect("registered rules payload");
+        self.describe(modification, affected);
+    }
+
+    /// The sentence alone, for a record whose token program is already set.
+    fn describe(
+        &mut self,
+        modification: &Modification,
+        affected: &crate::state::ability::ObjectSelector,
+    ) {
         self.description = Some(super::ability_description::continuous_description(
             affected,
             &modification.map_amount(|amount| (*amount).into()),
@@ -905,9 +919,7 @@ impl ContinuousEffectData {
                 data.description = Some(format!("Copy of {}", values.definition.name));
             }
             Modification::StateBasedActionDoesntApply(action) => {
-                data.description = Some(format!(
-                    "{action:?} does not apply to permanents you control"
-                ));
+                data.describe(modification, &ObjectSelector::you());
                 data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
                     .expect("SBA token program");
             }
