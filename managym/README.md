@@ -1719,7 +1719,7 @@ Neither input creates an executable decision binding.
 
 
 All fourteen policy-input row capacities are configured through
-`managym.ObservationLimits` (256 permanents per player, 256 relations, 2048
+`managym.ObservationLimits` (256 permanents per player, 1024 relations, 2048
 facts, 512 actions and 128 shared effects by default; see
 [observation limits](../docs/engine.md#observation-limits)). The policy input keeps
 trigger-placement action joins and retained
@@ -1732,6 +1732,29 @@ layout, checkpoint admission and measurement commands are documented in
 To encode observations into an `ObservationBatch`, call
 `encode_observation_batch(items, layout, action_overflow="error")` with `Env`
 or `Observation` items (`ObservationLayout` accepts policy input v11 only).
+Strict fixed-layout callers (`encode_observation_batch`, `VectorEnv`,
+`RolloutPool`) raise `managym.ObservationCapacity` whenever an observation
+exceeds a configured limit. Live policy serving
+(`managym.policy.encode_policy_observations`) encodes the complete offer —
+every legal action and the continuation relations those actions join
+(`action.continuation_index` -> relation frame) — widening `actions` and
+`relations` on demand when a board exceeds a narrower layout (such as a saved
+checkpoint with `relations=64` or `256` on a trigger-heavy decision), while
+object strides and other row limits (`facts`, `effects`, `effect_details`,
+`effect_members`) continue to refuse overflow:
+
+```python
+from managym.policy import encode_policy_observations
+
+narrow = managym.ObservationLayout(
+    limits=managym.ObservationLimits(actions=64, relations=64)
+)
+# On a board with 512 pending triggers (512 actions, 513 continuation relations):
+batch = encode_policy_observations([observation], narrow)
+print(batch.layout.limits.actions, batch.layout.limits.relations)
+# 512 513
+```
+
 `RolloutPool.set_observation_layout(layout, action_overflow="error")` pairs with
 `encode_active_batch()` and `step_active_batch(actions)` to return
 `(active_slots, ObservationBatch)`.

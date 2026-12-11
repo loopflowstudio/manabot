@@ -1194,7 +1194,10 @@ except managym.ObservationCapacity as error:
 ```
 
 With `action_overflow="first-legal"`, the encoder keeps the first legal offers up
-to the configured action limit. The `events` limit sets the size of the
+to the configured action limit. Live policy serving
+(`managym.policy.encode_policy_observations`) encodes the complete offer —
+every legal action and the continuation relations those actions join — widening
+`actions` and `relations` on demand while keeping every other limit strict. The `events` limit sets the size of the
 recent-event window, which retains the newest available events. A vector
 environment's step raises `managym.AgentError` with the same message for an
 unrecovered failure (its retained evidence names that class) and records
@@ -1224,7 +1227,7 @@ print(limits.as_dict()["effects"])
 | `actions` | 512 | `actions`, `action_focus`, `name_candidates` | row limit |
 | `events` | 32 | `events` | row limit |
 | `facts` | 2048 | `facts` | row limit |
-| `relations` | 256 | `relations` | row limit |
+| `relations` | 1024 | `relations` | row limit |
 | `effects` | 128 | `effects` | row limit |
 | `effect_details` | 4096 | `effect_details` | row limit |
 | `effect_members` | 2048 | `effect_members` | row limit |
