@@ -90,8 +90,11 @@ not runnable yet (Etude EXP-70), and each file's docstring says what is missing.
 
 [`elemental_grid`](elemental_grid.py) and [`elemental_long`](elemental_long.py)
 hold the frozen evaluation schedules `elemental` plays, and
-[`tla_corpus`](tla_corpus.py) and [`tla_pools`](tla_pools.py) build the TLA
-deck corpus; they declare no jobs.
+[`tla_corpus`](tla_corpus.py) and [`tla_pools`](tla_pools.py) freeze 17Lands
+trophy corpora (`PremierDraft` and `PickTwoDraft`, with optional per-source
+`name_map.json` aliases) and derive `PoolCorpus` splits across sets
+([Limited pool corpora](../docs/deck-building.md#limited-pool-corpora)); they
+declare no jobs.
 
 The TLA screen expands at u101 and u201, then spends 400 updates on the full
 population. The guild ramp ends with every original deck equally likely per

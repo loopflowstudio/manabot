@@ -2576,3 +2576,19 @@ def test_cr_citation_docs_select_focused_rust_guard(path: str) -> None:
     assert plan.python == ()
     assert plan.gate_jobs == {path: ("rust",)}
     assert plan.extension_command() is None
+
+
+def test_library_module_edits_select_hygiene_and_public_api_guards(
+    checkout: Path,
+) -> None:
+    manabot_plan = verify_plan.build_plan(
+        checkout, ("manabot/recipes/limited_pools.py",)
+    )
+    assert {verify_plan.MODULE_HYGIENE, verify_plan.PUBLIC_API} <= set(
+        manabot_plan.python
+    )
+
+    academy_plan = verify_plan.build_plan(checkout, ("managym/academy/server.py",))
+    assert academy_plan.python == (verify_plan.MODULE_HYGIENE,)
+    assert academy_plan.rust == ()
+    assert academy_plan.extension_command() is None
