@@ -324,7 +324,7 @@ impl Game {
             creature_types: characteristics.creature_types.clone(),
             permanent: permanent_id,
             battlefield: std::sync::Arc::new(BattlefieldFacts {
-                types: characteristics.types.clone(),
+                types: characteristics.types,
                 subtypes: characteristics.subtypes.clone(),
                 supertypes: definition.supertypes.clone(),
                 colors: characteristics.colors.clone(),

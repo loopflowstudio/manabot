@@ -2,6 +2,7 @@ use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
+use strum::VariantArray;
 
 use super::{
     ability::{
@@ -62,6 +63,7 @@ impl CardDefId {
     serde::Serialize,
     serde::Deserialize,
     crate::walk::Walk,
+    VariantArray,
 )]
 pub enum CardType {
     Creature,
@@ -100,9 +102,179 @@ impl CardType {
     ];
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CardTypes {
-    pub types: BTreeSet<CardType>,
+    pub types: CardTypeSet,
+}
+
+/// A set of card types as one bit per [`CardType`]. Iterates, serializes and
+/// walks in `CardType` order, as an ordered set of the types would.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct CardTypeSet(u16);
+
+const _: () = {
+    assert!(CardType::VARIANTS.len() <= u16::BITS as usize);
+    let mut i = 0;
+    while i < CardType::VARIANTS.len() {
+        assert!(CardType::VARIANTS[i] as usize == i);
+        i += 1;
+    }
+};
+
+impl CardTypeSet {
+    #[inline]
+    const fn bit(ty: CardType) -> u16 {
+        1 << ty as u16
+    }
+
+    #[inline]
+    pub fn contains(&self, ty: &CardType) -> bool {
+        self.0 & Self::bit(*ty) != 0
+    }
+
+    /// Adds `ty`, returning whether it was absent.
+    #[inline]
+    pub fn insert(&mut self, ty: CardType) -> bool {
+        let absent = !self.contains(&ty);
+        self.0 |= Self::bit(ty);
+        absent
+    }
+
+    /// Removes `ty`, returning whether it was present.
+    #[inline]
+    pub fn remove(&mut self, ty: &CardType) -> bool {
+        let present = self.contains(ty);
+        self.0 &= !Self::bit(*ty);
+        present
+    }
+
+    #[inline]
+    pub fn clear(&mut self) {
+        self.0 = 0;
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.0.count_ones() as usize
+    }
+
+    /// The types present, in `CardType` order.
+    #[inline]
+    pub fn iter(&self) -> CardTypeIter {
+        CardTypeIter(self.0)
+    }
+
+    /// The types in both sets, in `CardType` order.
+    pub fn intersection(&self, other: &Self) -> CardTypeIter {
+        CardTypeIter(self.0 & other.0)
+    }
+
+    pub fn retain(&mut self, mut keep: impl FnMut(&CardType) -> bool) {
+        for ty in self.iter() {
+            if !keep(ty) {
+                self.remove(ty);
+            }
+        }
+    }
+}
+
+/// The remaining types of a [`CardTypeSet`], lowest first.
+#[derive(Clone)]
+pub struct CardTypeIter(u16);
+
+impl Iterator for CardTypeIter {
+    type Item = &'static CardType;
+
+    #[inline]
+    fn next(&mut self) -> Option<&'static CardType> {
+        if self.0 == 0 {
+            return None;
+        }
+        let index = self.0.trailing_zeros() as usize;
+        self.0 &= self.0 - 1;
+        Some(&CardType::VARIANTS[index])
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.0.count_ones() as usize;
+        (len, Some(len))
+    }
+}
+
+impl ExactSizeIterator for CardTypeIter {}
+
+impl fmt::Debug for CardTypeSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_set().entries(self.iter()).finish()
+    }
+}
+
+impl FromIterator<CardType> for CardTypeSet {
+    fn from_iter<I: IntoIterator<Item = CardType>>(iter: I) -> Self {
+        let mut set = Self::default();
+        set.extend(iter);
+        set
+    }
+}
+
+impl<'a> FromIterator<&'a CardType> for CardTypeSet {
+    fn from_iter<I: IntoIterator<Item = &'a CardType>>(iter: I) -> Self {
+        iter.into_iter().copied().collect()
+    }
+}
+
+impl Extend<CardType> for CardTypeSet {
+    fn extend<I: IntoIterator<Item = CardType>>(&mut self, iter: I) {
+        for ty in iter {
+            self.insert(ty);
+        }
+    }
+}
+
+impl<'a> Extend<&'a CardType> for CardTypeSet {
+    fn extend<I: IntoIterator<Item = &'a CardType>>(&mut self, iter: I) {
+        self.extend(iter.into_iter().copied());
+    }
+}
+
+impl<const N: usize> From<[CardType; N]> for CardTypeSet {
+    fn from(types: [CardType; N]) -> Self {
+        types.into_iter().collect()
+    }
+}
+
+impl IntoIterator for &CardTypeSet {
+    type Item = &'static CardType;
+    type IntoIter = CardTypeIter;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl IntoIterator for CardTypeSet {
+    type Item = CardType;
+    type IntoIter = std::iter::Copied<CardTypeIter>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter().copied()
+    }
+}
+
+impl serde::Serialize for CardTypeSet {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter())
+    }
+}
+
+impl crate::walk::Walk for CardTypeSet {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        self.iter().for_each(|ty| ty.walk(v));
+    }
 }
 
 impl CardTypes {

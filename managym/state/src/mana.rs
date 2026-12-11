@@ -836,7 +836,7 @@ impl SpendingObject {
         types.types.hash(&mut hasher);
         colors.hash(&mut hasher);
         Arc::new(Self {
-            types: types.clone(),
+            types: *types,
             subtypes,
             all_creature_types,
             colors,

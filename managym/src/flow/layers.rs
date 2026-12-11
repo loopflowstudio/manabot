@@ -40,7 +40,7 @@ use crate::{
 };
 use std::{
     borrow::Cow,
-    cell::{Cell, RefCell},
+    cell::{Cell, LazyCell, RefCell},
     collections::BTreeMap,
     ops::Range,
     sync::Arc,
@@ -337,7 +337,7 @@ pub(super) enum GraveyardCardKey<'a> {
     Object(ObjectId),
     Characteristics {
         name: Option<&'a str>,
-        types: Option<&'a std::collections::BTreeSet<CardType>>,
+        types: Option<&'a crate::state::card::CardTypeSet>,
         subtypes: Option<(&'a [String], bool)>,
         supertypes: Option<&'a [String]>,
         colors: Option<u8>,
@@ -2271,11 +2271,8 @@ pub(super) fn evaluate_board<T>(
                 nodes.push(EvalNode::Dynamic(node));
             }
         } else if has_effects {
-            let latest_inherit = game
-                .effects_on(id)
-                .filter(|record| record.modification == Modification::HasAbilitiesOfSource)
-                .map(|record| record.timestamp)
-                .last();
+            let latest_inherit =
+                LazyCell::new(|| game.latest_inheritance(p.object).map(|r| r.timestamp));
             for (i, record) in game.effects_on(id).enumerate() {
                 let Some(layer) = layer(&record.modification) else {
                     continue;
@@ -2290,7 +2287,7 @@ pub(super) fn evaluate_board<T>(
                         | Modification::AddKeywords(_)
                 );
                 let operation = if record.modification == Modification::HasAbilitiesOfSource {
-                    if Some(record.timestamp) != latest_inherit {
+                    if Some(record.timestamp) != *latest_inherit {
                         continue;
                     }
                     Operation::Inherit
@@ -2645,6 +2642,7 @@ fn build_seed(
     let controller = permanent.entry_controller();
     let mut view = Cow::Owned(Characteristics {
         is_legendary: source.is_legendary(),
+        types: source.types,
         keywords: source.keywords,
         power: source.power.unwrap_or(0),
         toughness: source.toughness.unwrap_or(0),
@@ -2652,7 +2650,6 @@ fn build_seed(
             name: source.name.clone(),
             subtypes: source.subtypes.clone(),
             creature_types: source.creature_types(),
-            types: source.types.clone(),
             colors: source.colors(),
             mana_abilities: source.mana_abilities.clone(),
             triggered_mana_abilities: source.triggered_mana_abilities.clone(),
@@ -4547,11 +4544,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Modification::AddTypes(types) => {
                     if types.iter().any(|t| !self.view(id).types.types.contains(t)) {
-                        self.view_mut(id)
-                            .details_mut()
-                            .types
-                            .types
-                            .extend(types.iter().copied());
+                        self.view_mut(id).types.types.extend(types.iter().copied());
                         self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
@@ -4577,8 +4570,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             || view.subtypes.iter().any(|s| is_creature_type(s));
                         view.details_mut().creature_types = CreatureTypes::default();
                     }
+                    view.types.types = types.iter().copied().collect();
                     let details = view.details_mut();
-                    details.types.types = types.iter().copied().collect();
                     details.subtypes.retain(keeps);
                     details.added_subtypes.retain(keeps);
                     for subtype in subtypes {
@@ -4593,11 +4586,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Modification::BecomeCreature => {
                     if !self.view(id).types.types.contains(&CardType::Creature) {
-                        self.view_mut(id)
-                            .details_mut()
-                            .types
-                            .types
-                            .insert(CardType::Creature);
+                        self.view_mut(id).types.types.insert(CardType::Creature);
                         self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
