@@ -825,24 +825,46 @@ impl<'a> Demand<'a> {
         let mut pips = Pips::new();
         let mut total = 0_u32;
         let mut life_payable = true;
+        let mut life_eligible = 0;
         let mut include = |cost: &'a ManaCost, taps, fee| {
             if cost.monocolored_hybrid.is_some() {
                 return None;
             }
-            let start = pips.len();
-            let mut push = |colors, help, count: u8, life| {
-                if count != 0 {
-                    pips.push(Pip {
-                        purpose: &cost.purpose,
-                        colors,
-                        help,
-                        fee,
-                        life,
-                        count: count.into(),
-                    });
-                }
-            };
+            let before = total;
             let phyrexian = cost.has_phyrexian();
+            // Fixed colors and generic mana are already distinct in a single
+            // cost. Only alternate symbols or later costs can repeat a pip.
+            let may_repeat = !pips.is_empty() || phyrexian || !cost.hybrid.is_empty();
+            let mut push = |colors, help, count: u8, life: bool| {
+                if count == 0 {
+                    return;
+                }
+                let count = u32::from(count);
+                total += count;
+                if life {
+                    life_eligible += count;
+                }
+                if may_repeat {
+                    if let Some(prev) = pips.iter_mut().find(|prev| {
+                        prev.colors == colors
+                            && prev.help == help
+                            && prev.purpose == &cost.purpose
+                            && prev.fee == fee
+                            && prev.life == life
+                    }) {
+                        prev.count += count;
+                        return;
+                    }
+                }
+                pips.push(Pip {
+                    purpose: &cost.purpose,
+                    colors,
+                    help,
+                    fee,
+                    life,
+                    count,
+                });
+            };
             for color in Color::MANA_TYPES {
                 let help = if taps == Taps::Convoke && color != Color::Colorless {
                     Taps::Convoke
@@ -888,8 +910,7 @@ impl<'a> Demand<'a> {
                     life_allowed && life_colors & (pair[0].bit() | pair[1].bit()) != 0,
                 );
             }
-            let amount = pips[start..].iter().map(|pip| pip.count).sum::<u32>();
-            total += amount;
+            let amount = total - before;
             // A concrete pool stores u8 counts per color and mana class.
             // Below that cap any matching can be executed without losing
             // one of its assigned units to saturation.
@@ -934,34 +955,13 @@ impl<'a> Demand<'a> {
         }
         // Fees and callers can sit on opposite sides of life gained or paid
         // by production. A single life node cannot enforce that order.
-        let life_eligible: u32 = pips
-            .iter()
-            .filter(|pip| pip.life)
-            .map(|pip| pip.count)
-            .sum();
         if has_output && life_eligible != 0 {
             return None;
         }
         let life_capacity = life_eligible.min(life.most_payable() / LifePayment::LIFE);
-        // Combine duplicate hybrid pips (including oppositely spelled pairs)
-        // and the same demand across identical adjacent cost tiers.
-        let mut unique = Pips::new();
-        for pip in pips {
-            if let Some(prev) = unique.iter_mut().find(|prev| {
-                prev.colors == pip.colors
-                    && prev.help == pip.help
-                    && prev.purpose == pip.purpose
-                    && prev.fee == pip.fee
-                    && prev.life == pip.life
-            }) {
-                prev.count += pip.count;
-            } else {
-                unique.push(pip);
-            }
-        }
         Some(Self {
             outputs,
-            pips: unique,
+            pips,
             total,
             life_payable,
             life_capacity,
