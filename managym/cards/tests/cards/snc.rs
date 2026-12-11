@@ -411,13 +411,14 @@ fn big_score_discards_as_a_cost_then_draws_two_and_makes_two_treasures() {
     let mut s = five_color_setup(&["Big Score", "Gray Ogre"]);
     crate::support::game::clear_hand(&mut s, 0);
     crate::support::game::force_new_card_in_hand(&mut s, 0, "Big Score");
-    crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let ogre = crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast(&mut s, "Big Score");
+    crate::support::play::select_card(&mut s, ogre);
     for _ in 0..4 {
         crate::support::play::spend_colorless(&mut s);
     }
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
     s.assert_zone_size(0, ZoneType::Graveyard, 2);
 }
