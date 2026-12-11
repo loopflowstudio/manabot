@@ -135,6 +135,8 @@ pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAct
 pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "X",
     "connive",
+    "power as it left the graveyard",
+    "toughness as it left the graveyard",
     "conniving creature",
     "ability",
     "activation source",

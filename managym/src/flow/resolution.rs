@@ -16,8 +16,9 @@ use crate::{
     flow::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
-            CastOffer, Decision, DepartedPt, EffectFrame, FrameCompletion, Leftover, OfferedCards,
-            ResolutionTarget, SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
+            reads_power_or_toughness, CastOffer, Decision, DepartedPt, EffectFrame,
+            FrameCompletion, Leftover, OfferedCards, ResolutionTarget, SelectionDomain,
+            SelectionOrigin, SelectionWalk, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -703,9 +704,11 @@ impl ValueEnv for GameValueEnv<'_> {
             | ObjectSelector::ClauseTarget(_)
             | ObjectSelector::AllTargets) => {
                 let frame = self.frame?;
+                // A card still in the graveyard is read live (CR 608.2h).
                 let target = |chosen| {
-                    frame
-                        .departed_property(chosen, property)
+                    matches!(chosen, Target::GraveyardCard(card) if game.state.card_of(card).is_none())
+                        .then(|| frame.departed_property(chosen, property))
+                        .flatten()
                         .or_else(|| target(chosen))
                 };
                 // A singular read can vary by recipient within the active clause.
@@ -2964,11 +2967,15 @@ impl Game {
                 let library_top_departure = what.is_library_top();
                 let mut events = Vec::new();
                 let mut reordered = Vec::new();
+                let reads_departed_pt = reads_power_or_toughness(&frame.queue);
                 for object in selected {
                     let from = self.state.zones.zone_of(object);
                     // CR 608.2h: a later instruction reads a characteristic-
                     // defined card as it last existed in the graveyard.
-                    if from == Some(ZoneType::Graveyard) && self.state[object].pt_cda().is_some() {
+                    if reads_departed_pt
+                        && from == Some(ZoneType::Graveyard)
+                        && self.state[object].pt_cda().is_some()
+                    {
                         let (power, toughness) = self.object_pt(object);
                         let departed = DepartedPt {
                             object,

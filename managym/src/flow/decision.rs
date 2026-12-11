@@ -807,22 +807,39 @@ impl EffectFrame {
     }
 }
 
-/// Whether a remaining instruction names "a player dealt damage this way".
-fn reads_damaged_players(queue: &VecDeque<Effect>) -> bool {
-    struct Reads(bool);
+/// Whether any part of a remaining instruction matches.
+fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool) -> bool {
+    struct Reads(fn(&dyn std::any::Any) -> bool, bool);
     impl Visitor for Reads {
         fn node(&mut self, node: &dyn std::any::Any) {
-            self.0 |= matches!(
-                node.downcast_ref::<PlayerSelector>(),
-                Some(PlayerSelector::DamagedThisWay)
-            );
+            self.1 |= (self.0)(node);
         }
     }
-    let mut reads = Reads(false);
+    let mut reads = Reads(matches, false);
     for effect in queue {
         effect.walk(&mut reads);
     }
-    reads.0
+    reads.1
+}
+
+/// "A player dealt damage this way".
+fn reads_damaged_players(queue: &VecDeque<Effect>) -> bool {
+    queue_reads(queue, |node| {
+        matches!(
+            node.downcast_ref::<PlayerSelector>(),
+            Some(PlayerSelector::DamagedThisWay)
+        )
+    })
+}
+
+/// An object's power or toughness.
+pub(super) fn reads_power_or_toughness(queue: &VecDeque<Effect>) -> bool {
+    queue_reads(queue, |node| {
+        matches!(
+            node.downcast_ref::<ObjectProperty>(),
+            Some(ObjectProperty::Power | ObjectProperty::Toughness)
+        )
+    })
 }
 
 /// A graveyard card's power and toughness just before it left.
