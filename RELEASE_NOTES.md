@@ -10,7 +10,7 @@
 
 ## manabot
 
-- The hosted default on `policies.manabot.gg` is the 19.0M SwiGLU Scene policy `w256l12-p6.2026-12-10@u1500-ema` (75.31% ± 1.60% vs. `native-v4` on 160 held-out TLA deals). `managym play` loads it on MLX or Torch with `manabot>=0.3.3`.
+- The hosted default on `policies.manabot.gg` is the 19.0M Scene policy `w256l12-p6.2026-12-10@u1500-ema` (75.31% ± 1.60% vs. `native-v4` on 160 held-out TLA deals). `managym play` loads it on MLX or Torch with `manabot>=0.3.3`.
 - On `0.3.0`–`0.3.2`, the first default launch downloads the 73 MiB checkpoint and exits with a compatibility error. Subsequent launches with that cache play against Heuristic. On any `0.3.x` release, select the previous policy with `managym play --opponent tla-trophies-tau-x2-1000`.
 - Scene search works on Torch and MLX in Academy Play, Watch, and Analysis, in `flat_mirror`, `mirror_tree`, and PUCT evaluation, in Forge search, and in pure and hybrid Expert Iteration. With `manabot>=0.3.4`, search the hosted policy with `managym play --opponent manabot --decklists open --search '{"rollouts":64,"depth":12}'`.
 - `tla_trophy.settings` defaults to the Scene `W384L12_P6` (`tla-v4`) recipe with EMA export and memory-capped micro-batching. Published v11 flat observation and model APIs emit `DeprecationWarning` ahead of removal in `0.4.0`. Pass `scene=None` on `0.3.4` to keep running v11 recipes. Historical v11 checkpoints rebind renamed crew/saddle and web-slinging tokens.

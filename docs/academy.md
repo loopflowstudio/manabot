@@ -2530,7 +2530,7 @@ track across the game. See
 ### Top-level CLI and hosted policies
 
 With `manabot` installed, `managym play` uses closed decklists and the hosted
-TLA trophy policy, `w256l12-p6.2026-12-10@u1500-ema` (19.0M SwiGLU Scene).
+TLA trophy policy, `w256l12-p6.2026-12-10@u1500-ema` (19.0M Scene).
 Raw play requires `manabot>=0.3.3`. To search this policy with
 `manabot>=0.3.4`, pass `--decklists open`.
 
