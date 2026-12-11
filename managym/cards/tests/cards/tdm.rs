@@ -21,8 +21,8 @@ use crate::support::{
     },
     play::{
         activate, activate_card, attack_with, attack_with_group, bolt, cast_card, choose,
-        choose_mode, enter_and_settle, offers_ability, pass_until, pay_rest, resolve_top,
-        select_card, settle, spend_colorless, target_opponent,
+        choose_mode, enter_and_settle, fork_stepping, offers_ability, pass_until, pay_rest,
+        resolve_top, select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::agent::action::{Action, ActionSpaceKind, ActionType};
@@ -6747,4 +6747,490 @@ fn loxodon_battle_priest_counters_another_creature_at_your_combat() {
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     settle(&mut s);
     assert_eq!((counters(&s, priest), counters(&s, ogre)), (0, 1));
+}
+
+fn ready_attackers(s: &mut Scenario, attackers: &[PermanentId]) {
+    for &attacker in attackers {
+        clear_summoning_sickness(s, attacker);
+    }
+    pass_until(s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(s, attackers);
+}
+
+/// Ruling 2025-04-04: X is counted once, as the ability resolves.
+#[test]
+fn marshal_of_the_lost_counts_attackers_once_as_it_resolves() {
+    let mut s = five_color_setup(&["Marshal of the Lost", "Gray Ogre", "Hill Giant"]);
+    let marshal = s.force_permanent_on_battlefield(0, "Marshal of the Lost");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, marshal).has(Keyword::Deathtouch));
+    ready_attackers(&mut s, &[marshal, ogre]);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    take_target(&mut s, ogre);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.permanents[ogre]
+            .as_ref()
+            .map(|_| observed(&s, ogre).power),
+        Some(4)
+    );
+    // Removing an attacker afterwards leaves X where it was.
+    let card = card_of(&s, marshal);
+    move_card(&mut s, card, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(observed(&s, ogre).power, 4);
+}
+
+#[test]
+fn overwhelming_surge_chooses_one_or_both_and_spares_artifact_creatures() {
+    let mut s = five_color_setup(&[
+        "Overwhelming Surge",
+        "Hill Giant",
+        "Abzan Monument",
+        "Fire Navy Trebuchet",
+    ]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let monument = s.force_permanent_on_battlefield(1, "Abzan Monument");
+    let thopter = s.force_permanent_on_battlefield(1, "Fire Navy Trebuchet");
+    cast_from_pool(&mut s, "Overwhelming Surge");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    take_target(&mut s, giant);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(!offered_targets(&s).contains(&Target::Permanent(thopter)));
+        take_target(&mut s, monument);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert!(s.game().state.permanents[monument].is_none());
+    assert!(s.game().state.permanents[thopter].is_some());
+}
+
+#[test]
+fn rite_of_renewal_returns_shuffles_and_exiles_itself() {
+    for cards_gone in [false, true] {
+        let mut s = five_color_setup(&["Rite of Renewal", "Gray Ogre", "Hill Giant"]);
+        let ogre = graveyard_card(&mut s, 0, "Gray Ogre");
+        let theirs = graveyard_card(&mut s, 1, "Hill Giant");
+        let rite = cast_from_pool(&mut s, "Rite of Renewal");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        if offered_targets(&s).contains(&Target::Player(PlayerId(1))) {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        } else {
+            finish_targets(&mut s);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            finish_targets(&mut s);
+        }
+        spend_colorless(&mut s);
+        if cards_gone {
+            move_card(&mut s, ogre, ZoneType::Exile);
+            s.game_mut().scenario_refresh_priority().unwrap();
+        }
+        settle(&mut s);
+        let expected = if cards_gone {
+            ZoneType::Exile
+        } else {
+            ZoneType::Hand
+        };
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(expected));
+        assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Library));
+        assert_eq!(zone_of(&s, now(&s, rite)), Some(ZoneType::Exile));
+    }
+}
+
+/// Ruling 2025-04-04: an illegal target means no Warriors; an indestructible
+/// one still gets them.
+#[test]
+fn salt_road_skirmish_needs_its_target_but_not_the_destruction() {
+    for case in ["destroyed", "indestructible", "gone"] {
+        let mut s = five_color_setup(&["Salt Road Skirmish", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast_from_pool(&mut s, "Salt Road Skirmish");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            take_target(&mut s, giant);
+            spend_colorless(&mut s);
+        }
+        if case == "indestructible" {
+            until_end_of_turn(
+                &mut s,
+                giant,
+                Modification::AddKeywords(managym::state::card::Keywords::of(&[
+                    Keyword::Indestructible,
+                ])),
+            );
+        } else if case == "gone" {
+            let card = card_of(&s, giant);
+            move_card(&mut s, card, ZoneType::Exile);
+            s.game_mut().scenario_refresh_priority().unwrap();
+        }
+        settle(&mut s);
+        let warriors = s.battlefield_permanents_named(0, "Warrior Token");
+        assert_eq!(warriors.len(), if case == "gone" { 0 } else { 2 }, "{case}");
+        assert!(warriors
+            .iter()
+            .all(|&w| keywords(&s, w).has(Keyword::Haste)));
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Warrior Token")
+            .is_empty());
+    }
+}
+
+#[test]
+fn shocking_sharpshooter_pings_when_another_creature_of_yours_enters() {
+    let mut s = five_color_setup(&["Shocking Sharpshooter", "Gray Ogre"]);
+    let sharpshooter = enter_battlefield(&mut s, "Shocking Sharpshooter");
+    assert!(keywords(&s, sharpshooter).has(Keyword::Reach));
+    settle(&mut s);
+    s.assert_life(1, 20);
+    enter_battlefield(&mut s, "Gray Ogre");
+    s.pass_priority();
+    settle(&mut s);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn skirmish_rhino_drains_two_when_it_enters() {
+    let mut s = five_color_setup(&["Skirmish Rhino"]);
+    let rhino = enter_battlefield(&mut s, "Skirmish Rhino");
+    assert!(keywords(&s, rhino).has(Keyword::Trample));
+    s.pass_priority();
+    settle(&mut s);
+    s.assert_life(0, 22);
+    s.assert_life(1, 18);
+}
+
+/// Ruling 2025-04-04: attacking tokens fly only while the Skyrider is there.
+#[test]
+fn starry_eyed_skyrider_gives_flight_only_while_it_remains() {
+    let mut s = five_color_setup(&["Starry-Eyed Skyrider", "Stadium Headliner"]);
+    let rider = s.force_permanent_on_battlefield(0, "Starry-Eyed Skyrider");
+    let headliner = s.force_permanent_on_battlefield(0, "Stadium Headliner");
+    ready_attackers(&mut s, &[rider, headliner]);
+    settle(&mut s);
+    assert!(keywords(&s, headliner).has(Keyword::Flying));
+    let [token] = s.battlefield_permanents_named(0, "Warrior Token")[..] else {
+        panic!("one mobilize token");
+    };
+    assert!(keywords(&s, token).has(Keyword::Flying));
+    let card = card_of(&s, rider);
+    move_card(&mut s, card, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!keywords(&s, token).has(Keyword::Flying));
+}
+
+/// Ruling 2025-04-04: the three attackers are counted as it resolves, so a
+/// mobilize trigger put above it can supply the third.
+#[test]
+fn stormbeacon_blade_draws_with_three_attackers_as_it_resolves() {
+    for attackers in [2, 3] {
+        let mut s = five_color_setup(&[
+            "Stormbeacon Blade",
+            "Gray Ogre",
+            "Hill Giant",
+            "Savannah Lions",
+        ]);
+        let blade = s.force_permanent_on_battlefield(0, "Stormbeacon Blade");
+        let all = ["Gray Ogre", "Hill Giant", "Savannah Lions"]
+            .map(|name| s.force_permanent_on_battlefield(0, name));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, blade, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            take_target(&mut s, all[0]);
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(observed(&s, all[0]).power, 5);
+        let before = hand(&s, 0).len();
+        ready_attackers(&mut s, &all[..attackers]);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + usize::from(attackers == 3));
+    }
+}
+
+/// Ruling 2025-04-04: the opponent chooses as it resolves, past hexproof and
+/// indestructible, and loses the graveyard even with no creature.
+#[test]
+fn strategic_betrayal_exiles_a_creature_and_the_graveyard() {
+    for has_creature in [false, true] {
+        let mut s = five_color_setup(&["Strategic Betrayal", "Hill Giant", "Gray Ogre"]);
+        let giant = has_creature.then(|| {
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            until_end_of_turn(
+                &mut s,
+                giant,
+                Modification::AddKeywords(managym::state::card::Keywords::of(&[
+                    Keyword::Hexproof,
+                    Keyword::Indestructible,
+                ])),
+            );
+            card_of(&s, giant)
+        });
+        let ogre = graveyard_card(&mut s, 1, "Gray Ogre");
+        cast_from_pool(&mut s, "Strategic Betrayal");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+            spend_colorless(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
+        if let Some(giant) = giant {
+            assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Exile));
+        }
+    }
+}
+
+#[test]
+fn sunpearl_kirin_draws_only_for_a_returned_token() {
+    for (token, decline) in [(true, false), (false, false), (false, true)] {
+        let mut s = five_color_setup(&["Sunpearl Kirin", "Stadium Headliner", "Gray Ogre"]);
+        let target = if token {
+            let headliner = s.force_permanent_on_battlefield(0, "Stadium Headliner");
+            ready_attackers(&mut s, &[headliner]);
+            settle(&mut s);
+            s.battlefield_permanents_named(0, "Warrior Token")[0]
+        } else {
+            s.force_permanent_on_battlefield(0, "Gray Ogre")
+        };
+        let before = hand(&s, 0).len();
+        let kirin = enter_to_target(&mut s, "Sunpearl Kirin");
+        assert!(!offered_targets(&s).contains(&Target::Permanent(kirin)));
+        if decline {
+            finish_targets(&mut s);
+        } else {
+            take_target(&mut s, target);
+        }
+        settle(&mut s);
+        // The Kirin left the library, so only the return and draw add cards.
+        let added = if decline { 0 } else { 1 };
+        assert_eq!(hand(&s, 0).len(), before + added, "{token} {decline}");
+        assert_eq!(s.game().state.permanents[target].is_some(), decline);
+    }
+}
+
+#[test]
+fn sunset_strikemaster_taps_for_red_or_shoots_a_flier() {
+    let mut s = five_color_setup(&["Sunset Strikemaster", "Dragon Sniper", "Boulderborn Dragon"]);
+    let master = s.force_permanent_on_battlefield(0, "Sunset Strikemaster");
+    let dragon = s.force_permanent_on_battlefield(1, "Boulderborn Dragon");
+    let sniper = s.force_permanent_on_battlefield(1, "Dragon Sniper");
+    clear_summoning_sickness(&mut s, master);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, master, 1);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(!offered_targets(&s).contains(&Target::Permanent(sniper)));
+        take_target(&mut s, dragon);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[master].is_none());
+    assert!(s.game().state.permanents[dragon].is_none());
+}
+
+#[test]
+fn traveling_botanist_takes_a_land_or_may_bin_the_card() {
+    for (top, take) in [("Forest", true), ("Forest", false), ("Gray Ogre", false)] {
+        let mut s = five_color_setup(&["Traveling Botanist", "Gray Ogre"]);
+        let botanist = s.force_permanent_on_battlefield(0, "Traveling Botanist");
+        let card = pin_library_top(&mut s, 0, &[top])[0];
+        ready_attackers(&mut s, &[botanist]);
+        resolve_top(&mut s);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            if take {
+                select_card(&mut s, card);
+            } else {
+                finish_targets(&mut s);
+            }
+        }
+        if !take {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose_mode(&mut s, 0);
+        }
+        settle(&mut s);
+        let expected = if take {
+            ZoneType::Hand
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, now(&s, card)), Some(expected), "{top} {take}");
+    }
+}
+
+/// Ruling 2025-04-04: it may be activated while already tapped.
+#[test]
+fn unrooted_ancestor_activates_even_when_tapped() {
+    let mut s = five_color_setup(&["Unrooted Ancestor", "Gray Ogre"]);
+    let ancestor = s.force_permanent_on_battlefield(0, "Unrooted Ancestor");
+    assert!(keywords(&s, ancestor).has(Keyword::Flash));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ancestor]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, ancestor, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(keywords(&s, ancestor).has(Keyword::Indestructible) && tapped(&s, ancestor));
+}
+
+#[test]
+fn unsparing_boltcaster_hits_only_a_damaged_opposing_creature() {
+    let mut s = five_color_setup(&[
+        "Unsparing Boltcaster",
+        "Hill Giant",
+        "Craw Wurm",
+        "Lightning Bolt",
+    ]);
+    let wounded = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let whole = s.force_permanent_on_battlefield(1, "Hill Giant");
+    bolt(&mut s, wounded);
+    settle(&mut s);
+    enter_battlefield(&mut s, "Unsparing Boltcaster");
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s.game().state.permanents[wounded].is_none());
+    assert_eq!(marked_damage(&s, whole), 0);
+}
+
+#[test]
+fn veteran_ice_climber_mills_its_power() {
+    let mut s = five_color_setup(&["Veteran Ice Climber"]);
+    let climber = s.force_permanent_on_battlefield(0, "Veteran Ice Climber");
+    assert!(keywords(&s, climber).has(Keyword::Vigilance));
+    let before = s.zone_size(1, ZoneType::Graveyard);
+    ready_attackers(&mut s, &[climber]);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), before + 1);
+}
+
+#[test]
+fn wail_of_war_shrinks_one_side_or_returns_two_creature_cards() {
+    for mode in [0, 1] {
+        let mut s = five_color_setup(&["Wail of War", "Gray Ogre", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = graveyard_card(&mut s, 0, "Gray Ogre");
+        cast_from_pool(&mut s, "Wail of War");
+        choose_mode(&mut s, mode);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            if mode == 0 {
+                target_opponent(&mut s);
+            } else {
+                assert!(s.choose_target(Target::GraveyardCard(ogre)));
+                if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                    finish_targets(&mut s);
+                }
+            }
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(observed(&s, mine).power, 3);
+        assert_eq!(observed(&s, theirs).power, if mode == 0 { 2 } else { 3 });
+        let expected = if mode == 1 {
+            ZoneType::Hand
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(expected));
+    }
+}
+
+#[test]
+fn war_effort_adds_one_tapped_attacker_and_sacrifices_it() {
+    let mut s = five_color_setup(&["War Effort", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "War Effort");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    ready_attackers(&mut s, &[ogre, giant]);
+    settle(&mut s);
+    // Once for the attack, not once for each attacker.
+    let [token] = s.battlefield_permanents_named(0, "Warrior Token")[..] else {
+        panic!("one token");
+    };
+    assert!(tapped(&s, token));
+    assert_eq!(observed(&s, token).power, 2);
+    assert_eq!(observed(&s, ogre).power, 3);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Warrior Token")
+        .is_empty());
+}
+
+#[test]
+fn yathan_tombguard_draws_for_each_countered_creature_that_connects() {
+    let mut s = five_color_setup(&["Yathan Tombguard", "Gray Ogre", "Hill Giant"]);
+    let guard = s.force_permanent_on_battlefield(0, "Yathan Tombguard");
+    assert!(keywords(&s, guard).has(Keyword::Menace));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, guard, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    let before = hand(&s, 0).len();
+    ready_attackers(&mut s, &[guard, ogre, giant]);
+    s.advance_to_step(StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    s.assert_life(0, 18);
+}
+
+/// Ruling 2025-04-04: with two attackers, resolving mobilize first supplies
+/// the third.
+#[test]
+fn stormbeacon_blade_counts_a_mobilize_token_made_before_it_resolves() {
+    let mut s = five_color_setup(&["Stormbeacon Blade", "Stadium Headliner", "Gray Ogre"]);
+    let blade = s.force_permanent_on_battlefield(0, "Stormbeacon Blade");
+    let headliner = s.force_permanent_on_battlefield(0, "Stadium Headliner");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, blade, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        take_target(&mut s, headliner);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let before = hand(&s, 0).len();
+    ready_attackers(&mut s, &[headliner, ogre]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    // Each choice is a different order; one of them draws.
+    let drew = (0..s.action_space().actions.len()).any(|index| {
+        let mut ordered = fork_stepping(&s, index);
+        settle(&mut ordered);
+        hand(&ordered, 0).len() == before + 1
+    });
+    assert!(drew);
+}
+
+#[test]
+fn veteran_ice_climber_uses_its_last_power_and_cannot_be_blocked() {
+    let mut s = five_color_setup(&["Veteran Ice Climber", "Hill Giant"]);
+    let climber = s.force_permanent_on_battlefield(0, "Veteran Ice Climber");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, climber, CounterKind::PlusOnePlusOne, 2);
+    let before = s.zone_size(1, ZoneType::Graveyard);
+    ready_attackers(&mut s, &[climber]);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    let mut removed = s.clone();
+    let card = card_of(&removed, climber);
+    move_card(&mut removed, card, ZoneType::Exile);
+    removed.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut removed);
+    assert_eq!(removed.zone_size(1, ZoneType::Graveyard), before + 3);
+    let mut blocked = five_color_setup(&["Veteran Ice Climber", "Hill Giant"]);
+    let climber = blocked.force_permanent_on_battlefield(0, "Veteran Ice Climber");
+    blocked.force_permanent_on_battlefield(1, "Hill Giant");
+    let blocks = blocks_against(&mut blocked, climber);
+    assert!(blocks
+        .iter()
+        .all(|(_, attackers)| !attackers.contains(&climber)));
 }
