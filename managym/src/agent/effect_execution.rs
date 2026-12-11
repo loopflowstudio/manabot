@@ -2962,6 +2962,7 @@ mod tests {
                 excluded: Vec::new(),
                 optional: true,
                 effect: Box::new(Effect::GainLife {
+                    who: crate::state::ability::PlayerSelector::You,
                     amount: EffectValue::Fixed(1),
                 }),
             },
