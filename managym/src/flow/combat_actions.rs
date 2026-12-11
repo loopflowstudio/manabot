@@ -1021,6 +1021,11 @@ impl Game {
             && !defender_applies
             && !self.has_restriction(permanent_id, Restriction::CantAttackOrBlock)
             && !self.has_restriction(permanent_id, Restriction::CantAttack)
+            // CR 508.1c: "you can't attack" binds every creature its controller has.
+            && !self.player_has(
+                permanent.controller,
+                &crate::state::effect::Modification::Restriction(Restriction::CantAttack),
+            )
             && self
                 .state
                 .turn

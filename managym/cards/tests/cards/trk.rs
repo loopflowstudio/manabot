@@ -7552,3 +7552,88 @@ fn dathon_counter_ability_is_sorcery_speed_and_needs_a_counter() {
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     assert!(!offers_ability(&mut s, dathon, 0));
 }
+
+fn pay_or_decline(s: &mut Scenario, pay: bool) {
+    pass_until(s, ActionSpaceKind::PayOrNot);
+    choose(s, |a| {
+        if pay {
+            matches!(a, Action::PayCost { .. })
+        } else {
+            matches!(a, Action::Decline { .. })
+        }
+    });
+    settle(s);
+}
+
+fn attackers_offered(s: &Scenario) -> bool {
+    has_action(s, |a| matches!(a, Action::DeclareAttacker { .. }))
+}
+
+#[test]
+fn peace_in_our_time_draws_and_bars_attacking_only_when_taken() {
+    for pay in [false, true] {
+        let mut s = five_color_setup(&["Peace in Our Time", "Gray Ogre"]);
+        let peace = s.force_permanent_on_battlefield(0, "Peace in Our Time");
+        ready(&mut s, 0, &["Gray Ogre"]);
+        let hand_before = hand(&s, 0).len();
+        s.advance_to_active_step(0, StepKind::Main);
+        pay_or_decline(&mut s, pay);
+        assert_eq!(counters_of(&s, peace, CounterKind::Peace), i32::from(pay));
+        assert_eq!(hand(&s, 0).len(), hand_before + usize::from(pay));
+        if pay {
+            // With no creature able to attack there is no declaration to make.
+            pass_until(&mut s, ActionSpaceKind::Priority);
+            assert!(!attackers_offered(&s));
+            assert_ne!(s.current_step(), StepKind::DeclareAttackers);
+        } else {
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            assert!(attackers_offered(&s));
+        }
+    }
+}
+
+#[test]
+fn peace_in_our_time_binds_the_opponent_too_and_counts_for_its_controller() {
+    let mut s = five_color_setup(&["Peace in Our Time", "Gray Ogre"]);
+    let peace = s.force_permanent_on_battlefield(0, "Peace in Our Time");
+    ready(&mut s, 1, &["Gray Ogre"]);
+    s.advance_to_active_step(1, StepKind::Main);
+    let theirs = hand(&s, 1).len();
+    pay_or_decline(&mut s, true);
+    assert_eq!(counters_of(&s, peace, CounterKind::Peace), 1);
+    assert_eq!(hand(&s, 1).len(), theirs + 1);
+    // A creature that arrives after the choice is held back as well.
+    let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, late);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert!(!attackers_offered(&s));
+    assert_ne!(s.current_step(), StepKind::DeclareAttackers);
+}
+
+#[test]
+fn peace_in_our_time_stops_binding_after_the_turn() {
+    let mut s = five_color_setup(&["Peace in Our Time", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Peace in Our Time");
+    ready(&mut s, 0, &["Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    pay_or_decline(&mut s, true);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    pay_or_decline(&mut s, false);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    assert!(attackers_offered(&s));
+}
+
+#[test]
+fn peace_in_our_time_wins_at_twelve_counters_and_not_at_eleven() {
+    for (counters, won) in [(11, false), (12, true)] {
+        let mut s = five_color_setup(&["Peace in Our Time"]);
+        let peace = s.force_permanent_on_battlefield(0, "Peace in Our Time");
+        set_counters(&mut s, peace, CounterKind::Peace, counters);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(s.game().is_game_over(), won);
+        if won {
+            s.assert_winner(0);
+        }
+    }
+}

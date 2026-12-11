@@ -5606,6 +5606,55 @@
     "text_box": "Look at the top two cards of your library. Put one of them into your hand and the other into your graveyard.\nBeam me up {1}{B} (You may cast this card from your graveyard for {1}{B} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.peace_in_our_time",
+    "scryfall_id": "9dd522dd-a894-496e-9d31-68583dba7ecc",
+    "name": "Peace in Our Time",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{0}"},
+                  "if_paid": [
+                    {"effect": "DrawCards", "count": 1},
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": {"Players": "You"},
+                      "modification": {"Restriction": "CantAttack"},
+                      "duration": "EndOfTurn"
+                    },
+                    {"effect": "PutCounters", "on": "This", "kind": "peace", "amount": 1}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "This", "property": {"Counters": "peace"}},
+            "op": "Ge",
+            "right": 12
+          },
+          "program": ["WinGame"]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on each player's turn, that player may draw a card. If they do, they can't attack this turn and you put a peace counter on this enchantment.\nAt the beginning of your upkeep, if this enchantment has twelve or more peace counters on it, you win the game."
+  },
+  {
     "key": "trk.perils_of_the_past",
     "scryfall_id": "3df10e9a-efb6-4945-9b1b-29200688702a",
     "name": "Perils of the Past",
