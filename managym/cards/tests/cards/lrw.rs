@@ -469,3 +469,161 @@ fn thousand_year_elixir_lets_summoning_sick_creatures_tap_for_abilities() {
     without.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_activate(&without, elves));
 }
+
+/// Move Champion creature `name` onto the battlefield and stop at its
+/// "exile another" choice (CR 702.72a).
+fn enter_champion(s: &mut crate::support::game::Scenario, name: &str) {
+    use crate::support::{game::move_card, inspect::library_card, play::pass_until};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::zone::ZoneType;
+    let id = library_card(s, 0, name);
+    move_card(s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+}
+
+/// CR 702.72a, 702.72c: championing a Faerie links it, then triggers
+/// Mistbind Clique to tap the target player's lands; leaving returns it.
+#[test]
+fn mistbind_clique_champions_a_faerie_and_taps_lands() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+    let mut s = five_color_setup(&["Mistbind Clique", "Faerie Macabre", "Forest"]);
+    let sprite = s.force_permanent_on_battlefield(0, "Faerie Macabre");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    enter_champion(&mut s, "Mistbind Clique");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    for _ in 0..4 {
+        if s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))) {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[sprite].is_none(), "Faerie exiled");
+    assert!(tapped(&s, land));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mistbind Clique").len(),
+        1
+    );
+}
+
+/// CR 702.72a: declining the exile sacrifices the Champion creature without
+/// triggering its tap ability.
+#[test]
+fn mistbind_clique_without_a_faerie_is_sacrificed() {
+    use crate::support::{game::five_color_setup, inspect::tapped, play::enter_and_settle};
+    let mut s = five_color_setup(&["Mistbind Clique", "Forest"]);
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    enter_and_settle(&mut s, "Mistbind Clique");
+    assert!(s
+        .battlefield_permanents_named(0, "Mistbind Clique")
+        .is_empty());
+    assert!(!tapped(&s, land));
+}
+
+/// CR 702.72a, 607.2a: when the Champion creature leaves, the exiled card
+/// returns under its owner's control; Bitterblossom is a legal Faerie to
+/// champion though it is not a creature.
+#[test]
+fn mistbind_clique_leaving_returns_the_championed_permanent() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Mistbind Clique", "Bitterblossom"]);
+    s.force_permanent_on_battlefield(0, "Bitterblossom");
+    enter_champion(&mut s, "Mistbind Clique");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    for _ in 0..4 {
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Bitterblossom")
+        .is_empty());
+    let clique = s.battlefield_permanents_named(0, "Mistbind Clique")[0];
+    let object = s.game().permanent_object(clique).unwrap();
+    crate::support::play::move_and_settle(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(0, "Bitterblossom").len(), 1);
+}
+
+/// CR 702.72a: Wanderwine Prophets champions a Merfolk, and its combat-damage
+/// trigger may sacrifice a Merfolk for an extra turn.
+#[test]
+fn wanderwine_prophets_sacrifices_a_merfolk_for_an_extra_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, choose, pass_until, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Wanderwine Prophets", "Tatyova, Benthic Druid"]);
+    let merfolk = s.force_permanent_on_battlefield(0, "Tatyova, Benthic Druid");
+    enter_champion(&mut s, "Wanderwine Prophets");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[merfolk].is_none());
+    let prophets = s.battlefield_permanents_named(0, "Wanderwine Prophets")[0];
+    let other = s.force_permanent_on_battlefield(0, "Tatyova, Benthic Druid");
+    clear_summoning_sickness(&mut s, prophets);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, prophets);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let fodder = s.game().permanent_object(other).unwrap();
+    crate::support::play::select_card(&mut s, fodder);
+    settle(&mut s);
+    assert!(s.game().state.permanents[other].is_none());
+    assert!(s.game().state.permanents[prophets].is_some());
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| {
+            s.game().state.turn.turn_number > turn
+                && s.current_step() == managym::flow::turn::StepKind::Main
+        },
+        "no next turn".into(),
+    );
+    assert_eq!(s.active_player(), 0, "the extra turn is the controller's");
+}
+
+/// CR 113.6, 702.72a: if Mistbind Clique leaves before its champion ability
+/// resolves, a Faerie it still exiles is not championed with it, so no lands
+/// are tapped, and the exiled card stays exiled.
+#[test]
+fn mistbind_clique_gone_before_champion_resolves_taps_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library_card, tapped},
+        play::{choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Mistbind Clique", "Faerie Macabre", "Forest"]);
+    let faerie = s.force_permanent_on_battlefield(0, "Faerie Macabre");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    let clique = library_card(&s, 0, "Mistbind Clique");
+    let clique = move_card(&mut s, clique, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, clique, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[faerie].is_none());
+    assert!(!tapped(&s, land));
+}

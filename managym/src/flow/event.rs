@@ -94,6 +94,15 @@ pub enum GameEvent {
         #[serde(skip)]
         exploiter: Option<ObjectId>,
     },
+    /// A champion ability exiled `championed` from the battlefield
+    /// (CR 702.72c); `champion` is the permanent whose ability did it.
+    PermanentChampioned {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        champion: ObjectId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        championed: ObjectId,
+        controller: PlayerId,
+    },
     /// Public definition reveal; outside/hidden copies have no public object identity.
     CardRevealed {
         owner: PlayerId,
@@ -477,6 +486,7 @@ const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
     PermanentSacrificed,
+    PermanentChampioned,
     CardRevealed,
     CardMoved,
     DamageDealt,
@@ -545,6 +555,7 @@ impl GameEvent {
     pub fn kind(&self) -> EventKind {
         match self {
             GameEvent::PermanentSacrificed { .. } => EventKind::PermanentSacrificed,
+            GameEvent::PermanentChampioned { .. } => EventKind::PermanentChampioned,
             GameEvent::CardRevealed { .. } => EventKind::CardRevealed,
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,

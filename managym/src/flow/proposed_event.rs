@@ -1388,7 +1388,10 @@ pub(crate) enum EventBinding {
     /// counter was placed.
     CountersPut,
     Moved {
-        linked: Option<(crate::state::ability::LinkedAbilitySource, bool)>,
+        linked: Option<(
+            crate::state::ability::LinkedAbilitySource,
+            crate::state::ability::LinkedExile,
+        )>,
         shuffle: bool,
         library_end: Option<crate::state::ability::LibraryEnd>,
         reveal: bool,
@@ -2518,6 +2521,44 @@ impl Game {
                 self.process_event_batch(&sources, &[]);
             }
         }
+        // CR 702.72c: a permanent exiled by a champion ability is championed
+        // by the ability's source, matched before it leaves the battlefield.
+        if let EventBinding::Moved {
+            linked: Some((champion, crate::state::ability::LinkedExile::Champion)),
+            ..
+        } = batch.binding
+        {
+            let controller = self
+                .lookup_current_permanent(champion.creator)
+                .ok()
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map(|permanent| permanent.controller);
+            let mut championed = false;
+            for pending in &batch.events {
+                if let (
+                    Some(controller),
+                    ProposedEvent::ZoneMove {
+                        object_id,
+                        from: Some(ZoneType::Battlefield),
+                        to: ZoneType::Exile,
+                        ..
+                    },
+                ) = (controller, &pending.event)
+                {
+                    if self.proposal_is_current(&pending.event) {
+                        self.emit(GameEvent::PermanentChampioned {
+                            champion: champion.creator,
+                            championed: *object_id,
+                            controller,
+                        });
+                        championed = true;
+                    }
+                }
+            }
+            if championed {
+                self.process_event_batch(&sources, &[]);
+            }
+        }
         // CR 704.8: deaths and opposing-counter removal are simultaneous.
         // Departure LKI and look-back sources still see both kinds of counters.
         if matches!(batch.binding, EventBinding::Deaths) {
@@ -2880,10 +2921,11 @@ impl Game {
         self.link_entry_exiles(batch, &results);
         self.record_created_tokens(batch, &results);
         if let EventBinding::Moved {
-            linked: Some((linked_source, returns)),
+            linked: Some((linked_source, linked_exile)),
             ..
         } = batch.binding
         {
+            let returns = linked_exile == crate::state::ability::LinkedExile::UntilSourceLeaves;
             for (pending, result) in batch.events.iter().zip(&results) {
                 let origin = match &pending.event {
                     ProposedEvent::ZoneMove { from, .. } => *from,

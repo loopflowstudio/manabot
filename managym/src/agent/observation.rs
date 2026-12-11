@@ -2568,7 +2568,9 @@ impl Observation {
 
         let source_entity = |object| game.hidden_card_alias(object).map_or(Card(object), Object);
         match event {
-            GameEvent::PermanentSacrificed { .. } | GameEvent::Bent { .. } => Vec::new(),
+            GameEvent::PermanentSacrificed { .. }
+            | GameEvent::PermanentChampioned { .. }
+            | GameEvent::Bent { .. } => Vec::new(),
             GameEvent::CardRevealed { owner, definition } => vec![Self::build_event_data(
                 EventType::CardRevealed,
                 Some(EventEntity::Definition(*definition)),

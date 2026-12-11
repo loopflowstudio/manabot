@@ -359,6 +359,11 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             subject_description(subject, attached),
             predicate_description(sacrificed, "creature")
         ),
+        TriggerCondition::Championed { subject, exiled } => format!(
+            "When {} is championed with {}",
+            predicate_description(exiled, "permanent"),
+            subject_description(subject, attached)
+        ),
         TriggerCondition::Expend(amount) => format!("Whenever you expend {amount}"),
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
         TriggerCondition::YouCycleThis => "When you cycle this card".into(),
@@ -2510,6 +2515,7 @@ fn move_description(
             let mut text = format!("Exile {what}");
             match linked {
                 Some(LinkedExile::WithSource) => text.push_str(" with this"),
+                Some(LinkedExile::Champion) => text.push_str(" with this (champion)"),
                 Some(LinkedExile::UntilSourceLeaves) => {
                     text.push_str(" until this leaves the battlefield")
                 }

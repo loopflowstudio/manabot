@@ -577,6 +577,14 @@ pub enum TriggerCondition {
         subject: TriggerSubject,
         sacrificed: CardPredicate,
     },
+    /// "When an [exiled] is championed with [subject]" (CR 702.72c): the
+    /// subject's champion ability exiled a matching permanent, matched as it
+    /// last existed on the battlefield. Functions only while the subject is
+    /// on the battlefield (CR 113.6).
+    Championed {
+        subject: TriggerSubject,
+        exiled: CardPredicate,
+    },
     /// "Whenever [subject] trains" (CR 702.149c): a resolving training
     /// ability put one or more +1/+1 counters on it.
     Trains {
@@ -4052,6 +4060,9 @@ pub enum LinkedExile {
     /// "Until this creature leaves the battlefield": the card returns at
     /// once (no stack) when the source leaves (CR 610.3).
     UntilSourceLeaves,
+    /// Champion (CR 702.72a): exiled with the source like `WithSource`, and
+    /// the exile is also a championing of that permanent (CR 702.72c).
+    Champion,
 }
 
 /// Who chooses the card an `ExileLinked` effect exiles.
@@ -7601,7 +7612,13 @@ impl Effect {
         })?;
         let optional = matches!(
             self,
-            Effect::Sacrifice { optional: true, .. } | Effect::Attach { optional: true, .. }
+            Effect::Sacrifice { optional: true, .. }
+                | Effect::Attach { optional: true, .. }
+                // "Sacrifice it unless you exile another [object]" (CR 702.72a).
+                | Effect::Move {
+                    linked: Some(LinkedExile::Champion),
+                    ..
+                }
         );
         Some((clause, except, optional))
     }
@@ -9196,6 +9213,7 @@ impl TriggerCondition {
             Self::AnyOf(_)
             | Self::Sacrificed { .. }
             | Self::Exploits { .. }
+            | Self::Championed { .. }
             | Self::Trains { .. }
             | Self::State(_)
             | Self::YouCastThis

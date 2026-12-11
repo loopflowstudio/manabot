@@ -160,6 +160,75 @@
     "text_box": "Other Elves you control get +1/+1.\n{G}, {T}: Create a 1/1 green Elf Warrior creature token."
   },
   {
+    "key": "lrw.mistbind_clique",
+    "scryfall_id": "cfc421e2-0dd4-4bdf-b5f5-a60c4b0df63b",
+    "name": "Mistbind Clique",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Faerie"
+                },
+                "except": "This"
+              },
+              "to": "Exile",
+              "linked": "Champion"
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "otherwise": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": "ExiledWithSource", "to": "Battlefield", "under": "Owner"}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Championed", "subject": "This", "exiled": {"subtype": "Faerie"}},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "Tap",
+                  "what": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Land"},
+                    "controller": "TargetPlayer"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nChampion a Faerie (When this enters, sacrifice it unless you exile another Faerie you control. When this leaves the battlefield, that card returns to the battlefield.)\nWhen a Faerie is championed with this creature, tap all lands target player controls."
+  },
+  {
     "key": "lrw.nameless_inversion",
     "scryfall_id": "94b4e4d2-2358-48d2-9a2a-3d17afea28f5",
     "name": "Nameless Inversion",
@@ -264,5 +333,77 @@
     ],
     "statics": [{"static": "ActivateAbilitiesAsThoughHaste", "card_type": "Creature"}],
     "text_box": "You may activate abilities of creatures you control as though those creatures had haste.\n{1}, {T}: Untap target creature."
+  },
+  {
+    "key": "lrw.wanderwine_prophets",
+    "scryfall_id": "6cdbb6ff-c945-4dd6-aba6-4fd4b77824c0",
+    "name": "Wanderwine Prophets",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Merfolk"
+                },
+                "except": "This"
+              },
+              "to": "Exile",
+              "linked": "Champion"
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "otherwise": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": "ExiledWithSource", "to": "Battlefield", "under": "Owner"}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Merfolk"
+                }
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "TakeExtraTurn"}]}
+          ]
+        }
+      }
+    ],
+    "text_box": "Champion a Merfolk (When this enters, sacrifice it unless you exile another Merfolk you control. When this leaves the battlefield, that card returns to the battlefield.)\nWhenever this creature deals combat damage to a player, you may sacrifice a Merfolk. If you do, take an extra turn after this one."
   }
 ]

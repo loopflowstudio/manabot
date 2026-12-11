@@ -3138,9 +3138,8 @@ impl Game {
                     self.event_batch(
                         EventBinding::Moved {
                             linked: linked.and_then(|linked| {
-                                self.linked_ability_source(frame).map(|source| {
-                                    (source, linked == LinkedExile::UntilSourceLeaves)
-                                })
+                                self.linked_ability_source(frame)
+                                    .map(|source| (source, linked))
                             }),
                             shuffle: *to == ZoneType::Library && library_end.is_none(),
                             library_end: *library_end,

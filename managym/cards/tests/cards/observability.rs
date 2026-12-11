@@ -1677,6 +1677,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::WasCreated { .. } => "TriggerCondition::WasCreated",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
         TriggerCondition::Exploits { .. } => "TriggerCondition::Exploits",
+        TriggerCondition::Championed { .. } => "TriggerCondition::Championed",
         TriggerCondition::Trains { .. } => "TriggerCondition::Trains",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
@@ -1934,6 +1935,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Exploits {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             sacrificed: CardPredicate::nontoken(),
+        },
+        TriggerCondition::Championed {
+            subject: this(),
+            exiled: CardPredicate::subtype("Faerie"),
         },
         TriggerCondition::Trains { subject: this() },
         TriggerCondition::OnceEachTurn {
@@ -3437,7 +3442,11 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             "{name}"
         );
     }
-    for linked in [LinkedExile::WithSource, LinkedExile::UntilSourceLeaves] {
+    for linked in [
+        LinkedExile::WithSource,
+        LinkedExile::UntilSourceLeaves,
+        LinkedExile::Champion,
+    ] {
         let effect = Effect::exile_linked(ObjectSelector::This, linked);
         let name = format!("LinkedExile::{linked:?}");
         assert!(tokens_of(&spell(vec![effect])).contains(&(TokenKind::Variant, name_value(&name))));
