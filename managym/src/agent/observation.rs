@@ -1054,7 +1054,7 @@ impl ContinuousEffectData {
     }
 
     /// "A source of your choice" is public once chosen (CR 609.7a): name it.
-    fn name_chosen_source(&mut self, game: &Game, effect: &ContinuousEffect) {
+    pub(super) fn name_chosen_source(&mut self, game: &Game, effect: &ContinuousEffect) {
         let Modification::Replacement(replacement) = &effect.modification else {
             return;
         };

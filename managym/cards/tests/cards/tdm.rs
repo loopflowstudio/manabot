@@ -7675,6 +7675,40 @@ fn new_way_forward_prevents_only_the_next_damage() {
     assert_eq!(s.life(0), 19, "regular damage is not prevented");
 }
 
+/// CR 603.12, 702.15b: the reflexive damage comes from New Way Forward, not
+/// the prevented source, so the lifelink creature's controller gains nothing.
+#[test]
+fn new_way_forward_reflexive_damage_has_no_lifelink() {
+    let mut s = five_color_setup(&["New Way Forward", "Scarblade Scout"]);
+    let scout = s.force_permanent_on_battlefield(1, "Scarblade Scout");
+    clear_summoning_sickness(&mut s, scout);
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            if s.game().state.turn.active_player == PlayerId(1) {
+                break;
+            }
+            s.decline_attack();
+        } else {
+            s.pass_priority();
+        }
+    }
+    attack_with(&mut s, scout);
+    if s.action_space().player == Some(PlayerId(1)) {
+        s.pass_priority();
+    }
+    let source = s.game().state.permanents[scout].as_ref().unwrap().object;
+    new_way_forward_against(&mut s, source);
+    for _ in 0..12 {
+        if s.life(1) < 20 {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
+    assert_eq!(s.life(1), 18, "no lifelink gain from prevented damage");
+}
+
 /// CR 615.12: while damage can't be prevented the shield does nothing.
 #[test]
 fn new_way_forward_does_nothing_to_unpreventable_damage() {

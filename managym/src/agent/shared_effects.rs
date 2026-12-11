@@ -123,7 +123,8 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
         .flat_map(|player| game.static_player_protections(player))
         .collect();
     for (order, record) in game.state.effects.iter().chain(&statics).enumerate() {
-        let effect = ContinuousEffectData::new(record);
+        let mut effect = ContinuousEffectData::new(record);
+        effect.name_chosen_source(game, record);
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let source = record
             .source_object

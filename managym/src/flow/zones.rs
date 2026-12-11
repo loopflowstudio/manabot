@@ -1806,10 +1806,11 @@ impl Game {
                         .collect()
                 })
                 .unwrap_or_default();
-            // CR 702.62a: copies aren't cast, so only a card gains haste.
-            let suspend_cast = cast.as_ref().is_some_and(|cast| {
-                cast.payment.is_some() && cast.cast_keyword == Some(PlayKeyword::Suspend)
-            });
+            // CR 702.62a: copies aren't cast, and only a creature spell gains haste.
+            let suspend_cast = self.state[object_id].types.is_creature()
+                && cast.as_ref().is_some_and(|cast| {
+                    cast.payment.is_some() && cast.cast_keyword == Some(PlayKeyword::Suspend)
+                });
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
@@ -1886,8 +1887,10 @@ impl Game {
         if let Some(departed) = departed {
             if old_zone == Some(ZoneType::Battlefield) {
                 self.handle_leaves_battlefield(departed, to_zone, followups);
-            } else if matches!(old_zone, Some(ZoneType::Stack | ZoneType::Graveyard))
-                && self.state.effects.on(departed.id()).next().is_some()
+            } else if matches!(
+                old_zone,
+                Some(ZoneType::Stack | ZoneType::Graveyard | ZoneType::Exile)
+            ) && self.state.effects.on(departed.id()).next().is_some()
             {
                 self.end_effects_on(departed.id());
             }
