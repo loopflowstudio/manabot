@@ -599,14 +599,14 @@ impl Game {
                         ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
                     };
                     reveals.push(Effect::OptionalPayment {
-                        cost: PaymentCost::Mana(ManaCost::default()),
+                        cost: Box::new(PaymentCost::Mana(ManaCost::default())),
                         if_paid: vec![
                             Effect::Reveal {
                                 what: ObjectSelector::This,
                             },
                             Effect::WhenYouDo {
                                 x: None,
-                                program: vec![Effect::MayCast(cast)].into(),
+                                program: vec![Effect::MayCast(Box::new(cast))].into(),
                             },
                         ],
                         if_declined: Vec::new(),

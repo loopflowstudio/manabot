@@ -4310,7 +4310,7 @@ mod cache_tests {
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
-                    condition: Condition::UnspentManaAtLeast { count: 2 },
+                    condition: Box::new(Condition::UnspentManaAtLeast { count: 2 }),
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("R"))],
                 }],
@@ -4460,14 +4460,14 @@ mod cache_tests {
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
-                    condition: Condition::at_least(
+                    condition: Box::new(Condition::at_least(
                         ObjectSelector::each_you_control(CardPredicate {
                             tapped: true,
                             ..Default::default()
                         })
                         .count(),
                         1,
-                    ),
+                    )),
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("R"))],
                 }],

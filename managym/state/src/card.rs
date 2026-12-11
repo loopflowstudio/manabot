@@ -5,8 +5,9 @@ use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
     ability::{
-        effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
-        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, Whose,
+        effect_target_clauses, effect_target_requirements, Ability, Actor, Condition, Effect,
+        EffectValue, ObjectSelector, PaymentCost, PlayerSelector, TargetClauses, TargetRequirement,
+        TargetSpec, Whose,
     },
     game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
@@ -2620,6 +2621,10 @@ impl ActivatedAbilityDefinition {
         effect_target_requirements(&self.effects)
     }
 
+    pub fn target_clauses(&self) -> TargetClauses<'_> {
+        effect_target_clauses(&self.effects)
+    }
+
     pub fn has_target_requirements(&self) -> bool {
         self.effects
             .iter()
@@ -2925,7 +2930,7 @@ pub struct ActivationRestrictions {
     pub before_attackers: bool,
     /// "Activate only if [condition]", asked of the activating player.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub condition: Option<Condition>,
+    pub condition: Option<Box<Condition>>,
     /// "Activate only once": each object may activate this ability only
     /// once (CR 602.5b, CR 400.7).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -3780,7 +3785,7 @@ pub enum AlternativeCost {
     Pay {
         cost: PaymentCost,
         #[serde(skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
+        condition: Option<Box<Condition>>,
     },
     /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
     Evoke(ManaCost),
@@ -3804,7 +3809,7 @@ impl AlternativeCost {
     pub fn pay_mana(cost: ManaCost, condition: Condition) -> Self {
         Self::Pay {
             cost: PaymentCost::Mana(cost),
-            condition: Some(condition),
+            condition: Some(Box::new(condition)),
         }
     }
 
@@ -3813,7 +3818,7 @@ impl AlternativeCost {
     pub fn exile_from_hand_off_turn(predicate: crate::predicate::CardPredicate) -> Self {
         Self::Pay {
             cost: PaymentCost::ExileFromHand(Box::new(predicate)),
-            condition: Some(Condition::not(Condition::YourTurn)),
+            condition: Some(Box::new(Condition::not(Condition::YourTurn))),
         }
     }
 
@@ -3882,7 +3887,7 @@ impl AlternativeCost {
     /// The condition under which this alternative is offered.
     pub fn condition(&self) -> Option<&Condition> {
         match self {
-            Self::Pay { condition, .. } => condition.as_ref(),
+            Self::Pay { condition, .. } => condition.as_deref(),
             _ => None,
         }
     }
@@ -4564,6 +4569,15 @@ impl PrintedCharacteristics {
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         // Modal spells declare no target until their modes are announced.
         effect_target_requirements(self.spell_effects.in_modes(&[]))
+    }
+
+    /// `target_requirements`, borrowed.
+    pub fn target_clauses(&self) -> TargetClauses<'_> {
+        effect_target_clauses(self.spell_effects.in_modes(&[]))
+    }
+
+    pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
+        effect_target_clauses(self.spell_effects.in_modes(chosen))
     }
 
     /// A Saga (CR 715.1): an enchantment with the Saga subtype.

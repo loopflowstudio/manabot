@@ -3032,13 +3032,16 @@ fn sacrifice_couples_only_when_a_mana_ability_reads_the_departing_permanent() {
             .activated_abilities
             .push(ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions {
-                    condition: Some(Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate::card_type(
-                            CardType::Artifact,
-                        ))
-                        .count(),
-                        1,
-                    )),
+                    condition: Some(
+                        Condition::at_least(
+                            ObjectSelector::each_you_control(CardPredicate::card_type(
+                                CardType::Artifact,
+                            ))
+                            .count(),
+                            1,
+                        )
+                        .into(),
+                    ),
                     ..Default::default()
                 },
                 costs: vec![PaymentCost::source(How::Tapped)],
