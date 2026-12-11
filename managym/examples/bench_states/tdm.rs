@@ -211,20 +211,24 @@ fn choose_anchor_word(env: &mut Env, name: &str, word: &str) {
 
 fn attack_with_all(env: &mut Env) {
     while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
-        let attack = actions(env)
-            .iter()
-            .position(|a| {
-                matches!(
-                    a,
-                    Action::DeclareAttacker {
-                        attack: Some(_),
-                        ..
-                    }
-                )
-            })
-            .unwrap_or(0);
-        env.step(attack as i64).unwrap();
+        attack_one(env);
     }
+}
+
+fn attack_one(env: &mut Env) {
+    let attack = actions(env)
+        .iter()
+        .position(|a| {
+            matches!(
+                a,
+                Action::DeclareAttacker {
+                    attack: Some(_),
+                    ..
+                }
+            )
+        })
+        .unwrap_or(0);
+    env.step(attack as i64).unwrap();
 }
 
 /// Activate the one renew card in the graveyard.
@@ -311,10 +315,24 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         "windcrag-attack-triggers" => {
             env = advance_to(env, ActionSpaceKind::DeclareAttacker);
             points.push(("declare".into(), env.fork().unwrap()));
-            attack_with_all(&mut env);
+            let mut last_declare = env.fork().unwrap();
+            while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                last_declare = env.fork().unwrap();
+                attack_one(&mut env);
+            }
+            points.push(("commit-attack".into(), last_declare));
             points.push(("triggers".into(), env));
         }
-        "roar-double-pt" | "revival-counter-division" => {
+        "roar-double-pt" => {
+            // The chapter triggers after the controller's next draw.
+            env = until(env, "saga chapter", |env| {
+                !env.fixture_game_mut().state.stack_objects.is_empty()
+            });
+            env = before_resolution(env, false);
+            points.push(("resolution".into(), env.fork().unwrap()));
+            points.push(("resolved".into(), settle(env)));
+        }
+        "revival-counter-division" => {
             // The chapter triggers after the controller's next draw.
             env = until(env, "saga chapter", |env| {
                 !env.fixture_game_mut().state.stack_objects.is_empty()
@@ -326,6 +344,8 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         "glacierwood-graveyard-lands" => {}
         "dragonstorm-bounce-chain" => {
             cast(&mut env, "Boulderborn Dragon");
+            env = before_resolution(env, false);
+            points.push(("resolution".into(), env.fork().unwrap()));
             env = until(env, "dragonstorm triggers", |env| {
                 let game = env.fixture_game_mut();
                 game.state
