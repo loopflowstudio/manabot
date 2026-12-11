@@ -23,6 +23,7 @@ from typing import Any, Literal, overload
 from etude.train.records import CheckpointRecord
 import numpy as np
 import torch
+from typing_extensions import deprecated
 
 from manabot.backends.torch.policy import (
     ActorCritic,
@@ -40,7 +41,7 @@ from manabot.infra.artifacts import (
     fetch_etude_checkpoint,
     materialize_artifact,
 )
-from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.infra.config import V11_REMOVAL, ModelConfig, ObservationConfig
 from manabot.model.interface import saved_readings
 from manabot.model.world import (
     checkpoint_setups,
@@ -110,6 +111,8 @@ def load_checkpoint(
 ) -> tuple[ActorCritic, ObservationSpace, BeliefCheckpointBinding | None]: ...
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 def load_checkpoint(
     path: str | StoredArtifact,
     *,
@@ -271,6 +274,8 @@ def policy_buffers(agent: torch.nn.Module) -> dict[str, np.ndarray]:
     }
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 def save_checkpoint(
     agent: ActorCritic,
     obs_space: ObservationSpace,
@@ -391,7 +396,10 @@ def load_policy(
 ) -> tuple[ActorCritic, ObservationSpace] | tuple[ScenePolicy, SceneSpace]:
     if not isinstance(path, PolicyCheckpoint):
         target = Path(path)
-        if not _is_torch_file(target) and (record := scene_metadata(target)) is not None:
+        if (
+            not _is_torch_file(target)
+            and (record := scene_metadata(target)) is not None
+        ):
             checkpoint = read_scene_checkpoint(target, record)
             return restore_scene_policy(checkpoint), checkpoint.space
     checkpoint = path if isinstance(path, PolicyCheckpoint) else read_policy(str(path))

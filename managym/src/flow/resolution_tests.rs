@@ -7,6 +7,7 @@ use crate::state::ability::TriggerSubject;
 use crate::state::ability::TurnStep;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
+use crate::state::stack_object::TargetAnswers;
 
 use std::collections::BTreeMap;
 
@@ -501,8 +502,11 @@ fn stack(
         game.push_spell_to_stack(
             game.latest_appearance(object_id).unwrap(),
             controller,
-            targets,
-            indices,
+            TargetAnswers {
+                chosen: targets,
+                clauses: indices,
+                divisions: Vec::new(),
+            },
             Default::default(),
         )
         .unwrap();
@@ -538,10 +542,12 @@ fn stack(
                 source_definition_id,
                 source_object,
                 ability_index: 0,
-                targets,
+                answers: managym_state::stack_object::TargetAnswers {
+                    chosen: targets,
+                    clauses: Vec::new(),
+                    divisions: Vec::new(),
+                },
                 attached: None,
-                target_req_indices: Vec::new(),
-                target_divisions: Vec::new(),
                 x: 0,
                 loyalty_change: None,
                 linked_set: None,
@@ -567,9 +573,11 @@ fn stack(
             source_lki: None,
             source_definition_id: Some(source_definition_id),
             ability_index: 0,
-            targets,
-            target_req_indices: indices,
-            target_divisions: Vec::new(),
+            answers: managym_state::stack_object::TargetAnswers {
+                chosen: targets,
+                clauses: indices,
+                divisions: Vec::new(),
+            },
             context: None,
             departed: None,
             player: None,
@@ -1165,9 +1173,7 @@ fn counter_spell_cannot_affect_an_ability() {
         source_lki: None,
         source_definition_id: Some(game.state[source_object].definition_id),
         ability_index: 0,
-        targets: Vec::new(),
-        target_req_indices: Vec::new(),
-        target_divisions: Vec::new(),
+        answers: Default::default(),
         context: Some(Target::StackAbility(ability)),
         departed: None,
         player: None,
@@ -10193,8 +10199,11 @@ fn preparation_resolution_coursework_unprepares_only_the_attached_creature() {
     game.push_spell_to_stack(
         game.latest_appearance(aura).unwrap(),
         player,
-        vec![Target::Permanent(permanent)],
-        vec![0],
+        TargetAnswers {
+            chosen: vec![Target::Permanent(permanent)],
+            clauses: vec![0],
+            divisions: Vec::new(),
+        },
         Default::default(),
     )
     .unwrap();
@@ -10647,13 +10656,13 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
     for departed in [false, true] {
         let (mut game, _, _) = fixture(controller);
         let mut entry = Effect::put_onto_battlefield(ObjectSelector::Remembered, false);
-        let Effect::Move { with_counter, .. } = &mut entry else {
+        let Effect::Move { with_counters, .. } = &mut entry else {
             unreachable!()
         };
-        *with_counter = Some(EntryCounters {
+        *with_counters = vec![EntryCounters {
             kind: CounterKind::PlusOnePlusOne,
             count: count.clone(),
-        });
+        }];
         stack(
             &mut game,
             Entry::Triggered,
@@ -10688,11 +10697,10 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
         else {
             panic!("expected an effect list")
         };
-        let [Effect::Move {
-            with_counter: Some(entry),
-            ..
-        }] = effects.as_slice()
-        else {
+        let [Effect::Move { with_counters, .. }] = effects.as_slice() else {
+            unreachable!()
+        };
+        let [entry] = with_counters.as_slice() else {
             unreachable!()
         };
         let expected = if departed {

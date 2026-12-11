@@ -49,6 +49,24 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
             action_overflow="first-legal",
         )
     )
+
+    def setup_position(env: Env, *, include_land: bool) -> managym.Observation:
+        env.reset()
+        env.step(0)
+        env.step(0)
+        seat = env.last_raw_obs.agent.player_index
+        engine = env._engine
+        engine.scenario_clear_hand(seat)
+        engine.scenario_force_card_in_hand(seat, "Hill Giant")
+        engine.scenario_force_card_in_hand(seat, "Shivan Dragon")
+        if include_land:
+            engine.scenario_force_card_in_hand(seat, "Mountain")
+        for land in basics:
+            for _ in range(2):
+                engine.scenario_force_battlefield(seat, land)
+        env._last_obs = engine.scenario_refresh()
+        return env._last_obs
+
     with capture_scope(CaptureScope(tmp_path)):
         env = Env(
             Match(MatchConfig(hero_deck=deck, villain_deck=deck)),
@@ -57,19 +75,9 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
             seed=213,
         )
         try:
-            env.reset()
-            env.step(0)
-            env.step(0)
-            actor = env.last_raw_obs.agent.player_index
+            raw = setup_position(env, include_land=True)
+            actor = raw.agent.player_index
             engine = env._engine
-            engine.scenario_clear_hand(actor)
-            engine.scenario_force_card_in_hand(actor, "Hill Giant")
-            engine.scenario_force_card_in_hand(actor, "Shivan Dragon")
-            engine.scenario_force_card_in_hand(actor, "Mountain")
-            for land in basics:
-                for _ in range(2):
-                    engine.scenario_force_battlefield(actor, land)
-            raw = env._last_obs = engine.scenario_refresh()
             obs = observation_arrays(space, raw)
             total_actions = len(raw.action_space.actions)
             assert obs["actions_valid"].sum() == max_actions
@@ -83,14 +91,6 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
                 == managym.ActionEnum.PRIORITY_PLAY_LAND
             )
             assert 0 <= retained < max_actions <= unrestricted < total_actions
-
-            # Score the same position with exactly the offers the policy sees.
-            prefix = json.loads(raw.toJSON())
-            del prefix["action_space"]["actions"][max_actions:]
-            prefix_obs = managym.Observation.from_json(
-                json.dumps(prefix), continuation_json=raw.continuation_json()
-            )
-            assert retained == HeuristicPlayer().act(env, prefix_obs)
             assert engine.state_digest() == before
             assert json.loads(engine.semantic_decision_frame_json()) == frame
             assert len(env.last_raw_obs.action_space.actions) == total_actions
@@ -105,6 +105,23 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
             assert engine.state_digest() != before
         finally:
             env.close()
+
+    # Score the same live position without the dropped land offer (canonical JSON
+    # strips action_space.focus and the live decision holder).
+    prefix_env = Env(
+        Match(MatchConfig(hero_deck=deck, villain_deck=deck)),
+        space,
+        Reward(RewardConfig()),
+        seed=213,
+    )
+    try:
+        prefix_raw = setup_position(prefix_env, include_land=False)
+        assert [
+            a.action_type for a in prefix_raw.action_space.actions[:max_actions]
+        ] == [a.action_type for a in raw.action_space.actions[:max_actions]]
+        assert retained == HeuristicPlayer().act(prefix_env, prefix_raw)
+    finally:
+        prefix_env.close()
     (path,) = tmp_path.glob("action-cutoff-*.json")
     report = json.loads(path.read_bytes())
     assert report["counts_by_kind"] == {

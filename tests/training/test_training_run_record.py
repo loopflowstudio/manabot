@@ -126,7 +126,11 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert config["horizon"] == 800
     assert config["reward"] == RewardConfig().model_dump(mode="json")
     resolved = config["settings"]
-    assert resolved.keys() == SelfPlay.model_fields.keys() - {"world", "match"}
+    assert resolved.keys() == SelfPlay.model_fields.keys() - {
+        "world",
+        "match",
+        "decisions",
+    }
     assert resolved["run_settings"].keys() == RunSettings.model_fields.keys()
     assert resolved["model"].keys() == ModelConfig.model_fields.keys()
     assert resolved["observation"].keys() == ObservationConfig.model_fields.keys()

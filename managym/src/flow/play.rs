@@ -14,6 +14,7 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::AbilityKey;
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
+use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
 use crate::{
@@ -181,9 +182,7 @@ impl SpellTargeting {
         spell.conspire = self.cast.conspire;
         spell.kicked = self.cast.kicked;
         spell.chosen_modes = self.chosen_modes;
-        spell.targets = self.targets.chosen;
-        spell.target_req_indices = self.targets.clauses;
-        spell.target_divisions = self.targets.divisions;
+        spell.answers = self.targets.answers;
     }
 }
 
@@ -369,6 +368,7 @@ impl CastOffer {
         Some(CastChoices {
             spending: self.spending,
             resolving: true,
+            window_keyword: self.keyword,
             leave_stack: if self.leave_stack == LeaveStack::ExileInsteadOfGraveyard
                 && !spell.types.is_instant_or_sorcery()
             {
@@ -1509,7 +1509,7 @@ impl Game {
             ..cast
         };
         let spell = self
-            .push_spell_to_stack(appearance, player, Vec::new(), Vec::new(), cast)
+            .push_spell_to_stack(appearance, player, TargetAnswers::default(), cast)
             .ok_or_else(|| AgentError("spell did not move to the stack".into()))?;
         Ok((spell.into_id(), cast))
     }
@@ -2740,6 +2740,9 @@ impl Game {
     /// The keyword a cast is recorded with (`cast_with`): its alternative
     /// cost's keyword, Warp, or the play permission's keyword.
     pub(crate) fn cast_keyword(&self, object: ObjectId, cast: CastChoices) -> Option<PlayKeyword> {
+        if cast.window_keyword.is_some() {
+            return cast.window_keyword;
+        }
         match cast.alternative {
             Some(CastAlternative::Cost(_)) => self
                 .chosen_alternative(object, cast)
@@ -3709,7 +3712,7 @@ impl Game {
             receipt.cast_with(keyword);
         }
         let paid = u32::from(receipt.total());
-        let targets = spell.targets.clone();
+        let targets = spell.answers.chosen.clone();
         spell.spent = receipt;
         let history = self.state.record_players(
             player,
@@ -3741,8 +3744,9 @@ impl Game {
         Ok(())
     }
 
-    /// Ward (CR 702.21) — each targeted permanent or player sees, once, the spell or
-    /// ability that targeted it as that object is put on the stack.
+    /// Each targeted permanent, player, or spell sees, once, the spell or
+    /// ability that targeted it as that object is put on the stack (ward,
+    /// CR 702.21).
     pub(crate) fn emit_targeted(
         &mut self,
         targets: &[Target],
@@ -3762,6 +3766,11 @@ impl Game {
                 }),
                 Target::Player(player) => self.emit(GameEvent::PlayerTargeted {
                     player,
+                    by,
+                    by_controller,
+                }),
+                Target::StackSpell(spell) => self.emit(GameEvent::SpellTargeted {
+                    spell,
                     by,
                     by_controller,
                 }),
@@ -4036,6 +4045,18 @@ impl Game {
             let asker = Asker::if_present(self.permanent_object(permanent));
             self.tap_cost_candidates(player, tap, asker, Some(permanent))
                 .count() as i32
+        } else if ability.sacrifices_mana_value_x() {
+            self.state
+                .permanents
+                .iter()
+                .enumerate()
+                .filter(|(_, slot)| {
+                    slot.as_ref()
+                        .is_some_and(|permanent| permanent.controller == player)
+                })
+                .map(|(index, _)| self.permanent_mana_value(PermanentId(index)))
+                .max()
+                .unwrap_or(-1)
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {
             let source_object = self.permanent_object(permanent);
             self.graveyard_exile_matches(player, source_object, None, predicate)
@@ -4077,8 +4098,9 @@ impl Game {
         let last = (*bounds.end()).min(*candidates.end());
         let has_targets = ability.has_target_requirements();
         let board = (ability.mana_cost.x > 0).then(|| self.layer_board());
+        let gaps = ability.sacrifices_mana_value_x();
         (first..=last)
-            .map_while(move |x| {
+            .map(move |x| {
                 let counted = ability.with_announced_x(x);
                 let Some(board) = &board else {
                     let Some(counted) = counted else {
@@ -4125,6 +4147,9 @@ impl Game {
                 };
                 payable.then_some((x, Cow::Owned(announced)))
             })
+            // Payability is monotone in every X but a mana value.
+            .take_while(move |offer| gaps || offer.is_some())
+            .flatten()
             .filter(move |(x, announced)| {
                 !has_targets
                     || self.activation_targets_available(
@@ -4448,8 +4473,7 @@ impl Game {
         &mut self,
         targeting: ActivatedTargeting,
     ) -> Result<(), AgentError> {
-        let (targets, target_req_indices, target_divisions) =
-            targeting.targets.into_compact_parts();
+        let answers = targeting.targets.into_compact_answers();
         self.begin_payment(
             targeting.player,
             Operation::Activation {
@@ -4457,9 +4481,7 @@ impl Game {
                 ability_index: targeting.ability_index,
                 ability: targeting.ability,
                 copiable_ability: targeting.copiable_ability,
-                targets,
-                target_req_indices,
-                target_divisions,
+                answers,
                 x: targeting.x,
             },
         )
@@ -4520,8 +4542,7 @@ impl Game {
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
+            answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
             effects: ability.ability.effects,
@@ -4533,7 +4554,6 @@ impl Game {
             source_definition_id,
             source_object,
             ability_index,
-            targets: Vec::new(),
             attached: self.state.permanents[permanent_id]
                 .as_ref()
                 .and_then(|p| p.attached_object()),
@@ -4576,8 +4596,7 @@ impl Game {
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
+            answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
             effects: ability.ability.effects,
@@ -4589,7 +4608,6 @@ impl Game {
             source_definition_id,
             source_object,
             ability_index,
-            targets: Vec::new(),
             attached: None,
             x,
             loyalty_change: None,

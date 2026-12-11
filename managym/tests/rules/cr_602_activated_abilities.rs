@@ -565,7 +565,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     let mut cast = s.clone();
     cast_card(&mut cast, sorcery);
     spend_colorless(&mut cast);
-    assert!(top_spell(&cast).targets.is_empty());
+    assert!(top_spell(&cast).answers.chosen.is_empty());
 
     activate_card(&mut s, sorcery, 0);
     spend_colorless(&mut s);

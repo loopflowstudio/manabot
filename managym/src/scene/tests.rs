@@ -4397,3 +4397,63 @@ fn departed_power_projects_while_damage_replacements_are_ordered() {
         }
     }
 }
+
+#[test]
+fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
+    use crate::{
+        agent::{observation_encoder::ObservationEncoderConfig, observation_rows::InputRows},
+        state::{
+            card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
+            effect::EffectDuration,
+        },
+    };
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Knight of Grace"]);
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let knight = game
+        .scenario_force_battlefield(PlayerId(1), "Knight of Grace", true)
+        .unwrap();
+    let sources = [
+        game.permanent_object(ogre).unwrap(),
+        game.permanent_object(knight).unwrap(),
+    ];
+    for source in sources {
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::Replacement(Box::new(ReplacementEffect::ModifyDamage {
+                source: DamageSource::Exact(source),
+                recipient: DamageRecipient::Matching {
+                    players: Some(crate::state::ability::Actor::You),
+                    whose: Default::default(),
+                    permanents: None,
+                    another: false,
+                },
+                kind: Default::default(),
+                transform: DamageTransform::PreventAll,
+            })),
+            EffectDuration::EndOfTurn,
+        );
+    }
+    game.refresh_priority_actions(player);
+
+    let scene = admitted_scene(&game, false);
+    let shields = scene
+        .nodes
+        .iter()
+        .filter(|node| matches!(node.data, NodeData::Effect(_)))
+        .count();
+    assert_eq!(shields, 2);
+    let observation = Observation::for_player(&game, player);
+    InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+    let shared = crate::agent::shared_effects::project(&game);
+    assert_eq!(
+        shared.len(),
+        2,
+        "shields on different sources stay separate"
+    );
+}

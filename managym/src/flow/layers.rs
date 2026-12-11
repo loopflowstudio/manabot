@@ -1116,7 +1116,7 @@ impl ReadSet {
         if let Some(CostTarget::Matching {
             whose,
             predicate,
-            per_counter,
+            per,
             ..
         }) = &modifier.target
         {
@@ -1124,7 +1124,9 @@ impl ReadSet {
                 self.fields |= CONTROL;
             }
             self.predicate(predicate);
-            self.state.counters |= per_counter.is_some();
+            if let Some(property) = per {
+                self.property(*property, false);
+            }
         }
         match &modifier.change {
             CostChange::Increase(ManaAmount::Generic(amount))

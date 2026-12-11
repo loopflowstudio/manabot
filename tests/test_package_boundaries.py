@@ -250,6 +250,7 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.threads",
     "manabot.recipes.tla_trophy_pools",
     "manabot.recipes.tla_trophy_cohort",
+    "manabot.recipes.limited_pools",
     *(
         f"manabot.tactics.{path.stem}"
         for path in sorted((REPO_ROOT / "manabot/tactics").glob("*.py"))
@@ -868,6 +869,10 @@ def test_active_training_configs_serialize_without_exclude_if() -> None:
     for cls in active_configs:
         for name, field in cls.model_fields.items():
             if cls is SelfPlay and name == "world":
+                continue
+            # compatibility: remove in 0.4.0 (retire-v11-flat)
+            # Each input family omits the other's settings, so v11 identities hold.
+            if cls is SelfPlay and name in {"observation", "decisions"}:
                 continue
             if field.exclude_if is not None:
                 violations.append(f"{cls.__name__}.{name}")

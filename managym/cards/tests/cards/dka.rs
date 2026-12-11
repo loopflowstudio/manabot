@@ -489,7 +489,7 @@ fn werewolf_ransacker_damages_the_controller_of_a_destroyed_token() {
     let [StackObject::TriggeredAbility(trigger)] = s.game().state.stack_objects.as_slice() else {
         panic!("Ransacker's triggered ability is on the stack");
     };
-    assert_eq!(trigger.targets, [Target::Permanent(thopter)]);
+    assert_eq!(trigger.answers.chosen, [Target::Permanent(thopter)]);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import warnings
 
 import pytest
 
@@ -16,6 +17,8 @@ from scripts.public_api import (
     ROOT,
     Contract,
     Symbol,
+    check_export_declarations,
+    declared_export_modules,
     deprecated_stub_lines,
     main,
     native_exports,
@@ -80,6 +83,26 @@ def test_published_symbols_come_from_their_defining_module() -> None:
                 )
 
 
+def test_published_symbols_avoid_scene_transition_prefix() -> None:
+    """Published APIs name steady-state concepts, not the retiring Scene prefix."""
+    offenders: list[str] = []
+    for mod in PUBLIC_MODULES:
+        module = import_module(mod)
+        for name in module.__all__:
+            value, warned = resolve(module, name)
+            if warned or getattr(value, "__deprecated__", False):
+                continue
+            if name.lower().startswith("scene"):
+                offenders.append(f"{mod}.{name}")
+    for name, symbol in native_exports().items():
+        if not symbol.deprecated and name.lower().startswith("scene"):
+            offenders.append(f"managym.{name}")
+    assert offenders == [], (
+        "Published APIs must not add Scene-prefixed names; name for the steady state: "
+        + ", ".join(offenders)
+    )
+
+
 def test_stub_comments_mark_only_the_deprecated_declaration() -> None:
     """Marker comments flag only the declaration they annotate."""
     sample = (
@@ -104,7 +127,37 @@ def test_stub_comments_mark_only_the_deprecated_declaration() -> None:
     assert not exports["KeepType"].members["active"].deprecated
 
     live = native_exports()
-    assert {name for name, symbol in live.items() if symbol.deprecated} == set()
+    assert {name for name, symbol in live.items() if symbol.deprecated} == {
+        "ObservationArrayLayout",
+        "ObservationBatch",
+        "ObservationColumnLayout",
+        "ObservationLayout",
+        "ObservationLimits",
+        "ObservationRead",
+        "ObservationValueLayout",
+        "decision_memory_names",
+        "encode_observation_batch",
+        "observation_layout",
+        "record_vocabulary",
+        "unrepresentable_state",
+    }
+    assert {
+        f"{name}.{member}"
+        for name, symbol in live.items()
+        if not symbol.deprecated
+        for member, value in (symbol.members or {}).items()
+        if value.deprecated
+    } == {
+        "RolloutPool.encode_active_batch",
+        "RolloutPool.set_observation_layout",
+        "RolloutPool.step_active_batch",
+        "VectorEnv.decision_memory_counts",
+        "VectorEnv.decision_memory_cursors",
+        "VectorEnv.observation_rows",
+        "VectorEnv.observations_for_players",
+        "VectorEnv.set_observation_layout",
+        "VectorEnv.step_observation_batch",
+    }
     assert not live["PlayerConfig"].members["deck"].deprecated
     assert not live["Observation"].members["validate"].deprecated
 
@@ -129,18 +182,25 @@ def test_readme_lists_the_published_exports() -> None:
 
 def test_only_published_modules_declare_exports() -> None:
     paths = {Path(*mod.split(".")).with_suffix(".py") for mod in PUBLIC_MODULES}
-    found = {
-        p.relative_to(ROOT)
-        for p in (ROOT / "manabot").rglob("*.py")
-        if "__all__" in (source := p.read_text())
-        and any(
-            isinstance(n, ast.Name)
-            and n.id == "__all__"
-            and isinstance(n.ctx, ast.Store)
-            for n in ast.walk(ast.parse(source))
-        )
-    }
-    assert found == paths
+    assert declared_export_modules(ROOT) == paths
+
+
+def test_check_export_declarations_rejects_internal_all(tmp_path: Path) -> None:
+    for mod in PUBLIC_MODULES:
+        path = tmp_path.joinpath(*mod.split(".")).with_suffix(".py")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("__all__ = []\n")
+    check_export_declarations(tmp_path)
+
+    internal = tmp_path / "manabot/recipes/internal_only.py"
+    internal.parent.mkdir(parents=True, exist_ok=True)
+    internal.write_text("__all__ = ['foo']\n")
+    with pytest.raises(
+        ValueError,
+        match=r"Internal modules off PUBLIC_MODULES must not declare __all__: "
+        r"manabot/recipes/internal_only\.py",
+    ):
+        check_export_declarations(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -254,7 +314,9 @@ def test_native_module_all_exposes_no_private_symbols() -> None:
         for name in getattr(managym._managym, "__all__", ())
         if name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
     ]
-    assert leaked == [], f"Private symbols leaked into managym._managym.__all__: {leaked}"
+    assert leaked == [], (
+        f"Private symbols leaked into managym._managym.__all__: {leaked}"
+    )
 
     pattern = re.compile(r"\.add_function\s*\(\s*wrap_pyfunction!\s*\(\s*_")
     violations = [
@@ -267,3 +329,58 @@ def test_native_module_all_exposes_no_private_symbols() -> None:
         "Register private PyO3 functions with m.setattr instead of m.add_function:\n"
         + "\n".join(violations)
     )
+
+
+def test_importing_published_modules_raises_no_deprecation() -> None:
+    """A caller who uses no v11 symbol sees no v11 warning."""
+    modules = (*PUBLIC_MODULES, "manabot.recipes.tla_trophy", "managym.replay")
+    standing = (
+        "from manabot.recipes import tla_trophy; "
+        "from manabot.training.decks import UniformDecks; import managym; "
+        "source = UniformDecks(decks=(managym.Deck({'Plains': 40}),), "
+        "sampling='uniform-independent-v1'); "
+        "tla_trophy.settings(tla_trophy.smoke_config(), deck_source=source)"
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-W",
+            "error::DeprecationWarning",
+            "-c",
+            f"import importlib; [importlib.import_module(m) for m in {modules!r}]; "
+            + standing,
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+
+
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+def test_v11_entry_points_warn_while_internal_subclasses_do_not() -> None:
+    from manabot.backends.torch.policy import ActorCritic, ObjectEncoder
+    from manabot.env import memory_store, observation
+    from manabot.infra import config
+
+    with pytest.warns(DeprecationWarning, match="v11 flat policy input"):
+        config.ObservationConfig()
+    with pytest.warns(DeprecationWarning, match="v11 flat policy input"):
+        observation.column("actions", "valid")
+    for module, name in (
+        (config, "POLICY_INPUT_VERSION"),
+        (config, "PolicyInputVersion"),
+        (memory_store, "MemoryCapacities"),
+    ):
+        with pytest.warns(DeprecationWarning, match=name):
+            getattr(module, name)
+    assert issubclass(ObjectEncoder, ActorCritic)
+    assert python_class(memory_store.Prefix).deprecated
+    assert python_class(ActorCritic).deprecated
+
+
+def test_default_action_capacity_is_the_native_one() -> None:
+    from manabot.env.decision_settings import DecisionSettings
+    from managym import ObservationLimits
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        assert DecisionSettings().max_actions == ObservationLimits().actions

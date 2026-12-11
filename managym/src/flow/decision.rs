@@ -456,10 +456,16 @@ pub struct EffectFrame {
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
-    /// Whether the scope's latest `PutCounters` placed a counter
-    /// (`Condition::CountersPut`).
+    /// Whether the scope's latest `PutCounters` placed a counter on any
+    /// permanent or player (`Condition::CountersPut`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub counters_put: bool,
+    /// The permanents among those recipients (CR 122.6). Both accumulate
+    /// across the instructions of a running `ForEachColor`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub counters_put_on: Vec<ObjectId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub iterating_colors: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -621,6 +627,8 @@ impl EffectFrame {
             selected_library_top: false,
             heads: 0,
             counters_put: false,
+            counters_put_on: Vec::new(),
+            iterating_colors: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),
@@ -722,6 +730,9 @@ impl EffectFrame {
         child.selected_revealed = false;
         child.selected_library_top = false;
         child.selected_from = from;
+        child.iterating_colors = self.iterating_colors;
+        child.counters_put = self.counters_put;
+        child.counters_put_on = self.counters_put_on.clone();
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Selection(Box::new(parent));
     }
@@ -887,6 +898,9 @@ pub struct CastOffer {
     /// Offered land cards may be played, not cast (CR 305.2).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub play_lands: bool,
+    /// The keyword each spell cast this way is recorded with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyword: Option<crate::state::permission::PlayKeyword>,
 }
 
 /// Where a [`CastOffer`]'s candidates come from.
@@ -943,6 +957,7 @@ impl CastOffer {
             leftover: Leftover::Stay,
             spending: None,
             play_lands: false,
+            keyword: None,
         }
     }
 }
@@ -1169,7 +1184,8 @@ pub struct LifeBid {
     pub totals: [u32; 2],
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, strum::EnumDiscriminants)]
+#[strum_discriminants(name(DecisionKind))]
 pub enum Decision {
     EachPlayerMay {
         player: PlayerId,
@@ -1558,6 +1574,16 @@ impl Decision {
         })
     }
 
+    /// The decision's name, without what it holds.
+    pub fn kind(&self) -> DecisionKind {
+        self.into()
+    }
+
+    /// An "each player chooses" selection (`SelectObjects` with a walk).
+    pub(crate) fn walks_each_player(&self) -> bool {
+        matches!(self, Self::SelectObjects { walk: Some(_), .. })
+    }
+
     pub fn player(&self) -> PlayerId {
         match self {
             Decision::Payment(payment) | Decision::Behold(payment) => payment.player,
@@ -1784,6 +1810,7 @@ pub struct SuspendedResolution {
 }
 
 /// A borrowed part of the retained caller chain, not a separate rules program.
+#[derive(Clone, Copy)]
 pub(crate) enum ResolutionRef<'a> {
     Frame(&'a EffectFrame),
     Decision(&'a Decision),
@@ -2411,6 +2438,10 @@ impl Game {
                             parent.moved = frame.moved;
                             parent.moved_from = frame.moved_from;
                         }
+                        if parent.iterating_colors {
+                            parent.counters_put = frame.counters_put;
+                            parent.counters_put_on = frame.counters_put_on;
+                        }
                         frame = *parent;
                         continue;
                     }
@@ -2485,7 +2516,7 @@ impl Game {
                         let ability_id = ability.id;
                         let target = Target::StackAbility(ability.id);
                         let controller = ability.controller;
-                        self.emit_targeted(&ability.targets, target, controller);
+                        self.emit_targeted(&ability.answers.chosen, target, controller);
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
                                 player: controller,
@@ -2753,7 +2784,15 @@ impl Game {
         }
         match batch.binding {
             EventBinding::CountersPut => {
-                frame.counters_put = results.iter().any(|result| result.committed);
+                frame.counters_put = (frame.iterating_colors && frame.counters_put)
+                    || results.iter().any(|result| result.committed);
+                for (event, result) in batch.events.iter().zip(results) {
+                    if let ProposedEvent::CounterChange { target, .. } = event.event {
+                        if result.committed && !frame.counters_put_on.contains(&target) {
+                            frame.counters_put_on.push(target);
+                        }
+                    }
+                }
             }
             EventBinding::None
             | EventBinding::Deaths

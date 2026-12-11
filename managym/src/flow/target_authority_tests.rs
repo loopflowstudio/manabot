@@ -5,6 +5,7 @@ use crate::state::ability::PaymentCost;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TurnStep;
 use crate::state::ability::{EntersUnder, InlineTrigger, Program, TriggerCarrier};
+use crate::state::stack_object::TargetAnswers;
 use std::collections::BTreeMap;
 
 use crate::{
@@ -667,15 +668,15 @@ fn trigger_divides_each_clause_before_offering_the_next_targets() {
         panic!("expected the announced trigger on the stack");
     };
     assert_eq!(
-        stacked.targets,
+        stacked.answers.chosen,
         [
             Target::Player(player),
             Target::Player(opponent),
             Target::Player(opponent)
         ]
     );
-    assert_eq!(stacked.target_req_indices, [0, 0, 2]);
-    assert_eq!(stacked.target_divisions, [2, 1, 4]);
+    assert_eq!(stacked.answers.clauses, [0, 0, 2]);
+    assert_eq!(stacked.answers.divisions, [2, 1, 4]);
 }
 
 #[test]
@@ -1768,7 +1769,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             transformed: false,
             attacking: false,
             under: Some(EntersUnder::Owner),
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,
@@ -2013,7 +2014,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let waiting = &root.state.trigger_placement.as_ref().unwrap().remaining[0];
-    assert!(waiting.targets.chosen.is_empty() && waiting.chosen_modes.is_empty());
+    assert!(waiting.targets.answers.chosen.is_empty() && waiting.chosen_modes.is_empty());
     assert!(Arc::ptr_eq(
         waiting.source_lki.as_ref().unwrap(),
         stacked.source_lki.as_ref().unwrap(),
@@ -2101,9 +2102,11 @@ fn pending_source_keeps_v16_field_order_and_nullable_reference() {
     pending.source_identity = Some(AbilitySource::new(source, None));
     pending.targets = crate::flow::targeting::TargetAnnouncement {
         clause: 2,
-        chosen: vec![Target::Player(PlayerId(1)), Target::Player(PlayerId(0))],
-        clauses: vec![0, 2],
-        divisions: vec![3, 1],
+        answers: TargetAnswers {
+            chosen: vec![Target::Player(PlayerId(1)), Target::Player(PlayerId(0))],
+            clauses: vec![0, 2],
+            divisions: vec![3, 1],
+        },
     };
     assert_eq!(
         serde_json::to_string(&pending).unwrap(),
@@ -2801,8 +2804,11 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         ability: Box::default(),
         copiable_ability: None,
         targets: TargetAnnouncement {
-            chosen: vec![Target::Player(PlayerId(0))],
-            clauses: vec![0],
+            answers: TargetAnswers {
+                chosen: vec![Target::Player(PlayerId(0))],
+                clauses: vec![0],
+                divisions: Vec::new(),
+            },
             ..Default::default()
         },
         x: 3,
@@ -2835,9 +2841,11 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
     );
     activation.targets = TargetAnnouncement {
         clause: 1,
-        chosen: vec![Target::Player(PlayerId(0)), Target::Player(PlayerId(1))],
-        clauses: vec![0, 1],
-        divisions: vec![0, 2],
+        answers: TargetAnswers {
+            chosen: vec![Target::Player(PlayerId(0)), Target::Player(PlayerId(1))],
+            clauses: vec![0, 1],
+            divisions: vec![0, 2],
+        },
     };
     assert_eq!(
         serde_json::to_string(&DivisionParent::Activation(activation)).unwrap(),

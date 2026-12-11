@@ -13,6 +13,7 @@ BONUS_SHEETS = {
     "throughTheAges",
     "sourceMaterial",
     "mysticalArchive",
+    "bonusSheet",
 }
 BOOSTER_SET_TYPES = {"core", "expansion", "draft_innovation", "masters"}
 # The List is a bonus slot; Assassin's Creed was sold in Beyond Boosters.
@@ -86,10 +87,7 @@ SHEETS = (
     LimitedSheet("stx", "sta", "Mystical Archive", True),
     LimitedSheet("woe", "wot", "Enchanting Tales", True),
     LimitedSheet("dft", "spg", "Special Guests", released_at="2025-02-14"),
-    LimitedSheet("tdm", "spg", "Special Guests", released_at="2025-04-11"),
     LimitedSheet("ecl", "spg", "Special Guests", released_at="2026-01-23"),
-    LimitedSheet("spm", "mar", "Marvel Universe", released_at="2025-09-26"),
-    LimitedSheet("msh", "mar", "Marvel Universe", released_at="2026-06-26"),
     LimitedSheet("trk", "sds", "Stardates"),
 )
 

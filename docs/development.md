@@ -167,8 +167,10 @@ diff. The common Rust routes appear below.
 
 Paths without a focused route follow the CI selector. Rust Tests adds
 representative rules, conformance and vector checks. Python Unit Tests or
-Integration adds four representative Python files. If the diff selects only
-CI jobs, the runner prints them and leaves the receipt absent.
+Integration adds representative Python checks (including module hygiene and the
+public API contract); Academy Integration or Protocol v1 Conformance adds module
+hygiene without building the extension. If the diff selects only CI jobs, the
+runner prints them and leaves the receipt absent.
 
 **Rust checks** run serially from `managym/` with two Cargo build jobs and two
 nextest test threads. Card targets share one invocation. The verifier and CI

@@ -11,7 +11,7 @@ from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import BACKEND
 from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.infra.config import ObservationConfig
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import canonical_sha256
 from manabot.policy.checkpoint import (
     UnsupportedPolicy,
@@ -52,9 +52,8 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     ]
     env = managym.Env(seed=609)
     env.reset(players)
-    space = SceneSpace.from_config(
-        ObservationConfig(max_actions=64, action_overflow="first-legal"),
-        card_frames=card_frames,
+    space = SceneSpace(
+        DecisionSettings(max_actions=64, action_overflow="first-legal"), card_frames
     )
     policy = ScenePolicy(
         16, 2, depth=1, encoder="gru", space=space, card_frames=card_frames

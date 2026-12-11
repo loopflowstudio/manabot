@@ -22,7 +22,7 @@ from torch import Tensor
 
 from manabot.backends.torch import rl, rollout
 from manabot.backends.torch.arrays import from_numpy, to_numpy
-from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.learner import Learner, execution_spans
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -32,6 +32,11 @@ from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import SceneRows
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
+from manabot.training.updates.cohort_telemetry import (
+    CohortSums,
+    add_cohort_rows,
+    cohort_diagnostics,
+)
 from manabot.training.updates.decision_weights import (
     actor_term,
     batch_weights,
@@ -155,28 +160,6 @@ def _teacher_targets(
         return teacher_logs, teacher_value_targets
 
 
-def _execution_spans(
-    count: int, rows: int, *budgets: tuple[np.ndarray, int]
-) -> list[tuple[int, int]]:
-    """Greedy contiguous [start, stop) chunks of at most `rows` of `count` rows.
-
-    Each budget is (per-row sizes, limit per chunk). A chunk always takes one
-    row, so an oversized row runs alone.
-    """
-    totals = [(np.cumsum(np.r_[0, sizes]), limit) for sizes, limit in budgets]
-    spans: list[tuple[int, int]] = []
-    start = 0
-    while start < count:
-        stop = min(start + rows, count)
-        for total, limit in totals:
-            fits = np.searchsorted(total, total[start] + limit, side="right") - 1
-            stop = min(stop, int(fits))
-        stop = max(stop, start + 1)
-        spans.append((start, stop))
-        start = stop
-    return spans
-
-
 def update_damped_iteration(
     learner: Learner[ActorCritic | ScenePolicy],
     batch: RolloutBatch,
@@ -187,6 +170,7 @@ def update_damped_iteration(
     teacher: ActorCritic | None = None,
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
+    row_cohorts: np.ndarray | None = None,
 ) -> UpdateDiagnostics:
     """`learning.epochs` passes (default 1) grouped by native stream count, with frozen targets.
 
@@ -336,6 +320,7 @@ def update_damped_iteration(
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
     )
+    cohort_sums = None if row_cohorts is None else CohortSums(row_cohorts, normalized)
     teacher_admitted = (
         AdmittedRollout(teacher, batch)
         if teacher_active and teacher is not None
@@ -378,7 +363,7 @@ def update_damped_iteration(
         skipped_per_epoch = len(boundaries) + 1 - len(batches)
         # Every epoch reuses these spans, so teacher targets keep their row groups.
         batch_spans = [
-            _execution_spans(
+            execution_spans(
                 len(rows),
                 learner.execution_rows or len(rows),
                 *((sizes[rows], limit) for sizes, limit in graph_budgets),
@@ -462,6 +447,7 @@ def update_damped_iteration(
                         logs, log_partition = rl.policy_logs_and_partition(
                             logits, valid, check_numerics=False
                         )
+                        row_losses: list[Tensor] = []
                         loss, policy_loss, value_loss = minibatch_objective(
                             logits,
                             value_logits,
@@ -489,6 +475,7 @@ def update_damped_iteration(
                             logs=logs,
                             log_partition=log_partition,
                             check_numerics=False,
+                            observe_rows=lambda *rows: row_losses.extend(rows),
                         )
 
                     with track("Minibatch diagnostics"), torch.no_grad():
@@ -556,6 +543,19 @@ def update_damped_iteration(
 
                             checks.append(check_log_ratio)
                         magnet_logs = rl.reference_logs(reference, valid)
+                        row_entropy = rl.entropy(logs, valid)
+                        row_collection_kl = rl.reverse_kl(logs, behavior_logs, valid)
+                        if cohort_sums is not None and epoch == learning.epochs - 1:
+                            policy_rows, value_rows = row_losses
+                            add_cohort_rows(
+                                cohort_sums,
+                                rows_host,
+                                actor_mask=actor_mask,
+                                policy=policy_rows,
+                                value=value_rows,
+                                entropy=row_entropy,
+                                collection_kl=row_collection_kl,
+                            )
                         metrics = dict(
                             loss=loss,
                             value_loss=value_loss,
@@ -598,10 +598,8 @@ def update_damped_iteration(
                             evidence,
                             metrics,
                             row_metrics=dict(
-                                entropy=rl.entropy(logs, valid).mean(),
-                                collection_kl=rl.reverse_kl(
-                                    logs, behavior_logs, valid
-                                ).mean(),
+                                entropy=row_entropy.mean(),
+                                collection_kl=row_collection_kl.mean(),
                                 reference_kl=rl.reverse_kl(
                                     logs, magnet_logs, valid
                                 ).mean(),
@@ -651,4 +649,6 @@ def update_damped_iteration(
                 diagnostics["optimizer_exposures"] += len(logical_rows)
                 diagnostics["actor_exposures"] += actor_count
                 diagnostics["critic_exposures"] += len(logical_rows)
+    if cohort_sums is not None:
+        diagnostics["cohort"] = cohort_diagnostics(cohort_sums)
     return diagnostics

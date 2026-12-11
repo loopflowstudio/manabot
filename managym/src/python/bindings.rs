@@ -2908,6 +2908,14 @@ pub struct PyObservation {
     pub recent_events: Vec<PyEventData>,
     pub decision_memory: crate::agent::decision_memory::DecisionLog,
     pub policy_history: crate::agent::policy_history::HistoryWindow,
+    /// `Observation::decision`, kept so a live observation can still be
+    /// handed to the built-in heuristic.
+    decision: Option<
+        Box<(
+            managym_engine::decision_view::DecisionHolder,
+            managym_engine::decision_view::PendingPrograms,
+        )>,
+    >,
 }
 
 impl From<Observation> for PyObservation {
@@ -2951,6 +2959,7 @@ impl From<Observation> for PyObservation {
             policy_history: value.policy_history,
             decision_memory: value.decision_memory,
             continuation: value.continuation,
+            decision: value.decision,
             recent_events: value
                 .recent_events
                 .into_iter()
@@ -3001,6 +3010,7 @@ impl From<PyObservation> for Observation {
                 .collect(),
             policy_history: value.policy_history,
             decision_memory: value.decision_memory,
+            decision: value.decision,
             continuation: value.continuation,
             recent_events: value
                 .recent_events
@@ -4184,6 +4194,18 @@ impl PyEnv {
             .map_err(map_agent_err)
     }
 
+    /// The decision view's board for the Academy surface projection.
+    #[pyo3(name = "_decision_board")]
+    fn decision_board(&self, viewer: usize) -> PyResult<PyObservation> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        Ok(PyObservation::from(
+            env.decision_board(viewer).map_err(map_agent_err)?,
+        ))
+    }
+
     /// Return a fixed-viewer projection even when another player now acts.
     fn observation_for_player(&self, player_index: usize) -> PyResult<PyObservation> {
         let env = self
@@ -5022,8 +5044,12 @@ fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> 
 /// State in `obs` the policy input cannot represent, if any (see
 /// `observation_encoder::unrepresentable_state`); every encoder refuses it.
 #[pyfunction]
-fn unrepresentable_state(obs: PyObservation) -> Option<String> {
-    crate::agent::observation_encoder::unrepresentable_state(&Observation::from(obs))
+fn unrepresentable_state(py: Python<'_>, obs: PyObservation) -> PyResult<Option<String>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "unrepresentable_state")?;
+    Ok(crate::agent::observation_encoder::unrepresentable_state(
+        &Observation::from(obs),
+    ))
 }
 
 fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::AuthoredSetup> {
@@ -5148,8 +5174,10 @@ type RecordNameRow = (&'static str, String, i32, Option<u16>, Option<i32>);
 /// Every name the fact and shared-effect encoders hash; the token is the
 /// learning token card text uses for the same concept, or `None`.
 #[pyfunction]
-fn record_vocabulary() -> Vec<RecordNameRow> {
-    crate::agent::record_vocabulary::record_names()
+fn record_vocabulary(py: Python<'_>) -> PyResult<Vec<RecordNameRow>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "record_vocabulary")?;
+    Ok(crate::agent::record_vocabulary::record_names()
         .into_iter()
         .map(|name| {
             (
@@ -5160,7 +5188,7 @@ fn record_vocabulary() -> Vec<RecordNameRow> {
                 name.token.map(|(_, value)| value),
             )
         })
-        .collect()
+        .collect())
 }
 
 /// Runtime program tokens, as (kind, name, value).
@@ -5174,8 +5202,10 @@ fn runtime_tokens() -> Vec<(u16, String, i32)> {
 
 /// Decision-memory names and their stable hashes in the token namespace.
 #[pyfunction]
-fn decision_memory_names() -> Vec<(String, i32)> {
-    crate::agent::decision_memory::decision_memory_names()
+fn decision_memory_names(py: Python<'_>) -> PyResult<Vec<(String, i32)>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "decision_memory_names")?;
+    Ok(crate::agent::decision_memory::decision_memory_names())
 }
 
 /// The world pool by its public name (`"world"`, the only pool).

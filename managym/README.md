@@ -196,8 +196,8 @@ Failures raise `AcademyLaunchError` with a `code`. See
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool, and
 `managym.format.BoosterCollation.of_set(set_code, arena=...)` to open seeded
 paper or Arena booster packs (`open_packs`) and sealed pools (`open_sealed`).
-For collated sets (`fdn`, `tla`, `fra`, `vow`, `hob`, `fin`),
-`Limited.of_boosters` reads booster membership from the set's collation:
+For sets with a checked-in [collation](cards/src/collation/),
+`Limited.of_boosters` reads booster membership from it:
 `["fra"]` includes all 285 main-set cards and 10 Special Guests, `["fdn"]`
 includes Foundations and its Special Guests, `["tla"]` includes Avatar and its
 TLE Source Material cards, and `["hob"]` includes all 193 Hobbit Play Booster
@@ -1720,6 +1720,18 @@ stateless policy observation, use
 pass through the same canonical validator as retained decision captures.
 Neither input creates an executable decision binding.
 
+
+> **0.3.4 deprecation notice:** The v11 flat-layout bindings described below
+> (`ObservationLimits`, `ObservationLayout`, `observation_layout`,
+> `ObservationBatch`, `encode_observation_batch`, `ObservationRead`,
+> `ObservationValueLayout`, `ObservationColumnLayout`, `ObservationArrayLayout`,
+> `record_vocabulary`, `decision_memory_names`, `unrepresentable_state`, and
+> the flat-layout methods on `VectorEnv` and `RolloutPool`) emit
+> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`, when
+> the Scene API is published. `Env`, `VectorEnv`, `RolloutPool`, `Observation`,
+> `ObservationCapacity`, `policy_action_count`, token catalogs, and
+> `Env`/`Observation`/`GameSnapshot` decision-memory capture remain
+> non-deprecated.
 
 All fourteen policy-input row capacities are configured through
 `managym.ObservationLimits` (256 permanents per player, 1024 relations, 2048

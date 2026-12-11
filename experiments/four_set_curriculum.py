@@ -91,6 +91,7 @@ def training_decks() -> UniformDecks:
 def train(config: Config) -> None:
     settings = tla_trophy.settings(
         config,
+        scene=None,
         deck_source=training_decks(),
         deck_schedule=deck_schedule(config.arm, config.updates),
     )
@@ -123,6 +124,7 @@ def training_jobs(
             revision=revision,
             seeds=SEEDS,
             inputs=tuple(corpus_input(pop) for pop in POPULATIONS if pop != "TLA"),
+            resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
         )
         for arm in ARMS
     ]

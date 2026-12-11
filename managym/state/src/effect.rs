@@ -22,7 +22,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use super::{
     ability::{Ability, DamageKind, EffectValue},
     card::{
-        ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keywords,
+        ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, DamageSource, Keywords,
         PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
@@ -936,6 +936,9 @@ pub enum EffectDuration {
     /// "Until end of combat": ends as the end of combat step ends, or in the
     /// cleanup step if combat never ended (CR 511.3, 514.2).
     EndOfCombat,
+    /// "Until you lose control of [it]" (CR 702.62a): ends once someone other
+    /// than the record controller controls the affected permanent.
+    WhileYouControlAffected,
 }
 
 impl EffectDuration {
@@ -945,7 +948,8 @@ impl EffectDuration {
             Self::WhileYouControlSource
             | Self::WhileSourceOnBattlefield
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
-            Self::EndOfTurn
+            Self::WhileYouControlAffected
+            | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite
             | Self::UntilYourNextTurn
@@ -1057,6 +1061,8 @@ struct EffectRecordsInner {
     has_copy: bool,
     has_card_ability: bool,
     has_replacement: bool,
+    /// A prevention shield watches one exact damage source (CR 615.12).
+    has_exact_damage_source: bool,
 }
 
 impl PartialEq for EffectRecords {
@@ -1091,7 +1097,18 @@ impl EffectRecordsInner {
                 self.has_card_ability = true;
             }
             Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
-            Modification::Replacement(_) => self.has_replacement = true,
+            Modification::Replacement(ref effect) => {
+                self.has_replacement = true;
+                if matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        source: DamageSource::Exact(_),
+                        ..
+                    }
+                ) {
+                    self.has_exact_damage_source = true;
+                }
+            }
             _ => {}
         }
         self.records.push(record);
@@ -1265,6 +1282,36 @@ impl EffectRecords {
 
     /// Keep the records `keep` accepts, in order, and rebuild the index.
     /// Leaves a shared table untouched when every record is kept.
+    /// CR 400.7a: a prevention effect watching a permanent spell as a source
+    /// of damage keeps watching the permanent it becomes.
+    pub fn retarget_damage_source(&mut self, spell: ObjectId, permanent: ObjectId) {
+        if !self
+            .inner
+            .as_ref()
+            .is_some_and(|inner| inner.has_exact_damage_source)
+        {
+            return;
+        }
+        let watched = DamageSource::Exact(spell);
+        let watches = |record: &ContinuousEffect| {
+            matches!(&record.modification, Modification::Replacement(effect)
+                if matches!(&**effect, ReplacementEffect::ModifyDamage { source, .. }
+                    if *source == watched))
+        };
+        if !self.iter().any(watches) {
+            return;
+        }
+        for record in &mut self.write().records {
+            if let Modification::Replacement(effect) = &mut record.modification {
+                if let ReplacementEffect::ModifyDamage { source, .. } = &mut **effect {
+                    if *source == watched {
+                        *source = DamageSource::Exact(permanent);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn retain(&mut self, mut keep: impl FnMut(&ContinuousEffect) -> bool) {
         let Some(shared) = self.inner.as_ref() else {
             return;

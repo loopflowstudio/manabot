@@ -42,8 +42,8 @@ use crate::{
         },
         binding::ZoneSelection,
         card::{
-            CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
-            StaticAbility,
+            CardDefId, CardType, CardTypes, DamageSource, Keyword, PrintedCharacteristics,
+            ReplacementEffect, SourceQuality, StaticAbility,
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
@@ -202,6 +202,7 @@ pub(crate) fn matches_source_quality(
         SourceQuality::ChosenColor => false,
         // A relation between controllers, never a characteristic.
         SourceQuality::Opponents => false,
+        SourceQuality::Monocolored => colors.count_ones() == 1,
         SourceQuality::Color(Color::Colorless) => colors == 0,
         SourceQuality::Color(color) => colors & color.bit() != 0,
         SourceQuality::CardType(kind) => has_type(kind),
@@ -2317,6 +2318,16 @@ impl Game {
                     _ => None,
                 })
             }
+            PlayerSelector::OwnerOf(what) => {
+                let owned = self.select(what, frame?);
+                let seats = both().map(|seat| {
+                    owned
+                        .iter()
+                        .any(|object| self.object_owner(*object) == Some(seat))
+                        .then_some(seat)
+                });
+                return Some(seats.into_iter().flatten());
+            }
             PlayerSelector::TargetController => self.controller_of_target(frame?.primary_target()),
             PlayerSelector::TriggeringController => self.controller_of_target(frame?.context),
         };
@@ -2519,6 +2530,16 @@ impl Game {
             (ObjectSelector::Union(members), _) => {
                 select_union(members, |member| self.continuous_affected(member, frame))
             }
+            // "Exile it ... it gains suspend": the card just exiled.
+            (ObjectSelector::Moved, _) => self
+                .select(what, frame)
+                .into_iter()
+                .filter(|&object| {
+                    self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+                        || self.lookup_current_permanent(object).is_ok()
+                })
+                .map(Affected::Object)
+                .collect(),
             _ => match frame.slots(what) {
                 // A continuous effect may name a graveyard card (embalm).
                 Some(slots) => slots
@@ -2604,6 +2625,34 @@ impl Game {
             }
         }
         match effect {
+            Effect::ChooseDamageSource { effects } => {
+                let candidates: Vec<ObjectId> = self
+                    .damage_source_choices()
+                    .into_iter()
+                    .map(|(offered, _)| offered)
+                    .collect();
+                if candidates.is_empty() {
+                    return None;
+                }
+                Some(Decision::SelectObjects {
+                    origin: SelectionOrigin::Other,
+                    player: frame.controller,
+                    from: None,
+                    pool: candidates.clone(),
+                    look: None,
+                    candidates,
+                    selected: Vec::new(),
+                    max_total_mana_value: None,
+                    slots: None,
+                    min: 1,
+                    max: 1,
+                    distinct_names: false,
+                    may: false,
+                    walk: None,
+                    effects: effects.clone(),
+                    if_declined: Vec::new(),
+                })
+            }
             Effect::ApplyContinuous {
                 affected,
                 modification,
@@ -2614,6 +2663,26 @@ impl Game {
                     return None;
                 }
                 let modification = match (modification, frame.chosen_value.as_deref()) {
+                    (Modification::Replacement(effect), _)
+                        if matches!(
+                            **effect,
+                            ReplacementEffect::ModifyDamage {
+                                source: DamageSource::Selected,
+                                ..
+                            }
+                        ) =>
+                    {
+                        let chosen = *frame.selected.first()?;
+                        let (_, pinned) = self
+                            .damage_source_choices()
+                            .into_iter()
+                            .find(|(offered, _)| *offered == chosen)?;
+                        let mut effect = effect.clone();
+                        if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
+                            *source = DamageSource::Exact(pinned);
+                        }
+                        Modification::Replacement(effect)
+                    }
                     (
                         Modification::SetChosenColor,
                         Some(crate::state::permanent::ValueChoice::Color(color)),
@@ -2691,6 +2760,10 @@ impl Game {
                 None
             }
             Effect::PutCounters { on, kind, amount } => {
+                if !frame.iterating_colors {
+                    frame.counters_put = false;
+                    frame.counters_put_on.clear();
+                }
                 let put = |recipient, count| {
                     ProposedEvent::put_counters(recipient, *kind, count, frame.controller)
                 };
@@ -2913,7 +2986,7 @@ impl Game {
                 attacking,
                 attacking_player,
                 under,
-                with_counter,
+                with_counters,
                 entry_modifications,
                 linked,
                 attach_to,
@@ -2962,7 +3035,7 @@ impl Game {
                     }
                 };
                 let mut counters = Counters::default();
-                if let Some(entry) = with_counter {
+                for entry in with_counters {
                     counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
                 }
                 let entry_modifications = (!entry_modifications.is_empty()).then(|| {
@@ -3167,6 +3240,16 @@ impl Game {
             } => {
                 let permanents = self.selected_permanents(from, frame);
                 let mut remaining = self.effect_value(count, frame);
+                // A card in exile keeps counters too (CR 122.1, 702.62a).
+                if permanents.is_empty() && !self.state.object_counters.is_empty() {
+                    if let Some(kind) = *chosen {
+                        for object in self.select(from, frame) {
+                            frame.counters_removed +=
+                                self.remove_exiled_counters(object, kind, remaining);
+                        }
+                        return None;
+                    }
+                }
                 if let Some(kind) = *chosen {
                     for &id in &permanents {
                         let present = |game: &Self| {
@@ -5056,6 +5139,32 @@ impl Game {
                 }
                 None
             }
+            Effect::ForEachColor { effects } => {
+                let color = match frame.chosen_value.as_deref() {
+                    Some(ValueChoice::Color(color)) => Some(*color),
+                    _ => None,
+                };
+                frame.counters_put = false;
+                frame.counters_put_on.clear();
+                // Build the queue backwards, as `ForPlayer` does.
+                frame.queue.push_front(Effect::BindColor {
+                    color,
+                    iterating: false,
+                });
+                for color in Color::COLORS.into_iter().rev() {
+                    frame.prepend_effects(effects.iter().cloned());
+                    frame.queue.push_front(Effect::BindColor {
+                        color: Some(color),
+                        iterating: true,
+                    });
+                }
+                None
+            }
+            Effect::BindColor { color, iterating } => {
+                frame.chosen_value = color.map(|color| Box::new(ValueChoice::Color(color)));
+                frame.iterating_colors = *iterating;
+                None
+            }
             Effect::RestoreController(player) => {
                 frame.resolve_for(*player);
                 None
@@ -5354,12 +5463,10 @@ impl Game {
                         Program::Modes(modes) => modes.modes.as_mut_slice(),
                     };
                     for instruction in lists.iter_mut().flatten() {
-                        if let Effect::Move {
-                            with_counter: Some(entry),
-                            ..
-                        } = instruction
-                        {
-                            bind_departed_source(&mut entry.count, &env);
+                        if let Effect::Move { with_counters, .. } = instruction {
+                            for entry in with_counters {
+                                bind_departed_source(&mut entry.count, &env);
+                            }
                         }
                     }
                 }
@@ -5674,7 +5781,7 @@ impl Game {
                             transformed: false,
                             attacking: false,
                             under: Some(EntersUnder::Owner),
-                            with_counter: None,
+                            with_counters: Vec::new(),
                             entry_modifications: Vec::new(),
                             linked: None,
                             attacking_player: None,
@@ -5916,6 +6023,7 @@ impl Game {
             leftover,
             spending: window.spending,
             play_lands: window.play_lands,
+            keyword: window.keyword,
         };
         if self.resolution_window_open(player, &offer) {
             return Some(Decision::CastDuringResolution {
@@ -6237,11 +6345,13 @@ impl Game {
                 })
                 .collect(),
             ObjectSelector::Moved
+            | ObjectSelector::CountersPutThisWay
             | ObjectSelector::CardsThisWay
             | ObjectSelector::DamagedThisWay
             | ObjectSelector::Selected
             | ObjectSelector::Unselected => (match what {
                 ObjectSelector::Moved => &frame.moved,
+                ObjectSelector::CountersPutThisWay => &frame.counters_put_on,
                 ObjectSelector::CardsThisWay => &frame.this_way,
                 ObjectSelector::DamagedThisWay => &frame.damaged,
                 ObjectSelector::Selected => &frame.selected,
@@ -6672,7 +6782,7 @@ impl Game {
                     spell.cast_from == ZoneType::Hand && self.state.card_of(object).is_some();
                 spec.targets_permanent.as_deref().is_none_or(|clause| {
                     self.with_layer_board(|board| {
-                        spell.targets.iter().any(|target| match *target {
+                        spell.answers.chosen.iter().any(|target| match *target {
                             Target::Permanent(id) => {
                                 self.state
                                     .permanents
@@ -6690,7 +6800,7 @@ impl Game {
                         controller,
                         spell.controller,
                         self.state[object].owner,
-                        spell.targets.len(),
+                        spell.answers.chosen.len(),
                         Some(cast_from_owners_hand),
                     )
                     .any(|predicate| {

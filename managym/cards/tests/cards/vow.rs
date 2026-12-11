@@ -4138,7 +4138,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     transformed: false,
                     attacking: true,
                     under: None,
-                    with_counter: None,
+                    with_counters: Vec::new(),
                     entry_modifications: Vec::new(),
                     linked: None,
                     attacking_player: None,
@@ -12239,7 +12239,7 @@ fn chandra_untargeted_first_ability_can_be_responded_to() {
     activate(&mut s, chandra, 0);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     assert_eq!(stack_len(&s), 1);
-    assert_eq!(inspect::top_activation(&s).targets.len(), 0);
+    assert_eq!(inspect::top_activation(&s).answers.chosen.len(), 0);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 
     s.pass_priority();

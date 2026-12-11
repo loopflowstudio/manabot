@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
 from typing import TYPE_CHECKING, Final
 
+import numpy as np
 import torch
 from torch import Tensor, nn
 
@@ -275,6 +276,28 @@ class Learner[M: nn.Module]:
         if first:
             self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
+
+
+def execution_spans(
+    count: int, rows: int, *budgets: tuple[np.ndarray, int]
+) -> list[tuple[int, int]]:
+    """Greedy contiguous [start, stop) chunks of at most `rows` of `count` rows.
+
+    Each budget is (per-row sizes, limit per chunk). A chunk always takes one
+    row, so an oversized row runs alone.
+    """
+    totals = [(np.cumsum(np.r_[0, sizes]), limit) for sizes, limit in budgets]
+    spans: list[tuple[int, int]] = []
+    start = 0
+    while start < count:
+        stop = min(start + rows, count)
+        for total, limit in totals:
+            fits = np.searchsorted(total, total[start] + limit, side="right") - 1
+            stop = min(stop, int(fits))
+        stop = max(stop, start + 1)
+        spans.append((start, stop))
+        start = stop
+    return spans
 
 
 def squared_sums(tensors: Iterable[Tensor]) -> Tensor:

@@ -64,24 +64,35 @@ impl PlayerPolicy {
         matches!(self, Self::Heuristic { .. })
     }
 
+    /// Answer `env`'s current decision for `obs`'s chooser from a live
+    /// observation.
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
     pub fn select_action(self, env: &mut Env, obs: &Observation) -> Result<i64, AgentError> {
-        let index = self.select_for_step(env, obs)?;
+        let index = match self {
+            Self::Heuristic { max_actions } => {
+                env.heuristic(obs.agent.player_index as usize)
+                    .select_action(obs, max_actions.map(|max| max as usize))? as i64
+            }
+            Self::Agent | Self::Random => {
+                self.select_for_step(env, obs.agent.player_index as usize)?
+            }
+        };
         env.forget_provenance();
         Ok(index)
     }
 
-    pub(super) fn select_for_step(
-        self,
-        env: &mut Env,
-        obs: &Observation,
-    ) -> Result<i64, AgentError> {
+    /// Answer the current decision for built-in seat `chooser`, reading the
+    /// game's `DecisionView` and building no v11 observation.
+    pub(super) fn select_for_step(self, env: &mut Env, chooser: usize) -> Result<i64, AgentError> {
         match self {
             Self::Agent => Err(AgentError("agent requires an external action".into())),
             Self::Random => Ok(env.sample_action_index()? as i64),
-            Self::Heuristic { max_actions } => env.heuristics[obs.agent.player_index as usize]
-                .get_or_insert_with(Default::default)
-                .select_action(obs, max_actions.map(|max| max as usize))
-                .map(|index| index as i64),
+            Self::Heuristic { max_actions } => {
+                let view = env.decision_view(chooser)?;
+                env.heuristic(chooser)
+                    .select_action_from_view(&view, max_actions.map(|max| max as usize))
+                    .map(|index| index as i64)
+            }
         }
     }
 }

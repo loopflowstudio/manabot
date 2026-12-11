@@ -11348,7 +11348,7 @@
                   "effect": "Move",
                   "what": "This",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "finality"}
+                  "with_counters": [{"kind": "finality"}]
                 }
               ]
             }

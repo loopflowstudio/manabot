@@ -3246,7 +3246,7 @@
                   "what": "This",
                   "to": "Battlefield",
                   "under": "Owner",
-                  "with_counter": {"kind": "minus_one_minus_one"}
+                  "with_counters": [{"kind": "minus_one_minus_one"}]
                 }
               ]
             }
@@ -7803,7 +7803,7 @@
                             "what": "This",
                             "to": "Battlefield",
                             "under": "Owner",
-                            "with_counter": {"kind": "minus_one_minus_one"}
+                            "with_counters": [{"kind": "minus_one_minus_one"}]
                           }
                         ]
                       }
