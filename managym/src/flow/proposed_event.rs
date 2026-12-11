@@ -462,6 +462,7 @@ impl TokenSource {
                         &row.printed,
                         ObjectKind::Token,
                         source.as_ref(),
+                        0,
                     )
                 }),
             Self::Copy { values, exceptions } => {
@@ -469,7 +470,7 @@ impl TokenSource {
                 for exception in exceptions {
                     exception.apply(face.to_mut());
                 }
-                predicate.matches_printed_spell(&face, ObjectKind::Token, source.as_ref())
+                predicate.matches_printed_spell(&face, ObjectKind::Token, source.as_ref(), 0)
             }
         }
     }

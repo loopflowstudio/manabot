@@ -95,6 +95,21 @@
     "text_box": "Add two mana in any combination of colors.\nDraw a card."
   },
   {
+    "key": "shm.painters_servant",
+    "scryfall_id": "be407a81-b25a-4e5d-845e-be0cc0d18db8",
+    "name": "Painter's Servant",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 1,
+    "toughness": 3,
+    "statics": [
+      {"static": "Continuous", "scope": "AllObjects", "modifications": ["AddChosenColor"]}
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
+    "text_box": "As Painter's Servant enters, choose a color.\nAll cards that aren't on the battlefield, spells, and permanents are the chosen color in addition to their other colors."
+  },
+  {
     "key": "shm.plague_of_vermin",
     "scryfall_id": "231613d6-d3b8-4b41-bc93-4d5da3fec5d0",
     "name": "Plague of Vermin",

@@ -2337,7 +2337,16 @@ impl Game {
             x: spell.x,
             cast_from: spell.cast_from,
             spent: spell.spent.clone(),
-            colors: object.colors(),
+            colors: {
+                let mut colors = object.colors();
+                let added = self.global_added_colors();
+                colors.extend(
+                    crate::state::mana::Color::COLORS
+                        .into_iter()
+                        .filter(|c| added & c.bit() != 0),
+                );
+                colors
+            },
             targets: spell.targets.clone(),
         }
     }

@@ -139,6 +139,13 @@ fn types_mask(types: &CardTypes) -> u16 {
 }
 
 impl TargetingSource {
+    /// This source with the colors a global color addition gives every
+    /// spell (Painter's Servant, CR 613.1e).
+    pub(crate) fn with_added_colors(mut self, added: u8) -> Self {
+        self.colors |= added;
+        self
+    }
+
     pub(crate) fn printed(controller: PlayerId, face: &PrintedCharacteristics) -> Self {
         Self {
             controller,
@@ -355,6 +362,7 @@ impl<'a> GameValueEnv<'a> {
                 None,
                 false,
                 None,
+                0,
             )
         })
     }
@@ -975,6 +983,7 @@ impl Game {
             }
         } else {
             TargetingSource::printed(controller, self.state.source_base(source).1)
+                .with_added_colors(self.global_added_colors())
         }
     }
 

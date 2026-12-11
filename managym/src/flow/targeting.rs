@@ -293,6 +293,7 @@ impl Game {
         let targeting = match spell {
             Some((object, cast)) => {
                 TargetingSource::printed(player, cast.spell(&self.state[object]))
+                    .with_added_colors(self.global_added_colors())
             }
             None => self.targeting_source(player, identity.object()),
         };

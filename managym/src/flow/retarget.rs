@@ -111,7 +111,10 @@ impl Game {
         let source = stacked.effect_source()?;
         let targeting = face.map_or_else(
             || self.targeting_source(controller, source.object()),
-            |face| TargetingSource::printed(controller, face),
+            |face| {
+                TargetingSource::printed(controller, face)
+                    .with_added_colors(self.global_added_colors())
+            },
         );
         let fits = |target, requirement: &TargetRequirement| match face {
             Some(face) => self.target_fits_pending_spell_clause(
@@ -562,7 +565,8 @@ impl Game {
             return Vec::new();
         }
         let requirements = self.stack_target_requirements(&stacked, Some(&face));
-        let targeting = TargetingSource::printed(controller, &face);
+        let targeting = TargetingSource::printed(controller, &face)
+            .with_added_colors(self.global_added_colors());
         candidates
             .into_iter()
             .filter(|&target| {

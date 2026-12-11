@@ -906,6 +906,7 @@ impl SpellSnapshot {
             None,
             false,
             None,
+            0,
         )
     }
 }

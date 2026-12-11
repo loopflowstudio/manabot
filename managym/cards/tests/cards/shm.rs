@@ -439,3 +439,78 @@ fn faerie_macabre_discards_itself_to_exile_graveyard_cards() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate_card(&s, card));
 }
+
+/// Painter's Servant adds its chosen color to every permanent (keeping the
+/// colors it has, CR 613.1e) and to itself, and stops when it leaves.
+#[test]
+fn painters_servant_adds_its_chosen_color_to_permanents_and_leaves_with_it() {
+    use crate::support::inspect::card_of;
+    use managym::state::{mana::Color, permanent::ValueChoice, zone::ZoneType};
+    let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    s.game_mut().state.permanents[servant]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let colors = |s: &crate::support::game::Scenario, id| {
+        s.game()
+            .characteristics(id)
+            .colors
+            .iter()
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    let ogre_colors = colors(&s, ogre);
+    assert!(ogre_colors.contains(&Color::Red) && ogre_colors.contains(&Color::Blue));
+    assert_eq!(colors(&s, servant), vec![Color::Blue]);
+
+    let object = card_of(&s, servant);
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(colors(&s, ogre), vec![Color::Red]);
+}
+
+/// Cards outside the battlefield are the chosen color too: a prohibition on
+/// casting blue spells stops a red spell in hand, and only while the Servant
+/// is out (CR 611.3a).
+#[test]
+fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
+    use crate::support::{game::move_to_hand, inspect::card_of, play::castable};
+    use managym::state::{
+        ability::Actor, card::StaticAbility, effect::Modification, mana::Color,
+        permanent::ValueChoice, predicate::CardPredicate, zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre", "Rolling Thunder"]);
+    let warden = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let warden_card = card_of(&s, warden);
+    s.game_mut().state[warden_card].statics = vec![StaticAbility::PlayerHas {
+        who: Actor::Opponent,
+        modification: Box::new(Modification::CantCast(Box::new(CardPredicate {
+            colors_any: [Color::Blue].into_iter().collect(),
+            ..Default::default()
+        }))),
+        condition: None,
+    }];
+    let bolt = move_to_hand(&mut s, "Rolling Thunder");
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "1RR", bolt
+    ));
+
+    let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    s.game_mut().state.permanents[servant]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "1RR", bolt
+    ));
+
+    let object = card_of(&s, servant);
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "1RR", bolt
+    ));
+    let _ = castable;
+}

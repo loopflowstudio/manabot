@@ -435,6 +435,9 @@ fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
             "{} attacking one of your opponents",
             each(predicate, "creature")
         ),
+        StaticScope::AllObjects => {
+            "each card that isn't on the battlefield, each spell, and each permanent".into()
+        }
         StaticScope::AttackingEnchantedPlayer => "each creature attacking enchanted player".into(),
     };
     (subject, ObjectSelector::Affected)

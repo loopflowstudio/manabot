@@ -90,6 +90,10 @@ pub enum Modification<N = i32> {
     /// Layer 5: the color the source's "as enters, choose a color" chose
     /// (Shimmerwilds Growth: "Enchanted land is the chosen color").
     SetChosenColor,
+    /// Layer 5: the chosen color added to the colors an object already has
+    /// (CR 613.1e; Painter's Servant: "... are the chosen color in addition
+    /// to their other colors").
+    AddChosenColor,
     /// Layer 4: the creature type the source's "as enters, choose a creature
     /// type" chose (Lifecraft Engine).
     AddChosenCreatureType,
@@ -331,6 +335,7 @@ impl<N> Modification<N> {
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
             | Self::SetChosenColor
+            | Self::AddChosenColor
             | Self::AddChosenCreatureType
             | Self::CantLoseAndOpponentsCantWin => None,
         }
@@ -392,6 +397,7 @@ impl<N> Modification<N> {
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::AddColors(colors) => Modification::AddColors(colors.clone()),
             Self::SetChosenColor => Modification::SetChosenColor,
+            Self::AddChosenColor => Modification::AddChosenColor,
             Self::AddChosenCreatureType => Modification::AddChosenCreatureType,
             Self::GrantEmbalm => Modification::GrantEmbalm,
             Self::NoManaCost => Modification::NoManaCost,

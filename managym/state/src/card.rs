@@ -535,6 +535,12 @@ pub enum StaticScope {
     /// "[predicate] spells you control" (Lo and Li's Lesson spells): stack
     /// spells only, read by `Game::spell_keywords`; no permanent matches.
     SpellsYouControl(CardPredicate),
+    /// "All cards that aren't on the battlefield, spells, and permanents"
+    /// (Painter's Servant): every permanent, plus every card in any other
+    /// zone and every spell, whoever controls it (CR 611.3a, 400.11). The
+    /// battlefield part is an ordinary layer target; the rest is read through
+    /// the board's `global_added_colors`.
+    AllObjects,
     /// "Creatures attacking you" (Boarded Window): matching permanents whose
     /// combat defender is the source's controller. A creature attacking a
     /// planeswalker or battle that player controls is not attacking them

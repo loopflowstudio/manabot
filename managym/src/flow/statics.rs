@@ -628,6 +628,8 @@ pub(super) struct LayerBoard {
     pub(super) static_sources: StaticSources,
     /// See [`EvaluatedBoard::removes_abilities`](super::layers::EvaluatedBoard).
     pub(super) removes_abilities: bool,
+    /// See [`EvaluatedBoard::global_added_colors`](super::layers::EvaluatedBoard).
+    pub(super) global_added_colors: u8,
     has_layer_effects: bool,
     pub(super) static_kinds: StaticKinds,
     /// State revisions that invalidate this board. Per-node field reads only
@@ -1193,6 +1195,7 @@ impl Game {
                 restriction_bits,
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
+                global_added_colors: evaluated.global_added_colors,
                 has_layer_effects: evaluated.has_layer_effects,
                 static_kinds,
                 objects,
@@ -1367,6 +1370,12 @@ impl Game {
         f: impl FnOnce(&Characteristics) -> R,
     ) -> R {
         self.with_layer_board(|board| f(board.view(id)))
+    }
+
+    /// Colors every non-battlefield card and spell has in addition to its
+    /// own (Painter's Servant, CR 613.1e).
+    pub(super) fn global_added_colors(&self) -> u8 {
+        self.layer_board().global_added_colors
     }
 
     pub(super) fn layer_board(&self) -> Arc<LayerBoard> {
@@ -1989,6 +1998,7 @@ impl Game {
         let reads_pt = predicate.reads_pt();
         let reads_arrival = predicate.reads_graveyard_arrival();
         let reads_warped = predicate.reads_warped();
+        let added_colors = self.global_added_colors();
         move |id| {
             let object = &self.state[id];
             predicate.matches_printing_with_source(
@@ -2003,6 +2013,7 @@ impl Game {
                 self.graveyard_arrival(id, reads_arrival),
                 reads_warped && self.is_warped(id),
                 source.as_ref(),
+                added_colors,
             )
         }
     }
@@ -2148,6 +2159,7 @@ impl Game {
                 None,
                 false,
                 source.as_ref(),
+                self.global_added_colors(),
             )
         })
     }
@@ -2207,7 +2219,12 @@ impl Game {
             .expect("recorded provenance");
         let spell = self.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printed_spell(spell, kind, source.as_ref())
+            predicate.matches_printed_spell(
+                spell,
+                kind,
+                source.as_ref(),
+                self.global_added_colors(),
+            )
         })
     }
 
@@ -3127,7 +3144,7 @@ impl Game {
                 let mut first = [None; Color::COLORS.len()];
                 self.select(of, frame).into_iter().any(|object| {
                     let colors = self.state.permanent_of(object).map_or_else(
-                        || self.state[object].color_bits(),
+                        || self.state[object].color_bits() | self.global_added_colors(),
                         |permanent| Color::bits(&self.layer_view(permanent).colors),
                     );
                     first.iter_mut().zip(Color::COLORS).any(|(seen, color)| {

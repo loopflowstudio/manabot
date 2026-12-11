@@ -4612,6 +4612,9 @@ fn modification_sentence(
                 .join(" and ")
         ),
         Modification::SetChosenColor => format!("{subject} becomes the chosen color{until}"),
+        Modification::AddChosenColor => {
+            format!("{subject} becomes the chosen color in addition to its other colors{until}")
+        }
         Modification::GrantEmbalm => format!("{subject} gains embalm{until}"),
         Modification::AddChosenCreatureType => {
             format!("{subject} becomes the chosen creature type{until}")
