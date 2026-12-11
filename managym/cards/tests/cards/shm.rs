@@ -559,3 +559,22 @@ fn painters_servant_stacks_and_survives_later_layer_ability_loss() {
     );
     assert!(has(&s, ogre, Color::Green) && has(&s, ogre, Color::Red));
 }
+
+#[test]
+fn painters_servant_color_loses_to_a_later_set_colors_effect() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{effect::Modification, mana::Color, permanent::ValueChoice};
+    let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    s.game_mut().state.permanents[servant].as_mut().unwrap().chosen =
+        Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    until_end_of_turn(&mut s, ogre, Modification::SetColors([Color::Green].into()));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let colors = s.game().characteristics(ogre).colors.clone();
+    assert!(colors.contains(&Color::Green));
+    assert!(
+        !colors.contains(&Color::Blue),
+        "a later Layer 5 set-colors effect overwrites the earlier Servant color (CR 613.7): {colors:?}"
+    );
+}

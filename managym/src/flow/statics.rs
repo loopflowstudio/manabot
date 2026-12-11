@@ -2014,15 +2014,27 @@ impl Game {
         source: Option<PredicateSource<'a>>,
         pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
     ) -> impl Fn(ObjectId) -> bool + 'a {
+        self.off_battlefield_matcher_with_colors(predicate, source, pt, None)
+    }
+
+    /// `added_colors: Some(_)` supplies the globally added colors for a caller
+    /// inside the layer pass, which cannot read the board it is computing.
+    pub(super) fn off_battlefield_matcher_with_colors<'a>(
+        &'a self,
+        predicate: &'a CardPredicate,
+        source: Option<PredicateSource<'a>>,
+        pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
+        added_colors: Option<u8>,
+    ) -> impl Fn(ObjectId) -> bool + 'a {
         let reads_mana_value = predicate.reads_mana_value();
         let reads_pt = predicate.reads_pt();
         let reads_arrival = predicate.reads_graveyard_arrival();
         let reads_warped = predicate.reads_warped();
         // Reading the board here would recurse when a layer pass matches cards.
-        let added_colors = if predicate.reads_colors() {
-            self.global_added_colors()
-        } else {
-            0
+        let added_colors = match added_colors {
+            Some(added) => added,
+            None if predicate.reads_colors() => self.global_added_colors(),
+            None => 0,
         };
         move |id| {
             let object = &self.state[id];
