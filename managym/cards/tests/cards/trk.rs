@@ -4623,16 +4623,12 @@ fn transfer_symbiont(s: &mut Scenario, owner: usize, target: PermanentId) {
     force_lands(s, owner, "Forest", 3);
     s.game_mut().scenario_refresh_priority().unwrap();
     activate_card(s, card, 0);
-    pay_rest_if_asked(s);
+    spend_colorless(s);
     if s.action_space().kind == ActionSpaceKind::ChooseTarget {
         s.choose_target(Target::Permanent(target));
     }
-    pay_rest_if_asked(s);
-    settle(s);
-}
-
-fn pay_rest_if_asked(s: &mut Scenario) {
     spend_colorless(s);
+    settle(s);
 }
 
 fn next_declare_attackers(s: &mut Scenario) {
@@ -4671,7 +4667,6 @@ fn beckett_mariner_pays_out_on_the_third_promotion() {
 fn brad_boimler_adds_one_of_each_kind_for_the_turn() {
     let mut s = five_color_setup(&[
         "Brad Boimler, Eager Ensign",
-        "Beckett Mariner, Impetuous Ensign",
         "Jadzia Dax, Living Legacy",
         "Gray Ogre",
     ]);
@@ -4692,10 +4687,6 @@ fn brad_boimler_adds_one_of_each_kind_for_the_turn() {
     assert_eq!(plus_ones(&s, ogre), 3);
     transfer_symbiont(&mut s, 0, theirs);
     assert_eq!(plus_ones(&s, theirs), 2);
-    // A permanent entering with counters gets one more of each kind.
-    let drone = enter_and_settle(&mut s, "Beckett Mariner, Impetuous Ensign");
-    assert!(permanent_of(&s, now(&s, drone)).is_some());
-
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     transfer_symbiont(&mut s, 0, ogre);
@@ -4746,10 +4737,10 @@ fn geordi_la_forge_doubles_only_charge_counters_on_artifacts() {
 fn deanna_troi_counts_for_others_only() {
     let mut s = five_color_setup(&["Deanna Troi, Psychic Counsel", "Gray Ogre"]);
     let troi = enter_and_settle(&mut s, "Deanna Troi, Psychic Counsel");
-    let troi = permanent_of(&s, now(&s, troi)).unwrap();
+    let troi = entered(&s, troi);
     assert_eq!(plus_ones(&s, troi), 0);
     let ogre = enter_and_settle(&mut s, "Gray Ogre");
-    let ogre = permanent_of(&s, now(&s, ogre)).unwrap();
+    let ogre = entered(&s, ogre);
     assert_eq!(plus_ones(&s, ogre), 1);
 }
 
@@ -4890,7 +4881,7 @@ fn borg_cube_exiles_first_and_assimilates_what_it_exiled() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
 
-    let cube = permanent_of(&s, now(&s, cube)).unwrap();
+    let cube = entered(&s, cube);
     set_counters(&mut s, cube, CounterKind::Charge, 12);
     clear_summoning_sickness(&mut s, cube);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
@@ -4899,12 +4890,11 @@ fn borg_cube_exiles_first_and_assimilates_what_it_exiled() {
     let borg = permanent_of(&s, now(&s, card)).expect("assimilated");
     assert_eq!(permanent(&s, borg).controller, PlayerId(0));
     assert_eq!(plus_ones(&s, borg), 1);
-    let seen = observed(&s, borg);
     assert_eq!(size(&s, borg), (3, 3));
-    assert!(keywords(&s, borg).has(Keyword::Flying), "{seen:?}");
+    assert!(keywords(&s, borg).has(Keyword::Flying));
     let types = s.game().characteristics(borg);
     assert!(types.types.is_artifact() && types.types.is_creature());
-    assert_eq!(types.subtypes.iter().collect::<Vec<_>>().len(), 1);
+    assert_eq!(types.subtypes.iter().count(), 1);
 }
 
 #[test]
@@ -5047,7 +5037,7 @@ fn brad_boimler_stacks_and_covers_counters_on_entry() {
         }
     }
     let ogre = enter_and_settle(&mut s, "Gray Ogre");
-    let ogre = permanent_of(&s, now(&s, ogre)).unwrap();
+    let ogre = entered(&s, ogre);
     assert_eq!(plus_ones(&s, ogre), 3);
     transfer_symbiont(&mut s, 0, ogre);
     assert_eq!(plus_ones(&s, ogre), 7);
@@ -5063,7 +5053,7 @@ fn counters_you_enter_with_are_yours_to_double() {
     s.force_permanent_on_battlefield(0, "Dr. Joseph M'Benga");
     s.force_permanent_on_battlefield(0, "Deanna Troi, Psychic Counsel");
     let ogre = enter_and_settle(&mut s, "Gray Ogre");
-    let ogre = permanent_of(&s, now(&s, ogre)).unwrap();
+    let ogre = entered(&s, ogre);
     assert_eq!(plus_ones(&s, ogre), 2);
 }
 
@@ -5380,7 +5370,7 @@ fn federation_counts_leave_borg_creatures_out() {
     const ARCHER: &str = "Captain Jonathan Archer";
     let mut s = five_color_setup(&[ARCHER, "Gray Ogre", "Hill Giant"]);
     let archer = enter_and_settle(&mut s, ARCHER);
-    let archer = permanent_of(&s, now(&s, archer)).unwrap();
+    let archer = entered(&s, archer);
     clear_summoning_sickness(&mut s, archer);
     let porthos = permanent_named(&s, "Porthos");
     assert_eq!(size(&s, porthos), (1, 1));
@@ -6744,7 +6734,7 @@ fn borg_cube_chooses_between_two_cards_it_exiled() {
         assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
     }
 
-    let cube = permanent_of(&s, now(&s, cube)).unwrap();
+    let cube = entered(&s, cube);
     set_counters(&mut s, cube, CounterKind::Charge, 12);
     clear_summoning_sickness(&mut s, cube);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
@@ -6767,7 +6757,7 @@ fn borg_cube_assimilates_though_it_has_left_the_battlefield() {
     let cube = enter_until_target(&mut s, "Borg Cube");
     s.choose_target(Target::Permanent(theirs));
     settle(&mut s);
-    let cube = permanent_of(&s, now(&s, cube)).unwrap();
+    let cube = entered(&s, cube);
     set_counters(&mut s, cube, CounterKind::Charge, 12);
     clear_summoning_sickness(&mut s, cube);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);

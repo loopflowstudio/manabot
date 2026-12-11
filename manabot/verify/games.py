@@ -1,12 +1,10 @@
-"""Torch-free deck fixtures and outcome helpers.
+"""Torch-free deck fixtures.
 
 Game children, replay and provenance import these without the verification
 runner's policy helpers, which need Torch.
 """
 
 from __future__ import annotations
-
-from typing import Any
 
 import managym
 
@@ -41,17 +39,3 @@ UR_LESSONS_DECK = dict(
 GW_ALLIES_DECK = dict(
     managym.authored_deck_setup("ur-lessons-vs-gw-allies", "gw_allies").decklist
 )
-
-
-def winner_from_info_or_obs(info: dict[str, Any], raw_obs) -> int | None:
-    """Return winner player index when available, else None."""
-
-    if "winner_index" in info:
-        try:
-            return int(info["winner_index"])
-        except (TypeError, ValueError):
-            pass
-
-    # A player at 0 or less life may still be playing (CR 704.5a exemptions),
-    # so only the engine's own outcome decides.
-    return int(raw_obs.agent.player_index) if raw_obs.won else None

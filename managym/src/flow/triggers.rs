@@ -197,8 +197,8 @@ pub(crate) struct TriggerSourceSnapshot {
 }
 
 /// Extra occurrences of a source's triggers: every cause, plus those only a
-/// creature dying or attacking, or a life gain, adds (CR 603.2d). Every captured source carries
-/// one, so the counts stay narrow.
+/// creature dying or attacking, or a life gain, adds (CR 603.2d). Every
+/// captured source carries one, so the counts stay narrow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AdditionalTriggerCounts {
     any: u16,
@@ -239,14 +239,7 @@ fn is_creature_attacking_event(event: &GameEvent) -> bool {
 /// Whether `event` is `player` gaining life. A covered source shares the
 /// doubler's "you", so another player's gain never counts.
 fn is_life_gain_by(event: &GameEvent, player: PlayerId) -> bool {
-    match event {
-        GameEvent::LifeChanged {
-            player: gainer,
-            gain_ordinal,
-            ..
-        } => *gain_ordinal > 0 && *gainer == player,
-        _ => false,
-    }
+    matches!(event, GameEvent::LifeChanged { player: gainer, gain_ordinal: 1.., .. } if *gainer == player)
 }
 
 impl TriggerSourceSnapshot {
