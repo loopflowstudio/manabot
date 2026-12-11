@@ -849,9 +849,8 @@ fn mistbind_clique_declined_with_a_faerie_available_is_sacrificed() {
     assert!(!tapped(&s, land));
 }
 
-/// CR 113.6, 702.72a: a Champion creature that loses all abilities while its
-/// "exile another" choice is pending exiles the Faerie without linking it, so
-/// no lands are tapped and nothing returns when it leaves.
+/// The pending champion ability exiles the Faerie. While Mistbind Clique has
+/// lost its abilities, neither its tap trigger nor its return trigger fires.
 #[test]
 fn mistbind_clique_losing_abilities_during_its_champion_trigger_returns_nothing() {
     use crate::support::{

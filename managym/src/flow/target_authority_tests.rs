@@ -2405,7 +2405,6 @@ fn another_graveyard_target_excludes_the_arrival_only_when_the_trigger_follows_d
 
 #[test]
 fn graveyard_target_power_uses_departed_and_pending_sources() {
-    use crate::flow::resolution::TargetingSource;
     use crate::state::{card::PrintedCharacteristics, permanent::CounterKind};
 
     let (mut game, _, ogre_spell, Target::Permanent(ogre), _) = fixture() else {
@@ -2452,7 +2451,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         power: Some(2),
         ..Default::default()
     };
-    let pending = TargetingSource::printed(opponent, &face);
+    let pending = game.face_targeting_source(opponent, &face);
     assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
     let bumped = TargetRequirement {
         max_mana_value: Some(Box::new(power.plus(1))),

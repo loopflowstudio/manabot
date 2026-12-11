@@ -139,17 +139,10 @@ fn types_mask(types: &CardTypes) -> u16 {
 }
 
 impl TargetingSource {
-    /// This source with the colors a global color addition gives every
-    /// spell (Painter's Servant, CR 613.1e).
-    pub(crate) fn with_added_colors(mut self, added: u8) -> Self {
-        self.colors |= added;
-        self
-    }
-
-    pub(crate) fn printed(controller: PlayerId, face: &PrintedCharacteristics) -> Self {
+    fn from_face(controller: PlayerId, face: &PrintedCharacteristics, colors: u8) -> Self {
         Self {
             controller,
-            colors: face.color_bits(),
+            colors,
             types: types_mask(&face.types),
             subtypes: SubtypeSet::new(&face.subtypes, face.has_all_creature_types()),
         }
@@ -966,6 +959,18 @@ fn select_union<T: PartialEq>(
 }
 
 impl Game {
+    pub(super) fn face_targeting_source(
+        &self,
+        controller: PlayerId,
+        face: &PrintedCharacteristics,
+    ) -> TargetingSource {
+        TargetingSource::from_face(
+            controller,
+            face,
+            face.color_bits() | self.global_added_colors(),
+        )
+    }
+
     pub(super) fn targeting_source(
         &self,
         controller: PlayerId,
@@ -977,13 +982,9 @@ impl Game {
             TargetingSource::from_lki(controller, lki)
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
             let printing = self.recorded_spell_printing(source, spell.profile);
-            TargetingSource {
-                colors: Color::bits(&spell.colors),
-                ..TargetingSource::printed(controller, printing)
-            }
+            TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
         } else {
-            TargetingSource::printed(controller, self.state.source_base(source).1)
-                .with_added_colors(self.global_added_colors())
+            self.face_targeting_source(controller, self.state.source_base(source).1)
         }
     }
 

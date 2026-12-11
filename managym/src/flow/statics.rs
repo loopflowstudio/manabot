@@ -1827,7 +1827,13 @@ impl Game {
             return self.permanent_matches_predicate(id, predicate, asker);
         }
         self.with_predicate_source(asker, predicate, |source| {
-            let matches = self.off_battlefield_matcher(predicate, source, |id| self.object_pt(id));
+            let added_colors = if predicate.reads_colors() {
+                self.global_added_colors()
+            } else {
+                0
+            };
+            let matches = self
+                .off_battlefield_matcher(predicate, source, added_colors, |id| self.object_pt(id));
             matches(object)
         })
     }
@@ -2012,30 +2018,13 @@ impl Game {
         &'a self,
         predicate: &'a CardPredicate,
         source: Option<PredicateSource<'a>>,
+        added_colors: u8,
         pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
-    ) -> impl Fn(ObjectId) -> bool + 'a {
-        self.off_battlefield_matcher_with_colors(predicate, source, pt, None)
-    }
-
-    /// `added_colors: Some(_)` supplies the globally added colors for a caller
-    /// inside the layer pass, which cannot read the board it is computing.
-    pub(super) fn off_battlefield_matcher_with_colors<'a>(
-        &'a self,
-        predicate: &'a CardPredicate,
-        source: Option<PredicateSource<'a>>,
-        pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
-        added_colors: Option<u8>,
     ) -> impl Fn(ObjectId) -> bool + 'a {
         let reads_mana_value = predicate.reads_mana_value();
         let reads_pt = predicate.reads_pt();
         let reads_arrival = predicate.reads_graveyard_arrival();
         let reads_warped = predicate.reads_warped();
-        // Reading the board here would recurse when a layer pass matches cards.
-        let added_colors = match added_colors {
-            Some(added) => added,
-            None if predicate.reads_colors() => self.global_added_colors(),
-            None => 0,
-        };
         move |id| {
             let object = &self.state[id];
             predicate.matches_printing_with_source(
@@ -2196,11 +2185,7 @@ impl Game {
                 None,
                 false,
                 source.as_ref(),
-                if predicate.reads_colors() {
-                    self.departed_added_colors(object)
-                } else {
-                    0
-                },
+                self.recorded_predicate_colors(object, predicate),
             )
         })
     }
@@ -2216,12 +2201,14 @@ impl Game {
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
     }
 
-    /// The colors a global color addition gave `object` when it left the
-    /// stack (CR 613.1e), not whatever the board adds now.
-    fn departed_added_colors(&self, object: ObjectId) -> u8 {
+    /// Departed spells keep their stack colors (CR 608.2h).
+    fn recorded_predicate_colors(&self, object: ObjectId, predicate: &CardPredicate) -> u8 {
+        if !predicate.reads_colors() {
+            return 0;
+        }
         self.state.spell_lki.get(&object).map_or_else(
             || self.global_added_colors(),
-            |spell| crate::state::mana::Color::bits(&spell.colors),
+            |spell| Color::bits(&spell.colors),
         )
     }
 
@@ -2273,11 +2260,7 @@ impl Game {
                 spell,
                 kind,
                 source.as_ref(),
-                if predicate.reads_colors() {
-                    self.departed_added_colors(object)
-                } else {
-                    0
-                },
+                self.recorded_predicate_colors(object, predicate),
             )
         })
     }

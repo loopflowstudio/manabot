@@ -3007,11 +3007,11 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
     }
 
     fn card_matcher<'a>(&'a self, predicate: &'a CardPredicate) -> impl Fn(ObjectId) -> bool + 'a {
-        self.eval.input.game().off_battlefield_matcher_with_colors(
+        self.eval.input.game().off_battlefield_matcher(
             predicate,
             self.eval.predicate_source(predicate, self.source),
+            self.eval.global_added_colors,
             |object| self.eval.card_pt(object),
-            Some(self.eval.global_added_colors),
         )
     }
 
@@ -4002,14 +4002,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             Condition::SourceMatches(predicate) => source.permanent.map_or_else(
                 || {
-                    let matches = self.input.game().off_battlefield_matcher_with_colors(
+                    let matches = self.input.game().off_battlefield_matcher(
                         predicate,
                         self.predicate_source(predicate, Some(source)),
+                        self.global_added_colors,
                         |object| {
                             let card = &self.input.game().state[object];
                             (0, card.toughness.unwrap_or(0))
                         },
-                        Some(self.global_added_colors),
                     );
                     matches(source.object)
                 },
@@ -4403,11 +4403,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 // Fixed mana abilities are activated abilities too (CR 605.1a).
                 let (mut activated, mut mana) = (Vec::new(), Vec::new());
                 {
-                    let matches = game.off_battlefield_matcher_with_colors(
+                    let matches = game.off_battlefield_matcher(
                         predicate,
                         self.predicate_source(predicate, Some(ctx.source)),
+                        self.global_added_colors,
                         |object| self.card_pt(object),
-                        Some(self.global_added_colors),
                     );
                     self.for_each_ability_donor(
                         *source,

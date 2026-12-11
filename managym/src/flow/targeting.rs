@@ -13,7 +13,6 @@ use crate::{
             SpellTargeting,
         },
         payment::Operation,
-        resolution::TargetingSource,
         trigger::PendingTrigger,
     },
     state::{
@@ -314,8 +313,7 @@ impl Game {
         };
         let targeting = match spell {
             Some((object, cast)) => {
-                TargetingSource::printed(player, cast.spell(&self.state[object]))
-                    .with_added_colors(self.global_added_colors())
+                self.face_targeting_source(player, cast.spell(&self.state[object]))
             }
             None => self.targeting_source(player, identity.object()),
         };

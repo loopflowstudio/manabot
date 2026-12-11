@@ -52,19 +52,9 @@ STANDARD_GAPS = [
 
 
 @pytest.fixture
-def inventory(tmp_path, monkeypatch):
-    # ecl's Special Guests sheet shipped; keep one live Special Guests sheet
-    # keyed to the fixture's Lorwyn-dated guest printing.
-    sheets = (
-        *limited_sheets.SHEETS,
-        limited_sheets.LimitedSheet(
-            "ecl", "spg", "Special Guests", released_at="2026-01-23"
-        ),
-    )
-    monkeypatch.setattr(limited_sheets, "SHEETS", sheets)
-    monkeypatch.setattr(coverage_records, "SHEETS", sheets)
+def inventory(tmp_path):
     earlier, final, fracture = "2024-01-01", "2025-06-13", "2026-10-02"
-    lorwyn = "2026-01-23"
+    aetherdrift = "2025-02-14"
     legal = {"legalities": {"standard": "legal"}}
     main = printing(11, 1, "Hero // Mask", "fin", final, booster=True, **legal)
     main["card_faces"] = [{"name": "Hero"}, {"name": "Mask"}]
@@ -86,11 +76,11 @@ def inventory(tmp_path, monkeypatch):
             printing(12, 2, "Relic", "fca", final),
             printing(13, 2, "Relic", "old", earlier),
             printing(14, 3, "Future Duel", "fra", fracture, **legal),
-            printing(15, 4, "Guest", "spg", lorwyn),
+            printing(15, 4, "Guest", "spg", aetherdrift),
             printing(16, 4, "Guest", "old", earlier, games=["paper", "arena"]),
             printing(17, 5, "Other Release Guest", "spg", fracture),
-            printing(30, 14, "Campus Card", "ecl", lorwyn, **legal),
-            printing(31, 15, "Archive Card", "soa", lorwyn),
+            printing(30, 14, "Campus Card", "dft", aetherdrift, **legal),
+            printing(31, 15, "Archive Card", "soa", aetherdrift),
             printing(18, 6, "Companion", "fic", final, **legal),
             printing(23, 10, "Old Companion", "old", earlier, **legal),
             printing(24, 10, "Old Companion", "fic", final, **legal),
@@ -110,7 +100,7 @@ def inventory(tmp_path, monkeypatch):
         bulk,
         fracture,
         {identity(15)},
-        sheets=sheets,
+        sheets=limited_sheets.SHEETS,
         collations={
             "fin": {
                 identity(1): "Hero",
@@ -130,7 +120,7 @@ def wave(tmp_path, inventory):
     order = (
         b"list\tkind\tlabel\r\n"
         b"fra\tstandard\tReality Fracture\r\nfin\tstandard\tFinal Fantasy\r\n"
-        b"ecl\tstandard\tLorwyn Eclipsed\r\n"
+        b"dft\tstandard\tAetherdrift\r\n"
         b"example\tcube\tExample\r\narena\tarena\tPaper Arena\r\n"
     )
     target_order.write_bytes(order)
@@ -246,7 +236,7 @@ def test_refresh_memberships_and_preserve_target_order(wave, inventory):
     records = coverage_records.read_records(wave)
     assert records.members["fra"] == {identity(3): "Future Duel"}
     assert records.members["fra-boosters"] == {identity(3): "Future Duel"}
-    assert records.members["ecl-spg"] == {identity(4): "Guest"}
+    assert records.members["dft-spg"] == {identity(4): "Guest"}
     assert records.members["fin"] == {
         identity(1): "Hero // Mask",
         identity(16): "Meld Result",
@@ -269,7 +259,7 @@ def test_refresh_memberships_and_preserve_target_order(wave, inventory):
     } == before
     assert (wave / "targets.tsv").read_bytes() == order
     assert not (wave / "targets/arena.tsv").exists()
-    assert not (wave / "targets/ecl-boosters.tsv").exists()
+    assert not (wave / "targets/dft-boosters.tsv").exists()
 
 
 def test_release_coverage_and_ownership(render, inventory):
@@ -277,23 +267,23 @@ def test_release_coverage_and_ownership(render, inventory):
     assert "| Standard | fin | 2 | 2 | 0 | 1 | 1 | 0 | 1 |" in result
     assert "| Limited (main) | fin-boosters | 3 | 2 | 1 | 1 | 1 | 0 | 2 |" in result
     assert "| Limited (main) | fra-boosters | 1 | 1 | 0 | 0 | 0 | 0 | 1 |" in result
-    assert "| Limited (main) | ecl | 1 (booster_flags_unpopulated)" in result
+    assert "| Limited (main) | dft | 1 (booster_flags_unpopulated)" in result
     assert (
-        "| Limited (Special Guests) | ecl-spg | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in result
+        "| Limited (Special Guests) | dft-spg | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in result
     )
     assert standard_problems(result) == STANDARD_GAPS
     assert "| Stage 1 | fin-boosters | 3 | 2 |" in result
     assert "| Stage 2 | example | 4 | 1 |" in result
     assert "| old | 1 | 1 | 0 | 0 | 0 |" in result
     assert "open_defect: Hero — MTG-42" in result
-    assert "missing_booster_index: ecl-spg — old.guest" in result
+    assert "missing_booster_index: dft-spg — old.guest" in result
 
-    result = render("fin", "ecl", bulk=None)
+    result = render("fin", "dft", bulk=None)
     assert (
         "| Limited (main) | fin-boosters | 3 | requires --bulk | requires --bulk | 1 | 1 | 0 | 2 |"
         in result
     )
-    assert "| Limited (main) | ecl | 1 (booster_flags_unpopulated)" in result
+    assert "| Limited (main) | dft | 1 (booster_flags_unpopulated)" in result
 
 
 def write_collation(directory, code, *cards):
@@ -324,9 +314,9 @@ def test_collation_gates_only_closed_or_closing_sets(render, wave):
 
     # Claiming closure on an uncollated set (including one without Scryfall
     # booster flags like sos/msh) fails the collation gate in ## Problems.
-    result = render("ecl", bulk=None, closed={"ecl"})
-    assert "missing_collation: ecl" in result.split("## Problems", 1)[1]
-    assert render.failures == {"missing_collation: ecl"}
+    result = render("dft", bulk=None, closed={"dft"})
+    assert "missing_collation: dft" in result.split("## Problems", 1)[1]
+    assert render.failures == {"missing_collation: dft"}
 
     # With a partial collation, an in-progress set reports target mismatch and
     # missing cards as informational only.
@@ -426,15 +416,15 @@ def test_collation_gates_only_closed_or_closing_sets(render, wave):
 
 
 def test_trophy_corpus_gates_only_closed_or_closing_sets(render):
-    paths = ", ".join(seventeen_lands.trophy_corpus_paths("ecl"))
-    finding = f"missing_trophy_corpus: ecl — missing {paths}"
+    paths = ", ".join(seventeen_lands.trophy_corpus_paths("dft"))
+    finding = f"missing_trophy_corpus: dft — missing {paths}"
 
-    result = render("ecl", bulk=None, closed=set(), manifest_files={})
+    result = render("dft", bulk=None, closed=set(), manifest_files={})
     assert f"## Trophy corpus status (informational)\n\n- {finding}" in result
     assert finding not in result.split("## Problems", 1)[1]
     assert not render.failures
 
-    result = render("ecl", bulk=None, closed={"ecl"}, manifest_files={})
+    result = render("dft", bulk=None, closed={"dft"}, manifest_files={})
     assert finding in result.split("## Problems", 1)[1]
     assert finding in render.failures
 
@@ -565,7 +555,7 @@ def test_report_gates_only_selected_untested_cards(cards_dir, inventory, render)
     result = render("lea", bulk=None, pool=pool)
     assert "## lea — Authored set" in result
     assert render.failures == {basic}
-    render("ecl", bulk=None, pool=pool, closed=set())
+    render("dft", bulk=None, pool=pool)
     assert not render.failures
 
 
@@ -665,10 +655,10 @@ def test_offline_missing_shows_judgment_and_limited_only_cards(render):
 def test_committed_members_drive_reports_even_with_an_older_snapshot(
     wave, inventory, render
 ):
-    sheet = wave / "targets/ecl-spg.tsv"
+    sheet = wave / "targets/dft-spg.tsv"
     sheet.unlink()
     with pytest.raises(
-        ValueError, match=r"ecl-spg\.tsv: missing membership list; run refresh"
+        ValueError, match=r"dft-spg\.tsv: missing membership list; run refresh"
     ):
         coverage_records.read_records(wave)
     # A newer committed snapshot can have a member absent from the supplied bulk.
@@ -678,20 +668,20 @@ def test_committed_members_drive_reports_even_with_an_older_snapshot(
         f"{identity(3)}\t1\tFuture Duel\n"
     )
     for bulk_data in (None, inventory):
-        result = render("fra", "ecl", bulk=bulk_data)
+        result = render("fra", "dft", bulk=bulk_data)
         dates = "requires --bulk | requires --bulk" if bulk_data is None else "1 | 1"
         assert f"| Standard | fra | 2 | {dates} | 0 | 0 | 0 | 2 |" in result
         sheet_dates = (
             dates if bulk_data is None else "dates unavailable | dates unavailable"
         )
         assert (
-            f"| Limited (Special Guests) | ecl-spg | 1 | {sheet_dates} | 0 | 0 | 0 | 1 |"
+            f"| Limited (Special Guests) | dft-spg | 1 | {sheet_dates} | 0 | 0 | 0 | 1 |"
             in result
         )
         admitted = "requires --bulk" if bulk_data is None else "2"
         assert f"| Admitted | main | {admitted} | — |" in result
         assert "| Stage 1 | fra | 2 | 2 |\n| Stage 1 | fra-boosters | 1 | 0 |" in result
-        assert "| Stage 1 | ecl-spg | 1 | 1 |" in result
+        assert "| Stage 1 | dft-spg | 1 | 1 |" in result
         expected_gaps = [] if bulk_data is None else STANDARD_GAPS[1:]
         assert standard_problems(result) == expected_gaps
 

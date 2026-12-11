@@ -11254,7 +11254,6 @@ fn speed_trigger_needs_speed_below_four() {
 /// speed trigger unless the spec restricts the ability's source.
 #[test]
 fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
-    use crate::flow::resolution::TargetingSource;
     use crate::state::ability::{AbilityTarget, TargetSpec};
     use crate::state::target::Target;
     let active = PlayerId(0);
@@ -11269,7 +11268,7 @@ fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
         abilities: Some(AbilityTarget::default()),
         ..Default::default()
     };
-    let opponent = TargetingSource::printed(PlayerId(1), &Default::default());
+    let opponent = game.face_targeting_source(PlayerId(1), &Default::default());
     assert!(game.target_is_legal(Target::StackAbility(id), &spec, &opponent, Asker::Rules));
 }
 

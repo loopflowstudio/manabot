@@ -413,11 +413,7 @@ fn devoted_druid_untaps_by_taking_a_minus_one_counter() {
 /// toughness before the untap half resolves (it never untaps).
 #[test]
 fn devoted_druid_with_a_counter_dies_as_the_cost_is_paid() {
-    use crate::support::{
-        game::ready,
-        inspect::{tapped, zone_of},
-        play::{activate, settle},
-    };
+    use crate::support::{game::ready, inspect::zone_of};
     use managym::state::{permanent::CounterKind, zone::ZoneType};
 
     let mut s = five_color_setup(&["Devoted Druid"]);
@@ -433,7 +429,6 @@ fn devoted_druid_with_a_counter_dies_as_the_cost_is_paid() {
     activate(&mut s, druid, 0);
     settle(&mut s);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
-    let _ = tapped;
 }
 
 /// Manamorphose adds two mana of any colors and draws a card.
@@ -520,13 +515,25 @@ fn faerie_macabre_exiles_cards_from_two_graveyards() {
     assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Exile));
 }
 
+fn set_painter_color(
+    s: &mut crate::support::game::Scenario,
+    servant: managym::state::game_object::PermanentId,
+    color: managym::state::mana::Color,
+) {
+    use managym::state::permanent::ValueChoice;
+    s.game_mut().state.permanents[servant]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(ValueChoice::Color(color).into());
+}
+
 /// A normally colorless permanent becomes only the new color, a token is
 /// colored, and a card keeps the color after changing zones (a new object
 /// the effect applies to from scratch).
 #[test]
 fn painters_servant_makes_colorless_things_only_the_new_color() {
-    use crate::support::{game::move_to_hand, inspect::card_of};
-    use managym::state::{mana::Color, permanent::ValueChoice, zone::ZoneType};
+    use crate::support::game::move_to_hand;
+    use managym::state::{mana::Color, zone::ZoneType};
 
     let mut s = five_color_setup(&["Painter's Servant", "Rhys the Redeemed", "Gray Ogre"]);
     let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
@@ -536,23 +543,22 @@ fn painters_servant_makes_colorless_things_only_the_new_color() {
     clear_summoning_sickness(&mut s, rhys);
     activate(&mut s, rhys, 0);
     settle(&mut s);
-    s.game_mut().state.permanents[servant]
-        .as_mut()
-        .unwrap()
-        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    set_painter_color(&mut s, servant, Color::Blue);
     s.game_mut().scenario_refresh_priority().unwrap();
 
-    let colors = |s: &crate::support::game::Scenario, id| {
-        s.game()
-            .characteristics(id)
-            .colors
-            .iter()
-            .copied()
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(colors(&s, land), vec![Color::Blue], "colorless land");
+    assert_eq!(
+        s.game().characteristics(land).colors,
+        [Color::Blue].into(),
+        "colorless land"
+    );
     let token = s.battlefield_permanents_named(0, "Elf Warrior Token")[0];
-    assert!(colors(&s, token).contains(&Color::Blue), "token");
+    assert!(
+        s.game()
+            .characteristics(token)
+            .colors
+            .contains(&Color::Blue),
+        "token"
+    );
 
     let hand_colors = |s: &crate::support::game::Scenario| {
         managym::agent::observation::Observation::new(s.game(), [])
@@ -567,7 +573,6 @@ fn painters_servant_makes_colorless_things_only_the_new_color() {
     s.game_mut().move_object(ogre, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert_eq!(hand_colors(&s), Some((ZoneType::Graveyard, expected)));
-    let _ = card_of;
 }
 
 /// Painter's Servant adds its chosen color to every permanent (keeping the
@@ -575,31 +580,25 @@ fn painters_servant_makes_colorless_things_only_the_new_color() {
 #[test]
 fn painters_servant_adds_its_chosen_color_to_permanents_and_leaves_with_it() {
     use crate::support::inspect::card_of;
-    use managym::state::{mana::Color, permanent::ValueChoice, zone::ZoneType};
+    use managym::state::{mana::Color, zone::ZoneType};
     let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
-    s.game_mut().state.permanents[servant]
-        .as_mut()
-        .unwrap()
-        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    set_painter_color(&mut s, servant, Color::Blue);
     s.game_mut().scenario_refresh_priority().unwrap();
-    let colors = |s: &crate::support::game::Scenario, id| {
-        s.game()
-            .characteristics(id)
-            .colors
-            .iter()
-            .copied()
-            .collect::<Vec<_>>()
-    };
-    let ogre_colors = colors(&s, ogre);
-    assert!(ogre_colors.contains(&Color::Red) && ogre_colors.contains(&Color::Blue));
-    assert_eq!(colors(&s, servant), vec![Color::Blue]);
+    assert_eq!(
+        s.game().characteristics(ogre).colors,
+        [Color::Red, Color::Blue].into()
+    );
+    assert_eq!(
+        s.game().characteristics(servant).colors,
+        [Color::Blue].into()
+    );
 
     let object = card_of(&s, servant);
     s.game_mut().move_object(object, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert_eq!(colors(&s, ogre), vec![Color::Red]);
+    assert_eq!(s.game().characteristics(ogre).colors, [Color::Red].into());
 }
 
 /// Cards outside the battlefield are the chosen color too: a prohibition on
@@ -607,10 +606,10 @@ fn painters_servant_adds_its_chosen_color_to_permanents_and_leaves_with_it() {
 /// is out (CR 611.3a).
 #[test]
 fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
-    use crate::support::{game::move_to_hand, inspect::card_of, play::castable};
+    use crate::support::{game::move_to_hand, inspect::card_of, play::castable_with_pool};
     use managym::state::{
         ability::Actor, card::StaticAbility, effect::Modification, mana::Color,
-        permanent::ValueChoice, predicate::CardPredicate, zone::ZoneType,
+        predicate::CardPredicate, zone::ZoneType,
     };
     let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre", "Rolling Thunder"]);
     let warden = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -623,19 +622,12 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
         }))),
         condition: None,
     }];
-    let bolt = move_to_hand(&mut s, "Rolling Thunder");
-    assert!(crate::support::play::castable_with_pool(
-        &mut s, "1RR", bolt
-    ));
+    let thunder = move_to_hand(&mut s, "Rolling Thunder");
+    assert!(castable_with_pool(&mut s, "1RR", thunder));
 
     let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
-    s.game_mut().state.permanents[servant]
-        .as_mut()
-        .unwrap()
-        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
-    assert!(!crate::support::play::castable_with_pool(
-        &mut s, "1RR", bolt
-    ));
+    set_painter_color(&mut s, servant, Color::Blue);
+    assert!(!castable_with_pool(&mut s, "1RR", thunder));
 
     let observation = managym::agent::observation::Observation::new(s.game(), []);
     let hand_card = observation
@@ -650,15 +642,12 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
 
     let object = card_of(&s, servant);
     s.game_mut().move_object(object, ZoneType::Graveyard);
-    assert!(crate::support::play::castable_with_pool(
-        &mut s, "1RR", bolt
-    ));
+    assert!(castable_with_pool(&mut s, "1RR", thunder));
     let observation = managym::agent::observation::Observation::new(s.game(), []);
     assert!(observation
         .agent_cards
         .iter()
         .all(|card| card.colors.is_none()));
-    let _ = castable;
 }
 
 /// Two Servants each add their own chosen color. A later-layer ability loss
@@ -666,14 +655,13 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
 #[test]
 fn painters_servant_stacks_and_survives_later_layer_ability_loss() {
     use crate::support::game::until_end_of_turn;
-    use managym::state::{effect::Modification, mana::Color, permanent::ValueChoice};
+    use managym::state::{effect::Modification, mana::Color};
     let mut s = five_color_setup(&["Painter's Servant", "Painter's Servant", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let blue = s.force_permanent_on_battlefield(0, "Painter's Servant");
     let green = s.force_permanent_on_battlefield(0, "Painter's Servant");
     for (id, color) in [(blue, Color::Blue), (green, Color::Green)] {
-        s.game_mut().state.permanents[id].as_mut().unwrap().chosen =
-            Some(std::sync::Arc::new(ValueChoice::Color(color)));
+        set_painter_color(&mut s, id, color);
     }
     s.game_mut().scenario_refresh_priority().unwrap();
     let has = |s: &crate::support::game::Scenario, id, color| {
@@ -693,14 +681,11 @@ fn painters_servant_stacks_and_survives_later_layer_ability_loss() {
 #[test]
 fn painters_servant_color_loses_to_a_later_set_colors_effect() {
     use crate::support::game::until_end_of_turn;
-    use managym::state::{effect::Modification, mana::Color, permanent::ValueChoice};
+    use managym::state::{effect::Modification, mana::Color};
     let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
-    s.game_mut().state.permanents[servant]
-        .as_mut()
-        .unwrap()
-        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    set_painter_color(&mut s, servant, Color::Blue);
     until_end_of_turn(&mut s, ogre, Modification::SetColors([Color::Green].into()));
     s.game_mut().scenario_refresh_priority().unwrap();
     let colors = s.game().characteristics(ogre).colors.clone();
@@ -721,13 +706,10 @@ fn painters_servant_spell_on_the_stack_loses_its_color_when_the_servant_leaves()
         inspect::card_of,
         play::{cast_card, target_opponent},
     };
-    use managym::state::{mana::Color, permanent::ValueChoice, zone::ZoneType};
+    use managym::state::{mana::Color, zone::ZoneType};
     let mut s = five_color_setup(&["Painter's Servant", "Lightning Bolt"]);
     let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
-    s.game_mut().state.permanents[servant]
-        .as_mut()
-        .unwrap()
-        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    set_painter_color(&mut s, servant, Color::Blue);
     s.game_mut().scenario_refresh_priority().unwrap();
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     s.set_player_mana_pool(0, "R");
@@ -781,16 +763,11 @@ fn devoted_druid_cannot_untap_under_blossombind() {
 #[test]
 fn painters_servant_keeps_hand_colors_after_ability_loss_and_hides_the_opponents() {
     use crate::support::game::{force_new_card_in_hand, until_end_of_turn};
-    use managym::state::{
-        effect::Modification, mana::Color, permanent::ValueChoice, zone::ZoneType,
-    };
+    use managym::state::{effect::Modification, mana::Color, zone::ZoneType};
 
     let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre"]);
     let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
-    s.game_mut().state.permanents[servant]
-        .as_mut()
-        .unwrap()
-        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    set_painter_color(&mut s, servant, Color::Blue);
     force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     until_end_of_turn(&mut s, servant, Modification::LoseAllAbilities);
@@ -826,7 +803,6 @@ fn painters_servant_makes_a_spell_a_source_of_the_chosen_color_for_protection() 
         card::{SourceQuality, StaticAbility},
         game_object::Target,
         mana::Color,
-        permanent::ValueChoice,
     };
     for painted in [false, true] {
         let mut s = five_color_setup(&["Painter's Servant", "Lightning Bolt", "Gray Ogre"]);
@@ -837,10 +813,7 @@ fn painters_servant_makes_a_spell_a_source_of_the_chosen_color_for_protection() 
             .push(StaticAbility::Protection(SourceQuality::Color(Color::Blue)));
         if painted {
             let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
-            s.game_mut().state.permanents[servant]
-                .as_mut()
-                .unwrap()
-                .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+            set_painter_color(&mut s, servant, Color::Blue);
         }
         s.game_mut().scenario_refresh_priority().unwrap();
         let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");

@@ -4641,8 +4641,7 @@ impl Game {
             requirement,
             AbilitySource::new(object, None),
             None,
-            super::resolution::TargetingSource::printed(player, face)
-                .with_added_colors(self.global_added_colors()),
+            self.face_targeting_source(player, face),
             0,
             PaymentReceipt::none(),
             false,
