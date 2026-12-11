@@ -3193,8 +3193,8 @@ pub enum InheritedAbilitySource {
     Eq,
     serde::Serialize,
     crate::walk::Walk,
+    strum::VariantNames,
 )]
-#[cfg_attr(test, derive(strum::VariantNames))]
 #[author(tag = "static")]
 pub enum StaticAbility {
     /// Matching permanents you control may pay {T} costs of activated abilities
@@ -3412,6 +3412,9 @@ pub enum AbilityRating {
 }
 
 impl StaticAbility {
+    /// Every variant's name, for readers that prove they cover the whole enum.
+    pub const VARIANT_NAMES: &'static [&'static str] = <Self as strum::VariantNames>::VARIANTS;
+
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {

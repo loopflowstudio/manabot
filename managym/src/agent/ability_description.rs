@@ -20,9 +20,9 @@ use crate::state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, BlockRestriction,
-        CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords,
-        ReplacementEffect, ReplacementZone, Restriction, Skipped, SourceQuality, StaticAbility,
-        StaticRestriction, StaticScope,
+        CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, NameFilter,
+        ReplacementEffect, ReplacementZone, Restriction, Skipped, SourceQuality, StateBasedAction,
+        StaticAbility, StaticRestriction, StaticScope, ValueChoiceKind,
     },
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
@@ -34,6 +34,9 @@ use crate::state::{
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
+
+mod static_ability;
+pub(crate) use static_ability::{static_ability_description, ward_description};
 
 /// Bindings available when describing a particular occurrence of a trigger.
 #[derive(Clone, Copy)]
@@ -498,7 +501,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             let paying = match toward {
                 None => String::new(),
                 Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
-                Some(other) => format!(" to pay a {} cost", format!("{other:?}").to_lowercase()),
+                Some(other) => format!(" to pay a {} cost", toward_words(*other)),
             };
             let paying = if *first_this_turn {
                 format!("{paying} for the first time each turn")
@@ -1397,13 +1400,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "it was cast using an alternative cost's payment".into()
         }
         Condition::PaidToward(toward) => {
-            format!("it paid a {} cost", format!("{toward:?}").to_lowercase())
+            format!("it paid a {} cost", toward_words(*toward))
         }
         Condition::CastWithKeyword(keyword) => {
-            format!(
-                "its {} cost was paid",
-                format!("{keyword:?}").to_lowercase()
-            )
+            format!("its {} cost was paid", play_keyword_words(*keyword))
         }
         Condition::AllTargetsLegal => "all targets are still legal".into(),
         Condition::TargetMatches {
@@ -1752,12 +1752,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         terms.push("with no abilities".into());
     }
     if let Some(keyword) = play_keyword {
-        terms.push(format!("with {}", format!("{keyword:?}").to_lowercase()));
+        terms.push(format!("with {}", play_keyword_words(*keyword)));
     }
     if let Some(keyword) = cast_with {
         terms.push(format!(
             "that was cast for its {} cost",
-            format!("{keyword:?}").to_lowercase()
+            play_keyword_words(*keyword)
         ));
     }
     if *even_mana_value {
@@ -3718,7 +3718,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         }),
         ChooseValue { kind: crate::state::card::ValueChoiceKind::Number { min, max }, effects } => format!("Choose a number from {min} to {max}. {}", effects_description_in(triggering, effects)),
         ChooseValue { kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
-        ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
+        ChooseValue { kind, effects } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
         PayLifeBid { token } => format!("Starting with you, each player may pay any amount of life. Repeat until all players in a row pay 0. Each player creates a {token} token for each 1 life they paid"),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
@@ -4268,7 +4268,7 @@ fn cost_change_description(change: &CostChange, costs: &str, purpose: &str, verb
             "can be {verb} for {} instead of the mana cost",
             cost_description(cost)
         ),
-        CostChange::Loyalty(_) => format!("{costs} a different amount{purpose}"),
+        CostChange::Loyalty(change) => format!("{costs} {change:+} loyalty{purpose}"),
     }
 }
 
@@ -4414,7 +4414,18 @@ fn continuous_description_in(
     duration: EffectDuration,
 ) -> String {
     let subject = selector_subject(triggering, affected);
+    modification_sentence(triggering, &subject, affected, modification, duration)
+}
 
+/// [`continuous_description_in`] for a subject already put in words: a static's
+/// scope has no selector of its own.
+fn modification_sentence(
+    triggering: TriggerText,
+    subject: &str,
+    affected: &ObjectSelector,
+    modification: &Modification<EffectValue>,
+    duration: EffectDuration,
+) -> String {
     let until = duration_text(duration);
     let amount = |value: &EffectValue| match value {
         EffectValue::Fixed(n) => format!("{n:+}"),
@@ -4431,7 +4442,15 @@ fn continuous_description_in(
             values.definition.name
         ),
         Modification::StateBasedActionDoesntApply(action) => {
-            format!("{action:?} does not apply to permanents {subject} controls{until}")
+            let permanents = match affected {
+                ObjectSelector::This => "this permanent".to_owned(),
+                ObjectSelector::Players(PlayerSelector::You) => "permanents you control".to_owned(),
+                _ => format!("permanents {subject} controls"),
+            };
+            format!(
+                "{} doesn't apply to {permanents}{until}",
+                state_based_action_description(*action)
+            )
         }
         Modification::SetName(name) => format!("{subject} is named {name}{until}"),
         Modification::SetCreatureTypes(types) => {
@@ -4482,24 +4501,10 @@ fn continuous_description_in(
                 activated_ability_description(ability)
             )
         }
-        Modification::GrantTriggered(ability) => {
-            let Ability::Triggered {
-                condition,
-                intervening_if,
-                program,
-            } = ability.as_ref();
-            // The granted ability names its own triggering object.
-            let triggering = TriggerText::symbolic(triggering_noun(condition));
-            let intervening = intervening_if
-                .as_ref()
-                .map(|c| format!(", if {}", condition_text_in(triggering, c)))
-                .unwrap_or_default();
-            format!(
-                "{subject} gains ‘{}{intervening}, {}’{until}",
-                condition_description(condition, "attached creature"),
-                trigger_program_description_in(triggering, program)
-            )
-        }
+        Modification::GrantTriggered(ability) => format!(
+            "{subject} gains ‘{}’{until}",
+            triggered_ability_description(ability, "attached creature")
+        ),
         Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered => {
             format!("{subject} can't be countered{until}")
         }
@@ -4516,14 +4521,18 @@ fn continuous_description_in(
             format!("{subject} can't block{until}")
         }
         Modification::GrantStatic(ability) => match ability.as_ref() {
-            StaticAbility::Protection(quality) => {
-                let quality = match quality {
-                    SourceQuality::Opponents => "each opponent",
-                    quality => quality.wire_name(),
-                };
-                format!("{subject}: protection from {quality}{until}")
+            // `text_observation` strips "You: " from this form for player plates.
+            StaticAbility::Protection(quality) => format!(
+                "{subject}: protection from {}{until}",
+                static_ability::protection_quality(*quality)
+            ),
+            ability => {
+                let gains = if subject == "You" { "gain" } else { "gains" };
+                format!(
+                    "{subject} {gains} ‘{}’{until}",
+                    static_ability_description(ability)
+                )
             }
-            _ => format!("{subject} gains a static ability: {ability:?}{until}"),
         },
         Modification::SwitchPt => format!("Switch {subject}'s power and toughness{until}"),
         Modification::AddSubtypes(subtypes) => format!(
@@ -4706,7 +4715,10 @@ fn continuous_description_in(
             "{subject} can't cast {}{until}",
             predicate_description(spells, "spells")
         ),
-        Modification::Hexproof => format!("{subject} has hexproof{until}"),
+        Modification::Hexproof => {
+            let has = if subject == "You" { "have" } else { "has" };
+            format!("{subject} {has} hexproof{until}")
+        }
         Modification::Control => {
             format!("You control {}{until}", subject.to_lowercase())
         }
@@ -4834,6 +4846,96 @@ fn continuous_replacement_description(
             }
         }
         _ => format!("{subject} has {}{until}", replacement.name()),
+    }
+}
+
+/// A triggered ability as printed, naming `attached` where its subject is an
+/// attachment's host.
+pub(crate) fn triggered_ability_description(ability: &Ability, attached: &str) -> String {
+    let Ability::Triggered {
+        condition,
+        intervening_if,
+        program,
+    } = ability;
+    // The ability names its own triggering object.
+    let triggering = TriggerText::symbolic(triggering_noun(condition));
+    let intervening = intervening_if
+        .as_ref()
+        .map(|c| format!(", if {}", condition_text_in(triggering, c)))
+        .unwrap_or_default();
+    format!(
+        "{}{intervening}, {}",
+        condition_description(condition, attached),
+        trigger_program_description_in(triggering, program)
+    )
+}
+
+pub(crate) fn state_based_action_description(action: StateBasedAction) -> &'static str {
+    match action {
+        StateBasedAction::LegendRule => "The legend rule",
+        StateBasedAction::ZeroLoyalty => "The zero-loyalty rule",
+    }
+}
+
+/// "Choose a creature type": the entry or resolution choice a program asks for.
+pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
+    match kind {
+        ValueChoiceKind::Color => "Choose a color".into(),
+        ValueChoiceKind::CreatureType => "Choose a creature type".into(),
+        ValueChoiceKind::LorwynCreatureType => "Choose a Lorwyn creature type".into(),
+        ValueChoiceKind::CardName { filter } => match filter {
+            NameFilter::Any => "Choose a card name".into(),
+            NameFilter::ArtifactOnly => "Choose an artifact card name".into(),
+            NameFilter::Nonland => "Choose a nonland card name".into(),
+            NameFilter::Land => "Choose a land card name".into(),
+        },
+        ValueChoiceKind::NoncreatureCardType => "Choose a noncreature card type".into(),
+        ValueChoiceKind::BasicLandType => "Choose a basic land type".into(),
+        ValueChoiceKind::Opponent => "Choose an opponent".into(),
+        ValueChoiceKind::Number { min, max } => format!("Choose a number from {min} to {max}"),
+        ValueChoiceKind::LifeToPay => "Choose an amount of life to pay".into(),
+        ValueChoiceKind::Parity => "Choose odd or even".into(),
+        ValueChoiceKind::Riot => "Choose a +1/+1 counter or haste".into(),
+    }
+}
+
+fn toward_words(toward: Toward) -> &'static str {
+    match toward {
+        Toward::Printed => "printed",
+        Toward::Waterbend => "waterbend",
+        Toward::Crew => "crew",
+        Toward::Saddle => "saddle",
+        Toward::Alternative => "alternative",
+        Toward::Convoke => "convoke",
+        Toward::Improvise => "improvise",
+        Toward::Delve => "delve",
+        Toward::Bargain => "bargain",
+        Toward::Forage => "forage",
+        Toward::Station => "station",
+        Toward::GraveyardExile => "graveyard exile",
+        Toward::Teamwork => "teamwork",
+        Toward::LinkedExile => "linked exile",
+        Toward::Casualty => "casualty",
+        Toward::Conspire => "conspire",
+        Toward::Harmonize => "harmonize",
+        Toward::BeamMeUp => "beam me up",
+    }
+}
+
+pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
+    match keyword {
+        PlayKeyword::Flashback => "flashback",
+        PlayKeyword::Disturb => "disturb",
+        PlayKeyword::Foretold => "foretold",
+        PlayKeyword::Adventure => "adventure",
+        PlayKeyword::Prepared => "prepared",
+        PlayKeyword::Mayhem => "mayhem",
+        PlayKeyword::Sneak => "sneak",
+        PlayKeyword::Escape => "escape",
+        PlayKeyword::Warp => "warp",
+        PlayKeyword::Evoke => "evoke",
+        PlayKeyword::Harmonize => "harmonize",
+        PlayKeyword::BeamMeUp => "beam me up",
     }
 }
 
