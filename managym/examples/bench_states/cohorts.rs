@@ -32,4 +32,5 @@ cohorts! {
     eoe_fourth => "eoe_fourth.rs",
     trk => "trk.rs",
     eoe_closure => "eoe_closure.rs",
+    trk_fourth => "trk_fourth.rs",
 }
