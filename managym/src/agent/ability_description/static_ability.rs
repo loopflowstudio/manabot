@@ -512,25 +512,15 @@ fn play_permission_description(play: &StaticPlay) -> String {
         Actor::Opponent => "your opponents'",
         Actor::AnyPlayer => "any player's",
     };
-    let (what, from) = match from {
-        PlayScope::ThisCard(zone) => (
-            "this card".to_owned(),
-            match zone {
-                ZoneType::Graveyard => "from your graveyard".into(),
-                ZoneType::Hand => "from your hand".into(),
-                ZoneType::Library => "from your library".into(),
-                zone => format!("from {}", zone_phrase(*zone)),
-            },
-        ),
-        PlayScope::Zone { zone, owner } => {
-            let from = match zone {
-                ZoneType::Graveyard => format!("from {} graveyard", possessive(owner)),
-                ZoneType::Hand => format!("from {} hand", possessive(owner)),
-                ZoneType::Library => format!("from {} library", possessive(owner)),
-                zone => format!("from {}", zone_phrase(*zone)),
-            };
-            (what, from)
+    let from_zone = |zone: ZoneType, owner: &Actor| match zone {
+        ZoneType::Graveyard | ZoneType::Hand | ZoneType::Library => {
+            format!("from {} {}", possessive(owner), zone_word(zone))
         }
+        zone => format!("from {}", zone_phrase(zone)),
+    };
+    let (what, from) = match from {
+        PlayScope::ThisCard(zone) => ("this card".to_owned(), from_zone(*zone, &Actor::You)),
+        PlayScope::Zone { zone, owner } => (what, from_zone(*zone, owner)),
         PlayScope::LibraryTop { owner } => (
             what,
             format!("from the top of {} library", possessive(owner)),

@@ -977,15 +977,7 @@ impl ReplacementCandidate {
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!(
                     "Discard into {} instead",
-                    match to {
-                        ZoneType::Library => "library",
-                        ZoneType::Hand => "hand",
-                        ZoneType::Battlefield => "battlefield",
-                        ZoneType::Graveyard => "graveyard",
-                        ZoneType::Exile => "exile",
-                        ZoneType::Stack => "stack",
-                        ZoneType::Command => "command zone",
-                    }
+                    crate::agent::ability_description::zone_word(*to)
                 )
             }
             ReplacementEffect::DrawInstead { .. } => "Replace the draw".into(),

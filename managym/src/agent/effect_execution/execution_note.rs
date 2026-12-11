@@ -11,7 +11,7 @@ use crate::{
         copy_exceptions_text, cost_description, counter_description, effects_description,
         keywords_description, mana_description, object_selector_description, paid_object_name,
         play_keyword_words, play_terms_description, predicate_description, toward_words,
-        triggered_ability_description, value_choice_description,
+        triggered_ability_description, value_choice_description, zone_word,
     },
     flow::{
         game::{CastAlternative, CastChoices, HarmonizeTap},
@@ -22,12 +22,12 @@ use crate::{
     state::{
         ability::{Actor, Effect, LibraryEnd, ObjectClause, ObjectSelector},
         binding::ZoneSelection,
-        card::{CardDefId, CardType, SpellProfile, ValueChoiceKind},
+        card::{CardDefId, CardType, Keywords, SpellProfile, ValueChoiceKind},
         effect::{CopyException, EffectDuration, Modification},
         game_object::{BattlefieldFacts, PermanentLki, PlayerId},
         mana::{Color, Mana, ManaCost, ManaSpending},
         payment::{How, Toward},
-        permanent::{CounterKind, Parity, ValueChoice},
+        permanent::{CounterKind, Counters, Parity, ValueChoice},
         permission::{LeaveStack, PlayDuration, PlayKeyword},
         predicate::CardPredicate,
         subtype::CreatureTypes,
@@ -43,12 +43,6 @@ pub(super) trait ExecutionNote {
 }
 
 impl<T: ExecutionNote + ?Sized> ExecutionNote for &T {
-    fn note(&self) -> String {
-        (**self).note()
-    }
-}
-
-impl<T: ExecutionNote + ?Sized> ExecutionNote for Box<T> {
     fn note(&self) -> String {
         (**self).note()
     }
@@ -210,16 +204,7 @@ impl ExecutionNote for Mana {
 
 impl ExecutionNote for ZoneType {
     fn note(&self) -> String {
-        match self {
-            ZoneType::Library => "library",
-            ZoneType::Hand => "hand",
-            ZoneType::Battlefield => "battlefield",
-            ZoneType::Graveyard => "graveyard",
-            ZoneType::Exile => "exile",
-            ZoneType::Stack => "stack",
-            ZoneType::Command => "command zone",
-        }
-        .into()
+        zone_word(*self).into()
     }
 }
 
@@ -790,6 +775,19 @@ impl ExecutionNote for EventBinding {
     }
 }
 
+pub(super) fn keyword_and_counter_facts(keywords: &Keywords, counters: &Counters) -> Vec<String> {
+    let keywords = keywords_description(keywords);
+    (!keywords.is_empty())
+        .then_some(keywords)
+        .into_iter()
+        .chain(
+            counters
+                .iter()
+                .map(|(kind, count)| counted_counters(kind, count.into())),
+        )
+        .collect()
+}
+
 /// A departed permanent as it last existed, for rules that read it. Combat,
 /// tap and attachment facts have their own `last known ...` notes. Ability
 /// origins, grant keys and object ids stay internal.
@@ -871,13 +869,7 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
     });
     facts.push(format!("mana value {mana_value}"));
     facts.push(format!("{power}/{toughness}"));
-    let keywords = keywords_description(keywords);
-    if !keywords.is_empty() {
-        facts.push(keywords);
-    }
-    for (kind, count) in counters.iter() {
-        facts.push(counted_counters(kind, i64::from(count)));
-    }
+    facts.extend(keyword_and_counter_facts(keywords, counters));
     for (set, words) in [
         (
             *is_legendary && !supertypes.iter().any(|s| s == "Legendary"),

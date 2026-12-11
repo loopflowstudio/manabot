@@ -15,8 +15,7 @@ use serde::Serialize;
 use crate::{
     agent::{
         ability_description::{
-            counter_description, effects_description, keywords_description, mana_description,
-            token_copies_description,
+            counter_description, effects_description, mana_description, token_copies_description,
         },
         action::AgentError,
         continuation::{kind, ContinuationFrame, VisibleReference},
@@ -52,7 +51,9 @@ use crate::{
 };
 
 mod execution_note;
-use execution_note::{counted_counters, lki_characteristics_description, ExecutionNote};
+use execution_note::{
+    counted_counters, keyword_and_counter_facts, lki_characteristics_description, ExecutionNote,
+};
 
 const KEPT_ON_TOP: &str = "kept on top";
 const CHOSEN_INSTRUCTION: &str = "chosen instruction";
@@ -1161,21 +1162,10 @@ impl<'a> Projection<'a> {
             } else {
                 ""
             };
-            let keywords = keywords_description(&lki.keywords);
-            let facts: Vec<String> = (!keywords.is_empty())
-                .then_some(keywords)
-                .into_iter()
-                .chain(
-                    lki.counters
-                        .iter()
-                        .map(|(kind, count)| counted_counters(kind, count.into())),
-                )
-                .collect();
-            let facts = if facts.is_empty() {
-                String::new()
-            } else {
-                format!("; {}", facts.join(", "))
-            };
+            let mut facts = keyword_and_counter_facts(&lki.keywords, &lki.counters).join(", ");
+            if !facts.is_empty() {
+                facts.insert_str(0, "; ");
+            }
             format!(
                 "Last known {}{combat}: power {}, toughness {}{facts}.",
                 Self::label(reference),

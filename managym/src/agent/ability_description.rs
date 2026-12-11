@@ -2097,6 +2097,18 @@ fn describe_play_origin(
     subject
 }
 
+pub(crate) fn zone_word(zone: ZoneType) -> &'static str {
+    match zone {
+        ZoneType::Library => "library",
+        ZoneType::Hand => "hand",
+        ZoneType::Battlefield => "battlefield",
+        ZoneType::Graveyard => "graveyard",
+        ZoneType::Exile => "exile",
+        ZoneType::Stack => "stack",
+        ZoneType::Command => "command zone",
+    }
+}
+
 fn zone_phrase(zone: ZoneType) -> &'static str {
     match zone {
         ZoneType::Graveyard => "a graveyard",
@@ -3718,7 +3730,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 }
             )
         }),
-        ChooseValue { kind: crate::state::card::ValueChoiceKind::Number { min, max }, effects } => format!("Choose a number from {min} to {max}. {}", effects_description_in(triggering, effects)),
         ChooseValue { kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
         ChooseValue { kind, effects } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
         PayLifeBid { token } => format!("Starting with you, each player may pay any amount of life. Repeat until all players in a row pay 0. Each player creates a {token} token for each 1 life they paid"),
