@@ -1331,7 +1331,9 @@ impl Game {
                 frame.ability = Some(*ability_index);
                 frame.x = *x;
                 frame.mode = Some(hybrid.count());
-                frame.cost(&Game::activation_cost_after_hybrid_choices(ability, *hybrid));
+                frame.cost(&Game::activation_cost_after_hybrid_choices(
+                    ability, *hybrid,
+                ));
             }
         }
         Ok(frame)

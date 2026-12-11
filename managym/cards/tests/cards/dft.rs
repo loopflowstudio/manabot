@@ -6685,7 +6685,11 @@ mod cursecloth_wrappings {
         pay_rest(&mut s);
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-        assert_eq!(s.battlefield_permanents_named(0, "Wildgrowth Archaic").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Wildgrowth Archaic")
+                .len(),
+            1
+        );
         assert_eq!(s.untapped_permanents_named(0, "Forest"), 0);
 
         // Two Forests + two Plains make both {G} and {2} legal for the first
@@ -6707,7 +6711,11 @@ mod cursecloth_wrappings {
         pay_rest(&mut s);
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-        assert_eq!(s.battlefield_permanents_named(0, "Wildgrowth Archaic").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Wildgrowth Archaic")
+                .len(),
+            1
+        );
         assert_eq!(
             s.untapped_permanents_named(0, "Forest") + s.untapped_permanents_named(0, "Plains"),
             1
@@ -6733,7 +6741,11 @@ mod cursecloth_wrappings {
         pay_rest(&mut s);
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-        assert_eq!(s.battlefield_permanents_named(0, "Wildgrowth Archaic").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Wildgrowth Archaic")
+                .len(),
+            1
+        );
     }
 }
 

@@ -2023,12 +2023,7 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 self.ask_term = Some(AskTerm::Hybrid);
-                self.announce_activation(
-                    *player,
-                    *source,
-                    activation_program(ability, None)?,
-                    *x,
-                );
+                self.announce_activation(*player, *source, activation_program(ability, None)?, *x);
                 let options = crate::flow::game::Game::activation_hybrid_options(ability, *hybrid)
                     .expect("hybrid announcement");
                 self.ask_text = program(&options)?;
