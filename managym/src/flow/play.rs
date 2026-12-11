@@ -375,6 +375,22 @@ impl CastOffer {
     }
 }
 
+/// The generic mana a creature's tap takes off a harmonize cost: its power,
+/// negative power counting as zero (CR 702.180a, 107.1b).
+fn harmonize_power(creature: &crate::flow::statics::Characteristics) -> u8 {
+    u8::try_from(creature.power.max(0)).unwrap_or(u8::MAX)
+}
+
+/// A creature that may be tapped to harmonize a spell.
+struct HarmonizeCreature {
+    object: ObjectId,
+    reduction: i64,
+    /// Position of an earlier creature whose tap pays the same.
+    like: Option<usize>,
+    /// Whether the tap gives up no mana.
+    free: bool,
+}
+
 pub(super) enum XAnnouncements {
     Menu,
     Scan(RangeInclusive<u8>),
@@ -1541,50 +1557,15 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
-        // CR 601.2f: the total cost is determined with the spell already on
-        // the stack (CR 601.2a). Before it is announced, a modifier that
-        // reads what its move changes (a graveyard count for a flashback
-        // spell, say) is read on a fork where it has moved; the spell no
-        // longer counts toward its own reduction.
-        let announced = || {
-            let mut announced = self.fork_unobserved();
-            let (spell, cast) = announced
-                .announce_spell_on_stack(player, object, cast)
-                .ok()?;
-            announced.payable_spell_cost(player, spell, cast, targets)
-        };
         if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, cast) {
-            // CR 601.2a, f: the creature's power is read with the card on the
-            // stack, which a power that counts graveyard cards observes.
-            if cast.origin.is_none()
-                && (self.with_layer_board(|board| board.arithmetic.stateful_delve())
-                    || self.spell_cost_reads_cast_move(player, object) == Some(true))
-            {
-                return announced();
-            }
-            let tapping = |harmonize| {
-                let tapped = CastChoices { harmonize, ..cast };
-                self.payable_spell_cost(player, object, tapped, targets)
-            };
-            let cost = tapping(HarmonizeTap::Declined).or_else(|| {
-                // Tapping like creatures costs the same.
-                self.harmonize_creatures(player)
-                    .into_iter()
-                    .filter(|(_, like)| like.is_none())
-                    .find_map(|(creature, _)| tapping(HarmonizeTap::Creature(creature)))
-            });
-            debug_assert!(
-                cast.origin.is_some() || cost == announced(),
-                "harmonize read the spell's move to the stack"
-            );
-            return cost;
+            return self.payable_harmonize_cost(player, object, cast, targets);
         }
         let moves = cast
             .origin
             .is_none()
             .then(|| self.spell_cost_reads_cast_move(player, object));
         if moves == Some(Some(true)) {
-            return announced();
+            return self.payable_announced_cost(player, object, cast, targets);
         }
         if cast.tiered_mode.is_none() {
             if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
@@ -1599,8 +1580,76 @@ impl Game {
         }
         let cost = self.payable_spell_cost_where_it_is(player, object, cast, targets);
         debug_assert!(
-            moves != Some(Some(false)) || cost == announced(),
+            moves != Some(Some(false))
+                || cost == self.payable_announced_cost(player, object, cast, targets),
             "a cost modifier read the spell's move to the stack"
+        );
+        cost
+    }
+
+    /// CR 601.2f: the total cost is determined with the spell already on the
+    /// stack (CR 601.2a). Before it is announced, a modifier that reads what
+    /// its move changes (a graveyard count for a flashback spell, say) is read
+    /// on a fork where it has moved; the spell no longer counts toward its own
+    /// reduction.
+    fn payable_announced_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        let mut announced = self.fork_unobserved();
+        let (spell, cast) = announced
+            .announce_spell_on_stack(player, object, cast)
+            .ok()?;
+        announced.payable_spell_cost(player, spell, cast, targets)
+    }
+
+    /// The first payable cost of a harmonize cast whose tap is unannounced:
+    /// without a tap, then tapping each creature in turn.
+    fn payable_harmonize_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        // CR 601.2a, f: the creature's power is read with the card on the
+        // stack, which a power that counts graveyard cards observes.
+        if cast.origin.is_none()
+            && (self.with_layer_board(|board| board.arithmetic.stateful_delve())
+                || self.spell_cost_reads_cast_move(player, object) == Some(true))
+        {
+            return self.payable_announced_cost(player, object, cast, targets);
+        }
+        let tapping = |harmonize| {
+            let tapped = CastChoices { harmonize, ..cast };
+            self.payable_spell_cost(player, object, tapped, targets)
+        };
+        let with_tap = || {
+            let creatures = self.harmonize_creatures(player, object, cast);
+            let first = |creature: &HarmonizeCreature| {
+                creature
+                    .like
+                    .is_none()
+                    .then(|| tapping(HarmonizeTap::Creature(creature.object)))
+                    .flatten()
+            };
+            // No tap can pay for more than the strongest creature's does,
+            // when that one gives up no mana.
+            let strongest = creatures.iter().max_by_key(|creature| creature.reduction)?;
+            if strongest.free && tapping(HarmonizeTap::Creature(strongest.object)).is_none() {
+                debug_assert!(creatures.iter().all(|creature| first(creature).is_none()));
+                return None;
+            }
+            creatures.iter().find_map(first)
+        };
+        let cost = tapping(HarmonizeTap::Declined).or_else(with_tap);
+        debug_assert!(
+            cast.origin.is_some()
+                || cost == self.payable_announced_cost(player, object, cast, targets),
+            "harmonize read the spell's move to the stack"
         );
         cost
     }
@@ -2956,23 +3005,33 @@ impl Game {
         cast.route.is_some() && self.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
     }
 
-    fn untapped_creatures(&self, player: PlayerId) -> impl Iterator<Item = PermanentId> + '_ {
-        self.iter_battlefield_permanents(player)
-            .filter(|&id| !self.live_permanent(id).tapped && self.characteristics(id).is_creature())
-    }
-
-    /// Each untapped creature `player` controls, beside the position of an
-    /// earlier interchangeable one. Tapping for harmonize is not a {T} cost,
-    /// so summoning sickness doesn't matter (CR 302.6).
-    fn harmonize_creatures(&self, player: PlayerId) -> Vec<(ObjectId, Option<usize>)> {
-        let creatures: Vec<_> = self.untapped_creatures(player).collect();
-        let reps = self.interchangeable_permanent_reps(creatures.iter().copied().map(Some));
+    /// Each creature `player` may tap to harmonize `object`. Tapping is not a
+    /// {T} cost, so summoning sickness doesn't matter (CR 302.6). Two of equal
+    /// power are alike when their taps give up the same mana.
+    fn harmonize_creatures(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<HarmonizeCreature> {
+        let creatures: Vec<_> = self
+            .iter_battlefield_permanents(player)
+            .filter(|&id| !self.live_permanent(id).tapped)
+            .filter_map(|id| {
+                let view = self.characteristics(id);
+                view.is_creature()
+                    .then(|| (id, i64::from(harmonize_power(&view))))
+            })
+            .collect();
+        let uses = self.spell_tap_uses(player, object, cast, &creatures);
         creatures
-            .into_iter()
-            .enumerate()
-            .map(|(index, id)| {
-                let like = reps.as_ref().and_then(|reps| reps[index]);
-                (self.live_permanent(id).object, like)
+            .iter()
+            .zip(uses)
+            .map(|(&(id, reduction), tap)| HarmonizeCreature {
+                object: self.live_permanent(id).object,
+                reduction,
+                like: tap.like,
+                free: tap.free,
             })
             .collect()
     }
@@ -2991,11 +3050,13 @@ impl Game {
         if payable(HarmonizeTap::Declined) {
             options.push(HarmonizeTap::Declined);
         }
-        let creatures = self.harmonize_creatures(player);
+        let creatures = self.harmonize_creatures(player, object, cast);
         let mut answers: Vec<bool> = Vec::with_capacity(creatures.len());
-        for (creature, like) in creatures {
-            let tap = HarmonizeTap::Creature(creature);
-            let answer = like.map_or_else(|| payable(tap), |like| answers[like]);
+        for creature in creatures {
+            let tap = HarmonizeTap::Creature(creature.object);
+            let answer = creature
+                .like
+                .map_or_else(|| payable(tap), |like| answers[like]);
             debug_assert_eq!(answer, payable(tap), "like creatures pay differently");
             if answer {
                 options.push(tap);
@@ -3005,13 +3066,11 @@ impl Game {
         options
     }
 
-    /// The generic mana `creature` takes off a harmonize cost: its power,
-    /// negative power counting as zero (CR 702.180a, 107.1b).
+    /// The generic mana tapping `creature` takes off a harmonize cost.
     pub(crate) fn harmonize_reduction(&self, creature: ObjectId) -> u8 {
-        self.state.permanent_of(creature).map_or(0, |id| {
-            let power = self.characteristics(id).power.max(0);
-            u8::try_from(power).unwrap_or(u8::MAX)
-        })
+        self.state
+            .permanent_of(creature)
+            .map_or(0, |id| harmonize_power(&self.characteristics(id)))
     }
 
     /// Answer the pending harmonize choice: `creature` to tap, or none.
@@ -3030,9 +3089,12 @@ impl Game {
         };
         let harmonize = creature.map_or(HarmonizeTap::Declined, HarmonizeTap::Creature);
         let tappable = creature.is_none_or(|creature| {
-            self.state
-                .permanent_of(creature)
-                .is_some_and(|id| self.untapped_creatures(player).any(|other| other == id))
+            self.state.permanent_of(creature).is_some_and(|id| {
+                self.live_permanent(id).controller == player
+                    && !self.is_phased_out(id)
+                    && !self.live_permanent(id).tapped
+                    && self.characteristics(id).is_creature()
+            })
         });
         if chooser != player
             || !tappable

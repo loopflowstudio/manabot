@@ -1540,6 +1540,33 @@ fn harmonize_tap_cannot_also_pay_with_mana() {
     assert!(!can_cast(&s, card));
 }
 
+/// Two 1/1s are worth different taps when one of them makes mana: the Elves pay
+/// {1} and the Goblin's tap takes off the last one.
+#[test]
+fn harmonize_tells_a_mana_creature_from_another_of_equal_power() {
+    for creatures in [
+        ["Llanowar Elves", "Raging Goblin"],
+        ["Raging Goblin", "Llanowar Elves"],
+    ] {
+        let (mut s, card, permanents) =
+            harmonize_board("Channeled Dragonfire", &creatures, "RRCCC");
+        assert!(!can_cast(&s, card), "the Elves are summoning sick");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "RRCCC");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, card));
+        let goblin = creatures
+            .iter()
+            .position(|c| *c == "Raging Goblin")
+            .unwrap();
+        let (goblin, goblin_card) = permanents[goblin];
+        harmonize(&mut s, card, Some(goblin_card));
+        target_opponent(&mut s);
+        assert!(tapped(&s, goblin));
+    }
+}
+
 /// CR 601.2f: Thalia's increase applies before the reduction, so her own two
 /// power takes {5}{U} plus {1} down to {4}{U}.
 #[test]
