@@ -8119,8 +8119,11 @@ impl Effect {
     /// Select private hand cards as one subset, then discard them together.
     /// The selected child retains its bindings through any subsequent question.
     pub fn may_discard(up_to: usize, then: Vec<Effect>) -> Self {
-        let mut effects = vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)];
-        effects.push(Self::if_you_do(then));
+        // `then` runs only when a card was chosen, so it needs no "if you do".
+        let mut effects = vec![Self::DiscardCards {
+            what: ObjectSelector::Selected,
+        }];
+        effects.extend(then);
         Effect::select_cards(
             ObjectSelector::Zone(ZoneType::Hand),
             CardPredicate::default(),
@@ -8146,7 +8149,9 @@ impl Effect {
             slots: Vec::new(),
             min: 1,
             max: count.into(),
-            effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
+            effects: vec![Self::DiscardCards {
+                what: ObjectSelector::Selected,
+            }],
             if_declined: Vec::new(),
             slot_per_color: false,
         }
@@ -8180,7 +8185,7 @@ impl Effect {
     pub fn discard_draw(up_to: usize, per_card: usize) -> Self {
         Self::may_discard(
             up_to,
-            vec![Effect::draw_cards(ObjectSelector::Moved.count()); per_card],
+            vec![Effect::draw_cards(ObjectSelector::CardsThisWay.count()); per_card],
         )
     }
 

@@ -3680,7 +3680,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MillCards { count, player: PlayerSelector::You } => format!("Mill {} cards", value_description(triggering, count)),
         MillCards { count, player } => format!("{} mills {} cards", player_description(triggering, player), value_description(triggering, count)),
         MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(triggering, player), predicate_description(predicate, "card")),
-        SelectObjects { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::ZoneOf { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)] && *predicate == CardPredicate::default() => {
+        SelectObjects { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::ZoneOf { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::DiscardCards { what: ObjectSelector::Selected }] && *predicate == CardPredicate::default() => {
             let cards = match max {
                 EffectValue::Fixed(1) => "a card".to_string(),
                 max => format!("{} cards", value_description(triggering, max)),
@@ -3755,7 +3755,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         PayLifeBid { token } => format!("Starting with you, each player may pay any amount of life. Repeat until all players in a row pay 0. Each player creates a {token} token for each 1 life they paid"),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
-        DiscardHand { who } => format!("Discard the entire hand of {}", player_description(triggering, who)),
+        DiscardHand { who: PlayerSelector::You } => "Discard your hand".into(),
+        DiscardHand { who } => capitalized(format!("{} discards their hand", player_description(triggering, who))),
         Discard { who: PlayerSelector::You, count: EffectValue::Fixed(1) } => "Discard a card".into(),
         Discard { who: PlayerSelector::You, count } => format!("Discard {} cards", value_description(triggering.targeting_only(), count)),
         Discard { who, count: EffectValue::Fixed(1) } => format!("{} discards 1 card", capitalized(player_description(triggering, who))),
@@ -5630,6 +5631,16 @@ mod tests {
                 &EffectValue::this_turn_count(PlayerSelector::You, TurnCount::PermanentsSacrificed),
             ),
             "the number of permanents you have sacrificed this turn"
+        );
+    }
+
+    #[test]
+    fn whole_hand_discards_read_as_sentences() {
+        let text = |who| effects_description(&[Effect::DiscardHand { who }]);
+        assert_eq!(text(PlayerSelector::You), "Discard your hand");
+        assert_eq!(
+            text(PlayerSelector::EachPlayer),
+            "Each player discards their hand"
         );
     }
 
