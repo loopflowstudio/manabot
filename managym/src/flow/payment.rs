@@ -1527,9 +1527,9 @@ impl Game {
             CostComponent::ExileFromGraveyard { .. } => true,
             part => {
                 if let CostComponent::Sacrifice(cost, _) = part {
-                    let how = How::Sacrificed;
+                    let asker = Asker::Frame(&frame);
                     let candidates: Vec<_> = self
-                        .cost_candidates(player, how, &cost.predicate, Asker::Frame(&frame))
+                        .cost_candidates(player, How::Sacrificed, &cost.predicate, asker)
                         .collect();
                     sacrifices.extend(std::iter::repeat_n(candidates, cost.count));
                 }

@@ -428,20 +428,25 @@ impl Game {
             return None;
         }
         let mut price = self.priority_cast_terms(object, cast, spell, permission.as_ref());
-        if free_cast
-            || (cast.flash_surcharge && self.alternative_cost_available(player, object, cast))
-        {
+        let fixed = free_cast
+            || (cast.flash_surcharge && self.alternative_cost_available(player, object, cast));
+        if fixed {
             price.mana = self.fixed_cast_price(player, object, cast);
-        } else if cast.flash_surcharge {
-            if let PaymentCost::Mana(surcharge) = spell.flash_surcharge()? {
-                price.mana = price.mana.map(|cost| cost.plus(surcharge));
-            }
         }
-        let surcharge = cast
+        let surcharge = match cast
             .flash_surcharge
             .then(|| spell.flash_surcharge())
             .flatten()
-            .filter(|cost| !matches!(cost, PaymentCost::Mana(_)));
+        {
+            // A fixed price already includes a mana surcharge.
+            Some(PaymentCost::Mana(extra)) => {
+                if !fixed {
+                    price.mana = price.mana.map(|cost| cost.plus(extra));
+                }
+                None
+            }
+            other => other,
+        };
         price
             .additional
             .splice(0..0, spell.payment_costs().chain(surcharge).cloned());

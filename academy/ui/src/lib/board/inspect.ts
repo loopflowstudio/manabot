@@ -105,13 +105,12 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
         ? `The controller of ${source} may ${verb} this (currently ${player}).`
         : `${player} may ${verb} this while they control ${source}.`);
     }
-    if (grant.flashback) {
+    // Both exile the spell afterward and word their own window.
+    const keyword = (grant.flashback && 'flashback') || (grant.harmonize && 'harmonize');
+    if (keyword) {
       const duration = grant.this_turn ? ' this turn' : '';
-      terms.push(`${player} may cast this with flashback${duration}. Exile it when it leaves the stack.`);
-    }
-    if (grant.harmonize) {
-      const duration = grant.this_turn ? ' this turn' : '';
-      terms.push(`${player} may cast this with harmonize${duration}, tapping up to one creature to reduce the cost. Exile it when it leaves the stack.`);
+      const tap = grant.harmonize ? ', tapping up to one creature to reduce the cost' : '';
+      terms.push(`${player} may cast this with ${keyword}${duration}${tap}. Exile it when it leaves the stack.`);
     }
     const rest: string[] = [];
     if (grant.cost != null) rest.push(`for ${grant.cost}`);
@@ -119,7 +118,7 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     if (grant.lands_enter_tapped) rest.push('a land played this way enters tapped');
     if (grant.warped) rest.push('warped');
     if (grant.on_adventure) rest.push('as the permanent spell only');
-    if (grant.this_turn && !grant.flashback && !grant.harmonize) rest.push('this turn only');
+    if (grant.this_turn && !keyword) rest.push('this turn only');
     if (grant.through_next_turn) rest.push('until the end of their next turn');
     if (grant.until_your_next_end_step) rest.push('until their next end step');
     if (grant.one_of) rest.push('only one of its group');
