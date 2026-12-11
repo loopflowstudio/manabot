@@ -8476,5 +8476,5 @@ fn brazen_bluff_declined_lets_you_cast_a_noncreature_spell_free() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Graveyard));
     s.assert_life(1, 17);
-    s.assert_life(0, 17, );
+    s.assert_life(0, 17);
 }
