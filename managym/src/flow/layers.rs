@@ -359,6 +359,8 @@ pub(super) struct StateReads {
     pub life: bool,
     pub speed: bool,
     pub counters: bool,
+    /// The current phase and step, which move without any other write.
+    pub step: bool,
     /// History facts the board watches, or facts that changed.
     pub history: HistoryReads,
     pub graveyard: GraveyardReads,
@@ -371,6 +373,7 @@ impl StateReads {
         self.tapped |= other.tapped;
         self.life |= other.life;
         self.speed |= other.speed;
+        self.step |= other.step;
         self.counters |= other.counters;
         self.history.include(other.history);
         self.graveyard.merge(other.graveyard);
@@ -383,6 +386,7 @@ impl StateReads {
             || self.life
             || self.speed
             || self.counters
+            || self.step
             || !self.history.is_empty()
             || self.graveyard.any
     }
@@ -393,6 +397,7 @@ impl StateReads {
             || (self.tapped && other.tapped)
             || (self.life && other.life)
             || (self.speed && other.speed)
+            || (self.step && other.step)
             || (self.counters && other.counters)
             || self.history.reads(other.history)
             || (self.graveyard.any && other.graveyard.any)
@@ -1281,13 +1286,14 @@ impl ReadSet {
                 }
                 self.fields |= COLORS;
             }
-            // Phase, global, and resolution-context conditions: no layer
+            Condition::DuringCombat | Condition::DuringMainPhase | Condition::DuringEndStep => {
+                self.state.step = true
+            }
+            // Global and resolution-context conditions: no layer
             // board reads them, so none is a `StateReads` flag.
             Condition::DayNight { .. }
             | Condition::OwnsMeldPair { .. }
             | Condition::YourTurn { .. }
-            | Condition::DuringCombat { .. }
-            | Condition::DuringMainPhase { .. }
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
             | Condition::Kicked { .. }

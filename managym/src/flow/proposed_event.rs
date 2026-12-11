@@ -3682,9 +3682,11 @@ impl Game {
             | ProposedEvent::LifeChange { player, delta, .. } => {
                 *delta != 0 && self.state.players.get(player.0).is_some()
             }
-            ProposedEvent::Destroy { target, .. } | ProposedEvent::Sacrifice { target } => {
-                self.lookup_current_permanent(*target).is_ok()
-            }
+            ProposedEvent::Destroy { target, .. } => self.lookup_current_permanent(*target).is_ok(),
+            // CR 101.2: a permanent that can't be sacrificed stays.
+            ProposedEvent::Sacrifice { target } => self
+                .lookup_current_permanent(*target)
+                .is_ok_and(|id| self.can_be_sacrificed(id)),
             // CR 614.17c: a prohibited placement never happens, so nothing
             // is offered the chance to replace it.
             ProposedEvent::CounterChange { target, delta, .. } => self
@@ -5133,7 +5135,7 @@ impl Game {
                 let mut frame = EffectFrame::new(controller, effects.clone());
                 frame.bind_source(Some(source), Some(source));
                 if let ProposedEvent::Connive { conniver, .. } = pending.event {
-                    frame.remember_conniver(conniver);
+                    frame.remember_exact(conniver);
                 }
                 frame.applied_replacements = Some(Box::new(pending.applied.clone()));
                 pending.suppressed = true;

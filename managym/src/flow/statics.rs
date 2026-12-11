@@ -678,6 +678,7 @@ impl LayerBoard {
             || !self.final_chapters.is_empty()
             || self.reads.mana
             || self.reads.tapped
+            || self.reads.step
             || !self.reads.history.is_empty()
             || self
                 .player_modifications
@@ -808,8 +809,9 @@ impl DerivedCache {
             mana: self.revisions.mana_pools != revisions.mana_pools,
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
-            speed: self.revisions.speed != revisions.speed,
+            speed: self.revisions.speed_and_step != revisions.speed_and_step,
             counters: self.revisions.counters != revisions.counters,
+            step: self.revisions.speed_and_step != revisions.speed_and_step,
             history,
             graveyard: GraveyardReads::changed(
                 self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
@@ -2785,6 +2787,9 @@ impl Game {
             Condition::Always => true,
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
+            }
+            Condition::DuringEndStep => {
+                self.state.turn.current_step_kind() == crate::flow::turn::StepKind::End
             }
             Condition::DuringMainPhase => matches!(
                 self.state.turn.current_phase_kind(),

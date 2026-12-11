@@ -477,6 +477,13 @@ impl Game {
                 |value| self.spell_cost_value(value, controller, source, card_ref),
             );
         }
+        // CR 702.180a: a generic reduction, after increases (CR 601.2f).
+        if let Some(creature) = cast.harmonize.creature() {
+            let generic = &mut cost.cost[crate::state::mana::Color::Generic as usize];
+            let reduction = self.harmonize_reduction(creature).min(*generic);
+            *generic -= reduction;
+            cost.mana_value -= reduction;
+        }
         for modifier in self.own_spell_modifiers(player, object, cast) {
             let Some(test) = &modifier.target else {
                 continue;

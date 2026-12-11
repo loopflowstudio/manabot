@@ -1786,6 +1786,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub flashback: bool,
     #[pyo3(get)]
+    pub harmonize: bool,
+    #[pyo3(get)]
     pub on_adventure: bool,
     #[pyo3(get)]
     pub prepared: bool,
@@ -1827,6 +1829,7 @@ impl From<CastPermissionData> for PyCastPermission {
             foretold: value.foretold,
             follows_source_controller: value.follows_source_controller,
             flashback: value.flashback,
+            harmonize: value.harmonize,
             on_adventure: value.on_adventure,
             prepared: value.prepared,
             face_down: value.face_down,

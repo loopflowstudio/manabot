@@ -265,10 +265,13 @@ pub enum PlayKeyword {
     Warp,
     /// Evoke (CR 702.74a): the spell was cast for its evoke cost.
     Evoke,
+    /// Harmonize (CR 702.180a): cast from the graveyard, optionally tapping a
+    /// creature to reduce the generic cost by its power.
+    Harmonize,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -279,6 +282,7 @@ impl PlayKeyword {
         Self::Escape,
         Self::Warp,
         Self::Evoke,
+        Self::Harmonize,
     ];
 }
 

@@ -1230,6 +1230,7 @@ class CastPermission:
     foretold: bool
     flashback: bool
     follows_source_controller: bool
+    harmonize: bool
     on_adventure: bool
     prepared: bool
     face_down: bool

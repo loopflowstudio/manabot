@@ -214,5 +214,29 @@
       }
     ],
     "text_box": "Formidable — At the beginning of combat on your turn, if creatures you control have total power 8 or greater, target creature you control gains haste until end of turn. (It can attack and {T} no matter when it came under your control.)"
+  },
+  {
+    "key": "dtk.twin_bolt",
+    "scryfall_id": "5bd58ec4-34a9-4fc2-b057-438492e2e06e",
+    "name": "Twin Bolt",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 2,
+          "division": 2
+        },
+        "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+      }
+    ],
+    "text_box": "Twin Bolt deals 2 damage divided as you choose among one or two targets."
   }
 ]

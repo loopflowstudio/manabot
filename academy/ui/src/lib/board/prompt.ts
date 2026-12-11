@@ -50,6 +50,10 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
   const balance = progress && progress.floating !== '{0}'
     ? `${progress.remaining} left · ${progress.floating} floating`
     : null;
+  // Declining the tap does not decline the spell, so say what is being asked.
+  if (context?.instruction.startsWith('Choose a creature to tap for harmonize')) {
+    return `Tap a creature to cheapen ${source ?? 'this spell'}, or none`;
+  }
   switch (frame.action_space) {
     case 'PRIORITY':
       if (top) return `${capitalized(top)} is on the stack. Respond, or ${keys ? 'Space to ' : ''}pass priority`;
