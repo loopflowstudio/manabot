@@ -1211,6 +1211,18 @@ impl Game {
         pt: impl FnOnce() -> (i32, i32),
     ) -> Option<PropertyValue> {
         self.state.card_of(object)?;
+        if property == ObjectProperty::Colors {
+            // CR 613.1e: a card outside the battlefield has the colors a
+            // global color addition gives it on top of its own.
+            let mut colors = self.state[object].colors();
+            let added = self.global_added_colors();
+            colors.extend(
+                crate::state::mana::Color::COLORS
+                    .into_iter()
+                    .filter(|color| added & color.bit() != 0),
+            );
+            return Some(PropertyValue::colors(&colors));
+        }
         Some(Self::printing_property(
             &self.state[object],
             property,

@@ -738,6 +738,9 @@ struct Eval<'b, 's, I> {
     live: &'b [PermanentId],
     has_attachments: bool,
     reads: StateReads,
+    /// Colors the layer 5 pass has added board-wide so far; layer 6 and 7
+    /// statics reading off-battlefield cards see them (CR 613.1e).
+    global_added_colors: u8,
 }
 
 /// Predicate inputs shared by all candidates in a layer scan.
@@ -2357,6 +2360,7 @@ pub(super) fn evaluate_board<T>(
         live: battlefield,
         has_attachments,
         reads,
+        global_added_colors: 0,
     };
     if active_layers != 0 || has_pt_counters {
         for layer in Layer::ALL {
@@ -2419,6 +2423,21 @@ pub(super) fn evaluate_board<T>(
                         let slice = &pass.instructions[pass.ranges[slot].clone()];
                         nodes[index].bind_targets(seeds_slice, after_mask, slice);
                         eval.apply(&nodes[index], slice, Some(&mut pass.granted));
+                        // Layer 5 fixes the board-wide colors before a layer 6
+                        // ability loss can silence the source (CR 613.6).
+                        if layer == Layer::Color {
+                            if let Some(plan) = nodes[index].plan(seeds_slice) {
+                                if matches!(plan.scope, StaticScope::AllObjects) {
+                                    for (_, operation) in &plan.parts {
+                                        if let Operation::Modify(Modification::AddColors(colors)) =
+                                            operation
+                                        {
+                                            eval.global_added_colors |= Color::bits(colors);
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         for granted_node in pass.granted.drain(..) {
                             let added = eval.push_node(nodes, &mut active_layers, granted_node);
                             discovered_this_layer |= added & layer_bit != 0;
@@ -2481,19 +2500,6 @@ pub(super) fn evaluate_board<T>(
             }
         }
     }
-    let mut global_added_colors = 0u8;
-    for node in nodes.iter() {
-        let Some(plan) = node.plan(seeds_slice) else {
-            continue;
-        };
-        if matches!(plan.scope, StaticScope::AllObjects) && eval.exists(node) {
-            for (_, operation) in &plan.parts {
-                if let Operation::Modify(Modification::AddColors(colors)) = operation {
-                    global_added_colors |= Color::bits(colors);
-                }
-            }
-        }
-    }
     for &id in eval.targets {
         let (view_index, dirty) = {
             let object = eval.objects[id.0].as_ref().unwrap();
@@ -2547,6 +2553,7 @@ pub(super) fn evaluate_board<T>(
         objects: eval_objects,
         owned_views: eval_owned_views,
         reads,
+        global_added_colors,
         ..
     } = eval;
     *objects = eval_objects;
@@ -3000,7 +3007,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
             predicate,
             self.eval.predicate_source(predicate, self.source),
             |object| self.eval.card_pt(object),
-            Some(0),
+            Some(self.eval.global_added_colors),
         )
     }
 
@@ -3481,6 +3488,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 targets: self.targets,
                 input: self.input,
                 reads: self.reads,
+                global_added_colors: self.global_added_colors,
             };
             after.apply(&nodes[index], &instructions[ranges[b].clone()], None);
             let b_cda = nodes[index].cda(seeds);
@@ -3992,7 +4000,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             let card = &self.input.game().state[object];
                             (0, card.toughness.unwrap_or(0))
                         },
-                        Some(0),
+                        Some(self.global_added_colors),
                     );
                     matches(source.object)
                 },
@@ -4390,7 +4398,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         predicate,
                         self.predicate_source(predicate, Some(ctx.source)),
                         |object| self.card_pt(object),
-                        Some(0),
+                        Some(self.global_added_colors),
                     );
                     self.for_each_ability_donor(
                         *source,

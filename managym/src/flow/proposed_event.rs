@@ -3355,7 +3355,8 @@ impl Game {
         }
         let player = self.entry_controller(object_id, entry);
         let enchant = face.enchant().filter(|_| !face.types.is_creature());
-        let aura = super::resolution::TargetingSource::printed(player, face);
+        let aura = super::resolution::TargetingSource::printed(player, face)
+            .with_added_colors(self.global_added_colors());
         let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
             spec.permanent_clause().is_some_and(|clause| {
                 self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))

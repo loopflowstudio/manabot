@@ -2197,7 +2197,7 @@ impl Game {
                 false,
                 source.as_ref(),
                 if predicate.reads_colors() {
-                    self.global_added_colors()
+                    self.departed_added_colors(object)
                 } else {
                     0
                 },
@@ -2214,6 +2214,15 @@ impl Game {
         asker: Asker<'_>,
     ) -> bool {
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
+    }
+
+    /// The colors a global color addition gave `object` when it left the
+    /// stack (CR 613.1e), not whatever the board adds now.
+    fn departed_added_colors(&self, object: ObjectId) -> u8 {
+        self.state.spell_lki.get(&object).map_or_else(
+            || self.global_added_colors(),
+            |spell| crate::state::mana::Color::bits(&spell.colors),
+        )
     }
 
     /// A departed spell uses the profile of that exact stack incarnation.
@@ -2265,7 +2274,7 @@ impl Game {
                 kind,
                 source.as_ref(),
                 if predicate.reads_colors() {
-                    self.global_added_colors()
+                    self.departed_added_colors(object)
                 } else {
                     0
                 },

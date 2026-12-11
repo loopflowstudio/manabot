@@ -1261,6 +1261,7 @@ impl Game {
             spell: SpellSnapshot(Arc::clone(card_ref)),
             from: self.casting_zone(object),
             x: cast.x,
+            added_colors: self.global_added_colors(),
         };
         for component in extra {
             if let CostComponent::Mana { cost: extra, .. } = component {
@@ -4442,7 +4443,7 @@ impl Game {
                 definition.subtypes.iter().map(String::as_str),
                 definition.has_all_creature_types(),
                 &definition.types,
-                definition.color_bits(),
+                definition.color_bits() | self.global_added_colors(),
             ),
             equip: ability.equip,
         };

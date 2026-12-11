@@ -742,6 +742,7 @@ impl CardPredicate {
     pub fn reads_colors(&self) -> bool {
         !self.colors_any.is_empty()
             || self.min_colors.is_some()
+            || matches!(self.source_relation, Some(SourceRelation::ChosenColor))
             || self.any_child(Self::reads_colors)
     }
 
