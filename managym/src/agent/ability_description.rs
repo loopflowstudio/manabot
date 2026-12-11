@@ -19,11 +19,14 @@ use crate::state::{
         TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
     card::{
-        BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
-        Keywords, ReplacementEffect, ReplacementZone, Restriction, Skipped, SourceQuality,
-        StaticAbility, StaticRestriction, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, BlockRestriction,
+        CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords,
+        ReplacementEffect, ReplacementZone, Restriction, Skipped, SourceQuality, StaticAbility,
+        StaticRestriction, StaticScope,
     },
-    cost_modification::{CastOrigin, CostChange, CostModification, CostSubject, ManaAmount},
+    cost_modification::{
+        CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
+    },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Mana, ManaCost, ManaSpending, SpendEffect},
     payment::How,
@@ -3046,6 +3049,178 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
     }
 }
 
+/// "a creature", "another creature", "2 other creatures".
+fn counted_description(count: usize, another: bool, predicate: &CardPredicate) -> String {
+    match (count, another) {
+        (1, false) => with_indefinite_article(&predicate_description(predicate, "permanent")),
+        (1, true) => format!("another {}", predicate_description(predicate, "permanent")),
+        (_, false) => format!("{count} {}", predicate_description(predicate, "permanents")),
+        (_, true) => format!(
+            "{count} other {}",
+            predicate_description(predicate, "permanents")
+        ),
+    }
+}
+
+/// "a +1/+1 counter", "3 charge counters".
+fn counters_description(count: u16, kind: Option<CounterKind>) -> String {
+    let kind = kind
+        .map(|kind| format!("{} ", counter_description(kind)))
+        .unwrap_or_default();
+    match count {
+        1 => with_indefinite_article(&format!("{kind}counter")),
+        _ => format!("{count} {kind}counters"),
+    }
+}
+
+/// A cost as printed before an ability's colon or after "Ward—" (CR 118,
+/// 602.1a): "{T}", "Pay 2 life", "Sacrifice another creature".
+/// [`payment_description`] is the noun phrase read after "pays".
+pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
+    let triggering = TriggerText::symbolic("permanent");
+    let attached = |attached: bool| if attached { " attached to this" } else { "" };
+    let other = |another: bool| if another { "other " } else { "" };
+    let card = |predicate: &CardPredicate| {
+        with_indefinite_article(&predicate_description(predicate, "card"))
+    };
+    match cost {
+        PaymentCost::Mana(cost) => cost_description(cost),
+        PaymentCost::Waterbend { .. } => {
+            format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
+        }
+        PaymentCost::Life(life) => format!("Pay {life} life"),
+        PaymentCost::GetCounters { kind, count } => {
+            format!("Get {}", counters_description(*count, Some(*kind)))
+        }
+        PaymentCost::LifeValue(value) => {
+            format!("Pay life equal to {}", describe_value(value))
+        }
+        PaymentCost::Discard => "Discard a card".into(),
+        PaymentCost::DiscardMatching(predicate) => format!("Discard {}", card(predicate)),
+        PaymentCost::DiscardAtRandom => "Discard a card at random".into(),
+        PaymentCost::Reveal(predicate) => format!("Reveal {} from your hand", card(predicate)),
+        PaymentCost::ExileFromHand(predicate) => {
+            format!("Exile {} from your hand", card(predicate))
+        }
+        PaymentCost::Forage => "Forage".into(),
+        PaymentCost::All(parts) => parts
+            .iter()
+            .map(printed_cost_description)
+            .collect::<Vec<_>>()
+            .join(", "),
+        PaymentCost::AnyOf(parts) => parts
+            .iter()
+            .map(printed_cost_description)
+            .collect::<Vec<_>>()
+            .join(" or "),
+        PaymentCost::Sacrifice(cost) => format!(
+            "Sacrifice {}{}",
+            counted_description(cost.count, cost.another, &cost.predicate),
+            attached(cost.attached_to_source)
+        ),
+        PaymentCost::SacrificeX(cost) => format!(
+            "Sacrifice X {}{}{}",
+            other(cost.another),
+            predicate_description(&cost.predicate, "permanents"),
+            attached(cost.attached_to_source)
+        ),
+        PaymentCost::ReturnToHand(cost) => format!(
+            "Return {}{} you control to {} hand",
+            counted_description(cost.count, cost.another, &cost.predicate),
+            attached(cost.attached_to_source),
+            if cost.count == 1 {
+                "its owner's"
+            } else {
+                "their owners'"
+            }
+        ),
+        PaymentCost::RemoveCounters { from, kind, count } => format!(
+            "Remove {} from {}",
+            counters_description(*count, *kind),
+            selector_description(triggering, from)
+        ),
+        PaymentCost::RemoveCountersX { kind } => format!(
+            "Remove any number of {} counters from this",
+            counter_description(*kind)
+        ),
+        PaymentCost::AddCounters { kind, count } => {
+            format!("Put {} on this", counters_description(*count, Some(*kind)))
+        }
+        PaymentCost::Exile { what } => {
+            format!("Exile {}", selector_description(triggering, what))
+        }
+        PaymentCost::ExileFromGraveyard { predicate, count } => match count {
+            1 => format!("Exile {} from your graveyard", card(predicate)),
+            _ => format!(
+                "Exile {count} {} from your graveyard",
+                predicate_description(predicate, "cards")
+            ),
+        },
+        PaymentCost::ExileFromGraveyardX { predicate } => format!(
+            "Exile X {} from your graveyard",
+            predicate_description(predicate, "cards")
+        ),
+        PaymentCost::ExileFromGraveyardSymbols {
+            predicate,
+            color,
+            min_symbols,
+        } => format!(
+            "Exile any number of {} from your graveyard with {min_symbols} or more {} mana symbols among their mana costs",
+            predicate_description(predicate, "cards"),
+            color_word(*color)
+        ),
+        PaymentCost::Behold {
+            predicate,
+            count,
+            exile,
+        } => behold_description(predicate, *count, *exile),
+        PaymentCost::Blight(count) => format!("Blight {count}"),
+        PaymentCost::BlightX { max } => format!(
+            "Blight X, where X can't be greater than {}",
+            describe_value(max)
+        ),
+        PaymentCost::BeholdChosenType { predicate, count } => {
+            let beheld = behold_description(predicate, *count, false);
+            format!(
+                "Choose a creature type and {} of that type",
+                beheld.replacen("Behold", "behold", 1)
+            )
+        }
+        PaymentCost::Choose(clause) => choose_description(clause),
+        PaymentCost::TapX(cost) => format!(
+            "Tap X {}untapped {} you control",
+            other(cost.another),
+            predicate_description(&cost.predicate, "permanents")
+        ),
+        PaymentCost::Tap(cost, _) => match cost.count {
+            1 if cost.another => format!(
+                "Tap another untapped {} you control",
+                predicate_description(&cost.predicate, "permanent")
+            ),
+            1 => format!(
+                "Tap an untapped {} you control",
+                predicate_description(&cost.predicate, "permanent")
+            ),
+            count => format!(
+                "Tap {count} {}untapped {} you control",
+                other(cost.another),
+                predicate_description(&cost.predicate, "permanents")
+            ),
+        },
+        PaymentCost::TapPower { power, .. } => {
+            format!("Tap creatures with total power {power} or greater")
+        }
+        PaymentCost::Loyalty(cost) => cost.to_string(),
+        PaymentCost::Object { what, how } => match (what, how) {
+            (ObjectSelector::This, How::Tapped) => "{T}".into(),
+            (_, How::Returned) => {
+                format!("Return {} to its owner's hand", paid_object_name(what))
+            }
+            _ => format!("{} {}", paid_object_verb(*how), paid_object_name(what)),
+        },
+    }
+}
+
 /// "Choose a creature you control or a warped creature card you own in exile".
 pub(crate) fn choose_description(clause: &ObjectClause) -> String {
     let choices = clause
@@ -4037,17 +4212,27 @@ fn spell_cost_description(
     let article = if one_shot { "the next " } else { "" };
     let spells = format!("{article}{spells} {caster} cast{origin}");
     let costs = if one_shot { "costs" } else { "cost" };
+    let change = cost_change_description(&modifier.change, costs, "", "cast");
+    format!("{condition}{spells} {change}{until}")
+}
+
+/// "costs {1} less[purpose]": the predicate of a cost modifier's sentence.
+/// `verb` is how an alternative cost is used ("cast", "activated").
+fn cost_change_description(change: &CostChange, costs: &str, purpose: &str, verb: &str) -> String {
     let price = |amount: &ManaAmount, direction: &str, floor: &str| match amount {
         ManaAmount::Generic(EffectValue::Fixed(n)) => {
-            format!("{costs} {{{n}}} {direction}{floor}")
+            format!("{costs} {{{n}}} {direction}{purpose}{floor}")
         }
         ManaAmount::Generic(amount) => format!(
-            "{costs} {{X}} {direction}{floor}, where X is {}",
+            "{costs} {{X}} {direction}{purpose}{floor}, where X is {}",
             describe_value(amount)
         ),
-        ManaAmount::Mana(cost) => format!("{costs} {} {direction}{floor}", cost_description(cost)),
+        ManaAmount::Mana(cost) => format!(
+            "{costs} {} {direction}{purpose}{floor}",
+            cost_description(cost)
+        ),
     };
-    let change = match &modifier.change {
+    match change {
         CostChange::Reduce {
             amount,
             minimum_mana,
@@ -4060,15 +4245,144 @@ fn spell_cost_description(
             price(amount, "less", &floor)
         }
         CostChange::Increase(amount) => price(amount, "more", ""),
-        CostChange::Alternative(cost) => {
-            format!(
-                "can be cast for {} instead of the mana cost",
-                cost_description(cost)
-            )
+        CostChange::Alternative(cost) => format!(
+            "can be {verb} for {} instead of the mana cost",
+            cost_description(cost)
+        ),
+        CostChange::Loyalty(_) => format!("{costs} a different amount{purpose}"),
+    }
+}
+
+/// A cost modifier an activated ability carries for its own activation.
+fn ability_cost_modification_description(modifier: &CostModification) -> String {
+    let change = cost_change_description(&modifier.change, "costs", " to activate", "activated");
+    let condition = modifier
+        .condition
+        .as_ref()
+        .map(|condition| format!(" if {}", condition_text("permanent", condition)))
+        .unwrap_or_default();
+    let target = match &modifier.target {
+        None => String::new(),
+        Some(CostTarget::This) => " if it targets this".into(),
+        Some(CostTarget::Matching {
+            predicate,
+            whose,
+            per_counter,
+        }) => {
+            let noun = predicate_description(predicate, "permanent");
+            let whose = whose_description(*whose, false);
+            match per_counter {
+                Some(kind) => format!(
+                    " for each {} counter on the {noun}{whose} it targets",
+                    counter_description(*kind)
+                ),
+                None => format!(" if it targets {}{whose}", with_indefinite_article(&noun)),
+            }
         }
-        CostChange::Loyalty(_) => format!("{costs} a different amount"),
     };
-    format!("{condition}{spells} {change}{until}")
+    format!("This ability {change}{condition}{target}")
+}
+
+/// An activated ability as printed: "[cost]: [effects]. [riders]" (CR 602.1).
+/// Both structs are destructured in full so a new field fails to compile until
+/// it is described.
+fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String {
+    let ActivatedAbilityDefinition {
+        costs,
+        cost_modifications,
+        zone,
+        cycling,
+        equip,
+        mana_cost,
+        waterbend,
+        x_min,
+        cant_be_copied,
+        restrictions,
+        effects,
+    } = ability;
+    let ActivationRestrictions {
+        sorcery_timing,
+        own_turn_only,
+        before_attackers,
+        condition,
+        once_only,
+        once_each_turn,
+        exhaust,
+        power_up,
+    } = restrictions;
+
+    let prefix: String = [
+        (*exhaust, "Exhaust — "),
+        (*power_up, "Power-up — "),
+        (*equip, "Equip — "),
+        (*cycling, "Cycling — "),
+    ]
+    .into_iter()
+    .filter_map(|(applies, label)| applies.then_some(label))
+    .collect();
+
+    let mana = cost_description(mana_cost);
+    let mana = if *waterbend {
+        Some(format!("Waterbend {mana}"))
+    } else {
+        (mana != "{0}").then_some(mana)
+    };
+    let mut paid: Vec<String> = mana
+        .into_iter()
+        .chain(costs.iter().map(printed_cost_description))
+        .collect();
+    if paid.is_empty() {
+        paid.push("{0}".into());
+    }
+    let mut text = format!(
+        "{prefix}{}: {}",
+        paid.join(", "),
+        effects_description(effects)
+    );
+
+    let mut riders: Vec<String> = cost_modifications
+        .iter()
+        .map(ability_cost_modification_description)
+        .collect();
+    match x_min {
+        0 => {}
+        1 => riders.push("X can't be 0".into()),
+        n => riders.push(format!("X must be at least {n}")),
+    }
+    if *cant_be_copied {
+        riders.push("This ability can't be copied".into());
+    }
+    match zone {
+        ActivationZone::Battlefield => {}
+        ActivationZone::Hand => riders.push("Activate only from your hand".into()),
+        ActivationZone::Graveyard => riders.push("Activate only from your graveyard".into()),
+    }
+    if *sorcery_timing {
+        riders.push("Activate only as a sorcery".into());
+    }
+    if *own_turn_only {
+        riders.push("Activate only during your turn".into());
+    }
+    if *before_attackers {
+        riders.push("Activate only before attackers are declared".into());
+    }
+    if let Some(condition) = condition {
+        riders.push(format!(
+            "Activate only if {}",
+            condition_text("permanent", condition)
+        ));
+    }
+    if *once_only {
+        riders.push("Activate only once".into());
+    }
+    if *once_each_turn {
+        riders.push("Activate only once each turn".into());
+    }
+    for rider in riders {
+        text.push_str(". ");
+        text.push_str(&rider);
+    }
+    text
 }
 
 fn continuous_description_in(
@@ -4141,7 +4455,10 @@ fn continuous_description_in(
                 .join(" and ")
         ),
         Modification::GrantActivated(ability) => {
-            format!("{subject} gains an activated ability: {ability:?}{until}")
+            format!(
+                "{subject} gains ‘{}’{until}",
+                activated_ability_description(ability)
+            )
         }
         Modification::GrantTriggered(ability) => {
             let Ability::Triggered {
@@ -4516,6 +4833,103 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn granted_activated_abilities_read_as_printed() {
+        let grant = |ability| {
+            continuous_description(
+                &ObjectSelector::This,
+                &Modification::GrantActivated(Box::new(ability)),
+                EffectDuration::EndOfTurn,
+            )
+        };
+        let embalm = grant(ActivatedAbilityDefinition::embalm(ManaCost::parse(
+            "{2}{R}",
+        )));
+        assert!(
+            embalm.starts_with("This gains ‘{2}{R}, Exile this: "),
+            "{embalm}"
+        );
+        assert!(
+            embalm.ends_with(
+                ". Activate only from your graveyard. Activate only as a sorcery’ until end of turn"
+            ),
+            "{embalm}"
+        );
+        assert_eq!(
+            grant(ActivatedAbilityDefinition::default()),
+            "This gains ‘{0}: Do nothing’ until end of turn"
+        );
+    }
+
+    #[test]
+    fn activated_ability_costs_and_riders_are_all_stated() {
+        let ability = ActivatedAbilityDefinition {
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::Loyalty(crate::state::card::LoyaltyCost::Fixed(-2)),
+                PaymentCost::Life(2),
+                PaymentCost::Sacrifice(crate::state::card::SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::default(),
+                    another: true,
+                    attached_to_source: false,
+                }),
+            ],
+            cost_modifications: vec![CostModification::reduce(
+                CostSubject::This,
+                EffectValue::Fixed(1),
+            )],
+            mana_cost: ManaCost::parse("{3}"),
+            waterbend: true,
+            x_min: 1,
+            cant_be_copied: true,
+            restrictions: ActivationRestrictions {
+                exhaust: true,
+                once_each_turn: true,
+                ..Default::default()
+            },
+            effects: vec![Effect::draw_cards(1.into())],
+            ..Default::default()
+        };
+        assert_eq!(
+            activated_ability_description(&ability),
+            "Exhaust — Waterbend {3}, {T}, [−2], Pay 2 life, Sacrifice another permanent: \
+             Draw 1 cards. This ability costs {1} less to activate. X can't be 0. \
+             This ability can't be copied. Activate only once each turn"
+        );
+    }
+
+    #[test]
+    fn every_authored_activated_grant_is_readable() {
+        use crate::state::walk::{Visitor, Walk};
+        struct Grants(Vec<String>);
+        impl Visitor for Grants {
+            fn node(&mut self, node: &dyn std::any::Any) {
+                if let Some(Modification::<EffectValue>::GrantActivated(ability)) =
+                    node.downcast_ref()
+                {
+                    self.0.push(activated_ability_description(ability));
+                }
+                if let Some(CopyException::<EffectValue>::GrantActivated(ability)) =
+                    node.downcast_ref()
+                {
+                    self.0.push(activated_ability_description(ability));
+                }
+            }
+        }
+        let mut grants = Grants(Vec::new());
+        for definition in default_content_pack().definitions() {
+            definition.printed.walk(&mut grants);
+        }
+        assert!(!grants.0.is_empty());
+        for text in grants.0 {
+            assert!(
+                text.contains(':') && !text.contains(" { ") && !text.contains("Definition"),
+                "{text}"
+            );
+        }
+    }
 
     #[test]
     fn taking_a_card_from_any_graveyard_reads_as_taking_control() {
