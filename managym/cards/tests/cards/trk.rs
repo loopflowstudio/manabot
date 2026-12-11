@@ -8,7 +8,8 @@ use crate::support::{
     inspect::{counters_of, has_action, now, tapped},
     play::{
         activate, attack_with, cast, cast_card, castable, choose, choose_mode, enter_and_settle,
-        pass_until, resolve_top, select_card, settle, spend_colorless, target_opponent,
+        offers_ability, pass_until, play_land, resolve_top, select_card, settle, spend_colorless,
+        tapped_dual_land_pays_either_color, target_opponent,
     },
 };
 use managym::{
@@ -771,4 +772,327 @@ fn a_marooned_creature_cannot_pay_but_can_still_be_targeted() {
     finish_beam(&mut s, giant);
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn planets_enter_tapped_gain_a_life_and_pay_either_color() {
+    for (planet, colors) in [
+        ("Ferenginar", "BG"),
+        ("Qo'noS", "BR"),
+        ("Romulus", "UB"),
+        ("Cardassia Prime", "WB"),
+        ("Orion", "RG"),
+        ("Earth, Sector 001", "GU"),
+        ("Risa", "GW"),
+        ("Andoria", "UR"),
+        ("Bajor", "RW"),
+        ("Vulcan", "WU"),
+    ] {
+        tapped_dual_land_pays_either_color(planet, colors, |s, _| {
+            settle(s);
+            s.assert_life(0, 21);
+        });
+    }
+}
+
+const NEW_PLANET: &str = "New Planet";
+
+/// Exactly one New Planet, and it entered tapped.
+fn assert_new_planet(s: &Scenario) {
+    let planets = s.battlefield_permanents_named(0, NEW_PLANET);
+    assert_eq!(planets.len(), 1);
+    assert!(tapped(s, planets[0]));
+}
+
+#[test]
+fn a_new_planet_pays_for_a_spell_once_untapped() {
+    let mut s = five_color_unfunded_setup(&["David and Carol Marcus, Creators", "Llanowar Elves"]);
+    enter_and_settle(&mut s, "David and Carol Marcus, Creators");
+    assert_new_planet(&s);
+    let elves = crate::support::game::move_to_hand(&mut s, "Llanowar Elves");
+    assert!(!castable(&mut s, elves));
+    let planet = s.battlefield_permanents_named(0, NEW_PLANET)[0];
+    s.game_mut().state.permanents[planet]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    assert!(castable(&mut s, elves));
+    cast_card(&mut s, elves);
+    settle(&mut s);
+    assert!(tapped(&s, planet));
+}
+
+/// Put anomaly `name` onto the battlefield beside five other lands and start
+/// its sacrifice ability.
+fn sacrifice_anomaly(s: &mut Scenario, name: &str) {
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    // Gaseous Anomaly's {5}{U} is the dearest.
+    s.force_permanent_on_battlefield(0, "Island");
+    let anomaly = s.force_permanent_on_battlefield(0, name);
+    activate(s, anomaly, 1);
+}
+
+fn assert_sacrificed(s: &Scenario, name: &str) {
+    assert!(s.battlefield_permanents_named(0, name).is_empty(), "{name}");
+}
+
+#[test]
+fn an_anomaly_cannot_tap_for_its_own_sacrifice_cost() {
+    let mut s = five_color_unfunded_setup(&["Gaseous Anomaly"]);
+    force_lands(&mut s, 0, "Island", 5);
+    let anomaly = s.force_permanent_on_battlefield(0, "Gaseous Anomaly");
+    // {5}{U} needs six mana, and the Anomaly is tapped by its own cost.
+    assert!(!offers_ability(&mut s, anomaly, 1));
+    s.force_permanent_on_battlefield(0, "Island");
+    assert!(offers_ability(&mut s, anomaly, 1));
+}
+
+#[test]
+fn artificial_gaseous_and_subspace_anomalies_leave_a_planet() {
+    let mut s = five_color_unfunded_setup(&["Artificial Anomaly"]);
+    sacrifice_anomaly(&mut s, "Artificial Anomaly");
+    settle(&mut s);
+    assert_sacrificed(&s, "Artificial Anomaly");
+    s.assert_life(0, 22);
+    s.assert_life(1, 18);
+    assert_new_planet(&s);
+
+    let mut s = five_color_unfunded_setup(&["Gaseous Anomaly"]);
+    sacrifice_anomaly(&mut s, "Gaseous Anomaly");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_sacrificed(&s, "Gaseous Anomaly");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+    assert_new_planet(&s);
+
+    let mut s = five_color_unfunded_setup(&["Subspace Anomaly"]);
+    sacrifice_anomaly(&mut s, "Subspace Anomaly");
+    settle(&mut s);
+    assert_sacrificed(&s, "Subspace Anomaly");
+    assert_eq!(s.battlefield_permanents_named(0, "Officer Token").len(), 2);
+    assert_new_planet(&s);
+}
+
+#[test]
+fn spatial_anomaly_makes_no_planet_without_its_target() {
+    for fizzle in [false, true] {
+        let mut s = five_color_setup(&["Spatial Anomaly", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let anomaly = s.force_permanent_on_battlefield(0, "Spatial Anomaly");
+        activate(&mut s, anomaly, 1);
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            s.choose_target(Target::Permanent(ogre));
+        }
+        spend_colorless(&mut s);
+        if fizzle {
+            cast(&mut s, "Lightning Bolt");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            spend_colorless(&mut s);
+        }
+        settle(&mut s);
+        assert_sacrificed(&s, "Spatial Anomaly");
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        let planets = s.battlefield_permanents_named(0, NEW_PLANET);
+        assert_eq!(planets.len(), usize::from(!fizzle));
+    }
+}
+
+#[test]
+fn temporal_anomaly_keeps_a_milled_permanent_card() {
+    let mut s = five_color_unfunded_setup(&["Temporal Anomaly", "Gray Ogre", "Lightning Bolt"]);
+    pin_library_top(
+        &mut s,
+        0,
+        &[
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Lightning Bolt",
+            "Lightning Bolt",
+        ],
+    );
+    sacrifice_anomaly(&mut s, "Temporal Anomaly");
+    resolve_top(&mut s);
+    assert_eq!(offered(&s), ["Gray Ogre".to_string()].into());
+    let ogre = crate::support::inspect::offered_cards(&s)[0];
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    s.assert_zone_size(0, ZoneType::Graveyard, 4);
+    assert_new_planet(&s);
+}
+
+#[test]
+fn genesis_effect_resolves_on_whatever_stays_legal() {
+    // The creature dies first, or the land turns indestructible.
+    for response in [None, Some("Lightning Bolt"), Some("Heroic Intervention")] {
+        let mut s = five_color_setup(&[
+            "Genesis Effect",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Heroic Intervention",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let target = s.force_permanent_on_battlefield(0, "Forest");
+        cast(&mut s, "Genesis Effect");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            s.choose_target(Target::Permanent(target));
+        }
+        spend_colorless(&mut s);
+        if let Some(name) = response {
+            cast(&mut s, name);
+            if name == "Lightning Bolt" {
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            spend_colorless(&mut s);
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            usize::from(response == Some("Heroic Intervention")),
+        );
+        assert_new_planet(&s);
+    }
+}
+
+#[test]
+fn genesis_effect_needs_a_creature_to_target() {
+    let mut s = five_color_setup(&["Genesis Effect"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let card = crate::support::game::move_to_hand(&mut s, "Genesis Effect");
+    assert!(!castable(&mut s, card));
+}
+
+#[test]
+fn saurian_explorer_lands_its_own_planet() {
+    let mut s = five_color_setup(&["Saurian Explorer"]);
+    let explorer = s.force_permanent_on_battlefield(0, "Saurian Explorer");
+    activate(&mut s, explorer, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_new_planet(&s);
+    assert_eq!(s.game().characteristics(explorer).power, 6);
+    play_land(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(explorer).power, 8);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "6");
+    assert!(!offers_ability(&mut s, explorer, 0), "sorcery timing");
+}
+
+#[test]
+fn the_traveler_counts_differently_named_lands() {
+    let mut s = five_color_setup(&["The Traveler", "David and Carol Marcus, Creators"]);
+    force_lands(&mut s, 0, "Forest", 2);
+    s.force_permanent_on_battlefield(1, "Island");
+    let traveler = s.force_permanent_on_battlefield(0, "The Traveler");
+    assert_eq!(s.game().characteristics(traveler).power, 1);
+    enter_and_settle(&mut s, "David and Carol Marcus, Creators");
+    assert_eq!(s.game().characteristics(traveler).power, 2);
+    assert_eq!(s.game().characteristics(traveler).toughness, 3);
+}
+
+/// Tap every land `player` 0 controls, so only the pool can pay.
+fn tap_lands(s: &mut Scenario, lands: &[PermanentId]) {
+    for &land in lands {
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    }
+}
+
+#[test]
+fn suus_mahna_discount_never_covers_the_blue_pip() {
+    let mut s = five_color_unfunded_setup(&["Suus Mahna Practitioner", "Gray Ogre"]);
+    let lands: Vec<_> = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .into_iter()
+        .map(|name| s.force_permanent_on_battlefield(0, name))
+        .collect();
+    tap_lands(&mut s, &lands);
+    let adept = s.force_permanent_on_battlefield(0, "Suus Mahna Practitioner");
+    clear_summoning_sickness(&mut s, adept);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    assert!(!offers_ability(&mut s, adept, 0));
+    s.set_player_mana_pool(0, "U");
+    assert!(offers_ability(&mut s, adept, 0));
+    activate(&mut s, adept, 0);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        s.choose_target(Target::Permanent(ogre));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, adept));
+}
+
+#[test]
+fn astute_terraformer_pumps_once_a_turn_for_less() {
+    let mut s = five_color_unfunded_setup(&["Astute Terraformer"]);
+    let terraformer = s.force_permanent_on_battlefield(0, "Astute Terraformer");
+    force_lands(&mut s, 0, "Forest", 4);
+    // One name: {5}, and only four lands.
+    assert!(!offers_ability(&mut s, terraformer, 0));
+    s.force_permanent_on_battlefield(0, "Island");
+    // Two names: {4}.
+    assert!(offers_ability(&mut s, terraformer, 0));
+    activate(&mut s, terraformer, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(terraformer).power, 4);
+    s.set_player_mana_pool(0, "6");
+    assert!(!offers_ability(&mut s, terraformer, 0), "once each turn");
+}
+
+#[test]
+fn cloak_and_phaser_costs_less_per_land_name() {
+    let mut s = five_color_unfunded_setup(&["Cloak and Phaser"]);
+    force_lands(&mut s, 0, "Island", 7);
+    let card = crate::support::game::move_to_hand(&mut s, "Cloak and Phaser");
+    // One name: {7}{U}.
+    assert!(!castable(&mut s, card));
+    s.force_permanent_on_battlefield(0, "Forest");
+    // Two names: {6}{U}, with eight lands.
+    assert!(castable(&mut s, card));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let discard = crate::support::inspect::offered_cards(&s)[0];
+    select_card(&mut s, discard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Romulan Token").len(), 2);
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+}
+
+#[test]
+fn hoshi_sato_digs_for_each_creature_type_outside_the_borg() {
+    for (extra, seen) in [("Gray Ogre", 3), ("Seven of Nine", 2)] {
+        let mut s = five_color_setup(&["Hoshi Sato, Exolinguist", extra, "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, extra);
+        pin_library_top(&mut s, 0, &["Plains", "Island", "Swamp", "Mountain"]);
+        cast(&mut s, "Hoshi Sato, Exolinguist");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(offered(&s).len(), seen, "{extra}: {:?}", offered(&s));
+    }
+}
+
+#[test]
+fn hoshi_sato_ignores_a_changeling_because_it_is_a_borg() {
+    let mut s = five_color_setup(&["Hoshi Sato, Exolinguist", "Chitinous Graspling"]);
+    s.force_permanent_on_battlefield(0, "Chitinous Graspling");
+    pin_library_top(&mut s, 0, &["Plains", "Island", "Swamp", "Mountain"]);
+    cast(&mut s, "Hoshi Sato, Exolinguist");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    // Only Hoshi's own Human and Scientist count (CR 702.73a, 205.3m).
+    assert_eq!(
+        offered(&s),
+        ["Island".to_string(), "Plains".to_string()].into()
+    );
 }
