@@ -174,6 +174,8 @@ fn permanent_details_round_trip_alongside_historical_permanents() {
     row["restrictions"] = json!([{"kind": "cant_block"}]);
     row["keyword_grants"] = json!({"menace": {"source": "Sokka"}});
     row["keyword_abilities"] = json!([{"label": "Prowess", "granted": true, "source": "Sokka"}]);
+    row["remaining_activated_abilities"] =
+        json!([{"label": "{T}: Add {R}", "granted": true, "source": "Magus of the Moon"}]);
     assert_eq!(round_trip(&row), row);
     row["unknown_detail"] = json!(true);
     assert!(from_value::<LegacyPermanentView>(row).is_err());

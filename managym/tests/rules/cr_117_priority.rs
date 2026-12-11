@@ -477,7 +477,7 @@ fn cr_117_3b_a_cast_during_resolution_does_not_open_priority() {
     let opt = force_new_card_in_hand(&mut s, 1, "Opt");
     let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
     s.game_mut().state[opt].spell_effects = vec![
-        Effect::MayCast(CastWindow::new(CastFrom::Hand).free()),
+        Effect::MayCast(Box::new(CastWindow::new(CastFrom::Hand).free())),
         Effect::gain_life(2),
     ]
     .into();

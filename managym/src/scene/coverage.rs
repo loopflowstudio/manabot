@@ -84,6 +84,7 @@ coverage!(PLAYER, PlayerData {
     spells_cast_last_turn => Derived("previous-turn SpellsCast count"),
     extra_turns => Term(TextTerm::ExtraTurn),
     additional_combats => Term(TextTerm::AdditionalCombat),
+    additional_upkeep_steps => Term(TextTerm::AdditionalUpkeepSteps),
     additional_end_steps => Term(TextTerm::AdditionalEndSteps),
     effects => EffectNode,
 });
@@ -134,6 +135,7 @@ coverage!(PERMANENT, PermanentData {
     blocking => Edge(EdgeKind::Blocks),
     attacked_permanent => Edge(EdgeKind::Attacks),
     abilities_lost => Term(TextTerm::AbilitiesLost),
+    remaining_activated_abilities => Program,
     hexproof_from => Program,
     protection_from => Program,
     face_down => Column("face_down"),
@@ -324,6 +326,7 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
                 ]
             }
             HistoryReads::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
+            HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
             HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
             HistoryReads::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],

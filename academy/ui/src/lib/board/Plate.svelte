@@ -88,7 +88,9 @@
     }
     return [...counts].map(([status, count]) => (count > 1 ? `${status} ×${count}` : status));
   });
-  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...protections, ...grantStatuses]
+  /** A damage shield on the player (New Way Forward): its own sentence, naming any chosen source. */
+  const shields = $derived((player.effects ?? []).flatMap(effect => (effect.modification === 'ModifyDamage' && effect.description ? [effect.description] : [])));
+  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...protections, ...grantStatuses, ...shields]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -113,7 +115,7 @@
     {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
     {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
-    {#each [...statuses, ...protections, ...grantStatuses] as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each [...statuses, ...protections, ...grantStatuses, ...shields] as status, index (`${index}:${status}`)}<span class="type-caption effect-status">{status}</span>{/each}
   </button>
   <ul class="zones">
     {#each zones as zone (zone.key)}

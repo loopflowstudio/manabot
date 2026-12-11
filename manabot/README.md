@@ -1047,8 +1047,8 @@ and [the calibration command](../docs/experiments.md#freeze-step-targets).
 
 ## Shared effect inputs
 
-The policy input encodes each resolved effect once, before per-holder fact
-expansion. The `effects` (18 columns), `effect_details` (3 columns) and
+The policy input encodes each active continuous effect once (resolved records
+plus functioning static player protection), before per-holder fact expansion. The `effects` (18 columns), `effect_details` (3 columns) and
 `effect_members` (2 columns) tables take their row capacities from
 [`ObservationConfig`](../docs/observation-and-model.md#observation-limits-and-compatibility)
 (`max_effects`, `max_effect_details`, `max_effect_members`; defaults 128, 4,096
@@ -1083,8 +1083,10 @@ Context fields print in full initially and thereafter when they change.
 ## Policy action capacity
 
 `ObservationConfig.max_actions` bounds the legal offers encoded for one
-decision. `evaluate_observation` widens that capacity when scoring every
-offer. [Observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)
+decision, and `max_relations` bounds the continuation and turn-history relation
+rows. Live serving
+widens both to the complete offer.
+[Observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)
 
 Observation overflow raises `managym.ObservationCapacity` by default. The TLA pilot explicitly uses
 `ObservationConfig(max_actions=64, action_overflow="first-legal")` to keep the
@@ -1540,7 +1542,15 @@ executing the ordinary Command. A cloned Env needs its own capture. Retained
 JSON can be rendered with `render_decision` but cannot authorize submission.
 Capture/text v4 labels each ordered target’s retained “Legal when resolution
 began” fact; historical v3 captures retain unknown eligibility. The policy input
-uses the same native fact, separately from current object presence.
+uses the same native fact, separately from current object presence. When a
+permanent has lost its base abilities (`abilities_lost`) and still has
+surviving activated abilities (`remaining_activated_abilities`), its
+battlefield line replaces `has lost all abilities` with
+`has lost base abilities; remaining activated ability <label>` (`abilities`
+when more than one) — for example, `Dark Depths` under `Magus of the Moon`
+reads `has lost base abilities; remaining activated ability {T}: Add {R}`,
+while a stripped permanent with no surviving activated abilities keeps
+`has lost all abilities`.
 
 Run the local response-stub proof with
 `uv run python -m manabot.verify.text_observation --out .runs/text-observation`.

@@ -1,0 +1,27 @@
+[
+  {
+    "key": "nem.terrain_generator",
+    "scryfall_id": "e6fe66a2-8e70-414f-bedb-8f1f85f1d2d9",
+    "name": "Terrain Generator",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{2}, {T}: You may put a basic land card from your hand onto the battlefield tapped."
+  }
+]

@@ -594,7 +594,7 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
         },
         intervening_if: None,
         program: vec![Effect::TargetClause {
-            requirement: TargetRequirement::one(spec.clone()),
+            requirement: Box::new(TargetRequirement::one(spec.clone())),
             effects: vec![
                 Effect::exile(ObjectSelector::Triggering),
                 Effect::deal_damage(3, ObjectSelector::Players(PlayerSelector::TriggeringPlayer)),

@@ -102,7 +102,11 @@ pub(crate) mod opening {
     pub(crate) const WAITING: u8 = 3;
     pub(crate) const BOTTOM: u8 = 4;
     pub(crate) const ENTRY: u8 = 5;
+    pub(crate) const EXILE: u8 = 6;
 }
+
+/// Highest opening-hands code a capture may carry.
+pub const MAX_OPENING_CODE: u8 = opening::EXILE;
 
 fn opening_frame(seat: usize, facts: OpeningSeat) -> ContinuationFrame {
     ContinuationFrame {
@@ -115,6 +119,7 @@ fn opening_frame(seat: usize, facts: OpeningSeat) -> ContinuationFrame {
             OpeningStatus::Waiting => opening::WAITING,
             OpeningStatus::Bottoming => opening::BOTTOM,
             OpeningStatus::Entering => opening::ENTRY,
+            OpeningStatus::Exiling => opening::EXILE,
         },
         active_clause: facts.to_bottom,
         ..Default::default()
@@ -962,7 +967,9 @@ impl Game {
                 }
             }
             PendingChoice::SpellMode { object, .. } => spell = Some(*object),
-            PendingChoice::AnnounceHybrid { .. } => frame.decision = obligation::ANNOUNCE_HYBRID,
+            PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. } => {
+                frame.decision = obligation::ANNOUNCE_HYBRID;
+            }
             _ => {}
         }
         if let Some(object) = spell.filter(|_| !chosen_modes.is_empty()) {
@@ -1115,7 +1122,7 @@ pub(super) fn write_rows(
     Ok(slot)
 }
 
-fn relation_count(frames: &[ContinuationFrame]) -> usize {
+pub(super) fn relation_count(frames: &[ContinuationFrame]) -> usize {
     frames
         .iter()
         .map(|f| {

@@ -3396,6 +3396,9 @@
           "registry_key": {
             "kind": "attribute"
           },
+          "remaining_activated_abilities": {
+            "kind": "attribute"
+          },
           "tapped": {
             "kind": "attribute"
           },
@@ -3445,6 +3448,9 @@
             "kind": "attribute"
           },
           "additional_end_steps": {
+            "kind": "attribute"
+          },
+          "additional_upkeep_steps": {
             "kind": "attribute"
           },
           "combat_damage_sources": {
@@ -3606,6 +3612,9 @@
             "kind": "attribute"
           },
           "creatures_died": {
+            "kind": "attribute"
+          },
+          "dilemmas_faced": {
             "kind": "attribute"
           },
           "end_steps": {

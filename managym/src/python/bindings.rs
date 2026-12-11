@@ -1019,6 +1019,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
+    pub additional_upkeep_steps: u32,
+    #[pyo3(get, set)]
     pub additional_end_steps: u32,
     #[pyo3(get, set)]
     pub no_maximum_hand_size: bool,
@@ -1290,6 +1292,7 @@ impl From<PlayerData> for PyPlayer {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
@@ -1341,6 +1344,7 @@ impl From<PyPlayer> for PlayerData {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
@@ -2110,6 +2114,7 @@ impl PyPermanent {
             ValueChoice::BasicLandType(s) => format!("basic land type {s}"),
             ValueChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             ValueChoice::Number(number) => format!("number {number}"),
+            ValueChoice::AnchorWord(word) => word.clone(),
             // Never projected here: see `chosen_permanents`.
             ValueChoice::Objects(_) => "creatures".into(),
             ValueChoice::Parity(parity) => match parity {
@@ -2189,6 +2194,14 @@ impl PyPermanent {
     #[getter]
     fn protection_from(&self) -> Vec<String> {
         self.data.protection_from.clone()
+    }
+    #[getter]
+    fn remaining_activated_abilities(&self) -> Vec<String> {
+        self.data.remaining_activated_abilities.clone()
+    }
+    #[setter]
+    fn set_remaining_activated_abilities(&mut self, value: Vec<String>) {
+        self.data.remaining_activated_abilities = value;
     }
     #[getter]
     fn abilities_lost(&self) -> bool {
@@ -5315,7 +5328,7 @@ fn parse_continuation_frames_json(
     if frames.iter().enumerate().any(|(index, frame)| {
         !(1..=15).contains(&frame.kind)
             || (frame.kind == 15
-                && (!(1..=5).contains(&frame.decision)
+                && (!(1..=crate::agent::continuation::MAX_OPENING_CODE).contains(&frame.decision)
                     || frame.parent.is_some()
                     || !frame.mode.is_some_and(|mulligans| mulligans <= 7)
                     || (frame.decision == 4) != frame.active_clause.is_some()

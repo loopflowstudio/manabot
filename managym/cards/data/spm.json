@@ -3780,7 +3780,7 @@
             "effect": "Move",
             "what": "Targets",
             "to": "Battlefield",
-            "with_counter": {"kind": "plus_one_plus_one"}
+            "with_counters": [{"kind": "plus_one_plus_one"}]
           }
         ]
       }
@@ -4334,19 +4334,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [
-                    {
-                      "effect": "PutCounters",
-                      "on": "This",
-                      "kind": "plus_one_plus_one",
-                      "amount": 1
-                    }
-                  ]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
               ]
             }
           ]
@@ -4718,25 +4707,19 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                {"effect": "DiscardCards", "what": "Selected"},
                 {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [
+                  "effect": "WhenYouDo",
+                  "program": [
                     {
-                      "effect": "WhenYouDo",
-                      "program": [
-                        {
-                          "effect": "ApplyContinuous",
-                          "affected": {
-                            "select": "Target",
-                            "zones": ["Battlefield"],
-                            "card_type": "Creature"
-                          },
-                          "modification": {"Restriction": "CantBlock"},
-                          "duration": "EndOfTurn"
-                        }
-                      ]
+                      "effect": "ApplyContinuous",
+                      "affected": {
+                        "select": "Target",
+                        "zones": ["Battlefield"],
+                        "card_type": "Creature"
+                      },
+                      "modification": {"Restriction": "CantBlock"},
+                      "duration": "EndOfTurn"
                     }
                   ]
                 }
@@ -5174,12 +5157,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 1}
               ]
             }
           ]

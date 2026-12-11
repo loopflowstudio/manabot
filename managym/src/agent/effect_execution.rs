@@ -31,7 +31,7 @@ use crate::{
             RetainedDeparture, SpendCompletion,
         },
         event::GameEvent,
-        game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
+        game::{ActivationSource, CastChoices, DivisionParent, Game, HarmonizeTap, PendingChoice},
         payment::{CostComponent, Operation, Payment},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
@@ -46,9 +46,13 @@ use crate::{
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
-        permanent::ValueChoice,
         stack_object::{CopiableSpell, Departed, SpellLki, StackObject},
     },
+};
+
+mod execution_note;
+use execution_note::{
+    counted_counters, keyword_and_counter_facts, lki_characteristics_description, ExecutionNote,
 };
 
 const KEPT_ON_TOP: &str = "kept on top";
@@ -78,6 +82,8 @@ pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Ite
 pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "X",
     "connive",
+    "power as it left the graveyard",
+    "toughness as it left the graveyard",
     "conniving creature",
     "ability",
     "activation source",
@@ -89,10 +95,12 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "chosen to proliferate",
     "counters removed this way",
     "countered this way",
+    "destruction cause",
     "entering Aura",
     "legal attachment",
     "life bid passes",
     "life bid totals",
+    "pending destruction",
     "player counter placement",
     "players accepting",
     "revealed cards",
@@ -190,6 +198,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "finish state-based actions",
     "grant index",
     "grantor",
+    "harmonize tap",
     "face-up pile",
     "first pile",
     "second pile",
@@ -330,7 +339,7 @@ pub(crate) struct EncodedCharacteristics {
     tokens: Box<[(u16, i32)]>,
 }
 
-fn characteristic_values(lki: &PermanentLki) -> impl Serialize + std::fmt::Debug + '_ {
+fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
     let PermanentLki {
         copiable: _,
         transforms,
@@ -432,9 +441,21 @@ impl<'a> Projection<'a> {
     /// values delimit themselves, so no tuple wrapper is needed. The first
     /// fact opens the occurrence with a marker that separates it from the
     /// frame's captured program, which shares the fact id.
-    fn field<T: Serialize + std::fmt::Debug>(&mut self, name: &'static str, value: &T) {
+    fn field<T: Serialize + ExecutionNote>(&mut self, name: &'static str, value: &T) {
         self.field_tokens(name, value);
-        self.note(|| format!("{name}: {value:?}"));
+        self.note(|| format!("{name}: {}", value.note()));
+    }
+
+    /// [`Self::field`] for words the value cannot own: an anonymous tuple, or
+    /// text naming a visible reference.
+    fn field_with_note<T: Serialize>(
+        &mut self,
+        name: &'static str,
+        value: &T,
+        note: impl FnOnce() -> String,
+    ) {
+        self.field_tokens(name, value);
+        self.note(|| format!("{name}: {}", note()));
     }
 
     fn field_tokens<T: Serialize>(&mut self, name: &'static str, value: &T) {
@@ -561,9 +582,17 @@ impl<'a> Projection<'a> {
         let definition = VisibleReference::definition(Some(spell.definition_id));
         self.reference("pre-event object", definition);
         self.field("last known definition", &spell.definition_id);
-        self.field(
+        self.field_with_note(
             "last known spell",
             &(spell.mana_value, &spell.colors, spell.spent.total()),
+            || {
+                format!(
+                    "mana value {}, {} color(s), {} mana spent",
+                    spell.mana_value,
+                    spell.colors.len(),
+                    spell.spent.total()
+                )
+            },
         );
         if spell.x != 0 {
             self.field("last known spell X", &spell.x);
@@ -776,7 +805,10 @@ impl<'a> Projection<'a> {
             }
             FrameCompletion::Event { event, .. } => {
                 self.summary(|| {
-                    format!("Complete the {:?} event after these choices.", event.kind())
+                    format!(
+                        "Complete the {} after these choices.",
+                        completion_event_words(event)
+                    )
                 });
                 self.field("return", &"commit completion event");
                 // These are precisely the operation events retained by
@@ -787,9 +819,8 @@ impl<'a> Projection<'a> {
                     | GameEvent::Surveilled { player }
                     | GameEvent::Connived { player }
                     | GameEvent::LibrarySearched { player } => {
-                        self.field("event", event);
-                        self.note(|| {
-                            format!("On completion: {:?} for player {}", event.kind(), player.0)
+                        self.field_with_note("event", event, || {
+                            format!("{} by {}", completion_event_words(event), player.note())
                         });
                     }
                     _ => unreachable!("only operation completion events are retained"),
@@ -891,10 +922,19 @@ impl<'a> Projection<'a> {
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
                 // viewer-safe object reference, including when it left to pay a cost.
+                // The creature tapped for harmonize is a reference for the same reason.
+                let harmonize = match cast.harmonize {
+                    HarmonizeTap::Creature(creature) => {
+                        self.object("harmonize tap", creature);
+                        HarmonizeTap::Unchosen
+                    }
+                    unpaid => unpaid,
+                };
                 self.field(
                     "cast choices",
                     &CastChoices {
                         route: None,
+                        harmonize,
                         x: spell.x,
                         ..*cast
                     },
@@ -969,7 +1009,7 @@ impl<'a> Projection<'a> {
         }
         if let Some(keyword) = spent.cast_keyword() {
             self.field("cast with", &keyword);
-            self.summary(|| format!("Cast with {keyword:?}."));
+            self.summary(|| format!("Cast with {}.", keyword.note()));
         }
         let mut shown = shown_contributions(spent, source).peekable();
         if shown.peek().is_none() {
@@ -977,7 +1017,10 @@ impl<'a> Projection<'a> {
         }
         let reads_paid = reads_paid();
         for paid in shown {
-            self.field("contribution", &(paid.how, paid.toward));
+            let visible = self.visible;
+            self.field_with_note("contribution", &(paid.how, paid.toward), || {
+                contribution_phrase(visible, paid)
+            });
             self.reference("paid by", self.visible.reference(paid.object));
             if reads_paid {
                 self.retained_object(paid.object);
@@ -1076,19 +1119,22 @@ impl<'a> Projection<'a> {
             return;
         }
         self.summary(|| {
+            let combat = if lki.battlefield.attacking {
+                ", attacking"
+            } else if lki.battlefield.in_combat {
+                ", blocking"
+            } else {
+                ""
+            };
+            let mut facts = keyword_and_counter_facts(&lki.keywords, &lki.counters).join(", ");
+            if !facts.is_empty() {
+                facts.insert_str(0, "; ");
+            }
             format!(
-                "Last known {}{}: power {}, toughness {}; counters {:?}.",
+                "Last known {}{combat}: power {}, toughness {}{facts}.",
                 Self::label(reference),
-                if lki.battlefield.attacking {
-                    ", attacking"
-                } else if lki.battlefield.in_combat {
-                    ", blocking"
-                } else {
-                    ""
-                },
                 lki.power,
                 lki.toughness,
-                lki.counters
             )
         });
         if lki.was_land() {
@@ -1140,11 +1186,13 @@ impl<'a> Projection<'a> {
                 debug_assert_eq!(cached.tokens, encode());
                 self.field_name(FIELD);
                 self.tokens.append_rules_tokens(&cached.tokens);
-                self.note(|| format!("{FIELD}: {:?}", characteristic_values(lki)));
+                self.note(|| format!("{FIELD}: {}", lki_characteristics_description(lki)));
                 return;
             }
         }
-        self.field(FIELD, &characteristic_values(lki));
+        self.field_with_note(FIELD, &characteristic_values(lki), || {
+            lki_characteristics_description(lki)
+        });
     }
 
     fn copiable_values(
@@ -1190,11 +1238,7 @@ impl<'a> Projection<'a> {
         // preserving the same defaults instead of repeating six zero values
         // for every member of a simultaneous token group.
         if let Some(choice) = &entry.chosen {
-            self.field_tokens("chosen on entry", choice);
-            self.note(|| match choice {
-                ValueChoice::CardName(name) => format!("chosen on entry: {name}"),
-                _ => format!("chosen on entry: {choice:?}"),
-            });
+            self.field("chosen on entry", choice);
         }
         if let Some(cause) = entry.discard {
             use crate::flow::proposed_event::DiscardCause;
@@ -1259,8 +1303,7 @@ impl<'a> Projection<'a> {
     }
 
     fn batch(&mut self, batch: &EventBatch) {
-        self.field("batch", &(batch.cursor, batch.events.len()));
-        self.note(|| {
+        self.field_with_note("batch", &(batch.cursor, batch.events.len()), || {
             format!(
                 "{} proposed events; {} replacements completed",
                 batch.events.len(),
@@ -1276,7 +1319,7 @@ impl<'a> Projection<'a> {
                     amount,
                     combat,
                 } => {
-                    self.field("damage", &(amount, combat));
+                    self.field_tokens("damage", &(amount, combat));
                     if let Some(source) = source {
                         self.object("damage source", *source);
                     }
@@ -1301,19 +1344,35 @@ impl<'a> Projection<'a> {
                     delta,
                     ..
                 } => {
-                    self.field("player counter placement", &(player, kind, delta));
-                    self.note(|| format!("Player {} receives {delta} {kind:?} counters", player.0));
+                    self.field_with_note(
+                        "player counter placement",
+                        &(player, kind, delta),
+                        || {
+                            let counters = counted_counters(*kind, i64::from(*delta));
+                            format!("{} receives {counters}", player.note())
+                        },
+                    );
                 }
                 ProposedEvent::LifeChange { player, delta, .. } => {
-                    self.field("life change", &(player, delta));
-                    self.note(|| format!("Player {} life change {delta}", player.0));
+                    self.field_with_note("life change", &(player, delta), || {
+                        format!("{} {delta:+}", player.note())
+                    });
                 }
                 ProposedEvent::Draw { player, draw_step } => {
-                    self.field("draw", &(player, draw_step));
+                    self.field_with_note("draw", &(player, draw_step), || {
+                        let step = if *draw_step {
+                            " in their draw step"
+                        } else {
+                            ""
+                        };
+                        format!("{} draws a card{step}", player.note())
+                    });
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
                 }
                 ProposedEvent::Mill { player, count } => {
-                    self.field("mill", &(player, count));
+                    self.field_with_note("mill", &(player, count), || {
+                        format!("{} mills {count}", player.note())
+                    });
                     self.summary(|| {
                         let noun = if *count == 1 { "card" } else { "cards" };
                         format!("Pending: player {} mills {count} {noun}.", player.0)
@@ -1341,15 +1400,26 @@ impl<'a> Projection<'a> {
                     by,
                 } => {
                     self.object("counter recipient", *target);
-                    self.field("counter placement", &(kind, delta, by, provenance));
+                    self.field_with_note(
+                        "counter placement",
+                        &(kind, delta, by, provenance),
+                        || {
+                            format!(
+                                "{}; placed by {}; cause: {}; modified by a replacement: {}{}",
+                                counted_counters(*kind, i64::from(*delta)),
+                                by.note(),
+                                provenance.cause.note(),
+                                provenance.replaced,
+                                if provenance.training {
+                                    "; training"
+                                } else {
+                                    ""
+                                },
+                            )
+                        },
+                    );
                     let visible = self.visible;
-                    self.summary(|| format!("Pending: put {delta} {kind:?} counters on {}. No counters in this group are committed until replacement choices finish.", Self::label(visible.reference(*target))));
-                    self.note(|| {
-                        format!(
-                            "{delta} {kind:?} counters; cause {:?}; modified by a replacement {}",
-                            provenance.cause, provenance.replaced
-                        )
-                    });
+                    self.summary(|| format!("Pending: put {} on {}. No counters in this group are committed until replacement choices finish.", counted_counters(*kind, i64::from(*delta)), Self::label(visible.reference(*target))));
                 }
                 ProposedEvent::ZoneMove {
                     object_id,
@@ -1375,14 +1445,11 @@ impl<'a> Projection<'a> {
                             },
                         );
                     }
-                    self.field("zone move", &(from, to));
-                    self.entry(entry);
-                    self.note(|| {
-                        format!(
-                            "Move {from:?} to {to:?}; tapped {}; entry counters {:?}",
-                            entry.tapped, entry.counters
-                        )
+                    self.field_with_note("zone move", &(from, to), || {
+                        let from = from.map_or_else(|| "nowhere".into(), |zone| zone.note());
+                        format!("{from} to {}", to.note())
                     });
+                    self.entry(entry);
                 }
                 ProposedEvent::CreateTokens {
                     definition,
@@ -1391,7 +1458,9 @@ impl<'a> Projection<'a> {
                     added,
                     entry,
                 } => {
-                    self.field("create tokens", &(controller, count));
+                    self.field_with_note("create tokens", &(controller, count), || {
+                        format!("{count} for {}", controller.note())
+                    });
                     self.entry(entry);
                     let attacking = self.visible.game.tokens_enter_attacking(
                         &batch.binding,
@@ -1433,9 +1502,10 @@ impl<'a> Projection<'a> {
                                 )
                             });
                             self.note(|| {
-                                format!(
-                                    "Create {count} token copies of {} with {exceptions:?}",
-                                    values.definition.name
+                                token_copies_description(
+                                    *count,
+                                    &values.definition.name,
+                                    exceptions,
                                 )
                             });
                         }
@@ -1472,9 +1542,18 @@ impl<'a> Projection<'a> {
                         });
                     }
                 }
-                ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
-                    unreachable!("normalized batch")
+                ProposedEvent::Destroy { target, cause } => {
+                    self.object("pending destruction", *target);
+                    self.field("destruction cause", cause);
+                    let visible = self.visible;
+                    self.summary(|| {
+                        format!(
+                            "Pending: {} would be destroyed.",
+                            Self::label(visible.reference(*target))
+                        )
+                    });
                 }
+                ProposedEvent::Sacrifice { .. } => unreachable!("normalized batch"),
             }
             if let Some((object_id, controller)) = pending.sacrifice {
                 self.object_id("sacrificed object", object_id);
@@ -1491,13 +1570,21 @@ impl<'a> Projection<'a> {
                         (source, identity.definition_index, identity.static_ability)
                     })
                     .collect();
-                self.field("applied replacements", &applied);
+                self.field_with_note("applied replacements", &applied, || {
+                    let sources: Vec<_> = applied
+                        .iter()
+                        .map(|(slot, ..)| format!("E{slot}"))
+                        .collect();
+                    format!("from {}", sources.join(", "))
+                });
             }
             if pending.riot_owed > 0 {
                 self.field("riot choices remaining", &pending.riot_owed);
             }
             if let Some((kind, count)) = pending.copy_counters {
-                self.field("copy entry counters", &(kind, count));
+                self.field_with_note("copy entry counters", &(kind, count), || {
+                    counted_counters(kind, count as i64)
+                });
             }
         }
         match &batch.binding {
@@ -1520,7 +1607,12 @@ impl<'a> Projection<'a> {
                 reveal,
                 attacking,
             } => {
-                self.field("bind moved", &(shuffle, library_end, reveal));
+                self.field_with_note("bind moved", &(shuffle, library_end, reveal), || {
+                    format!(
+                        "shuffle: {shuffle}; library end: {}; reveal: {reveal}",
+                        library_end.note()
+                    )
+                });
                 match attacking {
                     None => {}
                     Some(crate::flow::proposed_event::AttackingDestination::AnyDefender) => {
@@ -1583,7 +1675,13 @@ impl<'a> Projection<'a> {
                             )
                         })
                         .collect();
-                    self.field("applied replacements", &applied);
+                    self.field_with_note("applied replacements", &applied, || {
+                        let sources: Vec<_> = applied
+                            .iter()
+                            .map(|(player, slot, ..)| format!("E{slot} for {}", player.note()))
+                            .collect();
+                        format!("from {}", sources.join(", "))
+                    });
                 }
             }
             // These variants contain only rules values and player identities.
@@ -1634,6 +1732,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         How::Chosen => "chosen",
         How::Blighted => "blighted",
         How::Exerted => "exerted",
+        How::LibraryBottom => "put on the bottom of the library",
     };
     let toward = match paid.toward {
         Toward::Printed => "",
@@ -1652,6 +1751,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Station => " to station",
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
+        Toward::BeamMeUp => " to be beamed up",
         Toward::Harmonize => " to harmonize",
     };
     let game = visible.game;
@@ -2028,7 +2128,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
         {
             let counters: Vec<_> = extra.iter().collect();
             out.field("entry counters", &counters);
-            out.summary(|| format!("Additional entry counters: {counters:?}."));
+            out.summary(|| format!("Additional entry counters: {}.", counters.note()));
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
@@ -2109,16 +2209,7 @@ fn project_frame(
     }
     if !effect.queue.is_empty() {
         out.field("remaining instructions", &effect.queue);
-        out.summary(|| {
-            let (first, second) = effect.queue.as_slices();
-            format!(
-                "After this choice: {} {}",
-                effects_description(first),
-                effects_description(second)
-            )
-            .trim()
-            .to_string()
-        });
+        out.summary(|| format!("After this choice: {}", effect.queue.note()));
     }
     out.objects("selected", &effect.selected);
     out.objects("moved", &effect.moved);
@@ -2126,6 +2217,10 @@ fn project_frame(
         if let Some(lki) = out.visible.game.object_lki(departure.object) {
             out.lki(lki, Some(departure));
         }
+    }
+    for departed in effect.departed_pt.iter() {
+        out.field("power as it left the graveyard", &departed.power);
+        out.field("toughness as it left the graveyard", &departed.toughness);
     }
     out.objects("this way", &effect.this_way);
     out.objects("damaged", &effect.damaged);
@@ -2147,6 +2242,9 @@ fn project_frame(
     }
     if effect.accepting.iter().any(|&accepted| accepted) {
         out.field("players accepting", &effect.accepting);
+    }
+    if effect.damaged_players.iter().any(|&damaged| damaged) {
+        out.field("damaged player", &effect.damaged_players);
     }
     if effect.cards_drawn != 0 {
         out.field("cards drawn this way", &effect.cards_drawn);
@@ -2185,7 +2283,14 @@ fn project_frame(
         for target in &iteration.remaining {
             out.retained_target(target.target, None);
             out.target("remaining target", target.target);
-            out.field("target eligibility", &(target.requirement, target.legal));
+            out.field_with_note(
+                "target eligibility",
+                &(target.requirement, target.legal),
+                || {
+                    let legal = if target.legal { "legal" } else { "illegal" };
+                    format!("clause {} {legal}", target.requirement + 1)
+                },
+            );
         }
         out.effects("iteration instructions", &iteration.effects);
     }
@@ -2281,7 +2386,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 }
             }
             out.objects("selected so far", selected);
-            out.field("selection limits", &(min, max));
+            out.field_with_note("selection limits", &(min, max), || {
+                format!("at least {min}, at most {max}")
+            });
             out.summary(|| {
                 format!(
                     "Selected {} of {min}–{max} permitted cards.",
@@ -2365,7 +2472,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             if let Some(object) = question.object {
                 out.object_id("entering card", object);
             }
-            out.field("entry choice", &(question.kind, scope.start, scope.end));
+            out.field_with_note(
+                "entry choice",
+                &(&question.kind, scope.start, scope.end),
+                || {
+                    let kind = question.kind.note();
+                    format!("{kind} (options {} to {})", scope.start + 1, scope.end)
+                },
+            );
             if let Some(bid) = bid {
                 out.field("life bid totals", &bid.totals);
                 out.field("life bid passes", &bid.passes);
@@ -2375,7 +2489,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             for (index, candidate) in candidates.iter().enumerate() {
                 out.field("replacement option", &index);
                 out.object("replacement source", candidate.source());
-                out.field("replacement", &candidate.effect);
+                out.field_tokens("replacement", &candidate.effect);
                 out.note(|| candidate.description());
             }
         }
@@ -2474,7 +2588,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             optional,
             ..
         } => {
-            out.field("choice", &(clause, optional));
+            out.field_with_note("choice", &(clause, optional), || {
+                let optional = if *optional { " (optional)" } else { "" };
+                format!("{}{optional}", clause.note())
+            });
             out.decision_instructions(decision);
             for id in excluded {
                 out.target("excluded", Target::Permanent(*id));
@@ -2482,7 +2599,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
         }
         Decision::DistributeCounters {
             kind, remaining, ..
-        } => out.field("counters remaining", &(kind, remaining)),
+        } => out.field_with_note("counters remaining", &(kind, remaining), || {
+            counted_counters(*kind, *remaining as i64)
+        }),
         Decision::SearchNamed {
             owner,
             name,
@@ -2551,7 +2670,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
         } => {
             out.object_ids("revealed cards", revealed);
             out.object_ids("chosen revealed cards", chosen);
-            out.field("revealed choices remaining", &(owner, remaining));
+            out.field_with_note("revealed choices remaining", &(owner, remaining), || {
+                format!("{remaining} by {}", owner.note())
+            });
             out.decision_instructions(decision);
         }
         Decision::DiscardFromRevealedHand {
@@ -2560,7 +2681,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             optional,
             ..
         } => {
-            out.field("discard from hand", &(owner, predicate));
+            out.field_with_note("discard from hand", &(owner, predicate), || {
+                format!("{} from {}'s hand", predicate.note(), owner.note())
+            });
             out.field("optional", optional);
         }
         Decision::Discard {
@@ -2624,7 +2747,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.target("stack object being copied", copy.original())
                 }
             }
-            out.field("retarget", &(chosen.len(), may_keep));
+            out.field_with_note("retarget", &(chosen.len(), may_keep), || {
+                let keep = if *may_keep { "may" } else { "may not" };
+                format!("{} chosen; {keep} keep the old target", chosen.len())
+            });
             for target in chosen {
                 out.target("new target", *target);
             }
@@ -2652,9 +2778,21 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             source,
             ..
         } => {
-            out.field(
+            out.field_with_note(
                 "linked exile",
                 &(owner, zone, predicate, up_to, until, terms, grantee),
+                || {
+                    let limit = if *up_to { "up to " } else { "" };
+                    format!(
+                        "{limit}{} from {}'s {}; {} may play them {} ({})",
+                        predicate.note(),
+                        owner.note(),
+                        zone.note(),
+                        grantee.note(),
+                        until.note(),
+                        terms.note()
+                    )
+                },
             );
             if let Some(source) = source {
                 out.object("linked source", *source);
@@ -2762,6 +2900,18 @@ fn pending_tokens_description(
     text
 }
 
+/// The operation events a suspended instruction completes with.
+fn completion_event_words(event: &GameEvent) -> &'static str {
+    match event {
+        GameEvent::Scried { .. } => "scry",
+        GameEvent::Proliferated { .. } => "proliferate",
+        GameEvent::Surveilled { .. } => "surveil",
+        GameEvent::Connived { .. } => "connive",
+        GameEvent::LibrarySearched { .. } => "library search",
+        _ => unreachable!("only operation completion events are retained"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::state::ability::DamageKind;
@@ -2772,7 +2922,10 @@ mod tests {
 
     use super::*;
     use crate::{
-        agent::record_vocabulary::missing_program_tokens,
+        agent::{
+            ability_description::triggered_ability_description,
+            record_vocabulary::missing_program_tokens,
+        },
         cards::{
             content_pack::DefinitionKind,
             tokens::{name_value, TokenKind},
@@ -2847,6 +3000,97 @@ mod tests {
 
     fn label(name: &str) -> (u16, i32) {
         (TokenKind::Text as u16, name_value(name))
+    }
+
+    #[test]
+    fn choose_object_note_is_card_text() {
+        let game = mountain_game(11);
+        let visible = game.visible_objects(PlayerId(0));
+        let mut out = Projection::new(&visible, true);
+        project_decision(
+            &mut out,
+            &Decision::ChooseObject {
+                player: PlayerId(0),
+                clause: crate::state::ability::ObjectClause::creature_you_control(),
+                excluded: Vec::new(),
+                optional: true,
+                effect: Box::new(Effect::GainLife {
+                    who: crate::state::ability::PlayerSelector::You,
+                    amount: EffectValue::Fixed(1),
+                }),
+            },
+        )
+        .unwrap();
+        let notes = out.text.unwrap().notes;
+        assert!(
+            notes.contains(&"choice: Choose a creature you control (optional)".to_owned()),
+            "{notes:?}"
+        );
+    }
+
+    /// Different costs must not read alike: the note keeps every payload.
+    #[test]
+    fn cost_notes_keep_predicates_and_counter_kinds() {
+        let remove = |kind| CostComponent::RemoveCounters {
+            from: ObjectSelector::This,
+            kind: Some(kind),
+            remaining: 2,
+            choosing_from: None,
+        };
+        let notes = [
+            CostComponent::Discard,
+            CostComponent::DiscardMatching(Box::new(CardPredicate {
+                subtype: Some("Mountain".into()),
+                ..Default::default()
+            })),
+            remove(CounterKind::Charge),
+            remove(CounterKind::PlusOnePlusOne),
+        ]
+        .map(|cost| cost.note());
+        assert_ne!(notes[0], notes[1]);
+        assert!(notes[1].contains("Mountain"), "{}", notes[1]);
+        assert!(
+            notes[2].starts_with("remove 2 charge counters"),
+            "{}",
+            notes[2]
+        );
+        assert!(
+            notes[3].starts_with("remove 2 +1/+1 counters"),
+            "{}",
+            notes[3]
+        );
+    }
+
+    #[test]
+    fn departed_permanent_with_granted_trigger_reads_as_text() {
+        use crate::state::ability::{AbilityOrigin, EffectiveTrigger};
+
+        let mut game = mountain_game(12);
+        let id = game
+            .scenario_force_battlefield(PlayerId(0), "Mountain", false)
+            .unwrap();
+        let object = game.permanent_object(id).unwrap();
+        game.move_object(object, ZoneType::Graveyard);
+        let mut lki = game.object_lki(object).unwrap().clone();
+        let ability = default_content_pack()
+            .definitions()
+            .find_map(|card| card.printed.abilities.first().cloned())
+            .expect("a card with a triggered ability");
+        let expected = triggered_ability_description(&ability, "permanent");
+        lki.granted_abilities = Box::new([EffectiveTrigger {
+            origin: AbilityOrigin::Own,
+            inherited_from: None,
+            acquired: None,
+            slot: 3,
+            ability,
+            program: false,
+        }]);
+
+        let note = lki_characteristics_description(&lki);
+        assert!(note.contains(&expected), "{note}");
+        for internal in ["EffectiveTrigger", "origin", "slot", "::"] {
+            assert!(!note.contains(internal), "{internal} in {note}");
+        }
     }
 
     #[test]
@@ -3334,10 +3578,9 @@ mod tests {
             .zone_objects(ZoneType::Hand, viewer)
             .last()
             .unwrap();
-        game.state[spell].spell_effects = vec![Effect::GainLife {
-            amount: ObjectSelector::Paid(How::Tapped)
-                .property(ObjectProperty::ManaValue, Aggregate::Sum),
-        }]
+        game.state[spell].spell_effects = vec![Effect::gain_life(
+            ObjectSelector::Paid(How::Tapped).property(ObjectProperty::ManaValue, Aggregate::Sum),
+        )]
         .into();
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
@@ -3586,10 +3829,10 @@ mod tests {
                 cost: cost.clone(),
                 help: Default::default(),
             }],
-            vec![Effect::GainLife {
-                amount: ObjectSelector::Paid(How::Tapped)
+            vec![Effect::gain_life(
+                ObjectSelector::Paid(How::Tapped)
                     .property(ObjectProperty::Toughness, Aggregate::Sum),
-            }],
+            )],
             Vec::new(),
         );
         payment
@@ -3644,7 +3887,7 @@ mod tests {
         let viewer = PlayerId(0);
         for (name, token) in [
             ("Mountain", (TokenKind::Text as u16, name_value("Mountain"))),
-            ("70,000 Light-Years from Home", (TokenKind::Null as u16, 0)),
+            ("Aboshan, Cephalid Emperor", (TokenKind::Null as u16, 0)),
         ] {
             let mut game = mountain_game(0);
             game.keep_opening_hands();

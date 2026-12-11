@@ -287,7 +287,7 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
         inline: Some(Box::new(InlineTrigger::new(
             TriggerCarrier::Delayed,
             vec![
-                Effect::MayCast(CastWindow::new(CastFrom::Hand).free()),
+                Effect::MayCast(Box::new(CastWindow::new(CastFrom::Hand).free())),
                 Effect::Scry { count: 1 },
                 Effect::exile(ObjectSelector::Remembered),
             ],

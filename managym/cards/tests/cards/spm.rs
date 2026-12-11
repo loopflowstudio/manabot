@@ -9592,3 +9592,135 @@ fn gwenom_cast_from_the_top_cannot_also_web_sling() {
     assert_eq!(s.life(0), life - 2, "life equal to mana value 2");
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
 }
+
+/// CR 701.9a: a card Kaine discards has been discarded, so its Mayhem lets it
+/// be cast; one exiled instead still counts and still grows Kaine.
+#[test]
+fn kaine_discard_enables_mayhem_and_counts_when_exiled() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, now, permanent_named, stack_text},
+        play::{cast, castable, resolve_top, select_card, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    for exiled in [false, true] {
+        let mut s = five_color_setup(&[
+            "Scarlet Spider, Kaine",
+            "Tinybones, Pocket Nuisance",
+            "Necrodominance",
+        ]);
+        s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+        if exiled {
+            s.force_permanent_on_battlefield(0, "Necrodominance");
+        }
+        clear_hand(&mut s, 0);
+        cast(&mut s, "Scarlet Spider, Kaine");
+        let mayhem = force_new_card_in_hand(&mut s, 0, "Scarlet Spider, Kaine");
+        resolve_top(&mut s);
+        assert!(stack_text(&s).contains("Discard the chosen cards"));
+        resolve_top(&mut s);
+        select_card(&mut s, mayhem);
+        settle(&mut s);
+        let kaine = permanent_named(&s, "Scarlet Spider, Kaine");
+        assert_eq!(counters_of(&s, kaine, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
+        assert_eq!(s.life(1), 19);
+        let discarded = now(&s, mayhem);
+        assert_eq!(castable(&mut s, discarded), !exiled);
+    }
+}
+
+/// CR 701.9a: Shriek's discard is seen by discard triggers and turn history.
+#[test]
+fn shriek_treblemaker_discard_is_a_discard() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::stack_text,
+        play::{pass_until, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+    let mut s = five_color_setup(&[
+        "Shriek, Treblemaker",
+        "Tinybones, Pocket Nuisance",
+        "Gray Ogre",
+        "Craw Wurm",
+    ]);
+    s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+    s.force_permanent_on_battlefield(0, "Shriek, Treblemaker");
+    let blocker = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    clear_hand(&mut s, 0);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(stack_text(&s).contains("Discard the chosen cards"));
+    resolve_top(&mut s);
+    select_card(&mut s, fodder);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(blocker)));
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
+    assert_eq!(s.life(1), 19);
+}
+
+/// CR 701.9a: Spider-Gwen's discard is seen by discard triggers and turn
+/// history.
+#[test]
+fn spider_gwen_discard_is_a_discard() {
+    use crate::support::{
+        game::{
+            clear_hand, clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand,
+        },
+        inspect::stack_text,
+        play::{attack_with, resolve_top, select_card, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&[
+        "Spider-Gwen, Free Spirit",
+        "Tinybones, Pocket Nuisance",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+    let gwen = s.force_permanent_on_battlefield(0, "Spider-Gwen, Free Spirit");
+    clear_summoning_sickness(&mut s, gwen);
+    clear_hand(&mut s, 0);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gwen);
+    assert!(stack_text(&s).contains("Discard the chosen cards"));
+    resolve_top(&mut s);
+    select_card(&mut s, fodder);
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
+    assert_eq!(s.life(1), 19);
+}
+
+#[test]
+fn madame_web_attack_mill_requires_a_card_in_library() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, shorten_library},
+        play::{attack_with, choose_mode, pass_until, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    // (cards in library, mode chosen, cards milled)
+    for (library, mode, milled) in [(0, None, 0), (1, Some(0), 1), (1, Some(1), 0)] {
+        let mut s = five_color_setup(&["Madame Web, Clairvoyant"]);
+        let web = s.force_permanent_on_battlefield(0, "Madame Web, Clairvoyant");
+        clear_summoning_sickness(&mut s, web);
+        shorten_library(&mut s, 0, library);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, web);
+        resolve_top(&mut s);
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::Modal,
+            mode.is_some()
+        );
+        if let Some(mode) = mode {
+            choose_mode(&mut s, mode);
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - milled);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), milled);
+    }
+}

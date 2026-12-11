@@ -326,15 +326,9 @@
         "from": {"Zone": "Hand"},
         "max": 1,
         "effects": [
-          {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-          {
-            "effect": "If",
-            "condition": "Moved",
-            "then": [
-              {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}},
-              {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}
-            ]
-          }
+          {"effect": "DiscardCards", "what": "Selected"},
+          {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}},
+          {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
         ]
       }
     ],
@@ -8299,12 +8293,8 @@
               "from": {"Zone": "Hand"},
               "max": 2,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
               ]
             }
           ]
@@ -10087,12 +10077,8 @@
                   "from": {"Zone": "Hand"},
                   "max": 1,
                   "effects": [
-                    {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                    {
-                      "effect": "If",
-                      "condition": "Moved",
-                      "then": [{"effect": "Move", "what": "Target", "to": "Hand"}]
-                    }
+                    {"effect": "DiscardCards", "what": "Selected"},
+                    {"effect": "Move", "what": "Target", "to": "Hand"}
                   ]
                 }
               ]
@@ -11362,7 +11348,7 @@
                   "effect": "Move",
                   "what": "This",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "finality"}
+                  "with_counters": [{"kind": "finality"}]
                 }
               ]
             }
@@ -11454,12 +11440,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
               ]
             }
           ]

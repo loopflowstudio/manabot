@@ -12,6 +12,7 @@ de8c0e2d-3207-4bc6-83ef-91e33b26a981	1	All-Out Assault
 75070eaf-c931-46e5-9aa1-b849e33580c6	1	Ambling Stormshell
 659bc01c-fa60-4d00-bdad-5bca1d2a978f	1	Anafenza, Unyielding Lineage
 1175d482-d8a2-467f-bc50-2f4b241966bb	1	Arashin Sunshield
+c5acf2a5-40f4-433d-a74d-1cb56c521464	1	Arid Mesa
 23c75386-8011-4ee4-97e2-eaafeb20b788	1	Armament Dragon
 f652c593-e8fa-42ff-a8b4-206556b273de	1	Attuned Hunter
 511d3de9-076b-4811-bddf-00623f98993f	1	Auroral Procession
@@ -65,9 +66,11 @@ f6791df0-a37b-44dc-8bf3-40ac2304d188	1	Dragonologist
 f6de5bd7-7704-4a0c-a27a-9e565e49f5e9	1	Dragonstorm Globe
 387b12b1-d8f5-487b-972f-5303b23eed5a	1	Dusyut Earthcarver
 67e6ce99-4883-4713-9822-cb2334765b5b	1	Duty Beyond Death
+5674f6ae-ed5d-441e-a534-b5dd415165fd	1	Eerie Ultimatum
 185e0892-194f-43ac-853f-1e142bf8476e	1	Effortless Master
 f78af825-023a-42e9-8374-5c52303a1417	1	Elspeth, Storm Slayer
 b5208c2c-b839-42f6-8717-ee4bbaf1385b	1	Embermouth Sentinel
+0eecdfb3-3b05-4051-a660-060ff6df80ef	1	Emergent Ultimatum
 1e95c273-7fec-4f8d-8be9-e21ad4b93717	1	Encroaching Dragonstorm
 42bf9435-02e6-428f-a93c-fe4652deb4fc	1	Equilibrium Adept
 85d87087-48ee-4dc8-a1c0-9c9ccb885adc	1	Eshki Dragonclaw
@@ -87,6 +90,7 @@ e4cf6c2f-0f1e-4980-9ef9-e4eabcae42a9	1	Frontier Bivouac
 b80d21de-2ace-4e0d-92b2-6f0273512621	1	Frontline Rush
 e7af31ff-fa1b-4225-b3bc-fde80ac72d0a	1	Frostcliff Siege
 4fb1d33f-a87d-46cf-a73e-882c3dbcb26f	1	Furious Forebear
+06f42f49-32f0-413b-8437-b8efa4d647c2	1	Genesis Ultimatum
 8f976399-29a9-4eb7-844d-3d3f2fdf6ea7	1	Glacial Dragonhunt
 295a831c-490e-42ba-afc1-dab3524a4f0c	1	Glacierwood Siege
 f40f374b-acaf-459d-9ccd-b0b22d1a3f28	1	Great Arashin City
@@ -102,6 +106,7 @@ ca1dc6f0-3ec2-4f62-a08a-1395201bd93f	1	Hardened Tactician
 9ed6aa5b-4369-42f7-9853-aae1ac9b17e2	1	Hundred-Battle Veteran
 53f07529-c212-43e4-b5b6-086efeadda39	1	Iceridge Serpent
 d68439b5-7011-4b1d-a7da-14ef0f4d9994	1	Inevitable Defeat
+76ca315a-4979-4fda-8d3f-b7f4e5d3a622	1	Inspired Ultimatum
 db756a16-3db6-4bde-bbc2-ecee3ee9d9d3	1	Inspirited Vanguard
 ce09c5b0-9dd4-4f73-9f3f-dfbd829813e4	1	Iridescent Tiger
 985192cd-ceb6-48ad-80b9-e10fc544260e	1	Jade-Cast Sentinel
@@ -134,9 +139,11 @@ f780d6f6-540b-4773-8a48-e56e95c2d39e	1	Lasyd Prowler
 24ee57b5-a505-4264-97ca-8b8dfb12298e	1	Mardu Devotee
 5f662383-1684-4bd3-be05-e696d301e26c	1	Mardu Monument
 1f82e4b9-e67f-4f34-ac4c-57b0b300ee42	1	Mardu Siegebreaker
+dab520d0-20b4-4273-ba6b-eb07f85ea433	1	Marsh Flats
 af762373-e159-4a36-83b5-a82b8b16fa41	1	Marshal of the Lost
 2b2b3b16-389c-4581-b889-b8a2e76f83a2	1	Meticulous Artisan
 339f5334-b65a-445a-a016-20e997e0b4bb	1	Mistrise Village
+09dd85aa-47bc-4713-a9b9-8b52ff2285ed	1	Misty Rainforest
 82aa1402-4b1c-4343-aba5-dd3271cc1ac5	1	Molten Exhale
 325b88e1-ec7f-4d22-887c-a7f18a868bb0	1	Monastery Messenger
 d5fca77c-377f-41b4-a9e9-e91a89d351cc	1	Mox Jasper
@@ -177,6 +184,7 @@ a3570093-3c16-42e7-a83d-2ff611a891b5	1	Roar of Endless Song
 6badc583-fabb-4d63-b70c-e7380acafc23	1	Roiling Dragonstorm
 9fee2572-8864-475c-bade-a64e36ef69c4	1	Rot-Curse Rakshasa
 6c922206-6e68-4dcd-9559-88da1074f2c4	1	Rugged Highlands
+a6f38908-aa4f-4f99-a28e-85d11dab52e4	1	Ruinous Ultimatum
 af7db15c-93af-4c7e-a028-42181d91a923	1	Runescale Stormbrood // Chilling Screech
 d6eb2bfc-1e86-4e36-9d48-12de16955b98	1	Sage of the Fang
 cfc7cef7-0a95-49f8-970f-abff2cacd82d	1	Sage of the Skies
@@ -188,6 +196,7 @@ eae480fe-d9fe-4dbe-8b78-b65f398b0af3	1	Sandskitter Outrider
 544dbabd-cbfc-40da-a5ba-2fea9cddb453	1	Sandsteppe Citadel
 30f058f8-5777-4c25-b881-8f1d0ce17d3a	1	Sarkhan's Resolve
 71cb48e2-2328-471c-a04a-7b6461f378f4	1	Sarkhan, Dragon Ascendant
+cb027150-848c-4a66-88ad-e20222304dd8	1	Scalding Tarn
 7e97a242-0bac-4f18-9228-e98ecca36254	1	Scavenger Regent // Exude Toxin
 d37f858e-03c8-4594-9b92-cd03699a1591	1	Scoured Barrens
 d0458ffe-9a61-443f-8e80-3d2dde224a4d	1	Seize Opportunity
@@ -251,6 +260,7 @@ de5c6c9d-04a2-4287-8c6e-fdf56c411507	1	Unrooted Ancestor
 c0b7e989-8194-484c-93aa-a44df0764a77	1	Ureni's Rebuff
 1c995c80-3301-409b-822b-9297aa260823	1	Ureni, the Song Unending
 4aff2f31-619f-406e-b2c9-a2c733c04bc4	1	Venerated Stormsinger
+67d60b24-d429-4ded-90d9-06e49f28c396	1	Verdant Catacombs
 ccaadf8d-22c0-4139-b734-03ac2fcb4494	1	Veteran Ice Climber
 b12cbda1-ac09-49eb-96b3-a4df27bc37ea	1	Voice of Victory
 fc0abdf3-3a88-4cb2-ba79-35fcaebbf7d2	1	Wail of War

@@ -30,6 +30,23 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nEnchant creature\nEnchanted creature loses all abilities and is a black Skeleton creature with base power and toughness 1/1. (It loses all other colors, card types, and creature types.)"
   },
   {
+    "key": "lci.echoing_deeps",
+    "scryfall_id": "244c06b3-532d-426e-8bee-ee9461d092a6",
+    "name": "Echoing Deeps",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Graveyard"], "card_type": "Land"}},
+        "tapped": true,
+        "exceptions": [{"AddSubtypes": ["Cave"]}]
+      }
+    ],
+    "text_box": "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}."
+  },
+  {
     "key": "lci.mischievous_pup",
     "scryfall_id": "7c219861-f808-456f-b551-37512764062d",
     "name": "Mischievous Pup",
@@ -86,5 +103,36 @@
       }
     ],
     "text_box": "Create a token that's a copy of target creature you control.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "lci.sunken_citadel",
+    "scryfall_id": "3e1c9b1a-e306-47bb-9f68-2083660319c0",
+    "name": "Sunken Citadel",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 2,
+            "chosen_color": true,
+            "restriction": {"Only": [{"Activated": {"source": {"card_type": "Land"}}}]}
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "AsEntersChoose", "kind": "Color"}
+    ],
+    "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources."
   }
 ]

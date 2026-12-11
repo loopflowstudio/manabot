@@ -1,8 +1,9 @@
 //! Complete continuous-effect payloads and exact memberships, before tensor admission.
 //!
-//! This is a viewer projection of public resolved effects, not a second rules
-//! store. Equal complete payloads share storage; every original record retains
-//! an ordered membership, including duplicates. No timestamps are coalesced.
+//! This is a viewer projection of public effects (resolved records and static
+//! player protection), not a second rules store. Equal complete payloads share
+//! storage; every original entry retains an ordered membership, including
+//! duplicates. No timestamps are coalesced.
 
 use super::observation_layout::{detail, effect, member};
 use super::observation_rows::{
@@ -100,6 +101,7 @@ impl EffectObject {
 pub struct EffectMembership {
     pub target: EffectObject,
     /// Original position in EffectRecords, allowing exact ordered expansion.
+    /// Static player protection continues the numbering after the records.
     pub order: usize,
 }
 
@@ -112,12 +114,17 @@ pub struct SharedEffectData {
     pub members: Vec<EffectMembership>,
 }
 
-/// Both viewers may see every resolved effect on a public permanent/player.
+/// Both viewers may see every effect on a public permanent/player.
 /// Source-dependent expiry is derived from the native ObjectId, never a name.
 pub fn project(game: &Game) -> Vec<SharedEffectData> {
     let mut shared: Vec<SharedEffectData> = Vec::new();
-    for (order, record) in game.state.effects.iter().enumerate() {
-        let effect = ContinuousEffectData::new(record);
+    let statics: Vec<_> = [PlayerId(0), PlayerId(1)]
+        .into_iter()
+        .flat_map(|player| game.static_player_protections(player))
+        .collect();
+    for (order, record) in game.state.effects.iter().chain(&statics).enumerate() {
+        let mut effect = ContinuousEffectData::new(record);
+        effect.name_chosen_source(game, record);
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let source = record
             .source_object
@@ -352,6 +359,7 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         name if name.starts_with("WhileAffectedHasCounter(") => Some(9),
         "EndOfCombat" => Some(10),
         "YourNextUntapStep" => Some(11),
+        "WhileYouControlAffected" => Some(12),
         _ => None,
     }
 }

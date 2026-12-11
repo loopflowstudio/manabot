@@ -221,10 +221,7 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
                         nth: None,
                     },
                     intervening_if: None,
-                    program: vec![Effect::GainLife {
-                        amount: amount.into(),
-                    }]
-                    .into(),
+                    program: vec![Effect::gain_life(amount)].into(),
                 },
             );
         }

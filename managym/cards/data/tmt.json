@@ -700,7 +700,7 @@
                   "min": 1,
                   "max": 3,
                   "random": true,
-                  "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}]
                 }
               ]
             }
@@ -798,12 +798,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 1}
               ]
             }
           ]
@@ -826,7 +822,7 @@
               "min": 1,
               "max": 1,
               "random": true,
-              "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+              "effects": [{"effect": "DiscardCards", "what": "Selected"}]
             }
           ]
         }
@@ -4477,12 +4473,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 1}
               ]
             }
           ]
@@ -7718,9 +7710,10 @@
               }
             }
           },
-          "program": {
-            "Modes": {
-              "modes": [
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "ApplyContinuous",
@@ -7747,7 +7740,7 @@
                 ]
               ]
             }
-          }
+          ]
         }
       },
       {

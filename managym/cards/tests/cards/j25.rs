@@ -115,7 +115,7 @@ fn frontline_heroism_retargets_every_occurrence_of_the_same_target() {
         // Separate instances of "target" can name the same object (CR 115.3).
         s.game_mut().state[spell].spell_effects = (0..2)
             .map(|index| Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::creature()),
+                requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::ClauseTarget(index),
                     Modification::pump(1, 0),

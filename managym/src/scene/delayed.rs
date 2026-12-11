@@ -15,7 +15,13 @@ fn predicate(event: &DelayedTriggerEvent) -> Result<Program, SceneReadError> {
         } => {
             return Ok(vec![EventWord::DiesOrIsExiled.word()]);
         }
-        DelayedTriggerEvent::Leaves { .. } => DelayedEvent::Dies,
+        DelayedTriggerEvent::Leaves { controller, .. } => {
+            if controller.is_any() {
+                DelayedEvent::Dies
+            } else {
+                DelayedEvent::DiesUnderControl(*controller)
+            }
+        }
         DelayedTriggerEvent::Whenever(condition) => DelayedEvent::Whenever(condition.clone()),
         DelayedTriggerEvent::OnTurn { condition, .. } => {
             DelayedEvent::OnYourNextTurn(condition.clone())

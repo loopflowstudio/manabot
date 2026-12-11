@@ -2,9 +2,14 @@
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     decision_view::{OpeningSeat, OpeningStatus, OpeningStep},
-    flow::game::{Game, GameProcedure},
+    flow::{
+        game::{Game, GameProcedure},
+        proposed_event::ZoneEntry,
+    },
     state::{
+        card::StaticAbility,
         game_object::{ObjectId, PlayerId},
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
@@ -15,6 +20,8 @@ pub(crate) enum Stage {
     Declare,
     Bottom,
     Enter,
+    /// Paying the "exile a card from your hand" of the card just begun with.
+    Exile,
 }
 
 /// Meaning of one published opening action in its current stage.
@@ -23,6 +30,7 @@ pub(crate) enum OpeningChoice {
     Mulligan,
     Bottom(ObjectId),
     Enter(ObjectId),
+    Exile(ObjectId),
     Finish,
 }
 
@@ -56,6 +64,7 @@ impl OpeningHands {
             mulligans: usize::from(self.mulligans[seat]),
             status: match (self.stage, acting, self.kept[seat]) {
                 (Stage::Enter, true, _) => OpeningStatus::Entering,
+                (Stage::Exile, true, _) => OpeningStatus::Exiling,
                 (_, _, true) => OpeningStatus::Kept,
                 (Stage::Bottom, true, _) => OpeningStatus::Bottoming,
                 (Stage::Declare, true, _) => OpeningStatus::Deciding,
@@ -71,6 +80,7 @@ impl OpeningHands {
         let seat = self.seat(seat);
         match seat.status {
             OpeningStatus::Entering => Some(OpeningStep::Entry),
+            OpeningStatus::Exiling => Some(OpeningStep::Exile),
             OpeningStatus::Bottoming => Some(OpeningStep::Bottom {
                 remaining: seat.to_bottom?,
             }),
@@ -92,6 +102,7 @@ impl OpeningHands {
                 "opening_entry",
                 "Choose a card to begin on the battlefield, or finish.",
             ),
+            Stage::Exile => ("opening_exile", "Exile a card from your hand."),
         }
     }
     pub(crate) fn choice(&self, action: &Action) -> Option<OpeningChoice> {
@@ -101,6 +112,7 @@ impl OpeningHands {
             (Stage::Bottom, Action::SelectCard { object, .. }) => OpeningChoice::Bottom(*object),
             (Stage::Enter, Action::SelectCard { object, .. }) => OpeningChoice::Enter(*object),
             (Stage::Enter, Action::Decline { .. }) => OpeningChoice::Finish,
+            (Stage::Exile, Action::SelectCard { object, .. }) => OpeningChoice::Exile(*object),
             _ => return None,
         })
     }
@@ -115,6 +127,7 @@ impl OpeningHands {
             OpeningChoice::Enter(object) => {
                 format!("Begin with {} on the battlefield", game.state[object].name)
             }
+            OpeningChoice::Exile(object) => format!("Exile {}", game.state[object].name),
             OpeningChoice::Finish => "Finish opening-hand actions".into(),
         })
     }
@@ -168,18 +181,30 @@ impl Game {
         }
     }
 
+    /// The terms on which `object` may begin on the battlefield (CR 103.6a),
+    /// if it may: not the starting player, an entry counter, an exiled card.
+    fn opening_terms(&self, object: ObjectId) -> Option<(bool, Option<CounterKind>, bool)> {
+        self.functioning_object_statics(object)
+            .find_map(|ability| match ability {
+                StaticAbility::BeginOnBattlefield => Some((false, None, false)),
+                &StaticAbility::BeginOnBattlefieldWith {
+                    not_starting_player,
+                    counter,
+                    exile_from_hand,
+                } => Some((not_starting_player, counter, exile_from_hand)),
+                _ => None,
+            })
+    }
+
     fn opening_entries(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.state
             .zones
             .zone_objects(ZoneType::Hand, player)
             .iter()
             .copied()
-            .filter(|&id| {
-                self.functioning_object_statics(id).any(|ability| {
-                    matches!(
-                        ability,
-                        crate::state::card::StaticAbility::BeginOnBattlefield
-                    )
+            .filter(move |&id| {
+                self.opening_terms(id).is_some_and(|(not_starting, ..)| {
+                    !not_starting || player != self.active_player()
                 })
             })
     }
@@ -188,7 +213,7 @@ impl Game {
         let opening = self.state.opening()?;
         let player = PlayerId(usize::from(opening.seat));
         let (kind, actions) = match opening.stage {
-            Stage::Bottom => (
+            Stage::Bottom | Stage::Exile => (
                 ActionSpaceKind::LookAndSelect,
                 self.selection_zone_objects(player, ZoneType::Hand)
                     .into_iter()
@@ -278,9 +303,28 @@ impl Game {
                     .is_empty();
             }
             OpeningChoice::Enter(object) => {
-                if let Some(appearance) = self.latest_appearance(object) {
-                    let _ = self.move_appearance(appearance, ZoneType::Battlefield);
+                let (_, counter, exile_from_hand) = self
+                    .opening_terms(object)
+                    .ok_or_else(|| AgentError("card can't begin on the battlefield".into()))?;
+                let mut entry = ZoneEntry::default();
+                if let Some(kind) = counter {
+                    entry.counters.change(kind, 1);
                 }
+                if let Some(appearance) = self.latest_appearance(object) {
+                    let _ = self.move_object_with_entry(appearance, ZoneType::Battlefield, entry);
+                }
+                // "If you do": with an empty hand there is nothing to exile.
+                if exile_from_hand && self.state.zones.size(ZoneType::Hand, player) > 0 {
+                    opening.stage = Stage::Exile;
+                    self.state.procedure = GameProcedure::OpeningHands(opening);
+                    return Ok(());
+                }
+            }
+            OpeningChoice::Exile(object) => {
+                if let Some(appearance) = self.latest_appearance(object) {
+                    let _ = self.move_appearance(appearance, ZoneType::Exile);
+                }
+                opening.stage = Stage::Enter;
             }
             OpeningChoice::Finish => opening.seat += 1,
         }

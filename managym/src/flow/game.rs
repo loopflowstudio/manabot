@@ -527,6 +527,9 @@ pub struct CastChoices {
     /// serialized: the stack entry's `cast_from` already shows the zone.
     #[serde(skip)]
     pub origin: Option<CastOrigin>,
+    /// The keyword the offering window records the cast with (CR 702.62a).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_keyword: Option<crate::state::permission::PlayKeyword>,
 }
 
 /// "You may tap an untapped creature you control" as a harmonize spell is
@@ -779,7 +782,7 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
 
 /// Cast-time / activation-time choice pipeline. Casting a spell walks
 /// AnnounceX? -> optional costs -> hybrid symbols -> SpellMode? -> ChooseTargets -> Pay; activating an
-/// ability walks ActivationX? -> ActivatedTarget? -> Pay.
+/// ability walks ActivationX? -> ActivationHybrid? -> ActivatedTarget? -> Pay.
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum PendingChoice {
     /// Paying the announced cost: the step is `payment.owed[0]`
@@ -846,6 +849,20 @@ pub enum PendingChoice {
         #[serde(skip_serializing_if = "Option::is_none")]
         copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     },
+    /// Announcing how to pay monocolored hybrid symbols (`{2/C}`) for an
+    /// activated ability (CR 602.2b, 601.2b), before pricing and targets.
+    ActivationHybrid {
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        #[serde(serialize_with = "serialize_announced_ability")]
+        ability: Box<EffectiveActivation>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: i32,
+        hybrid: HybridAnnouncement,
+    },
     SpellMode {
         player: PlayerId,
         #[serde(rename = "card")]
@@ -888,6 +905,7 @@ impl PendingChoice {
             | Self::AdditionalCost { player, .. }
             | Self::HarmonizeTap { player, .. }
             | Self::ActivationX { player, .. }
+            | Self::ActivationHybrid { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmount { player, .. } => *player,
             Self::ActivatedTarget(targeting) => targeting.player,
@@ -1682,6 +1700,17 @@ impl TrackedState {
         }
     }
 
+    /// This incarnation has now dealt damage (CR 120.2). Written only for
+    /// matches whose cards read it.
+    pub(crate) fn record_damage_ever_dealt(&mut self, permanent: PermanentId) {
+        self.note_turn_or_stack_write();
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            if permanent.history.record_dealt_ever() {
+                self.log_history(HistoryWrite::object(HistoryReads::SOURCE_DAMAGE));
+            }
+        }
+    }
+
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
@@ -1849,9 +1878,9 @@ impl TrackedState {
         self.state.turn.additional_combats.push(combat);
     }
 
-    pub(crate) fn add_additional_end_step(&mut self) {
+    pub(crate) fn add_additional_step(&mut self, step: crate::state::ability::AdditionalStep) {
         self.note_turn_or_stack_write();
-        self.state.turn.additional_end_steps += 1;
+        *self.state.turn.additional_steps_mut(step) += 1;
     }
 
     pub(crate) fn push_extra_turn(&mut self, turn: crate::flow::turn::ExtraTurn) {
@@ -1950,7 +1979,7 @@ impl TrackedState {
         }
     }
 
-    /// CR 702.80a: wither damage marks nothing, but the creature was still
+    /// CR 120.3d: wither and infect damage mark nothing, but the creature was still
     /// dealt damage (and deathtouch damage) this turn.
     pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
         self.note_write();
@@ -2344,10 +2373,12 @@ const _: () = {
     let cache_limit = if cfg!(debug_assertions) { 120 } else { 112 };
     assert!(size_of::<DerivedCache>() <= cache_limit);
     // Cloned on every stack object, event, and departure; box rare fields.
-    assert!(size_of::<crate::state::ability::Effect>() <= 904);
+    assert!(size_of::<crate::state::ability::Effect>() <= 216);
     assert!(size_of::<crate::state::ability::TargetRequirement>() <= 400);
+    assert!(size_of::<crate::state::card::ActivatedAbilityDefinition>() <= 160);
+    assert!(size_of::<crate::state::card::AlternativeCost>() <= 272);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
-    assert!(size_of::<super::proposed_event::PendingEvent>() <= 736);
+    assert!(size_of::<super::proposed_event::PendingEvent>() <= 496);
     assert!(size_of::<crate::state::game_object::PermanentLki>() <= 192);
 };
 

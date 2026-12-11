@@ -658,8 +658,9 @@ it, and turning on [Open hands](#open-hands-while-you-play) glides their actual
 cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
-hands is on), active player-level effects (such as `Next creature has flash`
-and `Can't power up`, also read in the plate's accessible label), and floating
+hands is on), active player-level effects (such as `Next creature has flash`,
+`Can't power up`, or `Protection from each opponent` from Absolute Virtue, also
+read in the plate's accessible label), and floating
 mana as mana symbols, with any restriction or expiry written under them and
 wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
@@ -695,11 +696,13 @@ narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
 `Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
 `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
-the effective battlefield keywords and keyword abilities it has now (evergreen
-keywords plus `Prowess`, `Ward`, and active `Firebending N`; anything granted
-by an effect or another permanent is edged in green). Coloured mana symbols draw
+the effective battlefield abilities it has now (evergreen keywords, `Prowess`,
+`Ward`, active `Firebending N`, and — on a permanent that has lost its base
+abilities — any surviving activated abilities; anything granted by an effect or
+another permanent is edged in green). Coloured mana symbols draw
 their mana icons, tap and untap draw their arrows, generic and hybrid draw
-circular pips, and colourless draws ◇. A tapped permanent turns a quarter onto its side,
+circular pips, and colourless draws ◇ (including inside ability chips such as
+`Ward {2}` and `{T}: Add {R}`). A tapped permanent turns a quarter onto its side,
 in room its row keeps for it so it never covers a neighbour; its name bar stays
 across the top.
 
@@ -711,6 +714,13 @@ displays `Firebending 2` only while a Lesson is in your graveyard; **Mai,
 Jaded Edge** shows `Prowess`, and an Ally beside **Sokka, Tenacious Tactician**
 shows green-edged `Prowess` alongside granted `Menace`; printed and granted
 Ward show their cost (`Ward {2}`, `Ward—Pay 7 life`, `Ward—Discard a card`);
+a nonbasic land such as **Dark Depths** under **Magus of the Moon** shows
+`Lost base abilities` beside a green-edged `{T}: Add {R}` chip sourced to
+**Magus of the Moon**, and a permanent enchanted by **Imprisoned in the Moon**
+shows `Lost base abilities` beside `{T}: Add {C}` sourced to **Imprisoned in
+the Moon** (if both apply, only `{T}: Add {C}` remains), whereas a stripped
+permanent with no surviving abilities shows `No abilities` and a basic
+**Forest** carries no extra chip;
 and **Ty Lee, Chi Blocker** shows `Prowess` on the board while leaving `Flash`
 to the inspection. Permanents with different effective abilities or status
 never share a pile, so a vanilla 1/1 Soldier token stays separate from a
@@ -718,7 +728,7 @@ Firebending 1 Soldier token. Attacking and blocking do not take chip space: an
 attacker steps toward the player it attacks and tilts a few degrees (one that
 tapped lies just past the quarter, a vigilant one stays upright), and a blocker
 is joined to its attacker by a line. Chips are placed whole and never clipped
-mid-word. A narrow card can show `Firebend 2` or `Ward`. Hover the chip or
+mid-word. A narrow card can show `Firebend 2`, `Ward` or `Add {R}`. Hover the chip or
 inspect the card for the full ability and Ward cost. Chips use the space beside
 power/toughness when available. Hover a trailing `+N` for the hidden badges.
 The inspection and the card’s accessible name include every badge. On a short
@@ -739,11 +749,13 @@ rail's moves and legal choices are set in Spectral; everything else is in Work
 Sans. The top bar shows the connection only when it has a problem.
 
 Rest the pointer on a card for a moment, or focus it with the keyboard, to
-inspect it: its rules text, type line and cost, effective keywords and keyword
+inspect it: its rules text, type line and cost, effective keywords, keyword
 abilities (including `Flash`, and `Defender · can attack anyway` when Defender
-is overridden) with why it has each (printed, the effect that granted it with
-source and duration, the counter for a keyword counter such as a double strike
-counter, or the permanent granting the ability, such as Sokka), where its power and toughness come from (printed or set,
+is overridden), and any surviving activated abilities after ability loss, each
+with why it has it (printed, the effect that granted it with source and
+duration, the counter for a keyword counter such as a double strike counter, or
+the permanent granting the ability, such as Sokka or Magus of the Moon), where
+its power and toughness come from (printed or set,
 counters, each effect by its source and duration, and whatever those do not
 explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
@@ -754,7 +766,8 @@ activations, and ability loss). For example, a creature
 enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
-`ClassLevel` records with their provenance) and granted Firebending. The
+`ClassLevel` records with their provenance) and granted Firebending, and omit
+`remaining_activated_abilities`. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar

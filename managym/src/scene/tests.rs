@@ -241,9 +241,9 @@ fn cast_from_objects_projects_each_live_zone() {
         let growth = hand_card(&mut game, player, "Giant Growth");
         let mut frame = EffectFrame::new(
             player,
-            vec![Effect::MayCast(
+            vec![Effect::MayCast(Box::new(
                 CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free(),
-            )],
+            ))],
         );
         let departed = game.move_object(growth, ZoneType::Exile);
         game.move_object(departed, ZoneType::Hand);
@@ -1362,6 +1362,40 @@ fn life_payment_scene_keeps_the_highest_payable_amount() {
 }
 
 #[test]
+fn anchor_word_scene_offers_each_word() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{card::ValueChoiceKind, player::PlayerConfig},
+    };
+    use std::collections::BTreeMap;
+
+    let chooser = PlayerId(0);
+    let deck = BTreeMap::from([("Forest".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("chooser", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        609,
+        false,
+    );
+    game.keep_opening_hands();
+    game.run_frame(EffectFrame::new(
+        chooser,
+        vec![Effect::ChooseValue {
+            kind: ValueChoiceKind::AnchorWord(vec!["Abzan".into(), "Mardu".into()]),
+            effects: vec![],
+        }],
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let words: Vec<_> = offers(&scene).map(|offer| offer.literal.clone()).collect();
+    assert_eq!(words.len(), 2);
+    assert_ne!(words[0], words[1]);
+}
+
+#[test]
 fn concealed_manifest_has_the_same_scene_for_different_printings() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
@@ -1595,6 +1629,27 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
     );
     for card_frames in [false, true] {
         check(&game, true, card_frames);
+    }
+    // An ability granted after the loss survives it and reaches the scene.
+    let granted = crate::state::card::ActivatedAbilityDefinition {
+        effects: vec![Effect::untap(ObjectSelector::This)],
+        ..Default::default()
+    };
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(ogre_ref)],
+        Modification::GrantActivated(Box::new(granted.clone())),
+        EffectDuration::EndOfTurn,
+    );
+    let survivor = program(&crate::cards::tokens::public_activation(&granted)).unwrap();
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        assert!(scene
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(_)))
+            .any(|node| node.programs.contains(&survivor)));
     }
 }
 
@@ -2199,6 +2254,61 @@ fn mill_replacement_order_projects_in_scene() {
         .any(|line| line == "Pending: player 1 mills 3 cards."));
 }
 
+/// A destruction stays proposed while a shield counter and a regeneration
+/// shield compete to replace it (CR 616.1), and both projections read it.
+#[test]
+fn destruction_replacement_order_projects_in_scene_and_text() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{Effect, ObjectSelector},
+            card::ReplacementEffect,
+            effect::{EffectDuration, Modification},
+            permanent::CounterKind,
+        },
+    };
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(ogre).unwrap();
+    assert!(game.change_counters(ogre, CounterKind::Shield, 1));
+    let affected = game.affected_permanent(ogre).unwrap();
+    game.apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::replacement(ReplacementEffect::Regenerate),
+        EffectDuration::EndOfTurn,
+    );
+    game.process_game_events();
+    let mut frame = EffectFrame::new(
+        PlayerId(1),
+        vec![Effect::Destroy {
+            what: ObjectSelector::This,
+        }],
+    );
+    frame.bind_source(Some(object), Some(object));
+    game.run_frame(frame);
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { player, candidates }
+            if *player == PlayerId(0) && candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&scene).contains(&EventWord::Destroy.word()));
+    assert_eq!(offers(&scene).count(), 2);
+    let mut frames = game.continuation_frames(PlayerId(0));
+    game.project_effect_execution(PlayerId(0), &mut frames, true)
+        .unwrap();
+    assert!(frames
+        .iter()
+        .flat_map(|frame| &frame.effect_execution_summary)
+        .any(|line| line.ends_with("would be destroyed.")));
+}
+
 #[test]
 fn adventure_replacement_order_projects_in_scene() {
     use crate::state::{card::SpellProfile, permission::LeaveStack, stack_object::StackObject};
@@ -2614,6 +2724,7 @@ fn every_permanent_entry_choice_changes_scene() {
         ValueChoice::BasicLandType("Island".into()),
         ValueChoice::Objects(vec![ogre_obj]),
         ValueChoice::Number(2),
+        ValueChoice::AnchorWord("Abzan".into()),
     ];
     for choice in witnesses {
         #[deny(unreachable_patterns)]
@@ -2625,6 +2736,7 @@ fn every_permanent_entry_choice_changes_scene() {
             | ValueChoice::Parity(_)
             | ValueChoice::CardType(_)
             | ValueChoice::BasicLandType(_)
+            | ValueChoice::AnchorWord(_)
             | ValueChoice::Objects(_) => true,
             // Resolution-only answer; never stored on Permanent.chosen.
             ValueChoice::Number(_) => false,
@@ -2680,6 +2792,21 @@ fn a_counter_put_this_turn_is_a_scene_program_on_the_permanent() {
         !has_put(&game),
         "a counter from a prior turn leaves no program"
     );
+    game.state
+        .turn
+        .record_counter_put(object, PlayerId(1), CounterKind::Lore);
+    assert!(
+        !has_put(&game),
+        "an opponent's counter is not the controller's"
+    );
+    let mut by_opponent = put.clone();
+    by_opponent.extend(program(&false).unwrap());
+    game.publish_action_space(game.priority_action_space(PlayerId(0)));
+    assert!(project(&game)
+        .unwrap()
+        .nodes
+        .iter()
+        .any(|node| node.programs.contains(&by_opponent)));
 }
 
 #[test]
@@ -4195,4 +4322,138 @@ fn scene_offers_declining_an_optional_token_replacement() {
             }
         }
     }
+}
+
+/// Lie in Wait has returned Tarmogoyf and its damage waits on a replacement
+/// order, so the frame still holds the power the card left with.
+#[test]
+fn departed_power_projects_while_damage_replacements_are_ordered() {
+    use crate::agent::{observation::Observation, record_vocabulary::missing_program_tokens};
+    let mut game = priority_fixture(&[
+        "Lie in Wait",
+        "Tarmogoyf",
+        "Daunting Defender",
+        "Twinflame Tyrant",
+        "Forest",
+        "Forest",
+        "Swamp",
+    ]);
+    let (caster, opponent) = (PlayerId(0), PlayerId(1));
+    for land in ["Island", "Swamp", "Forest"] {
+        game.scenario_force_battlefield(caster, land, true).unwrap();
+    }
+    game.scenario_force_battlefield(caster, "Twinflame Tyrant", true)
+        .unwrap();
+    let defender = game
+        .scenario_force_battlefield(opponent, "Daunting Defender", true)
+        .unwrap();
+    // Creature and land make Tarmogoyf's power 2 there, and 1 once it leaves.
+    let [goyf, _] = ["Tarmogoyf", "Forest"].map(|name| {
+        let card = hand_card(&mut game, caster, name);
+        game.move_object(card, ZoneType::Graveyard)
+    });
+    let lie = hand_card(&mut game, caster, "Lie in Wait");
+    game.process_game_events();
+    game.scenario_refresh_priority().unwrap();
+
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == lie),
+    );
+    for target in [Target::GraveyardCard(goyf), Target::Permanent(defender)] {
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ChooseTarget { target: t, .. } if *t == target),
+        );
+    }
+    while !matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::OrderReplacement { candidates, .. }) if candidates.len() == 2
+    ) {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+
+    project(&game).unwrap().admit().unwrap();
+    let departed = (
+        crate::scene::TokenKind::Text as u16,
+        crate::cards::tokens::name_value("power as it left the graveyard"),
+    );
+    for viewer in [caster, opponent] {
+        let observation = Observation::for_player(&game, viewer);
+        let mut frames = game.continuation_frames(viewer);
+        game.project_effect_execution(viewer, &mut frames, true)
+            .unwrap();
+        for frames in [&observation.continuation, &frames] {
+            // Only the player ordering the replacements sees the frame.
+            assert_eq!(
+                frames
+                    .iter()
+                    .any(|frame| frame.effect_execution.contains(&departed)),
+                viewer == opponent
+            );
+            for frame in frames {
+                assert!(missing_program_tokens(&frame.effect_execution).is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
+    use crate::{
+        agent::{observation_encoder::ObservationEncoderConfig, observation_rows::InputRows},
+        state::{
+            card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
+            effect::EffectDuration,
+        },
+    };
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Knight of Grace"]);
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let knight = game
+        .scenario_force_battlefield(PlayerId(1), "Knight of Grace", true)
+        .unwrap();
+    let sources = [
+        game.permanent_object(ogre).unwrap(),
+        game.permanent_object(knight).unwrap(),
+    ];
+    for source in sources {
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::Replacement(Box::new(ReplacementEffect::ModifyDamage {
+                source: DamageSource::Exact(source),
+                recipient: DamageRecipient::Matching {
+                    players: Some(crate::state::ability::Actor::You),
+                    whose: Default::default(),
+                    permanents: None,
+                    another: false,
+                },
+                kind: Default::default(),
+                transform: DamageTransform::PreventAll,
+            })),
+            EffectDuration::EndOfTurn,
+        );
+    }
+    game.refresh_priority_actions(player);
+
+    let scene = admitted_scene(&game, false);
+    let shields = scene
+        .nodes
+        .iter()
+        .filter(|node| matches!(node.data, NodeData::Effect(_)))
+        .count();
+    assert_eq!(shields, 2);
+    let observation = Observation::for_player(&game, player);
+    InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+    let shared = crate::agent::shared_effects::project(&game);
+    assert_eq!(
+        shared.len(),
+        2,
+        "shields on different sources stay separate"
+    );
 }

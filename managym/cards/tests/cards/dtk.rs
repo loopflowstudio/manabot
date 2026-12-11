@@ -262,7 +262,7 @@ fn formidable_activation_checks_power_only_when_activated() {
         &s.game().state[card_of(&s, surrak)].abilities[0];
     let ability = ActivatedAbilityDefinition {
         restrictions: ActivationRestrictions {
-            condition: intervening_if.clone(),
+            condition: intervening_if.clone().map(Box::new),
             ..Default::default()
         },
         effects: vec![Effect::gain_life(1)],

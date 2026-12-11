@@ -40,6 +40,40 @@
     "text_box": "When this enchantment enters, create a 1/1 white Human Soldier creature token.\nWhenever a creature you control dies, each opponent loses 1 life and you gain 1 life."
   },
   {
+    "key": "iko.bonders_enclave",
+    "scryfall_id": "4fe9388d-b1ee-4f35-9fbd-5f504528b398",
+    "name": "Bonders' Enclave",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "min_power": 4,
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{3}, {T}: Draw a card. Activate only if you control a creature with power 4 or greater."
+  },
+  {
     "key": "iko.drannith_magistrate",
     "scryfall_id": "98b0a4a8-9319-451b-9b79-b0bca7a41e91",
     "name": "Drannith Magistrate",
@@ -50,6 +84,68 @@
     "toughness": 3,
     "statics": [{"static": "PlayerHas", "who": "Opponent", "modification": "CastOnlyFromHand"}],
     "text_box": "Your opponents can't cast spells from anywhere other than their hands."
+  },
+  {
+    "key": "iko.eerie_ultimatum",
+    "scryfall_id": "3a9fb2db-228f-4d48-acdf-6330baf356c7",
+    "name": "Eerie Ultimatum",
+    "mana_cost": "{W}{W}{B}{B}{B}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Graveyard"},
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": {"value": "Objects", "of": {"Zone": "Graveyard"}},
+        "distinct_names": true,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+      }
+    ],
+    "text_box": "Return any number of permanent cards with different names from your graveyard to the battlefield."
+  },
+  {
+    "key": "iko.emergent_ultimatum",
+    "scryfall_id": "3a6a52ab-6d38-4429-9969-90064e615152",
+    "name": "Emergent Ultimatum",
+    "mana_cost": "{U}{U}{B}{B}{G}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"min_colors": 1, "none_of": [{"min_colors": 2}]},
+        "max": 3,
+        "distinct_names": true,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Exile"},
+          {
+            "effect": "OpponentChoosesRevealed",
+            "from": "Moved",
+            "count": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Library"},
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Unselected"},
+                "any_number": true,
+                "cost": "WithoutPayingManaCost"
+              }
+            ]
+          }
+        ]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Search your library for up to three monocolored cards with different names and exile them. An opponent chooses one of those cards. Shuffle that card into your library. You may cast the other cards without paying their mana costs. Exile Emergent Ultimatum."
   },
   {
     "key": "iko.fiend_artisan",
@@ -121,6 +217,75 @@
     "text_box": "This creature gets +1/+1 for each creature card in your graveyard.\n{X}{B/G}, {T}, Sacrifice another creature: Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle. Activate only as a sorcery."
   },
   {
+    "key": "iko.genesis_ultimatum",
+    "scryfall_id": "556dfe7a-43e8-4801-ad79-89ab2148eca6",
+    "name": "Genesis Ultimatum",
+    "mana_cost": "{U}{U}{U}{R}{R}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": 5,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {
+            "effect": "Move",
+            "unrevealed": true,
+            "what": {
+              "select": "Matching",
+              "of": {"Union": ["Selected", "Unselected"]},
+              "in_zone": "Library"
+            },
+            "to": "Hand"
+          }
+        ],
+        "if_declined": [{"effect": "Move", "unrevealed": true, "what": "Unselected", "to": "Hand"}]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Look at the top five cards of your library. Put any number of permanent cards from among them onto the battlefield and the rest into your hand. Exile Genesis Ultimatum."
+  },
+  {
+    "key": "iko.inspired_ultimatum",
+    "scryfall_id": "dd64f064-8f05-41ef-b95b-1b723137f846",
+    "name": "Inspired Ultimatum",
+    "mana_cost": "{W}{W}{U}{U}{R}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {"effect": "GainLife", "who": {"TargetClause": 0}, "amount": 5},
+      {"effect": "DealDamage", "amount": 5, "what": {"ClauseTarget": 1}},
+      {"effect": "DrawCards", "count": 5}
+    ],
+    "text_box": "Target player gains 5 life, Inspired Ultimatum deals 5 damage to any target, then you draw five cards."
+  },
+  {
     "key": "iko.kinnan_bonder_prodigy",
     "scryfall_id": "63cda4a0-0dff-4edb-ae67-a2b7e2971350",
     "name": "Kinnan, Bonder Prodigy",
@@ -168,6 +333,27 @@
       }
     ],
     "text_box": "Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.\n{5}{G}{U}: Look at the top five cards of your library. You may put a non-Human creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "iko.ruinous_ultimatum",
+    "scryfall_id": "50c1d6ca-7789-46b5-bc89-85cc3915cb85",
+    "name": "Ruinous Ultimatum",
+    "mana_cost": "{W}{W}{W}{B}{B}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "none_of": [{"card_type": "Land"}]
+          }
+        }
+      }
+    ],
+    "text_box": "Destroy all nonland permanents your opponents control."
   },
   {
     "key": "iko.voracious_greatshark",

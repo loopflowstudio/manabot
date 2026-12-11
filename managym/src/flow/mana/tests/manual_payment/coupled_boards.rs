@@ -207,14 +207,14 @@ fn announced_counted_taps_cannot_spend_the_same_tap_as_mana() {
 #[test]
 fn coupled_payer_replacement_requires_the_completing_order() {
     let output = Effect::If {
-        condition: Condition::at_least(
+        condition: Box::new(Condition::at_least(
             ObjectSelector::each_you_control(CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
             })
             .count(),
             1,
-        ),
+        )),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![Effect::add_mana(Mana::parse("G"))],
     };
@@ -322,10 +322,10 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     .collect();
     let reader_object = game.permanent_object(reader).unwrap();
     let green_for_damage = |amount| Effect::If {
-        condition: Condition::at_least(
+        condition: Box::new(Condition::at_least(
             EffectValue::this_turn_count(PlayerSelector::EachOpponent, TurnCount::LifeLost),
             amount,
-        ),
+        )),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![Effect::add_mana(Mana::parse("G"))],
     };
@@ -874,14 +874,17 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             restrictions: ActivationRestrictions {
-                condition: needs_hexproof.then_some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        keyword: Some(Keyword::Hexproof),
-                        ..Default::default()
-                    })
-                    .count(),
-                    1,
-                )),
+                condition: needs_hexproof.then_some(
+                    Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate {
+                            keyword: Some(Keyword::Hexproof),
+                            ..Default::default()
+                        })
+                        .count(),
+                        1,
+                    )
+                    .into(),
+                ),
                 ..Default::default()
             },
             effects: vec![Effect::add_mana(Mana::parse("CC"))],
@@ -1289,10 +1292,10 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::If {
-                condition: Condition::at_least(
+                condition: Box::new(Condition::at_least(
                     ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
                     1,
-                ),
+                )),
                 then: vec![Effect::add_mana(Mana::parse("GG"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("G"))],
             }],
@@ -1449,10 +1452,10 @@ fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Condition::at_least(
+            condition: Box::new(Condition::at_least(
                 ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
                 1,
-            ),
+            )),
             then: vec![Effect::add_mana(Mana::parse("G"))],
             otherwise: vec![Effect::add_mana(Mana::parse("B"))],
         }],
@@ -1699,7 +1702,7 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
     game.state[funder_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: island_tapped.clone(),
+            condition: Box::new(island_tapped.clone()),
             then: vec![Effect::add_mana(Mana::parse("C"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }],
@@ -1715,7 +1718,7 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
         costs: vec![PaymentCost::tap(island, 1)],
         mana_cost: ManaCost::parse("G"),
         effects: vec![Effect::If {
-            condition: island_tapped,
+            condition: Box::new(island_tapped),
             then: vec![Effect::add_mana(Mana::parse("R"))],
             otherwise: vec![Effect::add_mana(Mana::parse("C"))],
         }],
@@ -1815,7 +1818,7 @@ fn help_tap_cannot_enable_the_mana_for_a_colored_pip() {
         game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::If {
-                condition: Condition::at_least(
+                condition: Box::new(Condition::at_least(
                     ObjectSelector::each_you_control(CardPredicate {
                         named: Some(helper_name.into()),
                         tapped: true,
@@ -1823,7 +1826,7 @@ fn help_tap_cannot_enable_the_mana_for_a_colored_pip() {
                     })
                     .count(),
                     1,
-                ),
+                )),
                 then: vec![Effect::add_mana(Mana::parse("G"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("C"))],
             }],
@@ -2147,10 +2150,10 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Condition::at_least(
+            condition: Box::new(Condition::at_least(
                 EffectValue::this_turn_count(PlayerSelector::You, TurnCount::PermanentsSacrificed),
                 1,
-            ),
+            )),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }],
@@ -2497,14 +2500,17 @@ fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             restrictions: ActivationRestrictions {
-                condition: reads_keyword.then_some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        keyword: Some(Keyword::Indestructible),
-                        ..Default::default()
-                    })
-                    .count(),
-                    1,
-                )),
+                condition: reads_keyword.then_some(
+                    Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate {
+                            keyword: Some(Keyword::Indestructible),
+                            ..Default::default()
+                        })
+                        .count(),
+                        1,
+                    )
+                    .into(),
+                ),
                 ..Default::default()
             },
             effects: vec![Effect::add_mana(Mana::parse("C"))],

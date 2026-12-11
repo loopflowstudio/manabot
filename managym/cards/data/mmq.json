@@ -25,6 +25,52 @@
     "text_box": "Search target opponent's library for a creature card and put that card onto the battlefield under your control. Then that player shuffles."
   },
   {
+    "key": "mmq.dust_bowl",
+    "scryfall_id": "75b03c30-c2b8-4207-b675-26c59c40a7e5",
+    "name": "Dust Bowl",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Land"}}
+        ],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "none_of": [{"supertype": "basic"}],
+              "card_type": "Land"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{3}, {T}, Sacrifice a land: Destroy target nonbasic land."
+  },
+  {
+    "key": "mmq.high_market",
+    "scryfall_id": "f4c58683-65a6-4df9-8952-458e397b1374",
+    "name": "High Market",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "GainLife", "amount": 1}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice a creature: You gain 1 life."
+  },
+  {
     "key": "mmq.rishadan_port",
     "scryfall_id": "477a1f53-5cdf-4b45-b584-2e36b31a3fdb",
     "name": "Rishadan Port",

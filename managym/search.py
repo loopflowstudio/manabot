@@ -705,7 +705,7 @@ def search_decision_stages(
     threads: int = 8,
 ) -> Iterator[SearchDecision]:
     """Yield completed stages sharing one sample prefix and a decision deadline."""
-    from managym.policy import encode_policy_observations
+    from managym.policy import _widen_offer_limits, encode_policy_observations
 
     unavailable = search_unavailable(runner)
     if unavailable:
@@ -762,6 +762,11 @@ def search_decision_stages(
     restricted, actions = restrict_prior(base, spec.prior_floor)
     reference = np.full(len(base), 1 / len(base))
     samples = physical_search_worlds(env, frame, viewer_hash, seed=seed, check=check)
+    # Rollouts meet offers the root has not, in vectors that keep one layout.
+    default_limits = managym.ObservationLimits()
+    rollout_layout = _widen_offer_limits(
+        root_batch.layout, default_limits.actions, default_limits.relations
+    )
     evidence: list[dict[str, int | float | bool]] = []
     sums = np.zeros(len(actions), dtype=np.float64)
     completed = 0
@@ -787,7 +792,7 @@ def search_decision_stages(
             (result,) = rollout_values(
                 [root],
                 evaluate,
-                root_batch.layout,
+                rollout_layout,
                 depth=spec.depth,
                 threads=threads,
                 check=check,

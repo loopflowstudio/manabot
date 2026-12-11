@@ -20,6 +20,7 @@ pub(super) enum Prompt<'a> {
     OpeningKeep { mulligans: usize },
     OpeningBottom { remaining: usize },
     OpeningEntry,
+    OpeningExile,
     AnnounceX,
     DivideDamage,
     AssignCombatDamage,
@@ -53,6 +54,7 @@ impl<'a> Prompt<'a> {
                 OpeningStep::KeepOrMulligan { mulligans } => Self::OpeningKeep { mulligans },
                 OpeningStep::Bottom { remaining } => Self::OpeningBottom { remaining },
                 OpeningStep::Entry => Self::OpeningEntry,
+                OpeningStep::Exile => Self::OpeningExile,
             };
         }
 

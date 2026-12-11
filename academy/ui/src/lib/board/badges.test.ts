@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PermanentState } from '$lib/types';
-import { badgeReading, badgesOf, fitBadges, type Badge } from './badges';
+import { badgeReading, badgesOf, chipWidth, fitBadges, type Badge } from './badges';
 
 function creature(fields: Partial<PermanentState> = {}): PermanentState {
   return { id: 1, name: 'Soldier', controller_id: 0, tapped: false, damage: 0, summoning_sick: false,
@@ -30,6 +30,13 @@ describe('effective battlefield state', () => {
       effects: [{ modification: 'LoseAllAbilities', duration: 'EndOfTurn', source: 'Frogify', timestamp: 1 },
         { modification: 'AddKeywords', keywords: ['flying'], duration: 'EndOfTurn', source: 'Yip Yip!', timestamp: 4 }] });
     expect(board(grant).map(badgeReading)).toEqual(['Lost base abilities · Frogify, until end of turn', 'Flying · Yip Yip!, until end of turn']);
+  });
+
+  it('lists the activated abilities that outlive ability loss, with their grantor', () => {
+    const land = creature({ name: 'Dark Depths', abilities_lost: true,
+      remaining_activated_abilities: [{ label: '{T}: Add {R}', granted: true, source: 'Magus of the Moon' }] });
+    expect(board(land).map(badgeReading)).toEqual(['Lost base abilities', '{T}: Add {R} · Magus of the Moon']);
+    expect(board({ ...land, remaining_activated_abilities: [] }).map(badgeReading)).toEqual(['No abilities']);
   });
 
   it('preserves distinct Ward costs, source and duration, and repeated Prowess', () => {
@@ -166,6 +173,9 @@ describe('effective battlefield state', () => {
 describe('whole-chip fitting', () => {
   const labels = (...values: string[]): Badge[] => values.map(label => ({ label, kind: 'ability' }));
   const measure = (s: string) => s.length * 8 + 10;
+  it('measures braced symbols as the pips they draw, not as their characters', () => {
+    expect(chipWidth('{T}: Add {R}', '12px sans-serif')).toBeLessThan(chipWidth('(T): Add (R)', '12px sans-serif'));
+  });
   it('keeps a shorter ability beside overflow when a longer ability would displace it', () => {
     const badges = labels('First strike', 'Prowess', 'Ward {2}');
     const result = fitBadges(badges, [108], measure);

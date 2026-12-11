@@ -4,108 +4,23 @@ use crate::state::ability::Program;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
-    agent::ability_description::cost_description,
+    agent::ability_description::{activated_ability_description, ward_description},
+    cards::tokens::public_activation,
     experience::{
         AbilityGrantView, KeywordAbilityView, PermanentDetails, PermanentRestriction,
         RestrictionView,
     },
+    flow::statics::Characteristics,
     state::{
         ability::{
-            Ability, AbilityOrigin, Effect, EffectValue, PaymentCost, Per, TriggerCondition,
-            TriggerSubject,
+            Ability, AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
         },
-        card::{Keywords, Restriction},
+        card::{EffectiveActivation, Keywords, Restriction},
         game_object::PlayerId,
         mana::Color,
     },
     Game,
 };
-
-fn payment_cost_part(cost: &PaymentCost) -> String {
-    match cost {
-        PaymentCost::Mana(cost) => cost_description(cost),
-        PaymentCost::Life(n) => format!("Pay {n} life"),
-        PaymentCost::LifeValue(_) => "Pay life".into(),
-        PaymentCost::GetCounters { kind, count } => {
-            format!(
-                "Get {count} {} counters",
-                crate::agent::ability_description::counter_description(*kind)
-            )
-        }
-        PaymentCost::Reveal(_) => "Reveal a card".into(),
-        PaymentCost::ExileFromHand(_) => "Exile a card from your hand".into(),
-        PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
-        PaymentCost::DiscardAtRandom => "Discard a card at random".into(),
-        PaymentCost::Waterbend { .. } => {
-            format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
-        }
-        PaymentCost::Forage => "Forage".into(),
-        PaymentCost::ExileFromGraveyard { count, .. } => {
-            format!("Exile {count} cards from your graveyard")
-        }
-        PaymentCost::ExileFromGraveyardSymbols { min_symbols, .. } => {
-            format!("Exile cards from your graveyard with {min_symbols} symbols")
-        }
-        PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
-            .iter()
-            .map(payment_cost_part)
-            .collect::<Vec<_>>()
-            .join(if matches!(cost, PaymentCost::AnyOf(_)) {
-                " or "
-            } else {
-                ", "
-            }),
-        PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
-        PaymentCost::SacrificeX(_) => "Sacrifice X permanents".into(),
-        PaymentCost::ExileFromGraveyardX { .. } => "Exile X cards from your graveyard".into(),
-        PaymentCost::ReturnToHand(cost) => format!("Return {} permanents to hand", cost.count),
-        PaymentCost::RemoveCounters { count, kind, .. } => format!(
-            "Remove {count} {} counters",
-            kind.map(crate::agent::ability_description::counter_description)
-                .unwrap_or("any kind of")
-        ),
-        PaymentCost::RemoveCountersX { kind } => format!(
-            "Remove any number of {} counters",
-            crate::agent::ability_description::counter_description(*kind)
-        ),
-        PaymentCost::Exile { .. } => "Exile a card".into(),
-        PaymentCost::Object { what, how } => format!(
-            "{} {}",
-            crate::agent::ability_description::paid_object_verb(*how),
-            crate::agent::ability_description::paid_object_name(what)
-        ),
-        PaymentCost::Behold {
-            predicate,
-            count,
-            exile,
-        } => crate::agent::ability_description::behold_description(predicate, *count, *exile),
-        PaymentCost::Blight(count) => format!("Blight {count}"),
-        PaymentCost::BlightX { .. } => "Blight X".into(),
-        PaymentCost::BeholdChosenType { count, .. } => format!("Behold {count} of a chosen type"),
-        PaymentCost::Choose(clause) => {
-            crate::agent::ability_description::choose_description(clause)
-        }
-        PaymentCost::TapX(cost) => format!(
-            "Tap X {}untapped {}",
-            if cost.another { "other " } else { "" },
-            crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
-        ),
-        PaymentCost::Tap(cost, _) => format!(
-            "Tap {} {}untapped {}",
-            cost.count,
-            if cost.another { "other " } else { "" },
-            crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
-        ),
-        PaymentCost::TapPower { power, .. } => {
-            format!("Tap creatures with total power {power}")
-        }
-        PaymentCost::AddCounters { kind, count } => format!(
-            "Put {count} {} counters on this",
-            crate::agent::ability_description::counter_description(*kind)
-        ),
-        PaymentCost::Loyalty(cost) => cost.to_string(),
-    }
-}
 
 /// A keyword trigger's public name. Intervening "if" and other trigger shapes
 /// are distinct rules.
@@ -152,16 +67,29 @@ fn keyword_label(ability: &Ability) -> Option<String> {
                 spell: None,
                 players: false,
                 abilities_only: false,
+                spells: false,
             }
         ) =>
         {
-            Some(match cost {
-                PaymentCost::Mana(cost) => format!("Ward {}", cost_description(cost)),
-                other => format!("Ward—{}", payment_cost_part(other)),
-            })
+            Some(ward_description(cost))
         }
         _ => None,
     }
+}
+
+/// The activated abilities a permanent that lost its abilities (CR 613.1f)
+/// still has: intrinsic land mana (CR 305.6) and later grants. Empty while
+/// the printed ones apply.
+pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActivation] {
+    if view.abilities_lost {
+        &view.activated_abilities
+    } else {
+        &[]
+    }
+}
+
+pub(crate) fn activation_label(ability: &EffectiveActivation) -> String {
+    activated_ability_description(&public_activation(&ability.ability))
 }
 
 impl Game {
@@ -196,6 +124,15 @@ impl Game {
             },
             AbilityOrigin::Own => AbilityGrantView::default(),
         };
+        let ability_view = |label, origin| {
+            let provenance = grant(origin);
+            KeywordAbilityView {
+                label,
+                granted: origin != AbilityOrigin::Own,
+                effect_timestamp: provenance.effect_timestamp,
+                source: provenance.source,
+            }
+        };
         self.characteristics_many(ids)
             .map(|(id, view)| {
                 let permanent = self.state.permanents[id].as_ref().unwrap();
@@ -205,13 +142,24 @@ impl Game {
                     .iter()
                     .filter_map(|trigger| {
                         let label = keyword_label(&trigger.ability)?;
-                        let origin = grant(trigger.origin);
-                        Some(KeywordAbilityView {
-                            label,
-                            granted: trigger.origin != AbilityOrigin::Own,
-                            effect_timestamp: origin.effect_timestamp,
-                            source: origin.source,
-                        })
+                        Some(ability_view(label, trigger.origin))
+                    })
+                    .collect();
+                let remaining_activated_abilities = remaining_activations(&view)
+                    .iter()
+                    .map(|ability| {
+                        let origin = match ability.acquired {
+                            None => AbilityOrigin::Own,
+                            Some(acquired) => match acquired.key.grantor() {
+                                Some(grantor) if grantor == id => AbilityOrigin::Own,
+                                // A grantor that has left names no permanent.
+                                Some(grantor) if self.state.permanents[grantor].is_some() => {
+                                    AbilityOrigin::Permanent(grantor)
+                                }
+                                _ => AbilityOrigin::Effect(acquired.key.timestamp),
+                            },
+                        };
+                        ability_view(activation_label(ability), origin)
                     })
                     .collect();
                 let mut restrictions: Vec<_> = [
@@ -246,6 +194,10 @@ impl Game {
                         PermanentRestriction::CantAttackAlone,
                         Restriction::CantAttackAlone,
                     ),
+                    (
+                        PermanentRestriction::CantBeBeamedUp,
+                        Restriction::CantBeBeamedUp,
+                    ),
                 ]
                 .into_iter()
                 .flat_map(|(kind, rule)| {
@@ -275,6 +227,7 @@ impl Game {
                         attacks_despite_defender: self
                             .attacks_despite_defender(id, &view, controller),
                         keyword_abilities,
+                        remaining_activated_abilities,
                         keyword_grants: (view.keywords != Keywords::default()).then(|| {
                             view.keyword_grants
                                 .iter()
@@ -296,9 +249,25 @@ mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
     use crate::state::{
-        card::{StaticAbility, StaticContinuous, StaticScope},
+        ability::PaymentCost,
+        card::{SacrificeCost, StaticAbility, StaticContinuous, StaticScope},
         effect::Modification,
+        predicate::CardPredicate,
     };
+
+    #[test]
+    fn ward_badge_names_what_is_sacrificed() {
+        let ward = Ability::ward(PaymentCost::Sacrifice(SacrificeCost {
+            count: 1,
+            predicate: CardPredicate::land(),
+            another: false,
+            attached_to_source: false,
+        }));
+        assert_eq!(
+            keyword_label(&ward).as_deref(),
+            Some("Ward—Sacrifice a land")
+        );
+    }
 
     #[test]
     fn permanent_details_recognize_keyword_declarations_on_every_face_and_token() {

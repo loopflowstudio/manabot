@@ -608,6 +608,12 @@ impl Game {
                 }
                 if card.dealt_combat_damage_this_turn {
                     permanent.history.record_dealt_combat();
+                    if game
+                        .pool_history_reads
+                        .reads(super::history_reads::HistoryReads::SOURCE_DAMAGE)
+                    {
+                        permanent.history.record_dealt_ever();
+                    }
                 }
                 if card.attacked_this_turn {
                     game.state.turn.record_attack(object);
@@ -835,15 +841,12 @@ impl Game {
             first => first,
         };
         let effect = match (confirmation.mana.as_deref(), first) {
-            (
-                Some(mana),
-                Some(
-                    effect @ Effect::OptionalPayment {
-                        cost: PaymentCost::Mana(cost),
-                        ..
-                    },
-                ),
-            ) if ability_match::mana_matches(mana, cost) => effect,
+            (Some(mana), Some(effect @ Effect::OptionalPayment { cost, .. }))
+                if matches!(&**cost, PaymentCost::Mana(cost)
+                    if ability_match::mana_matches(mana, cost)) =>
+            {
+                effect
+            }
             (None, Some(effect @ Effect::ChooseOne { options }))
                 if matches!(
                     options.as_slice(),

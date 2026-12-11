@@ -1212,7 +1212,11 @@ except managym.ObservationCapacity as error:
 ```
 
 With `action_overflow="first-legal"`, the encoder keeps the first legal offers up
-to the configured action limit. The `events` limit sets the size of the
+to the configured action limit. Live policy serving
+(`managym.policy.encode_policy_observations`) encodes the complete offer —
+every legal action and the continuation relations those actions join — widening
+`actions` and `relations` on demand while keeping every other limit strict. The
+`events` limit sets the size of the
 recent-event window, which retains the newest available events. A vector
 environment's step raises `managym.AgentError` with the same message for an
 unrecovered failure (its retained evidence names that class) and records
@@ -1242,7 +1246,7 @@ print(limits.as_dict()["effects"])
 | `actions` | 512 | `actions`, `action_focus`, `name_candidates` | row limit |
 | `events` | 32 | `events` | row limit |
 | `facts` | 2048 | `facts` | row limit |
-| `relations` | 256 | `relations` | row limit |
+| `relations` | 1024 | `relations` | row limit |
 | `effects` | 128 | `effects` | row limit |
 | `effect_details` | 4096 | `effect_details` | row limit |
 | `effect_members` | 2048 | `effect_members` | row limit |
@@ -1558,6 +1562,12 @@ a strict JSON serialization of `managym-state`'s types:
   - `Effect::Move.under` accepts `"Owner"` (`EntersUnder::Owner`) or
     `{"Player": <PlayerSelector>}` (`EntersUnder::Player`) and rejects
     `EntersUnder::Player(You)` (omit `"under"` for the resolving controller).
+  - Hand-to-graveyard discards must use `Effect::DiscardCards` (inside
+    `SelectCards` or `EachPlayerChooses` from `Hand`) or `Effect::DiscardHand`
+    (for whole hands), never `Effect::Move` to `Graveyard`. Inside a `Hand`
+    selection's `effects`, `Condition::Moved` and `ObjectSelector::Moved` are
+    rejected after `DiscardCards` unless an intervening `Effect::Move` writes
+    `Moved`.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -1835,10 +1845,15 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   library or graveyard during resolution, or optional "you may" instructions
   modeled as two options with an empty second branch) and choice-of-output mana
   abilities (CR 605.3b) use `Effect::ChooseOne { options }` instead of
-  `Program::Modes`. At resolution, `Effect::ChooseOne` suspends on
+  `Program::Modes`. At resolution, `Effect::ChooseOne` drops any option the
+  chooser cannot legally choose — in particular, an option starting with
+  `Effect::MillCards` when any selected player has fewer cards in their library
+  than the mill count (CR 701.17b) — before suspending on
   `Decision::ChooseOption` (`AskTerm::ChooseOne` in Scene, while keeping the
-  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`); an empty
-  `options` list is a no-op:
+  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`). If no remaining
+  option has any effect (an empty list or only empty decline branches), no
+  decision is offered and resolution continues. An optional mill therefore needs
+  no library-size `If` guard:
 
   ```jsonc
   // A dual-color mana ability: picks the color when activated/resolved (CR 605.3b).
@@ -2272,20 +2287,52 @@ Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.r
 
 Player-only verbs select their player(s) directly through a `PlayerSelector`
 rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer`,
-`Discard`, `DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`,
-`MillCards`, `NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`.
-Targeted selectors infer their `TargetRequirement` automatically, so cards need
-no `Effect::TargetClause` wrapper for a single plain player target. Omit `"who"`
-on `Effect::Discard` when you discard (`"You"` is the default) and omit
-`"count"` for a single card (`1` is the default). To discard already-selected
-cards (such as after `SelectCards` on a revealed hand), use
-`Effect::DiscardCards { what }` — resolution keeps only objects currently in a
-hand (CR 701.9a) and ignores any non-hand objects:
+`Discard`, `DiscardHand`, `DrawCards`, `EachPlayerChooses`, `ExileLinked`,
+`LoseLife`, `MillCards`, `NameAndExileFromTargetPlayer`, and
+`RevealHandDiscardChosen`. Targeted selectors infer their `TargetRequirement`
+automatically, so cards need no `Effect::TargetClause` wrapper for a single
+plain player target.
+
+Three discard verbs cover hand-to-graveyard discards:
+
+- `Effect::Discard { who, count }` prompts for plain discards (omit `"who"` for
+  `"You"` and `"count"` for `1`).
+- `Effect::DiscardCards { what }` discards already-selected cards inside
+  `SelectCards` or `EachPlayerChooses` from a hand — optional, filtered,
+  up-to-N, random, or revealed-hand choices. Resolution keeps only objects
+  currently in a hand (CR 701.9a) and ignores non-hand objects.
+- `Effect::DiscardHand { who }` discards every selected player's hand together
+  in one simultaneous event.
+
+All three bind their committed discards to `ObjectSelector::CardsThisWay`
+(including cards redirected by a graveyard replacement) and never write `Moved`.
+Because `SelectCards` skips `effects` when nothing is selected, optional
+follow-ups sit directly after `DiscardCards` without an `If(Condition::Moved)`
+wrapper, and counted follow-ups read `CardsThisWay`:
 
 ```jsonc
-// Oildeep Gearhulk: discards the card selected from the target player's hand.
-{"effect": "DiscardCards", "what": "Selected"}
+// Greasewrench Goblin: discard up to two cards, then draw that many cards.
+{
+  "effect": "SelectCards",
+  "from": {"Zone": "Hand"},
+  "max": 2,
+  "effects": [
+    {"effect": "DiscardCards", "what": "Selected"},
+    {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
+  ]
+}
 ```
+
+```jsonc
+// Dragon Mage: each player discards their hand in one simultaneous event,
+// then draws seven cards.
+{"effect": "DiscardHand", "who": "EachPlayer"}
+{"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+```
+
+`Selected` is bound only inside the selecting effect's `effects`; a later sibling
+reads nothing. For "do X; if you can't, do Y", branch on the candidates first
+(`If` over a `Matching` selector, selecting in `otherwise`), as Borg Cube does.
 
 When `Effect::Move` puts an object onto the battlefield under a specific
 player's control, set `"under"` to an `EntersUnder` value (CR 108.3, 110.2):
@@ -2979,13 +3026,39 @@ Any `SourceQuality` tested against targeting sources (`Everything`, `Opponents`,
 `Color`, `CardType`, or `Subtype`) blocks matching targeting, enchanting, and
 damage to the protected player.
 
-Observations and Experience v1 use the inner rule's name as the record's
+Functioning static player protection from a battlefield permanent or
+command-zone emblem (`StaticAbility::PlayerHas` with
+`Modification::GrantStatic(StaticAbility::Protection(_))`) projects into the
+affected player's `effects` list (in timestamp order) and `shared_effects`
+alongside resolved continuous-effect records. Because a static ability's effect
+has no duration of its own (CR 611.3a), the projected entry carries
+`duration: "Indefinite"` and the source permanent's or emblem's timestamp
+(CR 613.7a). While you control Absolute Virtue (`P1`, definition `D1`),
+`player.effects` holds `"GrantStatic"` with
+`"You: protection from each opponent"`, Academy shows
+`Protection from each opponent` on your player plate (and its accessible label),
+and both seats' text observations list it under `SHARED CONTINUOUS EFFECTS` with
+no duration prefix:
+
+```text
+Effect 1: protection from each opponent (from D1); timestamp rank 1; controller You; exact source P1 (Absolute Virtue); affects You (record 1).
+```
+
+The opponent's view prints the same line with `controller Opponent` and
+`affects Opponent (record 1).`. Losing abilities (such as Witness Protection),
+phasing out, or leaving the battlefield removes the entry; changing control
+moves it to the new controller; a copy projects with the copied definition and
+the copy permanent as its exact source. Other `StaticAbility::PlayerHas` statics
+remain off the continuous-effects list.
+
+Observations and Experience v1 use the inner rule's name as the entry's
 `modification` key for `Modification::Restriction` and `Modification::Replacement`
 (for example, `CantBeBlocked` or `ModifyDamage`). `Modification::GrantStatic`
-records keep `"GrantStatic"` as their `modification` key and carry the granted
-static's tokens in `effect.program`, so player and permanent protection share
-one token sequence while `description` supplies the plain-text label for LLM
-observations and Academy (for example, `"You: protection from everything"` or
+entries (both resolved records and static player protection) keep `"GrantStatic"`
+as their `modification` key and carry the granted static's tokens in
+`effect.program`, so player and permanent protection share one token sequence
+while `description` supplies the plain-text label for LLM observations and
+Academy (for example, `"You: protection from everything"` or
 `"You: protection from each opponent"`). The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
@@ -3095,6 +3168,11 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   as row validation does not enforce keyword-specific terms. [Twinned Vision](../managym/cards/data/fra.json) ·
   [Drogskol Infantry](../managym/cards/data/vow.json) ·
   [Spider-Islanders and Oscorp Industries](../managym/cards/data/spm.json)
+- **Beam me up** (CR 702.196) has the same shape: `"keyword": "BeamMeUp"` with
+  `"face": "FrontOnly"`, `"cost": {"BeamMeUp": ...}` and `"leave_stack": "Exile"`.
+  The cost includes returning a creature you control, which
+  `Restriction::CantBeBeamedUp` forbids for that payment only.
+  [Marooned and Boarding Action](../managym/cards/data/trk.json)
 - **Granted flashback.** Set
   `"terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"}`
   on `Effect::GrantPlay` to grant flashback at the spell's mana cost. The
@@ -3270,7 +3348,7 @@ and `{0}` with three or more.
       "target": {
         "Matching": {
           "predicate": {"card_type": "Creature"},
-          "per_counter": "plus_one_plus_one"
+          "per": {"Counters": "plus_one_plus_one"}
         }
       },
       "change": {"Reduce": {"amount": {"Generic": 1}}}
@@ -3351,8 +3429,10 @@ and `{0}` with three or more.
   reduction.
   `CostTarget::This` matches abilities targeting the static's own permanent
   (Dwarven Mauler's `{2}` equip discount). `CostTarget::Matching { predicate,
-  per_counter }` matches a chosen target of the spell or ability, scaling by
-  that counter kind when present. Without counter scaling, it also matches
+  per }`
+  matches a chosen target of the spell or ability, earning the change once per
+  unit of that object property when present ("each color of the creature it
+  targets"). Without it, it also matches
   spells on the stack and card targets in graveyards or exile. Before targets
   are announced, cost previews report that a choice is required and
   castability checks affordability against legal targets. Once targets lock,
@@ -4970,8 +5050,11 @@ zone movement are submitted as a typed `ProposedEvent` before any state mutates.
 State-based destruction for lethal damage or damage from a source with
 deathtouch (CR 704.5g–h) submits `ProposedEvent::Destroy` with
 `EventCause::StateBasedAction`, sharing the single `Keyword::Indestructible`
-check with spell and ability destruction while keeping shield counters
-(`CounterKind::Shield`, CR 122.1c) scoped to `EventCause::Effect`.
+check with spell and ability destruction. A destruction stays a proposed
+`Destroy` while something can replace it: a regeneration shield (an
+until-end-of-turn `ReplacementEffect::Regenerate` record, CR 701.19a) or a
+shield counter (CR 122.1c, `EventCause::Effect` only). Otherwise it becomes the
+graveyard move, which has replacements of its own.
 The affected player or object's controller chooses among competing applicable
 replacements (CR 616.1). The engine retains the batch and its caller through
 each choice, rechecks applicability, then commits the results together. When
@@ -5064,8 +5147,8 @@ commits. Then the chosen lands go to the graveyard and the unchosen lands
 enter tapped.
 
 When Yuyan Archers enters, Scene shows that the chooser is selecting from
-their own hand. Each offered card carries the discard and conditional draw
-instructions. Declining leaves their hand and library as they were.
+their own hand. Each offered card carries the discard and draw instructions.
+Declining leaves their hand and library as they were.
 
 When Dai Li Indoctrination resolves its reveal mode, Scene links the discard
 prompt to the opponent and shows the nonland permanent filter. The reveal

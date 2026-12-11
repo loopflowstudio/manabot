@@ -174,6 +174,7 @@ pub enum OpeningStep {
     KeepOrMulligan { mulligans: usize },
     Bottom { remaining: usize },
     Entry,
+    Exile,
 }
 
 /// The instruction waiting for the chosen object.
@@ -353,6 +354,7 @@ pub enum OpeningStatus {
     Deciding,
     Bottoming,
     Entering,
+    Exiling,
     Kept,
     Waiting,
 }
@@ -1123,6 +1125,23 @@ impl Game {
             } => {
                 program.source = self.activation_source(*source, viewer);
                 program.ability = Some(*ability_index);
+            }
+            PendingChoice::ActivationHybrid {
+                source,
+                ability_index,
+                ability,
+                x,
+                hybrid,
+                ..
+            } => {
+                program.source = self.activation_source(*source, viewer);
+                program.ability = Some(*ability_index);
+                program.x = *x;
+                program.mode = Some(hybrid.count());
+                program.mana = Some(AnnouncedMana {
+                    cost: Game::activation_cost_after_hybrid_choices(ability, *hybrid),
+                    payer: None,
+                });
             }
         }
         Ok(program)

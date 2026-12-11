@@ -805,6 +805,7 @@ impl Game {
                     "additional_cost",
                     "Pay to discard a card chosen at random.",
                 ),
+                CostComponent::DiscardHand => ("additional_cost", "Pay to discard your hand."),
                 CostComponent::Choose(_) => (
                     "additional_cost",
                     "Choose an object this cost names. Nothing happens to it.",
@@ -937,9 +938,9 @@ impl Game {
                 "divide",
                 "Assign this target's share; each target receives at least 1, and the last target receives the remainder.",
             ),
-            Some(PendingChoice::AnnounceHybrid { .. }) => {
-                ("mode", "Choose how to pay the hybrid mana symbol.")
-            }
+            Some(
+                PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. },
+            ) => ("mode", "Choose how to pay the hybrid mana symbol."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationX { .. }) => (
                 "announcement",

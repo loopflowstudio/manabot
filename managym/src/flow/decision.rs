@@ -7,6 +7,7 @@
 use crate::state::card::SpellProfile;
 #[cfg(test)]
 use crate::state::player::ManaFloats;
+use managym_state::walk::{Visitor, Walk};
 use std::{
     collections::VecDeque,
     sync::{Arc, OnceLock},
@@ -38,7 +39,8 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause, ObjectSelector,
+            Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause,
+            ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::{Affected, CopyException},
@@ -402,7 +404,7 @@ pub struct EffectFrame {
     pub(crate) applied_replacements: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) chosen_value: Option<Box<ValueChoice>>,
-    #[serde(skip_serializing_if = "is_no_acceptance")]
+    #[serde(skip_serializing_if = "is_no_player")]
     pub(crate) accepting: [bool; 2],
     /// The objects discarded, milled or revealed by the latest such instruction.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -412,6 +414,9 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub damaged: Vec<ObjectId>,
+    /// The players the latest damage instruction dealt damage to.
+    #[serde(skip_serializing_if = "is_no_player")]
+    pub(crate) damaged_players: [bool; 2],
     /// Exact objects selected by the enclosing selection operation.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -433,6 +438,10 @@ pub struct EffectFrame {
     /// One pre-move battlefield appearance per committed departure, including melds.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) moved_from: Arc<[RetainedDeparture]>,
+    /// Characteristic-defined power and toughness of graveyard cards this
+    /// resolution moved, as they last existed there (CR 608.2h, 604.3).
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) departed_pt: Arc<[DepartedPt]>,
     /// Whether `Effect::Reveal` revealed the `selected` objects; a later
     /// placement of one on top of its library keeps it public ("reveal it,
     /// then shuffle and put that card on top"). Inline as a flag: the frame
@@ -447,10 +456,16 @@ pub struct EffectFrame {
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
-    /// Whether the scope's latest `PutCounters` placed a counter
-    /// (`Condition::CountersPut`).
+    /// Whether the scope's latest `PutCounters` placed a counter on any
+    /// permanent or player (`Condition::CountersPut`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub counters_put: bool,
+    /// The permanents among those recipients (CR 122.6). Both accumulate
+    /// across the instructions of a running `ForEachColor`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub counters_put_on: Vec<ObjectId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub iterating_colors: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -520,8 +535,8 @@ pub struct TargetIteration {
     pub effects: Vec<Effect>,
 }
 
-fn is_no_acceptance(accepting: &[bool; 2]) -> bool {
-    !accepting.iter().any(|&accepted| accepted)
+fn is_no_player(seats: &[bool; 2]) -> bool {
+    !seats.iter().any(|&seat| seat)
 }
 
 impl EffectFrame {
@@ -605,15 +620,19 @@ impl EffectFrame {
             accepting: [false; 2],
             this_way: Vec::new(),
             damaged: Vec::new(),
+            damaged_players: [false; 2],
             selected: Vec::new(),
             unselected: Vec::new(),
             selected_revealed: false,
             selected_library_top: false,
             heads: 0,
             counters_put: false,
+            counters_put_on: Vec::new(),
+            iterating_colors: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),
+            departed_pt: Arc::default(),
             chosen: None,
             created: Vec::new(),
             amassed: None,
@@ -711,6 +730,9 @@ impl EffectFrame {
         child.selected_revealed = false;
         child.selected_library_top = false;
         child.selected_from = from;
+        child.iterating_colors = self.iterating_colors;
+        child.counters_put = self.counters_put;
+        child.counters_put_on = self.counters_put_on.clone();
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Selection(Box::new(parent));
     }
@@ -772,10 +794,72 @@ impl EffectFrame {
         Some(self.legal_slots(requirement).take(limit))
     }
 
+    /// The power or toughness a targeted graveyard card had when this
+    /// resolution moved it (CR 608.2h).
+    pub(super) fn departed_property(
+        &self,
+        target: Target,
+        property: ObjectProperty,
+    ) -> Option<PropertyValue> {
+        let Target::GraveyardCard(object) = target else {
+            return None;
+        };
+        let departed = self.departed_pt.iter().find(|row| row.object == object)?;
+        match property {
+            ObjectProperty::Power => Some(PropertyValue::Number(departed.power)),
+            ObjectProperty::Toughness => Some(PropertyValue::Number(departed.toughness)),
+            _ => None,
+        }
+    }
+
     /// First legal chosen target of the active requirement, if any.
     pub fn primary_target(&self) -> Option<Target> {
         self.active_targets().next().map(|slot| slot.target)
     }
+}
+
+/// Whether any part of a remaining instruction matches.
+fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool) -> bool {
+    struct Reads(fn(&dyn std::any::Any) -> bool, bool);
+    impl Visitor for Reads {
+        fn node(&mut self, node: &dyn std::any::Any) {
+            self.1 |= (self.0)(node);
+        }
+    }
+    let mut reads = Reads(matches, false);
+    for effect in queue {
+        effect.walk(&mut reads);
+    }
+    reads.1
+}
+
+/// "A player dealt damage this way".
+fn reads_damaged_players(queue: &VecDeque<Effect>) -> bool {
+    queue_reads(queue, |node| {
+        matches!(
+            node.downcast_ref::<PlayerSelector>(),
+            Some(PlayerSelector::DamagedThisWay)
+        )
+    })
+}
+
+/// An object's power or toughness.
+pub(super) fn reads_power_or_toughness(queue: &VecDeque<Effect>) -> bool {
+    queue_reads(queue, |node| {
+        matches!(
+            node.downcast_ref::<ObjectProperty>(),
+            Some(ObjectProperty::Power | ObjectProperty::Toughness)
+        )
+    })
+}
+
+/// A graveyard card's power and toughness just before it left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct DepartedPt {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub(crate) object: ObjectId,
+    pub(crate) power: i32,
+    pub(crate) toughness: i32,
 }
 
 /// A `CastDuringResolution` window, frozen when its instruction begins (CR
@@ -814,6 +898,9 @@ pub struct CastOffer {
     /// Offered land cards may be played, not cast (CR 305.2).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub play_lands: bool,
+    /// The keyword each spell cast this way is recorded with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyword: Option<crate::state::permission::PlayKeyword>,
 }
 
 /// Where a [`CastOffer`]'s candidates come from.
@@ -870,6 +957,7 @@ impl CastOffer {
             leftover: Leftover::Stay,
             spending: None,
             play_lands: false,
+            keyword: None,
         }
     }
 }
@@ -1920,7 +2008,7 @@ impl Game {
                 ObjectSelector::Matching { of, predicate, .. }
                     if **of == ObjectSelector::Zone(ZoneType::Hand) =>
                 {
-                    Some(predicate.clone())
+                    Some((**predicate).clone())
                 }
                 _ => None,
             }
@@ -2350,6 +2438,10 @@ impl Game {
                             parent.moved = frame.moved;
                             parent.moved_from = frame.moved_from;
                         }
+                        if parent.iterating_colors {
+                            parent.counters_put = frame.counters_put;
+                            parent.counters_put_on = frame.counters_put_on;
+                        }
                         frame = *parent;
                         continue;
                     }
@@ -2386,11 +2478,11 @@ impl Game {
                         let Decision::Payment(mut payment) = caller.decision else {
                             unreachable!("discard payment")
                         };
-                        payment.receipt.contribute(
-                            frame.this_way[0],
-                            How::Discarded,
-                            Toward::Printed,
-                        );
+                        for &discarded in &frame.this_way {
+                            payment
+                                .receipt
+                                .contribute(discarded, How::Discarded, Toward::Printed);
+                        }
                         self.advance_resolution_payment(payment, caller.frame);
                         return Ok(());
                     }
@@ -2692,7 +2784,15 @@ impl Game {
         }
         match batch.binding {
             EventBinding::CountersPut => {
-                frame.counters_put = results.iter().any(|result| result.committed);
+                frame.counters_put = (frame.iterating_colors && frame.counters_put)
+                    || results.iter().any(|result| result.committed);
+                for (event, result) in batch.events.iter().zip(results) {
+                    if let ProposedEvent::CounterChange { target, .. } = event.event {
+                        if result.committed && !frame.counters_put_on.contains(&target) {
+                            frame.counters_put_on.push(target);
+                        }
+                    }
+                }
             }
             EventBinding::None
             | EventBinding::Deaths
@@ -2774,6 +2874,21 @@ impl Game {
                         _ => None,
                     })
                     .collect();
+                frame.damaged_players = [false; 2];
+                for (pending, result) in batch.events.iter().zip(results) {
+                    if let super::proposed_event::ProposedEvent::Damage {
+                        target: super::proposed_event::ProposedDamageTarget::Player(player),
+                        ..
+                    } = pending.event
+                    {
+                        frame.damaged_players[player.0] |= result.committed;
+                    }
+                }
+                // Kept only for an instruction that asks, so other games'
+                // frames are unchanged.
+                if frame.damaged_players != [false; 2] && !reads_damaged_players(&frame.queue) {
+                    frame.damaged_players = [false; 2];
+                }
             }
             EventBinding::Moved { .. } => {
                 let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
@@ -2882,7 +2997,9 @@ impl Game {
                         Effect::draw_cards(1.into()),
                         Effect::discard(),
                         Effect::If {
-                            condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
+                            condition: Box::new(Condition::CardsThisWayMatch(
+                                CardPredicate::nonland(),
+                            )),
                             then: vec![Effect::put_counters(
                                 ObjectSelector::Remembered,
                                 CounterKind::PlusOnePlusOne,
@@ -3142,7 +3259,9 @@ impl Game {
                     Some(CostComponent::Life(life)) => {
                         tail_payable && self.can_pay_life(player, *life)
                     }
-                    Some(CostComponent::GetCounters(..)) => tail_payable,
+                    Some(CostComponent::GetCounters(..) | CostComponent::DiscardHand) => {
+                        tail_payable
+                    }
                     Some(component @ CostComponent::DiscardAtRandom) => {
                         tail_payable
                             && self.can_pay_component(
@@ -4018,7 +4137,7 @@ impl Game {
                         } else {
                             *player = self.next_player(*player);
                             let Decision::ChooseEntryValue { scope: next, .. } =
-                                question.decision(self, *player)
+                                question.clone().decision(self, *player)
                             else {
                                 unreachable!("life questions are entry values")
                             };
@@ -4037,7 +4156,7 @@ impl Game {
                             self.run_frame(suspended.frame);
                             return Ok(());
                         }
-                        let value = match question.kind {
+                        let value = match &question.kind {
                             ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
                             ValueChoiceKind::Opponent => {
                                 ValueChoice::Opponent(self.next_player(*player))
@@ -4049,7 +4168,7 @@ impl Game {
                                 crate::state::subtype::LORWYN_CREATURE_TYPES[row].into(),
                             ),
                             ValueChoiceKind::Number { min, .. } => {
-                                ValueChoice::Number(u32::from(min) + row as u32)
+                                ValueChoice::Number(u32::from(*min) + row as u32)
                             }
                             ValueChoiceKind::LifeToPay => {
                                 let life = row as u32;
@@ -4072,6 +4191,9 @@ impl Game {
                                 ValueChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
                             ValueChoiceKind::Riot => unreachable!("riot answers apply directly"),
+                            ValueChoiceKind::AnchorWord(words) => {
+                                ValueChoice::AnchorWord(words[row].clone())
+                            }
                             ValueChoiceKind::CardName { .. } => {
                                 unreachable!("card naming has its own vocabulary")
                             }
@@ -4267,7 +4389,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard cost must be a card in hand".into()));
                 }
-                self.pay_resolution_discard(player, object, Box::new(suspended))
+                self.pay_resolution_discard(player, [object], Box::new(suspended))
             }
             (Decision::Payment(payment), Action::WaterbendTap { permanent, .. }) => {
                 if !self.can_pay_remaining_tail(payment, &suspended.frame) {
@@ -4333,7 +4455,12 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("no card to discard".into()));
                         };
-                        return self.pay_resolution_discard(player, object, Box::new(suspended));
+                        return self.pay_resolution_discard(player, [object], Box::new(suspended));
+                    }
+                    Some(CostComponent::DiscardHand) => {
+                        let player = payment.player;
+                        let hand: Vec<_> = self.discard_candidates(player, None).collect();
+                        return self.pay_resolution_discard(player, hand, Box::new(suspended));
                     }
                     Some(&CostComponent::GetCounters(kind, count)) => {
                         let player = payment.player;
@@ -6954,7 +7081,7 @@ mod payment_tests {
             PlayerId(0),
             vec![
                 Effect::OptionalPayment {
-                    cost,
+                    cost: Box::new(cost),
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                     if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },

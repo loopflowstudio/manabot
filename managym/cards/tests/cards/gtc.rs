@@ -1,7 +1,17 @@
 //! Tests for cards filed in `src/gtc.rs`, in card order.
 
 use crate::support::play::tapped_dual_land_pays_either_color;
+use crate::support::{
+    game::{five_color_setup, set_counters, until_end_of_turn, Scenario},
+    inspect::{counters_of, tapped},
+    play::{activate, resolve_top, settle},
+};
 use managym::agent::action::ActionSpaceKind;
+use managym::state::{
+    effect::Modification,
+    game_object::{PermanentId, Target},
+    permanent::CounterKind,
+};
 
 /// Gatecrash's five Guildgates enter tapped, do nothing else as they
 /// enter, are Gates and pay either of their two colors, and no other.
@@ -518,4 +528,88 @@ fn consuming_aberration_mills_even_when_its_spell_is_countered() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     settle(&mut s);
     assert_eq!(zone_of(&s, revealed), Some(ZoneType::Graveyard));
+}
+
+const STAGE: &str = "Thespian's Stage";
+
+fn stage_board(names: &[&str]) -> (Scenario, PermanentId) {
+    let mut all = vec![STAGE];
+    all.extend(names);
+    let mut s = five_color_setup(&all);
+    let stage = s.force_permanent_on_battlefield(0, STAGE);
+    (s, stage)
+}
+
+fn stage_copy(s: &mut Scenario, stage: PermanentId, ability: usize, land: PermanentId) {
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(s, stage, ability);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(land)));
+    }
+    resolve_top(s);
+}
+
+fn land_name(s: &Scenario, id: PermanentId) -> String {
+    s.game().characteristics(id).name.to_string()
+}
+
+/// Oracle ruling (2018-12-07): the Stage was already on the battlefield,
+/// so "enters with" never applies: a Dark Depths copy has no ice counters.
+#[test]
+fn thespians_stage_copying_dark_depths_makes_marit_lage() {
+    let (mut s, stage) = stage_board(&["Dark Depths"]);
+    let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+    set_counters(&mut s, depths, CounterKind::Ice, 10);
+    stage_copy(&mut s, stage, 0, depths);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Marit Lage").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Dark Depths").len(), 1);
+}
+
+/// Oracle ruling (2018-12-07): no "when it enters" ability of the copied
+/// land triggers, and becoming a copy doesn't untap the Stage.
+#[test]
+fn thespians_stage_copy_stays_tapped_without_entry_abilities() {
+    let (mut s, stage) = stage_board(&["Bloodfell Caves"]);
+    let caves = s.force_permanent_on_battlefield(1, "Bloodfell Caves");
+    let life = s.life(0);
+    stage_copy(&mut s, stage, 0, caves);
+    settle(&mut s);
+    assert_eq!(land_name(&s, stage), "Bloodfell Caves");
+    assert!(tapped(&s, stage));
+    assert_eq!(s.life(0), life);
+}
+
+/// Oracle ruling (2018-12-07): the copy has no duration, keeps this
+/// ability, and a later copy overwrites it.
+#[test]
+fn thespians_stage_copy_keeps_the_ability_and_outlasts_the_turn() {
+    let (mut s, stage) = stage_board(&["Bloodfell Caves"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let caves = s.force_permanent_on_battlefield(1, "Bloodfell Caves");
+    stage_copy(&mut s, stage, 0, forest);
+    assert_eq!(land_name(&s, stage), "Forest");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.pass_priority();
+    assert_eq!(land_name(&s, stage), "Forest");
+    s.game_mut().state.permanents[stage]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    stage_copy(&mut s, stage, 0, caves);
+    assert_eq!(land_name(&s, stage), "Bloodfell Caves");
+}
+
+/// Oracle ruling (2018-12-07): counters and temporary effects aren't
+/// copied, so an animated land is copied unanimated.
+#[test]
+fn thespians_stage_copies_an_animated_land_unanimated() {
+    let (mut s, stage) = stage_board(&[]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    until_end_of_turn(&mut s, forest, Modification::BecomeCreature);
+    set_counters(&mut s, forest, CounterKind::PlusOnePlusOne, 1);
+    stage_copy(&mut s, stage, 0, forest);
+    assert!(!s.game().characteristics(stage).types.is_creature());
+    assert_eq!(counters_of(&s, stage, CounterKind::PlusOnePlusOne), 0);
 }

@@ -29,7 +29,10 @@
   const face = $derived(ability ? null : cardFace(permanent?.copy_of?.name ?? name, of));
   const badges: Badge[] = $derived(permanent ? badgesOf(permanent, face, blocks, enteredUnder) :
     (face?.keywords ?? []).map(keyword => ({ kind: 'ability', label: labelText(keyword), printed: true })));
-  const abilities = $derived(badges.filter(badge => badge.kind === 'ability' || badge.kind === 'status'));
+  // Off the battlefield a card still carries public grants, such as a suspended creature's haste.
+  const grants: Badge[] = $derived(permanent ? [] : (card?.effects ?? []).flatMap(effect =>
+    (effect.keywords ?? []).map(keyword => ({ kind: 'ability', label: labelText(keyword), granted: true, source: effect.source }) as Badge)));
+  const abilities = $derived([...badges, ...grants].filter(badge => badge.kind === 'ability' || badge.kind === 'status'));
   const facts = $derived(badges.filter(badge => badge.kind !== 'ability' && badge.kind !== 'status').map(badgeReading).join(' · '));
   const pt = $derived(permanent ? ptProvenance(permanent, face) : null);
   const printedLoyalty = $derived(permanent?.printed_loyalty ?? card?.printed_loyalty);
@@ -52,7 +55,7 @@
   {#if abilities.length}
     <p class="keywords">
       {#each abilities as badge}
-        <span class:granted={badge.granted} title={badge.source ?? (badge.printed ? 'Printed' : undefined)}>{badge.detail ?? badge.label}{#if badge.source}<small>{' · '}{badge.source}</small>{/if}</span>
+        <span class:granted={badge.granted} title={badge.source ?? (badge.printed ? 'Printed' : undefined)}><ManaText text={badge.detail ?? badge.label} size={12} />{#if badge.source}<small>{' · '}{badge.source}</small>{/if}</span>
       {/each}
     </p>
   {/if}

@@ -1287,7 +1287,7 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
     game.run_frame(EffectFrame::new(
         player,
         vec![Effect::OptionalPayment {
-            cost: PaymentCost::waterbend(1),
+            cost: Box::new(PaymentCost::waterbend(1)),
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],
@@ -1334,12 +1334,12 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
     game.run_frame(EffectFrame::new(
         player,
         vec![Effect::OptionalPayment {
-            cost: PaymentCost::Sacrifice(SacrificeCost {
+            cost: Box::new(PaymentCost::Sacrifice(SacrificeCost {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
                 attached_to_source: false,
-            }),
+            })),
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],

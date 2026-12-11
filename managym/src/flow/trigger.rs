@@ -188,6 +188,10 @@ pub enum DelayedTriggerEvent {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         watched: ObjectId,
         or_exiled: bool,
+        /// Whose control it must leave from, relative to the watcher's
+        /// controller ("dies under your control").
+        #[serde(skip_serializing_if = "crate::state::ability::Actor::is_any")]
+        controller: crate::state::ability::Actor,
     },
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
     Whenever(Box<crate::state::ability::TriggerCondition>),

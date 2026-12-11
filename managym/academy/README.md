@@ -228,11 +228,17 @@ the inherited target by its exact reference or marks it unavailable when
 that appearance has left.
 
 `permanent_details_json` attaches effective
-battlefield details (Layer 6 keyword abilities, overridden Defender and active
+battlefield details (Layer 6 keyword abilities, surviving activated abilities
+after ability loss, overridden Defender and active
 combat/untap restrictions) by public permanent ID. Each keyword ability
 instance has a label and an optional `granted` flag, so a creature can carry
 two different Ward costs. A granted trigger carries the granting permanent’s
 public effective name in `source` or the resolved record’s `effect_timestamp`.
+When `abilities_lost` is set, `remaining_activated_abilities` lists every
+surviving effective activated ability in the same `KeywordAbilityView` shape
+(omitted when empty or when base abilities are intact): for example, **Dark
+Depths** under **Magus of the Moon** carries
+`{"label": "{T}: Add {R}", "granted": true, "source": "Magus of the Moon"}`.
 For evergreen keywords, `keyword_grants` maps each external grant to its
 `source`, `effect_timestamp` or `counter: true`. An empty map means the
 effective keywords come from the permanent itself, including its conditional
@@ -241,9 +247,10 @@ the permanent imposing it. For example, a creature that Void Winnower
 prevents from blocking shows a Can't block badge with Void Winnower as its
 source. Inspect combines these sources with recorded effects.
 Firebending X keeps its printed X because its trigger
-determines the amount on resolution. `decision_surface_view` includes these
-details without altering
-`Observation` or default `serialize_observation()`. These read-only projections
+determines the amount on resolution. These provenance and detail fields travel
+with `decision_surface_view` without adding them to `Observation` (where
+`Permanent.remaining_activated_abilities` carries plain label strings only).
+These read-only projections
 introduce no legal actions or editable payment transaction. Other viewers
 receive only public ownership/kind and committed facts. Earlier recordings
 can omit these optional fields.

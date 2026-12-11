@@ -5837,11 +5837,11 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
             costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![
                 Effect::TargetClause {
-                    requirement: TargetRequirement {
+                    requirement: Box::new(TargetRequirement {
                         max: 2,
                         division: Some(Box::new(EffectValue::X)),
                         ..TargetRequirement::one(targets)
-                    },
+                    }),
                     effects: vec![divided],
                 },
                 Effect::gain_life(
@@ -5993,9 +5993,11 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     modes: [1, 2]
                         .map(|count| {
                             vec![Effect::TargetClause {
-                                requirement: TargetRequirement::one(TargetSpec::creature()),
+                                requirement: Box::new(TargetRequirement::one(
+                                    TargetSpec::creature(),
+                                )),
                                 effects: vec![Effect::OptionalPayment {
-                                    cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                                    cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
                                     if_paid: vec![Effect::put_counters(
                                         ObjectSelector::target(TargetSpec::creature()),
                                         plus_one,
@@ -9818,7 +9820,7 @@ fn cargo_ship_mana_pays_abilities_of_artifact_cards_in_any_zone() {
     let mut s = five_color_unfunded_setup(&["Cargo Ship"]);
     let ship = s.force_permanent_on_battlefield(0, "Cargo Ship");
     let restriction = restriction_of_tapped(&mut s, ship);
-    let source = |type_| SpendingObject::new([], false, &CardTypes::new([type_]));
+    let source = |type_| SpendingObject::new([], false, &CardTypes::new([type_]), 0);
     for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Battlefield] {
         let activate = |type_| SpendingContext::Activate {
             zone,
@@ -20211,4 +20213,158 @@ fn restoration_magic_cura_does_nothing_when_its_target_is_gone() {
     move_card(&mut s, card, ZoneType::Graveyard);
     resolve_everything(&mut s);
     assert_eq!(s.life(0), life, "Cura does not resolve at all");
+}
+
+/// Each effects-list line naming protection, for `player` as `viewer` sees it.
+fn player_protections(s: &Scenario, player: usize, viewer: usize) -> Vec<String> {
+    let view = Observation::for_player(s.game(), PlayerId(viewer));
+    let row = if player == viewer {
+        &view.agent
+    } else {
+        &view.opponent
+    };
+    let listed: Vec<_> = row
+        .effects
+        .iter()
+        .filter_map(|effect| effect.description.clone())
+        .filter(|line| line.contains("protection from"))
+        .collect();
+    let holder = s.game().state.players[player].id.0 as i32;
+    let shared = view
+        .shared_effects
+        .expect("a live game projects shared effects")
+        .iter()
+        .filter(|shared| {
+            shared
+                .effect
+                .description
+                .as_ref()
+                .is_some_and(|line| line.contains("protection from"))
+        })
+        .flat_map(|shared| &shared.members)
+        .filter(|member| member.target.object_id == Some(holder))
+        .count();
+    assert_eq!(shared, listed.len(), "both surfaces list the same grants");
+    listed
+}
+
+const FROM_OPPONENTS: &str = "You: protection from each opponent";
+
+/// Absolute Virtue's static protection is listed on its controller for both
+/// viewers, as an effect with no duration and its source's timestamp.
+#[test]
+fn absolute_virtue_protection_is_a_listed_effect_on_its_controller() {
+    let mut s = five_color_setup(&["Absolute Virtue"]);
+    assert!(player_protections(&s, 0, 0).is_empty());
+    let virtue = s.force_permanent_on_battlefield(0, "Absolute Virtue");
+    for viewer in 0..2 {
+        assert_eq!(player_protections(&s, 0, viewer), [FROM_OPPONENTS]);
+        assert!(player_protections(&s, 1, viewer).is_empty());
+
+        let view = Observation::for_player(s.game(), PlayerId(viewer));
+        let [shared] = &view.shared_effects.as_ref().unwrap()[..] else {
+            panic!("one shared effect");
+        };
+        assert_eq!(shared.effect.duration, "Indefinite");
+        assert_eq!(
+            shared.effect.timestamp,
+            permanent(&s, virtue).timestamp.0 as i32
+        );
+        assert_eq!(
+            shared.source.as_ref().unwrap().object_id,
+            Some(permanent(&s, virtue).id.0 as i32)
+        );
+
+        use managym::agent::{observation_layout::configured_arrays, observation_rows::PackedRows};
+        let config = ObservationEncoderConfig::default();
+        let arrays = configured_arrays(&config.layout).unwrap();
+        let mut scalar = PackedRows::new(&arrays);
+        let mut packed = PackedRows::new(&arrays);
+        scalar.append(&view, &config).unwrap();
+        packed
+            .append_game(s.game(), PlayerId(viewer), &config)
+            .unwrap();
+        InputRows::read(&view, &config).unwrap();
+        for table in ["effects", "effect_details", "effect_members"] {
+            let (scalar, packed) = (scalar.table(table), packed.table(table));
+            assert_eq!(packed.offsets, scalar.offsets, "{table}");
+            assert_eq!(packed.values, scalar.values, "{table}");
+        }
+    }
+}
+
+/// The listed protection follows Absolute Virtue's abilities and controller:
+/// it moves with a control change and ends on departure or ability loss.
+#[test]
+fn absolute_virtue_protection_follows_control_departure_and_ability_loss() {
+    let mut s = five_color_setup(&["Absolute Virtue", "Act of Treason", "Witness Protection"]);
+    let virtue = s.force_permanent_on_battlefield(1, "Absolute Virtue");
+    let card = card_of(&s, virtue);
+    assert_eq!(player_protections(&s, 1, 0), [FROM_OPPONENTS]);
+
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(virtue)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(player_protections(&s, 0, 0), [FROM_OPPONENTS]);
+    assert!(player_protections(&s, 1, 0).is_empty());
+
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert!(player_protections(&s, 0, 0).is_empty());
+    assert!(player_protections(&s, 1, 0).is_empty());
+
+    let virtue = s.force_permanent_on_battlefield(0, "Absolute Virtue");
+    assert_eq!(player_protections(&s, 0, 0), [FROM_OPPONENTS]);
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(virtue)));
+    settle(&mut s);
+    assert!(player_protections(&s, 0, 0).is_empty());
+}
+
+/// Phasing Absolute Virtue out leaves only Teferi's Protection's grant, and
+/// its own returns when it phases back in.
+#[test]
+fn absolute_virtue_protection_phases_out_with_its_source() {
+    let mut s = five_color_setup(&["Absolute Virtue", "Teferi's Protection"]);
+    s.force_permanent_on_battlefield(0, "Absolute Virtue");
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    assert_eq!(
+        player_protections(&s, 0, 0),
+        ["You: protection from everything"]
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(player_protections(&s, 0, 0), [FROM_OPPONENTS]);
+}
+
+/// A Clone of Absolute Virtue protects its own controller, sourced to the
+/// Clone under the copied definition.
+#[test]
+fn clone_of_absolute_virtue_lists_its_own_protection() {
+    let mut s = five_color_setup(&["Absolute Virtue", "Clone"]);
+    let virtue = s.force_permanent_on_battlefield(1, "Absolute Virtue");
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(virtue)));
+    settle(&mut s);
+    let clone = permanent_of(&s, clone).expect("entered");
+    assert_eq!(player_protections(&s, 0, 0), [FROM_OPPONENTS]);
+    assert_eq!(player_protections(&s, 1, 0), [FROM_OPPONENTS]);
+
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    let [listed] = &view.agent.effects[..] else {
+        panic!("one effect on the Clone's controller");
+    };
+    assert_eq!(listed.source_name.as_deref(), Some("Absolute Virtue"));
+    let id = permanent(&s, clone).id.0 as i32;
+    assert!(view.shared_effects.unwrap().iter().any(|shared| shared
+        .source
+        .as_ref()
+        .and_then(|source| source.object_id)
+        == Some(id)));
 }

@@ -54,6 +54,8 @@ describe('promptLine', () => {
     expect(line('private_inspection')).toMatch(/^Choose from the cards you looked at/);
     expect(line('additional_cost')).toMatch(/^Choose what to pay/);
     expect(line('select_cards')).toMatch(/^Choose from the offered cards/);
+    base.projection.decision_context!.instruction = 'Exile a card from your hand.';
+    expect(line('opening_exile')).toBe('Exile a card from your hand');
     expect(line('resolution_cast')).toMatch(/^Cast a spell now, or decline/);
     for (const stage of ['private_inspection', 'additional_cost', 'select_cards']) expect(line(stage)).not.toMatch(/reveal/i);
   });

@@ -619,3 +619,12 @@ pub fn ur_lessons_setup() -> Scenario {
 pub fn set_speed(s: &mut Scenario, player: usize, speed: u8) {
     s.game_mut().set_player_speed(PlayerId(player), speed);
 }
+
+/// Exile from the top of the library until `keep` cards are left.
+pub fn shorten_library(s: &mut Scenario, player: usize, keep: usize) {
+    while s.zone_size(player, ZoneType::Library) > keep {
+        let top = crate::inspect::library_top(s, player);
+        move_card(s, top, ZoneType::Exile);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+}

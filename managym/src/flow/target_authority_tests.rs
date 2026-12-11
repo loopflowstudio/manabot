@@ -568,11 +568,11 @@ fn trigger_target_distinctness_is_enforced_per_clause_at_submission() {
         source,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(2, spec.clone()),
+                requirement: Box::new(TargetRequirement::up_to(2, spec.clone())),
                 effects: vec![],
             },
             Effect::TargetClause {
-                requirement: TargetRequirement::one(spec),
+                requirement: Box::new(TargetRequirement::one(spec)),
                 effects: vec![],
             },
             Effect::gain_life(7),
@@ -614,20 +614,20 @@ fn trigger_divides_each_clause_before_offering_the_next_targets() {
     game.state.pending_triggers.push(trigger(
         source,
         vec![
-            clause(TargetRequirement {
+            clause(Box::new(TargetRequirement {
                 min: 2,
                 max: 2,
                 division: Some(Box::new(EffectValue::Fixed(3))),
                 ..TargetRequirement::one(TargetSpec::player())
-            }),
-            clause(TargetRequirement::up_to(
+            })),
+            clause(Box::new(TargetRequirement::up_to(
                 1,
                 TargetSpec::permanent(CardPredicate::subtype("Dragon")),
-            )),
-            clause(TargetRequirement {
+            ))),
+            clause(Box::new(TargetRequirement {
                 division: Some(Box::new(EffectValue::Fixed(4))),
                 ..TargetRequirement::one(TargetSpec::opponent())
-            }),
+            })),
         ],
         0,
     ));
@@ -969,11 +969,11 @@ fn response_hexproof_rechecks_selected_targets_and_all_invalid_stops_ability() {
                 source,
                 vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(spec.clone()),
+                        requirement: Box::new(TargetRequirement::one(spec.clone())),
                         effects: vec![Effect::return_to_hand(ObjectSelector::target(spec.clone()))],
                     },
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(spec.clone()),
+                        requirement: Box::new(TargetRequirement::one(spec.clone())),
                         effects: vec![Effect::return_to_hand(ObjectSelector::target(spec))],
                     },
                     Effect::gain_life(7),
@@ -1280,10 +1280,10 @@ fn target_player_binding_intersects_the_batch_clause() {
     let buried = game.permanent_object(buried).unwrap();
     game.move_object(buried, ZoneType::Graveyard);
     let selector = ObjectSelector::Each {
-        clause: ObjectClause::any_of(vec![
+        clause: Box::new(ObjectClause::any_of(vec![
             ObjectClause::creature_opponent_controls(),
             ObjectClause::graveyard_card_by(Actor::Opponent, CardPredicate::creature()),
-        ]),
+        ])),
         controller: Some(BoundController::TargetPlayer),
         except: None,
         max_mana_value: None,
@@ -1521,6 +1521,67 @@ fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
 }
 
 #[test]
+fn trigger_order_beyond_256_relations_encodes_under_default_limits() {
+    use crate::agent::{
+        observation::Observation,
+        observation_encoder::{relation_count, ObservationEncodeError, ObservationEncoderConfig},
+        observation_limits::ObservationLimits,
+        observation_rows::InputRows,
+    };
+
+    // Every default-admissible trigger ordering also fits the relations table.
+    let defaults = ObservationLimits::default();
+    assert!(defaults.relations > defaults.actions);
+
+    let (mut game, source, ..) = fixture();
+    assert!(game.flush_triggers().is_none());
+    game.state.pending_triggers = (0..512)
+        .map(|id| trigger(source, vec![Effect::gain_life(1)], id))
+        .collect();
+    let space = game.flush_triggers().unwrap();
+    game.set_unfolded_action_space(Some(space));
+    let mut observation = Observation::new(&game, std::iter::empty());
+    assert_eq!(observation.action_space.actions.len(), 512);
+    // 512 triggers, their placement frame and the fixture's two stack spells.
+    let count = |obs: &Observation| {
+        let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
+        relation_count(&obs.continuation, permanents)
+    };
+    assert_eq!(count(&observation), 515);
+    let rows = InputRows::read(&observation, &Default::default()).unwrap();
+    assert_eq!(rows.count("relations"), 515);
+
+    let mut tight = ObservationEncoderConfig::default();
+    tight.layout.limits.relations = 256;
+    assert!(matches!(
+        InputRows::read(&observation, &tight),
+        Err(ObservationEncodeError::Capacity {
+            field: "continuation relations",
+            capacity: 256,
+            actual: 515,
+        })
+    ));
+
+    // Turn-history pairs share the table with pending work and are counted with it.
+    let permanent = &mut observation.agent_permanents[0];
+    permanent.damaged_permanents = vec![permanent.id];
+    permanent.crewed_vehicles = vec![permanent.id];
+    permanent.chosen_permanents = vec![permanent.id];
+    assert_eq!(count(&observation), 518);
+    let rows = InputRows::read(&observation, &Default::default()).unwrap();
+    assert_eq!(rows.count("relations"), 518);
+    tight.layout.limits.relations = 517;
+    assert!(matches!(
+        InputRows::read(&observation, &tight),
+        Err(ObservationEncodeError::Capacity {
+            field: "turn history relations",
+            capacity: 517,
+            actual: 518,
+        })
+    ));
+}
+
+#[test]
 fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     use crate::agent::{observation::Observation, observation_rows::InputRows};
     use crate::scene::{project, tests::check_trigger_causes};
@@ -1615,7 +1676,7 @@ fn trigger_order_target_resume_and_nested_fork_preserve_round() {
         trigger(
             source,
             vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::player()),
+                requirement: Box::new(TargetRequirement::one(TargetSpec::player())),
                 effects: vec![Effect::gain_life(1)],
             }],
             0,
@@ -1708,7 +1769,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             transformed: false,
             attacking: false,
             under: Some(EntersUnder::Owner),
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,
@@ -1779,7 +1840,11 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
             ),
         ));
     let printed = TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap());
-    assert_eq!(game.additional_trigger_counts(&printed).for_event(false), 0);
+    assert_eq!(
+        game.additional_trigger_counts(&printed)
+            .for_event(false, false, false),
+        0
+    );
 
     let template = game.state[grantor].clone();
     game.state[object].become_copy_of(&template, &[]);
@@ -1794,13 +1859,25 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
         .find(|source| source.object == object)
         .unwrap();
     // The land doubles it, and so does the departing copy itself (CR 603.10a).
-    assert_eq!(game.additional_trigger_counts(&source).for_event(false), 2);
+    assert_eq!(
+        game.additional_trigger_counts(&source)
+            .for_event(false, false, false),
+        2
+    );
     let graveyard = game.move_object(object, ZoneType::Graveyard);
-    assert_eq!(game.additional_trigger_counts(&source).for_event(false), 2);
+    assert_eq!(
+        game.additional_trigger_counts(&source)
+            .for_event(false, false, false),
+        2
+    );
     let reentered = game.move_object(graveyard, ZoneType::Battlefield);
     let template = game.state[bolt].clone();
     game.state[reentered].become_copy_of(&template, &[]);
-    assert_eq!(game.additional_trigger_counts(&source).for_event(false), 2);
+    assert_eq!(
+        game.additional_trigger_counts(&source)
+            .for_event(false, false, false),
+        2
+    );
     assert_eq!(game.state.source_base(object).1.name, "Gray Ogre");
     assert!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| &game.state[object])).is_err()
@@ -1830,12 +1907,12 @@ fn other_you_control_doubles_another_permanents_trigger_not_its_own() {
     };
     assert_eq!(
         game.additional_trigger_counts(&snapshot(&game, other))
-            .for_event(false),
+            .for_event(false, false, false),
         1
     );
     assert_eq!(
         game.additional_trigger_counts(&snapshot(&game, grantor))
-            .for_event(false),
+            .for_event(false, false, false),
         0
     );
     let opponents = game
@@ -1844,7 +1921,7 @@ fn other_you_control_doubles_another_permanents_trigger_not_its_own() {
     let opponents = game.state.permanents[opponents].as_ref().unwrap().object;
     assert_eq!(
         game.additional_trigger_counts(&snapshot(&game, opponents))
-            .for_event(false),
+            .for_event(false, false, false),
         0
     );
 }
@@ -1974,9 +2051,9 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         ))),
         controller: PlayerId(1),
         source_identity: source,
-        effects: crate::flow::trigger::DelayedEffects::new(vec![Effect::GainLife {
-            amount: EffectValue::Fixed(3),
-        }]),
+        effects: crate::flow::trigger::DelayedEffects::new(vec![Effect::gain_life(
+            EffectValue::Fixed(3),
+        )]),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         x: 0,
@@ -1993,10 +2070,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         PlayerId(1),
         vec![Effect::WhenYouDo {
             x: None,
-            program: vec![Effect::GainLife {
-                amount: EffectValue::Fixed(1),
-            }]
-            .into(),
+            program: vec![Effect::gain_life(EffectValue::Fixed(1))].into(),
         }],
     );
     frame.source_identity = Some(source);
@@ -2101,12 +2175,12 @@ fn shared_creature_type_clause_binds_trigger_targets_and_retargeting() {
         source,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement {
+                requirement: Box::new(TargetRequirement {
                     together: Some(TargetsTogether::ShareCreatureType),
                     min: 2,
                     max: 2,
                     ..TargetRequirement::one(TargetSpec::creature())
-                },
+                }),
                 effects: vec![],
             },
             Effect::gain_life(1),
@@ -2154,14 +2228,14 @@ fn copy_targets_change_as_one_assignment() {
         source,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::creature()),
+                requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
                 effects: vec![],
             },
             Effect::TargetClause {
-                requirement: TargetRequirement {
+                requirement: Box::new(TargetRequirement {
                     relation: Some(TargetRelation::DistinctFromEarlier),
                     ..TargetRequirement::up_to(1, TargetSpec::creature())
-                },
+                }),
                 effects: vec![],
             },
         ],
@@ -2243,12 +2317,12 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
     let mut pending = trigger(
         source,
         vec![Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 max_mana_value: Some(Box::new(
                     ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                 )),
                 ..TargetRequirement::one(spec.clone())
-            },
+            }),
             effects: vec![Effect::put_onto_battlefield(
                 ObjectSelector::target(spec),
                 false,
@@ -2302,7 +2376,7 @@ fn another_graveyard_target_excludes_the_arrival_only_when_the_trigger_follows_d
             },
             intervening_if: None,
             program: vec![Effect::TargetClause {
-                requirement: TargetRequirement::another(spec.clone()),
+                requirement: Box::new(TargetRequirement::another(spec.clone())),
                 effects: vec![Effect::exile(ObjectSelector::target(spec))],
             }]
             .into(),
@@ -2401,10 +2475,10 @@ fn announced_x_bounds_target_offers_copies_retargeting_and_resolution() {
     let mut pending = trigger(
         source,
         vec![Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 max_mana_value: Some(Box::new(EffectValue::X)),
                 ..TargetRequirement::one(spec.clone())
-            },
+            }),
             effects: vec![Effect::return_to_hand(ObjectSelector::target(spec))],
         }],
         0,
@@ -2459,7 +2533,9 @@ fn retargeting_notifies_only_permanents_new_to_the_full_assignment() {
         .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
         .unwrap();
     let clause = Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::default())),
+        requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
+            CardPredicate::default(),
+        ))),
         effects: vec![],
     };
     game.state
@@ -3231,11 +3307,11 @@ fn activation_requires_two_creatures_and_offers_every_legal_first_target() {
 
     let ability = ActivatedAbilityDefinition {
         effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 min: 2,
                 max: 2,
                 ..TargetRequirement::one(TargetSpec::creature())
-            },
+            }),
             effects: vec![Effect::tap(ObjectSelector::Targets)],
         }],
         ..Default::default()
@@ -3289,12 +3365,12 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
     let ability = ActivatedAbilityDefinition {
         costs: vec![PaymentCost::Loyalty(LoyaltyCost::MinusX)],
         effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 min: 1,
                 max: TargetRequirement::ANY_NUMBER,
                 division: Some(Box::new(EffectValue::X)),
                 ..TargetRequirement::one(TargetSpec::creature())
-            },
+            }),
             effects: vec![Effect::deal_damage(
                 EffectValue::TargetDivision,
                 ObjectSelector::Targets,
@@ -3445,10 +3521,10 @@ fn fixed_deal_damage_in_divided_clause_does_not_redeal_divided_shares() {
     let ability = ActivatedAbilityDefinition {
         costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(-2))],
         effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 division: Some(Box::new(EffectValue::Fixed(4))),
                 ..TargetRequirement::up_to(2, TargetSpec::creature())
-            },
+            }),
             effects: vec![
                 Effect::deal_damage(EffectValue::TargetDivision, ObjectSelector::Targets),
                 Effect::deal_damage(1, ObjectSelector::Targets),
@@ -3598,10 +3674,10 @@ fn ogre_with_granted_ability(
 fn tap_target_creature(another: bool) -> crate::state::card::ActivatedAbilityDefinition {
     crate::state::card::ActivatedAbilityDefinition {
         effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 another,
                 ..TargetRequirement::one(TargetSpec::creature())
-            },
+            }),
             effects: vec![Effect::tap(ObjectSelector::Targets)],
         }],
         ..Default::default()
@@ -3710,10 +3786,10 @@ fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {
     let ability = |another: bool| ActivatedAbilityDefinition {
         zone: ActivationZone::Graveyard,
         effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 another,
                 ..TargetRequirement::one(spec.clone())
-            },
+            }),
             effects: vec![Effect::put_onto_battlefield(
                 ObjectSelector::target(spec.clone()),
                 false,

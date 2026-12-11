@@ -1,4 +1,7 @@
+ody.crystal_quarry
+ody.deserted_temple
 ody.entomb
+ody.petrified_field
 ody.syncopate
 ody.tarnished_citadel
 ody.zombify

@@ -110,11 +110,11 @@ def test_player_rule_effect_text_without_native_description(
 
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenCreatureType AddColors AddTypes CantCast Copy EntersWithCounters
-    ExileOnResolve GrantActivated GrantEmbalm GrantStatic GrantTriggered
-    GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize ModifyDamage
-    MultiplyTokens SetChosenColor SetColors SetName SetTypes
-    StateBasedActionDoesntApply""".split()
+    """AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan Copy
+    EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm GrantStatic
+    GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
+    ModifyCounters ModifyDamage MultiplyTokens Regenerate SetChosenColor SetColors SetName
+    SetTypes StateBasedActionDoesntApply""".split()
 )
 
 
@@ -227,6 +227,24 @@ def test_printed_minimum_blockers_reaches_text_and_academy() -> None:
     assert robot["restrictions"] == [{"kind": "min_blockers", "amount": 3}]
 
 
+def test_beam_me_up_spell_is_not_called_flashback() -> None:
+    """Beam me up shares flashback's exile on leaving the stack, not its name."""
+    env = priority_root(("Raging Goblin", "Open Communications"), ("Island",) * 6)
+    env.scenario_force_battlefield(env.current_agent_index(), "Raging Goblin")
+    env.scenario_refresh()
+    for label in ("(Open Communications)", "Pass priority", "Pass priority"):
+        _choose(env, label)
+    _choose(env, "beam me up")
+    _choose(env, "Return Raging Goblin")
+    while not env.observation_for_player(0).stack_objects:
+        _choose(env, "Island")
+    text = capture_text_decision(env).text
+    assert "cast with beam me up; exiled as it leaves the stack" in text
+    assert "cast with flashback" not in text
+    [spell] = decision_surface_view(env, env.current_agent_index())["stack_objects"]
+    assert spell["cast_with"] == "BeamMeUp" and not spell.get("flashback")
+
+
 def test_power_up_activations_reach_text_and_academy_before_limit_is_spent() -> None:
     quicksilver = "Quicksilver, Brash Blur"
     env = priority_root(
@@ -314,6 +332,54 @@ def test_suspected_creature_reaches_text_without_rust_debug() -> None:
     assert "; suspected" in text
     assert "can't block" in text
     assert "StaticRestriction" not in text
+
+
+# Rust `Debug` names that once reached model text.
+_RUST_DEBUG = re.compile(
+    r"StaticAbility|ObjectClause|ZoneSet|CardPredicate|CastChoices|CostComponent"
+    r"|PlayTerms|EffectiveTrigger|GrantKey|AbilityGrant|\w::\w|Some\("
+)
+
+
+def test_an_authored_static_grant_reads_as_card_text() -> None:
+    env = priority_root(("Rancor",), ("Steelclad Spirit", "Forest", "Gray Ogre"))
+    _choose(env, "(Rancor)")
+    _choose(env, "(Gray Ogre)")
+    text = _advance_quietly(env, lambda d: "Effect 1:" in d.text).text
+    assert "gains ‘This can attack as though it didn't have defender’" in text
+    assert not _RUST_DEBUG.search(text)
+
+
+def test_a_resolution_choice_states_what_may_be_chosen() -> None:
+    env = priority_root(("Cycle of Renewal",), ("Forest",) * 3)
+    _choose(env, "(Cycle of Renewal)")
+    text = _advance_quietly(env, lambda d: "choice:" in d.text).text
+    assert "choice: Choose a land you control;" in text
+    assert not _RUST_DEBUG.search(text)
+
+
+def test_a_departed_creature_keeps_its_granted_triggers_as_text() -> None:
+    env = priority_root(
+        ("Astrologian's Planisphere", "Fling"),
+        ("Island",) * 5 + ("Mountain",) * 3,
+    )
+    _choose(env, "(Astrologian's Planisphere)")
+    _advance_quietly(
+        env,
+        lambda d: (
+            not env.observation_for_player(0).stack_objects
+            and any(a.description.endswith("(Fling)") for a in d.actions)
+            and "(Hero Token)" in d.text
+        ),
+    )
+    _choose(env, "(Fling)")
+    _choose(env, "(Hero Token)")
+    _choose(env, "Sacrifice Hero Token")
+    text = _advance_quietly(env, lambda d: "last known characteristics" in d.text).text
+    assert "last known characteristics: Hero Token; creature — Hero Wizard;" in text
+    assert "granted ‘Whenever you cast a noncreature spell," in text
+    assert "granted ‘Whenever you draw your third card each turn," in text
+    assert not _RUST_DEBUG.search(text)
 
 
 def test_waiting_mana_trigger_reaches_text() -> None:
@@ -457,6 +523,28 @@ def test_copy_order_reaches_text_and_packed_policy_input() -> None:
     assert (
         managym.ObservationBatch.from_bytes(batch.to_bytes()).tables() == batch.tables()
     )
+
+
+def test_a_partly_ordered_library_bottom_reaches_text() -> None:
+    deck = {"Island": 30, "Stock Up": 10}
+    env = managym.Env(seed=0)
+    env.reset([managym.PlayerConfig("a", deck), managym.PlayerConfig("b", deck)])
+    placed = 0
+    for _ in range(200):
+        decision = capture_text_decision(env)
+        picked = next(
+            (
+                action
+                for action in decision.actions
+                if action.description.startswith(("Play", "Tap", "Cast", "Select"))
+            ),
+            decision.actions[0],
+        )
+        submit_response(env, decision, picked.reference)
+        placed += "next on the bottom" in picked.description
+        if placed == 3:
+            break
+    assert placed == 3
 
 
 def test_telepathy_hand_capture_and_deck_evidence_survive_replay() -> None:
@@ -621,6 +709,32 @@ def test_opening_capture_renders_bottom_order_and_pregame_entry() -> None:
     assert "taking opening actions" in entry.text
     assert "Begin with Leyline Axe on the battlefield" in entry.text
     assert "Finish opening-hand actions" in entry.text
+
+
+def test_opening_capture_renders_the_gemstone_caverns_exile() -> None:
+    env = managym.Env(seed=23)
+    env.reset(
+        [
+            managym.PlayerConfig(seat, {"Gemstone Caverns": 20, "Plains": 20})
+            for seat in ("a", "b")
+        ]
+    )
+    env.step(0)  # Both seats keep.
+    env.step(0)
+    env.step(0)  # The non-starting seat begins with a Caverns.
+    exile = capture_text_decision(env)
+    assert "exiling a card for an opening action" in exile.text
+    submit_response(env, exile, "A0")
+    assert "taking opening actions" in capture_text_decision(env).text
+
+
+def test_entry_replacement_choice_names_the_counter_as_printed() -> None:
+    env = managym.Env(seed=23)
+    env.reset([managym.PlayerConfig(seat, {"Power Depot": 40}) for seat in ("a", "b")])
+    env.step(0)  # Both seats keep.
+    env.step(0)
+    submit_response(env, capture_text_decision(env), "A0")  # Play the Depot.
+    assert "Enter with 1 +1/+1 counter" in capture_text_decision(env).text
 
 
 def test_complete_prompt_budgets_fail_without_truncation_or_execution() -> None:
@@ -1772,7 +1886,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
         "blocking": "blocking",
-        "abilities_lost": "has lost all abilities",
+        "abilities_lost": "has lost all abilities, or has lost base abilities",
+        "remaining_activated_abilities": "remaining activated ability",
         "face_down": "face down",
         "back_face_up": "double-faced with front or back face up",
         "ability_resolutions": "ability N resolved",
@@ -1879,6 +1994,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "cards_left_graveyard": "had N cards leave their graveyard",
         "cards_put_into_exile": "had N cards put into exile",
         "tokens_created": "created N tokens",
+        "dilemmas_faced": "faced N dilemmas",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -1930,6 +2046,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
         "additional_combats": "additional combat phase",
+        "additional_upkeep_steps": "additional upkeep step",
         "additional_end_steps": "additional end step",
         "restricted_mana": "Restricted mana for",
         "pooled_mana_classes": "Of the mana above",
@@ -2337,6 +2454,28 @@ def test_protection_and_hexproof_reach_both_viewer_presentations() -> None:
     assert any("Knight of Grace" in choice for choice in choices)
     assert sum("Crystal Barricade" in choice for choice in choices) == 2
     assert all("Progenitus" not in choice for choice in choices)
+
+
+def test_stripped_permanents_keep_their_remaining_activated_ability() -> None:
+    env = priority_root(
+        (),
+        ("Magus of the Moon", "Dark Depths", "Forest"),
+        opponent=("Echoing Deeps",),
+    )
+    surface = decision_surface_view(env, 0)
+    board = surface["agent"]["battlefield"] + surface["opponent"]["battlefield"]
+    permanents = {permanent["name"]: permanent for permanent in board}
+    survivor = {"label": "{T}: Add {R}", "granted": True, "source": "Magus of the Moon"}
+    assert "remaining_activated_abilities" not in permanents["Forest"]
+
+    lines = capture_text_decision(env).text.splitlines()
+    for name in ("Dark Depths", "Echoing Deeps"):
+        assert permanents[name]["remaining_activated_abilities"] == [survivor]
+        [line] = [x for x in lines if f"({name})" in x and "owner " in x]
+        assert (
+            "has lost base abilities; remaining activated ability {T}: Add {R}" in line
+        )
+        assert "has lost all abilities" not in line
 
 
 def test_changeling_reaches_the_elf_anthem_and_viewer_text() -> None:
@@ -3015,8 +3154,15 @@ def test_an_embalmed_token_states_that_it_has_no_mana_cost() -> None:
         "(Gray Ogre)",
         "(Cursecloth Wrappings)",
         "(Gray Ogre)",
-        "(Gray Ogre); ability",
     )
+    # The granted ability is printed in full while the card still has it.
+    granted = _play_until(env, picks, "This gains ‘{2}{R}, Exile this: ")
+    assert "Activate only from your graveyard. Activate only as a sorcery’" in (
+        granted.text
+    )
+    assert "ActivatedAbilityDefinition" not in granted.text
+
+    picks = ("(Gray Ogre); ability",)
     _play_until(env, picks, "is also Zombie and has no mana cost")
 
 
@@ -3033,6 +3179,8 @@ def test_mimeoplasm_entry_exile_choice_reaches_text() -> None:
     activation = "(Mimeoplasm, Revered One); ability"
     picks = ("Gray Ogre", activation, "(Gray Ogre)")
     stacked = _play_until(env, picks, "copy of D")
+    assert "This gains ‘{2}: " in stacked.text
+    assert "ActivatedAbilityDefinition" not in stacked.text
     _assert_policy_input_holds_the_decision(env, stacked)
     decision_surface_view(env, env.current_agent_index())
 
@@ -5179,6 +5327,33 @@ def test_teferis_protection_reaches_text_as_the_casters_protection() -> None:
         assert effect.endswith(f"affects {holder} (record 2).")
         if holder == "You":
             decision = capture_text_decision(env)
+            submit_response(env, decision, decision.actions[0].reference)
+
+
+def test_absolute_virtue_static_protection_reaches_text_and_experience() -> None:
+    env = priority_root((), ("Absolute Virtue",))
+    controller = env.current_agent_index()
+    for viewer in (controller, 1 - controller):
+        projected = serialize_observation(env.observation_for_player(viewer))
+        holder, other = (
+            ("agent", "opponent") if viewer == controller else ("opponent", "agent")
+        )
+        [listed] = projected[holder]["effects"]
+        assert listed["description"] == "You: protection from each opponent"
+        assert listed["duration"] == "Indefinite"
+        assert not projected[other].get("effects")
+    # Both seats read the line, so it names the holder only under "affects",
+    # and a static's effect carries no duration to print.
+    for holder in ("You", "Opponent"):
+        decision = capture_text_decision(env)
+        [effect] = [
+            line
+            for line in decision.text.splitlines()
+            if "protection from" in line and line.startswith("Effect ")
+        ]
+        assert re.match(r"Effect \S+ protection from each opponent \(", effect), effect
+        assert effect.endswith(f"affects {holder} (record 1).")
+        if holder == "You":
             submit_response(env, decision, decision.actions[0].reference)
 
 

@@ -458,7 +458,10 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
             if probe.followups.len() >= FOLLOWUPS {
                 break;
             }
-            if ability.zone != ActivationZone::Battlefield || ability.mana_cost.mana_value == 0 {
+            if ability.zone != ActivationZone::Battlefield
+                || ability.mana_cost.mana_value == 0
+                || !ability.mana_cost.monocolored_hybrid().is_empty()
+            {
                 continue;
             }
             if ability.taps_source()
