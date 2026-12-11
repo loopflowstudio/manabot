@@ -7359,6 +7359,14 @@ fn infinite_diversity_copies_the_exiled_card_once_per_creature_type() {
 }
 
 #[test]
+fn infinite_diversity_ignores_borg_creatures() {
+    // Collective Drone is only a Borg, so it adds no copy beside the Ogre's.
+    let (lost, exiled) = infinite_diversity_total_damage(&["Gray Ogre", "Collective Drone"]);
+    assert_eq!(lost, 3);
+    assert_eq!(exiled, 2);
+}
+
+#[test]
 fn infinite_diversity_with_no_creatures_copies_nothing() {
     let (lost, exiled) = infinite_diversity_total_damage(&[]);
     assert_eq!(lost, 0);
