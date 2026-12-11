@@ -4383,7 +4383,7 @@ impl Game {
                         }
                         rep
                     })
-                    .collect::<Vec<_>>(),
+                    .collect(),
             )
         } else {
             self.interchangeable_permanent_reps(candidates.iter().map(|&(id, _)| Some(id)))
@@ -4609,43 +4609,67 @@ impl Game {
     fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
         let limits = LazyCell::new(|| self.activation_limits(player));
         let board = self.layer_board();
+        let may_trigger = !self.state.delayed_triggers.is_empty()
+            || board
+                .mana_trigger_sources
+                .iter()
+                .any(|sources| !sources.is_empty());
         let triggers = LazyCell::new(|| self.mana_triggers(&board));
-        let multipliers: Vec<_> = self.tap_multipliers(player, &board).collect();
+        let multipliers = board
+            .arithmetic
+            .mana_multipliers
+            .then(|| self.tap_multipliers(player, &board).collect::<Vec<_>>());
+        let kind = crate::state::card::Restriction::CantActivateAbilities;
+        let restricted = self.state.effects.has_restriction(kind) || board.has_restriction(kind);
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
         for permanent in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent) else {
                 continue;
             };
             let source = self.state.permanents[permanent].as_ref().unwrap();
-            // A source that lost its abilities offers no zero-mana tap.
+            let mut mana_source = ManaSource {
+                permanent,
+                object: source.object,
+                untapped: !source.tapped,
+                fixed: None,
+                abilities: Vec::new(),
+                keyword: false,
+                convoke_colors: ManaTypeSet::EMPTY,
+                owed: false,
+                waterbend: !source.tapped && raw.has_waterbend_type(),
+            };
+            // Every permanent remains available for other costs (tap, sacrifice, waterbend).
+            if !raw.has_activations()
+                || (restricted && self.activations_prohibited_on(&board, permanent))
+            {
+                sources.push(mana_source);
+                continue;
+            }
             let can_tap = LazyCell::new(|| {
                 !source.tapped
                     && (!source.without_continuous_control
                         || !self.summoning_sick_for_activation(&board, permanent, raw))
             });
-            let prohibited = LazyCell::new(|| self.activations_prohibited_on(&board, permanent));
             let multiplier = LazyCell::new(|| {
-                self.matching_tap_multiplier(permanent, &board, multipliers.iter().copied())
+                multipliers.as_ref().map_or(1, |rules| {
+                    self.matching_tap_multiplier(permanent, &board, rules.iter().copied())
+                })
             });
+            let matched = LazyCell::new(|| self.tap_bonuses(&triggers, player, permanent, raw));
+            let tap_bonuses = || if may_trigger { matched.as_slice() } else { &[] };
             let characteristics = self.finalized_view(&board, player, permanent, raw);
-            let (fixed, fixed_choice) =
-                if !characteristics.mana_abilities.is_empty() && *can_tap && !*prohibited {
-                    Self::fixed_tap_payment(
-                        &characteristics,
-                        *multiplier,
-                        &self.tap_bonuses(&triggers, player, permanent),
-                    )
-                } else {
-                    (None, None)
-                };
-            let mut abilities = Vec::new();
+            let (fixed, fixed_choice) = if !characteristics.mana_abilities.is_empty() && *can_tap {
+                Self::fixed_tap_payment(&characteristics, *multiplier, tap_bonuses())
+            } else {
+                (None, None)
+            };
+            mana_source.fixed = fixed;
             for (index, ability) in characteristics.activated_abilities.iter().enumerate() {
                 let Some((output, suffix)) = ability.mana_parts() else {
                     continue;
                 };
                 let tap_source = ability.taps_source();
                 if (tap_source && !*can_tap)
-                    || *prohibited
                     || self
                         .check_activation_terms(player, source.object, ability)
                         .is_err()
@@ -4659,10 +4683,10 @@ impl Game {
                 };
                 let mut automatic = false;
                 if tap_source {
-                    let bonuses = self.tap_bonuses(&triggers, player, permanent);
+                    let bonuses = tap_bonuses();
                     automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
                     scale_mana_choices(&mut outputs, *multiplier);
-                    outputs = production_alternatives(outputs, &bonuses);
+                    outputs = production_alternatives(outputs, bonuses);
                 }
                 let chosen = self.mana_cost_choice(&board, player, permanent, ability);
                 let remove_counters = ability.remove_counters();
@@ -4682,7 +4706,7 @@ impl Game {
                                     })
                             })
                     });
-                abilities.push(ManaActivation {
+                mana_source.abilities.push(ManaActivation {
                     kind: ManaActivationKind::Activated(index),
                     automatic,
                     tap_source,
@@ -4722,19 +4746,9 @@ impl Game {
                 });
             }
             if let Some(choice) = fixed_choice {
-                abilities.push(choice);
+                mana_source.abilities.push(choice);
             }
-            sources.push(ManaSource {
-                permanent,
-                object: source.object,
-                untapped: !source.tapped,
-                fixed,
-                abilities,
-                keyword: false,
-                convoke_colors: ManaTypeSet::EMPTY,
-                owed: false,
-                waterbend: !source.tapped && raw.has_waterbend_type(),
-            });
+            sources.push(mana_source);
         }
         sources
     }
@@ -5009,8 +5023,12 @@ impl Game {
                     });
                     if source.is_some() && activation.tap_source {
                         let board = self.layer_board();
-                        let bonuses =
-                            self.tap_bonuses(&self.mana_triggers(&board), player, *permanent);
+                        let bonuses = self.tap_bonuses(
+                            &self.mana_triggers(&board),
+                            player,
+                            *permanent,
+                            board.view(*permanent),
+                        );
                         let factor = self.tap_multiplier(player, *permanent);
                         scale_mana_choices(&mut outputs, factor);
                         outputs = production_alternatives(outputs, &bonuses);
@@ -7776,18 +7794,19 @@ impl Game {
         triggers: &[ManaTrigger],
         producer: PlayerId,
         tapped: PermanentId,
-    ) -> Vec<TriggeredManaOutput> {
+        view: &Characteristics,
+    ) -> SmallVec<[TriggeredManaOutput; 2]> {
         triggers
             .iter()
             .filter(|trigger| {
                 trigger.who.includes(trigger.controller, producer)
                     && trigger.only_for.is_none_or(|host| host == tapped)
-                    && self.with_layer_view(tapped, |view| {
+                    && {
                         let predicate = trigger.predicate;
                         let source =
                             self.object_predicate_source(Asker::SourceNotKept, predicate, |_| None);
                         super::layers::matches_view_after_tap(self, tapped, predicate, view, source)
-                    })
+                    }
             })
             .map(|trigger| trigger.output.as_ref().clone())
             .collect()
@@ -8621,7 +8640,7 @@ impl Game {
             }
             let multiplier =
                 self.matching_tap_multiplier(permanent_id, &board, multipliers.iter().copied());
-            let bonuses = self.tap_bonuses(&triggers, player, permanent_id);
+            let bonuses = self.tap_bonuses(&triggers, player, permanent_id, raw);
             if let (Some(mana), _) = Self::fixed_tap_payment(&view, multiplier, &bonuses) {
                 total.add(&mana);
             }

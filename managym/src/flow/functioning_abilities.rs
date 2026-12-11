@@ -775,6 +775,39 @@ mod tests {
     }
 
     #[test]
+    fn graveyard_arrival_enables_activation_events_only_on_its_fork() {
+        let mut game = test_game();
+        let owner = PlayerId(0);
+        let ogre = game
+            .scenario_force_battlefield(owner, "Gray Ogre", false)
+            .unwrap();
+        let source = game.permanent_object(ogre).unwrap();
+        let card = game.state.zones.top(ZoneType::Library, owner).unwrap();
+        game.state[card].abilities = vec![Ability::Triggered {
+            condition: TriggerCondition::InGraveyard {
+                condition: Box::new(TriggerCondition::ActivatesAbility {
+                    who: Actor::You,
+                    source: CardPredicate::creature(),
+                    exhaust_only: false,
+                    nonmana_only: false,
+                }),
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        }];
+        game.emit_ability_activated(owner, source, None, |_| panic!("no listener"));
+        let mut fork = game.clone();
+        let arrival = fork.move_object(card, ZoneType::Graveyard);
+        fork.emit_ability_activated(owner, source, None, |_| false);
+        fork.collect_waiting_triggers();
+        let [trigger] = fork.state.pending_triggers.as_slice() else {
+            panic!("one graveyard listener");
+        };
+        assert_eq!(trigger.source_object(), Some(arrival));
+        game.emit_ability_activated(owner, source, None, |_| panic!("no listener"));
+    }
+
+    #[test]
     fn command_zone_state_trigger_keeps_its_emblem_and_controller() {
         let mut game = test_game();
         let controller = PlayerId(1);
