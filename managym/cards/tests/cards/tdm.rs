@@ -7514,6 +7514,7 @@ fn taigam_master_opportunist_copies_suspends_and_recasts_with_haste() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(time_counters(&s, card), 4);
+    encodes(&s);
     let ogres = |s: &Scenario| {
         s.game()
             .state
@@ -7541,6 +7542,43 @@ fn taigam_master_opportunist_copies_suspends_and_recasts_with_haste() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
     let permanent = permanent_of(&s, card).unwrap();
     assert!(keywords(&s, permanent).has(Keyword::Haste));
+    encodes(&s);
+}
+
+/// Both viewers' policy rows encode: effects granted to an exiled card end
+/// when it leaves exile (CR 400.7).
+fn encodes(s: &Scenario) {
+    for player in [PlayerId(0), PlayerId(1)] {
+        let observation = Observation::for_player(s.game(), player);
+        managym::agent::observation_rows::InputRows::read(&observation, &Default::default())
+            .unwrap();
+    }
+}
+
+/// CR 702.62a: only a creature spell cast from suspend gains haste.
+#[test]
+fn taigam_suspend_cast_gives_no_haste_to_a_noncreature_permanent() {
+    let (mut s, card) = taigam_flurry("Soul-Guide Lantern");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    set_time_counters(&mut s, card, 1);
+    advance_suspend(&mut s, card, -1);
+    let spell = now(&s, card);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == spell),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let permanent = permanent_of(&s, card).unwrap();
+    assert!(!keywords(&s, permanent).has(Keyword::Haste));
+    assert!(s
+        .game()
+        .state
+        .effects
+        .on(s.game().permanent_object(permanent).unwrap())
+        .next()
+        .is_none());
 }
 
 /// Taigam rulings: declining leaves the card in exile with no time counters,
@@ -8471,7 +8509,10 @@ fn stormscale_scion_counts_an_opponents_earlier_spell() {
     settle(&mut s);
     cast_new(&mut s, "Stormscale Scion");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Stormscale Scion").len(), 3);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Stormscale Scion").len(),
+        3
+    );
 }
 
 #[test]

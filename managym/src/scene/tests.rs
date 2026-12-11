@@ -4401,9 +4401,7 @@ fn departed_power_projects_while_damage_replacements_are_ordered() {
 #[test]
 fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
     use crate::{
-        agent::{
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-        },
+        agent::{observation_encoder::ObservationEncoderConfig, observation_rows::InputRows},
         state::{
             card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
             effect::EffectDuration,
@@ -4453,5 +4451,9 @@ fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
     let observation = Observation::for_player(&game, player);
     InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
     let shared = crate::agent::shared_effects::project(&game);
-    assert_eq!(shared.len(), 2, "shields on different sources stay separate");
+    assert_eq!(
+        shared.len(),
+        2,
+        "shields on different sources stay separate"
+    );
 }
