@@ -2606,6 +2606,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Hide on the Ceiling",
             "Koya, Death from Above",
             "Kykar, Zephyr Awakener",
+            "L'Rell, Fierce Visionary",
             "Manaform Hellkite",
             "Meek Attack",
             "Mimic Vat",
