@@ -537,13 +537,6 @@ impl Game {
             matches!(modification, Modification::GrantStatic(ability)
                 if matches!(**ability, StaticAbility::Protection(_)))
         };
-        if !self.with_layer_board(|board| {
-            board.player_modifications[player.0]
-                .iter()
-                .any(|rule| is_protection(&rule.modification))
-        }) {
-            return Vec::new();
-        }
         // A condition can read the board again while counting other permanents.
         let board = self.layer_board();
         board.player_modifications[player.0]

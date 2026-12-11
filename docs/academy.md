@@ -659,11 +659,8 @@ cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
 hands is on), active player-level effects (such as `Next creature has flash`,
-`Can't power up`, and active player protection like
-`Protection from each opponent` from Absolute Virtue or
-`Protection from everything` from Teferi's Protection — updating when a static
-source loses abilities, phases out, changes control, or leaves — all read in the
-plate's accessible label), and floating
+`Can't power up`, or `Protection from each opponent` from Absolute Virtue, also
+read in the plate's accessible label), and floating
 mana as mana symbols, with any restriction or expiry written under them and
 wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not

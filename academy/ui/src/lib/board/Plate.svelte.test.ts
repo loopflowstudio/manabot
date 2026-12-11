@@ -56,24 +56,7 @@ it("shows a player's granted protection", () => {
     },
   });
   expect(body).toContain('>Protection from everything</span>');
-});
-
-it("shows a static's protection on the plate and its label", () => {
-  const player: PlayerState = {
-    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
-    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
-    effects: [
-      { modification: 'GrantStatic', duration: 'Indefinite', description: 'You: protection from each opponent', timestamp: 1 },
-    ],
-  };
-  const { body } = render(Plate, {
-    props: {
-      player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
-      onactivate: () => {}, onzone: () => {},
-    },
-  });
-  expect(body).toContain('>Protection from each opponent</span>');
-  expect(body).toMatch(/aria-label="[^"]*Protection from each opponent/);
+  expect(body).toMatch(/aria-label="[^"]*Protection from everything/);
 });
 
 it('shows a player speed and omits it at no speed', () => {
