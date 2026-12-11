@@ -343,13 +343,17 @@ impl Game {
     }
 
     fn reconcile_library_tops(&mut self, has_grant: bool) {
-        if self.state.library_top_announcement.is_some() {
+        if let Some(announcement) = &self.state.library_top_announcement {
             let tops = self.library_tops();
-            let announcement = self.state.library_top_announcement_mut().as_mut().unwrap();
-            for (seat, top) in tops.into_iter().enumerate() {
-                if announcement.tops[seat] != top {
-                    announcement.changed |= 1 << seat;
-                }
+            let changed = (0..tops.len())
+                .filter(|&seat| announcement.tops[seat] != tops[seat])
+                .fold(0, |changed, seat| changed | 1 << seat);
+            if changed & !announcement.changed != 0 {
+                self.state
+                    .library_top_announcement_mut()
+                    .as_mut()
+                    .unwrap()
+                    .changed |= changed;
             }
         }
         let access = if has_grant {

@@ -1111,6 +1111,23 @@ impl TrackedState {
         self.note_debug_write();
     }
 
+    /// A write to state no mana source reads, such as the event ledger, ids,
+    /// trigger bookkeeping or step progress. Offered help taps also bind the
+    /// pending decision, so they still drop.
+    #[inline(always)]
+    fn note_decision_write(&mut self) {
+        self.help_taps.take();
+        self.note_debug_write();
+    }
+
+    /// Library order and top-card knowledge: a rules write that no mana
+    /// source reads.
+    #[inline(always)]
+    fn note_knowledge_write(&mut self) {
+        self.stable_sba = None;
+        self.note_decision_write();
+    }
+
     #[inline(always)]
     fn note_debug_write(&mut self) {
         #[cfg(debug_assertions)]
@@ -1137,17 +1154,17 @@ impl TrackedState {
     }
 
     pub(crate) fn library_order_pins_mut(&mut self, owner: PlayerId) -> &mut BTreeSet<ObjectId> {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self.state.library_order_pins[owner.0]
     }
 
     pub(super) fn library_top_exposures_mut(&mut self) -> &mut Option<Box<[LibraryExposure; 2]>> {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self.state.library_top_exposure
     }
 
     pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryExposure {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self
             .state
             .library_top_exposure
@@ -1155,7 +1172,7 @@ impl TrackedState {
     }
 
     pub(super) fn forget_library_appearance(&mut self, owner: PlayerId, object: ObjectId) {
-        self.note_write();
+        self.note_knowledge_write();
         if let Some(exposure) = &mut self.state.library_top_exposure {
             let exposure = &mut exposure[owner.0];
             exposure.revealed.remove(&object);
@@ -1167,7 +1184,7 @@ impl TrackedState {
     }
 
     pub(super) fn library_top_announcement_mut(&mut self) -> &mut Option<LibraryTopAnnouncement> {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self.state.library_top_announcement
     }
 
@@ -1211,17 +1228,17 @@ impl TrackedState {
     /// Ids are read from the objects and records that carry them, never
     /// from the generator.
     pub(crate) fn id_gen_mut(&mut self) -> &mut IdGenerator {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.id_gen
     }
 
     pub(crate) fn events_mut(&mut self) -> &mut EventLedger {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.events
     }
 
     pub(crate) fn pending_events_mut(&mut self) -> &mut Vec<GameEvent> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.pending_events
     }
 
@@ -1268,12 +1285,12 @@ impl TrackedState {
     }
 
     pub(crate) fn trigger_placement_mut(&mut self) -> &mut Option<Box<TriggerPlacement>> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.trigger_placement
     }
 
     pub(crate) fn trigger_enqueue_counter_mut(&mut self) -> &mut u64 {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.trigger_enqueue_counter
     }
 
@@ -1283,12 +1300,12 @@ impl TrackedState {
     }
 
     pub(crate) fn cast_caller_mut(&mut self) -> &mut Option<Box<SuspendedResolution>> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.cast_caller
     }
 
     pub(crate) fn suspended_decision_mut(&mut self) -> &mut Option<SuspendedResolution> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.suspended_decision
     }
 
@@ -1467,17 +1484,17 @@ impl TrackedState {
 
     /// Step progress flags, which only the game loop reads.
     pub(crate) fn set_step_initialized(&mut self, value: bool) {
-        self.note_payment_write();
+        self.note_decision_write();
         self.state.turn.step_initialized = value;
     }
 
     pub(crate) fn set_turn_based_actions_complete(&mut self, value: bool) {
-        self.note_payment_write();
+        self.note_decision_write();
         self.state.turn.turn_based_actions_complete = value;
     }
 
     pub(crate) fn set_cleanup_priority(&mut self, value: bool) {
-        self.note_payment_write();
+        self.note_decision_write();
         self.state.turn.cleanup_priority = value;
     }
 
