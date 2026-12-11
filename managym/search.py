@@ -848,7 +848,11 @@ def search_decision_stages(
     rollout_layout: managym.ObservationLayout | DecisionFormat
     if isinstance(layout, managym.ObservationLayout):
         root_batch = encode_policy_observations([obs], layout)
-        rollout_layout = root_batch.layout
+        # Rollouts may encounter wider decisions in vectors with one fixed layout.
+        default_limits = managym.ObservationLimits()
+        rollout_layout = _widen_offer_limits(
+            root_batch.layout, default_limits.actions, default_limits.relations
+        )
     else:
         root_batch = layout.encode(env)
         rollout_layout = layout
@@ -862,11 +866,6 @@ def search_decision_stages(
     restricted, actions = restrict_prior(base, spec.prior_floor)
     reference = np.full(len(base), 1 / len(base))
     samples = physical_search_worlds(env, frame, viewer_hash, seed=seed, check=check)
-    # Rollouts meet offers the root has not, in vectors that keep one layout.
-    default_limits = managym.ObservationLimits()
-    rollout_layout = _widen_offer_limits(
-        root_batch.layout, default_limits.actions, default_limits.relations
-    )
     evidence: list[dict[str, int | float | bool]] = []
     sums = np.zeros(len(actions), dtype=np.float64)
     completed = 0
