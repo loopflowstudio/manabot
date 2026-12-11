@@ -2357,6 +2357,7 @@ fn same_characteristics_ignoring_own_grantor(
         creature_types_set: l_ct_set,
         is_legendary: l_legendary,
         is_animated: l_animated,
+        types: l_types,
         keywords: l_keywords,
         keyword_grants: l_keyword_grants,
         firebending: l_firebending,
@@ -2372,6 +2373,7 @@ fn same_characteristics_ignoring_own_grantor(
         creature_types_set: r_ct_set,
         is_legendary: r_legendary,
         is_animated: r_animated,
+        types: r_types,
         keywords: r_keywords,
         keyword_grants: r_keyword_grants,
         firebending: r_firebending,
@@ -2386,6 +2388,7 @@ fn same_characteristics_ignoring_own_grantor(
         || l_ct_set != r_ct_set
         || l_legendary != r_legendary
         || l_animated != r_animated
+        || l_types != r_types
         || l_keywords != r_keywords
         || l_keyword_grants != r_keyword_grants
         || l_firebending != r_firebending
@@ -2410,7 +2413,6 @@ fn same_characteristics_ignoring_own_grantor(
         subtypes: l_subtypes,
         added_subtypes: l_added_subtypes,
         creature_types: l_creature_types,
-        types: l_types,
         ward: l_ward,
         activated_abilities: l_activated,
     } = l_details.as_ref();
@@ -2424,7 +2426,6 @@ fn same_characteristics_ignoring_own_grantor(
         subtypes: r_subtypes,
         added_subtypes: r_added_subtypes,
         creature_types: r_creature_types,
-        types: r_types,
         ward: r_ward,
         activated_abilities: r_activated,
     } = r_details.as_ref();
@@ -2436,7 +2437,6 @@ fn same_characteristics_ignoring_own_grantor(
         && l_subtypes == r_subtypes
         && l_added_subtypes == r_added_subtypes
         && l_creature_types == r_creature_types
-        && l_types == r_types
         && l_ward == r_ward
         && l_activated == r_activated
         && l_triggers.len() == r_triggers.len()

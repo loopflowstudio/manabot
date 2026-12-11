@@ -128,9 +128,6 @@ pub struct CharacteristicDetails {
     pub added_subtypes: Vec<String>,
     /// Its creature types (CR 205.3m); none unless it is a creature.
     pub creature_types: CreatureTypes,
-    /// Layer 4 card types: printed, added by static type grants, and
-    /// Creature when animated.
-    pub types: CardTypes,
     /// Its printed ward cost (layer 6), unless it has lost its abilities.
     pub ward: Option<PaymentCost>,
     /// Effective activations in layer/timestamp order, with current costs.
@@ -162,6 +159,9 @@ pub struct Characteristics {
     /// A creature by something other than its printed type: earthbend, its
     /// own counter threshold, or an effect.
     pub is_animated: bool,
+    /// Layer 4 card types: printed, added by static type grants, and
+    /// Creature when animated.
+    pub types: CardTypes,
     /// Layer 6 keywords.
     pub keywords: Keywords,
     /// Sources of effective keywords supplied from outside the permanent.
@@ -186,6 +186,7 @@ impl Default for Characteristics {
             creature_types_set: false,
             is_legendary: false,
             is_animated: false,
+            types: CardTypes::default(),
             keywords: Keywords::default(),
             keyword_grants: Vec::new(),
             firebending: 0,
@@ -310,6 +311,7 @@ impl Characteristics {
             name_set: _,
             creature_types_set: _,
             is_legendary: _,
+            types: _,
             is_animated: _,
             keywords,
             keyword_grants: _,
@@ -331,7 +333,6 @@ impl Characteristics {
             subtypes: _,
             added_subtypes: _,
             creature_types: _,
-            types: _,
             ward,
             activated_abilities,
         } = details.as_ref();
