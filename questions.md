@@ -1,0 +1,7 @@
+# Open assumptions (headless kickoff)
+
+1. **`index.json` display `name`:** Using `"Manabot · w256l12-p6.2026-12-10@u1500-ema"` (id `"w256l12-p6.2026-12-10@u1500-ema"`) to match the existing `"Manabot · <label>"` style while surfacing the exact steady-state pattern requested. Reversible by updating `index.json` without re-uploading the immutable checkpoint blob.
+2. **`index.json` input-family field:** Recording `"policy_input": "scene"` instead of `"policy_input_version": 11`, matching the checkpoint metadata (`HostedPolicy` does not require either key). Reversible via `index.json`.
+3. **`index.json` `trained_settings`:** Recording `{"decklists:closed": 393086, "skip_trivial:true": 393086}` from `bc.counts.games` in the checkpoint header, matching the exact two keys recorded on `tla-trophies-tau-x2-1000`. Reversible via `index.json`.
+4. **Stale `loopflow/prd` `manabot-policies` bucket:** Left untouched; live `https://policies.manabot.gg` was verified via `Last-Modified` / `ETag` to serve from `manabot/prd`'s `manabot-policies` bucket.
+5. **Search verification coverage:** `managym play --opponent search-64` runs the checkpoint-free native `FlatSearchPolicy(sims=64)` (unchanged in `7ed1c397ee`), whereas neural search over the hosted Scene default runs via `managym play --opponent manabot --search '{"rollouts":64,"depth":12}'`. Pass 2 verifies both commands plus raw `managym play` on both MLX and Torch.
