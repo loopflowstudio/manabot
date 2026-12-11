@@ -1281,7 +1281,11 @@ fn risen_reef_puts_a_land_onto_the_battlefield_or_into_hand() {
     settle(&mut s);
     assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
     assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-    assert!(no_reveal(&s), "the opponent learns nothing about the card: {:?}", s.game().state.events);
+    assert!(
+        no_reveal(&s),
+        "the opponent learns nothing about the card: {:?}",
+        s.game().state.events
+    );
 
     let (mut s, top) = enter("Gray Ogre");
     settle(&mut s);

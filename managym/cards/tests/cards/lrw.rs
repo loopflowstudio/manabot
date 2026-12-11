@@ -737,3 +737,52 @@ fn mistbind_clique_championing_a_token_returns_nothing() {
         .battlefield_permanents_named(0, "Faerie Rogue Token")
         .is_empty());
 }
+
+/// CR 702.72a: a stolen Faerie championed by Mistbind Clique returns to its owner's battlefield.
+#[test]
+fn mistbind_clique_returns_a_stolen_faerie_to_its_owner() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{move_and_settle, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Mistbind Clique", "Bitterblossom", "Unsummon"]);
+    let steal = crate::support::game::force_new_card_in_hand(&mut s, 0, "Unsummon");
+    let blossom = s.force_permanent_on_battlefield(1, "Bitterblossom");
+    {
+        use crate::support::play::{cast_card, resolve_everything};
+        use managym::state::{
+            ability::{Actor, Effect, ObjectClause, ObjectSelector, PlayerSelector, Whose},
+            effect::EffectDuration,
+            predicate::CardPredicate,
+            zone::ZoneSet,
+        };
+        s.game_mut().state[steal].spell_effects = vec![Effect::GainControl {
+            player: PlayerSelector::You,
+            what: ObjectSelector::each(ObjectClause {
+                whose: Whose::controlled_by(Actor::Opponent),
+                ..ObjectClause::new(
+                    ZoneSet::of(&[ZoneType::Battlefield]),
+                    CardPredicate::default(),
+                )
+            }),
+            duration: EffectDuration::EndOfTurn,
+        }]
+        .into();
+        s.set_player_mana_pool(0, "U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, steal);
+        resolve_everything(&mut s);
+    }
+    enter_champion(&mut s, "Mistbind Clique");
+    let object = s.game().permanent_object(blossom).unwrap();
+    select_card(&mut s, object);
+    settle(&mut s);
+    let clique = s.battlefield_permanents_named(0, "Mistbind Clique")[0];
+    let clique_object = s.game().permanent_object(clique).unwrap();
+    move_and_settle(&mut s, clique_object, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(1, "Bitterblossom").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Bitterblossom")
+        .is_empty());
+}

@@ -751,3 +751,63 @@ fn painters_servant_spell_on_the_stack_loses_its_color_when_the_servant_leaves()
     s.game_mut().scenario_refresh_priority().unwrap();
     assert_eq!(stacked(&s), vec![None]);
 }
+
+/// Ruling: Blossombind stops the -1/-1 counter cost, so a tapped Devoted
+/// Druid enchanted by it cannot untap itself (CR 122.6, 118.3).
+#[test]
+fn devoted_druid_cannot_untap_under_blossombind() {
+    use crate::support::{
+        game::{force_new_card_in_hand, ready},
+        inspect::{can_activate, counters_of, tapped},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+
+    let mut s = five_color_setup(&["Devoted Druid", "Blossombind"]);
+    let druid = s.force_permanent_on_battlefield(0, "Devoted Druid");
+    ready(&mut s, "Devoted Druid");
+    let aura = force_new_card_in_hand(&mut s, 0, "Blossombind");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(druid)));
+    resolve_everything(&mut s);
+    assert!(tapped(&s, druid));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, druid), "the counter cost cannot be paid");
+    assert_eq!(counters_of(&s, druid, CounterKind::MinusOneMinusOne), 0);
+}
+
+/// CR 613.6: a Servant that loses its abilities still paints hand cards, and
+/// the opponent's hidden hand shows no colors to the viewer.
+#[test]
+fn painters_servant_keeps_hand_colors_after_ability_loss_and_hides_the_opponents() {
+    use crate::support::game::{force_new_card_in_hand, until_end_of_turn};
+    use managym::state::{
+        effect::Modification, mana::Color, permanent::ValueChoice, zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre"]);
+    let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    s.game_mut().state.permanents[servant]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    until_end_of_turn(&mut s, servant, Modification::LoseAllAbilities);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let observation = managym::agent::observation::Observation::new(s.game(), []);
+    let mine: Vec<_> = observation
+        .agent_cards
+        .iter()
+        .filter(|card| card.zone == ZoneType::Hand)
+        .collect();
+    assert_eq!(mine.len(), 1);
+    assert_eq!(
+        mine[0].colors.as_deref(),
+        Some(["Blue".to_string(), "Red".to_string()].as_slice())
+    );
+    assert!(observation
+        .opponent_cards
+        .iter()
+        .all(|card| card.zone != ZoneType::Hand || card.colors.is_none()));
+}
