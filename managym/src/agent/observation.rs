@@ -3144,7 +3144,6 @@ impl Observation {
     }
 }
 
-/// A ward cost's mana value; 0 without ward and for a ward paid in life.
 /// Every card-like object a board shows, whichever record holds it.
 pub(crate) fn object_records<'a>(
     agent_cards: &'a [CardData],
@@ -3189,6 +3188,7 @@ pub(crate) fn object_records<'a>(
         }))
 }
 
+/// A ward cost's mana value; 0 without ward and for a ward paid in life.
 pub(super) fn ward_value(cost: Option<&PaymentCost>) -> i32 {
     cost.and_then(PaymentCost::mana)
         .map_or(0, |cost| i32::from(cost.mana_value))

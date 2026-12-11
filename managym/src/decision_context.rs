@@ -12,6 +12,7 @@ use crate::{
     agent::{
         ability_description::{cost_description, effects_description, predicate_description},
         action::AgentError,
+        continuation::hybrid_codes,
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
     },
@@ -22,7 +23,7 @@ use crate::{
         RetargetView, StackRenderId, SubjectRef,
     },
     flow::{
-        decision::{Decision, ResolutionRef},
+        decision::{Decision, DecisionKind},
         game::{Game, PendingChoice},
         payment::{CostComponent, Help},
         retarget::Retargeted,
@@ -30,26 +31,16 @@ use crate::{
     state::{
         card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
-        mana::{Color, ManaCost},
+        mana::ManaCost,
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
     },
 };
 
 fn cost_symbols(cost: &ManaCost) -> String {
-    let mut hybrid: Vec<[u8; 2]> = cost
-        .hybrid
-        .iter()
-        .map(|pair| pair.map(|color| color as u8))
-        .collect();
-    hybrid.extend(
-        cost.monocolored_hybrid()
-            .iter()
-            .map(|&color| [Color::Generic as u8, color as u8]),
-    );
     mana_symbols(
         cost.cost.map(u32::from),
-        &hybrid,
+        &hybrid_codes(cost),
         cost.phyrexian,
         cost.phyrexian_any,
     )
@@ -551,30 +542,11 @@ impl Game {
         view.pending = self.pending_lines(viewer)?;
         // A mana ability being paid for names itself and its own cost (CR
         // 605.3a); the spell or ability it pays toward waits underneath.
-        let mana_activation = self
-            .resolution_continuation()
-            .into_iter()
+        let mana_activation = holder
+            .suspended
+            .iter()
             .rev()
-            .find_map(|part| match part {
-                ResolutionRef::Decision(Decision::ManaUpfront {
-                    permanent,
-                    tap_remaining,
-                    sacrifice_remaining,
-                    ..
-                }) => {
-                    // Taps are chosen before sacrifices; the count is the current one.
-                    let remaining = if *tap_remaining > 0 {
-                        *tap_remaining
-                    } else {
-                        *sacrifice_remaining
-                    };
-                    Some((
-                        self.target_reference(Target::Permanent(*permanent), viewer),
-                        (remaining > 0).then_some(remaining),
-                    ))
-                }
-                _ => None,
-            });
+            .find(|suspended| suspended.kind == DecisionKind::ManaUpfront);
         let program = [
             ProgramHolder::PlacingTrigger,
             ProgramHolder::Announcement,
@@ -604,7 +576,7 @@ impl Game {
                 .or_else(|| live(reference).map(|(_, view)| view))
         };
         let source = mana_activation
-            .map(|(source, _)| source)
+            .map(|activation| activation.source)
             .or_else(|| program.map(|program| program.source));
         if let Some(reference) = source {
             let profile = program.map_or(0, |program| program.spell_profile);
@@ -638,7 +610,7 @@ impl Game {
         }
         view.chosen_mode = RequiredNullable(
             mana_activation
-                .and_then(|(_, remaining)| remaining)
+                .and_then(|activation| activation.count)
                 .or_else(|| program.and_then(|p| p.picks_owed.or(p.mode)))
                 .map(|mode| mode as u32),
         );

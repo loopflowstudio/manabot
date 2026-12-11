@@ -356,18 +356,23 @@ impl ContinuationFrame {
         self.cost = Some(cost.cost);
         self.phyrexian = cost.phyrexian;
         self.phyrexian_any = cost.phyrexian_any;
-        self.hybrid = cost
-            .hybrid
-            .iter()
-            .map(|pair| [pair[0] as u8, pair[1] as u8])
-            .collect();
-        self.hybrid.extend(
+        self.hybrid = hybrid_codes(cost);
+        self.lesson = !cost.purpose.is_resolving();
+    }
+}
+
+/// A cost's hybrid pips as color pairs; a monocolored hybrid pairs with
+/// generic.
+pub(crate) fn hybrid_codes(cost: &ManaCost) -> Vec<[u8; 2]> {
+    cost.hybrid
+        .iter()
+        .map(|pair| pair.map(|color| color as u8))
+        .chain(
             cost.monocolored_hybrid()
                 .iter()
                 .map(|&color| [crate::state::mana::Color::Generic as u8, color as u8]),
-        );
-        self.lesson = !cost.purpose.is_resolving();
-    }
+        )
+        .collect()
 }
 
 /// The damage that fired a "whenever this deals damage" trigger, or zero for

@@ -552,9 +552,6 @@ impl Game {
         if let Some(suspended) = caller {
             for part in suspended.continuation() {
                 parent_source = self.read_suspended(part, viewer, holder, parent_source);
-                if matches!(part, ResolutionRef::Decision(_)) {
-                    holder.step = HolderStep::Obligation;
-                }
             }
         }
 
@@ -569,9 +566,6 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for part in suspended.continuation() {
                 parent_source = self.read_suspended(part, viewer, holder, parent_source);
-                if matches!(part, ResolutionRef::Decision(_)) {
-                    holder.step = HolderStep::Obligation;
-                }
             }
         }
 
@@ -615,6 +609,7 @@ impl Game {
                 };
                 suspended.paying_object = source.or(parent_source);
                 holder.suspended.push(suspended);
+                holder.step = HolderStep::Obligation;
                 source
             }
         }
