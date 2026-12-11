@@ -2882,6 +2882,22 @@ fn player_value_description(
     }
 }
 
+/// Whether a modal effect only picks which color of one mana to add.
+fn any_color_choice(options: &[Vec<Effect>]) -> bool {
+    let choices: Option<Vec<Mana>> = options
+        .iter()
+        .map(|option| match option.as_slice() {
+            [Effect::AddMana {
+                mana,
+                amount: EffectValue::Fixed(1),
+                until_end_of_combat: false,
+            }] => Some(mana.clone()),
+            _ => None,
+        })
+        .collect();
+    choices.is_some_and(|choices| mana_choices_description(&choices) == "any color")
+}
+
 pub(crate) fn mana_description(mana: &Mana) -> String {
     let mut text = mana_symbols(mana);
     describe_mana_classes(mana, &mut text);
@@ -3836,6 +3852,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::Owner => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
+        ChooseOne { options } if any_color_choice(options) => "Add one mana of any color".into(),
         ChooseOne { options } => format!(
             "Choose one — {}",
             options
@@ -4369,7 +4386,7 @@ fn ability_cost_modification_description(modifier: &CostModification) -> String 
 /// An activated ability as printed: "[cost]: [effects]. [riders]" (CR 602.1).
 /// Both structs are destructured in full so a new field fails to compile until
 /// it is described.
-fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String {
+pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String {
     let ActivatedAbilityDefinition {
         costs,
         cost_modifications,
@@ -5164,6 +5181,25 @@ mod tests {
         assert_eq!(
             printed("Hopeful Initiate"),
             "Remove 2 +1/+1 counters from among creatures you control"
+        );
+    }
+
+    #[test]
+    fn a_five_color_mana_choice_reads_as_any_color() {
+        let describe = |effect| {
+            activated_ability_description(&ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![effect],
+                ..Default::default()
+            })
+        };
+        assert_eq!(
+            describe(Effect::any_color_mana()),
+            "{T}: Add one mana of any color"
+        );
+        assert_eq!(
+            describe(Effect::mana_choice(["W", "U"].map(Mana::parse))),
+            "{T}: Choose one — Add {W}; or Add {U}"
         );
     }
 

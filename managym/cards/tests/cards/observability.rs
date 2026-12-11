@@ -4674,6 +4674,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         hexproof_from => [FactOccurrence(FactKind::EffectProgram)],
         protection_from => [FactOccurrence(FactKind::EffectProgram)],
         abilities_lost => [column(Permanent, permanent::ABILITIES_LOST)],
+        remaining_activated_abilities => [Encoded::Excluded("v11 policy inputs are frozen")],
         face_down => [column(Permanent, permanent::FACE_DOWN)],
         attacked_this_turn => [column(Permanent, permanent::ATTACKED_THIS_TURN)],
         kicked => [column(Permanent, permanent::KICKED)],

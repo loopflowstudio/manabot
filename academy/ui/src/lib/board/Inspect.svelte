@@ -52,7 +52,7 @@
   {#if abilities.length}
     <p class="keywords">
       {#each abilities as badge}
-        <span class:granted={badge.granted} title={badge.source ?? (badge.printed ? 'Printed' : undefined)}>{badge.detail ?? badge.label}{#if badge.source}<small>{' · '}{badge.source}</small>{/if}</span>
+        <span class:granted={badge.granted} title={badge.source ?? (badge.printed ? 'Printed' : undefined)}><ManaText text={badge.detail ?? badge.label} size={12} />{#if badge.source}<small>{' · '}{badge.source}</small>{/if}</span>
       {/each}
     </p>
   {/if}

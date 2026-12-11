@@ -514,6 +514,10 @@ pub struct PermanentDetails {
     pub keyword_grants: Option<std::collections::BTreeMap<String, AbilityGrantView>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keyword_abilities: Vec<KeywordAbilityView>,
+    /// Activated abilities still had after losing abilities (CR 613.1f);
+    /// absent while the printed ones apply or nothing survives.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remaining_activated_abilities: Vec<KeywordAbilityView>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacks_despite_defender: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

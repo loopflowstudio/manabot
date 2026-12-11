@@ -14,5 +14,6 @@
 {#each runs as run, index (index)}{#if run.mana}<span class="mana"><Pips cost={run.text} {size} /></span>{:else}{run.text}{/if}{/each}
 
 <style>
-  .mana { display: inline-flex; vertical-align: -0.15em; }
+  /* The margin keeps the pip's ring off a following colon. */
+  .mana { display: inline-flex; vertical-align: -0.15em; margin-inline-end: 1px; }
 </style>
