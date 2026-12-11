@@ -44,6 +44,13 @@
 
 - Compare uninstrumented release `bench_steps` and `bench_search` (`cargo run --release --locked --manifest-path managym/Cargo.toml --example bench_steps`) against an isolated Loopflow checkout of the base on the same idle host.
 - Match Cargo package flags (`-p managym` vs workspace default `fixtures`) so feature unification stays identical across arms, and confirm game digests match byte-for-byte.
+- Before trusting local wall time or a local `engine_budget.py compare`, read
+  `uptime`: under load, unchanged search code has failed by 50%. Compare
+  `/usr/bin/time -l` instructions retired instead.
+- To rehearse CI's pairing locally, `git archive <reference>` into
+  `.runs/ref`, copy `managym/examples/curated` and both `bench_*.rs` over it,
+  build, then `scripts/engine_budget.py sample --candidate … --reference …
+  --artifact .runs/budget`.
 
 - For card-data or description changes, seeded games reach few cards. Also
   dump text on both trees: append a temporary `#[test]` to
