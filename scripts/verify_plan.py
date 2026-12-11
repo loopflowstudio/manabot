@@ -282,11 +282,15 @@ NATIVE_CAPACITIES = "tests/verify/test_native_buffer_capacities.py"
 NAMED_LAYOUT = "tests/env/test_named_observation_layout.py"
 OBSERVATION_PYTHON = (NAMED_LAYOUT, NATIVE_CAPACITIES)
 BROAD_RUST = (rust_binary("rules_tests"), rust_binary("conformance_tests"), VECTOR)
+MODULE_HYGIENE = "tests/infra/test_module_hygiene.py"
+PUBLIC_API = "tests/test_public_api_contract.py"
 BROAD_PYTHON = (
     VECTOR_SNAPSHOTS,
     "tests/env/test_observation.py",
     "tests/infra/test_ci_selection.py",
+    MODULE_HYGIENE,
     "tests/model/test_prepare_rows.py",
+    PUBLIC_API,
 )
 CONTEXT_DOCS = "tests/infra/test_context_docs.py"
 RULINGS_CENSUS = "tests/infra/test_rulings_census.py"
@@ -339,6 +343,7 @@ PYTHON_WITHOUT_EXTENSION = {
     CONTEXT_DOCS,
     EXTERNAL_CENSUS,
     JUDGE_QA_CENSUS,
+    MODULE_HYGIENE,
     RULINGS_CENSUS,
     "tests/infra/test_ci_selection.py",
     "tests/infra/test_release.py",
@@ -371,10 +376,17 @@ PYTHON_CHECKS = {
     ),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
-    "manabot/env/observation.py": ("tests/env/test_observation.py", NAMED_LAYOUT),
+    "manabot/env/observation.py": (
+        "tests/env/test_observation.py",
+        NAMED_LAYOUT,
+        MODULE_HYGIENE,
+        PUBLIC_API,
+    ),
     "manabot/policy/prepare.py": (
         "tests/model/test_prepare_rows.py",
         "tests/model/test_policy_input_rejection.py",
+        MODULE_HYGIENE,
+        PUBLIC_API,
     ),
     "scripts/card_tests.py": (
         "tests/infra/test_bench_card_rebuild.py",
@@ -642,6 +654,8 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         rust.update(BROAD_RUST)
     if selected_jobs & {"python_unit", "integration"}:
         python.update(BROAD_PYTHON)
+    elif selected_jobs & {"academy_integration", "protocol_v1"}:
+        python.add(MODULE_HYGIENE)
     if check := card_check(
         root, cards, card_sources, card_binaries, all_targets=all_card_targets
     ):

@@ -788,7 +788,7 @@ fn melek_copies_a_targetless_sorcery_at_normal_cast_timing() {
     let copy = top_spell(&s);
     assert_eq!(copy.controller, PlayerId(0));
     assert_eq!(s.game().state[copy.object].kind(), ObjectKind::Copy);
-    assert!(copy.targets.is_empty());
+    assert!(copy.answers.chosen.is_empty());
     assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 1);
     s.assert_zone_size(0, ZoneType::Hand, 0);
     let target = Target::StackSpell(copy.object);

@@ -480,8 +480,11 @@ mod tests {
             .push_spell_to_stack(
                 game.latest_appearance(card).unwrap(),
                 caster,
-                targets,
-                indices,
+                crate::state::stack_object::TargetAnswers {
+                    chosen: targets,
+                    clauses: indices,
+                    divisions: Vec::new(),
+                },
                 Default::default(),
             )
             .unwrap()

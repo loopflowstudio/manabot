@@ -104,8 +104,20 @@ The opponent's hand and both library orders are absent, not masked later.
   produce byte-identical observations. Changing unseen names can change a
   revealed card's `PublicId` and slot for a particular seed. Across seeds,
   their distribution is independent of the unseen names in a closed list.
-- The same observation feeds the policy tensor, the LLM text and Academy. A
-  mechanic that reaches one reaches all three in the same change
+- Native `DecisionView` (`Game::try_decision_view`) is the viewer-safe
+  structured authority built directly from `Game`: the visible board, typed
+  current decision holder (`DecisionHolder`), public pending programs
+  (stack-entry answers, delayed triggers, and scheduled turns/phases), and
+  legal `ActionOption` offers, without allocating v11 continuation frames or
+  history buffers. The built-in heuristic and Academy's decision context and
+  surface projection read it; `Observation` wraps that same board and offers
+  with v11 continuation and history buffers for `0.3.x` policy inputs, LLM
+  decision text and published APIs. An out-of-bounds viewer fails
+  closed with an error, a non-acting viewer sees public board state with
+  `DecisionHolder::Waiting`, empty offers, and no private continuation details,
+  and a terminal game sees `DecisionHolder::GameOver` with empty offers.
+- A mechanic that reaches the engine's viewer projection reaches policy inputs,
+  LLM text, and Academy in the same change
   ([observations and the policy network](observation-and-model.md)).
 
 Consumers read the encoded arrays by name; see
@@ -819,11 +831,17 @@ selector.reset()  # clear step-local declaration plans before the next game
 `select_action` returns an index into the live observation's legal offers and
 rejects an empty action space. A positive `max_actions=N` restricts the
 selector to the first N offers, as does `"heuristic:<N>"` for a built-in seat.
+Built-in `"heuristic"` seats step directly from native `DecisionView` without
+allocating v11 `Observation` or `ContinuationFrame` buffers. `select_action(obs)`
+remains available on `0.3.x` for live `Observation` values returned by `Env`
+(which carry their live typed decision holder); passing an observation
+reconstructed through `Observation.from_json(...)` raises `ValueError`.
 Use `--opponent heuristic` to evaluate a compatible checkpoint.
 [Local evaluation](evaluation.md#quick-local-evaluation)
 
-**What the chooser sees.** The selector reads the live viewer observation,
-including offer focus, continuation, battlefield, stack and turn state.
+**What the chooser sees.** The selector reads the chooser's native
+`DecisionView` — offer focus, typed decision holder, pending programs,
+battlefield, stack and turn state.
 Closed decklists and control effects follow the chooser's native visibility.
 Opponent hand counts and open mana inform combat risk. Public card definitions
 supply profiles for the front, Adventure, Omen and back-face casts. Face-down
@@ -4885,12 +4903,26 @@ the `AbilityResolved` count.
 
 **Coverage.** The inventory checks every field of `TurnData`, `PlayerData`,
 `PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData` and
-`SpellData`. Five fields are deliberately omitted. Scene shows live zones, the
-unseen pool and the remaining sideboard, so it omits initial main and sideboard
-counts. Permanent and keyword counter timestamps are inputs to layer evaluation.
-The legacy `CardData.x` field is empty on non-stack cards. Tests check the admitted
-vocabulary for every object history bit and project each player history bit
-in isolation for both the current and previous turn.
+`SpellData`. Five per-record fields are deliberately omitted: Scene shows live
+zones, the unseen pool and the remaining sideboard, so it omits initial main
+and sideboard counts; permanent and keyword counter timestamps are inputs to
+layer evaluation; and the legacy `CardData.x` field is empty on non-stack
+cards.
+
+Scene also intentionally omits v11's flat `recent_events` buffer
+(`policy_history`) and legacy `decision_memory`, leaving both the 20-column
+(`card_frames=False`) and 47-column (`card_frames=True`) layouts unchanged.
+Rules-relevant turn and card history is already carried by `HistoryReads`-gated
+Scene node programs and `Answers` edges. Cross-turn opponent inference belongs
+to Track 2's viewer-safe public fact log (`public_facts`) and hand-belief
+models ([belief and memory](belief-and-memory.md)), avoiding the v11
+`recent_events` restriction on exact-quota two-seat batch cuts
+([batch boundaries](learning.md)) and legacy `decision_memory`'s
+dispatch-dependent pass visibility. That omission rests on the v11
+`recent_events=False` null (no Scene event-suffix run has been measured; adding
+event nodes later would change Scene checkpoint layouts). Tests check the
+admitted vocabulary for every object history bit and project each player
+history bit in isolation for both the current and previous turn.
 [Scene field inventory](../managym/src/scene/coverage.rs)
 
 When a 0.3.x checkpoint rebinds, a new one-token flag such as
@@ -5482,6 +5514,7 @@ shuffles.
 | --- | --- |
 | Turn, priority, stack, combat | [`managym/src/flow/`](../managym/src/flow/) |
 | Decisions and forced play | `Game::tick`, `publish_action_space` in [`flow/tick.rs`](../managym/src/flow/tick.rs) |
+| Decision view | `Game::try_decision_view` in [`decision_view.rs`](../managym/src/decision_view.rs) |
 | Observations | `Observation::for_player` in [`agent/observation.rs`](../managym/src/agent/observation.rs) |
 | Env, fork, determinize | [`agent/env.rs`](../managym/src/agent/env.rs), [`flow/search.rs`](../managym/src/flow/search.rs) |
 | Batched games | [`agent/vector_env.rs`](../managym/src/agent/vector_env.rs), [`manabot/env/failures.py`](../manabot/env/failures.py) |

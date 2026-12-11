@@ -17,6 +17,8 @@ from scripts.public_api import (
     ROOT,
     Contract,
     Symbol,
+    check_export_declarations,
+    declared_export_modules,
     deprecated_stub_lines,
     main,
     native_exports,
@@ -79,6 +81,26 @@ def test_published_symbols_come_from_their_defining_module() -> None:
                 assert value.__module__ == mod, (
                     f"{mod}.{name} is defined in {value.__module__}"
                 )
+
+
+def test_published_symbols_avoid_scene_transition_prefix() -> None:
+    """Published APIs name steady-state concepts, not the retiring Scene prefix."""
+    offenders: list[str] = []
+    for mod in PUBLIC_MODULES:
+        module = import_module(mod)
+        for name in module.__all__:
+            value, warned = resolve(module, name)
+            if warned or getattr(value, "__deprecated__", False):
+                continue
+            if name.lower().startswith("scene"):
+                offenders.append(f"{mod}.{name}")
+    for name, symbol in native_exports().items():
+        if not symbol.deprecated and name.lower().startswith("scene"):
+            offenders.append(f"managym.{name}")
+    assert offenders == [], (
+        "Published APIs must not add Scene-prefixed names; name for the steady state: "
+        + ", ".join(offenders)
+    )
 
 
 def test_stub_comments_mark_only_the_deprecated_declaration() -> None:
@@ -160,18 +182,25 @@ def test_readme_lists_the_published_exports() -> None:
 
 def test_only_published_modules_declare_exports() -> None:
     paths = {Path(*mod.split(".")).with_suffix(".py") for mod in PUBLIC_MODULES}
-    found = {
-        p.relative_to(ROOT)
-        for p in (ROOT / "manabot").rglob("*.py")
-        if "__all__" in (source := p.read_text())
-        and any(
-            isinstance(n, ast.Name)
-            and n.id == "__all__"
-            and isinstance(n.ctx, ast.Store)
-            for n in ast.walk(ast.parse(source))
-        )
-    }
-    assert found == paths
+    assert declared_export_modules(ROOT) == paths
+
+
+def test_check_export_declarations_rejects_internal_all(tmp_path: Path) -> None:
+    for mod in PUBLIC_MODULES:
+        path = tmp_path.joinpath(*mod.split(".")).with_suffix(".py")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("__all__ = []\n")
+    check_export_declarations(tmp_path)
+
+    internal = tmp_path / "manabot/recipes/internal_only.py"
+    internal.parent.mkdir(parents=True, exist_ok=True)
+    internal.write_text("__all__ = ['foo']\n")
+    with pytest.raises(
+        ValueError,
+        match=r"Internal modules off PUBLIC_MODULES must not declare __all__: "
+        r"manabot/recipes/internal_only\.py",
+    ):
+        check_export_declarations(tmp_path)
 
 
 @pytest.mark.parametrize(

@@ -80,7 +80,7 @@ fn cr_115_5_retarget_can_point_at_the_resolving_redirect_or_fork() {
         assert_eq!(offered_targets(&s).contains(&cancel), retargeter == "Fork");
         assert!(s.choose_target(resolving));
         assert_eq!(zone_of(&s, retargeter_card), Some(ZoneType::Graveyard));
-        assert_eq!(top_spell(&s).targets, [resolving]);
+        assert_eq!(top_spell(&s).answers.chosen, [resolving]);
         resolve_top(&mut s);
         if retargeter == "Fork" {
             assert_eq!(zone_of(&s, cancel_card), Some(ZoneType::Stack));
@@ -163,7 +163,10 @@ fn redirect_keeps_the_announced_mode_and_an_unreplaceable_target() {
         move_card(&mut missing, card, ZoneType::Graveyard);
     }
     resolve_top(&mut missing);
-    assert_eq!(top_spell(&missing).targets, [Target::Permanent(angel)]);
+    assert_eq!(
+        top_spell(&missing).answers.chosen,
+        [Target::Permanent(angel)]
+    );
     resolve_top(&mut missing);
     assert_eq!(zone_of(&missing, charm), Some(ZoneType::Graveyard));
 
@@ -239,7 +242,7 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
         crate::support::play::choose(&mut unchanged, |a| matches!(a, Action::Decline { .. }));
     }
     assert_eq!(
-        top_spell(&unchanged).targets,
+        top_spell(&unchanged).answers.chosen,
         [Target::Permanent(bear), Target::Permanent(elves)]
     );
     let mut one_changed = s.clone();
@@ -247,7 +250,7 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
     assert!(one_changed.choose_target(player));
     crate::support::play::choose(&mut one_changed, |a| matches!(a, Action::Decline { .. }));
     assert_eq!(
-        top_spell(&one_changed).targets,
+        top_spell(&one_changed).answers.chosen,
         [player, Target::Permanent(elves)]
     );
     assert!(s.choose_target(Target::Permanent(elves)));
@@ -291,7 +294,7 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
     assert!(retarget.keep.is_none());
     assert!(s.choose_target(Target::Permanent(bear)));
     assert_eq!(
-        top_spell(&s).targets,
+        top_spell(&s).answers.chosen,
         [Target::Permanent(elves), Target::Permanent(bear)]
     );
     settle(&mut s);

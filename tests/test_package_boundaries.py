@@ -250,6 +250,7 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.threads",
     "manabot.recipes.tla_trophy_pools",
     "manabot.recipes.tla_trophy_cohort",
+    "manabot.recipes.limited_pools",
     *(
         f"manabot.tactics.{path.stem}"
         for path in sorted((REPO_ROOT / "manabot/tactics").glob("*.py"))

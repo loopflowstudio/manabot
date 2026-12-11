@@ -790,11 +790,11 @@ fn fork_keeps_x_target_count_and_division_without_casting_the_copy() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     let copy = top_spell(&s);
     assert_eq!(
-        copy.targets,
+        copy.answers.chosen,
         [Target::Player(PlayerId(0)), Target::Permanent(giant)]
     );
     assert_eq!(copy.x, 3);
-    assert_eq!(copy.target_divisions, [2, 1]);
+    assert_eq!(copy.answers.divisions, [2, 1]);
     assert_eq!(copy.controller, PlayerId(0));
     assert_eq!(s.game().state[copy.object].owner, PlayerId(0));
     assert_eq!(s.game().state[copy.object].kind(), ObjectKind::Copy);

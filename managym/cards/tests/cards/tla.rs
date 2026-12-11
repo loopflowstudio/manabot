@@ -3146,7 +3146,7 @@ fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneTyp
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     }
     let counterspell = top_spell(&s).object;
-    assert_eq!(top_spell(&s).targets, [target]);
+    assert_eq!(top_spell(&s).answers.chosen, [target]);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert_eq!(zone_of(&s, solstice), Some(destination));
     let events = s.game_mut().drain_events();
@@ -16754,7 +16754,10 @@ fn redirect_lightning_rechecks_legal_replacements_without_changing_an_unreplacea
             original
         };
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-        assert_eq!(top_spell(&s).targets, vec![Target::Permanent(expected)]);
+        assert_eq!(
+            top_spell(&s).answers.chosen,
+            vec![Target::Permanent(expected)]
+        );
         settle(&mut s);
         assert_eq!(
             s.game().state.permanents[replacement].is_none(),
@@ -17184,7 +17187,7 @@ fn boiling_rock_rioter_departed_graveyard_target() {
         assert!(s.choose_target(target));
         let payer = card_of(&s, payer);
         select_card(&mut s, payer);
-        assert_eq!(top_activation(&s).targets, [target]);
+        assert_eq!(top_activation(&s).answers.chosen, [target]);
     }
     let [bottom, top] = s.game().state.stack_objects.as_slice() else {
         panic!("both activations should be on the stack");
@@ -17234,7 +17237,7 @@ fn boiling_rock_rioter_departed_graveyard_target() {
     assert!(s.game().state.object(graveyard_object).is_err());
     assert_eq!(top_activation(&s).id, bottom);
     assert_eq!(
-        top_activation(&s).targets,
+        top_activation(&s).answers.chosen,
         [target],
         "rules retain the exact target"
     );

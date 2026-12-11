@@ -721,11 +721,9 @@ pub enum DivisionParent {
     /// back once this clause is assigned.
     Trigger {
         player: PlayerId,
-        /// The divided clause being assigned.
-        requirement: usize,
-        chosen: Vec<Target>,
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        divisions: Vec<i32>,
+        /// `clause` is the divided clause being assigned.
+        #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_trigger")]
+        targets: TargetAnnouncement,
     },
 }
 
@@ -740,25 +738,25 @@ impl DivisionParent {
 
     pub(crate) fn chosen(&self) -> &[Target] {
         match self {
-            Self::Spell(targeting) => &targeting.targets.chosen,
-            Self::Activation(targeting) => &targeting.targets.chosen,
-            Self::Trigger { chosen, .. } => chosen,
+            Self::Spell(targeting) => &targeting.targets.answers.chosen,
+            Self::Activation(targeting) => &targeting.targets.answers.chosen,
+            Self::Trigger { targets, .. } => &targets.answers.chosen,
         }
     }
 
     pub(crate) fn divisions(&self) -> &[i32] {
         match self {
-            Self::Spell(targeting) => &targeting.targets.divisions,
-            Self::Activation(targeting) => &targeting.targets.divisions,
-            Self::Trigger { divisions, .. } => divisions,
+            Self::Spell(targeting) => &targeting.targets.answers.divisions,
+            Self::Activation(targeting) => &targeting.targets.answers.divisions,
+            Self::Trigger { targets, .. } => &targets.answers.divisions,
         }
     }
 
     pub(crate) fn divisions_mut(&mut self) -> &mut Vec<i32> {
         match self {
-            Self::Spell(targeting) => &mut targeting.targets.divisions,
-            Self::Activation(targeting) => &mut targeting.targets.divisions,
-            Self::Trigger { divisions, .. } => divisions,
+            Self::Spell(targeting) => &mut targeting.targets.answers.divisions,
+            Self::Activation(targeting) => &mut targeting.targets.answers.divisions,
+            Self::Trigger { targets, .. } => &mut targets.answers.divisions,
         }
     }
 }

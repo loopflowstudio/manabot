@@ -5969,8 +5969,7 @@ mod tests {
             .push_spell_to_stack(
                 game.latest_appearance(bolt).unwrap(),
                 opponent,
-                vec![],
-                vec![],
+                Default::default(),
                 Default::default(),
             )
             .unwrap()

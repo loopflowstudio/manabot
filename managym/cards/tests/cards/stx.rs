@@ -1064,7 +1064,7 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     let copy = teach.departed.as_ref().expect("trigger retains the copy");
     let copied = copy.spell().expect("trigger retains a spell copy");
     assert_eq!(copied.spell.object, spell);
-    assert_eq!(copied.spell.targets, [Target::Permanent(aerialist)]);
+    assert_eq!(copied.spell.answers.chosen, [Target::Permanent(aerialist)]);
     assert!(copied.spell.spent.mana().is_empty());
     assert_eq!(s.game().state.spell_lki[&spell].spent.total(), 1);
     let copy = std::sync::Arc::downgrade(copy);
