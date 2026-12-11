@@ -9503,3 +9503,27 @@ fn rok_tahk_makes_murf_and_gives_creatures_a_double_green_mana_ability() {
     assert!(tapped(&s, ogre));
     assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 2);
 }
+
+/// Sunburst counts colors, not mana: colorless adds no counter, a repeated
+/// color adds one, and a larger X only lets more colors be spent.
+#[test]
+fn engineered_explosives_enters_with_a_charge_counter_per_color_spent() {
+    for (pool, charge) in [("C", 0), ("WW", 1), ("WUB", 3), ("WUBRGC", 5)] {
+        let mut s = five_color_setup(&["Engineered Explosives"]);
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Engineered Explosives");
+        let x = format!("X = {}", pool.len());
+        let frame = s.game().semantic_decision_frame().unwrap();
+        let index = frame.offers.iter().position(|offer| offer.label == x).unwrap();
+        s.step_action(index);
+        for _ in 0..16 {
+            if s.game().state.suspended_decision.is_none() {
+                break;
+            }
+            crate::support::play::spend_named(&mut s, |label| label.starts_with("Spend"));
+        }
+        settle(&mut s);
+        let bomb = permanent_named(&s, "Engineered Explosives");
+        assert_eq!(counters_of(&s, bomb, CounterKind::Charge), charge, "{pool}");
+    }
+}
