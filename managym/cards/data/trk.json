@@ -586,6 +586,58 @@
     "text_box": "Return target creature an opponent controls to its owner's hand.\nBeam me up {3}{U} (You may cast this card from your graveyard for {3}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.federation_outpost",
+    "scryfall_id": "02e368bd-ece8-4201-8d1a-4c5287d5cfee",
+    "name": "Federation Outpost",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "SourceTapped"},
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": {
+            "Modes": {
+              "modes": [[{"effect": "GainLife", "amount": 2}], [{"effect": "Surveil", "count": 1}]]
+            }
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{W}"}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• You gain 2 life.\n• Surveil 1.\n{T}: Add {W}."
+  },
+  {
     "key": "trk.federation_probe",
     "scryfall_id": "f988ba84-fc78-41a2-b2f2-eebf78cee591",
     "name": "Federation Probe",
@@ -1052,6 +1104,72 @@
     "text_box": "Flying, vigilance\nWhenever you face a dilemma, put a +1/+1 counter on this creature. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.nivar_science_academy",
+    "scryfall_id": "a785dcd0-2df5-4d31-a01a-61fa7a1f1806",
+    "name": "Ni'Var Science Academy",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "SourceTapped"},
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {
+                      "select": "Target",
+                      "zones": ["Battlefield"],
+                      "card_type": "Creature"
+                    },
+                    "modification": {"AddKeywords": ["flying"]},
+                    "duration": "EndOfTurn"
+                  }
+                ],
+                [{"effect": "Surveil", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{U}"}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• Target creature gains flying until end of turn.\n• Surveil 1.\n{T}: Add {U}."
+  },
+  {
     "key": "trk.oberth_class_starship",
     "scryfall_id": "7efe3788-ecf7-4b56-8970-bc324092941c",
     "name": "Oberth-Class Starship",
@@ -1270,6 +1388,78 @@
     "text_box": "Distribute two +1/+1 counters among one or two target creatures.\nBeam me up {2}{W} (You may cast this card from your graveyard for {2}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.q_continuum",
+    "scryfall_id": "cd424080-e8ad-4a56-a820-20d8534fba31",
+    "name": "Q Continuum",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "SourceTapped"},
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {
+                      "select": "Target",
+                      "zones": ["Battlefield"],
+                      "card_type": "Creature"
+                    },
+                    "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+                    "duration": "EndOfTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"AddKeywords": ["vigilance"]},
+                    "duration": "EndOfTurn"
+                  }
+                ],
+                [{"effect": "Surveil", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{G}"}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• Target creature gets +1/+1 and gains vigilance until end of turn.\n• Surveil 1.\n{T}: Add {G}."
+  },
+  {
     "key": "trk.qonos",
     "scryfall_id": "f1558d93-8a8a-45e0-bcdc-e6cd42f716dc",
     "name": "Qo'noS",
@@ -1300,6 +1490,61 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "trk.quarks_bar",
+    "scryfall_id": "8422ee4a-9845-429d-bda8-74852168dcba",
+    "name": "Quark's Bar",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "SourceTapped"},
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}],
+                [{"effect": "Surveil", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{R}"}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• This land deals 1 damage to each opponent.\n• Surveil 1.\n{T}: Add {R}."
   },
   {
     "key": "trk.risa",
@@ -1914,6 +2159,73 @@
       }
     ],
     "text_box": "Reach, vigilance\nStrange new worlds — The Traveler's power is equal to the number of differently named lands you control."
+  },
+  {
+    "key": "trk.the_unicomplex",
+    "scryfall_id": "4c881efb-d55b-45fe-9e5a-8a61aec6fbbb",
+    "name": "The Unicomplex",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "SourceTapped"},
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "Move",
+                    "library_end": "Top",
+                    "what": {
+                      "select": "Target",
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "card_type": "Creature"
+                    },
+                    "to": "Library"
+                  }
+                ],
+                [{"effect": "Surveil", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{B}"}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• Put target creature card from your graveyard on top of your library.\n• Surveil 1.\n{T}: Add {B}."
   },
   {
     "key": "trk.theres_coffee_in_that_nebula",

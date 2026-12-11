@@ -6,7 +6,10 @@ use crate::support::{
         move_to_hand, pin_library_top, plant_in_graveyard, set_counters, until_end_of_turn,
         Scenario,
     },
-    inspect::{counters_of, has_action, now, offered_cards, tapped},
+    inspect::{
+        counters_of, has_action, keywords, library_top, now, observed, offered_cards,
+        permanent_named, permanent_of, tapped,
+    },
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, castable, choose, choose_mode,
         enter_and_settle, offers_ability, pass_until, play_land, resolve_top, select_card, settle,
@@ -1577,4 +1580,147 @@ fn subcommander_t_pol_counters_activated_and_triggered_abilities() {
         s.assert_life(0, 20);
         s.assert_zone_size(0, ZoneType::Hand, hand);
     }
+}
+
+// "Enters untapped" lands (CR 603.2, 110.5).
+
+const UNTAPPED_LANDS: [(&str, &str); 5] = [
+    ("Federation Outpost", "W"),
+    ("Ni'Var Science Academy", "U"),
+    ("Q Continuum", "G"),
+    ("Quark's Bar", "R"),
+    ("The Unicomplex", "B"),
+];
+
+#[test]
+fn an_untapped_land_enters_untapped_triggers_only_with_two_other_lands() {
+    for (land, colors) in UNTAPPED_LANDS {
+        tapped_dual_land_pays_either_color(land, colors, |s, _| {
+            assert!(s.game().state.stack_objects.is_empty(), "{land}");
+        });
+        for others in 0..3 {
+            let mut s = five_color_unfunded_setup(&[land]);
+            force_lands(&mut s, 0, "Forest", others);
+            force_lands(&mut s, 1, "Island", 2);
+            let entered = play_land(&mut s, land);
+            assert_eq!(tapped(&s, entered), others < 2, "{land} with {others}");
+            assert_eq!(
+                s.action_space().kind == ActionSpaceKind::Modal,
+                others >= 2,
+                "{land} with {others}"
+            );
+        }
+    }
+}
+
+/// Play `land` onto two Forests and take its first bullet.
+fn untapped_land(land: &str, extra: &[&str]) -> (Scenario, PermanentId) {
+    let names: Vec<&str> = [land].iter().chain(extra).copied().collect();
+    let mut s = five_color_unfunded_setup(&names);
+    force_lands(&mut s, 0, "Forest", 2);
+    for name in extra {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let entered = play_land(&mut s, land);
+    (s, entered)
+}
+
+#[test]
+fn each_untapped_land_has_its_own_first_bullet() {
+    let (mut s, _) = untapped_land("Federation Outpost", &[]);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    s.assert_life(0, 22);
+
+    let (mut s, _) = untapped_land("Quark's Bar", &[]);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 19);
+
+    for (land, keyword, size) in [
+        ("Ni'Var Science Academy", Keyword::Flying, (1, 1)),
+        ("Q Continuum", Keyword::Vigilance, (2, 2)),
+    ] {
+        let (mut s, _) = untapped_land(land, &["Llanowar Elves"]);
+        let elves = permanent_named(&s, "Llanowar Elves");
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert!(keywords(&s, elves).has(keyword), "{land}");
+        let seen = observed(&s, elves);
+        assert_eq!((seen.power, seen.toughness), size, "{land}");
+    }
+
+    let mut s = five_color_unfunded_setup(&["The Unicomplex", "Llanowar Elves"]);
+    force_lands(&mut s, 0, "Forest", 2);
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    play_land(&mut s, "The Unicomplex");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, elves));
+}
+
+#[test]
+fn the_unicomplex_can_still_surveil_with_no_creature_card() {
+    let (mut s, _) = untapped_land("The Unicomplex", &[]);
+    let top = library_top(&s, 0);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(offered_cards(&s).is_empty());
+    assert!(s.game().state.stack_objects.is_empty(), "{top:?}");
+}
+
+#[test]
+fn tapping_the_land_for_mana_does_not_undo_its_trigger() {
+    let mut s = five_color_unfunded_setup(&["Quark's Bar", "Shock"]);
+    force_lands(&mut s, 0, "Forest", 2);
+    let bar = play_land(&mut s, "Quark's Bar");
+    choose_mode(&mut s, 0);
+    cast(&mut s, "Shock");
+    target_opponent(&mut s);
+    assert!(tapped(&s, bar));
+    settle(&mut s);
+    s.assert_life(1, 20 - 2 - 1);
+}
+
+// Whether the land entered untapped is read as it enters, whatever decided it.
+#[test]
+fn entry_effects_decide_whether_an_untapped_land_triggers() {
+    let (s, bar) = untapped_land("Quark's Bar", &["Zhao, the Moon Slayer"]);
+    assert!(tapped(&s, bar));
+    assert!(s.game().state.stack_objects.is_empty());
+
+    // With no other land, "enters tapped" and "enters untapped" both apply and
+    // the order decides (CR 616.1).
+    let mut outcomes = [false; 2];
+    for first in 0..2 {
+        let mut s = five_color_unfunded_setup(&["Quark's Bar", "The Wandering Minstrel"]);
+        s.force_permanent_on_battlefield(0, "The Wandering Minstrel");
+        let id = move_to_hand(&mut s, "Quark's Bar");
+        choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+        choose_mode(&mut s, first);
+        let bar = permanent_of(&s, now(&s, id)).expect("land entered");
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::Modal,
+            !tapped(&s, bar)
+        );
+        outcomes[first] = tapped(&s, bar);
+    }
+    assert_ne!(outcomes[0], outcomes[1]);
+}
+
+#[test]
+fn untapped_lands_do_not_count_their_simultaneous_entrants() {
+    crate::support::cards::slow_lands_ignore_simultaneous_entrants([
+        "Federation Outpost",
+        "Quark's Bar",
+    ]);
+    crate::support::cards::slow_lands_ignore_simultaneous_entrants([
+        "Ni'Var Science Academy",
+        "Q Continuum",
+    ]);
+    crate::support::cards::slow_lands_ignore_simultaneous_entrants([
+        "The Unicomplex",
+        "Quark's Bar",
+    ]);
 }
