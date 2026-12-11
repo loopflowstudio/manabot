@@ -1,6 +1,6 @@
 # Plan: Small-Model Scene ExIt vs Pure-RL (`small_exit`)
 
-Status: **DESIGN ONLY** — do not rent GPUs or launch training until Jack approves the design and sibling task `15c5b2` merges to `main`.
+Status: **APPROVED (Colab-only)** — run all stages on Colab (`colab-g4-s8` preferred, `colab-l4-4x-s2` fallback; do NOT rent RunPod). Launch Stage 1 `u400` pure-RL anchors immediately while PR #1013 (`15c5b2`) finishes CI/merge.
 
 ## Stage 0 — Prerequisites (before launching)
 1. Wait for sibling task `15c5b2` (Scene search parity) to merge to `main`, then `lf sync main`.
