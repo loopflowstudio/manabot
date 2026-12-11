@@ -7637,3 +7637,81 @@ fn peace_in_our_time_wins_at_twelve_counters_and_not_at_eleven() {
         }
     }
 }
+
+fn battlefield_objects(s: &Scenario, player: usize) -> Vec<ObjectId> {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(player))
+        .to_vec()
+}
+
+/// Cast Dominion Saboteur copying `model`, or declining the copy; the new permanent.
+fn cast_saboteur(s: &mut Scenario, model: Option<PermanentId>) -> PermanentId {
+    let before = battlefield_objects(s, 0);
+    cast(s, "Dominion Saboteur");
+    spend_colorless(s);
+    resolve_top(s);
+    match model {
+        Some(model) => assert!(s.choose_target(Target::Permanent(model))),
+        None => choose(s, |a| matches!(a, Action::Decline { .. })),
+    }
+    settle(s);
+    let entered = battlefield_objects(s, 0)
+        .into_iter()
+        .find(|object| !before.contains(object))
+        .expect("the Saboteur entered");
+    permanent_of(s, entered).expect("a permanent")
+}
+
+#[test]
+fn dominion_saboteur_enters_with_the_same_counters_the_copied_creature_has() {
+    let mut s = five_color_setup(&["Dominion Saboteur", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, ogre, CounterKind::Charge, 3);
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    let copy = cast_saboteur(&mut s, Some(ogre));
+    assert_eq!(s.game().characteristics(copy).name, "Gray Ogre");
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, copy, CounterKind::Charge), 3);
+    assert_eq!(counters_of(&s, copy, CounterKind::Stun), 1);
+    assert_eq!(size(&s, copy), (4, 4));
+    // The model keeps its own.
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn dominion_saboteur_declining_the_copy_enters_a_plain_three_by_three() {
+    let mut s = five_color_setup(&["Dominion Saboteur", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let saboteur = cast_saboteur(&mut s, None);
+    assert_eq!(s.game().characteristics(saboteur).name, "Dominion Saboteur");
+    assert_eq!(size(&s, saboteur), (3, 3));
+    assert_eq!(counters_of(&s, saboteur, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn dominion_saboteur_copy_of_a_legend_is_not_legendary_and_both_stay() {
+    let mut s = five_color_setup(&["Dominion Saboteur", "Dathon, His Heart Open"]);
+    let dathon = s.force_permanent_on_battlefield(0, "Dathon, His Heart Open");
+    set_counters(&mut s, dathon, CounterKind::PlusOnePlusOne, 1);
+    let copy = cast_saboteur(&mut s, Some(dathon));
+    assert!(!s.game().characteristics(copy).is_legendary);
+    assert_eq!(size(&s, copy), (4, 4));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Dathon, His Heart Open").len(),
+        2
+    );
+}
+
+#[test]
+fn dominion_saboteur_copies_an_artifact_with_its_counters() {
+    let mut s = five_color_setup(&["Dominion Saboteur", "Meteorite"]);
+    let rock = s.force_permanent_on_battlefield(0, "Meteorite");
+    set_counters(&mut s, rock, CounterKind::Charge, 2);
+    let copy = cast_saboteur(&mut s, Some(rock));
+    assert_eq!(s.game().characteristics(copy).name, "Meteorite");
+    assert_eq!(counters_of(&s, copy, CounterKind::Charge), 2);
+}

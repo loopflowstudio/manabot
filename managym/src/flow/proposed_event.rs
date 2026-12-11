@@ -1098,8 +1098,8 @@ pub(crate) struct PendingEvent {
     selected_copy: Option<ReplacementId>,
     /// Only the last applied copy replacement supplies these counters.
     /// Merge them into the entry once all copy replacements are settled.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) copy_counters: Option<(CounterKind, i32)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) copy_counters: Vec<(CounterKind, i32)>,
     /// Riot instances applied to this entry whose controller has yet to
     /// choose a counter or haste (CR 702.136a-b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
@@ -1966,7 +1966,7 @@ impl Game {
             sacrifice,
             applied: Vec::new(),
             selected_copy: None,
-            copy_counters: None,
+            copy_counters: Vec::new(),
             riot_owed: 0,
             second_card_first: None,
             entry_payment: None,
@@ -2169,11 +2169,13 @@ impl Game {
                 }
             }
             let eligible = if copy_choices.is_empty() {
-                if let Some((kind, count)) = pending.copy_counters.take() {
+                if !pending.copy_counters.is_empty() {
                     let ProposedEvent::ZoneMove { entry, .. } = &mut pending.event else {
                         unreachable!("copy counters belong to a zone move");
                     };
-                    entry.counters.change(kind, count);
+                    for (kind, count) in std::mem::take(&mut pending.copy_counters) {
+                        entry.counters.change(kind, count);
+                    }
                     continue;
                 }
                 // CR 616.1d: after any copy, a daybound card entering at night
@@ -3410,6 +3412,7 @@ impl Game {
             tapped,
             exceptions,
             additional_counters,
+            copied_counters,
             then,
             ..
         } = self
@@ -3434,6 +3437,7 @@ impl Game {
             tapped,
             &exceptions,
             additional_counters.as_ref(),
+            copied_counters,
         );
     }
 
@@ -3494,6 +3498,7 @@ impl Game {
         tapped: bool,
         exceptions: &[crate::state::effect::CopyException],
         additional_counters: Option<&(CounterKind, EffectValue)>,
+        copied_counters: bool,
     ) {
         let ProposedEvent::ZoneMove {
             object_id: object,
@@ -3504,6 +3509,22 @@ impl Game {
             unreachable!("copy replacement belongs to a zone move");
         };
         let pack = default_content_pack();
+        // CR 122.6, 707.9e: the copied permanent's counters as they are now.
+        let copied: Vec<(CounterKind, i32)> = if copied_counters {
+            self.state
+                .permanent_of(source)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map(|permanent| {
+                    CounterKind::ALL
+                        .into_iter()
+                        .map(|kind| (kind, permanent.counter_count(kind)))
+                        .filter(|&(_, count)| count > 0)
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let source = self.copiable_values(source);
         let mut faces = pack.transforming_faces(self.state.entry_object(*object));
         if let Some(faces) = faces.as_mut() {
@@ -3520,17 +3541,20 @@ impl Game {
         entry.entry_copy = true;
         entry.tapped |= tapped;
         // CR 707.9e: a later copy supersedes the earlier copy's extra counters.
-        pending.copy_counters = additional_counters.and_then(|(kind, value)| {
-            let frame = entry.replacement_frame(self.entry_controller(*object, entry), *object);
-            let asker = entry
-                .chosen
-                .as_ref()
-                .map_or(Asker::Frame(&frame), |chosen| {
-                    Asker::Entering(*object, chosen)
-                });
-            let count = self.effect_value_in(value, &frame, None, asker);
-            (count > 0).then_some((*kind, count))
-        });
+        pending.copy_counters = copied;
+        pending
+            .copy_counters
+            .extend(additional_counters.and_then(|(kind, value)| {
+                let frame = entry.replacement_frame(self.entry_controller(*object, entry), *object);
+                let asker = entry
+                    .chosen
+                    .as_ref()
+                    .map_or(Asker::Frame(&frame), |chosen| {
+                        Asker::Entering(*object, chosen)
+                    });
+                let count = self.effect_value_in(value, &frame, None, asker);
+                (count > 0).then_some((*kind, count))
+            }));
     }
 
     #[cfg(any(feature = "python", test))]
@@ -4824,6 +4848,7 @@ impl Game {
             tapped,
             exceptions,
             additional_counters,
+            copied_counters,
             ..
         } = effect
         {
@@ -4833,6 +4858,7 @@ impl Game {
                 *tapped,
                 exceptions,
                 additional_counters.as_ref(),
+                *copied_counters,
             );
             return;
         }

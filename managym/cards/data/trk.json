@@ -2468,6 +2468,25 @@
     "text_box": "Choose X target creatures your opponents control. For each of them, create a token that's a copy of that creature, except it has changeling. Those tokens gain haste. Exile those tokens at the beginning of the next end step. (They're every creature type.)"
   },
   {
+    "key": "trk.dominion_saboteur",
+    "scryfall_id": "207c4369-220a-4eff-81dc-65872d6fc264",
+    "name": "Dominion Saboteur",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 3,
+    "toughness": 3,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]}},
+        "exceptions": ["Nonlegendary"],
+        "copied_counters": true
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of any artifact or creature on the battlefield, except it isn't legendary. If you do, it enters with additional counters on it equal to the same number and kinds of counters the copied permanent has on it."
+  },
+  {
     "key": "trk.dominion_supervisor",
     "scryfall_id": "5fa76320-24c0-4294-8ae4-fb39e171fbe6",
     "name": "Dominion Supervisor",

@@ -1668,6 +1668,11 @@ pub enum ReplacementEffect {
         /// CR 707.9e: these counters belong to this entry instruction.
         #[serde(skip_serializing_if = "Option::is_none")]
         additional_counters: Option<(CounterKind, EffectValue)>,
+        /// "...enters with additional counters on it equal to the same number
+        /// and kinds of counters the copied permanent has" (CR 707.9e, 122.6).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        copied_counters: bool,
         /// "When you do": a reflexive trigger of the entering permanent
         /// (CR 603.12) whose context is the chosen graveyard card.
         #[serde(skip_serializing_if = "Vec::is_empty")]
