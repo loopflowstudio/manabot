@@ -315,15 +315,13 @@ impl CastChoices {
                     return false;
                 }
             }
-            if prohibition.each_turn > 0 {
+            if let Some(last_allowed) = usize::from(prohibition.each_turn).checked_sub(1) {
                 let asker = prohibition.source.map_or(Asker::Rules, Asker::Source);
                 let casts = &game.state.turn.casts.this_turn[prohibition.player.0];
-                let already = casts.iter().filter(|&&cast| {
+                let mut already = casts.iter().filter(|&&cast| {
                     game.recorded_cast_matches_predicate(cast, &prohibition.spells, asker)
                 });
-                if already.take(usize::from(prohibition.each_turn)).count()
-                    < usize::from(prohibition.each_turn)
-                {
+                if already.nth(last_allowed).is_none() {
                     return false;
                 }
             }

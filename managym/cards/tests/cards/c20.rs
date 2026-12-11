@@ -10,10 +10,6 @@ use managym::state::{
     zone::ZoneType,
 };
 
-fn counter_count(s: &Scenario, id: PermanentId, kind: CounterKind) -> i32 {
-    counters_of(s, id, kind)
-}
-
 /// Nesting Grounds, a countered Gray Ogre to take from, and an opponent's
 /// Llanowar Elves to give to.
 fn board() -> (Scenario, PermanentId, PermanentId, PermanentId) {
@@ -43,8 +39,8 @@ fn nesting_grounds_moves_the_only_kind_onto_an_opponents_permanent() {
     move_counter(&mut s, grounds, ogre, elves);
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_eq!(counter_count(&s, ogre, CounterKind::PlusOnePlusOne), 1);
-    assert_eq!(counter_count(&s, elves, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, elves, CounterKind::PlusOnePlusOne), 1);
 }
 
 /// Oracle ruling (2020-04-17): both permanents are chosen on activation and
@@ -60,9 +56,9 @@ fn nesting_grounds_chooses_the_kind_as_it_resolves() {
     assert_eq!(labels.len(), 2, "{labels:?}");
     let stun = labels.iter().position(|l| l.contains("stun")).unwrap();
     choose_mode(&mut s, stun);
-    assert_eq!(counter_count(&s, elves, CounterKind::Stun), 1);
-    assert_eq!(counter_count(&s, ogre, CounterKind::Stun), 0);
-    assert_eq!(counter_count(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, elves, CounterKind::Stun), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 0);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
 }
 
 /// Oracle ruling (2020-04-17): if either target is illegal as the ability
@@ -81,7 +77,7 @@ fn nesting_grounds_moves_nothing_when_either_target_is_illegal() {
         let card = crate::support::inspect::card_of(&s, gone);
         move_card(&mut s, card, ZoneType::Hand);
         resolve_top(&mut s);
-        assert_eq!(counter_count(&s, stays, CounterKind::PlusOnePlusOne), had);
+        assert_eq!(counters_of(&s, stays, CounterKind::PlusOnePlusOne), had);
     }
 }
 
@@ -93,7 +89,7 @@ fn nesting_grounds_puts_counters_on_a_permanent_that_cannot_use_them() {
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     move_counter(&mut s, grounds, ogre, forest);
     resolve_top(&mut s);
-    assert_eq!(counter_count(&s, forest, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, forest, CounterKind::PlusOnePlusOne), 1);
     assert!(permanent(&s, forest).damage == 0);
 }
 
@@ -111,8 +107,8 @@ fn nesting_grounds_move_is_replaced_like_any_counter_placement() {
     s.game_mut().scenario_refresh_priority().unwrap();
     move_counter(&mut s, grounds, from, to);
     resolve_top(&mut s);
-    assert_eq!(counter_count(&s, from, CounterKind::PlusOnePlusOne), 0);
-    assert_eq!(counter_count(&s, to, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, from, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, to, CounterKind::PlusOnePlusOne), 2);
 }
 
 #[test]
@@ -125,7 +121,7 @@ fn nesting_grounds_without_counters_does_nothing_and_needs_two_permanents() {
     assert!(s.choose_target(Target::Permanent(elves)));
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_eq!(counter_count(&s, elves, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, elves, CounterKind::PlusOnePlusOne), 0);
 }
 
 #[test]
