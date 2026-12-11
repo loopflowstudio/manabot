@@ -9110,3 +9110,61 @@ fn all_good_things_gains_ten_when_nothing_was_exiled() {
     chapter_exiling(&mut s, None);
     assert_eq!(s.game().state.players[0].life, life + 10);
 }
+
+/// Pay for and resolve Nog's `index`th ability with plenty of mana.
+fn nog_level(s: &mut Scenario, nog: PermanentId, index: usize) {
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    activate(s, nog, index);
+    spend_colorless(s);
+    settle(s);
+}
+
+fn nog_types(s: &Scenario, nog: PermanentId) -> Vec<String> {
+    s.game().characteristics(nog).subtypes.to_vec()
+}
+
+/// Each ability checks Nog's creature type as it resolves: the Officer
+/// level does nothing to a Rogue, and Scout cannot be repeated.
+#[test]
+fn nog_climbs_from_rogue_to_scout_to_officer_in_order() {
+    let mut s = five_color_setup(&["Nog, Ambitious Cadet"]);
+    let nog = s.force_permanent_on_battlefield(0, "Nog, Ambitious Cadet");
+    nog_level(&mut s, nog, 1);
+    assert_eq!(nog_types(&s, nog), ["Ferengi", "Rogue"], "not a Scout yet");
+    nog_level(&mut s, nog, 0);
+    assert_eq!(nog_types(&s, nog), ["Ferengi", "Scout"]);
+    assert_eq!(s.game().characteristics(nog).pt(), (3, 4));
+    nog_level(&mut s, nog, 0);
+    assert_eq!(nog_types(&s, nog), ["Ferengi", "Scout"]);
+    nog_level(&mut s, nog, 1);
+    assert_eq!(nog_types(&s, nog), ["Ferengi", "Officer"]);
+    assert_eq!(s.game().characteristics(nog).pt(), (3, 4), "keeps the base size");
+}
+
+/// The Officer plays lands from your graveyard and an extra land each turn.
+#[test]
+fn nog_officer_plays_lands_from_the_graveyard_and_an_extra_land() {
+    let mut s = five_color_setup(&["Nog, Ambitious Cadet", "Forest"]);
+    let nog = s.force_permanent_on_battlefield(0, "Nog, Ambitious Cadet");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!can_play_land(&s, forest));
+    nog_level(&mut s, nog, 0);
+    nog_level(&mut s, nog, 1);
+    assert!(can_play_land(&s, forest));
+    s.game_mut().state.turn.lands_played = 1;
+    assert!(can_play_land(&s, forest), "an additional land play");
+}
+
+/// The Scout surveils 2 whenever it becomes tapped; a Rogue does not.
+#[test]
+fn nog_scout_surveils_two_when_it_becomes_tapped() {
+    let mut s = five_color_setup(&["Nog, Ambitious Cadet", "Forest", "Gray Ogre"]);
+    let nog = s.force_permanent_on_battlefield(0, "Nog, Ambitious Cadet");
+    clear_summoning_sickness(&mut s, nog);
+    nog_level(&mut s, nog, 0);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, nog);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}

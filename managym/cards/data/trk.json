@@ -6240,6 +6240,95 @@
     "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• Target creature gains flying until end of turn.\n• Surveil 1.\n{T}: Add {U}."
   },
   {
+    "key": "trk.nog_ambitious_cadet",
+    "scryfall_id": "b513dd60-8573-467b-9c6a-855a0ba86fca",
+    "name": "Nog, Ambitious Cadet",
+    "mana_cost": "{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ferengi", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Rogue"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Ferengi", "Scout"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 3, "toughness": 4}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantTriggered": {
+                    "Triggered": {
+                      "condition": {"when": "BecomesTapped", "subject": "This"},
+                      "program": [{"effect": "Surveil", "count": 2}]
+                    }
+                  }
+                },
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Scout"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Ferengi", "Officer"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantStatic": {
+                    "static": "PlayPermission",
+                    "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+                    "who": "You",
+                    "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+                  }
+                },
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantStatic": {"static": "PlayerHas", "modification": "AdditionalLandPlay"}
+                },
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace\n{1}: If Nog is a Rogue, he becomes a Ferengi Scout with base power and toughness 3/4 and gains \"Whenever Nog becomes tapped, surveil 2.\"\n{3}: If Nog is a Scout, he becomes a Ferengi Officer and gains \"You may play lands from your graveyard\" and \"You may play an additional land on each of your turns.\""
+  },
+  {
     "key": "trk.nyota_uhura_communications",
     "scryfall_id": "b04066ef-ad43-4b40-b4ae-5d94f154261f",
     "name": "Nyota Uhura, Communications",
