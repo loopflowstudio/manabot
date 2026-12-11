@@ -16,6 +16,8 @@ pub(in crate::flow) struct BoardArithmeticProfile {
     pub(super) mana_multipliers: bool,
     pub(super) writes_non_pt: bool,
     stateful_abilities: bool,
+    /// A mana ability reads more of the board than [`OutputRead`] names.
+    untracked_abilities: bool,
     damage_replacements: bool,
     life_replacements: bool,
     counter_or_zone_replacements: bool,
@@ -74,7 +76,9 @@ impl BoardArithmeticProfile {
         }
         for ability in &view.activated_abilities {
             if let Some(reads) = mana_ability_read_set(ability) {
-                profile.stateful_abilities |= ability_reads_board(ability);
+                let reads_board = ability_reads_board(ability);
+                profile.stateful_abilities |= reads_board;
+                profile.untracked_abilities |= reads_board && output_read(ability).is_none();
                 profile.reads_keywords |= reads.reads_keywords();
                 profile.reads.merge(reads.state);
             }
@@ -430,6 +434,7 @@ impl BoardArithmeticProfile {
         self.mana_multipliers |= other.mana_multipliers;
         self.writes_non_pt |= other.writes_non_pt;
         self.stateful_abilities |= other.stateful_abilities;
+        self.untracked_abilities |= other.untracked_abilities;
         self.damage_replacements |= other.damage_replacements;
         self.life_replacements |= other.life_replacements;
         self.counter_or_zone_replacements |= other.counter_or_zone_replacements;
@@ -473,7 +478,8 @@ impl BoardArithmeticProfile {
                     || self.life_replacements)
             || facts.sacrifices
                 && (facts.rule_source
-                    || self.stateful_abilities
+                    || self.untracked_abilities
+                    || facts.read_source
                     || reads.graveyard.any
                     || self.sensitive_tap()
                     || self.counter_or_zone_replacements
@@ -491,6 +497,8 @@ pub(super) struct ActivationFacts {
     pub(super) life: bool,
     pub(super) sacrifices: bool,
     pub(super) rule_source: bool,
+    /// Another mana ability's output may read the departing source.
+    pub(super) read_source: bool,
     pub(super) unverified_suffix: bool,
     pub(super) reads: bool,
 }
@@ -504,7 +512,73 @@ pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool 
         || !ability.cost_modifications.is_empty()
 }
 
+/// The permanents whose types or colors set a mana ability's output.
+struct OutputRead<'a> {
+    predicate: &'a CardPredicate,
+    /// Only their colors matter, so a colorless one doesn't.
+    colors: bool,
+}
+
+/// What sets the output of `ability`, when it reads nothing else: "any type that
+/// a land you control could produce", "any color among permanents you control".
+fn output_read(ability: &ActivatedAbilityDefinition) -> Option<OutputRead<'_>> {
+    let (output, []) = ability.mana_parts()? else {
+        return None;
+    };
+    let (predicate, colors) = match output {
+        Effect::AddManaPerColor { predicate }
+        | Effect::AddManaOfType {
+            of: ManaTypeSource::ColorsAmong(predicate),
+        } => (predicate, true),
+        Effect::AddManaOfType {
+            of: ManaTypeSource::CouldProduce(predicate),
+        } => (predicate, false),
+        _ => return None,
+    };
+    let output_alone = ability.restrictions.condition.is_none()
+        && ability.tap_cost().is_none()
+        && ability.sacrifice().is_none()
+        && ability.cost_modifications.is_empty();
+    (output_alone && reads_only_types(predicate)).then_some(OutputRead { predicate, colors })
+}
+
+/// No tap or sacrifice during payment changes which permanents these match.
+fn reads_only_types(predicate: &CardPredicate) -> bool {
+    CardPredicate {
+        supertype: None,
+        ..predicate.clone()
+    }
+    .only_types_subtypes_and_colors()
+}
+
 impl Game {
+    /// Whether the output of a mana ability `player` could activate reads
+    /// `permanent`, so its departure can change that output.
+    pub(super) fn mana_output_reads(
+        &self,
+        board: &LayerBoard,
+        player: PlayerId,
+        permanent: PermanentId,
+    ) -> bool {
+        board.arithmetic.stateful_abilities
+            && self.iter_battlefield_permanents(player).any(|reader| {
+                board
+                    .view(reader)
+                    .activated_abilities
+                    .iter()
+                    .filter_map(|ability| output_read(ability))
+                    .any(|read| {
+                        !(read.colors && board.view(permanent).colors.is_empty())
+                            && self.permanent_matches_predicate_on_board(
+                                permanent,
+                                read.predicate,
+                                Asker::if_present(self.permanent_object(reader)),
+                                board,
+                            )
+                    })
+            })
+    }
+
     pub(super) fn supplies_payment_rules(&self, object: ObjectId, view: &Characteristics) -> bool {
         !view.static_abilities.is_empty()
             || !view.triggered_mana_abilities.is_empty()

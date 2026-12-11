@@ -34,6 +34,14 @@ pub(super) const STATES: &[State] = &[
         "eoe-reflecting-pools with N Mana Confluences in place of the Pools; the fixed-output control",
     ),
     State::new(
+        "eoe-pool-treasures",
+        "A Reflecting Pool and a Plaza of Heroes beside N Treasures and N basic lands, toward Progenitus",
+    ),
+    State::new(
+        "eoe-pool-treasures-control",
+        "eoe-pool-treasures with Mana Confluences in place of the Pool and Plaza; the fixed-output control",
+    ),
+    State::new(
         "eoe-color-lands",
         "N Meteor Craters and N Plazas of Heroes read the colors of N creatures, toward Progenitus",
     ),
@@ -114,6 +122,17 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         "eoe-pools-basics" => {
             own.hand.push("Progenitus".into());
             own.add("Reflecting Pool", n);
+            own.cycle(&["Plains", "Island", "Swamp", "Forest"], n);
+        }
+        "eoe-pool-treasures" | "eoe-pool-treasures-control" => {
+            own.hand.push("Progenitus".into());
+            if name == "eoe-pool-treasures" {
+                own.add("Reflecting Pool", 1);
+                own.add("Plaza of Heroes", 1);
+            } else {
+                own.add("Mana Confluence", 2);
+            }
+            own.cycle(&["token.treasure"], n);
             own.cycle(&["Plains", "Island", "Swamp", "Forest"], n);
         }
         "eoe-color-lands" => {
@@ -273,6 +292,8 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         | "eoe-reflecting-pools"
         | "eoe-pools-basics"
         | "eoe-pools-control"
+        | "eoe-pool-treasures"
+        | "eoe-pool-treasures-control"
         | "eoe-color-lands" => {}
         "eoe-silence-hand" => {
             cast(&mut env, "Sol Ring");

@@ -4698,6 +4698,8 @@ impl Game {
                             || !is_payment_inert_mana_suffix(suffix),
                         sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
                         rule_source,
+                        read_source: source_departure.is_some()
+                            && self.mana_output_reads(&board, player, permanent),
                         unverified_suffix: life_delta.is_none(),
                         reads: board.arithmetic.mana_ability_reads_board(
                             raw.activated_abilities.get(index).unwrap_or(ability),
