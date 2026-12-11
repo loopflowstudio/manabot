@@ -10493,7 +10493,7 @@
             "target": {
               "Matching": {
                 "predicate": {"card_type": "Creature"},
-                "per_counter": "plus_one_plus_one"
+                "per": {"Counters": "plus_one_plus_one"}
               }
             },
             "change": {"Reduce": {"amount": {"Generic": 1}}}

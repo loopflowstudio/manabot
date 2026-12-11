@@ -494,14 +494,14 @@ fn static_cost_description(modifier: &CostModification) -> String {
         Some(CostTarget::Matching {
             predicate,
             whose,
-            per_counter,
+            per,
         }) => {
             let noun = predicate_description(predicate, "permanent");
             let whose = whose_description(*whose, false);
-            match per_counter {
-                Some(kind) => format!(
-                    " for each {} counter on the {noun}{whose} targeted",
-                    counter_description(*kind)
+            match per {
+                Some(property) => format!(
+                    " for each {} the {noun}{whose} targeted",
+                    target_unit_description(*property)
                 ),
                 None => format!(" that target {}{whose}", with_indefinite_article(&noun)),
             }

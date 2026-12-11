@@ -3321,7 +3321,7 @@ and `{0}` with three or more.
       "target": {
         "Matching": {
           "predicate": {"card_type": "Creature"},
-          "per_counter": "plus_one_plus_one"
+          "per": {"Counters": "plus_one_plus_one"}
         }
       },
       "change": {"Reduce": {"amount": {"Generic": 1}}}
@@ -3402,8 +3402,10 @@ and `{0}` with three or more.
   reduction.
   `CostTarget::This` matches abilities targeting the static's own permanent
   (Dwarven Mauler's `{2}` equip discount). `CostTarget::Matching { predicate,
-  per_counter }` matches a chosen target of the spell or ability, scaling by
-  that counter kind when present. Without counter scaling, it also matches
+  per }`
+  matches a chosen target of the spell or ability, earning the change once per
+  unit of that object property when present ("each color of the creature it
+  targets"). Without it, it also matches
   spells on the stack and card targets in graveyards or exile. Before targets
   are announced, cost previews report that a choice is required and
   castability checks affordability against legal targets. Once targets lock,

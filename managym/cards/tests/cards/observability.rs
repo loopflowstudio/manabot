@@ -525,6 +525,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Remembered => "ObjectSelector::Remembered",
         ObjectSelector::Grantor => "ObjectSelector::Grantor",
         ObjectSelector::Moved => "ObjectSelector::Moved",
+        ObjectSelector::CountersPutThisWay => "ObjectSelector::CountersPutThisWay",
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
         ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
         ObjectSelector::Selected => "ObjectSelector::Selected",
@@ -571,6 +572,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::ExiledWithSource,
         ObjectSelector::Grantor,
         ObjectSelector::Moved,
+        ObjectSelector::CountersPutThisWay,
         ObjectSelector::CardsThisWay,
         ObjectSelector::DamagedThisWay,
         ObjectSelector::Selected,
@@ -1075,6 +1077,8 @@ effect_variants! {
     CreateDelayedTrigger,
     ForPlayer,
     RestoreController,
+    ForEachColor,
+    BindColor,
     GainControl,
     ExchangeControl,
     CopyTriggeringObject,
@@ -1510,6 +1514,13 @@ fn effect_witnesses() -> Vec<Effect> {
             effects: vec![Effect::discard()],
         },
         Effect::RestoreController(PlayerId(0)),
+        Effect::ForEachColor {
+            effects: vec![Effect::discard()],
+        },
+        Effect::BindColor {
+            color: Some(Color::White),
+            iterating: true,
+        },
         Effect::EachPlayerChooses {
             from: ObjectSelector::each(ObjectClause::creature()),
             own: true,

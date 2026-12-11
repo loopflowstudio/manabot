@@ -194,7 +194,7 @@ impl Game {
                     CostTarget::Matching {
                         predicate,
                         whose,
-                        per_counter,
+                        per,
                     },
                     Target::Permanent(id),
                 ) => {
@@ -202,13 +202,18 @@ impl Game {
                     (whose.matches(you, permanent.controller, || {
                         Some(self.state[permanent.object].owner)
                     }) && self.permanent_matches_predicate(id, predicate, Asker::Source(source)))
-                    .then(|| per_counter.map_or(1, |kind| permanent.counters.get(kind)))
+                    .then(|| {
+                        per.map_or(1, |property| {
+                            self.permanent_property(id, property, || self.layer_view(id))
+                                .count()
+                        })
+                    })
                 }
                 (
                     CostTarget::Matching {
                         predicate,
                         whose,
-                        per_counter: None,
+                        per: None,
                     },
                     Target::StackSpell(object)
                     | Target::GraveyardCard(object)

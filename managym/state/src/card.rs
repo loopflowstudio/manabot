@@ -2157,10 +2157,19 @@ impl ActivatedAbilityDefinition {
             matches!(
                 cost,
                 PaymentCost::SacrificeX(_)
+                    | PaymentCost::SacrificeManaValueX(_)
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
             ) || matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         })
+    }
+
+    /// Whether an announced X picks which mana value is sacrificed, so that a
+    /// larger X can be payable where a smaller one is not.
+    pub fn sacrifices_mana_value_x(&self) -> bool {
+        self.costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::SacrificeManaValueX(_)))
     }
 
     /// The permanents an announced X may tap, if the ability taps X.
@@ -2198,6 +2207,12 @@ impl ActivatedAbilityDefinition {
                 PaymentCost::SacrificeX(sacrifice) => {
                     let mut sacrifice = sacrifice.clone();
                     sacrifice.count = usize::from(count);
+                    *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::SacrificeManaValueX(sacrifice) => {
+                    let mut sacrifice = sacrifice.clone();
+                    sacrifice.predicate.min_mana_value = Some(count);
+                    sacrifice.predicate.max_mana_value = Some(count);
                     *cost = PaymentCost::Sacrifice(sacrifice);
                 }
                 PaymentCost::TapX(tap) => {
@@ -3005,12 +3020,15 @@ pub enum SourceQuality {
     /// "From each of your opponents" (CR 702.16k): any source controlled by
     /// a player other than the protected permanent's controller.
     Opponents,
+    /// "Hexproof from monocolored": a source of exactly one color (CR 105.2a).
+    Monocolored,
 }
 
 impl SourceQuality {
     /// Every standard source quality named by protection or hexproof-from.
     pub const ALL: &'static [Self] = &[
         Self::Everything,
+        Self::Monocolored,
         Self::Color(Color::White),
         Self::Color(Color::Blue),
         Self::Color(Color::Black),
@@ -3033,6 +3051,7 @@ impl SourceQuality {
             Self::Everything => "everything",
             Self::ChosenColor => "chosen color",
             Self::Opponents => "your opponents",
+            Self::Monocolored => "monocolored",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -3080,6 +3099,7 @@ impl SourceQuality {
             Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
             Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
+            Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
             Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
             Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
             Self::Subtype(subtype) => QualityLeaf::Text(subtype),

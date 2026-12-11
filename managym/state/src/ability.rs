@@ -3081,6 +3081,11 @@ pub enum PaymentCost {
     /// number of permanents chosen, so the cost is a fixed sacrifice once
     /// X is announced (`ActivatedAbilityDefinition::with_announced_x`).
     SacrificeX(crate::card::SacrificeCost),
+    /// "Sacrifice a [predicate] with mana value X" (CR 107.1c, 602.2b): the
+    /// announced X is that permanent's mana value, so the cost is a fixed
+    /// `Sacrifice` once X is announced. Unlike a count, the payable values of
+    /// X can have gaps.
+    SacrificeManaValueX(crate::card::SacrificeCost),
     /// "Tap X untapped [predicate] you control" (CR 107.1c, 602.2b): the
     /// announced X is the number tapped, so the cost is a fixed `Tap` once X
     /// is announced. X may be zero.
@@ -3194,6 +3199,7 @@ impl PaymentCost {
             | Self::RemoveCounters { .. }
             | Self::RemoveCountersX { .. }
             | Self::SacrificeX(_)
+            | Self::SacrificeManaValueX(_)
             | Self::TapX(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
@@ -3400,6 +3406,7 @@ impl PaymentCost {
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
+            | Self::SacrificeManaValueX(_)
             | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
@@ -3569,6 +3576,8 @@ pub enum ObjectSelector {
     /// target nonland permanent and all other permanents with the same name
     /// as that permanent"). Nothing once the target is illegal (CR 608.2b).
     TargetAndSameName(Option<Box<TargetSpec>>),
+    /// The distinct permanents counters were put on this way (CR 122.6).
+    CountersPutThisWay,
     /// The permanent whose event fired the trigger ("that creature", "that
     /// token"), which the trigger keeps as its context.
     Triggering,
@@ -3975,6 +3984,7 @@ impl ObjectSelector {
             | Self::ExiledWithSource
             | Self::Grantor
             | Self::Moved
+            | Self::CountersPutThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay
             | Self::OutsideGame
@@ -5109,6 +5119,19 @@ pub enum Effect {
     ForPlayer {
         player: PlayerSelector,
         effects: Vec<Effect>,
+    },
+    /// "For each color, ..." (CR 105.1, 608.2c): the instructions once per
+    /// color in WUBRG order, each reading that color as the chosen one. What
+    /// counters were put on accumulates across the colors.
+    ForEachColor {
+        effects: Vec<Effect>,
+    },
+    /// Internal cursor emitted by `ForEachColor`: the color the following
+    /// instructions read, and whether the iteration is still running.
+    #[author(runtime)]
+    BindColor {
+        color: Option<Color>,
+        iterating: bool,
     },
     /// Internal cursor emitted by `ForPlayer`: the resolving player again.
     #[author(runtime)]
@@ -6274,6 +6297,7 @@ impl ObjectSelector {
             Self::This | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
             Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
+            Self::CountersPutThisWay => Needs::FRAME,
             Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate, .. } => of.needs().union(Needs::predicate(predicate)),
@@ -6387,6 +6411,7 @@ impl ObjectSelector {
             | Self::Amassed
             | Self::Grantor
             | Self::Moved
+            | Self::CountersPutThisWay
             | Self::CardsThisWay
             | Self::DamagedThisWay
             | Self::Unselected
@@ -6431,7 +6456,10 @@ impl PaymentCost {
             | Self::Exile { what }
             | Self::Object { what, .. } => what.reads(read),
             Self::Choose(clause) => ObjectSelector::each((**clause).clone()).reads(read),
-            Self::Sacrifice(cost) | Self::SacrificeX(cost) | Self::ReturnToHand(cost) => {
+            Self::Sacrifice(cost)
+            | Self::SacrificeX(cost)
+            | Self::SacrificeManaValueX(cost)
+            | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
             Self::RemoveCountersX { .. }
@@ -6479,6 +6507,7 @@ impl PaymentCost {
             | Self::Forage
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
+            | Self::SacrificeManaValueX(_)
             | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
@@ -6844,7 +6873,9 @@ impl Effect {
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
+            | Self::ForEachColor { .. }
             | Self::RestoreController(_)
+            | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
             | Self::Repeat { .. }
@@ -7015,7 +7046,9 @@ impl Effect {
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
+            | Self::ForEachColor { .. }
             | Self::RestoreController(_)
+            | Self::BindColor { .. }
             | Self::ChangeSpeed { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
@@ -7113,6 +7146,7 @@ impl Effect {
             }
             | Self::ChooseDamageSource { effects }
             | Self::ForPlayer { effects, .. }
+            | Self::ForEachColor { effects }
             | Self::EachPlayerMay { effects }
             | Self::EachPlayerChooses { effects, .. }
             | Self::OpponentChoosesRevealed { effects, .. }
@@ -7195,6 +7229,7 @@ impl Effect {
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
+            | Self::BindColor { .. }
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
@@ -7358,7 +7393,9 @@ impl Effect {
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
+            | Self::ForEachColor { .. }
             | Self::RestoreController(_)
+            | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
             | Self::Repeat { .. }
@@ -7469,6 +7506,7 @@ impl Effect {
             | Self::HaveAbilitiesOf { .. }
             | Self::TakeExtraTurn { .. }
             | Self::EndTheTurn
+            | Self::ForEachColor { .. }
             | Self::LoseGame
             | Self::WinGame
             | Self::Transform { .. }
@@ -7500,6 +7538,7 @@ impl Effect {
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
+            | Self::BindColor { .. }
             | Self::CreateDelayedTrigger { .. }
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
@@ -7792,7 +7831,9 @@ impl Effect {
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
+            | Self::ForEachColor { .. }
             | Self::RestoreController(_)
+            | Self::BindColor { .. }
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }

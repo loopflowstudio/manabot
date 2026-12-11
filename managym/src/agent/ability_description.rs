@@ -2247,6 +2247,7 @@ fn describe_selector(
         ObjectSelector::Remembered => "the remembered objects".into(),
         ObjectSelector::Grantor => "the permanent granting this ability".into(),
         ObjectSelector::Moved => "it".into(),
+        ObjectSelector::CountersPutThisWay => "the permanents you put counters on this way".into(),
         ObjectSelector::CardsThisWay => "cards moved by the latest mill or discard".into(),
         ObjectSelector::DamagedThisWay => "each permanent dealt damage this way".into(),
         ObjectSelector::Selected => "the selected cards".into(),
@@ -3037,6 +3038,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "X sacrificed {}",
             predicate_description(&cost.predicate, "permanents")
         ),
+        PaymentCost::SacrificeManaValueX(cost) => format!(
+            "{} with mana value X sacrificed",
+            predicate_description(&cost.predicate, "permanent")
+        ),
         PaymentCost::ExileFromGraveyardX { predicate } => format!(
             "X {} exiled from your graveyard",
             predicate_description(predicate, "cards")
@@ -3169,6 +3174,12 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             "Sacrifice X {}{}{}",
             other(cost.another),
             predicate_description(&cost.predicate, "permanents"),
+            attached(cost.attached_to_source)
+        ),
+        PaymentCost::SacrificeManaValueX(cost) => format!(
+            "Sacrifice {}{} with mana value X{}",
+            if cost.another { "another " } else { "a " },
+            predicate_description(&cost.predicate, "permanent"),
             attached(cost.attached_to_source)
         ),
         PaymentCost::ReturnToHand(cost) => format!(
@@ -3991,7 +4002,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             player_description(triggering, player),
             effects_description_in(triggering, effects)
         ),
-        RestoreController(_) => return None,
+        RestoreController(_) | BindColor { .. } => return None,
+        ForEachColor { effects } => format!(
+            "For each color, {}",
+            effects_description_in(triggering, effects)
+        ),
         ShuffleGraveyardIntoLibrary => "Shuffle your graveyard into your library".to_string(),
         Reveal { what } => format!("Reveal {}", selector_description(triggering, what)),
         RevealUntil {
@@ -4354,20 +4369,29 @@ fn ability_cost_modification_description(modifier: &CostModification) -> String 
         Some(CostTarget::Matching {
             predicate,
             whose,
-            per_counter,
+            per,
         }) => {
             let noun = predicate_description(predicate, "permanent");
             let whose = whose_description(*whose, false);
-            match per_counter {
-                Some(kind) => format!(
-                    " for each {} counter on the {noun}{whose} it targets",
-                    counter_description(*kind)
+            match per {
+                Some(property) => format!(
+                    " for each {} the {noun}{whose} it targets",
+                    target_unit_description(*property)
                 ),
                 None => format!(" if it targets {}{whose}", with_indefinite_article(&noun)),
             }
         }
     };
     format!("This ability {change}{condition}{target}")
+}
+
+/// The unit a per-target price counts, with its preposition.
+fn target_unit_description(property: ObjectProperty) -> String {
+    match property {
+        ObjectProperty::Counters(kind) => format!("{} counter on", counter_description(kind)),
+        ObjectProperty::Colors => "color of".into(),
+        other => format!("{other:?} of"),
+    }
 }
 
 /// An activated ability as printed: "[cost]: [effects]. [riders]" (CR 602.1).

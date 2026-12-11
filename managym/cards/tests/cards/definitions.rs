@@ -1044,6 +1044,7 @@ impl TargetAudit {
                 Effect::ForEachTarget { effects }
                 | Effect::ChooseDamageSource { effects }
                 | Effect::ForPlayer { effects, .. }
+                | Effect::ForEachColor { effects }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
                 | Effect::ChooseValue { effects, .. }
@@ -1163,6 +1164,7 @@ impl TargetAudit {
                 | Effect::Attach { .. }
                 | Effect::DistributeCountersToTappedOpponentCreatures { .. }
                 | Effect::RestoreController(_)
+                | Effect::BindColor { .. }
                 | Effect::GainLife { .. }
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
@@ -2102,7 +2104,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             let targeted = own
                 && matching
                 && increase.get("Generic").is_some()
-                && target.is_some_and(|target| target["Matching"].get("per_counter").is_none());
+                && target.is_some_and(|target| target["Matching"].get("per").is_none());
             return !own_ability
                 && (targeted || (target.is_none() && (own || spells || activated.is_some())));
         }
@@ -2198,7 +2200,9 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
                 whose: Default::default(),
                 predicate: CardPredicate::creature(),
                 // A target tax is earned once, never per counter.
-                per_counter: Some(managym::state::permanent::CounterKind::PlusOnePlusOne),
+                per: Some(managym::state::ability::ObjectProperty::Counters(
+                    managym::state::permanent::CounterKind::PlusOnePlusOne,
+                )),
             })
             .into()],
         activated_abilities: vec![ActivatedAbilityDefinition {

@@ -7716,3 +7716,197 @@ fn new_way_forward_orders_against_a_damage_doubler() {
         assert_eq!(s.life(1), 20 - dealt, "double_first={double_first}");
     }
 }
+
+const BLADE_DECK: [&str; 7] = [
+    "Dragonfire Blade",
+    "Iron Giant",
+    "Bear Cub",
+    "Dryad Militant",
+    "Karakyk Guardian",
+    "Lightning Bolt",
+    "Mortify",
+];
+
+/// Equip {4} costs {1} less per color of the creature it targets, so with one
+/// mana only the three-color creature can be chosen.
+#[test]
+fn dragonfire_blade_equip_costs_less_per_color_of_the_target() {
+    for (pool, affordable) in [("1", 1), ("2", 2), ("3", 3), ("4", 4)] {
+        let mut s = five_color_unfunded_setup(&BLADE_DECK);
+        let blade = s.force_permanent_on_battlefield(0, "Dragonfire Blade");
+        let creatures = [
+            "Karakyk Guardian",
+            "Dryad Militant",
+            "Bear Cub",
+            "Iron Giant",
+        ]
+        .map(|name| s.force_permanent_on_battlefield(0, name));
+        // A hybrid {G/W} creature is both colors (CR 202.2d).
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, blade, 0);
+        let offered = offered_targets(&s);
+        let expected: Vec<_> = creatures[..affordable]
+            .iter()
+            .map(|&id| Target::Permanent(id))
+            .collect();
+        assert_eq!(offered.len(), affordable, "pool {pool}: {offered:?}");
+        assert!(
+            expected.iter().all(|target| offered.contains(target)),
+            "pool {pool}"
+        );
+    }
+}
+
+#[test]
+fn dragonfire_blade_grants_hexproof_from_monocolored_only() {
+    for (spell, mana, targetable) in [("Lightning Bolt", "R", false), ("Mortify", "1WB", true)] {
+        let mut s = five_color_setup(&BLADE_DECK);
+        let blade = s.force_permanent_on_battlefield(0, "Dragonfire Blade");
+        let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let giant = s.force_permanent_on_battlefield(0, "Iron Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, blade, 0);
+        assert!(s.choose_target(Target::Permanent(bear)));
+        settle(&mut s);
+        let view = s.game().characteristics(bear);
+        assert_eq!((view.power, view.toughness), (4, 4));
+        s.pass_priority();
+        s.set_player_mana_pool(1, mana);
+        let card = force_new_card_in_hand(&mut s, 1, spell);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        let offered = offered_targets(&s);
+        assert_eq!(
+            offered.contains(&Target::Permanent(bear)),
+            targetable,
+            "{spell}"
+        );
+        assert!(offered.contains(&Target::Permanent(giant)), "{spell}");
+    }
+}
+
+const SIDISI_DECK: [&str; 7] = [
+    "Sidisi, Regent of the Mire",
+    "Bear Cub",
+    "Adventurous Eater",
+    "Aegis Turtle",
+    "Aardvark Sloth",
+    "Mutagen Man, Living Ooze",
+    "Iron Giant",
+];
+
+/// With only a two-drop to sacrifice, X = 2 is offered although X = 0 and 1
+/// pay nothing, and the sacrifice returns a three-drop.
+#[test]
+fn sidisi_offers_only_the_mana_values_it_can_pay() {
+    let mut s = five_color_unfunded_setup(&SIDISI_DECK);
+    let sidisi = s.force_permanent_on_battlefield(0, "Sidisi, Regent of the Mire");
+    clear_summoning_sickness(&mut s, sidisi);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let eater = plant_in_graveyard(&mut s, 0, "Adventurous Eater");
+    plant_in_graveyard(&mut s, 0, "Aardvark Sloth");
+    assert!(offers_ability(&mut s, sidisi, 0));
+    activate(&mut s, sidisi, 0);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    // X = 2 is the only payable value, so there may be nothing to ask.
+    assert!(offered.is_empty() || offered == [2], "{offered:?}");
+    if !offered.is_empty() {
+        choose_mode(&mut s, 2);
+    }
+    let bear = card_of(&s, bear);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bear), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, eater), Some(ZoneType::Battlefield));
+}
+
+/// `{X}` counts as 0 on the battlefield, and Sidisi never pays for herself.
+#[test]
+fn sidisi_sacrifices_a_mana_value_zero_creature_but_not_herself() {
+    let mut s = five_color_unfunded_setup(&SIDISI_DECK);
+    let sidisi = s.force_permanent_on_battlefield(0, "Sidisi, Regent of the Mire");
+    clear_summoning_sickness(&mut s, sidisi);
+    plant_in_graveyard(&mut s, 0, "Aegis Turtle");
+    // Sidisi's own mana value is 2; nothing else can be sacrificed.
+    plant_in_graveyard(&mut s, 0, "Adventurous Eater");
+    assert!(!offers_ability(&mut s, sidisi, 0));
+    // A {X}{G}{G} creature has mana value 2 on the battlefield.
+    s.force_permanent_on_battlefield(0, "Mutagen Man, Living Ooze");
+    assert!(offers_ability(&mut s, sidisi, 0));
+}
+
+const SPIRIT_DRAGON_DECK: [&str; 6] = [
+    "Call the Spirit Dragons",
+    "Armament Dragon",
+    "Savage Ventmaw",
+    "Dirgur Island Dragon",
+    "Twinflame Tyrant",
+    "Scavenger Regent",
+];
+
+/// Resolve the upkeep trigger, answering each color's choice with the next
+/// dragon of `picks` that is offered.
+fn call_the_spirit_dragons_upkeep(s: &mut Scenario, picks: &[PermanentId]) {
+    for _ in 0..80 {
+        if !s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        } else {
+            s.pass_priority();
+        }
+    }
+    resolve_top(s);
+    let mut picks = picks.iter();
+    while s.game().state.suspended_decision.is_some() {
+        let pick = *picks.next().expect("a pick for each open choice");
+        let object = s.game().state.permanents[pick].as_ref().unwrap().object;
+        select_card(s, object);
+    }
+}
+
+#[test]
+fn call_the_spirit_dragons_wins_with_five_different_dragons() {
+    for five_different in [true, false] {
+        let mut s = five_color_unfunded_setup(&SPIRIT_DRAGON_DECK);
+        s.force_permanent_on_battlefield(0, "Call the Spirit Dragons");
+        let [armament, ventmaw, island, tyrant, regent] = [
+            "Armament Dragon",
+            "Savage Ventmaw",
+            "Dirgur Island Dragon",
+            "Twinflame Tyrant",
+            "Scavenger Regent",
+        ]
+        .map(|name| s.force_permanent_on_battlefield(0, name));
+        assert!(keywords(&s, tyrant).has(Keyword::Indestructible));
+        // One choice per color in WUBRG order; Armament Dragon is W, B and G.
+        let green = if five_different { ventmaw } else { armament };
+        call_the_spirit_dragons_upkeep(&mut s, &[armament, island, regent, tyrant, green]);
+        let counts = [armament, ventmaw, island, tyrant, regent].map(|id| counters(&s, id));
+        assert_eq!(counts.iter().sum::<i32>(), 5, "{counts:?}");
+        assert_eq!(s.game().is_game_over(), five_different, "{counts:?}");
+    }
+}
+
+/// A color with no dragon puts no counter; the earlier color's pick is not
+/// reused.
+#[test]
+fn call_the_spirit_dragons_skips_a_color_without_a_dragon() {
+    let mut s = five_color_unfunded_setup(&SPIRIT_DRAGON_DECK);
+    s.force_permanent_on_battlefield(0, "Call the Spirit Dragons");
+    let island = s.force_permanent_on_battlefield(0, "Dirgur Island Dragon");
+    let tyrant = s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    call_the_spirit_dragons_upkeep(&mut s, &[island, tyrant]);
+    assert_eq!(counters(&s, island), 1);
+    assert_eq!(counters(&s, tyrant), 1);
+    assert!(!s.game().is_game_over());
+}

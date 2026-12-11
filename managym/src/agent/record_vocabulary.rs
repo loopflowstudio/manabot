@@ -457,6 +457,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ChosenColor,
         Subtype("Wizard"),
         Opponents,
+        Monocolored,
     );
     for &quality in SourceQuality::ALL {
         register_rules(out, &quality);
@@ -730,6 +731,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
         SacrificeX(sacrifice()),
+        SacrificeManaValueX(sacrifice()),
         TapX(tap()),
         ExileFromGraveyardX { predicate: creature() },
         ReturnToHand(sacrifice()),
@@ -1038,10 +1040,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
 
     // The cards crate covers Effect with its exhaustive observability witnesses.
-    for field in ["definition", "index", "name"] {
+    for field in ["definition", "index", "iterating", "name"] {
         out.push(runtime_token(TokenKind::Field, field));
     }
     for variant in [
+        "BindColor",
         "RestoreController",
         "SelectTargetRequirement",
         "HaveAbilitiesOf",

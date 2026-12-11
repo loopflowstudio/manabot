@@ -458,8 +458,12 @@ pub struct EffectFrame {
     pub heads: i32,
     /// Whether the scope's latest `PutCounters` placed a counter
     /// (`Condition::CountersPut`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// Permanents the last instruction actually put counters on, or every
+    /// instruction of a running `ForEachColor`.
+    pub counters_put_on: Vec<ObjectId>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub counters_put: bool,
+    pub iterating_colors: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -620,7 +624,8 @@ impl EffectFrame {
             selected_revealed: false,
             selected_library_top: false,
             heads: 0,
-            counters_put: false,
+            counters_put_on: Vec::new(),
+            iterating_colors: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),
@@ -722,6 +727,8 @@ impl EffectFrame {
         child.selected_revealed = false;
         child.selected_library_top = false;
         child.selected_from = from;
+        child.iterating_colors = self.iterating_colors;
+        child.counters_put_on = self.counters_put_on.clone();
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Selection(Box::new(parent));
     }
@@ -2415,6 +2422,9 @@ impl Game {
                             parent.moved = frame.moved;
                             parent.moved_from = frame.moved_from;
                         }
+                        if parent.iterating_colors {
+                            parent.counters_put_on = frame.counters_put_on;
+                        }
                         frame = *parent;
                         continue;
                     }
@@ -2757,7 +2767,13 @@ impl Game {
         }
         match batch.binding {
             EventBinding::CountersPut => {
-                frame.counters_put = results.iter().any(|result| result.committed);
+                for (event, result) in batch.events.iter().zip(results) {
+                    if let ProposedEvent::CounterChange { target, .. } = event.event {
+                        if result.committed && !frame.counters_put_on.contains(&target) {
+                            frame.counters_put_on.push(target);
+                        }
+                    }
+                }
             }
             EventBinding::None
             | EventBinding::Deaths

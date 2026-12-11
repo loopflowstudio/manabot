@@ -202,6 +202,7 @@ pub(crate) fn matches_source_quality(
         SourceQuality::ChosenColor => false,
         // A relation between controllers, never a characteristic.
         SourceQuality::Opponents => false,
+        SourceQuality::Monocolored => colors.count_ones() == 1,
         SourceQuality::Color(Color::Colorless) => colors == 0,
         SourceQuality::Color(color) => colors & color.bit() != 0,
         SourceQuality::CardType(kind) => has_type(kind),
@@ -2738,6 +2739,9 @@ impl Game {
                 None
             }
             Effect::PutCounters { on, kind, amount } => {
+                if !frame.iterating_colors {
+                    frame.counters_put_on.clear();
+                }
                 let put = |recipient, count| {
                     ProposedEvent::put_counters(recipient, *kind, count, frame.controller)
                 };
@@ -5109,6 +5113,31 @@ impl Game {
                 }
                 None
             }
+            Effect::ForEachColor { effects } => {
+                let color = match frame.chosen_value.as_deref() {
+                    Some(ValueChoice::Color(color)) => Some(*color),
+                    _ => None,
+                };
+                frame.counters_put_on.clear();
+                // Build the queue backwards, as `ForPlayer` does.
+                frame.queue.push_front(Effect::BindColor {
+                    color,
+                    iterating: false,
+                });
+                for color in Color::COLORS.into_iter().rev() {
+                    frame.prepend_effects(effects.iter().cloned());
+                    frame.queue.push_front(Effect::BindColor {
+                        color: Some(color),
+                        iterating: true,
+                    });
+                }
+                None
+            }
+            Effect::BindColor { color, iterating } => {
+                frame.chosen_value = color.map(|color| Box::new(ValueChoice::Color(color)));
+                frame.iterating_colors = *iterating;
+                None
+            }
             Effect::RestoreController(player) => {
                 frame.resolve_for(*player);
                 None
@@ -6291,11 +6320,13 @@ impl Game {
                 })
                 .collect(),
             ObjectSelector::Moved
+            | ObjectSelector::CountersPutThisWay
             | ObjectSelector::CardsThisWay
             | ObjectSelector::DamagedThisWay
             | ObjectSelector::Selected
             | ObjectSelector::Unselected => (match what {
                 ObjectSelector::Moved => &frame.moved,
+                ObjectSelector::CountersPutThisWay => &frame.counters_put_on,
                 ObjectSelector::CardsThisWay => &frame.this_way,
                 ObjectSelector::DamagedThisWay => &frame.damaged,
                 ObjectSelector::Selected => &frame.selected,
