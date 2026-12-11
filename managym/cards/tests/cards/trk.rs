@@ -13,9 +13,9 @@ use crate::support::{
         permanent_of, tapped, zone_of,
     },
     play::{
-        activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose,
-        choose_mode, enter_and_settle, enter_until_target, move_and_settle, offers_ability,
-        pass_until, play_land, resolve_top, select_card, settle, spend_colorless,
+        activate, activate_card, attack_with, attack_with_group, cast, cast_card, cast_clone_as,
+        castable, choose, choose_mode, enter_and_settle, enter_until_target, move_and_settle,
+        offers_ability, pass_until, play_land, resolve_top, select_card, settle, spend_colorless,
         tapped_dual_land_pays_either_color, target_opponent,
     },
 };
@@ -6307,4 +6307,385 @@ fn khan_exiled_face_down_is_not_its_owners_to_cast() {
     s.set_player_mana_pool(0, "BBBB");
     let khan = now(&s, khan);
     assert!(!castable(&mut s, khan));
+}
+
+const DOMINION: &str = "Dominion Infiltration";
+const MIRROR: &str = "Mirror Universe Intrusion";
+const GRAY: &str = "Gray and Adira, Forever Joined";
+const REPLICATOR: &str = "Replicator";
+const TRIBBLES: &str = "Troubling Tribbles";
+const GWYNDALA: &str = "Gwyndala, the Progeny";
+const HOLO: &str = "Holo-Engineer";
+const STALKER: &str = "Hologram Stalker";
+
+fn named(s: &Scenario, player: usize, name: &str) -> Vec<PermanentId> {
+    s.battlefield_permanents_named(player, name)
+}
+
+fn pay_and_settle(s: &mut Scenario) {
+    spend_colorless(s);
+    settle_taking(s);
+}
+
+/// Cast Dominion Infiltration with X = `targets.len()`.
+fn infiltrate(s: &mut Scenario, targets: &[PermanentId]) {
+    cast(s, DOMINION);
+    choose_mode(s, targets.len());
+    let targets: Vec<_> = targets.iter().map(|&id| Target::Permanent(id)).collect();
+    aim(s, &targets);
+    pay_and_settle(s);
+}
+
+fn the_next_end_step(s: &mut Scenario) {
+    s.advance_to_step(StepKind::End);
+    settle_taking(s);
+}
+
+#[test]
+fn dominion_infiltration_copies_printed_creatures_with_changeling_and_haste_for_a_turn() {
+    let mut s = five_color_setup(&[DOMINION, "Craw Wurm", "Giant Growth", HOLO]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let engineer = s.force_permanent_on_battlefield(1, HOLO);
+    set_counters(&mut s, wurm, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[wurm].as_mut().unwrap().tapped = true;
+    cast(&mut s, "Giant Growth");
+    aim(&mut s, &[Target::Permanent(wurm)]);
+    pay_and_settle(&mut s);
+    infiltrate(&mut s, &[wurm, engineer]);
+
+    let copy = named(&s, 0, "Craw Wurm")[0];
+    assert_eq!(size(&s, copy), (6, 4));
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+    assert!(!tapped(&s, copy));
+    assert!(keywords(&s, copy).has(Keyword::Haste));
+    assert!(keywords(&s, copy).has(Keyword::Changeling));
+    // The copied creature's enters ability triggers for its token.
+    assert_eq!(named(&s, 0, "Illusion Token").len(), 1);
+    assert_eq!(named(&s, 0, HOLO).len(), 1);
+
+    the_next_end_step(&mut s);
+    assert!(named(&s, 0, "Craw Wurm").is_empty() && named(&s, 0, HOLO).is_empty());
+    assert_eq!(named(&s, 0, "Illusion Token").len(), 1);
+    assert_eq!(named(&s, 1, "Craw Wurm"), [wurm]);
+}
+
+/// The opponent of the caster holds a Clone of a Hill Giant, two Goblin tokens,
+/// an X creature with counters, and a creature with an enters ability.
+fn intrude(kicked: bool) -> Scenario {
+    let mut s = five_color_setup(&[
+        MIRROR,
+        "Hill Giant",
+        "Clone",
+        "Dragon Fodder",
+        "Marketback Walker",
+        STALKER,
+        "Gray Ogre",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    cast_clone_as(&mut s, giant);
+    cast(&mut s, "Dragon Fodder");
+    pay_and_settle(&mut s);
+    let walker = s.force_permanent_on_battlefield(0, "Marketback Walker");
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 3);
+    s.force_permanent_on_battlefield(0, STALKER);
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.set_player_mana_pool(1, "10UUUUBBBB");
+    let spell = force_new_card_in_hand(&mut s, 1, MIRROR);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| {
+        if kicked {
+            matches!(a, Action::PayCost { .. })
+        } else {
+            matches!(a, Action::Decline { .. })
+        }
+    });
+    if !kicked {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    pay_and_settle(&mut s);
+    s
+}
+
+#[test]
+fn mirror_universe_intrusion_copies_one_creature_or_all_of_them_when_kicked() {
+    let s = intrude(false);
+    let copy = named(&s, 1, "Hill Giant");
+    assert_eq!(copy.len(), 1);
+    // Neither the counters nor the tapped state is copied.
+    assert_eq!(size(&s, copy[0]), (3, 3));
+    assert!(!tapped(&s, copy[0]));
+    assert!(keywords(&s, copy[0]).has(Keyword::Menace));
+    assert!(named(&s, 1, "Goblin Token").is_empty());
+
+    let s = intrude(true);
+    // The Giant and the Clone copying it.
+    assert_eq!(named(&s, 1, "Hill Giant").len(), 2);
+    assert_eq!(named(&s, 1, "Goblin Token").len(), 2);
+    for id in named(&s, 1, "Goblin Token") {
+        assert!(keywords(&s, id).has(Keyword::Menace));
+        assert_eq!(size(&s, id), (1, 1));
+    }
+    // X is 0, so the copy enters with no counters and dies.
+    assert!(named(&s, 1, "Marketback Walker").is_empty());
+    assert_eq!(named(&s, 0, "Marketback Walker").len(), 1);
+    // The copied enters ability returned the Ogre.
+    assert_eq!(named(&s, 1, STALKER).len(), 1);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1, "only the sorcery");
+}
+
+#[test]
+fn gray_and_adira_copy_a_creature_after_a_noncreature_spell() {
+    let mut s = five_color_setup(&[GRAY, "Shock", "Hill Giant"]);
+    let officers = ready(&mut s, 0, &[GRAY])[0];
+    let giant = ready(&mut s, 0, &["Hill Giant"])[0];
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    for (target, name) in [(giant, "Hill Giant"), (officers, GRAY)] {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+        s.set_player_mana_pool(0, "RRRR");
+        cast(&mut s, "Shock");
+        aim(&mut s, &[player(1)]);
+        pay_and_settle(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        aim(&mut s, &[Target::Permanent(target)]);
+        settle(&mut s);
+        let copies = named(&s, 0, name);
+        assert_eq!(copies.len(), 2, "the copy isn't legendary");
+        let copy = *copies.iter().find(|&&id| id != target).unwrap();
+        assert!(keywords(&s, copy).has(Keyword::Haste));
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        the_next_end_step(&mut s);
+        assert_eq!(named(&s, 0, name), [target]);
+    }
+}
+
+#[test]
+fn gray_and_adiras_copy_has_the_creatures_enters_ability() {
+    let mut s = five_color_setup(&[GRAY, "Shock", STALKER, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, GRAY);
+    let stalker = s.force_permanent_on_battlefield(0, STALKER);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Shock");
+    aim(&mut s, &[player(1)]);
+    pay_and_settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    aim(&mut s, &[Target::Permanent(stalker)]);
+    settle_taking(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+}
+
+/// A Replicator copies a token that is itself a copy, without the haste or
+/// exile that rode on the first one.
+#[test]
+fn replicator_copies_a_token_tapped_with_its_own_abilities() {
+    let mut s = five_color_setup(&[REPLICATOR, DOMINION, STALKER, "Gray Ogre", "Craw Wurm"]);
+    let theirs = s.force_permanent_on_battlefield(1, STALKER);
+    enter_and_settle(&mut s, REPLICATOR);
+    let replicator = named(&s, 0, REPLICATOR)[0];
+    assert_eq!(named(&s, 0, "Food Token").len(), 1);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    infiltrate(&mut s, &[theirs]);
+    let first = named(&s, 0, STALKER)[0];
+    set_counters(&mut s, first, CounterKind::PlusOnePlusOne, 2);
+
+    s.set_player_mana_pool(0, "UU");
+    activate(&mut s, replicator, 0);
+    aim(&mut s, &[Target::Permanent(first)]);
+    pay_and_settle(&mut s);
+    let copies = named(&s, 0, STALKER);
+    assert_eq!(copies.len(), 2);
+    let second = *copies.iter().find(|&&id| id != first).unwrap();
+    assert!(tapped(&s, second));
+    assert_eq!(size(&s, second), (2, 2));
+    assert!(keywords(&s, second).has(Keyword::Changeling));
+    assert!(!keywords(&s, second).has(Keyword::Haste));
+    // Each token's entry returned a card.
+    for card in [ogre, wurm] {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    }
+    the_next_end_step(&mut s);
+    assert_eq!(named(&s, 0, STALKER), [second]);
+}
+
+#[test]
+fn troubling_tribbles_multiply_and_cannot_block() {
+    let mut s = five_color_setup(&[TRIBBLES, "Gray Ogre"]);
+    let tribble = s.force_permanent_on_battlefield(0, TRIBBLES);
+    set_counters(&mut s, tribble, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[tribble]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    for count in [2, 4] {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(named(&s, 0, TRIBBLES).len(), count);
+    }
+    for id in named(&s, 0, TRIBBLES) {
+        if id != tribble {
+            assert_eq!(size(&s, id), (0, 1));
+        }
+    }
+    let ogre = ready(&mut s, 1, &["Gray Ogre"])[0];
+    s.advance_to_active_step(1, StepKind::Main);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.assert_life(0, 18);
+}
+
+/// "Create a token that's a copy of this" reads the source as the ability
+/// resolves, or as it last existed.
+#[test]
+fn troubling_tribbles_copy_whatever_they_last_were() {
+    for becomes_a_giant in [false, true] {
+        let mut s = five_color_setup(&[TRIBBLES, "Mirrorform", "Hill Giant"]);
+        let tribble = s.force_permanent_on_battlefield(0, TRIBBLES);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        if becomes_a_giant {
+            s.set_player_mana_pool(0, "20UUUU");
+            let mirrorform = force_new_card_in_hand(&mut s, 0, "Mirrorform");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(&mut s, mirrorform);
+            aim(&mut s, &[Target::Permanent(giant)]);
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+        } else {
+            destroy(&mut s, tribble);
+        }
+        settle(&mut s);
+        if becomes_a_giant {
+            assert_eq!(named(&s, 0, "Hill Giant").len(), 2);
+        } else {
+            assert_eq!(named(&s, 0, TRIBBLES).len(), 1);
+        }
+    }
+}
+
+const BRAMBLE: &str = "Bramble Armor";
+
+/// Equipment you control whose current name, copy effects included, is `name`.
+fn equipment_named(s: &Scenario, equipment: &[PermanentId], name: &str) -> usize {
+    equipment
+        .iter()
+        .filter(|&&id| name_of(s, id) == name)
+        .count()
+}
+
+fn name_of(s: &Scenario, id: PermanentId) -> String {
+    s.game().characteristics(id).name.clone()
+}
+
+fn gwyndala_copies(s: &mut Scenario, gwyndala: PermanentId, equipment: PermanentId) {
+    s.set_player_mana_pool(0, "UU");
+    activate(s, gwyndala, 0);
+    aim(s, &[Target::Permanent(equipment)]);
+    spend_colorless(s);
+    settle(s);
+}
+
+#[test]
+fn gwyndalas_heirloom_becomes_another_equipment_until_end_of_turn() {
+    let mut s = five_color_setup(&[GWYNDALA, BRAMBLE, "Dáin Ironfoot"]);
+    enter_and_settle(&mut s, GWYNDALA);
+    let gwyndala = named(&s, 0, GWYNDALA)[0];
+    let heirloom = named(&s, 0, "Neuroflux Heirloom")[0];
+    assert_eq!(
+        permanent(&s, heirloom).attached_to,
+        Some(AttachmentTarget::Permanent(card_of(&s, gwyndala)))
+    );
+    assert_eq!(size(&s, gwyndala), (2, 2));
+
+    let armor = s.force_permanent_on_battlefield(0, BRAMBLE);
+    set_counters(&mut s, armor, CounterKind::Charge, 2);
+    gwyndala_copies(&mut s, gwyndala, armor);
+    // The token stays attached, copies no counters, and never "entered".
+    assert_eq!(equipment_named(&s, &[heirloom, armor], BRAMBLE), 2);
+    assert_eq!(counters_of(&s, heirloom, CounterKind::Charge), 0);
+    assert_eq!(size(&s, gwyndala), (3, 2));
+    assert!(s.game().state.stack_objects.is_empty());
+    the_next_end_step(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(name_of(&s, heirloom), "Neuroflux Heirloom");
+    assert_eq!(size(&s, gwyndala), (2, 2));
+}
+
+/// A token target gives its original characteristics, and a target that is
+/// copying something gives what it copied.
+#[test]
+fn gwyndalas_tokens_copy_a_token_or_a_copy() {
+    let mut s = five_color_setup(&[GWYNDALA, BRAMBLE, "Dáin Ironfoot"]);
+    enter_and_settle(&mut s, GWYNDALA);
+    let gwyndala = named(&s, 0, GWYNDALA)[0];
+    let heirloom = named(&s, 0, "Neuroflux Heirloom")[0];
+    enter_and_settle(&mut s, "Dáin Ironfoot");
+    let axe = named(&s, 0, "Axe")[0];
+    gwyndala_copies(&mut s, gwyndala, axe);
+    assert_eq!(equipment_named(&s, &[heirloom, axe], "Axe"), 2);
+    // The Axe itself, which Dáin attached to Gwyndala, and the Heirloom as one.
+    assert_eq!(size(&s, gwyndala), (3, 1));
+
+    let armor = s.force_permanent_on_battlefield(0, BRAMBLE);
+    gwyndala_copies(&mut s, gwyndala, armor);
+    // The Heirloom is now a copy of the Armor; the Axe token copies that.
+    gwyndala_copies(&mut s, gwyndala, heirloom);
+    assert_eq!(equipment_named(&s, &[heirloom, axe, armor], BRAMBLE), 3);
+}
+
+/// The replacement changes what is created and nothing else about the
+/// instruction: "tapped", "gains haste" and the end-step exile still apply.
+#[test]
+fn holo_engineer_replaces_every_token_you_create_with_an_illusion() {
+    let mut s = five_color_setup(&[HOLO, REPLICATOR, DOMINION, "Dragon Fodder", "Craw Wurm"]);
+    enter_and_settle(&mut s, HOLO);
+    assert_eq!(named(&s, 0, "Illusion Token").len(), 1);
+    cast(&mut s, "Dragon Fodder");
+    pay_and_settle(&mut s);
+    assert_eq!(named(&s, 0, "Illusion Token").len(), 3);
+    enter_and_settle(&mut s, REPLICATOR);
+    let replicator = named(&s, 0, REPLICATOR)[0];
+    assert_eq!(named(&s, 0, "Illusion Token").len(), 4, "not a Food");
+
+    let illusion = named(&s, 0, "Illusion Token")[0];
+    let before = named(&s, 0, "Illusion Token");
+    s.set_player_mana_pool(0, "GG");
+    activate(&mut s, replicator, 0);
+    aim(&mut s, &[Target::Permanent(illusion)]);
+    pay_and_settle(&mut s);
+    let made: Vec<_> = named(&s, 0, "Illusion Token")
+        .into_iter()
+        .filter(|id| !before.contains(id))
+        .collect();
+    assert_eq!(made.len(), 1);
+    assert!(tapped(&s, made[0]));
+
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let before = named(&s, 0, "Illusion Token");
+    s.set_player_mana_pool(0, "RRRRRR");
+    infiltrate(&mut s, &[wurm]);
+    assert!(named(&s, 0, "Craw Wurm").is_empty());
+    let made: Vec<_> = named(&s, 0, "Illusion Token")
+        .into_iter()
+        .filter(|id| !before.contains(id))
+        .collect();
+    assert_eq!(made.len(), 1);
+    assert!(keywords(&s, made[0]).has(Keyword::Haste));
+    assert!(!keywords(&s, made[0]).has(Keyword::Changeling));
+    assert_eq!(size(&s, made[0]), (3, 3));
+    the_next_end_step(&mut s);
+    assert_eq!(named(&s, 0, "Illusion Token"), before);
 }

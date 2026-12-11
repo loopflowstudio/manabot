@@ -2368,6 +2368,49 @@
     "text_box": "Vigilance\nWhen this creature enters, choose one —\n• Exile target card from a graveyard.\n• Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "trk.dominion_infiltration",
+    "scryfall_id": "38b7cc7c-e6f0-4460-83c0-0bcd1ab5b4cf",
+    "name": "Dominion Infiltration",
+    "mana_cost": "{X}{R}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max_x": true
+        },
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": "Targets",
+            "exceptions": [{"AddKeywords": ["changeling"]}]
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "CreatedThisWay",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "CreatedThisWay",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose X target creatures your opponents control. For each of them, create a token that's a copy of that creature, except it has changeling. Those tokens gain haste. Exile those tokens at the beginning of the next end step. (They're every creature type.)"
+  },
+  {
     "key": "trk.dominion_supervisor",
     "scryfall_id": "5fa76320-24c0-4294-8ae4-fb39e171fbe6",
     "name": "Dominion Supervisor",
@@ -3484,6 +3527,57 @@
     "text_box": "Flying\nWhen this creature enters, exile up to one other target nonland permanent you control. Return that card to the battlefield under its owner's control at the beginning of the next end step."
   },
   {
+    "key": "trk.gray_and_adira_forever_joined",
+    "scryfall_id": "eede6822-c8bc-4344-81a9-bc608245d5b6",
+    "name": "Gray and Adira, Forever Joined",
+    "mana_cost": "{2}{U/R}{U/R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Trill", "Human", "Officer"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {"if": "CastThisTurn", "none_of": [{"card_type": "Creature"}]},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "CreateTokenCopy", "of": "Target", "exceptions": ["Nonlegendary"]},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "CreatedThisWay",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "CreatedThisWay",
+                  "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, if you've cast a noncreature spell this turn, create a token that's a copy of target creature you control, except it isn't legendary. It gains haste until end of turn. Sacrifice it at the beginning of the next end step."
+  },
+  {
     "key": "trk.guidance_failure",
     "scryfall_id": "86b790e6-3c99-4a95-8327-eb90ed9380f2",
     "name": "Guidance Failure",
@@ -3508,6 +3602,64 @@
       }
     ],
     "text_box": "This spell costs {1} less to cast if it targets an attacking creature.\nTarget creature or Spacecraft's owner puts it on their choice of the top or bottom of their library."
+  },
+  {
+    "key": "trk.gwyndala_the_progeny",
+    "scryfall_id": "a82f5db5-787e-4e4a-ab3c-4a488c6f4990",
+    "name": "Gwyndala, the Progeny",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vau-N'Akat", "Advisor"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.neuroflux_heirloom", "count": 1},
+            {"effect": "Attach", "attachment": "CreatedThisWay", "what": "This"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Equipment"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "BecomeCopy",
+                "what": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "token": true,
+                    "subtype": "Equipment"
+                  }
+                },
+                "of": "Target",
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When Gwyndala enters, create a colorless Equipment artifact token named Neuroflux Heirloom with \"Equipped creature gets +1/+1\" and equip {2}. Attach it to Gwyndala.\n{2}: Each Equipment token you control becomes a copy of target Equipment you control until end of turn."
   },
   {
     "key": "trk.hemmer_fixing_what_is_broken",
@@ -3619,6 +3771,28 @@
       }
     ],
     "text_box": "Artifact creatures you control have \"Whenever this creature deals combat damage to a player, you may pay 1 life. If you do, draw a card.\""
+  },
+  {
+    "key": "trk.holo_engineer",
+    "scryfall_id": "acfaf5f3-a4f5-418a-a29a-211b33bf18ee",
+    "name": "Holo-Engineer",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.illusion_3_3", "count": 1}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "ReplaceTokenCreation", "with": {"Token": "token.illusion_3_3"}}
+    ],
+    "text_box": "When this creature enters, create a 3/3 colorless Illusion artifact creature token.\nIf one or more tokens would be created under your control, that many 3/3 colorless Illusion artifact creature tokens are created instead."
   },
   {
     "key": "trk.hologram_janeway",
@@ -4674,6 +4848,51 @@
     "text_box": "Flying, vigilance\nWhenever you face a dilemma, put a +1/+1 counter on this creature. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.mirror_universe_intrusion",
+    "scryfall_id": "3507f99b-15fb-4f66-9484-8e8115e7f5de",
+    "name": "Mirror Universe Intrusion",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Kicker": {"Mana": "{4}{U}{B}"}}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "CreateTokenCopy",
+              "of": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "exceptions": [{"AddKeywords": ["menace"]}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "CreateTokenCopy",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  },
+                  "exceptions": [{"AddKeywords": ["menace"]}]
+                }
+              ]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Kicker {4}{U}{B} (You may pay an additional {4}{U}{B} as you cast this spell.)\nCreate a token that's a copy of target creature an opponent controls, except it has menace. If this spell was kicked, instead for each creature target opponent controls, create a token that's a copy of that creature, except it has menace."
+  },
+  {
     "key": "trk.moopsy",
     "scryfall_id": "dfbaf597-6be2-4aa0-88ae-cc4c94878add",
     "name": "Moopsy",
@@ -5589,6 +5808,39 @@
       }
     ],
     "text_box": "Lifelink\n{2}{B}, Exile this card from your graveyard: You draw a card and lose 1 life."
+  },
+  {
+    "key": "trk.replicator",
+    "scryfall_id": "ae846f45-d87b-47d4-87f6-2d9aa19c3c40",
+    "name": "Replicator",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "token": true},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "CreateTokenCopy", "of": "Target", "tapped": true}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{2}, {T}: Create a tapped token that's a copy of target token you control."
   },
   {
     "key": "trk.resistance_is_futile",
@@ -8023,6 +8275,26 @@
       }
     ],
     "text_box": "Equipped creature gets +1/+1.\nWhenever equipped creature attacks, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "trk.troubling_tribbles",
+    "scryfall_id": "0af3e535-83e6-422b-85c5-39d830cb072c",
+    "name": "Troubling Tribbles",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Tribble"],
+    "power": 0,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "CreateTokenCopy", "of": "This"}]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "This creature can't block.\nAt the beginning of your upkeep, create a token that's a copy of this creature."
   },
   {
     "key": "trk.type_2_phaser",
