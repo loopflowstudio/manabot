@@ -31,6 +31,7 @@ use nodes::{Node, NodeData};
 
 use self::instructions::Instructions;
 use crate::{
+    permanent_details::remaining_activations,
     agent::{
         action::Action, continuation::VisibleReference, observation::CastPermissionData,
         play_grant::PlayGrantTerms,
@@ -780,6 +781,11 @@ impl Projection<'_> {
         }
         if view.abilities_lost {
             programs.push(vec![TextTerm::AbilitiesLost.word()]);
+        }
+        for ability in remaining_activations(view) {
+            programs.push(program(&crate::cards::tokens::public_activation(
+                &ability.ability,
+            ))?);
         }
         let printed_abilities = shown.filter(|_| !view.abilities_lost);
         if let Some(ward) = view

@@ -124,6 +124,7 @@ coverage!(PERMANENT, PermanentData {
     blocking => Edge(EdgeKind::Blocks),
     attacked_permanent => Edge(EdgeKind::Attacks),
     abilities_lost => Term(TextTerm::AbilitiesLost),
+    remaining_activated_abilities => Program,
     hexproof_from => Program,
     protection_from => Program,
     face_down => Column("face_down"),

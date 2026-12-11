@@ -4368,7 +4368,7 @@ fn ability_cost_modification_description(modifier: &CostModification) -> String 
 /// An activated ability as printed: "[cost]: [effects]. [riders]" (CR 602.1).
 /// Both structs are destructured in full so a new field fails to compile until
 /// it is described.
-fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String {
+pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String {
     let ActivatedAbilityDefinition {
         costs,
         cost_modifications,
