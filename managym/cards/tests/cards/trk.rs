@@ -7,9 +7,9 @@ use crate::support::{
     },
     inspect::{counters_of, has_action, now, tapped},
     play::{
-        activate, attack_with, cast, cast_card, castable, choose, choose_mode, enter_and_settle,
-        offers_ability, pass_until, play_land, resolve_top, select_card, settle, spend_colorless,
-        tapped_dual_land_pays_either_color, target_opponent,
+        activate, attack_with, attack_with_group, cast, cast_card, castable, choose, choose_mode,
+        enter_and_settle, offers_ability, pass_until, play_land, resolve_top, select_card, settle,
+        spend_colorless, tapped_dual_land_pays_either_color, target_opponent,
     },
 };
 use managym::{
@@ -20,6 +20,7 @@ use managym::{
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -213,6 +214,42 @@ fn tal_shiar_operative_chooses_as_it_attacks() {
     assert_eq!(dilemmas(&s), 1);
 }
 
+/// CR 603.3b: both attack triggers are put on the stack, facing their
+/// dilemmas, before the abilities those dilemmas triggered are.
+#[test]
+fn two_modal_triggers_in_one_batch_each_face_a_dilemma() {
+    let mut s = five_color_setup(&["Tal Shiar Operative", "Obsidian Order Operative"]);
+    s.force_permanent_on_battlefield(0, "Obsidian Order Operative");
+    let spies: Vec<_> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(0, "Tal Shiar Operative"))
+        .collect();
+    for &spy in &spies {
+        clear_summoning_sickness(&mut s, spy);
+    }
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &spies);
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::Modal => choose_mode(&mut s, 1),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => break,
+        }
+    }
+    assert_eq!(dilemmas(&s), 2);
+    let modal: Vec<bool> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .map(|object| match object {
+            StackObject::TriggeredAbility(trigger) => !trigger.chosen_modes.is_empty(),
+            other => panic!("unexpected {other:?}"),
+        })
+        .collect();
+    // Bottom to top.
+    assert_eq!(modal, [true, true, false, false]);
+}
+
 #[test]
 fn dominion_assault_force_exiles_a_card_from_a_graveyard() {
     let mut s = five_color_setup(&["Dominion Assault Force", "Gray Ogre"]);
@@ -374,6 +411,24 @@ fn an_instead_kicker_pair_is_not_a_dilemma() {
     assert_eq!(dilemmas(&s), 0);
 }
 
+#[test]
+fn a_kicked_instead_spell_is_not_a_dilemma() {
+    let mut s = five_color_setup(&["Cruel Alliance", "Gray Ogre"]);
+    let helper = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Cruel Alliance");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    s.choose_target(Target::Permanent(foe));
+    let helper_card = s.game().permanent_object(helper).unwrap();
+    select_card(&mut s, helper_card);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, helper));
+    // The teamwork bullet resolved.
+    s.assert_life(0, 23);
+    assert_eq!(dilemmas(&s), 0);
+}
+
 /// "Your choice of flying, menace, or haste" is picked on resolution.
 #[test]
 fn a_choice_made_on_resolution_is_not_a_dilemma() {
@@ -385,19 +440,38 @@ fn a_choice_made_on_resolution_is_not_a_dilemma() {
 
 #[test]
 fn jett_reno_reads_her_last_known_power() {
-    let mut s = five_color_setup(&["Jett Reno, Problem Solver", "Unsummon"]);
+    let mut s = five_color_setup(&["Jett Reno, Problem Solver", "Giant Growth", "Unsummon"]);
     let jett = s.force_permanent_on_battlefield(0, "Jett Reno, Problem Solver");
-    crate::support::game::set_counters(&mut s, jett, CounterKind::PlusOnePlusOne, 3);
+    clear_summoning_sickness(&mut s, jett);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    // Power 1 as she becomes tapped; 4 only with the trigger already waiting.
+    attack_with(&mut s, jett);
+    s.set_player_mana_pool(0, "GU");
+    for spell in ["Giant Growth", "Unsummon"] {
+        cast(&mut s, spell);
+        s.choose_target(Target::Permanent(jett));
+        resolve_top(&mut s);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    // She left at power 4, so she draws instead of surveilling.
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    assert!(!s.game().state.turn.history[0].surveilled);
+}
+
+#[test]
+fn jett_reno_at_three_power_surveils() {
+    let mut s = five_color_setup(&["Jett Reno, Problem Solver"]);
+    let jett = s.force_permanent_on_battlefield(0, "Jett Reno, Problem Solver");
+    set_counters(&mut s, jett, CounterKind::PlusOnePlusOne, 2);
     clear_summoning_sickness(&mut s, jett);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, jett);
     let hand = s.zone_size(0, ZoneType::Hand);
-    s.set_player_mana_pool(0, "U");
-    cast(&mut s, "Unsummon");
-    s.choose_target(Target::Permanent(jett));
     settle(&mut s);
-    // Jett returns, and the surveil trigger draws.
-    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+    assert!(s.game().state.turn.history[0].surveilled);
 }
 
 #[test]
@@ -415,6 +489,27 @@ fn the_caretaker_ignores_a_dilemma_faced_during_the_end_step() {
     );
     assert_eq!(dilemmas(&s), 1);
     s.assert_zone_size(1, ZoneType::Library, library);
+}
+
+#[test]
+fn the_caretaker_triggers_on_an_opponents_turn_and_can_be_declined() {
+    let mut s = five_color_setup(&["The Caretaker", "Perils of the Past", "Gray Ogre"]);
+    let caretaker = s.force_permanent_on_battlefield(0, "The Caretaker");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "RR");
+    cast_mode(
+        &mut s,
+        "Perils of the Past",
+        0,
+        &[Target::Permanent(caretaker)],
+    );
+    let ogre = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
+    s.advance_to_active_step(1, StepKind::End);
+    // Settling declines the free cast.
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
 
 #[test]

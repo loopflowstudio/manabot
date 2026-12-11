@@ -548,9 +548,6 @@ fn every_multi_target_instruction_reads_all_its_targets() {
     assert!(one_slot.is_empty(), "{one_slot:?}");
 }
 
-/// The rules read CR 605.1a (`is_mana_ability`); the payment engine reads what
-/// it can run inline (`pays_inline`). A card that separates them needs the
-/// engine to resolve that mana ability off the stack first (CR 605.3b).
 /// A `modal` activation is one bullet of a modal ability (CR 700.2a) written
 /// as its own row, so it needs a sibling bullet at the same cost, and no use
 /// limit: each row would count its own.
@@ -573,6 +570,9 @@ fn modal_activations_are_sibling_rows_without_use_limits() {
     }
 }
 
+/// The rules read CR 605.1a (`is_mana_ability`); the payment engine reads what
+/// it can run inline (`pays_inline`). A card that separates them needs the
+/// engine to resolve that mana ability off the stack first (CR 605.3b).
 #[test]
 fn every_authored_mana_ability_pays_inline() {
     struct Abilities<'a> {
