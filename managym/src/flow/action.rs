@@ -27,7 +27,8 @@ use crate::{
     state::{
         ability::{Effect, EffectValue},
         card::{
-            ActivationZone, AdditionalCost, AlternativeCost, PrintedCharacteristics, SpellProfile,
+            ActivationZone, AdditionalCost, AlternativeCost, EffectiveActivation,
+            PrintedCharacteristics, SpellProfile,
         },
         game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::ManaCost,
@@ -1440,20 +1441,27 @@ impl Game {
         let object = self.state.object_of(card);
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object).enumerate() {
-            if ability.zone.zone() == zone
-                && (!(locked || self.nonmana_source_prohibited(object))
-                    || ability.is_mana_ability())
-                && self.check_activation_terms(player, object, ability).is_ok()
-                && self.activation_costs_payable(player, object, ability)
-                && if ability.announces_x() {
-                    self.legal_activation_x_values(player, source, ability_index, ability)
-                        .next()
-                        .is_some()
-                } else {
-                    self.activation_targets_available(player, source, ability_index, ability, 0)
-                        && self.activation_payable(player, source, ability_index, ability, 0)
-                }
+            if ability.zone.zone() != zone
+                || ((locked || self.nonmana_source_prohibited(object))
+                    && !ability.is_mana_ability())
+                || self
+                    .check_activation_terms(player, object, ability)
+                    .is_err()
+                || !self.activation_costs_payable(player, object, ability)
             {
+                continue;
+            }
+            // Off the battlefield the printed slot is the list position.
+            let ability = &EffectiveActivation::printed(ability_index, ability.clone());
+            let announceable = if ability.announces_x() {
+                self.legal_activation_x_values(player, source, ability_index, ability)
+                    .next()
+                    .is_some()
+            } else {
+                self.activation_targets_available(player, source, ability_index, ability, 0)
+                    && self.activation_payable(player, source, ability_index, ability, 0)
+            };
+            if announceable {
                 actions.push(Action::ActivateCardAbility {
                     player,
                     object,

@@ -8792,14 +8792,14 @@ impl AbilityKey {
     pub fn for_activation(
         source: ObjectId,
         face: crate::card::CardDefId,
-        ability: &crate::card::ActivatedAbilityDefinition,
+        ability: &crate::card::EffectiveActivation,
     ) -> Self {
         Self {
             source,
             set: ability.acquired.map_or(AbilitySet::Printed(face), |grant| {
                 AbilitySet::Acquired(grant.key)
             }),
-            slot: AbilitySlot::Activated(ability.ability_index),
+            slot: AbilitySlot::Activated(ability.slot),
         }
     }
 }

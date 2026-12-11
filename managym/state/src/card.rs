@@ -2773,28 +2773,62 @@ pub struct ActivatedAbilityDefinition {
     /// When and how often the ability may be activated (CR 602.5).
     #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
     pub restrictions: ActivationRestrictions,
-    /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
-    /// ability on a permanent, or `None` for printed / Layer-1 copied abilities.
-    /// Omitted from catalog serialization.
-    #[author(runtime)]
-    #[serde(skip)]
-    pub acquired: Option<AbilityGrant>,
-    /// CR 607.5: the set this ability was printed in or acquired with, kept
-    /// by "except it has this ability" so that the retained ability alone
-    /// stays linked to what it exiled before the copy. `None` reads the set
-    /// of the object that has the ability. Omitted from the ability's text,
-    /// like `acquired`; live announcements and stacked abilities record it.
-    #[author(runtime)]
-    #[serde(skip)]
-    pub linked_set: Option<crate::ability::AbilitySet>,
-    /// Slot within the printed or acquired ability set, stamped by the layer
-    /// view so the ability keeps its [`crate::ability::AbilityKey`] when
-    /// earlier abilities come or go.
-    #[author(runtime)]
-    #[serde(skip)]
-    pub ability_index: usize,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
+}
+
+/// An activated ability as an object has it now, with the identity layer
+/// evaluation gave it (CR 607.5). Reads as its authored definition. It has no
+/// `Serialize` or `Walk`: runtime identity is written only where a live
+/// announcement is serialized.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EffectiveActivation {
+    /// The Layer-6 acquiring effect that granted or inherited the ability, or
+    /// `None` for printed and Layer-1 copied abilities.
+    pub acquired: Option<AbilityGrant>,
+    /// The set the ability was printed in or acquired with, kept by "except
+    /// it has this ability" so that the retained ability alone stays linked
+    /// to what it exiled before the copy. `None` reads the set of the object
+    /// that has the ability.
+    pub linked_set: Option<crate::ability::AbilitySet>,
+    /// Slot within the printed or acquired ability set, so the ability keeps
+    /// its [`crate::ability::AbilityKey`] when earlier abilities come or go.
+    /// Not the position in an effective ability list.
+    pub slot: usize,
+    pub ability: ActivatedAbilityDefinition,
+}
+
+impl EffectiveActivation {
+    /// A printed or copied ability at `slot` of its object's printed set.
+    pub fn printed(slot: usize, ability: ActivatedAbilityDefinition) -> Self {
+        Self {
+            slot,
+            ability,
+            ..Self::default()
+        }
+    }
+
+    /// [`ActivatedAbilityDefinition::with_announced_x`], keeping the identity.
+    pub fn with_announced_x(&self, x: i32) -> Option<Self> {
+        Some(Self {
+            ability: self.ability.with_announced_x(x)?,
+            ..*self
+        })
+    }
+}
+
+impl std::ops::Deref for EffectiveActivation {
+    type Target = ActivatedAbilityDefinition;
+
+    fn deref(&self) -> &Self::Target {
+        &self.ability
+    }
+}
+
+impl std::ops::DerefMut for EffectiveActivation {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.ability
+    }
 }
 
 /// "Activate only ..." restrictions on an activated ability (CR 602.5b,

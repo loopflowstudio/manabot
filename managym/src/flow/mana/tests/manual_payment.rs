@@ -26,8 +26,8 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, CardType, DamageRecipient,
-            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, SacrificeCost,
-            StaticAbility, StaticScope,
+            DamageSource, DamageTransform, EffectiveActivation, Keyword, ManaAbility,
+            ReplacementEffect, SacrificeCost, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
@@ -2141,7 +2141,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(blue(&game));
 
     let mut fork = game.clone();
-    fork.record_activation(ogre, &ability);
+    fork.record_activation(ogre, &EffectiveActivation::printed(0, ability));
     assert!(!blue(&fork));
     assert!(blue(&game));
     let mut fork = game.clone();

@@ -979,6 +979,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         &CopyEffect {
             of: CardDefId::ANONYMOUS,
             exceptions: vec![CopyException::Nonlegendary],
+            linked_sets: Vec::new(),
         },
     );
     // Frame completion projects only these operation events.

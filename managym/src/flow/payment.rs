@@ -33,7 +33,7 @@ use crate::{
             CastWindow, Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector,
             PaymentCost, Program, PropertyValue,
         },
-        card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
+        card::{ActivatedAbilityDefinition, EffectiveActivation, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
@@ -55,7 +55,7 @@ pub(crate) enum BeholdTypeOption {
 /// A fully announced spell or activation (CR 601.2a-e, 602.2).
 /// Live activations own the finalized definition. Feasibility probes borrow it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
+pub enum Operation<A = Box<EffectiveActivation>> {
     Spell {
         #[serde(rename = "card")]
         object: ObjectId,
@@ -70,7 +70,7 @@ pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
         ability_index: usize,
         #[serde(
             serialize_with = "serialize_announced_ability",
-            bound(serialize = "A: Borrow<ActivatedAbilityDefinition>")
+            bound(serialize = "A: Borrow<EffectiveActivation>")
         )]
         ability: A,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -865,8 +865,8 @@ impl TapPayment {
 /// spent, and none after. What follows it is paid after the mana: graveyard
 /// exiles are chosen then (CR 601.2h), the rest as the payment completes.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct Payment<A = Box<ActivatedAbilityDefinition>> {
-    #[serde(bound(serialize = "A: Borrow<ActivatedAbilityDefinition>"))]
+pub struct Payment<A = Box<EffectiveActivation>> {
+    #[serde(bound(serialize = "A: Borrow<EffectiveActivation>"))]
     pub operation: Operation<A>,
     pub owed: Vec<CostComponent>,
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
@@ -2114,7 +2114,7 @@ impl Game {
             .filter(move |object| self.object_matches_predicate(*object, predicate, asker))
     }
 
-    fn graveyard_exile_cost<A: Borrow<ActivatedAbilityDefinition>>(
+    fn graveyard_exile_cost<A: Borrow<EffectiveActivation>>(
         &self,
         operation: &Operation<A>,
         predicate: &CardPredicate,
@@ -2141,7 +2141,7 @@ impl Game {
 
     /// The exile cost when mana abilities must supply more matching cards
     /// (CR 601.2g–h). Once priced, the payment owns the obligation.
-    pub(crate) fn graveyard_shortfall<A: Borrow<ActivatedAbilityDefinition>>(
+    pub(crate) fn graveyard_shortfall<A: Borrow<EffectiveActivation>>(
         &self,
         player: PlayerId,
         operation: &Operation<A>,
@@ -2414,7 +2414,7 @@ impl Game {
     pub(crate) fn cost_components(
         &self,
         player: PlayerId,
-        operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
+        operation: &Operation<impl Borrow<EffectiveActivation>>,
     ) -> Result<Vec<CostComponent>, AgentError> {
         match operation {
             Operation::Spell { object, cast, .. } => {
