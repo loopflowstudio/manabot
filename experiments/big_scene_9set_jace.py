@@ -585,7 +585,7 @@ def train(config: Config) -> None:
 
 def training_jobs(
     revision: str | None = None,
-    hours: float = 120.0,
+    hours: float = 11.9,
     usd_per_run: float = 6.0,
 ) -> list[TrainingJob[Config]]:
     preset = replace(
