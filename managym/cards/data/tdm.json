@@ -1668,6 +1668,95 @@
     "text_box": "As this enchantment enters, choose Temur or Sultai.\n• Temur — Whenever you cast an instant or sorcery spell, target player mills four cards.\n• Sultai — You may play lands from your graveyard."
   },
   {
+    "key": "tdm.gurmag_nightwatch",
+    "scryfall_id": "de731430-6bbf-4782-953e-b69c46353959",
+    "name": "Gurmag Nightwatch",
+    "mana_cost": "{2/B}{2/G}{2/U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Ranger"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 3},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ],
+              "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, look at the top three cards of your library. You may put one of those cards back on top of your library. Put the rest into your graveyard."
+  },
+  {
+    "key": "tdm.heritage_reclamation",
+    "scryfall_id": "4f8fee37-a050-4329-8b10-46d150e7a95e",
+    "name": "Heritage Reclamation",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Enchantment"}
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            },
+            {"effect": "DrawCards", "count": 1}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy target artifact.\n• Destroy target enchantment.\n• Exile up to one target card from a graveyard. Draw a card."
+  },
+  {
+    "key": "tdm.highspire_bell_ringer",
+    "scryfall_id": "e75dccf7-2894-4c4a-b516-3eee73acddd3",
+    "name": "Highspire Bell-Ringer",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Djinn", "Monk"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "Any"},
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "SpellsCast"},
+          "op": "Eq",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Flying\nThe second spell you cast each turn costs {1} less to cast."
+  },
+  {
     "key": "tdm.hollowmurk_siege",
     "scryfall_id": "5ac0e136-8877-4bfc-a831-2bf7b7b5ad1e",
     "name": "Hollowmurk Siege",
@@ -1759,6 +1848,68 @@
     "text_box": "As this enchantment enters, choose Sultai or Abzan.\n• Sultai — Whenever a counter is put on a creature you control, draw a card. This ability triggers only once each turn.\n• Abzan — Whenever you attack, put a +1/+1 counter on target attacking creature. It gains menace until end of turn."
   },
   {
+    "key": "tdm.humbling_elder",
+    "scryfall_id": "3a84c3f8-0030-4653-880e-b2d19272f5fa",
+    "name": "Humbling Elder",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "modification": {"ModifyPt": {"power": -2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, target creature an opponent controls gets -2/-0 until end of turn."
+  },
+  {
+    "key": "tdm.iceridge_serpent",
+    "scryfall_id": "d13f117b-b8e4-48db-8ce9-5da9c7ce23a5",
+    "name": "Iceridge Serpent",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Serpent"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "to": "Hand"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return target creature an opponent controls to its owner's hand."
+  },
+  {
     "key": "tdm.inspirited_vanguard",
     "scryfall_id": "c642d6ac-f0f0-4b4c-a7ee-50631531f6d1",
     "name": "Inspirited Vanguard",
@@ -1783,6 +1934,32 @@
       }
     ],
     "text_box": "Whenever this creature enters or attacks, it endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.jade_cast_sentinel",
+    "scryfall_id": "516ce5fa-bd00-429b-ba22-b38c7dd9306c",
+    "name": "Jade-Cast Sentinel",
+    "mana_cost": "{4}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Ape", "Snake"],
+    "power": 1,
+    "toughness": 5,
+    "keywords": ["reach"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Move",
+            "library_end": "Bottom",
+            "what": {"select": "Target", "zones": ["Graveyard"]},
+            "to": "Library"
+          }
+        ]
+      }
+    ],
+    "text_box": "Reach\n{2}, {T}: Put target card from a graveyard on the bottom of its owner's library."
   },
   {
     "key": "tdm.jeskai_devotee",
@@ -1888,6 +2065,37 @@
       }
     ],
     "text_box": "Lifelink\nWhen this creature enters, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.krotiq_nestguard",
+    "scryfall_id": "a5d0a9fb-1068-478d-a78c-6fd77cc313f0",
+    "name": "Krotiq Nestguard",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["defender"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "GrantStatic": {
+                "static": "CreatureRule",
+                "scope": "This",
+                "rule": "AttacksDespiteDefender"
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Defender\n{2}{G}: This creature can attack this turn as though it didn't have defender."
   },
   {
     "key": "tdm.krumar_initiate",
@@ -2000,6 +2208,28 @@
     "text_box": "When this creature enters, you may mill cards equal to the number of lands you control.\nRenew — {1}{G}, Exile this card from your graveyard: Put X +1/+1 counters on target creature, where X is the number of land cards in your graveyard. Activate only as a sorcery."
   },
   {
+    "key": "tdm.lightfoot_technique",
+    "scryfall_id": "baac1a41-d44d-4184-9147-b4233e73de65",
+    "name": "Lightfoot Technique",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "PutCounters",
+        "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "kind": "plus_one_plus_one",
+        "amount": 1
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["flying", "indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Put a +1/+1 counter on target creature. It gains flying and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
     "key": "tdm.mammoth_bellow",
     "scryfall_id": "468b17b4-79ce-4dfa-8873-a9cfc347e38f",
     "name": "Mammoth Bellow",
@@ -2058,6 +2288,77 @@
     "text_box": "Flying\nWhen this creature enters, return up to two other target nonland permanents to their owners' hands."
   },
   {
+    "key": "tdm.mardu_devotee",
+    "scryfall_id": "da45e9b0-a4f6-413b-9e62-666c511eb5b0",
+    "name": "Mardu Devotee",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\n{1}: Add {R}, {W}, or {B}. Activate only once each turn."
+  },
+  {
+    "key": "tdm.meticulous_artisan",
+    "scryfall_id": "baf4c9dd-0546-41ac-a7ba-0bc312fef31e",
+    "name": "Meticulous Artisan",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Djinn", "Artificer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhen this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "tdm.molten_exhale",
     "scryfall_id": "0ab95aab-a4bf-4131-83a0-2c138b6f20c3",
     "name": "Molten Exhale",
@@ -2078,6 +2379,41 @@
       }
     ],
     "text_box": "You may cast this spell as though it had flash if you behold a Dragon as an additional cost to cast it. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nMolten Exhale deals 4 damage to target creature or planeswalker."
+  },
+  {
+    "key": "tdm.monastery_messenger",
+    "scryfall_id": "0c9eeced-6464-41f0-bbea-05b3af4cc005",
+    "name": "Monastery Messenger",
+    "mana_cost": "{2/U}{2/R}{2/W}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "library_end": "Top", "what": "Target", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nWhen this creature enters, put up to one target noncreature, nonland card from your graveyard on top of your library."
   },
   {
     "key": "tdm.naga_fleshcrafter",
@@ -2131,6 +2467,30 @@
       }
     ],
     "text_box": "You may have this creature enter as a copy of any creature on the battlefield.\nRenew — {2}{U}, Exile this card from your graveyard: Put a +1/+1 counter on target nonlegendary creature you control. Each other creature you control becomes a copy of that creature until end of turn. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.narset_s_rebuke",
+    "scryfall_id": "5098bd73-d51c-4db4-bf06-fd4854089d37",
+    "name": "Narset's Rebuke",
+    "mana_cost": "{4}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "AddMana", "mana": "{W}{U}{R}"},
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Narset's Rebuke deals 5 damage to target creature. Add {U}{R}{W}. If that creature would die this turn, exile it instead."
   },
   {
     "key": "tdm.natures_rhythm",
@@ -2381,6 +2741,23 @@
     "text_box": "Flying, deathtouch, lifelink\nRenew — {2}{B}, Exile this card from your graveyard: Put a flying counter, a deathtouch counter, and a lifelink counter on target creature. Activate only as a sorcery."
   },
   {
+    "key": "tdm.rebellious_strike",
+    "scryfall_id": "c9bafe19-3bd6-4da0-b3e5-e0b89262504c",
+    "name": "Rebellious Strike",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Target creature gets +3/+0 until end of turn.\nDraw a card."
+  },
+  {
     "key": "tdm.rediscover_the_way",
     "scryfall_id": "79d6decf-afd5-4e96-b87e-fd7ab7e3c068",
     "name": "Rediscover the Way",
@@ -2521,6 +2898,75 @@
     "text_box": "Mobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nWhen this creature enters, target creature gets +1/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
   },
   {
+    "key": "tdm.reputable_merchant",
+    "scryfall_id": "b7d0591e-7fb7-40ea-ba2a-cfe544d40216",
+    "name": "Reputable Merchant",
+    "mana_cost": "{2/W}{2/B}{2/G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Citizen"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Dies", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters or dies, put a +1/+1 counter on target creature you control."
+  },
+  {
+    "key": "tdm.rescue_leopard",
+    "scryfall_id": "056136a8-84be-477c-b654-63238fb8236e",
+    "name": "Rescue Leopard",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature becomes tapped, you may discard a card. If you do, draw a card."
+  },
+  {
     "key": "tdm.revival_of_the_ancestors",
     "scryfall_id": "6ae833e4-b1b8-44cf-a831-d10b78328b81",
     "name": "Revival of the Ancestors",
@@ -2636,6 +3082,69 @@
       }
     },
     "text_box": "Flying, vigilance\nAt the beginning of combat on your turn, another target creature you control gets +1/+0 until end of turn."
+  },
+  {
+    "key": "tdm.ringing_strike_mastery",
+    "scryfall_id": "ff4fc7ec-05f5-479a-8fbb-31e12a67b57e",
+    "name": "Ringing Strike Mastery",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"},
+      {
+        "static": "AttachedHas",
+        "mana_cost": "{5}",
+        "effects": [{"effect": "Untap", "what": "This"}]
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nEnchanted creature has \"{5}: Untap this creature.\""
+  },
+  {
+    "key": "tdm.riverwalk_technique",
+    "scryfall_id": "043c25d5-13ee-4cab-98d5-fb89db9cf6e3",
+    "name": "Riverwalk Technique",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "OwnerPutsIntoLibrary",
+              "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+              "top": true
+            }
+          ],
+          [
+            {
+              "effect": "Counter",
+              "what": {
+                "select": "Target",
+                "zones": ["Stack"],
+                "none_of": [{"card_type": "Creature"}]
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• The owner of target nonland permanent puts it on their choice of the top or bottom of their library.\n• Counter target noncreature spell."
   },
   {
     "key": "tdm.roamers_routine",
@@ -2946,6 +3455,48 @@
     "text_box": "Flying\nWhen this creature enters, you gain 3 life."
   },
   {
+    "key": "tdm.salt_road_packbeast",
+    "scryfall_id": "98d548c9-42bc-4155-8211-0aea801c3724",
+    "name": "Salt Road Packbeast",
+    "mana_cost": "{5}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for creatures (This spell costs {1} less to cast for each creature you control.)\nWhen this creature enters, draw a card."
+  },
+  {
     "key": "tdm.sandskitter_outrider",
     "scryfall_id": "1c4bfebe-f10f-44bd-9368-33e273ba5a55",
     "name": "Sandskitter Outrider",
@@ -3019,6 +3570,39 @@
     "text_box": "When Sarkhan enters, you may behold a Dragon. If you do, create a Treasure token. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nWhenever a Dragon you control enters, put a +1/+1 counter on Sarkhan. Until end of turn, Sarkhan becomes a Dragon in addition to his other types and gains flying."
   },
   {
+    "key": "tdm.sarkhan_s_resolve",
+    "scryfall_id": "cae56fef-b661-4bc5-b9a1-3871ae06e491",
+    "name": "Sarkhan's Resolve",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "keyword": "flying",
+                "card_type": "Creature"
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Target creature gets +3/+3 until end of turn.\n• Destroy target creature with flying."
+  },
+  {
     "key": "tdm.scavenger_regent",
     "scryfall_id": "0d4b46a3-847a-44a7-9f68-2cb4657cad61",
     "name": "Scavenger Regent",
@@ -3059,6 +3643,46 @@
       }
     },
     "text_box": "Flying\nWard—Discard a card."
+  },
+  {
+    "key": "tdm.seize_opportunity",
+    "scryfall_id": "f7818d28-b9a5-4341-9adc-666070b8878d",
+    "name": "Seize Opportunity",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 2
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 1}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Exile the top two cards of your library. Until the end of your next turn, you may play those cards.\n• Up to two target creatures each get +2/+1 until end of turn."
   },
   {
     "key": "tdm.shock_brigade",
