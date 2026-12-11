@@ -2603,6 +2603,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Explosive Getaway",
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
+            "Ghost of Illyria",
             "Hide on the Ceiling",
             "Koya, Death from Above",
             "Kykar, Zephyr Awakener",

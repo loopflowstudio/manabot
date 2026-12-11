@@ -307,6 +307,25 @@
     "text_box": "Artifact creatures you control get +1/+0."
   },
   {
+    "key": "trk.assembly_specialist",
+    "scryfall_id": "a4d339a5-198c-49bd-845e-2632476746e0",
+    "name": "Assembly Specialist",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.borg", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a 1/1 colorless Borg artifact creature token."
+  },
+  {
     "key": "trk.astute_terraformer",
     "scryfall_id": "2ef7c30c-3ee6-413d-bd24-476322f36cb8",
     "name": "Astute Terraformer",
@@ -407,6 +426,61 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {W}."
+  },
+  {
+    "key": "trk.batleth",
+    "scryfall_id": "888e6e0f-43c3-4516-88ff-8a8d814478d4",
+    "name": "Bat'leth",
+    "mana_cost": "{2}{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, target creature an opponent controls gets -2/-2 until end of turn.\nEquipped creature gets +2/+0.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
     "key": "trk.battle_scarred_survivalist",
@@ -785,6 +859,41 @@
     "text_box": "When this creature enters, put two +1/+1 counters on target creature.\nThis creature can't be blocked by creatures with power 2 or less.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
   },
   {
+    "key": "trk.collective_drone",
+    "scryfall_id": "65b74daa-4606-4118-9752-b0dcd7a3f486",
+    "name": "Collective Drone",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact",
+                    "card_types_any": ["Creature"]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Collective Drone's power is equal to the number of artifact creatures you control."
+  },
+  {
     "key": "trk.command_decision",
     "scryfall_id": "9f1f789b-5c08-4a4d-b3a3-4d51ad9f1a4d",
     "name": "Command Decision",
@@ -809,6 +918,29 @@
       }
     },
     "text_box": "Choose one —\n• Destroy target creature with power 4 or greater.\n• Draw a card."
+  },
+  {
+    "key": "trk.command_subadjunct",
+    "scryfall_id": "853bf74d-0b61-43df-9018-0b40b624a9d1",
+    "name": "Command Subadjunct",
+    "mana_cost": "{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+          }
+        },
+        "keywords": ["vigilance"]
+      }
+    ],
+    "text_box": "Artifact creatures you control have vigilance."
   },
   {
     "key": "trk.commander_raffi_musiker",
@@ -1143,6 +1275,28 @@
       }
     ],
     "text_box": "When this creature enters, you may sacrifice another nonland permanent. When you do, this creature deals 2 damage to any target."
+  },
+  {
+    "key": "trk.data_new_life",
+    "scryfall_id": "96b7e757-c64d-48c8-bd9c-caad5f3c78fb",
+    "name": "Data, New Life",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Android", "Scientist"],
+    "power": 0,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you draw a card, put a +1/+1 counter on Data."
   },
   {
     "key": "trk.dathon_and_picard_at_el_adrel",
@@ -1597,6 +1751,62 @@
     "text_box": "Return target creature an opponent controls to its owner's hand.\nBeam me up {3}{U} (You may cast this card from your graveyard for {3}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.enterprise_nx_01",
+    "scryfall_id": "385638fe-cafb-4541-ba37-19bc57520c48",
+    "name": "Enterprise NX-01",
+    "mana_cost": "{3}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Spacecraft"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            },
+            {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}}, "Station"]}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "charge", "amount": "StationAmount"}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "charge"}},
+          "op": "Ge",
+          "right": 6
+        },
+        "modifications": [
+          "BecomeCreature",
+          {"SetBasePt": {"power": 4, "toughness": 3}},
+          {"AddKeywords": ["flying", "vigilance"]}
+        ]
+      }
+    ],
+    "text_box": "When Enterprise NX-01 enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying, vigilance"
+  },
+  {
     "key": "trk.federation_field_medic",
     "scryfall_id": "b312dacd-b87f-44c1-a804-bee221e70f52",
     "name": "Federation Field Medic",
@@ -2007,6 +2217,52 @@
       {"effect": "CreateToken", "token": "token.new_planet", "count": 1, "tapped": true}
     ],
     "text_box": "Genesis Effect deals 6 damage to target creature. Destroy target land you control. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.ghost_of_illyria",
+    "scryfall_id": "99830058-c97a-4326-8c2f-8658cf8a1561",
+    "name": "Ghost of Illyria",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Spirit"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [
+                    {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, exile up to one other target nonland permanent you control. Return that card to the battlefield under its owner's control at the beginning of the next end step."
   },
   {
     "key": "trk.guidance_failure",
@@ -2455,6 +2711,46 @@
     "text_box": "When this creature enters, return target creature an opponent controls to its owner's hand."
   },
   {
+    "key": "trk.isolinear_processor",
+    "scryfall_id": "8c1a2c13-5e36-4707-9d90-18c2e58a2b26",
+    "name": "Isolinear Processor",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [
+                  {
+                    "restriction": {
+                      "Only": [
+                        {"Spell": {"card_type": "Artifact"}},
+                        {"Activated": {"source": {"card_type": "Artifact"}}}
+                      ]
+                    }
+                  },
+                  "{C}"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      }
+    ],
+    "text_box": "{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\n{2}, {T}: Draw a card, then discard a card."
+  },
+  {
     "key": "trk.jett_reno_problem_solver",
     "scryfall_id": "6dc34d44-397a-4dda-a8e3-0c2ff7da110f",
     "name": "Jett Reno, Problem Solver",
@@ -2617,6 +2913,45 @@
       }
     ],
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, target creature can't block this turn."
+  },
+  {
+    "key": "trk.locutus_the_one_who_speaks",
+    "scryfall_id": "296f1127-14a0-42c4-9e4a-c0d929720748",
+    "name": "Locutus, the One Who Speaks",
+    "mana_cost": "{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{W}{B}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          },
+          {"effect": "GainLife", "amount": 2}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Artifact creatures you control get +1/+1.\n{W}{B}, Discard this card: It deals 2 damage to target creature. You gain 2 life."
   },
   {
     "key": "trk.lore_positronic_provocateur",
@@ -3048,6 +3383,38 @@
       }
     ],
     "text_box": "Draw a card.\nBeam me up {2}{U} (You may cast this card from your graveyard for {2}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
+    "key": "trk.organic_avulsion_unit",
+    "scryfall_id": "8cc06121-6ecd-44c3-90f9-34d492b031d4",
+    "name": "Organic Avulsion Unit",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 2,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Artifact",
+                "card_types_any": ["Creature"]
+              }
+            },
+            "modification": {"AddKeywords": ["menace"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}: Artifact creatures you control gain menace until end of turn. (A creature with menace can't be blocked except by two or more creatures.)"
   },
   {
     "key": "trk.orion",
@@ -3694,6 +4061,124 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {B}."
   },
   {
+    "key": "trk.rutherford_upgraded_ensign",
+    "scryfall_id": "16a4d8ed-a918-4dfe-9976-0b68adb26afa",
+    "name": "Rutherford, Upgraded Ensign",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 6},
+              "predicate": {"card_type": "Artifact"},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"subtype": "Spacecraft"}},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Rutherford enters, look at the top six cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nWhenever you cast a Spacecraft spell, put a +1/+1 counter on target creature."
+  },
+  {
+    "key": "trk.sarcophagus_ship_of_the_dead",
+    "scryfall_id": "b5ea32b5-aa58-4f87-ac2e-4e3b8dd4a752",
+    "name": "Sarcophagus, Ship of the Dead",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Spacecraft"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+          },
+          "intervening_if": {"Not": {"if": "SourceMatches", "card_type": "Creature"}},
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "charge", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}}, "Station"]}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "charge", "amount": "StationAmount"}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "charge"}},
+          "op": "Ge",
+          "right": 10
+        },
+        "modifications": [
+          "BecomeCreature",
+          {"SetBasePt": {"power": 4, "toughness": 4}},
+          {"AddKeywords": ["flying"]}
+        ]
+      }
+    ],
+    "text_box": "Other creatures you control get +1/+0.\nWhenever a creature dies, if Sarcophagus isn't a creature, put a charge counter on it.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 10+.)\n10+ | Flying"
+  },
+  {
     "key": "trk.saurian_explorer",
     "scryfall_id": "197abe5e-cde2-4b29-a10f-d6b789776bfa",
     "name": "Saurian Explorer",
@@ -3867,6 +4352,53 @@
       {"static": "KeywordGrant", "scope": "This", "condition": "YourTurn", "keywords": ["flying"]}
     ],
     "text_box": "During your turn, this creature has flying.\nWhenever this creature becomes tapped, you gain 2 life."
+  },
+  {
+    "key": "trk.sickbay",
+    "scryfall_id": "05735357-3cca-42be-a3ae-5b4fc1fd5f47",
+    "name": "Sickbay",
+    "mana_cost": "{5}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": 1,
+                "right": {"value": "TurnHistory", "who": "You", "count": "LifeGained"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control enters, you gain 1 life.\nAt the beginning of combat on your turn, put X +1/+1 counters on target creature you control, where X is one plus the amount of life you gained this turn."
   },
   {
     "key": "trk.silicate_surveyor",
@@ -5163,6 +5695,60 @@
     "text_box": "Equipped creature gets +1/+1.\nWhenever equipped creature attacks, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "trk.type_2_phaser",
+    "scryfall_id": "c704af22-7c42-45c7-b3a4-b414c4dd8e05",
+    "name": "Type-2 Phaser",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            },
+            {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 3, "toughness": 0}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nEquipped creature gets +3/+0.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "trk.una_chin_riley_number_one",
     "scryfall_id": "5585c90d-3fe7-41f4-9728-36b9410ecc53",
     "name": "Una Chin-Riley, Number One",
@@ -5313,6 +5899,122 @@
       }
     ],
     "text_box": "When U.S.S. Cerritos enters, create two 1/1 red Officer creature tokens.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying"
+  },
+  {
+    "key": "trk.uss_excelsior_cutting_edge",
+    "scryfall_id": "de62b452-3780-4eeb-8163-f44176495615",
+    "name": "U.S.S. Excelsior, Cutting Edge",
+    "mana_cost": "{3}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Spacecraft"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "tapped": true,
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}}, "Station"]}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "charge", "amount": "StationAmount"}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "charge"}},
+          "op": "Ge",
+          "right": 8
+        },
+        "modifications": [
+          "BecomeCreature",
+          {"SetBasePt": {"power": 4, "toughness": 4}},
+          {"AddKeywords": ["flying"]}
+        ]
+      }
+    ],
+    "text_box": "When U.S.S. Excelsior enters, destroy target tapped creature an opponent controls.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n8+ | Flying"
+  },
+  {
+    "key": "trk.uss_voyager_lone_wanderer",
+    "scryfall_id": "aaf8a0b2-c6cb-41cb-913d-7ae1d75e555d",
+    "name": "U.S.S. Voyager, Lone Wanderer",
+    "mana_cost": "{3}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Spacecraft"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "RevealUntil",
+              "predicate": {"card_type": "Land"},
+              "count": 2,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}}, "Station"]}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "charge", "amount": "StationAmount"}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "charge"}},
+          "op": "Ge",
+          "right": 8
+        },
+        "modifications": [
+          "BecomeCreature",
+          {"SetBasePt": {"power": 3, "toughness": 3}},
+          {"AddKeywords": ["flying", "vigilance"]}
+        ]
+      }
+    ],
+    "text_box": "When U.S.S. Voyager enters, reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n8+ | Flying, vigilance"
   },
   {
     "key": "trk.vengeance_mission",
