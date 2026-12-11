@@ -3697,7 +3697,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MillCards { count, player: PlayerSelector::You } => format!("Mill {} cards", value_description(triggering, count)),
         MillCards { count, player } => format!("{} mills {} cards", player_description(triggering, player), value_description(triggering, count)),
         MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(triggering, player), predicate_description(predicate, "card")),
-        SelectObjects { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::ZoneOf { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::DiscardCards { what: ObjectSelector::Selected }] && *predicate == CardPredicate::default() => {
+        SelectObjects { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::ZoneOf { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::DiscardCards { what: ObjectSelector::Selected }] && predicate.is_default() => {
             let cards = match max {
                 EffectValue::Fixed(1) => "a card".to_string(),
                 max => format!("{} cards", value_description(triggering, max)),
@@ -4023,7 +4023,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ExileUntil { player, until, effects, .. } => format!(
             "{} exiles cards from the top of their library until they exile {}: {}",
             player_description(triggering, player),
-            match until {
+            match &**until {
                 ExileStop::Card(predicate) => format!("a {} card", predicate_description(predicate, "card")),
                 ExileStop::TotalManaValue(total) => format!("cards with total mana value {total} or greater"),
             },
@@ -4037,7 +4037,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             "You may: {}. Do this only once each turn",
             effects_description_in(triggering, effects)
         ),
-        If { condition: Condition::Always, then, .. } => effects_description_in(triggering, then),
+        If { condition, then, .. } if **condition == Condition::Always => effects_description_in(triggering, then),
         If { condition, then, otherwise } if otherwise.is_empty() => format!("If {}: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then)),
         If { condition, then, otherwise } => format!("If {}: {}. Otherwise: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then),effects_description_in(triggering, otherwise)),
         RepeatWhile { effects, condition } => format!("{}. If {}, repeat this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition)),
@@ -4054,7 +4054,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 amount => format!("{verb} X damage to {recipient}, where X is {}", value_description(triggering, amount)),
             }
         }
-        Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_ref())),
+        Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_deref())),
         DrawCards { who: PlayerSelector::You, count } => format!("Draw {} cards", value_description(triggering.targeting_only(), count)),
         DrawCards { who, count } => format!("{} draws {} cards", player_description(triggering, who), value_description(triggering.targeting_only(), count)),
         LoseLife { player, amount } => format!("{} loses {} life",player_description(triggering, player),value_description(triggering, amount)),
@@ -5268,7 +5268,7 @@ mod tests {
     fn amounts_inside_a_target_clause_name_its_target() {
         let power = ObjectSelector::Target(None).property(ObjectProperty::Power, Aggregate::Sum);
         let clause = Effect::TargetClause {
-            requirement: TargetRequirement::one(TargetSpec::creature()),
+            requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
             effects: vec![Effect::DrawCards {
                 who: PlayerSelector::You,
                 count: power,
@@ -5286,7 +5286,7 @@ mod tests {
         let counter = |what| {
             effects_description(&[Effect::CounterUnlessPays {
                 what,
-                cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
                 x: None,
                 exile_if: None,
                 if_paid: Vec::new(),
@@ -5312,7 +5312,7 @@ mod tests {
         };
         let ward = [Effect::CounterUnlessPays {
             what: ObjectSelector::Triggering,
-            cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+            cost: Box::new(PaymentCost::Mana(ManaCost::parse("{2}"))),
             x: None,
             exile_if: None,
             if_paid: Vec::new(),
@@ -5935,7 +5935,10 @@ mod tests {
     fn descriptions_keep_target_clauses_and_conditional_branches() {
         let description = effects_description(&[
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(2, TargetSpec::creature_you_control()),
+                requirement: Box::new(TargetRequirement::up_to(
+                    2,
+                    TargetSpec::creature_you_control(),
+                )),
                 effects: vec![Effect::ForEachTarget {
                     effects: vec![Effect::untap(ObjectSelector::target(
                         TargetSpec::creature_you_control(),
@@ -5943,7 +5946,7 @@ mod tests {
                 }],
             },
             Effect::OptionalPayment {
-                cost: PaymentCost::Mana(ManaCost::parse("1W")),
+                cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
                 if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 if_declined: vec![Effect::deal_damage(1, ObjectSelector::you())],
             },
@@ -6133,12 +6136,12 @@ mod tests {
     #[test]
     fn dynamic_target_bound_reads_as_the_value() {
         let text = effects_description(&[Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 min: 0,
                 max: 5,
                 max_value: Some(Box::new(EffectValue::Fixed(2))),
                 ..TargetRequirement::one(TargetSpec::creature())
-            },
+            }),
             effects: vec![Effect::untap(ObjectSelector::Targets)],
         }]);
         assert!(
@@ -6164,11 +6167,11 @@ mod tests {
         assert!(!chandra.contains("2147483647"), "{chandra}");
 
         let at_least_one = effects_description(&[Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 min: 1,
                 max: TargetRequirement::ANY_NUMBER,
                 ..TargetRequirement::one(TargetSpec::creature())
-            },
+            }),
             effects: vec![Effect::untap(ObjectSelector::Targets)],
         }]);
         assert!(

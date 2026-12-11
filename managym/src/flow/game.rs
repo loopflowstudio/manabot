@@ -2372,10 +2372,10 @@ const _: () = {
     let cache_limit = if cfg!(debug_assertions) { 120 } else { 112 };
     assert!(size_of::<DerivedCache>() <= cache_limit);
     // Cloned on every stack object, event, and departure; box rare fields.
-    assert!(size_of::<crate::state::ability::Effect>() <= 904);
+    assert!(size_of::<crate::state::ability::Effect>() <= 216);
     assert!(size_of::<crate::state::ability::TargetRequirement>() <= 400);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
-    assert!(size_of::<super::proposed_event::PendingEvent>() <= 736);
+    assert!(size_of::<super::proposed_event::PendingEvent>() <= 496);
     assert!(size_of::<crate::state::game_object::PermanentLki>() <= 192);
 };
 

@@ -3765,7 +3765,7 @@ impl Game {
                 }
                 self.state
                     .push_additional_combat(crate::flow::turn::AdditionalCombat {
-                        attackers: attackers.clone(),
+                        attackers: attackers.as_deref().cloned(),
                         followed_by_main: *followed_by_main,
                         after_main: *after_main,
                     });
@@ -4162,7 +4162,7 @@ impl Game {
                     },
                     owner,
                     zone: *zone,
-                    predicate: predicate.clone(),
+                    predicate: (**predicate).clone(),
                     up_to: *up_to,
                     until: *until,
                     terms: terms.clone(),
@@ -4259,7 +4259,7 @@ impl Game {
                 let (mut found, mut exiled) = (None, Vec::new());
                 for player in players {
                     let mut total = 0;
-                    let (cards, hit) = self.exile_until(player, |game, top| match until {
+                    let (cards, hit) = self.exile_until(player, |game, top| match &**until {
                         ExileStop::Card(predicate) => {
                             game.object_matches_predicate(top, predicate, Asker::Frame(frame))
                         }
@@ -4278,7 +4278,7 @@ impl Game {
                             .link_exile(source.creator, source.set, object, None);
                     }
                 }
-                let (selected, rest) = match until {
+                let (selected, rest) = match &**until {
                     ExileStop::Card(_) => {
                         if found.is_some() {
                             exiled.pop();
@@ -4306,7 +4306,7 @@ impl Game {
                 let decision = Decision::DiscardFromRevealedHand {
                     player: frame.controller,
                     owner,
-                    predicate: predicate.clone(),
+                    predicate: (**predicate).clone(),
                     optional: *optional,
                 };
                 (!self.revealed_hand_candidates(&decision).is_empty()).then_some(decision)
@@ -4332,14 +4332,14 @@ impl Game {
                     // A replacement can prevent the chosen top placement. Only
                     // the cards that reached the library earn its follow-up.
                     first.push(Effect::If {
-                        condition: Condition::compare(
+                        condition: Box::new(Condition::compare(
                             EffectValue::Objects {
                                 of: Box::new(ObjectSelector::Moved),
                                 in_zone: Some(ZoneType::Library),
                             },
                             CompareOp::Gt,
                             0,
-                        ),
+                        )),
                         then: if_top.clone(),
                         otherwise: vec![
                             Effect::put_in_library(ObjectSelector::Moved, LibraryEnd::Bottom),
@@ -4368,7 +4368,11 @@ impl Game {
                     _ => FaceDownViewer::Player(frame.controller),
                 };
                 for object in self.select(what, frame) {
-                    self.let_look_at_face_down(object, viewer.clone(), condition.clone());
+                    self.let_look_at_face_down(
+                        object,
+                        viewer.clone(),
+                        condition.as_deref().cloned(),
+                    );
                 }
                 None
             }
@@ -5966,9 +5970,9 @@ impl Game {
             ))),
             controller: frame.controller,
             source_identity,
-            effects: DelayedEffects::new(vec![Effect::MayCast(
+            effects: DelayedEffects::new(vec![Effect::MayCast(Box::new(
                 CastWindow::new(CastFrom::CopiesOf(ObjectSelector::Triggering)).free(),
-            )]),
+            ))]),
             frequency: DelayedFrequency::EachMatch,
             expiry: DelayedExpiry::Never,
             x: 0,

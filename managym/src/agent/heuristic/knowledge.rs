@@ -214,7 +214,7 @@ impl Effects {
                     effects,
                 } if !flat => {
                     let mut clause = Self {
-                        targeting: vec![requirement.clone()],
+                        targeting: vec![(**requirement).clone()],
                         ..Self::default()
                     };
                     clause.visit(effects, kicked, 1.0, 1);
@@ -328,10 +328,10 @@ impl Effects {
         for effect in effects {
             match effect {
                 Effect::If {
-                    condition: Condition::Kicked,
+                    condition,
                     then,
                     otherwise,
-                } => {
+                } if **condition == Condition::Kicked => {
                     self.visit(
                         if kicked { then } else { otherwise },
                         kicked,

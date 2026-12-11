@@ -854,7 +854,10 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
         )],
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Condition::at_least(ObjectSelector::each_you_control(powerful).count(), 1),
+            condition: Box::new(Condition::at_least(
+                ObjectSelector::each_you_control(powerful).count(),
+                1,
+            )),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }],
@@ -1609,14 +1612,14 @@ fn mana_counter_cost_can_require_replacement_order() {
     let player = PlayerId(0);
     let fixed = Effect::add_mana(Mana::parse("G"));
     let dynamic = Effect::If {
-        condition: Condition::at_least(
+        condition: Box::new(Condition::at_least(
             ObjectSelector::each_you_control(CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
             })
             .count(),
             1,
-        ),
+        )),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![fixed.clone()],
     };

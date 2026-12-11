@@ -31,8 +31,8 @@ use crate::{
     state::subtype::{canonical_subtype, creature_type_names},
     state::{
         ability::{
-            CastWindow, Effect, EffectValue, LibraryEnd, ObjectClause, ObjectProperty,
-            ObjectSelector, PaymentCost, Program, PropertyValue,
+            Effect, EffectValue, LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector,
+            PaymentCost, Program, PropertyValue,
         },
         card::{
             ActivatedAbilityDefinition, EffectiveActivation, Restriction, SacrificeCost, TapCost,
@@ -1191,10 +1191,10 @@ impl PaymentProgress {
                 return None;
             };
             match effects.as_slice() {
-                [Effect::MayCast(CastWindow {
-                    cost: PlayCost::Miracle(cost),
-                    ..
-                })] => Some(cost),
+                [Effect::MayCast(window)] => match &window.cost {
+                    PlayCost::Miracle(cost) => Some(cost),
+                    _ => None,
+                },
                 _ => None,
             }
         })
