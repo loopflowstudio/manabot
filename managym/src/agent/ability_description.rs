@@ -4329,6 +4329,8 @@ fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String
         zone,
         cycling,
         equip,
+        // Each bullet of a modal ability is its own row, printed by its effects.
+        modal: _,
         mana_cost,
         waterbend,
         x_min,
