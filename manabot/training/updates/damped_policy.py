@@ -22,7 +22,7 @@ from torch import Tensor
 
 from manabot.backends.torch import rl, rollout
 from manabot.backends.torch.arrays import from_numpy, to_numpy
-from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.learner import Learner, execution_spans
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -158,28 +158,6 @@ def _teacher_targets(
             else:
                 teacher_value_targets = raw_values.squeeze(-1)
         return teacher_logs, teacher_value_targets
-
-
-def _execution_spans(
-    count: int, rows: int, *budgets: tuple[np.ndarray, int]
-) -> list[tuple[int, int]]:
-    """Greedy contiguous [start, stop) chunks of at most `rows` of `count` rows.
-
-    Each budget is (per-row sizes, limit per chunk). A chunk always takes one
-    row, so an oversized row runs alone.
-    """
-    totals = [(np.cumsum(np.r_[0, sizes]), limit) for sizes, limit in budgets]
-    spans: list[tuple[int, int]] = []
-    start = 0
-    while start < count:
-        stop = min(start + rows, count)
-        for total, limit in totals:
-            fits = np.searchsorted(total, total[start] + limit, side="right") - 1
-            stop = min(stop, int(fits))
-        stop = max(stop, start + 1)
-        spans.append((start, stop))
-        start = stop
-    return spans
 
 
 def update_damped_iteration(
@@ -385,7 +363,7 @@ def update_damped_iteration(
         skipped_per_epoch = len(boundaries) + 1 - len(batches)
         # Every epoch reuses these spans, so teacher targets keep their row groups.
         batch_spans = [
-            _execution_spans(
+            execution_spans(
                 len(rows),
                 learner.execution_rows or len(rows),
                 *((sizes[rows], limit) for sizes, limit in graph_budgets),

@@ -374,7 +374,9 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
         ) as encode_tokens:
             updated = model.forward_distribution(inputs)
             assert encode_tokens.call_count == 2
-    assert not torch.allclose(updated[0][inputs.legal], cold[0][inputs.legal])
+    assert not torch.allclose(
+        updated[0][inputs.legal], torch.from_numpy(cold[0])[inputs.legal]
+    )
 
     with (
         patch.object(

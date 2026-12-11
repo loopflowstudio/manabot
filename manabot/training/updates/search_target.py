@@ -15,11 +15,13 @@ from torch import Tensor
 from manabot.backends.torch import rl
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.compile import eager_forward
-from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.learner import Learner, execution_spans
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.inference import InferenceLayout
-from manabot.policy.prepare import reference_distribution
-import managym
+from manabot.policy.prepare import Prepared, reference_distribution
+from manabot.policy.spans import BatchRow
+from manabot.scene.rows import SceneRow, SceneRows
 from managym.search import FloatArray, regularized_update
 
 
@@ -46,7 +48,7 @@ class SearchScores:
 
 @dataclass(frozen=True)
 class SearchTarget(SearchScores):
-    observation: tuple[managym.ObservationBatch, int]
+    observation: BatchRow | SceneRow
     viewer: int
     played_action: int
     decision_index: int  # zero-based position in the live game's action trace
@@ -244,8 +246,45 @@ def search_target_loss(
     return loss, cross_entropy, value_loss
 
 
+def _target_inputs(
+    learner: Learner[ActorCritic | ScenePolicy],
+    observations: Sequence[BatchRow] | Sequence[SceneRow],
+    layout: InferenceLayout | None,
+) -> tuple[Prepared[Tensor], np.ndarray | SceneRows]:
+    """Prepare differentiable inputs, and the host rows the reference reads."""
+    agent, device = learner.agent, learner.device
+    if isinstance(agent, ScenePolicy):
+        capacity = agent.observation_space.settings.max_actions
+        rows = SceneRows(tuple(observations), capacity)
+        return on_device(agent.prepare(rows), device), rows
+    batch = observations[0][0].gather(observations)
+    return on_device(agent.prepare(batch, layout=layout), device), batch
+
+
+def _graph_spans(
+    learner: Learner[ActorCritic | ScenePolicy],
+    observations: Sequence[BatchRow] | Sequence[SceneRow],
+) -> list[tuple[int, int]]:
+    """Split a Scene minibatch that exceeds the learner's forward budgets."""
+    count = len(observations)
+    if not isinstance(learner.agent, ScenePolicy):
+        return [(0, count)]
+    return execution_spans(
+        count,
+        learner.execution_rows or count,
+        (
+            np.array([row.node_count for row in observations]),
+            learner.execution_nodes,
+        ),
+        (
+            np.array([row.edge_count for row in observations]),
+            learner.execution_edges,
+        ),
+    )
+
+
 def update_search_target_iteration(
-    learner: Learner[ActorCritic],
+    learner: Learner[ActorCritic | ScenePolicy],
     targets: Sequence[SearchTarget],
     learning: SearchTargetLearning,
     rng: np.random.Generator,
@@ -258,7 +297,12 @@ def update_search_target_iteration(
     warmup_steps: int = 0,
 ) -> dict[str, float | int]:
     """Derive detached targets once, then step Adam over shuffled minibatches."""
-    capacity = targets[0].observation[0].layout.limits.actions
+    agent = learner.agent
+    capacity = (
+        agent.observation_space.settings.max_actions
+        if isinstance(agent, ScenePolicy)
+        else targets[0].observation[0].layout.limits.actions
+    )
     policy = np.zeros((len(targets), capacity), dtype=np.float32)
     value = np.empty(len(targets), dtype=np.float32) if learning.value_coef else None
     beta = learning.target_beta
@@ -288,42 +332,58 @@ def update_search_target_iteration(
         order = rng.permutation(len(targets))
         for start in range(0, len(targets), minibatch_rows):
             indices = order[start : start + minibatch_rows]
-            rows = [targets[row].observation for row in indices]
-            batch = rows[0][0].gather(rows)
-            prepared = on_device(learner.agent.prepare(batch, layout=layout), device)
-            reference = (
-                torch.from_numpy(
-                    reference_distribution(batch, "action_type_uniform")
-                ).to(device)
-                if learning.tau
-                else None
-            )
-            policy_target = torch.from_numpy(policy[indices]).to(device)
-            value_target = (
-                torch.from_numpy(value[indices]).to(device)
-                if value is not None
-                else None
-            )
-            with (
-                eager_forward() if len(indices) == 1 else nullcontext(),
-                learner.forward_precision(),
-            ):
-                logits, scores = learner.agent(prepared)
-            loss, ce, mse = search_target_loss(
-                logits,
-                scores,
-                prepared.legal,
-                policy_target,
-                value_target,
-                reference,
-                learning,
-            )
+            observations = [targets[row].observation for row in indices]
+            spans = _graph_spans(learner, observations)
+            split = len(spans) > 1
+            sums = torch.zeros(3, device=device)
+            for chunk, (first, last) in enumerate(spans):
+                chunk_rows = indices[first:last]
+                prepared, host_rows = _target_inputs(
+                    learner, observations[first:last], layout
+                )
+                reference = (
+                    torch.from_numpy(
+                        reference_distribution(host_rows, "action_type_uniform")
+                    ).to(device)
+                    if learning.tau
+                    else None
+                )
+                policy_target = torch.from_numpy(policy[chunk_rows]).to(device)
+                value_target = (
+                    torch.from_numpy(value[chunk_rows]).to(device)
+                    if value is not None
+                    else None
+                )
+                with (
+                    eager_forward() if len(chunk_rows) == 1 else nullcontext(),
+                    learner.forward_precision(),
+                ):
+                    if isinstance(agent, ScenePolicy):
+                        logits, scores = agent.forward_distribution(prepared)
+                        scores = scores[:, 0]
+                    else:
+                        logits, scores = agent(prepared)
+                loss, ce, mse = search_target_loss(
+                    logits,
+                    scores,
+                    prepared.legal,
+                    policy_target,
+                    value_target,
+                    reference,
+                    learning,
+                )
+                # Every term is a row mean, so row shares sum to the minibatch's.
+                if split:
+                    share = len(chunk_rows) / len(indices)
+                    loss, ce, mse = loss * share, ce * share, mse * share
+                    learner.accumulate(loss, first=chunk == 0)
+                sums += torch.stack([loss.detach(), ce.detach(), mse.detach()])
             steps += 1
             rate = learning_rate * steps / ramp if steps < ramp else learning_rate
-            norm = learner.step(loss, max_grad_norm, learning_rate=rate)
-            totals += torch.stack(
-                [loss.detach(), ce.detach(), mse.detach(), norm]
-            ).tolist()
+            norm = learner.step(
+                loss, max_grad_norm, learning_rate=rate, accumulated=split
+            )
+            totals += [*sums.tolist(), norm.item()]
     return {
         **dict(
             zip(

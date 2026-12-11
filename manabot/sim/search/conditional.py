@@ -690,7 +690,7 @@ def conditional_determinized_puct(
         match_id=branch_match_id or f"cond-puct-{seed}", audit=branch_audit
     )
     ev = evaluator or UniformRandomLeafEvaluator()
-    root_priors = ev.root_priors(root_observation, action_count=action_count)
+    root_priors = ev.root_priors(root_env, root_observation, action_count=action_count)
     root_digest = root_env.state_digest()
     action_labels = _action_labels(root_env, action_count)
 

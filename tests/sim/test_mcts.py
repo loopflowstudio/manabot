@@ -96,7 +96,7 @@ def test_agent_leaf_evaluator_uses_masked_priors_and_root_perspective() -> None:
     action_count = root.action_count()
     actor = int(root.current_agent_index())
 
-    priors = evaluator.root_priors(observation, action_count=action_count)
+    priors = evaluator.root_priors(root, observation, action_count=action_count)
     same_actor = evaluator.evaluate(
         root,
         observation,
@@ -142,8 +142,8 @@ def test_agent_leaf_evaluator_neutral_mode_keeps_forward_and_priors() -> None:
     action_count = int(root.action_count())
     actor = int(root.current_agent_index())
 
-    learned_priors = learned.root_priors(observation, action_count=action_count)
-    neutral_priors = neutral.root_priors(observation, action_count=action_count)
+    learned_priors = learned.root_priors(root, observation, action_count=action_count)
+    neutral_priors = neutral.root_priors(root, observation, action_count=action_count)
     evaluation = neutral.evaluate(
         root,
         observation,

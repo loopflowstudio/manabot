@@ -24,12 +24,14 @@ import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.observation import (
-    ObservationSpace,
     encode_policy_batch,
 )
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.model.world import validate_agent_setup
+from manabot.policy.game_input import PolicySpace
 from manabot.policy.protocol import BackendPolicy
+from manabot.scene.rows import SceneSpace
+from manabot.sim.player import SceneDecisionPolicy, encode_decisions
 from manabot.sim.search.branch import (
     SELECTED_BRANCH_DRIVER_ID,
     BranchSession,
@@ -51,8 +53,11 @@ def puct_source_sha256() -> str:
         "manabot/sim/search/flat_mc.py",
         "manabot/sim/search/branch.py",
         "manabot/backends/torch/policy.py",
+        "manabot/backends/torch/scene_policy.py",
         "manabot/model/world.py",
         "manabot/env/observation.py",
+        "manabot/scene/rows.py",
+        "manabot/sim/player.py",
     )
     return canonical_sha256({path: file_sha256(root / path) for path in paths})
 
@@ -104,7 +109,11 @@ class LeafEvaluator(Protocol):
     """Supply root priors and evaluate newly expanded nonterminal nodes."""
 
     def root_priors(
-        self, observation: managym.Observation | None, *, action_count: int
+        self,
+        env: Any,
+        observation: managym.Observation | None,
+        *,
+        action_count: int,
     ) -> np.ndarray: ...
 
     def evaluate(
@@ -130,9 +139,13 @@ class UniformRandomLeafEvaluator:
     """The frozen Teacher-1 policy: uniform priors and random playout leaves."""
 
     def root_priors(
-        self, observation: managym.Observation | None, *, action_count: int
+        self,
+        env: Any,
+        observation: managym.Observation | None,
+        *,
+        action_count: int,
     ) -> np.ndarray:
-        del observation
+        del env, observation
         return _uniform_priors(action_count)
 
     def evaluate(
@@ -169,8 +182,8 @@ class AgentLeafEvaluator:
 
     def __init__(
         self,
-        agent: BackendPolicy,
-        observation_space: ObservationSpace,
+        agent: BackendPolicy | SceneDecisionPolicy,
+        observation_space: PolicySpace,
         *,
         value_mode: str = "learned",
     ) -> None:
@@ -180,7 +193,11 @@ class AgentLeafEvaluator:
             raise ValueError(
                 "agent leaf evaluator value_mode must be learned or neutral"
             )
-        if agent.belief_count_buckets:
+        if isinstance(observation_space, SceneSpace):
+            if not isinstance(agent, SceneDecisionPolicy):
+                raise ValueError("PUCT requires a Torch Scene policy")
+            self._inference = agent.scene_inference()
+        elif agent.belief_count_buckets:
             raise ValueError("PUCT requires an observation-only policy")
         if value_mode == "learned" and agent.value_semantic is None:
             raise ValueError("PUCT scalar critic requires an explicit value semantic")
@@ -204,9 +221,19 @@ class AgentLeafEvaluator:
             return scaled / (1.0 + scaled)
         raise ValueError("PUCT critic has an unsupported value semantic")
 
-    def _predict(
-        self, observation: managym.Observation, *, action_count: int
-    ) -> tuple[np.ndarray, float]:
+    def _forward(
+        self, env: Any, observation: managym.Observation | None, action_count: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if isinstance(self.observation_space, SceneSpace):
+            if env.action_count() != action_count:
+                raise ValueError(
+                    "PUCT policy cannot represent the complete legal offers"
+                )
+            return self._inference.evaluate_rows(
+                encode_decisions(self.observation_space, [env])
+            )
+        if observation is None:
+            raise ValueError("agent leaf evaluator requires the root observation")
         if (
             not 0 < action_count <= self.observation_space.config.max_actions
             or len(observation.action_space.actions) != action_count
@@ -215,7 +242,16 @@ class AgentLeafEvaluator:
         batch = self.agent.prepare(
             encode_policy_batch(self.observation_space, [observation]), inference=True
         )
-        logits, value = self.agent.evaluate(batch)
+        return self.agent.evaluate(batch)
+
+    def _predict(
+        self,
+        env: Any,
+        observation: managym.Observation | None,
+        *,
+        action_count: int,
+    ) -> tuple[np.ndarray, float]:
+        logits, value = self._forward(env, observation, action_count)
         legal_logits = logits[0, :action_count]
         if not np.isfinite(legal_logits).all():
             raise ValueError("PUCT policy returned nonfinite legal logits")
@@ -229,11 +265,13 @@ class AgentLeafEvaluator:
         )
 
     def root_priors(
-        self, observation: managym.Observation | None, *, action_count: int
+        self,
+        env: Any,
+        observation: managym.Observation | None,
+        *,
+        action_count: int,
     ) -> np.ndarray:
-        if observation is None:
-            raise ValueError("agent leaf evaluator requires the root observation")
-        priors, _ = self._predict(observation, action_count=action_count)
+        priors, _ = self._predict(env, observation, action_count=action_count)
         self.last_root_priors = priors.copy()
         return priors
 
@@ -250,7 +288,7 @@ class AgentLeafEvaluator:
     ) -> LeafEvaluation:
         del branch_session, seed, max_steps
         priors, node_value = self._predict(
-            observation, action_count=int(env.action_count())
+            env, observation, action_count=int(env.action_count())
         )
         root_value = node_value if node_player == root_player else 1.0 - node_value
         return LeafEvaluation(priors=priors, root_value=root_value)
@@ -491,7 +529,9 @@ def determinized_puct(
         match_id=branch_match_id or f"puct-{seed}", audit=branch_audit
     )
     evaluator = evaluator or UniformRandomLeafEvaluator()
-    root_priors = evaluator.root_priors(root_observation, action_count=action_count)
+    root_priors = evaluator.root_priors(
+        root_env, root_observation, action_count=action_count
+    )
     visits = np.zeros(action_count, dtype=np.int64)
     value_sums = np.zeros(action_count, dtype=np.float64)
     total_value = 0.0
