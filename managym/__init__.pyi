@@ -77,7 +77,7 @@ class ObservationLimits:
         actions: int = 512,
         events: int = 32,
         facts: int = 2048,
-        relations: int = 256,
+        relations: int = 1024,
         effects: int = 128,
         effect_details: int = 4096,
         effect_members: int = 2048,

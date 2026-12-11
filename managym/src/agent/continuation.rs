@@ -1625,7 +1625,7 @@ pub(super) fn write_rows(
     Ok(slot)
 }
 
-fn relation_count(frames: &[ContinuationFrame]) -> usize {
+pub(super) fn relation_count(frames: &[ContinuationFrame]) -> usize {
     frames
         .iter()
         .map(|f| {
