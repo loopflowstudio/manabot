@@ -3465,7 +3465,8 @@ impl Game {
             board
                 .iter()
                 .filter_map(|(id, view)| {
-                    if !self.permanent_abilities_function(id) {
+                    if view.triggered_abilities.is_empty() || !self.permanent_abilities_function(id)
+                    {
                         return None;
                     }
                     let permanent = self.state.permanents[id].as_ref().unwrap();
