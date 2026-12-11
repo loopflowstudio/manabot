@@ -162,7 +162,7 @@ fn turn_face_up(s: &mut Scenario) {
 
 #[test]
 fn morph_is_castable_face_down_without_the_printed_colors() {
-    let mut s = five_color_setup(&[HARUSPEX]);
+    let mut s = five_color_setup(&["Grim Haruspex"]);
     let card = hand_haruspex(&mut s);
     s.set_player_mana_pool(0, "3");
     assert_eq!(cast_profiles(&mut s, card), [SpellProfile::FaceDown]);

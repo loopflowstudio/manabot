@@ -893,7 +893,7 @@ fn living_end_is_black_by_its_color_indicator_and_cannot_be_cast_from_hand() {
 
 #[test]
 fn suspend_exiles_the_card_face_up_without_using_the_stack() {
-    let (mut s, card) = ready(&[LIVING_END]);
+    let (mut s, card) = ready(&["Living End"]);
     suspend(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(time_counters(&s, card), 3);

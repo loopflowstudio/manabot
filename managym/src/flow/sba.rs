@@ -108,10 +108,15 @@ impl Game {
             .into_iter()
             .flat_map(|player| self.state.zones.battlefield_objects(player))
             .copied()
-            .chain(self.state.stack_objects.iter().filter_map(|item| match item {
-                StackObject::Spell(spell) => Some(spell.object),
-                _ => None,
-            }))
+            .chain(
+                self.state
+                    .stack_objects
+                    .iter()
+                    .filter_map(|item| match item {
+                        StackObject::Spell(spell) => Some(spell.object),
+                        _ => None,
+                    }),
+            )
             .filter_map(|id| {
                 let object = &self.state[id];
                 if !object.is_face_down() {
