@@ -540,6 +540,37 @@ def update(
     return Contract(line=line, modules=modules, breaks=breaks)
 
 
+def declared_export_modules(root: Path = ROOT) -> set[Path]:
+    return {
+        path.relative_to(root)
+        for path in (root / "manabot").rglob("*.py")
+        if "__all__" in (source := path.read_text())
+        and any(
+            isinstance(node, ast.Name)
+            and node.id == "__all__"
+            and isinstance(node.ctx, ast.Store)
+            for node in ast.walk(ast.parse(source))
+        )
+    }
+
+
+def check_export_declarations(root: Path = ROOT) -> None:
+    expected = {Path(*mod.split(".")).with_suffix(".py") for mod in PUBLIC_MODULES}
+    found = declared_export_modules(root)
+    extra = sorted(path.as_posix() for path in found - expected)
+    missing = sorted(path.as_posix() for path in expected - found)
+    problems = []
+    if extra:
+        problems.append(
+            "Internal modules off PUBLIC_MODULES must not declare __all__: "
+            + ", ".join(extra)
+        )
+    if missing:
+        problems.append("PUBLIC_MODULES entries missing __all__: " + ", ".join(missing))
+    if problems:
+        raise ValueError("\n".join(problems))
+
+
 # -----------------------------------------------------------------------------
 # CLI
 # -----------------------------------------------------------------------------
@@ -565,6 +596,7 @@ def main() -> int:
                 f"Cannot read {SNAPSHOT.name}: {exc}\nRestore tests/public_api.json "
                 f"from version control before running {RECORD}."
             ) from exc
+        check_export_declarations(ROOT)
         modules = {
             module: python_exports(import_module(module)) for module in PUBLIC_MODULES
         }
