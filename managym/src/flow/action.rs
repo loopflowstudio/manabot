@@ -1363,6 +1363,10 @@ impl Game {
     /// (CR 701.40c).
     pub(crate) fn turn_up_mana_costs(&self, object: ObjectId) -> SmallVec<[&ManaCost; 2]> {
         let mut costs = SmallVec::new();
+        let card = &self.state[object];
+        if !card.is_face_down() {
+            return costs;
+        }
         let Some(permanent) = self
             .state
             .permanent_of(object)
@@ -1370,10 +1374,6 @@ impl Game {
         else {
             return costs;
         };
-        let card = &self.state[object];
-        if !card.is_face_down() {
-            return costs;
-        }
         let (_, printing) = card.retained_base();
         costs.extend(printing.morph());
         // A permanent that was cast face down was not manifested.
