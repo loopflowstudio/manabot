@@ -363,6 +363,7 @@ impl CastOffer {
             // These price a play permission; no resolving instruction states them.
             PlayCost::Sneak(_)
             | PlayCost::BeamMeUp(_)
+            | PlayCost::GrantedBeamMeUp
             | PlayCost::WaterbendManaValue
             | PlayCost::Foretell
             | PlayCost::PayLifeManaValue => return None,
@@ -2010,9 +2011,12 @@ impl Game {
         } else {
             return payable(self, discarded, None);
         };
+        let granter = (toward == Toward::BeamMeUp)
+            .then(|| self.granted_beam_source(object, cast))
+            .flatten();
         let candidates: Vec<_> = self
             .cost_candidates(player, how, &sacrifice.predicate, asker)
-            .filter(|&id| self.can_pay_toward(id, toward))
+            .filter(|&id| self.can_pay_toward(id, toward) && Some(id) != granter)
             .collect();
         payable(self, discarded, Some((&candidates, sacrifice.count)))
     }

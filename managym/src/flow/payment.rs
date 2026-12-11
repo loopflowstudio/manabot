@@ -2008,6 +2008,9 @@ impl Game {
                 source: ActivationSource::Permanent(id),
                 ..
             } if cost.another => Some(id),
+            Operation::Spell { object, cast, .. } if toward == Toward::BeamMeUp => {
+                self.granted_beam_source(object, cast)
+            }
             _ => None,
         };
         self.cost_candidates(player, how, &cost.predicate, Asker::if_present(source))
@@ -2015,6 +2018,24 @@ impl Game {
             .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
             .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
             .filter(move |&id| self.can_pay_toward(id, toward))
+    }
+
+    /// A granted beam me up never returns the permanent that grants it
+    /// ("can't be beamed up to cast a spell this way").
+    pub(super) fn granted_beam_source(
+        &self,
+        spell: ObjectId,
+        cast: super::game::CastChoices,
+    ) -> Option<PermanentId> {
+        let granted = self
+            .cast_play_permission(spell, cast)
+            .is_some_and(|play| play.terms().cost == crate::state::permission::PlayCost::GrantedBeamMeUp);
+        match cast.route {
+            Some(super::cast_permission::PlayRoute::Static { source, .. }) if granted => {
+                self.state.permanent_of(source)
+            }
+            _ => None,
+        }
     }
 
     /// CR 702.196b: a permanent that can't be beamed up can't be returned to

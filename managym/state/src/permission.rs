@@ -382,6 +382,9 @@ pub enum PlayCost {
     /// Beam me up (CR 702.196a): this mana and a creature you control
     /// returned to its owner's hand, in place of its mana cost.
     BeamMeUp(ManaCost),
+    /// Beam me up (CR 702.196a) granted to a card: its own mana cost and a
+    /// creature returned, so a card with its own beam me up is cast through either.
+    GrantedBeamMeUp,
 }
 
 impl PlayCost {
@@ -391,7 +394,7 @@ impl PlayCost {
 
     /// The non-mana cost this alternative pays with its mana.
     pub fn nonmana(&self) -> Option<crate::ability::PaymentCost> {
-        matches!(self, Self::Sneak(_) | Self::BeamMeUp(_))
+        matches!(self, Self::Sneak(_) | Self::BeamMeUp(_) | Self::GrantedBeamMeUp)
             .then(crate::card::AlternativeCost::creature_return)
     }
 }

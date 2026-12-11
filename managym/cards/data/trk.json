@@ -6631,6 +6631,33 @@
     "text_box": "{T}: Add {R}.\n{3}, {T}: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "trk.scotty_miracle_worker",
+    "scryfall_id": "42f77f9e-5e56-45ac-aa93-36353c92bca9",
+    "name": "Scotty, Miracle Worker",
+    "mana_cost": "{1}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {
+          "predicate": {"any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]},
+          "own_turn_only": true,
+          "condition": "DuringMainPhase",
+          "cost": "GrantedBeamMeUp",
+          "leave_stack": "Exile"
+        }
+      }
+    ],
+    "text_box": "During your main phase, each card in your graveyard has beam me up. The beam me up cost is equal to that spell's mana cost. Scotty can't be beamed up to cast a spell this way. (Only instant and sorcery spells can be cast this way. You may cast a card from your graveyard for its beam me up cost if you also return another creature you control to its owner's hand. Then exile that spell.)"
+  },
+  {
     "key": "trk.sela_tal_shiar_paradox",
     "scryfall_id": "cb680a44-3395-4c96-a73d-af1e0b7b8a9f",
     "name": "Sela, Tal Shiar Paradox",

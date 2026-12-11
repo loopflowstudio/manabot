@@ -660,6 +660,7 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
         PlayCost::PayLifeManaValue => {
             text.push_str(" by paying life equal to its mana value rather than its mana cost");
         }
+        PlayCost::GrantedBeamMeUp => text.push_str(" for its beam me up cost, equal to its mana cost"),
         PlayCost::BeamMeUp(cost) => text.push_str(&format!(
             " for its beam me up cost {}",
             cost_description(cost)

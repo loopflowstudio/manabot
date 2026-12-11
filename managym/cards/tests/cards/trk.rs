@@ -7251,3 +7251,55 @@ fn q_activation_exiles_a_hand_card_and_casts_a_copy_repeatedly() {
         assert!(s.game().state.stack_objects.len() >= before);
     }
 }
+
+fn scotty_setup() -> Scenario {
+    let mut s = five_color_setup(&["Scotty, Miracle Worker", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Scotty, Miracle Worker");
+    s
+}
+
+#[test]
+fn scotty_lets_any_graveyard_spell_be_beamed_up_for_its_mana_cost() {
+    let mut s = scotty_setup();
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    assert!(
+        !castable_with(&mut s, "R", bolt),
+        "Scotty himself can't be returned for it"
+    );
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!castable_with(&mut s, "", bolt), "the mana cost is still paid");
+    assert!(castable_with(&mut s, "R", bolt));
+    cast_card(&mut s, bolt);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        s.step_action(0);
+    }
+    finish_beam(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Scotty, Miracle Worker").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn scotty_grants_beam_me_up_only_in_your_main_phase() {
+    let mut s = scotty_setup();
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(castable_with(&mut s, "R", bolt));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!castable_with(&mut s, "R", bolt), "not during combat");
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!castable_with(&mut s, "R", bolt), "not on their turn");
+}
+
+#[test]
+fn scotty_does_not_grant_beam_me_up_to_creature_spells() {
+    let mut s = scotty_setup();
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(!castable_with(&mut s, "2R", giant));
+}

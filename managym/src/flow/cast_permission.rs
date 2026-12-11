@@ -182,7 +182,9 @@ impl PlayPermission<'_> {
 
     pub(super) fn mana_cost(&self, spell: &PrintedCharacteristics) -> Option<ManaCost> {
         match &self.terms().cost {
-            PlayCost::Normal | PlayCost::OwnManaCost => spell.mana_cost.clone(),
+            PlayCost::Normal | PlayCost::OwnManaCost | PlayCost::GrantedBeamMeUp => {
+                spell.mana_cost.clone()
+            }
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
