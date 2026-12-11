@@ -24,4 +24,12 @@ All four arms train from scratch at seed `40902` on standing `tla-v4` `W384L12_P
 
 ## Status
 
-- **2026-12-11 (operational):** Updated `max_hours` from `120.0` to `11.9` before any run started (cancelling the `$0.00` queued admission at `051de89692`) to comply with the Colab G4 11.9h lease rule. Launching all four arms on `colab-g4-s8`.
+- **2026-12-11 (operational):** Updated `max_hours` from `120.0` to `11.9` at commit `002984f8176f` before any run started (cancelling the `$0.00` queued admission at `051de89692`) to comply with the Colab G4 11.9h lease rule, and submitted all four arms onto `colab-g4-s8` under a `$24.00` ceiling.
+- **2026-12-11 (blocked on R2 account split):** All four arms placed on `colab-g4-s8-4cea2837dde6` and ended `lost (input_undelivered)` during input preparation (`~$0.26` estimated across attempts; `~$0.04` committed in `etude limits`). The worker verified the four older corpora (`pools.json`, `fdn_pools.json`, `vow_pools.json`, `fra_pools.json`, uploaded 2026-12-07) and received HTTP 404 for all five new corpora (`fin_pools.json`, `tmt_pools.json`, `msh_pools.json`, `hob_pools.json`, `spm_pools.json`, published 2026-12-10). `etude usage` shows hosted Etude Server's `r2` storage serves `manabot.0c2116589ccf3a86ed97e12f122b37e4.r2.cloudflarestorage.com`, whereas Doppler `manabot/prd` still points `R2_ACCOUNT_ID` at `4287a6a1ac71c3552a6a5a8819abd4a0` (where all nine `sha256/*` objects exist and `jobs/` stopped updating on 2026-12-08). Unblocking requires updating `manabot/prd` R2 credentials to `0c2116589ccf3a86ed97e12f122b37e4` (so `manabot.data publish` and local `etude eval`/`etude report` share the server's bucket), publishing the five missing `sha256/*` corpora there, and resuming the four runs below.
+
+| Arm | Run ID | Commit | State | Launcher cost |
+| --- | --- | --- | --- | --- |
+| `flat-9set@40902` | [`cbed80538fd147679e0abf02a026e356`](https://server.etude.gg/runs/cbed80538fd147679e0abf02a026e356) | `002984f8176f` | `lost (input_undelivered)` | `~0.75 CU (~$0.07)` |
+| `jace-geometric-fast@40902` | [`dde25fb39bad4244a80b40a9a77569cf`](https://server.etude.gg/runs/dde25fb39bad4244a80b40a9a77569cf) | `002984f8176f` | `lost (input_undelivered)` | `~0.75 CU (~$0.07)` |
+| `jace-geometric-slow@40902` | [`f1080ea59b6948c69728a33f92b28d53`](https://server.etude.gg/runs/f1080ea59b6948c69728a33f92b28d53) | `002984f8176f` | `lost (input_undelivered)` | `~0.61 CU (~$0.06)` |
+| `set-by-set-9@40902` | [`86a6fcd9c0fd43a4bb3c1c40afe57766`](https://server.etude.gg/runs/86a6fcd9c0fd43a4bb3c1c40afe57766) | `002984f8176f` | `lost (input_undelivered)` | `~0.59 CU (~$0.06)` |
