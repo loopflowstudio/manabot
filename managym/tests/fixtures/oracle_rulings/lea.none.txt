@@ -1,4 +1,5 @@
 lea.ancestral_recall
+lea.armageddon
 lea.counterspell
 lea.craw_wurm
 lea.dark_ritual
