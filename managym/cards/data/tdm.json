@@ -4725,7 +4725,11 @@
             "from": {"Zone": "Library"},
             "predicate": {"subtype": "Dragon"},
             "max": 1,
-            "effects": [{"effect": "Reveal", "what": "Selected"}, {"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
             "if_declined": ["ShuffleLibrary"]
           }
         ]
