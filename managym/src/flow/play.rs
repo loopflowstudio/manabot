@@ -1907,7 +1907,7 @@ impl Game {
             } => Some(GraveyardExile {
                 source: Some(object),
                 excluded: Some(object),
-                predicate: predicate.clone(),
+                predicate: Box::new(predicate.clone()),
                 count: *remaining,
             }),
             _ => None,

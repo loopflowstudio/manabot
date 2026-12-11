@@ -1075,7 +1075,7 @@ impl<A> Payment<A> {
 /// own cost), as `source` sees them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GraveyardExile {
-    pub predicate: CardPredicate,
+    pub predicate: Box<CardPredicate>,
     pub count: u8,
     pub source: Option<ObjectId>,
     pub excluded: Option<ObjectId>,
@@ -1085,7 +1085,7 @@ pub(crate) struct GraveyardExile {
 #[derive(Clone)]
 pub(super) struct TappedReturn {
     pub(super) source: Option<ObjectId>,
-    pub(super) cost: SacrificeCost,
+    pub(super) cost: Box<SacrificeCost>,
 }
 
 impl TappedReturn {
@@ -1093,7 +1093,7 @@ impl TappedReturn {
         components.iter().find_map(|component| match component {
             CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped => Some(Self {
                 source,
-                cost: cost.clone(),
+                cost: Box::new(cost.clone()),
             }),
             _ => None,
         })
@@ -2153,7 +2153,7 @@ impl Game {
         };
         GraveyardExile {
             count,
-            predicate: predicate.clone(),
+            predicate: Box::new(predicate.clone()),
             source,
             excluded,
         }
