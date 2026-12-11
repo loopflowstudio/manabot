@@ -2559,9 +2559,10 @@ their bytes are cached locally, `managym opponents --json` reports verified
 
 Search over a neural policy requires open decklists (`--decklists open`), while
 `--opponent search-64` runs the checkpoint-free native `FlatSearchPolicy` and
-defaults to open decklists automatically. The Scene default requires
-`manabot>=0.3.3`; earlier `0.3.0`–`0.3.2` installs cannot load `rmsnorm_swiglu`
-Scene checkpoints and can play `--opponent tla-trophies-tau-x2-1000` instead.
+defaults to open decklists automatically. Playing the hosted Scene default
+requires `manabot>=0.3.3`. Searching it requires `manabot>=0.3.4`. On
+`0.3.0`–`0.3.2`, select the previous policy with
+`--opponent tla-trophies-tau-x2-1000`.
 
 Set `ACADEMY_HOSTED_POLICIES=0` to disable hosted catalog fetches offline (falling
 back to `heuristic` → `search-64`), `ACADEMY_POLICIES_URL` to point at an

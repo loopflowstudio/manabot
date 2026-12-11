@@ -8,7 +8,15 @@
 
 ## manabot
 
-- The hosted default policy on `policies.manabot.gg` promotes to the 19.0M SwiGLU Scene champion `w256l12-p6.2026-12-10@u1500-ema` (75.31% ± 1.60% vs. `native-v4` on 160 held-out TLA deals; runs on Apple Silicon MLX `bf16` or Torch CPU/CUDA). `manabot>=0.3.3` loads the new Scene default directly via `managym play`; earlier `0.3.0`–`0.3.2` installs cannot load `rmsnorm_swiglu` Scene checkpoints and should upgrade or pass `--opponent tla-trophies-tau-x2-1000`, which remains listed in the hosted catalog for `0.3.x` compatibility.
+- The hosted default on `policies.manabot.gg` is now the 19.0M SwiGLU Scene policy
+  `w256l12-p6.2026-12-10@u1500-ema` (75.31% ± 1.60% vs. `native-v4` on 160
+  held-out TLA deals). `managym play` loads it on Apple Silicon MLX or Torch
+  with `manabot>=0.3.3`. Scene search requires `manabot>=0.3.4`.
+- On `0.3.0`–`0.3.2`, the first default launch downloads the 73 MiB checkpoint
+  and exits with a compatibility error. Once the checkpoint is cached,
+  subsequent default launches play against Heuristic. To play the previous
+  hosted policy on any `0.3.x` release, run
+  `managym play --opponent tla-trophies-tau-x2-1000`.
 - Scene checkpoints reach search parity across Academy Play, Watch, and Analysis (`managym play --opponent manabot --decklists open --search '{"rollouts":64,"depth":12}'`), `flat_mirror` / `mirror_tree` / PUCT evaluation, Forge search, and pure/hybrid Expert Iteration on Torch and Apple Silicon MLX.
 - `tla_trophy.settings` defaults to the Scene `W384L12_P6` (`tla-v4`) recipe with EMA export and memory-capped Scene micro-batching. All published v11 flat observation and model APIs emit `DeprecationWarning` ahead of removal in `0.4.0` (pass `scene=None` on `0.3.4` to keep running v11 recipes).
 - Adds a unified 9-set Limited 17Lands trophy pool registry (`FDN`, `VOW`, `FRA`, `TLA`, `FIN`, `TMT`, `MSH`, `HOB`, `SPM`), cohort-stratified curriculum telemetry with an observe-only paired-deal progress probe and Warmup-Stable-Decay (`WsdSchedule`) learning rates, and historical v11 token rebinding for crew/saddle and web-slinging renames.
