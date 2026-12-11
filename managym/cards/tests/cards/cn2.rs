@@ -27,12 +27,16 @@ fn tremors(x: usize) -> crate::support::game::Scenario {
 #[test]
 fn subterranean_tremors_spares_fliers_and_only_four_or_more_destroys_artifacts() {
     let small = tremors(3);
-    assert!(small.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(small
+        .battlefield_permanents_named(1, "Gray Ogre")
+        .is_empty());
     assert_eq!(small.battlefield_permanents_named(1, "Wind Drake").len(), 1);
     assert_eq!(small.battlefield_permanents_named(1, "Sol Ring").len(), 1);
     let four = tremors(4);
     assert!(four.battlefield_permanents_named(1, "Sol Ring").is_empty());
-    assert!(four.battlefield_permanents_named(0, "Lizard Token").is_empty());
+    assert!(four
+        .battlefield_permanents_named(0, "Lizard Token")
+        .is_empty());
 }
 
 #[test]

@@ -1,6 +1,8 @@
 //! Tests for cards filed in `src/arn.rs`, in card order.
 
-use crate::support::game::{clear_hand, clear_summoning_sickness, force_new_card_in_hand, five_color_setup};
+use crate::support::game::{
+    clear_hand, clear_summoning_sickness, five_color_setup, force_new_card_in_hand,
+};
 
 #[test]
 fn library_of_alexandria_draws_only_with_exactly_seven_cards_in_hand() {
