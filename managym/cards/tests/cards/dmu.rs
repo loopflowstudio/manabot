@@ -532,3 +532,15 @@ fn plaza_of_heroes_reads_legends_and_restricts_its_any_color_mana() {
     assert!(keywords.has(managym::state::card::Keyword::Hexproof));
     assert!(keywords.has(managym::state::card::Keyword::Indestructible));
 }
+
+/// Leaf-Crowned Visionary gives other Elves +1/+1 but not itself.
+#[test]
+fn leaf_crowned_visionary_pumps_other_elves_only() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Leaf-Crowned Visionary", "Llanowar Elves"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Leaf-Crowned Visionary");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    assert_eq!(s.game().characteristics(visionary).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(elves).pt(), (2, 2));
+}

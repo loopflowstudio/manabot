@@ -82,6 +82,53 @@
     "text_box": "Changeling (This card is every creature type.)\nExile target creature. Its controller creates a 1/1 colorless Shapeshifter creature token with changeling."
   },
   {
+    "key": "lrw.dolmen_gate",
+    "scryfall_id": "fdcbf10e-32f2-41c5-a7a2-5f24662892d2",
+    "name": "Dolmen Gate",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {}},
+        "recipient": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "permanents": {"attacking": true, "card_type": "Creature"}
+          }
+        },
+        "kind": "Combat",
+        "transform": "PreventAll"
+      }
+    ],
+    "text_box": "Prevent all combat damage that would be dealt to attacking creatures you control."
+  },
+  {
+    "key": "lrw.heat_shimmer",
+    "scryfall_id": "a432470c-7f68-4429-970a-3da8eabcf0b8",
+    "name": "Heat Shimmer",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateTokenCopy",
+        "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "exceptions": [
+          {"AddKeywords": ["haste"]},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End"},
+                "program": [{"effect": "Move", "what": "This", "to": "Exile"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Create a token that's a copy of target creature, except it has haste and \"At the beginning of the end step, exile this permanent.\""
+  },
+  {
     "key": "lrw.imperious_perfect",
     "scryfall_id": "706fce74-fed9-4bf7-949d-7df6bef29238",
     "name": "Imperious Perfect",
@@ -196,5 +243,26 @@
       }
     ],
     "text_box": "{T}, Tap an untapped creature you control: Add one mana of any color."
+  },
+  {
+    "key": "lrw.thousand_year_elixir",
+    "scryfall_id": "18743fd4-2a15-40a2-ac90-e3f0fef07e37",
+    "name": "Thousand-Year Elixir",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Untap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "ActivateAbilitiesAsThoughHaste", "card_type": "Creature"}],
+    "text_box": "You may activate abilities of creatures you control as though those creatures had haste.\n{1}, {T}: Untap target creature."
   }
 ]

@@ -1234,3 +1234,46 @@ fn lotus_field_makes_three_of_one_color() {
     assert!(can_cast(&s, divination));
     assert!(!can_cast(&s, charm), "three of one color, not two colors");
 }
+
+/// Risen Reef puts a top-of-library land onto the battlefield tapped when the
+/// player takes it, and otherwise puts the revealed card into hand.
+#[test]
+fn risen_reef_puts_a_land_onto_the_battlefield_or_into_hand() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_library_top},
+        inspect::{library_card, now, permanent_of, tapped, zone_of},
+        play::{choose, pass_until, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let enter = |top: &str| {
+        let mut s = five_color_setup(&["Risen Reef", "Forest", "Gray Ogre"]);
+        let top = pin_library_top(&mut s, 0, &[top])[0];
+        let reef = library_card(&s, 0, "Risen Reef");
+        move_card(&mut s, reef, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        resolve_top(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        (s, top)
+    };
+
+    let (mut s, top) = enter("Forest");
+    select_card(&mut s, top);
+    settle(&mut s);
+    let land = permanent_of(&s, now(&s, top)).expect("land entered");
+    assert!(tapped(&s, land));
+
+    let (mut s, top) = enter("Forest");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    select_card(&mut s, top);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+
+    let (mut s, top) = enter("Gray Ogre");
+    select_card(&mut s, top);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+}

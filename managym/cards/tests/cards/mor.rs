@@ -306,3 +306,49 @@ fn kinsbaile_cavalier_gives_your_knights_double_strike() {
     assert!(!ds(&s, ogre));
     assert!(!ds(&s, enemy));
 }
+
+/// Bitterblossom is a Kindred Enchantment Faerie that costs 1 life and makes
+/// a 1/1 flying Faerie Rogue at each of its controller's upkeeps.
+#[test]
+fn bitterblossom_costs_life_and_makes_a_faerie_rogue_each_upkeep() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Bitterblossom"]);
+    s.force_permanent_on_battlefield(0, "Bitterblossom");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 19);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Faerie Rogue Token")
+            .len(),
+        1
+    );
+}
+
+/// Idyllic Tutor finds only an enchantment, reveals it to hand, and shuffles.
+#[test]
+fn idyllic_tutor_fetches_an_enchantment() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, offered_cards, zone_of},
+        play::{cast, pass_until, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Idyllic Tutor", "Bitterblossom", "Gray Ogre"]);
+    cast(&mut s, "Idyllic Tutor");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let target = library_card(&s, 0, "Bitterblossom");
+    assert!(offered_cards(&s).contains(&target));
+    assert!(!offered_cards(&s).contains(&library_card(&s, 0, "Gray Ogre")));
+    select_card(&mut s, target);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Hand));
+}

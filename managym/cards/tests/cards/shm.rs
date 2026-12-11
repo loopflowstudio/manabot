@@ -383,3 +383,59 @@ fn plague_of_vermin_bid_is_capped_at_the_bidders_life_total() {
     pay_life(&mut s, 0);
     assert_eq!(largest(&s), Some(1), "only 1 life left to bid");
 }
+
+/// Devoted Druid taps for green, and its -1/-1 counter cost untaps it.
+#[test]
+fn devoted_druid_untaps_by_taking_a_minus_one_counter() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{
+        game::ready,
+        inspect::{counters_of, tapped},
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Devoted Druid"]);
+    let druid = s.force_permanent_on_battlefield(0, "Devoted Druid");
+    ready(&mut s, "Devoted Druid");
+    s.game_mut().state.permanents[druid]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, druid, 0);
+    settle(&mut s);
+    assert!(!tapped(&s, druid));
+    assert_eq!(counters_of(&s, druid, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Manamorphose adds two mana of any colors and draws a card.
+#[test]
+fn manamorphose_draws_a_card() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Manamorphose"]);
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Manamorphose");
+    settle(&mut s);
+    // The spell leaves the hand and its draw replaces it.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+}
+
+/// Faerie Macabre is a flying creature whose discard ability works from hand.
+#[test]
+fn faerie_macabre_discards_itself_to_exile_graveyard_cards() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::can_activate_card,
+    };
+
+    let mut s = five_color_setup(&["Faerie Macabre"]);
+    let card = move_to_hand(&mut s, "Faerie Macabre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, card));
+}

@@ -394,3 +394,78 @@ fn springleaf_drum_taps_a_summoning_sick_creature_for_mana() {
     assert!(tapped(&s, drum));
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
+
+/// Dolmen Gate prevents combat damage dealt to its controller's attacking
+/// creatures but not the damage those creatures deal.
+#[test]
+fn dolmen_gate_protects_attacking_creatures_from_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dolmen Gate", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Dolmen Gate");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (attacker_card, blocker_card) = (card_of(&s, attacker), card_of(&s, blocker));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, attacker_card), Some(ZoneType::Battlefield));
+}
+
+/// Heat Shimmer's token copy has haste and is exiled at the beginning of the
+/// next end step.
+#[test]
+fn heat_shimmer_copy_has_haste_and_is_exiled_at_end_step() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
+
+    let mut s = five_color_setup(&["Heat Shimmer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Heat Shimmer");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(copies.len(), 1);
+    assert!(keywords(&s, copies[0]).has(Keyword::Haste));
+    s.advance_to_step(StepKind::End);
+    s.advance_to_step(StepKind::Cleanup);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+/// Thousand-Year Elixir lets summoning-sick creatures use `{T}` abilities and
+/// untaps target creatures.
+#[test]
+fn thousand_year_elixir_lets_summoning_sick_creatures_tap_for_abilities() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{can_activate, tapped},
+    };
+
+    let mut with = five_color_setup(&["Thousand-Year Elixir", "Krenko, Mob Boss"]);
+    with.force_permanent_on_battlefield(0, "Thousand-Year Elixir");
+    let elves = with.force_permanent_on_battlefield(0, "Krenko, Mob Boss");
+    with.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&with, elves));
+    assert!(!tapped(&with, elves));
+
+    let mut without = five_color_setup(&["Krenko, Mob Boss"]);
+    let elves = without.force_permanent_on_battlefield(0, "Krenko, Mob Boss");
+    without.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&without, elves));
+}
