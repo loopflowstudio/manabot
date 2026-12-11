@@ -3670,7 +3670,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let names = if *distinct_names { " with different names" } else { "" };
             let wanted = format!("{}{names}{mv} from {}", predicate_text, selector_description(triggering, from));
             let count = value_description(triggering, max);
-            let choice = if *min == SELECT_EXACTLY_MAX { format!("as many {wanted} as {count}") } else { format!("{min}–{count} {wanted}") };
+            // A search bounded by the library's own size is "any number".
+            let any_number = matches!(from, ObjectSelector::Zone(ZoneType::Library))
+                && matches!(max, EffectValue::Objects { of, .. } if **of == *from);
+            let choice = if any_number { format!("any number of {wanted}") } else if *min == SELECT_EXACTLY_MAX { format!("as many {wanted} as {count}") } else { format!("{min}–{count} {wanted}") };
             format!("Choose {choice}: {}. If none chosen: {}", effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
         TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
@@ -4986,6 +4989,21 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn searching_up_to_the_whole_library_reads_as_any_number() {
+        let face = &default_content_pack()
+            .definitions()
+            .find(|row| row.registry_name() == "Andromedan Automatons")
+            .unwrap()
+            .printed;
+        let rule = face.abilities[0].trigger_rule();
+        let text = trigger_description(Some(face), &face.name, rule, None, 0, 0);
+        assert!(
+            text.contains("any number of cards named Andromedan Automatons from your library"),
+            "{text}"
+        );
     }
 
     #[test]
