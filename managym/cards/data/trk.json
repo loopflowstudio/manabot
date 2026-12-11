@@ -2616,6 +2616,52 @@
     "text_box": "Other creatures you control with counters on them have hexproof.\nIf you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead."
   },
   {
+    "key": "trk.dr_mccoy_surly_surgeon",
+    "scryfall_id": "b300d814-cf74-44ba-b253-ec179ec54a20",
+    "name": "Dr. McCoy, Surly Surgeon",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Doctor"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "DestroyInstead",
+        "whose": {"controlled_by": "You"},
+        "predicate": {"with_counter": "plus_one_plus_one", "card_type": "Creature"},
+        "another": true,
+        "remove": "plus_one_plus_one"
+      }
+    ],
+    "text_box": "When Dr. McCoy enters, put a +1/+1 counter on another target creature you control.\nIf another creature you control with a +1/+1 counter on it would be destroyed, instead remove all +1/+1 counters from it and all damage already dealt to it is healed."
+  },
+  {
     "key": "trk.dvana_tendi_optimistic_ensign",
     "scryfall_id": "206239ca-341a-4f07-8149-a24ccf20ee45",
     "name": "D'Vana Tendi, Optimistic Ensign",

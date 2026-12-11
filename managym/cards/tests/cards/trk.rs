@@ -7715,3 +7715,67 @@ fn dominion_saboteur_copies_an_artifact_with_its_counters() {
     assert_eq!(s.game().characteristics(copy).name, "Meteorite");
     assert_eq!(counters_of(&s, copy, CounterKind::Charge), 2);
 }
+
+fn mccoy_board(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+    let mut names = vec!["Dr. McCoy, Surly Surgeon", "Bilbo's Deadly Slice", "Day of Judgment", "Gray Ogre"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let mccoy = s.force_permanent_on_battlefield(0, "Dr. McCoy, Surly Surgeon");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = 3;
+    (s, mccoy, ogre)
+}
+
+#[test]
+fn dr_mccoy_trades_a_destroyed_creatures_counters_and_damage_for_its_life() {
+    let (mut s, _, ogre) = mccoy_board(&[]);
+    cast(&mut s, "Bilbo's Deadly Slice");
+    spend_colorless(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let survivor = permanent(&s, ogre);
+    assert_eq!(survivor.damage, 0);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    assert!(!tapped(&s, ogre));
+    assert_eq!(size(&s, ogre), (2, 2));
+}
+
+fn on_battlefield(s: &Scenario, card: ObjectId) -> bool {
+    zone_of(s, now(s, card)) == Some(ZoneType::Battlefield)
+}
+
+#[test]
+fn dr_mccoy_spares_the_others_in_a_wrath_but_not_himself() {
+    let (mut s, mccoy, ogre) = mccoy_board(&["Hill Giant"]);
+    let bare = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 1);
+    let cards = [mccoy, ogre, bare, theirs].map(|id| card_of(&s, id));
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    // Only the creature of his with a counter lives; he covers "another" only.
+    assert_eq!(cards.map(|card| on_battlefield(&s, card)), [false, true, false, false]);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn dr_mccoy_replaces_lethal_damage_for_another_creature_but_not_for_himself() {
+    for at_mccoy in [false, true] {
+        let (mut s, mccoy, ogre) = mccoy_board(&["Lightning Bolt"]);
+        let target = if at_mccoy { mccoy } else { ogre };
+        let card = card_of(&s, target);
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = 1;
+        cast(&mut s, "Lightning Bolt");
+        spend_colorless(&mut s);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(on_battlefield(&s, card), !at_mccoy);
+        if !at_mccoy {
+            assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+            assert_eq!(permanent(&s, ogre).damage, 0);
+        }
+    }
+}

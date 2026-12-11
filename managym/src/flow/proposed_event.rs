@@ -973,6 +973,10 @@ impl ReplacementCandidate {
             }
             ReplacementEffect::Regenerate => "Regenerate".into(),
             ReplacementEffect::ShieldDestruction => "Remove a shield counter".into(),
+            ReplacementEffect::DestroyInstead { remove, .. } => format!(
+                "Remove all {} counters and heal it instead of destroying it",
+                crate::agent::ability_description::counter_description(*remove)
+            ),
             // `functioning_replacements` hands out the wrapped replacement.
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
             ReplacementEffect::Skip { .. } => "Skip it".into(),
@@ -1180,6 +1184,9 @@ pub(crate) struct ReplacedCounterRemoval {
     pub kind: CounterKind,
     pub amount: i32,
     pub then: Vec<crate::state::ability::Effect>,
+    /// `DestroyInstead` also heals the permanent's marked damage (CR 120.6).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub heal: bool,
 }
 
 impl PendingEvent {
@@ -2024,6 +2031,22 @@ impl Game {
                 |_, _, effect| matches!(effect, ReplacementEffect::Regenerate),
             ));
         }
+        out.extend(self.matching_replacements(None, |source, controller, effect| {
+            let ReplacementEffect::DestroyInstead {
+                whose,
+                predicate,
+                another,
+                ..
+            } = effect
+            else {
+                return false;
+            };
+            !(*another && source == object)
+                && whose.matches(controller, permanent.controller, || {
+                    Some(self.state[object].owner)
+                })
+                && self.object_matches_predicate(object, predicate, Asker::Source(source))
+        }));
         out
     }
 
@@ -2546,6 +2569,11 @@ impl Game {
             ) = (&pending.counter_removal, event)
             {
                 let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
+                if removal.heal {
+                    if let Some(id) = self.state.permanent_of(*object) {
+                        self.state.clear_damage(id);
+                    }
+                }
                 let controller = self.source_controller(*object);
                 if let (true, false, Some(controller)) =
                     (removed > 0, removal.then.is_empty(), controller)
@@ -4873,6 +4901,25 @@ impl Game {
                     kind: CounterKind::Shield,
                     amount: 1,
                     then: Vec::new(),
+                    heal: false,
+                });
+                pending.suppressed = true;
+            }
+            (
+                ProposedEvent::Destroy { target, .. },
+                ReplacementEffect::DestroyInstead { remove, .. },
+            ) => {
+                let amount = self
+                    .lookup_current_permanent(*target)
+                    .ok()
+                    .and_then(|id| self.state.permanents[id].as_ref())
+                    .map_or(0, |permanent| permanent.counter_count(*remove));
+                pending.counter_removal = Some(ReplacedCounterRemoval {
+                    source: candidate.identity.source,
+                    kind: *remove,
+                    amount,
+                    then: Vec::new(),
+                    heal: true,
                 });
                 pending.suppressed = true;
             }
@@ -5032,6 +5079,7 @@ impl Game {
                             _ => std::mem::take(amount),
                         },
                         then: then.clone(),
+                        heal: false,
                     });
                 }
             },

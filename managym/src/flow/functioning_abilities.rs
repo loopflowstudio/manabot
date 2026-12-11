@@ -242,7 +242,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
             FunctionZones::Default
         }
-        ReplacementEffect::Regenerate | ReplacementEffect::ShieldDestruction => {
+        ReplacementEffect::Regenerate
+        | ReplacementEffect::ShieldDestruction
+        | ReplacementEffect::DestroyInstead { .. } => {
             FunctionZones::Default
         }
         ReplacementEffect::EntersPrepared

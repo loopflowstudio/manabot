@@ -1685,6 +1685,20 @@ pub enum ReplacementEffect {
     /// A shield counter against an effect's destruction (CR 122.1c): instead
     /// remove one from this permanent.
     ShieldDestruction,
+    /// "If [another] [matching] creature [whose] would be destroyed, instead
+    /// remove all [kind] counters from it and all damage dealt to it is
+    /// healed" (CR 614.1a, 701.8a, 120.6). Unlike regeneration it neither
+    /// taps nor removes from combat.
+    DestroyInstead {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+        /// "Another": not the permanent that has this replacement.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
+        remove: CounterKind,
+    },
 }
 
 /// An instruction a mana ability may carry beyond its output without

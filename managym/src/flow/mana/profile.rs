@@ -365,7 +365,9 @@ impl BoardArithmeticProfile {
             }
             ReplacementEffect::Skip { .. } => self.skip_replacements = true,
             // Destruction is no payment event.
-            ReplacementEffect::Regenerate | ReplacementEffect::ShieldDestruction => {}
+            ReplacementEffect::Regenerate
+            | ReplacementEffect::ShieldDestruction
+            | ReplacementEffect::DestroyInstead { .. } => {}
             ReplacementEffect::ModifyDamage {
                 source,
                 recipient,
