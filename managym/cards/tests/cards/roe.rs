@@ -1450,3 +1450,32 @@ fn eldrazi_temple_mana_pays_only_colorless_eldrazi() {
     }));
     assert_ne!(outputs[0], Mana::parse("CC"));
 }
+
+/// The mana as it is paid: {C}{C} is a colorless Eldrazi spell's whole cost,
+/// and gives a green Eldrazi nothing.
+#[test]
+fn eldrazi_temple_pays_for_colorless_eldrazi_spells_only() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+
+    let cases: [(&str, usize, bool); 3] = [
+        ("Three Tree Mascot", 0, true),
+        ("Chomping Changeling", 1, false),
+        ("Chomping Changeling", 2, true),
+    ];
+    for (spell, forests, payable) in cases {
+        let mut s = five_color_unfunded_setup(&["Eldrazi Temple", spell]);
+        s.force_permanent_on_battlefield(0, "Eldrazi Temple");
+        for _ in 0..forests {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        assert_eq!(
+            castable(&mut s, card),
+            payable,
+            "{spell}, {forests} Forests"
+        );
+    }
+}

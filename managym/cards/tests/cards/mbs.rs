@@ -201,9 +201,11 @@ fn countered_black_sun_s_zenith_goes_to_the_graveyard_without_shrinking_creature
 
 mod inkmoth_nexus {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, until_end_of_turn, Scenario},
+        game::{
+            clear_summoning_sickness, five_color_setup, set_counters, until_end_of_turn, Scenario,
+        },
         inspect::{counters_of, keywords},
-        play::{activate, attack_with, pass_until, resolve_top, settle},
+        play::{activate, attack_with, cast, pass_until, resolve_top, settle},
     };
     use managym::agent::action::ActionSpaceKind;
     use managym::flow::turn::StepKind;
@@ -284,6 +286,52 @@ mod inkmoth_nexus {
             0
         );
         assert_eq!(s.life(0), 23);
+        assert_eq!(poison(&s), 0);
+    }
+
+    /// CR 702.90b: infect is read as damage is dealt, so an attacker that has
+    /// since lost it costs life.
+    #[test]
+    fn infect_lost_after_attacking_deals_ordinary_damage() {
+        let (mut s, nexus) = board(&[]);
+        animate(&mut s, nexus);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, nexus);
+        until_end_of_turn(&mut s, nexus, Modification::LoseAllAbilities);
+        s.advance_to_step(StepKind::PostcombatMain);
+        assert_eq!(s.life(1), 19);
+        assert_eq!(poison(&s), 0);
+    }
+
+    /// CR 615.1: prevented infect damage gives nothing.
+    #[test]
+    fn prevented_infect_damage_gives_no_poison() {
+        let (mut s, nexus) = board(&["Darkness"]);
+        animate(&mut s, nexus);
+        s.set_player_mana_pool(0, "B");
+        cast(&mut s, "Darkness");
+        settle(&mut s);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, nexus);
+        s.advance_to_step(StepKind::PostcombatMain);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(poison(&s), 0);
+    }
+
+    /// CR 120.3c: infect damage to a planeswalker removes loyalty.
+    #[test]
+    fn infect_damage_to_a_planeswalker_removes_loyalty() {
+        let mut s = five_color_setup(&["Goblin Sharpshooter", "Chandra, Spark Hunter"]);
+        let shooter = s.force_permanent_on_battlefield(0, "Goblin Sharpshooter");
+        clear_summoning_sickness(&mut s, shooter);
+        gains(&mut s, shooter, &[Keyword::Infect]);
+        let chandra = s.force_permanent_on_battlefield(1, "Chandra, Spark Hunter");
+        set_counters(&mut s, chandra, CounterKind::Loyalty, 4);
+        activate(&mut s, shooter, 0);
+        assert!(s.choose_target(Target::Permanent(chandra)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 3);
+        assert_eq!(counters_of(&s, chandra, CounterKind::MinusOneMinusOne), 0);
         assert_eq!(poison(&s), 0);
     }
 

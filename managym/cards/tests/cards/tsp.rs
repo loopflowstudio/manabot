@@ -1,8 +1,11 @@
 //! Time Spiral card behavior.
+use crate::support::game::move_card;
 use crate::support::game::{
     five_color_setup, force_new_card_in_hand, player_effect, set_counters, Scenario,
 };
-use crate::support::inspect::{counters_of, mode_labels, now, permanent, permanent_named, zone_of};
+use crate::support::inspect::{
+    card_of, counters_of, mode_labels, now, permanent, permanent_named, zone_of,
+};
 use crate::support::play::{cast_card, choose, settle, tap_for_mana};
 use managym::agent::action::Action;
 use managym::flow::turn::StepKind;
@@ -795,4 +798,27 @@ fn paradox_haze_does_not_trigger_for_a_skipped_upkeep() {
     assert_eq!(s.current_step(), StepKind::Draw);
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(s.game().state.turn.additional_upkeep_steps, 0);
+}
+
+/// A token copy of Paradox Haze enters attached to a chosen player (CR 303.4f)
+/// and gives its own additional upkeep.
+#[test]
+fn paradox_haze_copied_adds_two_upkeeps() {
+    let mut s = five_color_setup(&["Paradox Haze", "Extravagant Replication"]);
+    enchant_with_haze(&mut s, 0);
+    let replication = s.force_permanent_on_battlefield(0, "Extravagant Replication");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..20 {
+        if s.battlefield_permanents_named(0, "Paradox Haze").len() == 2 {
+            break;
+        }
+        s.step_action(0);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Paradox Haze").len(), 2);
+    let replication = card_of(&s, replication);
+    move_card(&mut s, replication, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    let (steps, _) = haze_upkeeps(&mut s, 0);
+    assert_eq!(steps, 3);
 }

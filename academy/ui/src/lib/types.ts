@@ -351,8 +351,9 @@ export interface PlayerState {
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
-  /** Additional end steps still to come this turn. */
+  /** Additional upkeep steps still to come this turn. */
   additional_upkeep_steps?: number;
+  /** Additional end steps still to come this turn. */
   additional_end_steps?: number;
   /** Continuous effects on this player, in timestamp order. */
   effects?: ContinuousEffect[];

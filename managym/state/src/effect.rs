@@ -255,6 +255,16 @@ pub enum Modification<N = i32> {
 }
 
 impl<N> Modification<N> {
+    /// For a cast prohibition (CR 601.3): the spells it names, and how many
+    /// of them the player may still cast each turn. Zero is none.
+    pub fn cast_prohibition(&self) -> Option<(&crate::predicate::CardPredicate, u8)> {
+        match self {
+            Self::CantCast(spells) => Some((spells, 0)),
+            Self::CantCastMoreThan { spells, each_turn } => Some((spells, *each_turn)),
+            _ => None,
+        }
+    }
+
     /// The first `Some` among this modification's amounts, in field order.
     pub fn find_amount<'a, T>(&'a self, mut f: impl FnMut(&'a N) -> Option<T>) -> Option<T> {
         match self {

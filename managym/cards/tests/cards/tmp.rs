@@ -618,3 +618,41 @@ fn ancient_tomb_makes_two_colorless_and_deals_two_damage() {
     s.assert_life(0, 18);
     settle(&mut s);
 }
+
+/// Pool pays with the types it reads: unrestricted, and without the other
+/// land's life gain.
+#[test]
+fn reflecting_pool_pays_with_borrowed_types() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, pay_rest, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let cases: [(&str, &str, bool); 4] = [
+        ("Forest", "Runeclaw Bear", true),
+        ("Plains", "Llanowar Elves", false),
+        ("Plaza of Heroes", "Llanowar Elves", true),
+        ("Grove of the Burnwillows", "Llanowar Elves", true),
+    ];
+    for (land, spell, payable) in cases {
+        let mut s = five_color_unfunded_setup(&["Reflecting Pool", land, spell]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Reflecting Pool");
+        let other = s.force_permanent_on_battlefield(0, land);
+        // A tapped Grove still lends its types and leaves Pool to pay.
+        s.game_mut().state.permanents[other]
+            .as_mut()
+            .unwrap()
+            .tapped = land == "Grove of the Burnwillows";
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        assert_eq!(castable(&mut s, card), payable, "{land}");
+        if payable {
+            cast_card(&mut s, card);
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, spell).len(), 1);
+            assert_eq!(s.life(1), 20);
+        }
+    }
+}

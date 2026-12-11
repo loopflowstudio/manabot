@@ -2004,9 +2004,8 @@ impl Effect {
     }
 }
 
-/// A leading effect that adds mana now (CR 605.1a), including outputs
-/// whose quantity or colors depend on the board.
-/// Whether `effect` only adds mana, perhaps after a choice or a condition.
+/// Whether `effect` only adds mana now (CR 605.1a), perhaps after a choice or
+/// a condition, in a quantity or colors that may depend on the board.
 pub fn is_mana_output(effect: &Effect) -> bool {
     match effect {
         Effect::AddMana {

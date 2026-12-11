@@ -924,17 +924,15 @@ impl Game {
                 {
                     granted_play_statics.push((ability.as_ref(), *player, source));
                 }
-                if let (
-                    crate::state::effect::Affected::Player(player),
-                    Modification::CantCast(spells),
-                ) = (&effect.affected, &effect.modification)
+                if let (crate::state::effect::Affected::Player(player), Some((spells, each_turn))) =
+                    (&effect.affected, effect.modification.cast_prohibition())
                 {
                     play_rules[player.0]
                         .cast_prohibitions
                         .push(CastProhibition {
                             source: effect.source_object,
-                            spells: (**spells).clone(),
-                            each_turn: 0,
+                            spells: spells.clone(),
+                            each_turn,
                             player: *player,
                             when: None,
                         });
@@ -957,27 +955,18 @@ impl Game {
                                 continue;
                             }
                             let when = condition.clone().map(|condition| (condition, controller));
-                            match modification.as_ref() {
-                                Modification::CantCast(spells) => {
+                            match modification.cast_prohibition() {
+                                Some((spells, each_turn)) => {
                                     rules.cast_prohibitions.push(CastProhibition {
                                         source: Some(object_id),
-                                        spells: (**spells).clone(),
-                                        each_turn: 0,
+                                        spells: spells.clone(),
+                                        each_turn,
                                         player: PlayerId(seat),
                                         when,
                                     });
                                 }
-                                Modification::CantCastMoreThan { spells, each_turn } => {
-                                    rules.cast_prohibitions.push(CastProhibition {
-                                        source: Some(object_id),
-                                        spells: (**spells).clone(),
-                                        each_turn: *each_turn,
-                                        player: PlayerId(seat),
-                                        when,
-                                    });
-                                }
-                                modification => player_modifications[seat].push(PlayerRule {
-                                    modification: modification.clone(),
+                                None => player_modifications[seat].push(PlayerRule {
+                                    modification: modification.as_ref().clone(),
                                     source: object_id,
                                     slot,
                                     when,

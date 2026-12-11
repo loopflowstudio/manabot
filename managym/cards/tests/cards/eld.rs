@@ -15,9 +15,12 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
+        ability::{Effect, ObjectSelector, PlayerSelector},
+        effect::{EffectDuration, Modification},
         game_object::{ObjectId, PlayerId, Target},
         mana::Mana,
         permanent::CounterKind,
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -1163,6 +1166,39 @@ fn deafening_silence_limits_each_player_to_one_noncreature_spell() {
     s.set_player_mana_pool(1, "R");
     let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
     assert!(can_cast(&s, theirs), "the count resets each turn");
+}
+
+/// The same limit from a resolved effect rather than a static: it counts the
+/// turn's earlier casts, applies per player and ends with the turn.
+#[test]
+fn a_resolved_cast_limit_lasts_until_end_of_turn() {
+    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre"]);
+    let limit = Effect::ApplyContinuous {
+        affected: ObjectSelector::Players(PlayerSelector::EachPlayer),
+        modification: Modification::CantCastMoreThan {
+            spells: Box::new(CardPredicate::default()),
+            each_turn: 1,
+        },
+        duration: EffectDuration::EndOfTurn,
+    };
+    let rule = put_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().state[rule].spell_effects = vec![limit].into();
+    cast_card(&mut s, rule);
+    settle(&mut s);
+
+    let second = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, second), "the limiting spell itself counts");
+
+    let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    bolt_player(&mut s, theirs, 0);
+    let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
+    assert!(!can_cast(&s, theirs), "one each");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "R");
+    let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
+    assert!(can_cast(&s, theirs), "the effect ended with the turn");
 }
 
 /// A spell cast before Silence entered still counts, and so does Silence.
