@@ -513,7 +513,7 @@ fn prepared_copy_survives_only_if_cast_before_its_source_leaves() {
         assert!(s.choose_target(Target::StackSpell(spell)));
     }
     assert_eq!(
-        crate::support::inspect::top_spell(&s).targets,
+        crate::support::inspect::top_spell(&s).answers.chosen,
         [Target::StackSpell(spell)]
     );
     settle(&mut s);
@@ -5405,7 +5405,7 @@ fn brush_off_reduces_colored_and_generic_for_instant_or_sorcery_target() {
     assert!(!s.choose_target(Target::StackSpell(ogre_spell)));
     assert!(s.choose_target(Target::StackSpell(bolt_spell)));
     let spell = top_spell(&s);
-    assert_eq!(spell.targets, [Target::StackSpell(bolt_spell)]);
+    assert_eq!(spell.answers.chosen, [Target::StackSpell(bolt_spell)]);
     assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 4);
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
@@ -5427,7 +5427,7 @@ fn ajanis_response_reduces_for_tapped_target_and_keeps_mv_five() {
     assert!(!s.choose_target(Target::Permanent(untouched)));
     assert!(s.choose_target(Target::Permanent(threatened)));
     let spell = top_spell(&s);
-    assert_eq!(spell.targets, [Target::Permanent(threatened)]);
+    assert_eq!(spell.answers.chosen, [Target::Permanent(threatened)]);
     assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 5);
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, threatened_card), Some(ZoneType::Graveyard));
@@ -6850,7 +6850,7 @@ fn divergent_equation_pays_double_x_and_exiles_only_on_resolution() {
 
     let mut zero = s.clone();
     choose_mode(&mut zero, 0);
-    assert!(top_spell(&zero).targets.is_empty());
+    assert!(top_spell(&zero).answers.chosen.is_empty());
     resolve_top(&mut zero);
     assert_eq!(zone_of(&zero, spell), Some(ZoneType::Exile));
     assert_eq!(zone_of(&zero, instant), Some(ZoneType::Graveyard));
@@ -6873,7 +6873,11 @@ fn divergent_equation_pays_double_x_and_exiles_only_on_resolution() {
     assert!(s.choose_target(Target::GraveyardCard(sorcery)));
     let on_stack = top_spell(&s);
     assert_eq!(
-        (on_stack.x, on_stack.spent.total(), on_stack.targets.len()),
+        (
+            on_stack.x,
+            on_stack.spent.total(),
+            on_stack.answers.chosen.len()
+        ),
         (2, 5, 2)
     );
     let mut partial = s.clone();

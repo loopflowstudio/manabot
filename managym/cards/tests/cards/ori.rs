@@ -1092,7 +1092,7 @@ fn pyromancers_goggles_copies_each_spent_unit_and_keeps_x_after_departures() {
             assert!(branch.choose_target(Target::Player(PlayerId(0))));
             assert!(branch.take_action_by_type(ActionType::DeclineChoice));
             assert_eq!(top_spell(&branch).x, 3);
-            assert_eq!(top_spell(&branch).target_divisions, [2, 1]);
+            assert_eq!(top_spell(&branch).answers.divisions, [2, 1]);
             resolve_top(&mut branch);
             assert_eq!(branch.life(0), 20 - 2 * i);
             assert_eq!(permanent(&branch, giant).damage, i);

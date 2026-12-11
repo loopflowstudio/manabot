@@ -928,8 +928,12 @@ impl Game {
             .then(|| face.clone())
         });
         let id = self.state.id_gen_mut().next_id();
-        let targets = trigger.targets.chosen;
-        self.emit_targeted(&targets, Target::StackAbility(id), trigger.controller);
+        let answers = trigger.targets.answers;
+        self.emit_targeted(
+            &answers.chosen,
+            Target::StackAbility(id),
+            trigger.controller,
+        );
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             triggering_amount: trigger.triggering_amount,
@@ -943,9 +947,7 @@ impl Game {
             source_lki: trigger.source_lki,
             source_definition_id,
             ability_index: trigger.ability_index,
-            targets,
-            target_req_indices: trigger.targets.clauses,
-            target_divisions: trigger.targets.divisions,
+            answers,
             context: trigger.context,
             departed: trigger.departed,
             player: trigger.player,

@@ -262,7 +262,7 @@ impl Game {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
                             "Choose the remaining targets before previewing this target-dependent cost."));
                     }
-                    let mut targets = targeting.targets.chosen.clone();
+                    let mut targets = targeting.targets.answers.chosen.clone();
                     targets.push(*target);
                     self.effective_spell_cost(
                         player,
@@ -291,8 +291,16 @@ impl Game {
                         ability.clone(),
                         targeting.x,
                     );
-                    if let Operation::Activation { targets, .. } = &mut operation {
-                        targets.extend(targeting.targets.chosen.iter().copied().chain([*target]));
+                    if let Operation::Activation { answers, .. } = &mut operation {
+                        answers.chosen.extend(
+                            targeting
+                                .targets
+                                .answers
+                                .chosen
+                                .iter()
+                                .copied()
+                                .chain([*target]),
+                        );
                     }
                     let owed = self.cost_components(player, &operation)?;
                     if will_owe_a_choice(&owed) {

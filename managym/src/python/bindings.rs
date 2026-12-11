@@ -2908,6 +2908,14 @@ pub struct PyObservation {
     pub recent_events: Vec<PyEventData>,
     pub decision_memory: crate::agent::decision_memory::DecisionLog,
     pub policy_history: crate::agent::policy_history::HistoryWindow,
+    /// `Observation::decision`, kept so a live observation can still be
+    /// handed to the built-in heuristic.
+    decision: Option<
+        Box<(
+            managym_engine::decision_view::DecisionHolder,
+            managym_engine::decision_view::PendingPrograms,
+        )>,
+    >,
 }
 
 impl From<Observation> for PyObservation {
@@ -2951,6 +2959,7 @@ impl From<Observation> for PyObservation {
             policy_history: value.policy_history,
             decision_memory: value.decision_memory,
             continuation: value.continuation,
+            decision: value.decision,
             recent_events: value
                 .recent_events
                 .into_iter()
@@ -3001,6 +3010,7 @@ impl From<PyObservation> for Observation {
                 .collect(),
             policy_history: value.policy_history,
             decision_memory: value.decision_memory,
+            decision: value.decision,
             continuation: value.continuation,
             recent_events: value
                 .recent_events
@@ -4182,6 +4192,18 @@ impl PyEnv {
         env.decision_observation()
             .map(PyObservation::from)
             .map_err(map_agent_err)
+    }
+
+    /// The decision view's board for the Academy surface projection.
+    #[pyo3(name = "_decision_board")]
+    fn decision_board(&self, viewer: usize) -> PyResult<PyObservation> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        Ok(PyObservation::from(
+            env.decision_board(viewer).map_err(map_agent_err)?,
+        ))
     }
 
     /// Return a fixed-viewer projection even when another player now acts.

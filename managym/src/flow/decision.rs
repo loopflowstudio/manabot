@@ -1184,7 +1184,8 @@ pub struct LifeBid {
     pub totals: [u32; 2],
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, strum::EnumDiscriminants)]
+#[strum_discriminants(name(DecisionKind))]
 pub enum Decision {
     EachPlayerMay {
         player: PlayerId,
@@ -1573,6 +1574,16 @@ impl Decision {
         })
     }
 
+    /// The decision's name, without what it holds.
+    pub fn kind(&self) -> DecisionKind {
+        self.into()
+    }
+
+    /// An "each player chooses" selection (`SelectObjects` with a walk).
+    pub(crate) fn walks_each_player(&self) -> bool {
+        matches!(self, Self::SelectObjects { walk: Some(_), .. })
+    }
+
     pub fn player(&self) -> PlayerId {
         match self {
             Decision::Payment(payment) | Decision::Behold(payment) => payment.player,
@@ -1799,6 +1810,7 @@ pub struct SuspendedResolution {
 }
 
 /// A borrowed part of the retained caller chain, not a separate rules program.
+#[derive(Clone, Copy)]
 pub(crate) enum ResolutionRef<'a> {
     Frame(&'a EffectFrame),
     Decision(&'a Decision),
@@ -2504,7 +2516,7 @@ impl Game {
                         let ability_id = ability.id;
                         let target = Target::StackAbility(ability.id);
                         let controller = ability.controller;
-                        self.emit_targeted(&ability.targets, target, controller);
+                        self.emit_targeted(&ability.answers.chosen, target, controller);
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
                                 player: controller,

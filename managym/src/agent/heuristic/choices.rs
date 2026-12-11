@@ -5,10 +5,9 @@ use crate::state::card::Keyword;
 use crate::{
     agent::{
         action::ActionType as Action,
-        continuation::{kind, ContinuationFrame, VisibleReference},
-        effect_execution::{chosen_object_action, scry_kept_on_top, ChosenObjectAction},
         observation::{ObjectData, PermanentData},
     },
+    decision_view::{ChosenObjectAction, VisibleReference},
     flow::mana::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS},
     state::{
         card::{ActivationZone, CardType},
@@ -58,7 +57,6 @@ pub(super) fn learn(b: &Board<'_>) -> Option<usize> {
                 return None;
             }
             let c = b
-                .raw
                 .agent_sideboard
                 .iter()
                 .find(|c| Some(&c.candidate_id) == a.focus.first())?;
@@ -156,12 +154,11 @@ fn next_draw(board: &Board<'_>, c: ObjectData<'_>, kept_lands: i32) -> f32 {
         }
 }
 
-pub(super) fn scry(board: &Board<'_>, frame: Option<&ContinuationFrame>) -> Option<usize> {
+pub(super) fn scry(board: &Board<'_>, kept_on_top: &[i32]) -> Option<usize> {
     // An inspected land already kept contributes to the next land drop.
-    let kept_lands = frame
-        .into_iter()
-        .flat_map(scry_kept_on_top)
-        .filter_map(|id| board.object(id))
+    let kept_lands = kept_on_top
+        .iter()
+        .filter_map(|&id| board.object(id))
         .filter(|c| c.card_types.is_land)
         .count() as i32;
     board.actions.iter().enumerate().find_map(|(i, a)| {
@@ -194,8 +191,8 @@ pub(super) fn order_library(board: &Board<'_>) -> Option<usize> {
     board.card_choice(|c| next_draw(board, c, 0))
 }
 
-pub(super) fn choose_object(board: &Board<'_>, frame: &ContinuationFrame) -> Option<usize> {
-    let untap = match chosen_object_action(frame) {
+pub(super) fn choose_object(board: &Board<'_>, action: ChosenObjectAction) -> Option<usize> {
+    let untap = match action {
         ChosenObjectAction::Untap => true,
         ChosenObjectAction::Prepare => false,
         ChosenObjectAction::Other => return select_for_loss(board),
@@ -223,7 +220,7 @@ pub(super) fn select_for_loss(board: &Board<'_>) -> Option<usize> {
             } else {
                 let c = board.object(id)?;
                 value::card(c.characteristics, c.registry_key)
-                    * if c.owner_id == board.raw.agent.id {
+                    * if c.owner_id == board.agent.id {
                         -1.0
                     } else {
                         1.0
@@ -279,7 +276,7 @@ pub(super) fn tap_for_cost(board: &Board<'_>) -> Option<usize> {
                 let scarce = Color::COLORS
                     .iter()
                     .filter(|color| mana & color.bit() != 0)
-                    .map(|&color| board.raw.agent.mana[color as usize])
+                    .map(|&color| board.agent.mana[color as usize])
                     .min()
                     .unwrap_or(0);
                 tap_cost + 0.8 + 0.1 * mana.count_ones() as f32 + 0.1 * scarce as f32
@@ -303,38 +300,34 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
     {
         return None;
     }
-    let frame = board
-        .actions
-        .iter()
-        .filter_map(|a| board.raw.continuation.get(a.continuation_index?))
-        .find(|f| f.cost.is_some())
-        .or_else(|| {
-            board
-                .raw
-                .continuation
-                .iter()
-                .rev()
-                .find(|f| f.kind == kind::OBLIGATION && f.cost.is_some())
-        })?;
-    if frame.waterbend {
+    let payment = board.holder.payment()?;
+    if payment.waterbend {
         return None;
     }
-    let cost_arr = frame.cost?;
-    let hybrid: Vec<[Color; 2]> = frame
+    let owed = payment.cost.as_ref()?;
+    let cost_arr = owed.cost;
+    // A monocolored hybrid pip may take generic mana instead of its color.
+    let hybrid: Vec<[Color; 2]> = owed
         .hybrid
         .iter()
-        .map(|&[a, b]| {
+        .copied()
+        .chain(
+            owed.monocolored_hybrid()
+                .iter()
+                .map(|&color| [Color::Generic, color]),
+        )
+        .map(|[a, b]| {
             Some([
-                *Color::COLORS.get(usize::from(a))?,
-                *Color::COLORS.get(usize::from(b))?,
+                *Color::COLORS.get(a as usize)?,
+                *Color::COLORS.get(b as usize)?,
             ])
         })
         .collect::<Option<Vec<_>>>()?;
     let mana_value = cost_arr
         .iter()
         .copied()
-        .chain(frame.phyrexian)
-        .chain([frame.phyrexian_any])
+        .chain(owed.phyrexian)
+        .chain([owed.phyrexian_any])
         .fold(0u8, u8::saturating_add)
         .saturating_add(hybrid.len() as u8);
     let cost = ManaCost {
@@ -344,11 +337,11 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         hybrid,
         monocolored_hybrid: None,
         x: 0,
-        phyrexian: frame.phyrexian,
-        phyrexian_any: frame.phyrexian_any,
+        phyrexian: owed.phyrexian,
+        phyrexian_any: owed.phyrexian_any,
     };
     let pool = Mana {
-        mana: std::array::from_fn(|i| board.raw.agent.mana[i].clamp(0, i32::from(u8::MAX)) as u8),
+        mana: std::array::from_fn(|i| board.agent.mana[i].clamp(0, i32::from(u8::MAX)) as u8),
         classes: None,
     };
     if let Some(pay) = board.first(Action::PayCost) {
@@ -357,7 +350,7 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         }
     }
 
-    let perms = &board.raw.agent_permanents;
+    let perms = board.agent_permanents;
     let mut outputs = Vec::with_capacity(perms.len());
     let mut reluctance = Vec::with_capacity(perms.len());
     for p in perms {
@@ -378,13 +371,7 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         outputs.push(fixed);
     }
 
-    let paying_object = frame.source.object.or_else(|| {
-        board
-            .raw
-            .continuation
-            .get(frame.parent?)
-            .and_then(|parent| parent.source.object)
-    });
+    let paying_object = payment.paying_object;
     let probe = visible_payment_probe(board, paying_object);
     let choice = choose_fixed_taps(&pool, &cost, &outputs, reluctance, probe)?;
     let chosen_ids: Vec<i32> = choice.taps.into_iter().map(|i| perms[i].id).collect();
@@ -460,7 +447,7 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
         probe.tapping.push(None);
     }
 
-    for (src_idx, p) in board.raw.agent_permanents.iter().enumerate() {
+    for (src_idx, p) in board.agent_permanents.iter().enumerate() {
         if p.tapped || p.abilities_lost {
             continue;
         }
@@ -503,13 +490,8 @@ pub(super) fn place_stun_counter(board: &Board<'_>) -> Option<usize> {
 }
 
 pub(super) fn divide_damage(board: &Board<'_>) -> Option<usize> {
-    let frame = board
-        .raw
-        .continuation
-        .iter()
-        .rev()
-        .find(|f| f.division_remaining > 0)?;
-    let current = frame.context.as_ref()?;
+    let division = board.holder.division.as_ref()?;
+    let current = division.current.as_ref()?;
     let threshold = |r: &VisibleReference| {
         if let Some(p) = r.object.and_then(|id| board.permanent_object(id)) {
             if p.keywords.has(Keyword::Indestructible) || board.own(p) {
@@ -522,20 +504,18 @@ pub(super) fn divide_damage(board: &Board<'_>) -> Option<usize> {
             } else {
                 ((p.toughness - p.damage).max(1), value::permanent(p))
             }
-        } else if r.player == Some(board.raw.opponent.player_index as usize) {
-            (board.raw.opponent.life, 10_000.0)
+        } else if r.player == Some(board.opponent.player_index as usize) {
+            (board.opponent.life, 10_000.0)
         } else {
             (i32::MAX, 0.0)
         }
     };
     let (need, worth) = threshold(current);
-    let mut future: Vec<_> = frame
+    let mut future: Vec<_> = division
         .targets
         .iter()
         .filter(|t| {
-            t.clause == frame.active_clause.unwrap_or(0)
-                && t.division == 0
-                && &t.reference != current
+            t.clause == division.active_clause && t.division == 0 && &t.reference != current
         })
         .map(|t| threshold(&t.reference))
         .collect();
@@ -547,7 +527,7 @@ pub(super) fn divide_damage(board: &Board<'_>) -> Option<usize> {
         .filter_map(|(i, a)| {
             let amount = a.division_amount?;
             let mut score = if amount >= need { worth } else { 0.0 };
-            let mut spare = frame.division_remaining - amount - future.len() as i32;
+            let mut spare = division.remaining - amount - future.len() as i32;
             for &(need, worth) in &future {
                 if need - 1 <= spare {
                     score += worth;

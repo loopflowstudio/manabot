@@ -1359,6 +1359,17 @@ shared object embeddings; an empty window gives exactly zero context.
 History-off keeps the historical `[E,7]` tensor and parameters. This is not
 complete decision history, and no training benefit has been measured.
 
+`recent_events` (`policy_history_version=1`) belongs to v11 policy inputs only.
+Scene intentionally omits it, keeping both its 20-column and 47-column layouts
+unchanged: rules-relevant turn and card history lives on `HistoryReads`-gated
+Scene node programs and `Answers` edges
+([Scene history gating and coverage](engine.md#runtime-facts-history-gating-and-coverage)),
+while cross-turn opponent inference belongs to Track 2's viewer-safe
+`public_facts` stream and hand-belief models
+([belief and memory](belief-and-memory.md)). This omission rests on the v11
+null (no Scene event-suffix run has been measured) and keeps exact-quota
+two-seat batch cuts valid ([batch boundaries](learning.md)).
+
 ## Whole-game decision memory
 
 **Unreleased.** Whole-game native logs, shared immutable prefixes, and Torch
@@ -1392,6 +1403,12 @@ capture even for a log-only control. Direct native callers opt in with
 `managym.Env(decision_memory=True)` or `managym.VectorEnv(decision_memory=True)`;
 `decision_memory_include_own=True` also enables it. Search clones retain existing
 facts and never append hypothetical decisions.
+
+Legacy `decision_memory` is v11-only; Scene intentionally omits it because
+recording only offered priority passes can disclose private action-space
+legality (`skip_trivial` / dispatch-dependent passes). Cross-turn opponent
+inference for Scene belongs to Track 2's viewer-safe `public_facts` stream
+([public history between decisions](belief-and-memory.md)).
 
 To let a policy use the opponent's earlier choices, select an encoder and
 one or four summaries in its model configuration:
@@ -1761,8 +1778,8 @@ it does not make hidden cards observable.
 | --- | --- | --- | --- |
 | Effective state | Current characteristics from `Game::characteristics`, zones, stack, suspended decisions, waiting triggers, hand minima, exact library positions, game-level disclosure | Object rows, library facts and the relation table (256 × 52 by default) | Raw effect bookkeeping a consumer must replay to learn the current value |
 | Shared records | Each active effect once: payload, duration, timestamp rank, controller, source definition, exact visible source and memberships | `effects`, `effect_details`, `effect_members`; local facts for copy exceptions and other per-object kinds | A recomputed layer result, or a merged record that loses a future difference |
-| Recent events | Chronological public events, explicitly bounded | At most 32 rows of arrival, damage, life, cast, resolved and countered; optional and off by default | Anything needed to know the current rules state. Effect creation is not an event kind, and an activation adds no row |
-| Decision memory | Whole-game viewer-safe decision records; optional own public signals | Unreleased: four decision tables and transformer/GRU summaries for board attention | Unavailable information, or a substitute for current native rules facts |
+| Recent events | Chronological public events, explicitly bounded (v11 only; omitted in Scene) | At most 32 rows of arrival, damage, life, cast, resolved and countered; optional and off by default | Anything needed to know the current rules state. Effect creation is not an event kind, and an activation adds no row |
+| Decision memory | Whole-game viewer-safe decision records; optional own public signals (v11 only; omitted in Scene) | Unreleased: four decision tables and transformer/GRU summaries for board attention | Unavailable information, or a substitute for current native rules facts |
 
 ### Counterexamples
 

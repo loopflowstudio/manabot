@@ -13,11 +13,7 @@ pub(super) struct Mana {
 
 impl Mana {
     pub(super) fn visible(board: &Board<'_>, own: bool) -> Self {
-        let player = if own {
-            &board.raw.agent
-        } else {
-            &board.raw.opponent
-        };
+        let player = if own { &board.agent } else { &board.opponent };
         let mut available = Self {
             total: player.mana.iter().sum(),
             colors: player.mana,

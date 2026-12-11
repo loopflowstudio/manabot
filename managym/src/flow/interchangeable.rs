@@ -757,9 +757,7 @@ impl<'a> ReferenceCensus<'a> {
             object,
             controller: _,
             source_definition_id: _,
-            targets,
-            target_req_indices: _,
-            target_divisions: _,
+            answers,
             kicked: _,
             x: _,
             replicate: _,
@@ -774,7 +772,7 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(crate::flow::combat::AttackTarget::Permanent(defender)) = sneak_defender {
             self.mark_object(*defender);
         }
-        for &target in targets {
+        for &target in &answers.chosen {
             self.mark_target(target);
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -828,9 +826,7 @@ impl<'a> ReferenceCensus<'a> {
             source_lki,
             source_definition_id: _,
             ability_index: _,
-            targets,
-            target_req_indices: _,
-            target_divisions: _,
+            answers,
             context,
             departed,
             player: _,
@@ -851,7 +847,7 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(lki) = source_lki {
             self.walk_object_lki(lki);
         }
-        for &target in targets {
+        for &target in &answers.chosen {
             self.mark_target(target);
         }
         self.walk_trigger_mana_sources(*context, || {
@@ -879,9 +875,7 @@ impl<'a> ReferenceCensus<'a> {
             source_definition_id: _,
             source_object,
             ability_index: _,
-            targets,
-            target_req_indices: _,
-            target_divisions: _,
+            answers,
             attached,
             x: _,
             loyalty_change: _,
@@ -890,7 +884,7 @@ impl<'a> ReferenceCensus<'a> {
             paid,
         } = ability;
         self.mark_object(*source_object);
-        for &target in targets {
+        for &target in &answers.chosen {
             self.mark_target(target);
         }
         self.mark_opt_object(*attached);
@@ -933,7 +927,7 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(source) = source_identity {
             self.mark_object(source.object());
         }
-        for &target in &targets.chosen {
+        for &target in &targets.answers.chosen {
             self.mark_target(target);
         }
         if let Some(lki) = source_lki {
@@ -1201,7 +1195,7 @@ impl<'a> ReferenceCensus<'a> {
         } = targeting;
         self.walk_activation_source(*source);
         self.mark_ability_grant(ability.acquired);
-        for &target in &targets.chosen {
+        for &target in &targets.answers.chosen {
             self.mark_target(target);
         }
     }
@@ -1216,7 +1210,7 @@ impl<'a> ReferenceCensus<'a> {
         } = targeting;
         self.mark_object(*object);
         self.walk_cast_choices(cast);
-        for &target in &targets.chosen {
+        for &target in &targets.answers.chosen {
             self.mark_target(target);
         }
     }
@@ -1302,8 +1296,8 @@ impl<'a> ReferenceCensus<'a> {
             } => match parent.as_ref() {
                 DivisionParent::Spell(targeting) => self.walk_spell_targeting(targeting),
                 DivisionParent::Activation(targeting) => self.walk_activated_targeting(targeting),
-                DivisionParent::Trigger { chosen, .. } => {
-                    for &target in chosen {
+                DivisionParent::Trigger { targets, .. } => {
+                    for &target in &targets.answers.chosen {
                         self.mark_target(target);
                     }
                 }
@@ -1332,14 +1326,12 @@ impl<'a> ReferenceCensus<'a> {
                 ability_index: _,
                 ability,
                 copiable_ability: _,
-                targets,
-                target_req_indices: _,
-                target_divisions: _,
+                answers,
                 x: _,
             } => {
                 self.walk_activation_source(*source);
                 self.mark_ability_grant(ability.acquired);
-                for &target in targets {
+                for &target in &answers.chosen {
                     self.mark_target(target);
                 }
             }

@@ -143,7 +143,7 @@ fn biogenic_upgrade_announces_shares_and_loses_only_an_illegal_targets_share() {
                 assert!(label.contains(&format!("{share} assigned to {name}")));
             }
         }
-        assert_eq!(top_spell(&s).target_divisions, shares);
+        assert_eq!(top_spell(&s).answers.divisions, shares);
         if remove {
             let gone = card_of(&s, creatures[0]);
             move_card(&mut s, gone, ZoneType::Hand);
@@ -186,7 +186,7 @@ fn biogenic_upgrade_copy_keeps_the_division_when_retargeted() {
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(c)));
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
-    assert_eq!(top_spell(&s).target_divisions, [2, 1]);
+    assert_eq!(top_spell(&s).answers.divisions, [2, 1]);
     settle(&mut s);
     assert_eq!([a, b, c].map(|id| counters(&s, id)), [4, 6, 4]);
 }
@@ -236,8 +236,8 @@ fn retarget_projects_earlier_chosen_targets_before_final_commit() {
 
     // Whole-assignment retargeting keeps the stack object's original targets until slot 1 commits.
     let expected_original = vec![Target::Permanent(a), Target::Permanent(b)];
-    assert_eq!(top_spell(&fork_c).targets, expected_original);
-    assert_eq!(top_spell(&fork_d).targets, expected_original);
+    assert_eq!(top_spell(&fork_c).answers.chosen, expected_original);
+    assert_eq!(top_spell(&fork_d).answers.chosen, expected_original);
 
     let obs_c = Observation::for_player(fork_c.game(), PlayerId(0));
     let obs_d = Observation::for_player(fork_d.game(), PlayerId(0));
