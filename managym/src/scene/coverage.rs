@@ -2,7 +2,8 @@
 //! declarations force a decision on schema changes without building an Observation.
 use super::{EdgeKind, TextTerm};
 use crate::agent::observation::{
-    CardData, CharacteristicsData, PermanentData, PlayerData, SpellData, StackObjectData, TurnData,
+    CardData, CharacteristicsData, Observation, PermanentData, PlayerData, SpellData,
+    StackObjectData, TurnData,
 };
 
 #[derive(Clone, Copy)]
@@ -27,6 +28,16 @@ macro_rules! coverage {
         const $table: &[(&str, Coverage)] = &[$((stringify!($field), $projection)),+];
     };
 }
+
+// Scene omits these v11 buffers whole. Rules that read history reach it through
+// `HistoryReads`-gated programs and `Answers` edges, and inference about the
+// opponent belongs to the public fact log.
+const _: fn(Observation) = |Observation {
+                                recent_events: _,
+                                policy_history: _,
+                                decision_memory: _,
+                                ..
+                            }| {};
 
 coverage!(TURN, TurnData {
     creature_died_this_turn => Derived("either player has a current CreaturesDied history fact"),

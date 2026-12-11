@@ -132,7 +132,7 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
             s.game().state[casting.object].mana_value_with_x(casting.x),
             4
         );
-        let targets = casting.targets.clone();
+        let targets = casting.answers.chosen.clone();
         assert_eq!(targets.len(), returned);
         settle(&mut s);
         for target in targets {
@@ -555,7 +555,7 @@ fn sublime_epiphany_binds_each_target_to_its_chosen_mode() {
         }
         let spell = top_spell(&s);
         assert_eq!(spell.chosen_modes, [2, 3]);
-        assert_eq!(spell.target_req_indices, [0, 1]);
+        assert_eq!(spell.answers.clauses, [0, 1]);
         assert_eq!(
             serde_json::to_value(spell).unwrap()["chosen_modes"],
             serde_json::json!([2, 3])

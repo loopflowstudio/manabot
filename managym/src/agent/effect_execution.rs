@@ -10,6 +10,7 @@
 //! the policy or text view.
 
 use crate::state::permission::PlayCost;
+use crate::state::stack_object::TargetAnswers;
 use serde::Serialize;
 
 use crate::{
@@ -22,7 +23,7 @@ use crate::{
     },
     cards::{
         content_pack::{default_content_pack, spell_face},
-        tokens::{name_value, TokenKind, TokenWriter},
+        tokens::TokenWriter,
     },
     flow::{
         decision::{
@@ -61,7 +62,9 @@ const CHOSEN_MODES: &str = "chosen modes";
 
 /// Printed indices in the selected spell program. A single mode already has
 /// a catalog join in the frame header.
+#[cfg(test)]
 pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Item = usize> + '_ {
+    use crate::cards::tokens::{name_value, TokenKind};
     let label = (TokenKind::Text as u16, name_value(CHOSEN_MODES));
     let tokens = &frame.effect_execution;
     let list = (TokenKind::Structure as u16, name_value("["));
@@ -72,62 +75,6 @@ pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Ite
         .flat_map(|start| &tokens[start + 2..])
         .take_while(|(kind, _)| *kind == TokenKind::Integer as u16)
         .filter_map(|&(_, value)| usize::try_from(value).ok())
-}
-
-#[cfg(test)]
-pub(super) fn project_target_modes(
-    game: &Game,
-    viewer: PlayerId,
-    frame: &mut ContinuationFrame,
-    chosen: &[usize],
-) {
-    let visible = game.visible_objects(viewer);
-    let mut out = Projection::new(&visible, false);
-    out.spell_modes(chosen);
-    out.finish(frame);
-}
-
-/// Visible cards already kept during this scry, in selection order.
-pub(crate) fn scry_kept_on_top(frame: &ContinuationFrame) -> impl Iterator<Item = i32> + '_ {
-    let label = (TokenKind::Text as u16, name_value(KEPT_ON_TOP));
-    frame
-        .effect_execution
-        .windows(2)
-        .filter(move |pair| pair[0] == label)
-        .skip(1) // The writer places the count before the one-based reference slots.
-        .filter_map(|pair| {
-            let (kind, slot) = pair[1];
-            if kind != TokenKind::Integer as u16 {
-                return None;
-            }
-            let index = usize::try_from(slot).ok()?.checked_sub(1)?;
-            frame.effect_execution_references.get(index)?.object
-        })
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ChosenObjectAction {
-    Untap,
-    Prepare,
-    Other,
-}
-
-/// Interpret the single projected instruction waiting for a chosen object.
-pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAction {
-    let label = (TokenKind::Text as u16, name_value(CHOSEN_INSTRUCTION));
-    let list = (TokenKind::Structure as u16, name_value("["));
-    let effect = frame.effect_execution.windows(3).find_map(|tokens| {
-        let (kind, effect) = tokens[2];
-        (tokens[0] == label && tokens[1] == list && kind == TokenKind::Variant as u16)
-            .then_some(effect)
-    });
-    if effect == Some(name_value("Effect::Untap")) {
-        ChosenObjectAction::Untap
-    } else if effect == Some(name_value("Effect::Prepare")) {
-        ChosenObjectAction::Prepare
-    } else {
-        ChosenObjectAction::Other
-    }
 }
 
 /// Names emitted by the retained-execution projection, including its return points.
@@ -677,9 +624,9 @@ impl<'a> Projection<'a> {
         self.field("X", &spell.x);
         self.field("last known kicker", &spell.kicked);
         self.spell_modes(&spell.chosen_modes);
-        self.division(&spell.targets, &spell.target_divisions);
-        self.field("target clauses", &spell.target_req_indices);
-        for target in &spell.targets {
+        self.division(&spell.answers.chosen, &spell.answers.divisions);
+        self.field("target clauses", &spell.answers.clauses);
+        for target in &spell.answers.chosen {
             self.target("target", *target);
         }
     }
@@ -935,7 +882,7 @@ impl<'a> Projection<'a> {
                 self.field("source transforms", &ability.source_transforms);
                 self.field("inherited definition", &ability.inherited_from);
                 self.effects("captured activation", &ability.effects);
-                for target in &ability.targets {
+                for target in &ability.answers.chosen {
                     self.target("target", *target);
                 }
                 if let Some(grant) = ability.acquired.and_then(|grant| grant.attachment) {
@@ -1002,20 +949,24 @@ impl<'a> Projection<'a> {
                     self.field("quota type", &kind);
                 }
                 self.spell_modes(&spell.chosen_modes);
-                self.field("target clauses", &spell.target_req_indices);
-                self.division(&spell.targets, &spell.target_divisions);
-                for target in &spell.targets {
+                self.field("target clauses", &spell.answers.clauses);
+                self.division(&spell.answers.chosen, &spell.answers.divisions);
+                for target in &spell.answers.chosen {
                     self.target("target", *target);
                 }
             }
             Operation::Activation {
                 source,
                 ability_index,
-                targets,
-                target_divisions,
+                answers,
                 x,
                 ..
             } => {
+                let TargetAnswers {
+                    chosen: targets,
+                    divisions: target_divisions,
+                    ..
+                } = answers;
                 match source {
                     ActivationSource::Permanent(id) => {
                         self.target("paid source", Target::Permanent(*id))
@@ -1895,13 +1846,9 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
     match &payment.operation {
         Operation::Spell { object, .. } => {
             let spell = out.visible.game.announced_spell(*object)?;
-            out.division(&spell.targets, &spell.target_divisions);
+            out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
-        Operation::Activation {
-            targets,
-            target_divisions,
-            ..
-        } => out.division(targets, target_divisions),
+        Operation::Activation { answers, .. } => out.division(&answers.chosen, &answers.divisions),
     }
     let required = payment.owed.first();
     match required {
@@ -1979,25 +1926,7 @@ impl Game {
                     let object = stack.next().expect("stack frame has an object");
                     project_stack_object(&mut out, object);
                 }
-                kind::ANNOUNCEMENT => match &self.pending_choice {
-                    Some(PendingChoice::ChooseTargets { targeting, .. })
-                        if targeting.chosen_modes.len() > 1 =>
-                    {
-                        out.spell_modes(&targeting.chosen_modes);
-                    }
-                    Some(PendingChoice::DivideAmount { parent, .. }) => {
-                        if let DivisionParent::Spell(targeting) = parent.as_ref() {
-                            if targeting.chosen_modes.len() > 1 {
-                                out.spell_modes(&targeting.chosen_modes);
-                            }
-                        }
-                        out.division(parent.chosen(), parent.divisions());
-                    }
-                    Some(PendingChoice::Pay { payment, .. }) => {
-                        project_pending_payment(&mut out, payment)?;
-                    }
-                    _ => {}
-                },
+                kind::ANNOUNCEMENT => self.project_announcement(&mut out)?,
                 kind::RESOLUTION | kind::OBLIGATION => {
                     match parts.next().expect("suspended frame has retained work") {
                         ResolutionRef::Frame(effect) => {
@@ -2019,6 +1948,110 @@ impl Game {
                 _ => continue,
             }
             out.finish(frame);
+        }
+        Ok(())
+    }
+
+    /// The pending work the chooser's decision context reads out: each damage
+    /// amount a trigger fired on, then each retained effect's plain-language
+    /// summary, both in stack, caller, announcement, suspension and trigger
+    /// placement order.
+    pub(crate) fn pending_lines(&self, viewer: PlayerId) -> Result<Vec<String>, AgentError> {
+        let visible = self.visible_objects(viewer);
+        let mut amounts = Vec::new();
+        let mut summaries = Vec::new();
+        let mut triggered = |definition: Option<u32>, amount: i32| {
+            if amount > 0 {
+                let name = definition
+                    .and_then(|id| default_content_pack().definition(CardDefId(id)))
+                    .map_or("This ability", |card| card.name.as_str());
+                amounts.push(format!("{name} triggered on an event amount of {amount}."));
+            }
+        };
+        let mut retain = |out: Projection<'_>| {
+            summaries.extend(out.text.into_iter().flat_map(|text| text.summary));
+        };
+        for object in self.state.stack_objects.iter().rev() {
+            if let StackObject::TriggeredAbility(ability) = object {
+                let definition = object
+                    .source_definition_id()
+                    .and_then(|id| id.catalog_id())
+                    .map(|id| id.0)
+                    .or_else(|| visible.reference(ability.source_ref()?).definition);
+                triggered(definition, ability.triggering_amount);
+            }
+            let mut out = Projection::new(&visible, true);
+            project_stack_object(&mut out, object);
+            retain(out);
+        }
+        // A miracle reveal's instruction says it all; its own frame would
+        // word it as a payment.
+        let miracle = self.pending_miracle_cost();
+        let parts = self.resolution_continuation();
+        let announced_at = self
+            .state
+            .cast_caller
+            .as_ref()
+            .map_or(0, |caller| caller.continuation().len());
+        for index in 0..=parts.len() {
+            if index == announced_at {
+                let mut out = Projection::new(&visible, true);
+                self.project_announcement(&mut out)?;
+                retain(out);
+            }
+            let Some(&part) = parts.get(index) else {
+                continue;
+            };
+            let mut out = Projection::new(&visible, true);
+            match part {
+                ResolutionRef::Frame(effect) => {
+                    triggered(
+                        self.effect_source_reference(effect, viewer).definition,
+                        effect.triggering_amount,
+                    );
+                    project_frame(&mut out, effect, &parts[index + 1..])?;
+                }
+                ResolutionRef::Decision(decision) if miracle.is_none() => {
+                    project_decision(&mut out, decision)?
+                }
+                ResolutionRef::Decision(_) => {}
+            }
+            retain(out);
+        }
+        for trigger in self.viewer_pending_triggers(viewer) {
+            triggered(
+                self.pending_trigger_definition(trigger)
+                    .catalog_id()
+                    .map(|id| id.0),
+                trigger.triggering_amount,
+            );
+            let mut out = Projection::new(&visible, true);
+            project_pending_trigger(&mut out, trigger);
+            retain(out);
+        }
+        amounts.append(&mut summaries);
+        Ok(amounts)
+    }
+
+    fn project_announcement(&self, out: &mut Projection<'_>) -> Result<(), AgentError> {
+        match &self.pending_choice {
+            Some(PendingChoice::ChooseTargets { targeting, .. })
+                if targeting.chosen_modes.len() > 1 =>
+            {
+                out.spell_modes(&targeting.chosen_modes);
+            }
+            Some(PendingChoice::DivideAmount { parent, .. }) => {
+                if let DivisionParent::Spell(targeting) = parent.as_ref() {
+                    if targeting.chosen_modes.len() > 1 {
+                        out.spell_modes(&targeting.chosen_modes);
+                    }
+                }
+                out.division(parent.chosen(), parent.divisions());
+            }
+            Some(PendingChoice::Pay { payment, .. }) => {
+                project_pending_payment(out, payment)?;
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -3088,9 +3121,7 @@ mod tests {
                     source_definition_id: game.state[source_object].definition_id,
                     source_object,
                     ability_index: 0,
-                    targets: Vec::new(),
-                    target_req_indices: Vec::new(),
-                    target_divisions: Vec::new(),
+                    answers: Default::default(),
                     attached: None,
                     x: 0,
                     loyalty_change: None,
@@ -3693,9 +3724,7 @@ mod tests {
                 triggering_amount: 3,
                 remembered: Vec::new(),
                 source_transforms: 0,
-                targets: Vec::new(),
-                target_req_indices: Vec::new(),
-                target_divisions: Vec::new(),
+                answers: Default::default(),
                 context: None,
                 departed: None,
                 player: None,
@@ -3721,54 +3750,6 @@ mod tests {
         game.project_effect_execution(viewer, &mut frames, true)
             .unwrap();
         assert!(frames[0].effect_execution_summary[0].starts_with("Last known Mountain:"));
-    }
-
-    #[test]
-    fn chosen_object_action_reads_the_projected_instruction() {
-        let game = mountain_game(0);
-        let player = PlayerId(0);
-        let predicate = CardPredicate::creature();
-        let what = ObjectSelector::chosen(predicate.clone());
-        assert_eq!(
-            chosen_object_action(&ContinuationFrame::default()),
-            ChosenObjectAction::Other
-        );
-        for (effect, expected) in [
-            (
-                Effect::Untap { what: what.clone() },
-                ChosenObjectAction::Untap,
-            ),
-            (
-                Effect::Prepare { what: what.clone() },
-                ChosenObjectAction::Prepare,
-            ),
-            (
-                Effect::Sacrifice {
-                    who: crate::state::ability::PlayerSelector::You,
-                    what,
-                    optional: false,
-                    exploit: false,
-                },
-                ChosenObjectAction::Other,
-            ),
-        ] {
-            let frame = projected_frame(&game, |out| {
-                project_decision(
-                    out,
-                    &Decision::ChooseObject {
-                        player,
-                        clause: crate::state::ability::ObjectClause::permanent_you_control(
-                            predicate.clone(),
-                        ),
-                        excluded: Vec::new(),
-                        optional: false,
-                        effect: Box::new(effect),
-                    },
-                )
-                .unwrap();
-            });
-            assert_eq!(chosen_object_action(&frame), expected);
-        }
     }
 
     #[test]

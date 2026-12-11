@@ -5421,6 +5421,20 @@ def test_an_effect_on_a_spell_names_its_stack_entry() -> None:
     assert "dream counter" in text
 
 
+@pytest.mark.parametrize(
+    "name, pip", [("Wildgrowth Archaic", "{2/G}"), ("Magmablood Archaic", "{2/R}")]
+)
+def test_monocolored_hybrid_cards_render_their_cost(name: str, pip: str) -> None:
+    env = managym.Env(seed=3)
+    env.reset(
+        [
+            managym.PlayerConfig("a", {name: 30, "Mountain": 15, "Forest": 15}),
+            managym.PlayerConfig("b", {"Island": 60}),
+        ]
+    )
+    assert pip in capture_text_decision(env).text
+
+
 def test_monocolored_hybrid_cost_reaches_text() -> None:
     """The capture names hybrid colors; a {2/color} card failed to render."""
     env = priority_root((), ("Reigning Victor",))

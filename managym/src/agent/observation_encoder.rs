@@ -2289,6 +2289,7 @@ mod tests {
             decklists_closed: false,
             shared_effects: Some(Vec::new()),
             continuation: Vec::new(),
+            decision: None,
             game_over: false,
             won: false,
             turn: TurnData {

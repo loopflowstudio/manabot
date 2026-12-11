@@ -21,41 +21,42 @@ use crate::{
         card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
         payment::PaymentReceipt,
+        stack_object::TargetAnswers,
     },
 };
 
-/// In selection order, with a clause for each target, including clause 0.
+/// The clause being announced and the answers so far, with a clause for each
+/// target, including clause 0.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TargetAnnouncement {
     pub clause: usize,
-    pub chosen: Vec<Target>,
-    pub clauses: Vec<usize>,
-    /// Shares indexed by target slot. Empty until a divided clause assigns one.
-    pub divisions: Vec<i32>,
+    pub answers: TargetAnswers,
 }
 
 impl TargetAnnouncement {
     fn choose(&mut self, target: Target) {
-        self.chosen.push(target);
-        self.clauses.push(self.clause);
+        self.answers.chosen.push(target);
+        self.answers.clauses.push(self.clause);
     }
 
     fn pairs(&self) -> impl Iterator<Item = (usize, Target)> + Clone + '_ {
-        self.clauses
+        self.answers
+            .clauses
             .iter()
             .copied()
-            .zip(self.chosen.iter().copied())
+            .zip(self.answers.chosen.iter().copied())
     }
 
     fn clause_slots(&self) -> impl Iterator<Item = usize> + Clone + '_ {
-        self.clauses
+        self.answers
+            .clauses
             .iter()
             .enumerate()
             .filter_map(|(slot, &clause)| (clause == self.clause).then_some(slot))
     }
 
     fn clause_targets(&self) -> impl Iterator<Item = Target> + Clone + '_ {
-        self.clause_slots().map(|slot| self.chosen[slot])
+        self.clause_slots().map(|slot| self.answers.chosen[slot])
     }
 
     pub(crate) fn current_count(&self) -> usize {
@@ -63,20 +64,41 @@ impl TargetAnnouncement {
     }
 
     fn compact_clauses(&self) -> &[usize] {
-        if self.clauses.last().is_some_and(|&clause| clause != 0) {
-            &self.clauses
+        if self
+            .answers
+            .clauses
+            .last()
+            .is_some_and(|&clause| clause != 0)
+        {
+            &self.answers.clauses
         } else {
             &[]
         }
     }
 
-    pub(super) fn into_compact_parts(self) -> (Vec<Target>, Vec<usize>, Vec<i32>) {
-        let clauses = if self.compact_clauses().is_empty() {
-            Vec::new()
-        } else {
-            self.clauses
-        };
-        (self.chosen, clauses, self.divisions)
+    /// The record the stack entry keeps: clause indices are dropped when
+    /// every target answers clause 0.
+    pub(super) fn into_compact_answers(self) -> TargetAnswers {
+        let compact = self.compact_clauses().is_empty();
+        let mut answers = self.answers;
+        if compact {
+            answers.clauses = Vec::new();
+        }
+        answers
+    }
+
+    /// A placing trigger's divided clause keeps its pending-choice keys.
+    pub(super) fn serialize_trigger<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("requirement", &self.clause)?;
+        map.serialize_entry("chosen", &self.answers.chosen)?;
+        if !self.answers.divisions.is_empty() {
+            map.serialize_entry("divisions", &self.answers.divisions)?;
+        }
+        map.end()
     }
 
     // Keep the v16 pending-choice fields and field order at the digest boundary.
@@ -86,10 +108,10 @@ impl TargetAnnouncement {
     ) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("requirement_index", &self.clause)?;
-        map.serialize_entry("chosen", &self.chosen)?;
-        map.serialize_entry("chosen_req_indices", &self.clauses)?;
-        if !self.divisions.is_empty() {
-            map.serialize_entry("target_divisions", &self.divisions)?;
+        map.serialize_entry("chosen", &self.answers.chosen)?;
+        map.serialize_entry("chosen_req_indices", &self.answers.clauses)?;
+        if !self.answers.divisions.is_empty() {
+            map.serialize_entry("target_divisions", &self.answers.divisions)?;
         }
         map.end()
     }
@@ -99,13 +121,13 @@ impl TargetAnnouncement {
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
-        map.serialize_entry("chosen", &self.chosen)?;
+        map.serialize_entry("chosen", &self.answers.chosen)?;
         let clauses = self.compact_clauses();
         if !clauses.is_empty() {
             map.serialize_entry("target_req_indices", clauses)?;
         }
-        if !self.divisions.is_empty() {
-            map.serialize_entry("target_divisions", &self.divisions)?;
+        if !self.answers.divisions.is_empty() {
+            map.serialize_entry("target_divisions", &self.answers.divisions)?;
         }
         if self.clause != 0 {
             map.serialize_entry("requirement", &self.clause)?;
@@ -367,7 +389,7 @@ impl Game {
         };
         let self_discount = pricing
             .as_ref()
-            .filter(|_| availability && targets.chosen.is_empty())
+            .filter(|_| availability && targets.answers.chosen.is_empty())
             .and_then(|(operation, ability, mana)| {
                 let grantors =
                     self.activation_self_discount_hosts(player, identity.object(), ability)?;
@@ -430,7 +452,7 @@ impl Game {
                             player,
                             object,
                             cast,
-                            &targets.chosen,
+                            &targets.answers.chosen,
                             target,
                         )
                     }))
@@ -440,7 +462,7 @@ impl Game {
                             player,
                             Some(identity.object()),
                             ability,
-                            targets.chosen.iter().copied().chain([target]),
+                            targets.answers.chosen.iter().copied().chain([target]),
                             mana.clone(),
                         );
                         *payable.entry(cost.generic()).or_insert_with(|| {
@@ -916,9 +938,7 @@ impl Game {
     ) {
         let parent = DivisionParent::Trigger {
             player: trigger.controller,
-            requirement: trigger.targets.clause,
-            chosen: trigger.targets.chosen.clone(),
-            divisions: trigger.targets.divisions.clone(),
+            targets: trigger.targets.clone(),
         };
         self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
         self.begin_division(slots, total, parent)
@@ -935,11 +955,11 @@ impl Game {
                 targeting.targets.clause += 1;
                 self.advance_activation_targets(targeting)
             }
-            DivisionParent::Trigger { divisions, .. } => {
+            DivisionParent::Trigger { targets, .. } => {
                 let trigger = self
                     .placing_trigger_mut()
                     .expect("dividing a placing trigger");
-                trigger.targets.divisions = divisions;
+                trigger.targets.answers.divisions = targets.answers.divisions;
                 trigger.targets.clause += 1;
                 Ok(())
             }

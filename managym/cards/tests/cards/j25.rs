@@ -55,7 +55,7 @@ fn cr_707_10e_frontline_heroism_chooses_one_of_two_created_soldiers() {
         else {
             panic!("the spell and its copy remain after the trigger resolves")
         };
-        assert_eq!(copy.targets, [Target::Permanent(chosen)]);
+        assert_eq!(copy.answers.chosen, [Target::Permanent(chosen)]);
         resolve_top(&mut branch);
         assert_eq!(branch.game().characteristics(chosen).power, 3);
         assert_eq!(branch.game().characteristics(other).power, 1);
@@ -141,7 +141,7 @@ fn frontline_heroism_retargets_every_occurrence_of_the_same_target() {
             else {
                 panic!("the spell and its copy remain after the trigger resolves");
             };
-            assert_eq!(copy.targets, [Target::Permanent(soldier); 2]);
+            assert_eq!(copy.answers.chosen, [Target::Permanent(soldier); 2]);
             resolve_top(&mut s);
             assert_eq!(s.game().characteristics(soldier).pt(), (3, 1));
             assert_eq!(s.game().characteristics(original).pt(), (2, 2));

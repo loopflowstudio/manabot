@@ -204,8 +204,8 @@ fn cr_117_5_apnap_trigger_order_and_targets_keep_the_casters_priority() {
     assert!(active_sources.contains(&first.source_object().unwrap()));
     assert!(active_sources.contains(&second.source_object().unwrap()));
     assert_ne!(first.source_object(), second.source_object());
-    assert_eq!(first.targets, [Target::Permanent(devils[0])]);
-    assert_eq!(second.targets, [Target::Permanent(devils[1])]);
+    assert_eq!(first.answers.chosen, [Target::Permanent(devils[0])]);
+    assert_eq!(second.answers.chosen, [Target::Permanent(devils[1])]);
     assert_eq!(prowess.source_object(), Some(card_of(&s, swiftspear)));
     assert_priority(&s, 1, 0);
 }
@@ -339,7 +339,7 @@ fn cr_117_3c_mana_ability_keeps_priority_through_its_sacrifice_trigger() {
         panic!("only the sacrifice trigger should use the stack");
     };
     assert_eq!(trigger.source_object(), Some(card_of(&s, devil)));
-    assert_eq!(trigger.targets, [Target::Player(PlayerId(1))]);
+    assert_eq!(trigger.answers.chosen, [Target::Player(PlayerId(1))]);
     assert_priority(&s, 1, 0);
 }
 

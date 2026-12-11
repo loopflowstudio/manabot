@@ -572,7 +572,7 @@ mod tests {
             else {
                 panic!("the paid ability must reach the stack");
             };
-            assert_eq!(ability.targets, [Target::Permanent(target)]);
+            assert_eq!(ability.answers.chosen, [Target::Permanent(target)]);
             assert_eq!(ability.acquired, Some(grant));
         }
         assert_eq!(

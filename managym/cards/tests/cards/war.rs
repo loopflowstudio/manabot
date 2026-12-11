@@ -475,7 +475,7 @@ fn foundations_stack_copy_bolt_bend_changes_one_target_at_its_actual_cost() {
             panic!("expected Bolt Bend")
         };
         assert_eq!(bend.spent.total(), if ferocious { 1 } else { 4 });
-        assert_eq!(bend.targets, [Target::StackSpell(now(&s, bolt))]);
+        assert_eq!(bend.answers.chosen, [Target::StackSpell(now(&s, bolt))]);
         if let Some(dragon) = dragon {
             let bounce = cast(&mut s, "Unsummon");
             assert!(s.choose_target(Target::Permanent(dragon)));
@@ -639,7 +639,7 @@ fn bolt_bend_counts_target_slots_and_keeps_a_target_with_no_replacement() {
     cast(&mut s, "Bolt Bend");
     assert!(s.choose_target(Target::StackSpell(now(&s, scatter))));
     resolve_top(&mut s);
-    assert_eq!(top_spell(&s).targets, [creature_spell]);
+    assert_eq!(top_spell(&s).answers.chosen, [creature_spell]);
     settle(&mut s);
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
 }

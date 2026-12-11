@@ -14,6 +14,7 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::AbilityKey;
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
+use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
 use crate::{
@@ -181,9 +182,7 @@ impl SpellTargeting {
         spell.conspire = self.cast.conspire;
         spell.kicked = self.cast.kicked;
         spell.chosen_modes = self.chosen_modes;
-        spell.targets = self.targets.chosen;
-        spell.target_req_indices = self.targets.clauses;
-        spell.target_divisions = self.targets.divisions;
+        spell.answers = self.targets.answers;
     }
 }
 
@@ -1520,7 +1519,7 @@ impl Game {
             ..cast
         };
         let spell = self
-            .push_spell_to_stack(appearance, player, Vec::new(), Vec::new(), cast)
+            .push_spell_to_stack(appearance, player, TargetAnswers::default(), cast)
             .ok_or_else(|| AgentError("spell did not move to the stack".into()))?;
         Ok((spell.into_id(), cast))
     }
@@ -3723,7 +3722,7 @@ impl Game {
             receipt.cast_with(keyword);
         }
         let paid = u32::from(receipt.total());
-        let targets = spell.targets.clone();
+        let targets = spell.answers.chosen.clone();
         spell.spent = receipt;
         let history = self.state.record_players(
             player,
@@ -4484,8 +4483,7 @@ impl Game {
         &mut self,
         targeting: ActivatedTargeting,
     ) -> Result<(), AgentError> {
-        let (targets, target_req_indices, target_divisions) =
-            targeting.targets.into_compact_parts();
+        let answers = targeting.targets.into_compact_answers();
         self.begin_payment(
             targeting.player,
             Operation::Activation {
@@ -4493,9 +4491,7 @@ impl Game {
                 ability_index: targeting.ability_index,
                 ability: targeting.ability,
                 copiable_ability: targeting.copiable_ability,
-                targets,
-                target_req_indices,
-                target_divisions,
+                answers,
                 x: targeting.x,
             },
         )
@@ -4556,8 +4552,7 @@ impl Game {
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
+            answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
             effects: ability.ability.effects,
@@ -4569,7 +4564,6 @@ impl Game {
             source_definition_id,
             source_object,
             ability_index,
-            targets: Vec::new(),
             attached: self.state.permanents[permanent_id]
                 .as_ref()
                 .and_then(|p| p.attached_object()),
@@ -4612,8 +4606,7 @@ impl Game {
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
+            answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
             effects: ability.ability.effects,
@@ -4625,7 +4618,6 @@ impl Game {
             source_definition_id,
             source_object,
             ability_index,
-            targets: Vec::new(),
             attached: None,
             x,
             loyalty_change: None,

@@ -1,9 +1,7 @@
 //! London mulligans. All declarations precede redraws in each round.
 use crate::{
-    agent::{
-        action::{Action, ActionSpace, ActionSpaceKind, AgentError},
-        continuation::{kind, opening, ContinuationFrame},
-    },
+    agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
+    decision_view::{OpeningSeat, OpeningStatus, OpeningStep},
     flow::{
         game::{Game, GameProcedure},
         proposed_event::ZoneEntry,
@@ -60,6 +58,39 @@ impl OpeningHands {
         opening
     }
 
+    pub(crate) fn seat(&self, seat: usize) -> OpeningSeat {
+        let acting = seat == usize::from(self.seat);
+        OpeningSeat {
+            mulligans: usize::from(self.mulligans[seat]),
+            status: match (self.stage, acting, self.kept[seat]) {
+                (Stage::Enter, true, _) => OpeningStatus::Entering,
+                (Stage::Exile, true, _) => OpeningStatus::Exiling,
+                (_, _, true) => OpeningStatus::Kept,
+                (Stage::Bottom, true, _) => OpeningStatus::Bottoming,
+                (Stage::Declare, true, _) => OpeningStatus::Deciding,
+                _ => OpeningStatus::Waiting,
+            },
+            to_bottom: (self.stage == Stage::Bottom && acting)
+                .then(|| usize::from(self.remaining_to_bottom())),
+        }
+    }
+
+    /// What `seat` must do now; nothing once it has kept or while it waits.
+    pub(crate) fn step(&self, seat: usize) -> Option<OpeningStep> {
+        let seat = self.seat(seat);
+        match seat.status {
+            OpeningStatus::Entering => Some(OpeningStep::Entry),
+            OpeningStatus::Exiling => Some(OpeningStep::Exile),
+            OpeningStatus::Bottoming => Some(OpeningStep::Bottom {
+                remaining: seat.to_bottom?,
+            }),
+            OpeningStatus::Deciding => Some(OpeningStep::KeepOrMulligan {
+                mulligans: seat.mulligans,
+            }),
+            OpeningStatus::Kept | OpeningStatus::Waiting => None,
+        }
+    }
+
     pub(crate) fn instruction(&self) -> (&'static str, &'static str) {
         match self.stage {
             Stage::Declare => ("opening_hand", "Keep your hand or take a mulligan."),
@@ -103,26 +134,6 @@ impl OpeningHands {
 
     pub(crate) fn remaining_to_bottom(&self) -> u8 {
         self.mulligans[usize::from(self.seat)] - self.bottomed
-    }
-
-    /// Seat-relative projection is applied by the relation encoder. Neither frame contains a private card.
-    pub(crate) fn frames(&self) -> impl Iterator<Item = ContinuationFrame> + '_ {
-        (0..2).map(|seat| ContinuationFrame {
-            kind: kind::OPENING,
-            controller: seat,
-            mode: Some(usize::from(self.mulligans[seat])),
-            decision: match (self.stage, seat == usize::from(self.seat), self.kept[seat]) {
-                (Stage::Enter, true, _) => opening::ENTRY,
-                (Stage::Exile, true, _) => opening::EXILE,
-                (_, _, true) => opening::KEPT,
-                (Stage::Bottom, true, _) => opening::BOTTOM,
-                (Stage::Declare, true, _) => opening::KEEP_OR_MULLIGAN,
-                _ => opening::WAITING,
-            },
-            active_clause: (self.stage == Stage::Bottom && seat == usize::from(self.seat))
-                .then(|| usize::from(self.remaining_to_bottom())),
-            ..Default::default()
-        })
     }
 }
 

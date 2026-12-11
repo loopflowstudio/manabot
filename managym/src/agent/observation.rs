@@ -1255,6 +1255,17 @@ pub struct Observation {
     pub shared_effects: Option<Vec<super::shared_effects::SharedEffectData>>,
     #[serde(skip)]
     pub continuation: Vec<super::continuation::ContinuationFrame>,
+    /// The typed holder this observation was built with, for the built-in
+    /// heuristic. Lost by serialization; absent from public and packed views.
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub decision: Option<
+        Box<(
+            crate::decision_view::DecisionHolder,
+            crate::decision_view::PendingPrograms,
+        )>,
+    >,
     pub game_over: bool,
     pub won: bool,
     pub turn: TurnData,
@@ -1457,6 +1468,7 @@ impl Observation {
             decklists_closed: !game.state.disclosure.is_open(),
             shared_effects: Some(super::shared_effects::project(game)),
             continuation: Vec::new(),
+            decision: None,
             game_over: false,
             won: false,
             turn: Self::turn_data(game, first),
@@ -1548,8 +1560,25 @@ impl Observation {
     where
         I: IntoIterator<Item = &'a GameEvent>,
     {
+        let mut obs = Self::project_full_board(game, agent_player, expose_actions)?;
+        obs.attach_pending(game, agent_player, recent_events)?;
+        obs.decision = Some(Box::new(game.try_decision_holder(agent_player)?));
+        Ok(obs)
+    }
+
+    /// The board and offers `viewer` may read, without continuation frames or
+    /// history. [`Game::try_decision_view`] and v11 observations share it.
+    pub(crate) fn try_board(game: &Game, viewer: PlayerId) -> Result<Self, AgentError> {
+        Self::project_full_board(game, viewer, Self::viewer_has_actions(game, viewer))
+    }
+
+    fn project_full_board(
+        game: &Game,
+        agent_player: PlayerId,
+        expose_actions: bool,
+    ) -> Result<Self, AgentError> {
         let visible = game.visible_objects(agent_player);
-        let mut obs = Self::project_board::<ScalarDetail>(&visible, recent_events, expose_actions)?;
+        let mut obs = Self::project_board::<ScalarDetail>(&visible, expose_actions)?;
         [obs.agent_permanents, obs.opponent_permanents] =
             Self::project_permanents(game, agent_player, Some(agent_player));
         [obs.agent_cards, obs.opponent_cards] = obs.project_cards(&visible, Self::card_data);
@@ -1592,9 +1621,8 @@ impl Observation {
 
     /// Both views share players, stack, decisions and events. Scalar observations
     /// also carry display labels and the effects on each player.
-    pub(super) fn project_board<'a, D: Detail>(
+    pub(super) fn project_board<D: Detail>(
         visible: &VisibleObjects<'_>,
-        recent_events: impl IntoIterator<Item = &'a GameEvent>,
         expose_actions: bool,
     ) -> Result<Self, AgentError> {
         let game = visible.game;
@@ -1638,7 +1666,8 @@ impl Observation {
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
-            continuation: game.try_build_continuation_frames(agent_player, false)?,
+            continuation: Vec::new(),
+            decision: None,
             decklists_closed: !game.state.disclosure.is_open(),
             game_over,
             won,
@@ -1652,16 +1681,30 @@ impl Observation {
             opponent_cards: Vec::new(),
             opponent_permanents: Vec::new(),
             stack_objects: Vec::new(),
-            policy_history: game.policy_history.clone(),
-            decision_memory: game.decision_memory[agent_player.0].clone(),
-            recent_events: recent_events
-                .into_iter()
-                .flat_map(|event| Self::event_data(game, event, agent_player))
-                .collect(),
+            policy_history: Default::default(),
+            decision_memory: Default::default(),
+            recent_events: Vec::new(),
         };
 
         obs.populate_stack_objects(game, Some(agent_player));
         Ok(obs)
+    }
+
+    /// Add the v11 buffers: continuation frames and retained history.
+    pub(super) fn attach_pending<'a>(
+        &mut self,
+        game: &Game,
+        viewer: PlayerId,
+        recent_events: impl IntoIterator<Item = &'a GameEvent>,
+    ) -> Result<(), AgentError> {
+        self.continuation = game.try_build_continuation_frames(viewer, false)?;
+        self.policy_history = game.policy_history.clone();
+        self.decision_memory = game.decision_memory[viewer.0].clone();
+        self.recent_events = recent_events
+            .into_iter()
+            .flat_map(|event| Self::event_data(game, event, viewer))
+            .collect();
+        Ok(())
     }
 
     fn player_data<D: Detail>(
@@ -2398,11 +2441,11 @@ impl Observation {
                                 &card.spell_effects_for_modes(&spell.chosen_modes),
                             ));
                         }
-                        if spell.target_divisions.iter().any(|&amount| amount > 0) {
+                        if spell.answers.divisions.iter().any(|&amount| amount > 0) {
                             details.push(super::effect_execution::division_description(
                                 &game.visible_objects(viewer),
-                                &spell.targets,
-                                &spell.target_divisions,
+                                &spell.answers.chosen,
+                                &spell.answers.divisions,
                             ));
                         }
                         (!details.is_empty())
@@ -3159,40 +3202,13 @@ impl Observation {
 
     /// All visible object identities, with borrowed characteristics.
     pub fn object_records(&self) -> impl Iterator<Item = ObjectData<'_>> + Clone + '_ {
-        self.agent_cards
-            .iter()
-            .chain(&self.opponent_cards)
-            .map(|c| ObjectData {
-                id: c.id,
-                owner_id: c.owner_id,
-                registry_key: c.registry_key,
-                zone: c.zone,
-                characteristics: &c.characteristics,
-            })
-            .chain(
-                self.agent_permanents
-                    .iter()
-                    .chain(&self.opponent_permanents)
-                    .filter_map(|p| {
-                        Some(ObjectData {
-                            id: p.object_id?,
-                            owner_id: p.owner_id,
-                            registry_key: p.registry_key,
-                            zone: ZoneType::Battlefield,
-                            characteristics: &p.characteristics,
-                        })
-                    }),
-            )
-            .chain(self.stack_objects.iter().filter_map(|s| {
-                let p = s.spell.as_ref()?;
-                Some(ObjectData {
-                    id: p.object_id,
-                    owner_id: p.owner_id,
-                    registry_key: p.registry_key,
-                    zone: ZoneType::Stack,
-                    characteristics: &p.characteristics,
-                })
-            }))
+        object_records(
+            &self.agent_cards,
+            &self.opponent_cards,
+            &self.agent_permanents,
+            &self.opponent_permanents,
+            &self.stack_objects,
+        )
     }
 
     pub fn historical(&self) -> bool {
@@ -3252,6 +3268,50 @@ impl Observation {
     pub fn to_json_with_history(&self) -> String {
         super::observation_json::to_json_with_history(self)
     }
+}
+
+/// Every card-like object a board shows, whichever record holds it.
+pub(crate) fn object_records<'a>(
+    agent_cards: &'a [CardData],
+    opponent_cards: &'a [CardData],
+    agent_permanents: &'a [PermanentData],
+    opponent_permanents: &'a [PermanentData],
+    stack_objects: &'a [StackObjectData],
+) -> impl Iterator<Item = ObjectData<'a>> + Clone + 'a {
+    agent_cards
+        .iter()
+        .chain(opponent_cards)
+        .map(|c| ObjectData {
+            id: c.id,
+            owner_id: c.owner_id,
+            registry_key: c.registry_key,
+            zone: c.zone,
+            characteristics: &c.characteristics,
+        })
+        .chain(
+            agent_permanents
+                .iter()
+                .chain(opponent_permanents)
+                .filter_map(|p| {
+                    Some(ObjectData {
+                        id: p.object_id?,
+                        owner_id: p.owner_id,
+                        registry_key: p.registry_key,
+                        zone: ZoneType::Battlefield,
+                        characteristics: &p.characteristics,
+                    })
+                }),
+        )
+        .chain(stack_objects.iter().filter_map(|s| {
+            let p = s.spell.as_ref()?;
+            Some(ObjectData {
+                id: p.object_id,
+                owner_id: p.owner_id,
+                registry_key: p.registry_key,
+                zone: ZoneType::Stack,
+                characteristics: &p.characteristics,
+            })
+        }))
 }
 
 /// A ward cost's mana value; 0 without ward and for a ward paid in life.
