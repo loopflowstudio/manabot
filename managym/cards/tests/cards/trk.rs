@@ -8887,3 +8887,46 @@ fn worf_intelligence_contractor_steals_a_cheap_creature_untapped_with_haste() {
     assert!(keywords(&s, turtle).has(Keyword::Haste));
     assert!(s.game().characteristics(turtle).subtypes.iter().any(|t| t == "Warrior"));
 }
+
+/// The sacrificed creature pays the cost; the survivors and the caster
+/// become untouchable for the turn, and the spell exiles itself.
+#[test]
+fn the_needs_of_the_many_shields_creatures_and_player_and_exiles_itself() {
+    let mut s = five_color_setup(&["The Needs of the Many", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let keeper = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let fodder_card = card_of(&s, fodder);
+    cast(&mut s, "The Needs of the Many");
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, fodder_card);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, fodder_card), Some(ZoneType::Graveyard));
+    assert!(keywords(&s, keeper).has(Keyword::Hexproof));
+    assert!(keywords(&s, keeper).has(Keyword::Indestructible));
+    // Damage to the caster is prevented this turn.
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(player(0)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+}
+
+/// At each end step every opponent loses as much life as they already lost
+/// this turn, and Dukat's controller gains what was lost that way.
+#[test]
+fn gul_dukat_doubles_the_life_opponents_lost_and_gains_it() {
+    let mut s = five_color_setup(&["Gul Dukat, Colonial Prefect", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Gul Dukat, Colonial Prefect");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(player(1)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.life(1), 14);
+    assert_eq!(s.life(0), 23);
+}
