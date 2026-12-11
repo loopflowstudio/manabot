@@ -4261,6 +4261,8 @@ impl Game {
         candidates
     }
 
+    /// Counter replacements (CR 614.16) on a permanent `controller`
+    /// controls: printed ones, and those an effect gave that player.
     fn counter_replacements<'a>(
         &'a self,
         controller: PlayerId,
@@ -4269,13 +4271,23 @@ impl Game {
         applies: impl Fn(ObjectId, Option<CounterKind>, &crate::state::predicate::CardPredicate) -> bool
             + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
-        self.matching_replacements(None, move |source, you, effect| {
+        let applies = std::rc::Rc::new(move |source, you, effect: &ReplacementEffect| {
             matches!(effect, ReplacementEffect::ModifyCounters { controlled_by, kind, predicate, effects_only, who, .. }
                 if controlled_by.includes(you, controller)
                     && (!effects_only || from_effect)
                     && (who.is_any() || by.is_some_and(|by| who.includes(you, by)))
                     && applies(source, *kind, predicate))
-        })
+        });
+        let printed = applies.clone();
+        let records = self.state.effects.has_replacement().then(|| {
+            matching_records(
+                self.player_effects(controller),
+                move |record| Some((record.source_object?, controller)),
+                move |source, you, effect| applies(source, you, effect),
+            )
+        });
+        self.matching_replacements(None, move |source, you, effect| printed(source, you, effect))
+            .chain(records.into_iter().flatten())
     }
 
     /// Replacement and prevention effects for one damage event. While

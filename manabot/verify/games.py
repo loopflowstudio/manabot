@@ -52,12 +52,6 @@ def winner_from_info_or_obs(info: dict[str, Any], raw_obs) -> int | None:
         except (TypeError, ValueError):
             pass
 
-    agent_idx = int(raw_obs.agent.player_index)
-    opp_idx = int(raw_obs.opponent.player_index)
-
-    if raw_obs.agent.life <= 0:
-        return opp_idx
-    if raw_obs.opponent.life <= 0:
-        return agent_idx
-
-    return None
+    # A player at 0 or less life may still be playing (CR 704.5a exemptions),
+    # so only the engine's own outcome decides.
+    return int(raw_obs.agent.player_index) if raw_obs.won else None

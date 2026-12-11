@@ -3305,6 +3305,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Chosen => "Choose",
         How::Blighted => "Blight",
         How::Exerted => "Exert",
+        How::LibraryBottom => "Put on the bottom of your library",
     }
 }
 
@@ -4940,6 +4941,7 @@ pub(crate) fn state_based_action_description(action: StateBasedAction) -> &'stat
     match action {
         StateBasedAction::LegendRule => "The legend rule",
         StateBasedAction::ZeroLoyalty => "The zero-loyalty rule",
+        StateBasedAction::ZeroLife => "The zero-life rule",
     }
 }
 

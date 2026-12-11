@@ -23,14 +23,14 @@ use crate::{
         event::GameEvent,
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
         proposed_event::{
-            CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
+            CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent, ZoneEntry,
         },
         statics::Asker,
     },
     state::subtype::{canonical_subtype, creature_type_names},
     state::{
         ability::{
-            CastWindow, Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector,
+            CastWindow, Effect, EffectValue, LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector,
             PaymentCost, Program, PropertyValue,
         },
         card::{
@@ -3571,6 +3571,14 @@ impl Game {
                                     source_object,
                                     ZoneType::Hand,
                                     Default::default(),
+                                ),
+                                How::LibraryBottom => self.zone_move_proposal(
+                                    source_object,
+                                    ZoneType::Library,
+                                    ZoneEntry {
+                                        library_end: Some(LibraryEnd::Bottom),
+                                        ..Default::default()
+                                    },
                                 ),
                             }
                         }

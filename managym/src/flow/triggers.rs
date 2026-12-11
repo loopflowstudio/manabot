@@ -197,23 +197,32 @@ pub(crate) struct TriggerSourceSnapshot {
 }
 
 /// Extra occurrences of a source's triggers: every cause, plus those only a
-/// creature dying or attacking adds (CR 603.2d). Every captured source carries
+/// creature dying or attacking, or a life gain, adds (CR 603.2d). Every captured source carries
 /// one, so the counts stay narrow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AdditionalTriggerCounts {
     any: u16,
     on_creature_dies: u16,
     on_creature_attacks: u16,
+    on_life_gain: u16,
 }
 
 impl AdditionalTriggerCounts {
-    pub(crate) fn for_event(self, creature_dies: bool, creature_attacks: bool) -> usize {
+    pub(crate) fn for_event(
+        self,
+        creature_dies: bool,
+        creature_attacks: bool,
+        life_gain: bool,
+    ) -> usize {
         let mut times = usize::from(self.any);
         if creature_dies {
             times += usize::from(self.on_creature_dies);
         }
         if creature_attacks {
             times += usize::from(self.on_creature_attacks);
+        }
+        if life_gain {
+            times += usize::from(self.on_life_gain);
         }
         times
     }
@@ -225,6 +234,22 @@ impl AdditionalTriggerCounts {
 /// cause (CR 508.1f), so batch watchers are never doubled.
 fn is_creature_attacking_event(event: &GameEvent) -> bool {
     matches!(event, GameEvent::AttackersDeclared { attackers, .. } if !attackers.is_empty())
+}
+
+/// Whether `event` is `player` gaining life. A covered source shares the
+/// doubler's "you", so another player's gain never counts.
+fn is_life_gain_by(event: &GameEvent, player: PlayerId) -> bool {
+    match event {
+        GameEvent::LifeChanged {
+            player: gainer,
+            gain_ordinal,
+            ..
+        } => *gain_ordinal > 0 && *gainer == player,
+        GameEvent::Simultaneous { events } => {
+            events.iter().any(|inner| is_life_gain_by(inner, player))
+        }
+        _ => false,
+    }
 }
 
 impl TriggerSourceSnapshot {
@@ -2380,6 +2405,7 @@ impl Game {
         self.additional_trigger_counts(source).for_event(
             self.is_creature_dying_event(event),
             is_creature_attacking_event(event),
+            is_life_gain_by(event, source.controller),
         ) + self.additional_enter_times(source, condition, owner, event)
     }
 
@@ -2497,6 +2523,7 @@ impl Game {
                 None => &mut counts.any,
                 Some(AdditionalTriggerEvent::CreatureDies) => &mut counts.on_creature_dies,
                 Some(AdditionalTriggerEvent::CreatureAttacks) => &mut counts.on_creature_attacks,
+                Some(AdditionalTriggerEvent::GainsLife) => &mut counts.on_life_gain,
                 // Decided per entering permanent when the event is checked.
                 Some(AdditionalTriggerEvent::Enters(_)) => return,
             };
@@ -2927,7 +2954,7 @@ impl Game {
             // CR 603.2d: doublers cover keyword triggers too.
             let extra = self
                 .current_additional_trigger_counts(&lki.into())
-                .for_event(false, true);
+                .for_event(false, true, false);
             let Ability::Triggered {
                 condition, program, ..
             } = Ability::decayed();
