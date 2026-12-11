@@ -103,7 +103,7 @@ impl Game {
                     subject: TriggerSubject::This,
                     kind: CounterKind::Time,
                 },
-                Effect::MayCast(window),
+                Effect::MayCast(Box::new(window)),
             );
         }
         removed
