@@ -470,6 +470,45 @@ fn thousand_year_elixir_lets_summoning_sick_creatures_tap_for_abilities() {
     assert!(!can_activate(&without, elves));
 }
 
+/// Ruling 2007-10-01: Thousand-Year Elixir grants no haste, so a
+/// summoning-sick creature still cannot attack, and its own `{1}, {T}` untaps
+/// a target creature.
+#[test]
+fn thousand_year_elixir_grants_no_haste_and_untaps_a_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, tapped},
+        play::{activate, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
+    let mut s = five_color_setup(&["Thousand-Year Elixir", "Gray Ogre"]);
+    let elixir = s.force_permanent_on_battlefield(0, "Thousand-Year Elixir");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, elixir, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!tapped(&s, ogre), "the Elixir untapped the Ogre");
+    assert!(tapped(&s, elixir), "the Elixir's cost tapped it");
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(
+        !s.action_space().actions.iter().any(|action| matches!(
+            action,
+            Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == ogre
+        )),
+        "a summoning-sick creature cannot attack"
+    );
+}
+
 /// Move Champion creature `name` onto the battlefield and stop at its
 /// "exile another" choice (CR 702.72a).
 fn enter_champion(s: &mut crate::support::game::Scenario, name: &str) {
@@ -782,6 +821,59 @@ fn mistbind_clique_returns_a_stolen_faerie_to_its_owner() {
     let clique_object = s.game().permanent_object(clique).unwrap();
     move_and_settle(&mut s, clique_object, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(1, "Bitterblossom").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Bitterblossom")
+        .is_empty());
+}
+
+/// CR 702.72a: declining the exile with an eligible Faerie on the battlefield
+/// still sacrifices Mistbind Clique, taps no lands and leaves the Faerie.
+#[test]
+fn mistbind_clique_declined_with_a_faerie_available_is_sacrificed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{choose, settle},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Mistbind Clique", "Faerie Macabre", "Forest"]);
+    let sprite = s.force_permanent_on_battlefield(0, "Faerie Macabre");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    enter_champion(&mut s, "Mistbind Clique");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Mistbind Clique")
+        .is_empty());
+    assert!(s.game().state.permanents[sprite].is_some());
+    assert!(!tapped(&s, land));
+}
+
+/// CR 113.6, 702.72a: a Champion creature that loses all abilities while its
+/// "exile another" choice is pending exiles the Faerie without linking it, so
+/// no lands are tapped and nothing returns when it leaves.
+#[test]
+fn mistbind_clique_losing_abilities_during_its_champion_trigger_returns_nothing() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::tapped,
+        play::{choose, move_and_settle, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{effect::Modification, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Mistbind Clique", "Bitterblossom", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Bitterblossom");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    enter_champion(&mut s, "Mistbind Clique");
+    let clique = s.battlefield_permanents_named(0, "Mistbind Clique")[0];
+    until_end_of_turn(&mut s, clique, Modification::LoseAllAbilities);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert!(!tapped(&s, land));
+    let object = s.game().permanent_object(clique).unwrap();
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
     assert!(s
         .battlefield_permanents_named(0, "Bitterblossom")
         .is_empty());
