@@ -19,10 +19,7 @@ fn adrix_and_nev_doubles_your_tokens() {
 /// Additional tokens copy everything the creating effect specified, counters included.
 #[test]
 fn adrix_and_nev_extra_tokens_carry_the_original_counters() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        inspect::counters,
-    };
+    use crate::support::{game::five_color_unfunded_setup, inspect::counters};
     let mut s = five_color_unfunded_setup(&["Adrix and Nev, Twincasters", "Snarl Song"]);
     s.force_permanent_on_battlefield(0, "Adrix and Nev, Twincasters");
     s.set_player_mana_pool(0, "CCCCCG");
