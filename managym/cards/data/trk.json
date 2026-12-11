@@ -1,5 +1,41 @@
 [
   {
+    "key": "trk.adversary_by_algorithm",
+    "scryfall_id": "41644f06-d08f-406c-a56a-47e1b5273982",
+    "name": "Adversary by Algorithm",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.illusion_3_3", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {"face": "FrontOnly", "cost": {"BeamMeUp": "{3}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create a 3/3 colorless Illusion artifact creature token.\nBeam me up {3}{G} (You may cast this card from your graveyard for {3}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
+    "key": "trk.boarding_action",
+    "scryfall_id": "3a0d33cd-f81c-4950-81ed-9536061eca8a",
+    "name": "Boarding Action",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.klingon_warrior", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {"face": "FrontOnly", "cost": {"BeamMeUp": "{2}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create a 2/1 red Klingon Warrior creature token with haste.\nBeam me up {2}{R} (You may cast this card from your graveyard for {2}{R} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
     "key": "trk.command_decision",
     "scryfall_id": "9f1f789b-5c08-4a4d-b3a3-4d51ad9f1a4d",
     "name": "Command Decision",
@@ -166,6 +202,35 @@
     "text_box": "Menace\nWhenever you face a dilemma, each opponent loses 2 life and you gain 2 life. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.energize",
+    "scryfall_id": "24e72db3-a8d9-4553-92fe-ba6e40c4f62e",
+    "name": "Energize",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "Opponent"},
+          "card_type": "Creature"
+        },
+        "to": "Hand"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {"face": "FrontOnly", "cost": {"BeamMeUp": "{3}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Return target creature an opponent controls to its owner's hand.\nBeam me up {3}{U} (You may cast this card from your graveyard for {3}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
     "key": "trk.federation_probe",
     "scryfall_id": "f988ba84-fc78-41a2-b2f2-eebf78cee591",
     "name": "Federation Probe",
@@ -202,6 +267,67 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, choose one —\n• Target creature gets +1/+1 until end of turn.\n• Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "trk.federation_resupply",
+    "scryfall_id": "28a6184b-69ee-453e-be58-49180ed72a39",
+    "name": "Federation Resupply",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {
+          "any_of": [{"subtype": "Aura"}, {"subtype": "Equipment"}, {"subtype": "Spacecraft"}]
+        },
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {"face": "FrontOnly", "cost": {"BeamMeUp": "{3}{W}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Search your library for an Aura, Equipment, or Spacecraft card, reveal it, put it into your hand, then shuffle.\nBeam me up {3}{W} (You may cast this card from your graveyard for {3}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
+    "key": "trk.final_frontier",
+    "scryfall_id": "34ea6df3-36e3-42c5-a4ed-a4cd18ec6dd0",
+    "name": "Final Frontier",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {
+          "any_of": [{"supertype": "basic", "card_type": "Land"}, {"subtype": "Planet"}]
+        },
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {"face": "FrontOnly", "cost": {"BeamMeUp": "{1}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Search your library for a basic land card or Planet card, put it onto the battlefield tapped, then shuffle.\nBeam me up {1}{G} (You may cast this card from your graveyard for {1}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
     "key": "trk.gabriel_lorca_mirror_menace",
@@ -303,6 +429,44 @@
     "text_box": "Choose one —\n• Untap target permanent you control. Target player draws two cards.\n• Create a 1/1 red Officer creature token and draw two cards."
   },
   {
+    "key": "trk.marooned",
+    "scryfall_id": "0820a78e-e392-423c-9d62-ddfda5cb3f03",
+    "name": "Marooned",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Creature"]
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{3}"},
+              "if_paid": [{"effect": "Tap", "what": "Attached"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"},
+      {"static": "Restriction", "scope": "Attached", "kind": "CantBeBeamedUp"}
+    ],
+    "text_box": "Enchant artifact or creature\nWhen this Aura enters, you may pay {3}. If you do, tap enchanted permanent.\nEnchanted permanent doesn't untap during its controller's untap step and can't be beamed up."
+  },
+  {
     "key": "trk.melkotian_adjudicator",
     "scryfall_id": "873c9933-7939-4376-873c-6a5b3bbc98d4",
     "name": "Melkotian Adjudicator",
@@ -347,6 +511,53 @@
     "text_box": "Whenever you face a dilemma, each opponent loses 1 life and you gain 1 life. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.open_communications",
+    "scryfall_id": "8eeec269-13f0-4923-9f13-e995acd73e00",
+    "name": "Open Communications",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {"face": "FrontOnly", "cost": {"BeamMeUp": "{2}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Draw a card.\nBeam me up {2}{U} (You may cast this card from your graveyard for {2}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
+    "key": "trk.pattern_buffer_preservation",
+    "scryfall_id": "23166580-9676-4025-916b-864568c2e59d",
+    "name": "Pattern Buffer Preservation",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 2},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {"face": "FrontOnly", "cost": {"BeamMeUp": "{1}{B}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Look at the top two cards of your library. Put one of them into your hand and the other into your graveyard.\nBeam me up {1}{B} (You may cast this card from your graveyard for {1}{B} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
     "key": "trk.perils_of_the_past",
     "scryfall_id": "3df10e9a-efb6-4945-9b1b-29200688702a",
     "name": "Perils of the Past",
@@ -373,6 +584,42 @@
       }
     },
     "text_box": "Choose one —\n• Use the Relic — Target creature gets +3/+2 until end of turn.\n• Destroy the Relic — Destroy target artifact."
+  },
+  {
+    "key": "trk.pure_energy",
+    "scryfall_id": "215709a8-044f-4fdb-b3ca-bd5a394b2a0f",
+    "name": "Pure Energy",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 2,
+          "division": 2
+        },
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": "Targets",
+            "kind": "plus_one_plus_one",
+            "amount": "TargetDivision"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {"face": "FrontOnly", "cost": {"BeamMeUp": "{2}{W}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Distribute two +1/+1 counters among one or two target creatures.\nBeam me up {2}{W} (You may cast this card from your graveyard for {2}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
     "key": "trk.set_phasers_to",
@@ -622,5 +869,79 @@
     ],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Vigilance, ward {2}\nAt the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.theres_coffee_in_that_nebula",
+    "scryfall_id": "07b3f211-1ff1-47c3-9063-9a1ac0fd814c",
+    "name": "There's Coffee in that Nebula",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "predicate": {
+          "any_of": [
+            {"subtype": "Plains"},
+            {
+              "none_of": [{"card_type": "Land"}],
+              "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"],
+              "max_mana_value": 3
+            }
+          ]
+        },
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ],
+        "if_declined": [
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {"face": "FrontOnly", "cost": {"BeamMeUp": "{2}{W}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Look at the top five cards of your library. You may reveal a Plains card or nonland permanent card with mana value 3 or less from among them and put it into your hand. Put the rest on the bottom in a random order.\nBeam me up {2}{W} (You may cast this card from your graveyard for {2}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
+    "key": "trk.transporter_malfunction",
+    "scryfall_id": "85b108c3-00b5-4dfb-90de-57fa483c4926",
+    "name": "Transporter Malfunction",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"BeamMeUp": "{3}{R}{R}{R}"},
+          "leave_stack": "Exile"
+        }
+      }
+    ],
+    "text_box": "Transporter Malfunction deals 3 damage to any target.\nBeam me up {3}{R}{R}{R} (You may cast this card from your graveyard for {3}{R}{R}{R} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   }
 ]

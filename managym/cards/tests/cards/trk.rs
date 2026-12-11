@@ -3,19 +3,20 @@
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
-        plant_in_graveyard, Scenario,
+        pin_library_top, plant_in_graveyard, Scenario,
     },
-    inspect::{counters_of, has_action, tapped},
+    inspect::{counters_of, has_action, now, tapped},
     play::{
-        activate, attack_with, cast, choose, choose_mode, enter_and_settle, pass_until,
-        resolve_top, settle, spend_colorless, target_opponent,
+        activate, attack_with, cast, cast_card, castable, choose, choose_mode, enter_and_settle,
+        pass_until, resolve_top, select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
-        game_object::{PlayerId, Target},
+        card::Keyword,
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -437,4 +438,337 @@ fn gabriel_lorca_offers_nothing_without_black_mana() {
             .zone_of(crate::support::inspect::now(&s, lorca)),
         Some(ZoneType::Graveyard)
     );
+}
+
+/// Give player 0 exactly `pool` and offer to cast `card` from where it is.
+fn castable_with(s: &mut Scenario, pool: &str, card: ObjectId) -> bool {
+    s.set_player_mana_pool(0, pool);
+    castable(s, card)
+}
+
+/// Cast `card` from the graveyard and return `creature` to pay beam me up,
+/// stopping once the payment is complete.
+fn beam_up(s: &mut Scenario, card: ObjectId, creature: PermanentId) {
+    cast_card(s, card);
+    finish_beam(s, creature);
+}
+
+fn finish_beam(s: &mut Scenario, creature: PermanentId) {
+    let returned = s.game().permanent_object(creature).unwrap();
+    for _ in 0..16 {
+        if s.game().state.zones.zone_of(returned) != Some(ZoneType::Battlefield) {
+            break;
+        }
+        spend_colorless(s);
+        if s.game().state.zones.zone_of(returned) != Some(ZoneType::Battlefield) {
+            break;
+        }
+        if has_action(s, |a| matches!(a, Action::SelectCard { .. })) {
+            select_card(s, returned);
+        } else {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+        }
+    }
+    spend_colorless(s);
+    assert_ne!(
+        s.game().state.zones.zone_of(returned),
+        Some(ZoneType::Battlefield)
+    );
+}
+
+fn zone_of(s: &Scenario, card: ObjectId) -> Option<ZoneType> {
+    s.game().state.zones.zone_of(now(s, card))
+}
+
+const BEAM_SPELLS: [&str; 10] = [
+    "Pattern Buffer Preservation",
+    "Final Frontier",
+    "Boarding Action",
+    "Open Communications",
+    "Pure Energy",
+    "Adversary by Algorithm",
+    "Energize",
+    "Transporter Malfunction",
+    "There's Coffee in that Nebula",
+    "Federation Resupply",
+];
+
+#[test]
+fn every_beam_spell_returns_a_creature_and_exiles_itself() {
+    for name in BEAM_SPELLS {
+        let mut s = five_color_setup(&[name, "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = plant_in_graveyard(&mut s, 0, name);
+        let ogres = s.zone_size(0, ZoneType::Hand);
+        cast_card(&mut s, card);
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+                break;
+            }
+            s.step_action(0);
+        }
+        finish_beam(&mut s, ogre);
+        assert!(s.zone_size(0, ZoneType::Hand) > ogres, "{name}");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "{name}");
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+}
+
+#[test]
+fn a_normal_cast_returns_nothing_and_goes_to_the_graveyard() {
+    let mut s = five_color_setup(&["Boarding Action", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = cast(&mut s, "Boarding Action");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    let warrior = s.battlefield_permanents_named(0, "Klingon Warrior Token")[0];
+    let warrior = s.game().characteristics(warrior);
+    assert_eq!((warrior.power, warrior.toughness), (2, 1));
+    assert!(warrior.keywords.has(Keyword::Haste));
+}
+
+#[test]
+fn beam_me_up_needs_a_creature_you_control_that_can_be_beamed_up() {
+    let mut s = five_color_setup(&["Open Communications", "Gray Ogre", "Hill Giant", "Marooned"]);
+    let card = plant_in_graveyard(&mut s, 0, "Open Communications");
+    assert!(!castable(&mut s, card), "no creature");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(!castable(&mut s, card), "only an opponent's creature");
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(castable_with(&mut s, "2U", card));
+    assert!(!castable_with(&mut s, "1U", card), "the beam cost is 2U");
+
+    s.set_player_mana_pool(0, "20UUUU");
+    let marooned = cast(&mut s, "Marooned");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // Decline the optional {3}.
+    settle(&mut s);
+    assert_eq!(zone_of(&s, marooned), Some(ZoneType::Battlefield));
+    assert!(!castable(&mut s, card), "only a marooned creature");
+
+    // An unmarooned sibling pays, and is the only one that can.
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    beam_up(&mut s, card, giant);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn a_beamed_spell_is_exiled_however_it_leaves_the_stack() {
+    for destination in [ZoneType::Graveyard, ZoneType::Hand] {
+        let mut s = five_color_setup(&["Open Communications", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = plant_in_graveyard(&mut s, 0, "Open Communications");
+        beam_up(&mut s, card, ogre);
+        let spell = now(&s, card);
+        s.game_mut().move_object(spell, destination);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}
+
+#[test]
+fn a_stolen_creature_is_beamed_to_its_owners_hand() {
+    let mut s = five_color_setup(&["Open Communications", "Act of Treason", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let card = plant_in_graveyard(&mut s, 0, "Open Communications");
+    let theirs = s.zone_size(1, ZoneType::Hand);
+    beam_up(&mut s, card, ogre);
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, theirs + 1);
+}
+
+#[test]
+fn beam_me_up_keeps_sorcery_timing_and_works_only_from_the_graveyard() {
+    let mut s = five_color_setup(&["Open Communications", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = cast(&mut s, "Open Communications");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    let card = now(&s, card);
+    assert!(castable(&mut s, card));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!castable(&mut s, card));
+    let _ = ogre;
+}
+
+#[test]
+fn a_creature_can_tap_for_mana_and_then_be_beamed_up() {
+    let mut s = five_color_unfunded_setup(&["Adversary by Algorithm", "Llanowar Elves"]);
+    force_lands(&mut s, 0, "Forest", 3);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    let card = plant_in_graveyard(&mut s, 0, "Adversary by Algorithm");
+    assert!(castable(&mut s, card), "the fourth mana is the Elves'");
+    beam_up(&mut s, card, elves);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Illusion Token").len(), 1);
+}
+
+#[test]
+fn cost_increases_apply_to_a_beam_cost() {
+    let mut s = five_color_setup(&[
+        "Open Communications",
+        "Gray Ogre",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let card = plant_in_graveyard(&mut s, 0, "Open Communications");
+    assert!(!castable_with(&mut s, "2U", card));
+    assert!(castable_with(&mut s, "3U", card));
+}
+
+#[test]
+fn marooned_taps_for_three_and_holds_the_creature_down() {
+    for pay in [false, true] {
+        let mut s = five_color_setup(&["Marooned", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Marooned");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(tapped(&s, ogre), pay);
+    }
+}
+
+#[test]
+fn pure_energy_loses_the_share_of_an_illegal_target() {
+    let mut s = five_color_setup(&["Pure Energy", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Pure Energy");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn final_frontier_finds_a_basic_or_a_planet() {
+    let mut s = five_color_setup(&["Final Frontier", "Adagia, Windswept Bastion"]);
+    cast(&mut s, "Final Frontier");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let planet = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| {
+            matches!(a, Action::SelectCard { object, .. }
+            if s.game().state[*object].name == "Adagia, Windswept Bastion")
+        })
+        .expect("a Planet card is offered");
+    s.step_action(planet);
+    settle(&mut s);
+    let adagia = s.battlefield_permanents_named(0, "Adagia, Windswept Bastion")[0];
+    assert!(tapped(&s, adagia));
+}
+
+/// The distinct names offered as card selections.
+fn offered(s: &Scenario) -> std::collections::BTreeSet<String> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(s.game().state[*object].name.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn resupply_and_coffee_find_only_their_cards() {
+    let mut s = five_color_setup(&["Federation Resupply", "Marooned", "Gray Ogre"]);
+    cast(&mut s, "Federation Resupply");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offered(&s), ["Marooned".to_string()].into());
+
+    let mut s = five_color_unfunded_setup(&[
+        "There's Coffee in that Nebula",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Lightning Bolt",
+    ]);
+    pin_library_top(
+        &mut s,
+        0,
+        &[
+            "Plains",
+            "Island",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Lightning Bolt",
+        ],
+    );
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "There's Coffee in that Nebula");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        offered(&s),
+        ["Gray Ogre".to_string(), "Plains".to_string()].into()
+    );
+}
+
+#[test]
+fn a_marooned_creature_cannot_pay_but_can_still_be_targeted() {
+    let mut s = five_color_setup(&[
+        "Pure Energy",
+        "Marooned",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast(&mut s, "Marooned");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+
+    let card = plant_in_graveyard(&mut s, 0, "Pure Energy");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    spend_colorless(&mut s);
+    assert_eq!(
+        offered(&s),
+        ["Craw Wurm".to_string(), "Hill Giant".to_string()].into()
+    );
+    finish_beam(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
 }

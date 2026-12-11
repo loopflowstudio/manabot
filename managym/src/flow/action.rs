@@ -180,6 +180,12 @@ impl Game {
                                 }
                                 _ => "with printed sneak".into(),
                             },
+                            (_, _, Some(PlayKeyword::BeamMeUp)) => match &play.terms.cost {
+                                PlayCost::BeamMeUp(cost) => {
+                                    format!("with beam me up for {}", cost_description(cost))
+                                }
+                                _ => "with beam me up".into(),
+                            },
                             (_, _, Some(PlayKeyword::Disturb)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with disturb for {}", cost_description(cost))

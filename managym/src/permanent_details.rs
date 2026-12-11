@@ -242,6 +242,10 @@ impl Game {
                         PermanentRestriction::CantAttackAlone,
                         Restriction::CantAttackAlone,
                     ),
+                    (
+                        PermanentRestriction::CantBeBeamedUp,
+                        Restriction::CantBeBeamedUp,
+                    ),
                 ]
                 .into_iter()
                 .flat_map(|(kind, rule)| {

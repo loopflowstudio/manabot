@@ -588,6 +588,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantBlock": "can't block",
         "CantBecomeUntapped": "can't become untapped",
         "CantHaveCountersPutOnIt": "can't have counters put on it",
+        "CantBeBeamedUp": "can't be beamed up",
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
         "Prepared": "prepared",

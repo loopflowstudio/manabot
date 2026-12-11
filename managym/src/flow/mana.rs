@@ -5296,8 +5296,8 @@ impl Game {
     /// step stays open so the player can tap one for mana.
     pub(super) fn awaiting_return_needs_tap(&self, player: PlayerId, payment: &Payment) -> bool {
         payment.owed.iter().any(|component| {
-            matches!(component, CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped
-                && self.sacrifice_payment_candidates(player, payment, cost, None).next().is_none())
+            matches!(component, CostComponent::ReturnToHand(cost, toward) if cost.predicate.tapped
+                && self.sacrifice_payment_candidates(player, payment, cost, *toward, None).next().is_none())
         })
     }
 
@@ -6059,9 +6059,11 @@ impl Game {
         else {
             return false;
         };
-        let Some(cost) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) => Some(cost),
-            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => Some(cost),
+        let Some((cost, toward)) = payment.owed.iter().find_map(|component| match component {
+            CostComponent::Sacrifice(cost, toward) => Some((cost, *toward)),
+            CostComponent::ReturnToHand(cost, toward) if !cost.predicate.tapped => {
+                Some((cost, *toward))
+            }
             _ => None,
         }) else {
             return self.announced_cost_payable(
@@ -6077,7 +6079,7 @@ impl Game {
             model.reserve(reservation);
         }
         let candidates: Vec<_> = self
-            .sacrifice_payment_candidates(player, payment, cost, None)
+            .sacrifice_payment_candidates(player, payment, cost, toward, None)
             .collect();
         Self::sacrifices_payable(
             &model,
@@ -6230,6 +6232,7 @@ impl Game {
         player: PlayerId,
         payment: &'a Payment,
         cost: &'a SacrificeCost,
+        toward: Toward,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let model = self
@@ -6248,6 +6251,7 @@ impl Game {
                 player,
                 payment,
                 cost,
+                toward,
                 selected.filter(|_| cost.count == 1),
             )
             .collect();

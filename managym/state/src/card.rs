@@ -779,6 +779,9 @@ pub enum Restriction {
     /// "Can't have counters put on it" (CR 101.2, 122.6): placing, moving and
     /// paying with counters all fail; counters already there stay.
     CantHaveCountersPutOnIt,
+    /// "Can't be beamed up" (CR 702.196b): it can't be returned to pay a
+    /// beam me up cost. It can still be returned any other way.
+    CantBeBeamedUp,
 }
 
 impl Restriction {
@@ -803,6 +806,7 @@ impl Restriction {
         Self::MustBeBlockedByAllAble,
         Self::CantBeAttacked,
         Self::CantHaveCountersPutOnIt,
+        Self::CantBeBeamedUp,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -3648,15 +3652,16 @@ impl AlternativeCost {
                 another: false,
                 attached_to_source: false,
             })),
-            Self::Sneak(_) => Some(Self::sneak_return()),
+            Self::Sneak(_) => Some(Self::creature_return()),
             Self::Pay { cost, .. } if cost.mana().is_none() => Some(cost.clone()),
             _ => None,
         }
     }
 
-    /// Sneak's return of a creature (CR 702.190a); the payer may choose only
-    /// an unblocked attacker.
-    pub fn sneak_return() -> PaymentCost {
+    /// The return of one creature you control that sneak (CR 702.190a) and
+    /// beam me up (CR 702.196a) pay. Which creatures may be chosen depends on
+    /// the keyword.
+    pub fn creature_return() -> PaymentCost {
         PaymentCost::ReturnToHand(SacrificeCost {
             count: 1,
             predicate: crate::predicate::CardPredicate::creature(),

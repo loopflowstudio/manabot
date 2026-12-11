@@ -116,6 +116,9 @@ pub enum Toward {
     Casualty,
     /// A creature tapped to conspire (CR 702.78a).
     Conspire,
+    /// The creature returned to beam up a spell (CR 702.196a), which a
+    /// creature that can't be beamed up can't pay (CR 702.196b).
+    BeamMeUp,
 }
 
 impl Toward {
@@ -253,11 +256,12 @@ impl PaymentReceipt {
     /// neither the original's mana nor its web-slinging payment.
     pub fn without_mana(&self) -> Self {
         let mut receipt = Self::default();
-        for paid in self
-            .contributions()
-            .iter()
-            .filter(|paid| !matches!(paid.toward, Toward::Alternative | Toward::LinkedExile))
-        {
+        for paid in self.contributions().iter().filter(|paid| {
+            !matches!(
+                paid.toward,
+                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile
+            )
+        }) {
             receipt.contribute(paid.object, paid.how, paid.toward);
         }
         receipt.pay_life(self.life());

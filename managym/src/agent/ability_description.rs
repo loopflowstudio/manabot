@@ -4233,6 +4233,7 @@ fn continuous_description_in(
                 format!("{subject} attacks each combat if able{until}")
             }
             Restriction::CantBlock => format!("{subject} can't block{until}"),
+            Restriction::CantBeBeamedUp => format!("{subject} can't be beamed up{until}"),
             Restriction::BlocksEachCombat => format!("{subject} blocks each combat if able{until}"),
             Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
             Restriction::CantAttack => format!("{subject} can't attack{until}"),

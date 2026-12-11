@@ -1068,7 +1068,11 @@ impl Game {
         let permission = self.cast_play_permission(object, cast);
         let mut components = Vec::new();
         if let Some(cost) = self.cast_nonmana(object, cast) {
-            components.extend(CostComponent::resolving_toward(&cost, Toward::Alternative));
+            let toward = match self.cast_keyword(object, cast) {
+                Some(PlayKeyword::BeamMeUp) => Toward::BeamMeUp,
+                _ => Toward::Alternative,
+            };
+            components.extend(CostComponent::resolving_toward(&cost, toward));
         }
         let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
         spell.payment_costs().for_each(&mut owe);
@@ -1863,13 +1867,15 @@ impl Game {
             0
         };
         let sacrifice = extra.iter().find_map(|part| match part {
-            CostComponent::Sacrifice(cost, _) => Some(cost),
-            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => Some(cost),
+            CostComponent::Sacrifice(cost, toward) => Some((cost, *toward)),
+            CostComponent::ReturnToHand(cost, toward) if !cost.predicate.tapped => {
+                Some((cost, *toward))
+            }
             _ => None,
         });
         let food;
-        let (sacrifice, asker) = if let Some(cost) = sacrifice {
-            (cost, Asker::Source(object))
+        let (sacrifice, toward, asker) = if let Some((cost, toward)) = sacrifice {
+            (cost, toward, Asker::Source(object))
         } else if extra
             .iter()
             .any(|part| matches!(part, CostComponent::Forage { .. }))
@@ -1885,12 +1891,13 @@ impl Game {
                 return true;
             }
             food = forage_food_cost();
-            (&food, Asker::Rules)
+            (&food, Toward::Forage, Asker::Rules)
         } else {
             return payable(self, discarded, None);
         };
         let candidates: Vec<_> = self
             .sacrifice_candidates(player, &sacrifice.predicate, asker)
+            .filter(|&id| self.can_pay_toward(id, toward))
             .collect();
         payable(self, discarded, Some((&candidates, sacrifice.count)))
     }
