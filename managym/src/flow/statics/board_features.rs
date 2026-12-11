@@ -5,7 +5,12 @@
 use super::{Game, LayerBoard, LibraryTopAccess};
 use crate::{
     cards::content_pack::default_content_pack,
+    flow::{
+        event::EventKind,
+        triggers::{indexed_condition_kinds, EventKinds},
+    },
     state::{
+        ability::Ability,
         card::{Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility},
         effect::Modification,
         game_object::{Object, PlayerId},
@@ -64,53 +69,85 @@ fn replacement_features(effect: &ReplacementEffect) -> u8 {
     }
 }
 
-fn modification_features<N>(modification: &Modification<N>) -> u8 {
-    match modification {
-        Modification::Control => BoardFeature::Control as u8,
-        Modification::SeesOpponentsHands => BoardFeature::Visibility as u8,
-        Modification::AddKeywords(keys) => keyword_features(*keys),
-        Modification::Replacement(effect) => replacement_features(effect),
-        // A new source of rules text can introduce any of the features.
-        Modification::Copy(_)
-        | Modification::GrantStatic(_)
-        | Modification::HasAbilitiesOfSource => u8::MAX,
-        _ => 0,
+#[derive(Clone, Copy, Default)]
+pub(in crate::flow) struct BoardFeatures {
+    mechanics: u8,
+    triggers: EventKinds,
+}
+
+impl BoardFeatures {
+    fn include(&mut self, other: Self) {
+        self.mechanics |= other.mechanics;
+        self.triggers = self.triggers | other.triggers;
+    }
+
+    fn include_modification<N>(&mut self, modification: &Modification<N>) {
+        match modification {
+            Modification::Control => self.mechanics |= BoardFeature::Control as u8,
+            Modification::SeesOpponentsHands => self.mechanics |= BoardFeature::Visibility as u8,
+            Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
+            Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
+            Modification::Copy(_)
+            | Modification::GrantStatic(_)
+            | Modification::HasAbilitiesOfSource => {
+                self.mechanics = u8::MAX;
+                self.triggers = EventKinds::ALL;
+            }
+            Modification::GrantTriggered(_) => self.triggers = EventKinds::ALL,
+            Modification::Firebending(_) => {
+                self.triggers = self.triggers | EventKinds::of(EventKind::AttackersDeclared)
+            }
+            _ => {}
+        }
     }
 }
 
-fn printed_features(face: &PrintedCharacteristics) -> u8 {
-    let mut bits = keyword_features(face.keywords);
+fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
+    let mut features = BoardFeatures {
+        mechanics: keyword_features(face.keywords),
+        triggers: face
+            .abilities
+            .iter()
+            .fold(EventKinds::NONE, |kinds, ability| {
+                let Ability::Triggered { condition, .. } = ability;
+                kinds | indexed_condition_kinds(condition)
+            }),
+    };
     for ability in &face.statics {
         match ability {
             StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
-                bits |= BoardFeature::Visibility as u8
+                features.mechanics |= BoardFeature::Visibility as u8
             }
-            StaticAbility::KeywordGrant(grant) => bits |= keyword_features(grant.keywords),
+            StaticAbility::KeywordGrant(grant) => {
+                features.mechanics |= keyword_features(grant.keywords)
+            }
             StaticAbility::PlayerHas { modification, .. } => {
-                bits |= modification_features(modification)
+                features.include_modification(modification)
             }
+            StaticAbility::TriggeredGrant(_) => features.triggers = EventKinds::ALL,
             StaticAbility::Continuous(effect) => {
                 for modification in &effect.modifications {
-                    bits |= modification_features(modification);
+                    features.include_modification(modification);
                 }
             }
             _ => {}
         }
     }
     for effect in &face.replacement_effects {
-        bits |= replacement_features(effect);
+        features.mechanics |= replacement_features(effect);
     }
-    bits
+    features
 }
 
 // An object can keep its catalog ID when copy exceptions or a scenario edit
-// changes its printed face. Only the identical printing can use the cached byte.
-static PRINTINGS: LazyLock<Vec<(&'static PrintedCharacteristics, u8)>> = LazyLock::new(|| {
-    default_content_pack()
-        .definitions()
-        .map(|d| (&*d.printed, printed_features(&d.printed)))
-        .collect()
-});
+// changes its printed face. Only the identical printing can use the cached features.
+static PRINTINGS: LazyLock<Vec<(&'static PrintedCharacteristics, BoardFeatures)>> =
+    LazyLock::new(|| {
+        default_content_pack()
+            .definitions()
+            .map(|d| (&*d.printed, printed_features(&d.printed)))
+            .collect()
+    });
 
 impl Game {
     #[inline]
@@ -119,7 +156,7 @@ impl Game {
         self.validate_derived();
         let mask = feature as u8;
         let cached = self.state.board_features.get();
-        if cached.is_some_and(|bits| bits & mask == 0) {
+        if cached.is_some_and(|features| features.mechanics & mask == 0) {
             debug_assert!(!self.with_layer_board(|board| feature.on_board(board)));
             return false;
         }
@@ -131,12 +168,7 @@ impl Game {
                 }
             }
         }
-        let bits = cached.unwrap_or_else(|| {
-            let bits = self.scan_board_features();
-            self.state.board_features.set(Some(bits));
-            bits
-        });
-        let possible = bits & feature as u8 != 0;
+        let possible = self.board_features().mechanics & mask != 0;
         debug_assert!(
             possible || !self.with_layer_board(|board| feature.on_board(board)),
             "cold board feature filter missed a layered rule"
@@ -144,17 +176,30 @@ impl Game {
         possible
     }
 
-    fn scan_board_features(&self) -> u8 {
+    pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventKinds {
+        self.board_features().triggers
+    }
+
+    #[inline]
+    fn board_features(&self) -> BoardFeatures {
+        self.state.board_features.get().unwrap_or_else(|| {
+            let features = self.scan_board_features();
+            self.state.board_features.set(Some(features));
+            features
+        })
+    }
+
+    fn scan_board_features(&self) -> BoardFeatures {
         let printings = &*PRINTINGS;
         let features = |object: &Object| match printings.get(object.definition_id.0 as usize) {
             Some(&(face, bits)) if std::ptr::eq(face, &**object) => bits,
             _ => printed_features(object),
         };
-        let mut bits = 0;
+        let mut board = BoardFeatures::default();
         for permanent in self.state.permanents.iter().flatten() {
-            bits |= features(&self.state[permanent.object]);
+            board.include(features(&self.state[permanent.object]));
             if permanent.control_differs_from_entry {
-                bits |= BoardFeature::Control as u8;
+                board.mechanics |= BoardFeature::Control as u8;
             }
         }
         for player in [PlayerId(0), PlayerId(1)] {
@@ -164,12 +209,13 @@ impl Game {
                 .zone_objects(ZoneType::Command, player)
                 .iter()
             {
-                bits |= features(&self.state[object]);
+                board.include(features(&self.state[object]));
             }
         }
         for effect in self.state.effects.iter() {
-            bits |= modification_features(&effect.modification);
+            board.include_modification(&effect.modification);
         }
-        bits
+        board.triggers = board.triggers | self.graveyard_event_kinds(|_, _| true);
+        board
     }
 }

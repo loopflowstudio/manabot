@@ -2,7 +2,7 @@
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
 mod board_features;
-pub(super) use board_features::BoardFeature;
+pub(super) use board_features::{BoardFeature, BoardFeatures};
 
 use crate::state::ability::AbilityKey;
 #[cfg(test)]

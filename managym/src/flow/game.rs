@@ -988,9 +988,9 @@ pub struct TrackedState {
     /// Neither graveyard holds a card with an ability that functions there
     /// (CR 113.6k). A full scan sets it; a write that could break it clears it.
     graveyard_triggers_absent: Cell<bool>,
-    /// Upper bound on mechanics the battlefield, command zone and effect
-    /// records can supply, independent of conditions and layer order.
-    pub(super) board_features: Cell<Option<u8>>,
+    /// Mechanics and trigger kinds the current faces and effect records can
+    /// supply, including graveyard listeners regardless of conditions.
+    pub(super) board_features: Cell<Option<super::statics::BoardFeatures>>,
     /// Live permanents currently phased out (CR 702.26b); zero lets
     /// `is_phased_out` and `phase_in` short-circuit without indexing `permanents`.
     phased_out_count: u16,
@@ -2180,6 +2180,7 @@ impl TrackedState {
             && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
         {
             self.graveyard_triggers_absent.set(false);
+            self.board_features.set(None);
         }
         let arrival = self
             .state
