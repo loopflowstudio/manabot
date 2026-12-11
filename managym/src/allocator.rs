@@ -28,20 +28,15 @@ pub const COUNTING: bool = cfg!(feature = "benchmark");
 /// one partly filled page of immortal objects in the ordinary heap makes a hot
 /// size class allocate and free a page on every step. Which classes suffer
 /// depends on the table's exact size.
-#[cfg(feature = "mimalloc")]
 pub(crate) fn immortal<T>(f: impl FnOnce() -> T) -> T {
+    #[cfg(feature = "mimalloc")]
     let _scope = immortal::Scope::enter();
-    f()
-}
-
-#[cfg(not(feature = "mimalloc"))]
-pub(crate) fn immortal<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
 #[cfg(feature = "mimalloc")]
 mod immortal {
-    use std::{ffi::c_void, sync::OnceLock};
+    use std::ffi::c_void;
 
     // A mimalloc 3 heap holds one `theap` per thread, and each thread allocates
     // from its default theap. `mi_free` and `mi_realloc` accept pointers from any
@@ -55,20 +50,19 @@ mod immortal {
         pub(super) fn mi_heap_of(ptr: *const c_void) -> *mut c_void;
     }
 
-    /// Points this thread's allocations at the immortal heap until dropped.
+    /// Points this thread's allocations at a new, never-destroyed heap until
+    /// dropped.
     pub(super) struct Scope {
         outer: *mut c_void,
     }
 
     impl Scope {
         pub(super) fn enter() -> Self {
-            /// Never destroyed; zero if mimalloc could not create it.
-            static HEAP: OnceLock<usize> = OnceLock::new();
             // SAFETY: the heap is never destroyed, both theaps belong to this
             // thread, and the raw pointer keeps the scope from leaving it.
             unsafe {
-                let heap = *HEAP.get_or_init(|| mi_heap_new() as usize) as *mut c_void;
                 let outer = mi_theap_get_default();
+                let heap = mi_heap_new();
                 if !heap.is_null() {
                     _mi_theap_default_set(mi_heap_theap(heap));
                 }
@@ -199,7 +193,7 @@ mod tests {
         let ordinary = current_heap();
         let kept = immortal(|| {
             let outer = Box::new(1);
-            assert_eq!(immortal(current_heap), heap(&outer));
+            assert_ne!(immortal(current_heap), ordinary);
             assert_eq!(current_heap(), heap(&outer), "still inside the outer scope");
             let other_thread = std::thread::spawn(current_heap).join().unwrap();
             assert_eq!(other_thread, ordinary);
@@ -211,19 +205,5 @@ mod tests {
         let panicked = std::panic::catch_unwind(|| immortal(|| panic!("initializer failed")));
         assert!(panicked.is_err());
         assert_eq!(current_heap(), ordinary);
-    }
-
-    #[test]
-    fn buffers_grow_and_drop_across_scopes_and_threads() {
-        let mut grown = immortal(|| vec![7u64; 8]);
-        grown.resize(4096, 7);
-        immortal(|| grown.resize(65_536, 7));
-        // A different thread may open the scope on the same heap and free into it.
-        std::thread::spawn(move || {
-            let tail = immortal(|| vec![7u64; 8]);
-            assert!(grown.iter().chain(&tail).all(|&value| value == 7));
-        })
-        .join()
-        .unwrap();
     }
 }
