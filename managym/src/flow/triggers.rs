@@ -202,27 +202,25 @@ pub(crate) struct TriggerSourceSnapshot {
 }
 
 /// Extra occurrences of a source's triggers: every cause, plus those only a
-/// creature dying or attacking adds (CR 603.2d).
+/// creature dying or attacking adds (CR 603.2d). Every captured source carries
+/// one, so the counts stay narrow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AdditionalTriggerCounts {
-    any: usize,
-    on_creature_dies: usize,
-    on_creature_attacks: usize,
+    any: u16,
+    on_creature_dies: u16,
+    on_creature_attacks: u16,
 }
 
 impl AdditionalTriggerCounts {
     pub(crate) fn for_event(self, creature_dies: bool, creature_attacks: bool) -> usize {
-        self.any
-            + if creature_dies {
-                self.on_creature_dies
-            } else {
-                0
-            }
-            + if creature_attacks {
-                self.on_creature_attacks
-            } else {
-                0
-            }
+        let mut times = usize::from(self.any);
+        if creature_dies {
+            times += usize::from(self.on_creature_dies);
+        }
+        if creature_attacks {
+            times += usize::from(self.on_creature_attacks);
+        }
+        times
     }
 }
 
@@ -2488,13 +2486,14 @@ impl Game {
             return counts;
         }
         self.for_each_covering_additional_trigger(source, |_, additional| {
-            match &additional.on {
-                None => counts.any += 1,
-                Some(AdditionalTriggerEvent::CreatureDies) => counts.on_creature_dies += 1,
-                Some(AdditionalTriggerEvent::CreatureAttacks) => counts.on_creature_attacks += 1,
+            let count = match &additional.on {
+                None => &mut counts.any,
+                Some(AdditionalTriggerEvent::CreatureDies) => &mut counts.on_creature_dies,
+                Some(AdditionalTriggerEvent::CreatureAttacks) => &mut counts.on_creature_attacks,
                 // Decided per entering permanent when the event is checked.
-                Some(AdditionalTriggerEvent::Enters(_)) => {}
-            }
+                Some(AdditionalTriggerEvent::Enters(_)) => return,
+            };
+            *count = count.saturating_add(1);
         });
         counts
     }
