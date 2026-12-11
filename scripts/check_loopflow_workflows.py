@@ -40,6 +40,7 @@ class Compiled(BaseModel):
 class Flow(NamedTuple):
     """A compiled graph: its steps without breakpoint nodes, and its pauses."""
 
+    name: str
     steps: list[Step]
     pauses: list[Pause]
 
@@ -111,7 +112,11 @@ def _delivery(
     boundary = [_one(steps, label) for label in ("review-and-publish", review, "land")]
     positions = [steps.index(step) for step in boundary]
     assert positions == sorted(positions), "Delivery boundaries changed order"
-    assert flow.pauses == [*earlier, (review, target)], flow.pauses
+    expected = [*earlier, (review, target)]
+    assert flow.pauses == expected, (
+        f"{flow.name} pauses (after step, returns to): "
+        f"expected {expected}, got {flow.pauses}"
+    )
     assert not any(step.label == "verify" for step in steps), "verify was removed"
 
 
@@ -137,7 +142,9 @@ def _compile_graphs() -> dict[str, Flow]:
                 assert step.label in skills, f"Missing skill {step.label}"
             if step.returns_to is not None:
                 assert step.returns_to in keys and step.returns_to < step.key
-        graphs[name] = Flow(_without_breakpoints(graph.compiled.steps), _pauses(steps))
+        graphs[name] = Flow(
+            name, _without_breakpoints(graph.compiled.steps), _pauses(steps)
+        )
         print(f"{name}: compiled; {len(steps)} nodes; all skills resolve")
     return graphs
 
