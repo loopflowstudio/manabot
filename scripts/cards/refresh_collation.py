@@ -46,12 +46,18 @@ BOOSTERS = {
     "fin": ("play", "play-arena"),
     "fra": ("play", "play-arena"),
     "hob": ("play", "play-arena"),
+    "msh": ("play", "play-arena"),
     "sos": ("play", "play-arena"),
+    "spm": ("play", "arena"),
     "tdm": ("play", "play-arena"),
     "tla": ("play", "play-arena"),
     "tmt": ("play", "play-arena"),
     "vow": ("draft", "arena"),
 }
+
+# Arena released Marvel's Spider-Man as Through the Omenpaths: the same Oracle
+# cards under other names, so its Arena booster is in that set's MTGJSON file.
+ARENA_SET = {"spm": "om1"}
 
 # FIN's main-set mythic upgrade is 1:8.4 on Arena.
 # https://magic.wizards.com/en/mtgarena/drop-rates
@@ -76,6 +82,9 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("fra", "arena"),
         ("hob", "paper"),
         ("hob", "arena"),
+        # Without it 26% of opened msh packs had all five colors in their
+        # commons; all 68,632 unopened MSH packs did.
+        ("msh", "arena"),
         ("sos", "arena"),
         ("tdm", "arena"),
     ]
@@ -172,6 +181,16 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
     ("tla", "arena", "foilReplacement"): {
         "rarity_weights": {"common": 580, "uncommon": 280, "rare_or_mythic": 140},
     },
+    # In 65,865 MSH unopened packs without a Source Material card
+    # (https://www.17lands.com/public_datasets), the two slots' joint rarity
+    # counts fit these mixes (chi-squared 0.01 on 2 degrees of freedom vs 319
+    # for MTGJSON's weights and 26 with the paper wildcard held fixed).
+    ("msh", "arena", "wildcard"): {
+        "rarity_weights": {"common": 124, "uncommon": 663, "rare_or_mythic": 213},
+    },
+    ("msh", "arena", "foilReplacement"): {
+        "rarity_weights": {"common": 605, "uncommon": 312, "rare_or_mythic": 83},
+    },
     # Arena swaps Special Guest Library of Leng (spg 158) for Library of
     # Alexandria (158a), which MTGJSON's Arena sheet omits: in 10,000 SOS packs
     # it appeared 19 times, a tenth of the sheet's 169, and Leng never.
@@ -224,32 +243,60 @@ def reduce_weights(entries: list[list[int]], column: int) -> list[list[int]]:
     return entries
 
 
-def build_set(code: str) -> dict:
-    payload, digest = fetch(code)
-    data = payload["data"]
-    files = {code.upper(): digest}
-    printings = {card["uuid"]: card for card in data["cards"]}
-    if absent := sorted(set(BOOSTERS[code]) - data["booster"].keys()):
-        raise SystemExit(
-            f"{code}: MTGJSON has no {', '.join(absent)} booster (it has "
-            f"{', '.join(sorted(data['booster']))}). Without an Arena booster, point "
-            'both products in BOOSTERS at the paper one, e.g. ("play", "play"), and '
-            "record Arena departures in OVERRIDES / VARIANT_SHARES, citing Draftmancer "
-            "src/BoosterFactory.ts or the MTG Arena drop rates; check them against "
-            "17Lands with scripts/cards/validate_collation.py."
-        )
-    for aux in data["booster"][BOOSTERS[code][0]]["sourceSetCodes"]:
-        if aux.upper() == code.upper():
-            continue
-        aux_payload, aux_digest = fetch(aux)
-        files[aux.upper()] = aux_digest
-        printings.update({card["uuid"]: card for card in aux_payload["data"]["cards"]})
+def arena_names(booster: dict, printings: dict) -> dict[str, str]:
+    """Oracle ID to the front-face name printed on the Arena booster's card."""
+    names: dict[str, str] = {}
+    for sheet in booster["sheets"].values():
+        for uuid in sheet["cards"]:
+            card = printings[uuid]
+            oid = card["identifiers"]["scryfallOracleId"]
+            printed = card.get("printedName") or card.get("flavorName") or card["name"]
+            name = printed.split(" // ")[0]
+            if names.setdefault(oid, name) != name:
+                raise ValueError(
+                    f"{card['name']}: Arena printings are named both "
+                    f"{names[oid]!r} and {name!r}"
+                )
+    return names
 
-    by_name = {name: data["booster"][name] for name in BOOSTERS[code]}
+
+def build_set(code: str) -> dict:
+    labels = ("paper", "arena")
+    arena_set = ARENA_SET.get(code, code)
+    payloads: dict[str, dict] = {}
+    files: dict[str, str] = {}
+    printings: dict[str, dict] = {}
+
+    def load(set_code: str) -> dict:
+        key = set_code.upper()
+        if key not in payloads:
+            payloads[key], files[key] = fetch(set_code)
+            printings.update(
+                {card["uuid"]: card for card in payloads[key]["data"]["cards"]}
+            )
+        return payloads[key]
+
+    boosters_in = {}
+    for label, set_code, name in zip(labels, (code, arena_set), BOOSTERS[code]):
+        available = load(set_code)["data"]["booster"]
+        if absent := sorted({name} - available.keys()):
+            raise SystemExit(
+                f"{code}: MTGJSON has no {', '.join(absent)} booster (it has "
+                f"{', '.join(sorted(available))}). Without an Arena booster, point "
+                'both products in BOOSTERS at the paper one, e.g. ("play", "play"), '
+                "and record Arena departures in OVERRIDES / VARIANT_SHARES, citing "
+                "Draftmancer src/BoosterFactory.ts or the MTG Arena drop rates; check "
+                "them against 17Lands with scripts/cards/validate_collation.py."
+            )
+        booster = available[name]
+        for aux in booster["sourceSetCodes"]:
+            load(aux)
+        boosters_in[label] = booster
+
     sheet_keys = {
         (code, label, sheet)
-        for label, name in zip(("paper", "arena"), BOOSTERS[code])
-        for sheet in by_name[name]["sheets"]
+        for label, booster in boosters_in.items()
+        for sheet in booster["sheets"]
     }
     unmatched = sorted(key for key in OVERRIDES.keys() - sheet_keys if key[0] == code)
     if unmatched:
@@ -258,7 +305,7 @@ def build_set(code: str) -> dict:
     # carry another rarity, so weigh only printings a sheet draws.
     rarity_weight: dict[str, Counter] = defaultdict(Counter)
     oracle: dict[str, dict] = {}
-    for booster in by_name.values():
+    for booster in boosters_in.values():
         for sheet in booster["sheets"].values():
             for uuid, weight in sheet["cards"].items():
                 card = printings[uuid]
@@ -285,6 +332,7 @@ def build_set(code: str) -> dict:
         {
             "oracle_id": oid,
             "name": oracle[oid]["name"].split(" // ")[0],
+            # A tie goes to the rarity counted first: the paper printing's.
             "rarity": rarity_weight[oid].most_common(1)[0][0],
             "colors": "".join(sorted(oracle[oid].get("colors", []))),
             "is_basic": "Basic" in oracle[oid].get("supertypes", []),
@@ -292,20 +340,30 @@ def build_set(code: str) -> dict:
         }
         for oid in order
     ]
+    if arena_set != code:
+        names = arena_names(boosters_in["arena"], printings)
+        for card in cards:
+            name = names.get(card["oracle_id"], card["name"])
+            if name != card["name"]:
+                card["arena_name"] = name
 
     boosters = {}
-    for label, name in zip(("paper", "arena"), BOOSTERS[code]):
-        boosters[label] = build_booster(code, label, by_name[name], printings, index)
+    for label, name in zip(labels, BOOSTERS[code]):
+        boosters[label] = build_booster(
+            code, label, boosters_in[label], printings, index
+        )
         boosters[label]["mtgjson"] = name
     if signature(boosters["arena"]) == signature(boosters["paper"]):
         boosters["arena"] = "paper"
 
+    meta = payloads[code.upper()]["meta"]
     return {
         "schema_version": 1,
         "set": code,
+        **({"arena_set": arena_set} if arena_set != code else {}),
         "source": {
-            "mtgjson_version": payload["meta"]["version"],
-            "mtgjson_date": payload["meta"]["date"],
+            "mtgjson_version": meta["version"],
+            "mtgjson_date": meta["date"],
             "files": dict(sorted(files.items())),
         },
         "cards": cards,
@@ -478,7 +536,9 @@ def build_booster(code, label, booster, printings, index) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--set", action="append", dest="sets")
+    parser.add_argument(
+        "--set", type=str.lower, choices=sorted(BOOSTERS), action="append", dest="sets"
+    )
     args = parser.parse_args()
     if unmatched := sorted(key for key in OVERRIDES if key[0] not in BOOSTERS):
         raise SystemExit(f"OVERRIDES entries match no set: {unmatched}")

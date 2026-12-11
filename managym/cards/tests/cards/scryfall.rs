@@ -318,7 +318,7 @@ fn every_vow_definition_is_in_the_vow_booster_pool() {
 
 #[test]
 fn non_limited_products_and_unflagged_sets_have_no_booster_index() {
-    for set in ["acr", "plst", "spg", "tle", "msh"] {
+    for set in ["acr", "plst", "spg", "tle"] {
         assert!(
             cards_printed_in(set).is_some(),
             "missing printings for {set}"

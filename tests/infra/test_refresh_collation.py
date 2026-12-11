@@ -167,6 +167,76 @@ def test_card_weights_reject_unmatched_names(card_weights):
         )
 
 
+def test_arena_set_booster_is_read_from_that_sets_files(monkeypatch):
+    def card(uuid, name, rarity, **extra):
+        return {
+            "uuid": uuid,
+            "name": name,
+            "identifiers": {"scryfallOracleId": name},
+            "rarity": rarity,
+            "types": ["Creature"],
+            **extra,
+        }
+
+    def booster(cards, sources):
+        return {
+            "sourceSetCodes": sources,
+            "sheets": {"s": {"cards": dict.fromkeys(cards, 1)}},
+            "boosters": [{"contents": {"s": 1}, "weight": 1}],
+        }
+
+    def payload(cards, **boosters):
+        meta = {"version": "v", "date": "d"}
+        return {"meta": meta, "data": {"cards": cards, "booster": boosters}}
+
+    files = {
+        "spm": payload(
+            [card("p1", "Hero", "common")], play=booster(["p1", "p2"], ["MAR", "SPM"])
+        ),
+        "mar": payload([card("p2", "Bonus", "mythic")]),
+        "om1": payload(
+            [card("a1", "Hero", "common", printedName="Omen // Back")],
+            arena=booster(["a1", "a2"], ["OM1", "OMB"]),
+        ),
+        "omb": payload([card("a2", "Bonus", "rare")]),
+    }
+    monkeypatch.setattr(
+        refresh_collation, "fetch", lambda code: (files[code.lower()], code.upper())
+    )
+
+    result = refresh_collation.build_set("spm")
+
+    assert result["arena_set"] == "om1"
+    assert list(result["source"]["files"]) == ["MAR", "OM1", "OMB", "SPM"]
+    cards = {entry["name"]: entry for entry in result["cards"]}
+    assert cards["Hero"]["arena_name"] == "Omen"
+    assert "arena_name" not in cards["Bonus"]
+    # The paper printing wins a rarity tie.
+    assert cards["Bonus"]["rarity"] == "mythic"
+
+
+def test_arena_printings_of_one_card_must_share_a_name():
+    printings = {
+        uuid: {
+            "name": "Hero",
+            "identifiers": {"scryfallOracleId": "hero"},
+            "flavorName": name,
+        }
+        for uuid, name in [("a", "One"), ("b", "Two")]
+    }
+    with pytest.raises(ValueError, match="named both 'One' and 'Two'"):
+        refresh_collation.arena_names(
+            {"sheets": {"s": {"cards": {"a": 1, "b": 1}}}}, printings
+        )
+
+
+def test_validator_reads_arena_sets_under_their_own_event_and_names():
+    assert validate_collation.source_url("spm").endswith(".OM1.PickTwoDraft.csv.gz")
+    assert validate_collation.source_url("msh").endswith(".MSH.PremierDraft.csv.gz")
+    collation = {"cards": [{"name": "Hero", "arena_name": "Omen"}]}
+    assert validate_collation.canonical_names(collation)["Omen"] == "Hero"
+
+
 def _paper_only(monkeypatch, boosters: tuple[str, str]) -> None:
     """MTGJSON data for a set that ships `play` and no Arena booster."""
     card = {

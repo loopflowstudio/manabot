@@ -691,6 +691,7 @@ def test_numerical_failure_keeps_previous_policy_and_private_diagnostics(
         rng: np.random.Generator,
         *,
         targets: BatchTargets | None = None,
+        row_cohorts: np.ndarray | None = None,
     ) -> UpdateDiagnostics:
         raise NumericalError(
             "fixture_nonfinite", {"values": torch.tensor([float("nan")])}

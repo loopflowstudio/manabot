@@ -177,7 +177,7 @@ None
   `collation_target_mismatch` fail in `## Problems` (exit status 1) only for
   sets in `CLOSED_LIMITED_SETS` (`eoe`, `fdn`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tmt`, `vow`) or
   sets explicitly claiming closure with `--close <set>`. Sets still in progress
-  (such as `fin` or `msh`) report the same lines under
+  (such as `fin`, `msh`, or `spm`) report the same lines under
   `## Collation status (informational)` and exit 0:
   - `missing_collation: <set>` — no checked-in collation file exists. A set is
     not Limited-complete until its collation is generated.
@@ -355,7 +355,10 @@ Checked-in per-set Play and Draft Booster tables live under
 `managym.format.BoosterCollation` ([Opening booster packs](../../../../docs/deck-building.md#opening-booster-packs)).
 Each file stores booster-scoped card metadata (`oracle_id`, booster-printing
 rarity, colors, `is_basic`, `is_land`) and exactly two booster definitions,
-`paper` and `arena` (`arena: "paper"` when the two collapse identically). Card
+`paper` and `arena` (`arena: "paper"` when the two collapse identically). A set
+Arena released under another code (`ARENA_SET` in
+`scripts/cards/refresh_collation.py`) also records `arena_set`, plus
+`arena_name` on each card Arena renamed. Card
 admission joins `oracle_id -> key` through `managym/cards/src/printings/<set>.tsv`.
 Each row stores the definition key, Oracle ID, reprint sets and uncollated
 booster sets. Set lists use spaces, and `-` marks an empty list.
@@ -364,16 +367,17 @@ booster sets. Set lists use spaces, and `-` marks an empty list.
 files alone.
 For collated sets, the engine reads booster membership from the collation JSON.
 
-Rebuild a collation from the pinned MTGJSON v5 snapshot:
+Rebuild one or more collations from the pinned MTGJSON v5 snapshot:
 
 ```sh
-uv run python scripts/cards/refresh_collation.py --set tla
+uv run python scripts/cards/refresh_collation.py --set msh --set spm
 ```
 
 The generator checks each download's `meta.version` against `MTGJSON_VERSION`
 before caching it under `.cache/mtgjson/<version>/`. Each generated set records
 its source version, date, and file hashes. If the live snapshot has changed,
-supply the pinned files or bump the pin before regenerating.
+supply the pinned files or bump the pin before regenerating. A new bonus sheet
+name goes in `BONUS_SHEETS` in `scripts/cards/limited_sheets.py`.
 
 When Arena observations or publisher evidence disagree with MTGJSON, cite the
 evidence beside the `(set, "paper" | "arena", sheet)` entry in `OVERRIDES`
@@ -411,16 +415,20 @@ the frozen 10,000-pack 17Lands sample (`validate_collation.py` discovers sets
 from `managym/cards/src/collation/*.json`):
 
 ```sh
-uv run python -m scripts.cards.validate_collation --table --set tla --set fra
+uv run python -m scripts.cards.validate_collation --table --set msh --set spm
 ```
 
 The table reports rarity mix, mythic rate, basics, lands, bonus cards, and
 five-color common coverage. Offline tests also compare each card's copies per
 pack and the rates of commons grouped by color count. A column can reach `|z|`
 between 2 and 3 through sampling variance. Check a larger 17Lands sample
-before adjusting a weight. Use `--refresh` to cache the source under
-`.cache/17lands/` and rebuild the histograms and per-card counts in
-`tests/fixtures/collation/17lands_p1p1_sample.json`.
+before adjusting a weight. `spm`'s five-color column is expected to fail: opened
+packs always cover all five common colors, while 219 of 59,587 unopened OM1
+packs do not, nearly all with a bonus card and six non-land commons. Use
+`--refresh` to cache the source under `.cache/17lands/` and rebuild the
+histograms and per-card counts in
+`tests/fixtures/collation/17lands_p1p1_sample.json`; with `--set`, other sets'
+samples stay as they are.
 
 Run the offline collation guards (no network required) from the repository root
 after rebuilding the native extension:

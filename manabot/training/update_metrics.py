@@ -20,6 +20,8 @@ type MetricRow = dict[str, MetricValue]
 # the GameSettingCount rows of the same games.
 OUTCOME_TABLE = "self_play_outcomes"
 GAME_SETTINGS_TABLE = "training_game_settings"
+# One row per (cohort, opponent) of each progress probe.
+PROGRESS_PROBE_TABLE = "progress_probe"
 # Update-zero tables describing a learner's corpus (`manabot.training.corpus`):
 # each resolved deck entry's cards, and the facts that hold for the whole run.
 DECK_TABLE = "training_deck_cards"
