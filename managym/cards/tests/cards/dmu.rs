@@ -549,11 +549,7 @@ fn leaf_crowned_visionary_pumps_other_elves_only() {
 /// the Visionary has left the battlefield in response.
 #[test]
 fn leaf_crowned_visionary_trigger_pays_after_it_left_the_battlefield() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::card_of,
-        play::cast,
-    };
+    use crate::support::{game::five_color_setup, inspect::card_of, play::cast};
     use managym::state::zone::ZoneType;
 
     let mut s = five_color_setup(&["Leaf-Crowned Visionary", "Llanowar Elves"]);
@@ -566,8 +562,14 @@ fn leaf_crowned_visionary_trigger_pays_after_it_left_the_battlefield() {
     s.pass_priority();
     s.pass_priority();
     let hand = s.zone_size(0, ZoneType::Hand);
-    crate::support::play::choose(&mut s, |a| matches!(a, managym::agent::action::Action::PayCost { .. }));
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::PayCost { .. })
+    });
     crate::support::play::pay_rest(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-    assert_eq!(s.game().state.stack_objects.len(), 1, "the Elf spell is still pending");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the Elf spell is still pending"
+    );
 }

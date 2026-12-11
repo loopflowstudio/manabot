@@ -710,3 +710,44 @@ fn painters_servant_color_loses_to_a_later_set_colors_effect() {
         "a later Layer 5 set-colors effect overwrites the earlier Servant color (CR 613.7): {colors:?}"
     );
 }
+
+/// XMage #6487: a spell on the stack is the chosen color only while the
+/// Servant is out; with it gone in response, the spell is its printed red
+/// again (CR 611.3a).
+#[test]
+fn painters_servant_spell_on_the_stack_loses_its_color_when_the_servant_leaves() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::card_of,
+        play::{cast_card, target_opponent},
+    };
+    use managym::state::{mana::Color, permanent::ValueChoice, zone::ZoneType};
+    let mut s = five_color_setup(&["Painter's Servant", "Lightning Bolt"]);
+    let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    s.game_mut().state.permanents[servant]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+
+    let stacked = |s: &crate::support::game::Scenario| {
+        managym::agent::observation::Observation::new(s.game(), [])
+            .stack_objects
+            .iter()
+            .map(|object| object.colors.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        stacked(&s),
+        vec![Some(vec!["Blue".to_string(), "Red".to_string()])]
+    );
+
+    let object = card_of(&s, servant);
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(stacked(&s), vec![None]);
+}

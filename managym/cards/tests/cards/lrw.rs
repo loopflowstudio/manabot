@@ -717,7 +717,8 @@ fn mistbind_clique_championing_a_token_returns_nothing() {
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Faerie Rogue Token").len(),
+        s.battlefield_permanents_named(0, "Faerie Rogue Token")
+            .len(),
         1
     );
     enter_champion(&mut s, "Mistbind Clique");

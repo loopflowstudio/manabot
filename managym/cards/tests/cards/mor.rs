@@ -349,7 +349,8 @@ fn bitterblossom_loses_the_last_life_and_still_makes_its_token() {
     settle(&mut s);
     assert_eq!(s.game().state.players[0].life, 0);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Faerie Rogue Token").len(),
+        s.battlefield_permanents_named(0, "Faerie Rogue Token")
+            .len(),
         1
     );
 }
