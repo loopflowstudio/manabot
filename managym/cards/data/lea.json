@@ -269,7 +269,7 @@
         "min": 1,
         "max": "X",
         "random": true,
-        "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
       }
     ],
     "text_box": "Target player discards X cards at random."

@@ -19,11 +19,7 @@
             "per": "Object"
           },
           "program": [
-            {
-              "effect": "ForPlayer",
-              "player": "EachPlayer",
-              "effects": [{"effect": "Move", "what": {"Zone": "Hand"}, "to": "Graveyard"}]
-            },
+            {"effect": "DiscardHand", "who": "EachPlayer"},
             {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
           ]
         }

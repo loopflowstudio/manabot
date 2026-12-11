@@ -9307,3 +9307,81 @@ fn waxen_shapethief_may_enter_as_your_artifact() {
         .count();
     assert_eq!(copies, 2);
 }
+
+/// CR 701.9a: Greasewrench's two cards are one discard event of two cards,
+/// even when a replacement exiles them, and declining discards nothing.
+#[test]
+fn greasewrench_goblin_discards_two_cards_in_one_event() {
+    use crate::support::{
+        game::{
+            clear_hand, five_color_unfunded_setup, force_new_card_in_hand, put_onto_battlefield,
+        },
+        inspect::{hand, stack_text},
+        play::{activate, choose, resolve_top, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+    for (discard, exiled) in [(true, false), (true, true), (false, false)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Greasewrench Goblin",
+            "Tinybones, Pocket Nuisance",
+            "Necrodominance",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+        if exiled {
+            s.force_permanent_on_battlefield(0, "Necrodominance");
+        }
+        let goblin = put_onto_battlefield(&mut s, 0, "Greasewrench Goblin");
+        clear_hand(&mut s, 0);
+        let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let second = force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2R");
+        activate(&mut s, goblin, 0);
+        assert!(stack_text(&s).contains("Discard the chosen cards"));
+        resolve_top(&mut s);
+        if discard {
+            select_card(&mut s, first);
+            select_card(&mut s, second);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.turn.history[0].cards_discarded,
+            if discard { 2 } else { 0 }
+        );
+        assert_eq!(s.life(1), if discard { 19 } else { 20 });
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert_eq!(zone_of(&s, first) == Some(ZoneType::Hand), !discard);
+    }
+}
+
+/// CR 701.9a: Kickoff's discard is seen by discard triggers and turn history.
+#[test]
+fn kickoff_celebrations_discard_is_a_discard() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::{hand, stack_text},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&[
+        "Kickoff Celebrations",
+        "Tinybones, Pocket Nuisance",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+    clear_hand(&mut s, 0);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Kickoff Celebrations");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(stack_text(&s).contains("Discard the chosen cards"));
+    resolve_top(&mut s);
+    select_card(&mut s, fodder);
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
+    assert_eq!(s.life(1), 19);
+    assert_eq!(hand(&s, 0).len(), 2);
+}

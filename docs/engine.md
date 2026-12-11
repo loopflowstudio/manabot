@@ -1544,6 +1544,12 @@ a strict JSON serialization of `managym-state`'s types:
   - `Effect::Move.under` accepts `"Owner"` (`EntersUnder::Owner`) or
     `{"Player": <PlayerSelector>}` (`EntersUnder::Player`) and rejects
     `EntersUnder::Player(You)` (omit `"under"` for the resolving controller).
+  - Hand-to-graveyard discards must use `Effect::DiscardCards` (inside
+    `SelectCards` or `EachPlayerChooses` from `Hand`) or `Effect::DiscardHand`
+    (for whole hands), never `Effect::Move` to `Graveyard`. Inside a `Hand`
+    selection's `effects`, `Condition::Moved` and `ObjectSelector::Moved` are
+    rejected after `DiscardCards` unless an intervening `Effect::Move` writes
+    `Moved`.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -2258,19 +2264,47 @@ Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.r
 
 Player-only verbs select their player(s) directly through a `PlayerSelector`
 rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer`,
-`Discard`, `DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`,
-`MillCards`, `NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`.
-Targeted selectors infer their `TargetRequirement` automatically, so cards need
-no `Effect::TargetClause` wrapper for a single plain player target. Omit `"who"`
-on `Effect::Discard` when you discard (`"You"` is the default) and omit
-`"count"` for a single card (`1` is the default). To discard already-selected
-cards (such as after `SelectCards` on a revealed hand), use
-`Effect::DiscardCards { what }` — resolution keeps only objects currently in a
-hand (CR 701.9a) and ignores any non-hand objects:
+`Discard`, `DiscardHand`, `DrawCards`, `EachPlayerChooses`, `ExileLinked`,
+`LoseLife`, `MillCards`, `NameAndExileFromTargetPlayer`, and
+`RevealHandDiscardChosen`. Targeted selectors infer their `TargetRequirement`
+automatically, so cards need no `Effect::TargetClause` wrapper for a single
+plain player target.
+
+Three discard verbs cover hand-to-graveyard discards:
+
+- `Effect::Discard { who, count }` prompts for plain discards (omit `"who"` for
+  `"You"` and `"count"` for `1`).
+- `Effect::DiscardCards { what }` discards already-selected cards inside
+  `SelectCards` or `EachPlayerChooses` from a hand — optional, filtered,
+  up-to-N, random, or revealed-hand choices. Resolution keeps only objects
+  currently in a hand (CR 701.9a) and ignores non-hand objects.
+- `Effect::DiscardHand { who }` discards every selected player's hand together
+  in one simultaneous event.
+
+All three bind their committed discards to `ObjectSelector::CardsThisWay`
+(including cards redirected by a graveyard replacement) and never write `Moved`.
+Because `SelectCards` skips `effects` when nothing is selected, optional
+follow-ups sit directly after `DiscardCards` without an `If(Condition::Moved)`
+wrapper, and counted follow-ups read `CardsThisWay`:
 
 ```jsonc
-// Oildeep Gearhulk: discards the card selected from the target player's hand.
-{"effect": "DiscardCards", "what": "Selected"}
+// Greasewrench Goblin: discard up to two cards, then draw that many cards.
+{
+  "effect": "SelectCards",
+  "from": {"Zone": "Hand"},
+  "max": 2,
+  "effects": [
+    {"effect": "DiscardCards", "what": "Selected"},
+    {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
+  ]
+}
+```
+
+```jsonc
+// Dragon Mage: each player discards their hand in one simultaneous event,
+// then draws seven cards.
+{"effect": "DiscardHand", "who": "EachPlayer"}
+{"effect": "DrawCards", "who": "EachPlayer", "count": 7}
 ```
 
 When `Effect::Move` puts an object onto the battlefield under a specific
@@ -5044,8 +5078,8 @@ commits. Then the chosen lands go to the graveyard and the unchosen lands
 enter tapped.
 
 When Yuyan Archers enters, Scene shows that the chooser is selecting from
-their own hand. Each offered card carries the discard and conditional draw
-instructions. Declining leaves their hand and library as they were.
+their own hand. Each offered card carries the discard and draw instructions.
+Declining leaves their hand and library as they were.
 
 When Dai Li Indoctrination resolves its reveal mode, Scene links the discard
 prompt to the opponent and shows the nonland permanent filter. The reveal
