@@ -52,7 +52,17 @@ STANDARD_GAPS = [
 
 
 @pytest.fixture
-def inventory(tmp_path):
+def inventory(tmp_path, monkeypatch):
+    # ecl's Special Guests sheet shipped; keep one live Special Guests sheet
+    # keyed to the fixture's Lorwyn-dated guest printing.
+    sheets = (
+        *limited_sheets.SHEETS,
+        limited_sheets.LimitedSheet(
+            "ecl", "spg", "Special Guests", released_at="2026-01-23"
+        ),
+    )
+    monkeypatch.setattr(limited_sheets, "SHEETS", sheets)
+    monkeypatch.setattr(coverage_records, "SHEETS", sheets)
     earlier, final, fracture = "2024-01-01", "2025-06-13", "2026-10-02"
     lorwyn = "2026-01-23"
     legal = {"legalities": {"standard": "legal"}}
@@ -100,7 +110,7 @@ def inventory(tmp_path):
         bulk,
         fracture,
         {identity(15)},
-        sheets=limited_sheets.SHEETS,
+        sheets=sheets,
         collations={
             "fin": {
                 identity(1): "Hero",
@@ -555,7 +565,7 @@ def test_report_gates_only_selected_untested_cards(cards_dir, inventory, render)
     result = render("lea", bulk=None, pool=pool)
     assert "## lea — Authored set" in result
     assert render.failures == {basic}
-    render("ecl", bulk=None, pool=pool)
+    render("ecl", bulk=None, pool=pool, closed=set())
     assert not render.failures
 
 

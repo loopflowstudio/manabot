@@ -369,7 +369,9 @@ fn unnamed_tokens_are_named_for_their_subtypes() {
 
 #[test]
 fn collations_are_well_formed() {
-    const CLOSED_COLLATIONS: &[&str] = &["eoe", "fdn", "fra", "hob", "tdm", "tla", "tmt", "vow"];
+    const CLOSED_COLLATIONS: &[&str] = &[
+        "ecl", "eoe", "fdn", "fra", "hob", "tdm", "tla", "tmt", "vow",
+    ];
     let collated: BTreeSet<_> = collations().iter().map(|collation| collation.set).collect();
     assert!(CLOSED_COLLATIONS.iter().all(|set| collated.contains(set)));
     for collation in collations() {

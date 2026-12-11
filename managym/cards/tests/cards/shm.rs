@@ -567,8 +567,10 @@ fn painters_servant_color_loses_to_a_later_set_colors_effect() {
     let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
-    s.game_mut().state.permanents[servant].as_mut().unwrap().chosen =
-        Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    s.game_mut().state.permanents[servant]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
     until_end_of_turn(&mut s, ogre, Modification::SetColors([Color::Green].into()));
     s.game_mut().scenario_refresh_priority().unwrap();
     let colors = s.game().characteristics(ogre).colors.clone();
