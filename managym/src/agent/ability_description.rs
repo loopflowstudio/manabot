@@ -4479,6 +4479,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         ActivationZone::Battlefield => {}
         ActivationZone::Hand => riders.push("Activate only from your hand".into()),
         ActivationZone::Graveyard => riders.push("Activate only from your graveyard".into()),
+        ActivationZone::Exile => riders.push("Activate only if this card is exiled".into()),
     }
     if *sorcery_timing {
         riders.push("Activate only as a sorcery".into());

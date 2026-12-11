@@ -2609,7 +2609,22 @@ impl Game {
                 modification,
                 duration,
             } => {
-                let affected = self.continuous_affected(affected, frame);
+                let affected = match modification {
+                    // "That card gains '...'" for an ability that works from
+                    // another zone (CR 113.6): the card is not a permanent.
+                    Modification::GrantActivated(ability)
+                        if ability.zone != crate::state::card::ActivationZone::Battlefield =>
+                    {
+                        self.select(affected, frame)
+                            .into_iter()
+                            .filter(|&object| {
+                                self.state.zones.zone_of(object) == Some(ability.zone.zone())
+                            })
+                            .map(Affected::Object)
+                            .collect()
+                    }
+                    _ => self.continuous_affected(affected, frame),
+                };
                 if affected.is_empty() {
                     return None;
                 }

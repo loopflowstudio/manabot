@@ -2621,6 +2621,8 @@ pub enum ActivationZone {
     Battlefield,
     Hand,
     Graveyard,
+    /// CR 113.6: an ability granted to a card that works only while it is exiled.
+    Exile,
 }
 
 impl ActivationZone {
@@ -2629,6 +2631,7 @@ impl ActivationZone {
             Self::Battlefield => ZoneType::Battlefield,
             Self::Hand => ZoneType::Hand,
             Self::Graveyard => ZoneType::Graveyard,
+            Self::Exile => ZoneType::Exile,
         }
     }
 }

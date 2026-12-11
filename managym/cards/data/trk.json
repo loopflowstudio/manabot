@@ -5841,6 +5841,49 @@
     "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• Target creature gets +1/+1 and gains vigilance until end of turn.\n• Surveil 1.\n{T}: Add {G}."
   },
   {
+    "key": "trk.q_stacking_the_deck",
+    "scryfall_id": "dcbe34db-0065-4960-92b8-3ea1d336e803",
+    "name": "Q, Stacking the Deck",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Q"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            "ShuffleLibrary",
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": {
+                    "GrantActivated": {
+                      "costs": [{"cost": "ExileFromHand"}],
+                      "zone": "Exile",
+                      "mana_cost": "{0}",
+                      "restrictions": {"own_turn_only": true},
+                      "effects": [{"effect": "MayCast", "from": {"CopiesOf": "This"}}]
+                    }
+                  },
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Q enters, shuffle your library, then exile cards from the top of your library until you exile a nonland card. That nonland card gains \"Exile a card from your hand: Create a copy of this card. You may cast the copy. Activate only during your turn and only if this card is exiled.\""
+  },
+  {
     "key": "trk.qonos",
     "scryfall_id": "f1558d93-8a8a-45e0-bcdc-e6cd42f716dc",
     "name": "Qo'noS",

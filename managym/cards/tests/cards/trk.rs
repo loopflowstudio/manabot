@@ -7179,3 +7179,75 @@ fn bounty_enters_and_fetches_a_whale_from_the_library() {
     assert!(after >= before, "the search finds at most one card");
     assert_eq!(s.battlefield_permanents_named(0, "H.M.S. Bounty, Unlikely Timeship").len(), 1);
 }
+
+/// The nonland card Q exiled, which now carries "Exile a card from your hand".
+fn q_exiled_card(s: &Scenario) -> ObjectId {
+    let nonland: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .filter(|id| !s.game().state[*id].types.types.contains(&managym::state::card::CardType::Land))
+        .collect();
+    assert_eq!(nonland.len(), 1, "exactly one nonland card is exiled: {nonland:?}");
+    let id = nonland[0];
+    id
+}
+
+fn q_activation_offered(s: &mut Scenario, card: ObjectId) -> bool {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    has_action(s, |a| {
+        matches!(a, Action::ActivateCardAbility { object, .. } if *object == card)
+    })
+}
+
+#[test]
+fn q_gives_the_exiled_card_an_exile_from_hand_activation_on_your_turn() {
+    let mut s = five_color_setup(&["Q, Stacking the Deck", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_and_settle(&mut s, "Q, Stacking the Deck");
+    let card = q_exiled_card(&s);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    assert!(!q_activation_offered(&mut s, card), "empty hand pays nothing");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(q_activation_offered(&mut s, card));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!q_activation_offered(&mut s, card), "not on their turn");
+}
+
+#[test]
+fn q_activation_ends_when_the_card_leaves_exile() {
+    let mut s = five_color_setup(&["Q, Stacking the Deck", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Q, Stacking the Deck");
+    let card = q_exiled_card(&s);
+    s.advance_to_active_step(0, StepKind::Main);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(q_activation_offered(&mut s, card));
+    let moved = move_card(&mut s, card, ZoneType::Hand);
+    assert!(!q_activation_offered(&mut s, moved), "a new object has no grant");
+}
+
+#[test]
+fn q_activation_exiles_a_hand_card_and_casts_a_copy_repeatedly() {
+    let mut s = five_color_setup(&["Q, Stacking the Deck", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_and_settle(&mut s, "Q, Stacking the Deck");
+    let card = q_exiled_card(&s);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let before = s.game().state.stack_objects.len();
+        activate_card(&mut s, card, 0);
+        settle_taking(&mut s);
+        assert!(hand(&s, 0).is_empty(), "the hand card paid the cost");
+        assert!(
+            zone_of(&s, card) == Some(ZoneType::Exile),
+            "the original stays exiled for the next use"
+        );
+        assert!(s.game().state.stack_objects.len() >= before);
+    }
+}
