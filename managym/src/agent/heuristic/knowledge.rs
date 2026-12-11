@@ -1,6 +1,7 @@
 //! Compile small, typed estimates from the public card programs once per pack.
 
 use crate::state::ability::Program;
+use crate::state::permission::PlayCost;
 use std::sync::OnceLock;
 
 use crate::{
@@ -597,7 +598,9 @@ impl Effects {
                 Effect::PutTopCardsInHand { count } => self.cards += weight * *count as f32,
                 Effect::MayCast(window) => match window.from {
                     CastFrom::UntilNonland => self.cards += 1.35 * weight,
-                    CastFrom::LibraryTop if window.free => self.casts_top_free = true,
+                    CastFrom::LibraryTop if window.cost == PlayCost::WithoutPayingManaCost => {
+                        self.casts_top_free = true
+                    }
                     _ => {}
                 },
                 Effect::CreateToken {

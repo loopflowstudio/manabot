@@ -1097,7 +1097,7 @@
               "mana_value": {
                 "TotalAtMost": {"value": "TurnHistory", "who": "You", "count": "LifeGained"}
               },
-              "free": true
+              "cost": "WithoutPayingManaCost"
             }
           ]
         }
@@ -4938,7 +4938,7 @@
             {
               "effect": "MayCast",
               "from": {"ExiledWithCounter": {"counter": "dream", "owner": "You"}},
-              "free": true
+              "cost": "WithoutPayingManaCost"
             }
           ]
         }

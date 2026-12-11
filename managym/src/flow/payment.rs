@@ -14,7 +14,7 @@ use std::{
 
 use crate::{
     agent::action::{Action, AgentError},
-    cards::names::{NameFilter, NameOption, NameScope},
+    cards::names::{NameOption, NameScope},
     flow::{
         decision::{
             Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
@@ -30,14 +30,15 @@ use crate::{
     state::subtype::{canonical_subtype, creature_type_names},
     state::{
         ability::{
-            Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
-            PropertyValue,
+            CastWindow, Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector,
+            PaymentCost, Program, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, Restriction, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
+        permission::PlayCost,
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -1160,6 +1161,27 @@ impl PaymentProgress {
         }
     }
 
+    /// CR 702.94a: the miracle cost, when this optional step owes nothing and
+    /// accepting it reveals a card just drawn so it may be cast for that cost.
+    pub(crate) fn miracle_cost(&self) -> Option<&ManaCost> {
+        self.if_paid.iter().find_map(|effect| {
+            let Effect::WhenYouDo {
+                program: Program::Effects(effects),
+                ..
+            } = effect
+            else {
+                return None;
+            };
+            match effects.as_slice() {
+                [Effect::MayCast(CastWindow {
+                    cost: PlayCost::Miracle(cost),
+                    ..
+                })] => Some(cost),
+                _ => None,
+            }
+        })
+    }
+
     pub fn current(&self) -> Option<&CostComponent> {
         self.owed.first()
     }
@@ -1269,7 +1291,7 @@ impl Game {
         let scope = scope.unwrap_or(NameScope {
             start: 0,
             end: types.len(),
-            filter: NameFilter::Any,
+            filter: crate::state::card::NameFilter::Any,
         });
         Some((types, scope))
     }
@@ -2909,8 +2931,20 @@ impl Game {
                         .and_then(|id| self.state.combat.as_ref()?.defender(id));
                     self.announced_spell_mut(spell)?.sneak_defender = defender;
                 }
-                if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
-                {
+                // Like a sacrifice, a permanent chosen for exile leaves only
+                // once mana abilities are done, so it may tap for this cost
+                // first (CR 601.2g-h).
+                if matches!(component, CostComponent::Exile { .. }) && permanent.is_some() {
+                    payment
+                        .receipt
+                        .contribute(object, How::Exiled, Toward::Printed);
+                    payment.owed.remove(0);
+                } else if self.pay_cost_object(
+                    player,
+                    &mut payment.owed[0],
+                    &mut payment.receipt,
+                    object,
+                ) {
                     payment.owed.remove(0);
                 }
             }
@@ -3323,7 +3357,7 @@ impl Game {
             .map(|object| self.zone_move_proposal(object, ZoneType::Hand, Default::default()))
     }
 
-    /// The chosen returns, discards and graveyard exiles the payment has not yet
+    /// The chosen returns, discards and exiles the payment has not yet
     /// done (CR 601.2h); `announced_cost_batch` adds the chosen sacrifices.
     /// A chosen card that has left its zone since is no longer the object
     /// chosen (CR 400.7): the cost can't be paid.
@@ -3337,6 +3371,13 @@ impl Game {
         }
         let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
         events.extend(self.blight_counter_events(player, &payment.receipt));
+        events.extend(
+            payment
+                .receipt
+                .contributed(How::Exiled, Toward::Printed)
+                .filter(|object| self.state.permanent_of(*object).is_some())
+                .map(|object| self.zone_move_proposal(object, ZoneType::Exile, Default::default())),
+        );
         for object in payment.receipt.paid_as(How::Discarded) {
             if !self.state.zones.is_latest(object)
                 || self.state.zones.zone_of(object) != Some(ZoneType::Hand)

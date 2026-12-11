@@ -1,3 +1,4 @@
+use crate::state::card::NameFilter;
 use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // action.rs
 // Player action computation and action space construction.
@@ -391,6 +392,14 @@ impl Game {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
+            // CR 702.94a. Neither offer names the card: a declined reveal
+            // leaves no label an opponent could read it from.
+            Action::PayCost { .. } if self.pending_miracle_cost().is_some() => {
+                Some("Reveal for miracle".into())
+            }
+            Action::Decline { .. } if self.pending_miracle_cost().is_some() => {
+                Some("Don't reveal".into())
+            }
             Action::PayCost { .. } => match &self.pending_choice {
                 Some(PendingChoice::FreeCastChoice { .. }) => {
                     Some("Cast without paying its mana cost".into())
@@ -590,11 +599,13 @@ impl Game {
                             self.state[*object_id].name
                         )),
 
-                        Decision::CastDuringResolution { offer, .. } => Some(if offer.free {
-                            format!("Cast {name} without paying its mana cost")
-                        } else {
-                            format!("Cast {name}")
-                        }),
+                        Decision::CastDuringResolution { offer, .. } => {
+                            Some(if offer.cost == PlayCost::WithoutPayingManaCost {
+                                format!("Cast {name} without paying its mana cost")
+                            } else {
+                                format!("Cast {name}")
+                            })
+                        }
                         Decision::SelectObjects { .. } => Some(format!("Select {name}")),
                         Decision::OpponentSplitsRevealed { .. } => Some(format!("Choose {name}")),
                         Decision::OrderLibrary { end, .. } => Some(format!(
@@ -957,12 +968,11 @@ impl Game {
             Some(Decision::NameCard { names, scope, .. }) => match names.option(*scope, mode)? {
                 NameOption::Group(group) => {
                     let [first, last] = names.bounds(group);
-                    let label = if group.artifact_only() {
-                        "Artifact names"
-                    } else if group.nonland_only() {
-                        "Nonland names"
-                    } else {
-                        "Names"
+                    let label = match group.filter {
+                        NameFilter::Any => "Names",
+                        NameFilter::ArtifactOnly => "Artifact names",
+                        NameFilter::Nonland => "Nonland names",
+                        NameFilter::Land => "Land names",
                     };
                     Some(format!(
                         "{label} {} through {}",
@@ -2667,7 +2677,7 @@ mod identity_tests {
                 player,
                 spends: None,
                 offer: CastOffer {
-                    free: true,
+                    cost: PlayCost::WithoutPayingManaCost,
                     remaining: None,
                     ..CastOffer::new(OfferedCards::Objects(vec![exiled]))
                 },

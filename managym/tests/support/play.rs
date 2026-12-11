@@ -370,6 +370,7 @@ pub fn choose_entry_value(s: &mut Scenario, value: &str) {
                     .label
                     .strip_prefix("Names ")
                     .or_else(|| offer.label.strip_prefix("Nonland names "))
+                    .or_else(|| offer.label.strip_prefix("Land names "))
                     .or_else(|| offer.label.strip_prefix("Artifact names "))
                     .or_else(|| offer.label.strip_prefix("Types "));
                 range

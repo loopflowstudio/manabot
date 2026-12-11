@@ -1,4 +1,4 @@
-use crate::permission::{LeaveStack, PlayDuration, PlayTerms};
+use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -2826,6 +2826,8 @@ pub enum EffectValue {
     /// Counters actually removed by this scope's `RemoveCounters`
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
+    /// Coins that came up heads in the scope's latest flip (CR 705.1).
+    CoinsHeads,
     /// Spells and abilities actually countered by this scope's latest
     /// `Counter` instruction (CR 701.6a, b).
     CounteredThisWay,
@@ -4068,9 +4070,10 @@ pub struct CastWindow {
     /// "Any number of spells"; otherwise one.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub any_number: bool,
-    /// "Without paying its mana cost" (CR 118.9); otherwise the caster pays.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub free: bool,
+    /// What the spells cost: their own mana cost, nothing, or a stated mana
+    /// cost in its place (CR 118.9).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub cost: PlayCost,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: LeaveStack,
     /// Instructions that run when the window closes with nothing cast
@@ -4097,7 +4100,7 @@ impl CastWindow {
             predicate: CardPredicate::default(),
             mana_value: None,
             any_number: false,
-            free: false,
+            cost: PlayCost::Normal,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
             spending: None,
@@ -4108,7 +4111,10 @@ impl CastWindow {
 
     /// The same window without paying mana costs.
     pub fn free(self) -> Self {
-        Self { free: true, ..self }
+        Self {
+            cost: PlayCost::WithoutPayingManaCost,
+            ..self
+        }
     }
 }
 
@@ -4126,7 +4132,7 @@ impl CastWindow {
 pub enum CastFrom {
     Hand,
     Graveyard,
-    /// The exact cards `what` names, still in a graveyard or in exile.
+    /// The exact cards `what` names, still in a hand, a graveyard or exile.
     Objects(ObjectSelector),
     /// Copies of the exiled cards `what` names, made in exile as the
     /// instruction begins (CR 707.12).
@@ -4557,6 +4563,12 @@ pub enum Effect {
     ChooseValue {
         kind: crate::card::ValueChoiceKind,
         effects: Vec<Effect>,
+    },
+    /// The permanents `on` names remember the value the enclosing
+    /// `ChooseValue` chose, as the chosen value their own abilities refer to
+    /// (CR 607.2d).
+    RememberChoice {
+        on: ObjectSelector,
     },
     /// Reveal the `from` cards; an opponent chooses `count` of them (all of
     /// them when fewer). `effects` run in a child scope where `Selected`
@@ -5047,11 +5059,14 @@ pub enum Effect {
     AddCounterOfEachKind {
         what: ObjectSelector,
     },
-    /// The controller flips a coin (CR 705.1). Calling heads or tails is
-    /// symmetric while nothing cares which face lands, so the flip is one
-    /// fair draw from the game's random source; a following
-    /// `Condition::WonFlip` reads whether the controller won it.
-    FlipCoin,
+    /// The controller flips `count` coins as one instruction (CR 705.1,
+    /// 705.3), each one fair draw from the game's random source. A following
+    /// `EffectValue::CoinsHeads` counts the heads. Calling a flip is
+    /// symmetric, so `Condition::WonFlip` reads heads as the won flip
+    /// (CR 705.2).
+    FlipCoins {
+        count: u8,
+    },
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
     /// Put the top `count` cards of the controller's library into their
@@ -6680,7 +6695,8 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::RememberChoice { .. }
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopySpell { .. }
@@ -6845,7 +6861,8 @@ impl Effect {
             | Self::SeparatePiles { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::RememberChoice { .. }
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7022,7 +7039,8 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::RememberChoice { .. }
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7070,6 +7088,7 @@ impl Effect {
             Effect::SelectObjects { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::AddCounterOfEachKind { what: selector }
+            | Effect::RememberChoice { on: selector }
             | Effect::AddSpellEntryCounters {
                 spell: selector, ..
             }
@@ -7181,7 +7200,7 @@ impl Effect {
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Proliferate
-            | Self::FlipCoin
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7319,7 +7338,8 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::RememberChoice { .. }
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7606,7 +7626,8 @@ impl Effect {
             | Self::Scry { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::RememberChoice { .. }
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
@@ -8476,6 +8497,7 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
+            | Self::CoinsHeads
             | Self::CounteredThisWay
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
@@ -8517,6 +8539,7 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
+            | Self::CoinsHeads
             | Self::CounteredThisWay
             | Self::StationAmount => Needs::FRAME,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,

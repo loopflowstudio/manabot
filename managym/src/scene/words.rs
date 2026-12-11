@@ -76,6 +76,7 @@ scene_words!(AskTerm {
     Order => field("order"),
     Revealed => field("revealed"),
     X => field("x"),
+    Miracle => variant("PlayCost::Miracle"),
     Behold => variant("CostComponent::Behold"),
     Blight => variant("CostComponent::Blight"),
     ExileFromHand => variant("CostComponent::ExileFromHand"),

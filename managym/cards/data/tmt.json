@@ -2799,7 +2799,13 @@
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
           "intervening_if": {"if": "PermanentLeftThisTurn", "who": "You"},
-          "program": [{"effect": "MayCast", "from": {"ExiledWithSource": {}}, "free": true}]
+          "program": [
+            {
+              "effect": "MayCast",
+              "from": {"ExiledWithSource": {}},
+              "cost": "WithoutPayingManaCost"
+            }
+          ]
         }
       }
     ],

@@ -1025,7 +1025,8 @@ effect_variants! {
     SeparatePiles,
     Proliferate,
     AddCounterOfEachKind,
-    FlipCoin,
+    RememberChoice,
+    FlipCoins,
     Surveil,
     RevealLibraryTop,
     PutTopCardsInHand,
@@ -1322,7 +1323,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AddCounterOfEachKind {
             what: ObjectSelector::This,
         },
-        Effect::FlipCoin,
+        Effect::RememberChoice {
+            on: ObjectSelector::This,
+        },
+        Effect::FlipCoins { count: 1 },
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
@@ -2256,6 +2260,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Serpent of the Pass",
             "tla",
             "serpent_of_the_pass_is_cheaper_per_graveyard_spell_and_flashes_with_three_lessons",
+        ),
+        StaticAbility::CardsInHandHaveMiracle { .. } => witnessed(
+            "StaticAbility::CardsInHandHaveMiracle",
+            Seen::Actions("the first card drawn each turn is offered a reveal"),
+            "Lorehold, the Historian",
+            "sos",
+            "lorehold_miracle_reveals_before_the_second_draw_and_casts_for_two",
         ),
         StaticAbility::Foretell(_) => witnessed(
             "StaticAbility::Foretell",

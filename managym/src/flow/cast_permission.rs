@@ -186,7 +186,10 @@ impl PlayPermission<'_> {
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
-            PlayCost::Mana(cost) | PlayCost::Sneak(Some(cost)) | PlayCost::BeamMeUp(cost) => {
+            PlayCost::Mana(cost)
+            | PlayCost::Miracle(cost)
+            | PlayCost::Sneak(Some(cost))
+            | PlayCost::BeamMeUp(cost) => {
                 Some(cost.clone())
             }
             PlayCost::Sneak(None) => spell.sneak_cost().cloned(),
