@@ -7757,6 +7757,41 @@ fn new_way_forward_prevents_only_the_next_damage() {
     assert_eq!(s.life(0), 19, "regular damage is not prevented");
 }
 
+/// XMage `NewWayForwardTest`: damage the chosen source deals to a blocker is
+/// not damage to you, so it neither prevents nor uses up the shield.
+#[test]
+fn new_way_forward_is_not_used_up_by_damage_to_a_blocker() {
+    let mut s = five_color_setup(&SHIELD_DECK);
+    let ace = s.force_permanent_on_battlefield(1, "Fencing Ace");
+    clear_summoning_sickness(&mut s, ace);
+    s.force_permanent_on_battlefield(0, "Gigantic Big Bear");
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            if s.game().state.turn.active_player == PlayerId(1) {
+                break;
+            }
+            s.decline_attack();
+        } else {
+            s.pass_priority();
+        }
+    }
+    attack_with(&mut s, ace);
+    if s.action_space().player == Some(PlayerId(1)) {
+        s.pass_priority();
+    }
+    let source = s.game().state.permanents[ace].as_ref().unwrap().object;
+    new_way_forward_against(&mut s, source);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    s.declare_block();
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    assert_eq!(s.life(0), 20, "the blocker took the damage, not you");
+    assert_eq!(s.life(1), 20, "the shield was never used, so nothing was paid back");
+    assert_eq!(s.game().state.effects.iter().count(), 1, "the shield remains");
+}
+
 /// CR 603.12, 702.15b: the reflexive damage comes from New Way Forward, not
 /// the prevented source, so the lifelink creature's controller gains nothing.
 #[test]
