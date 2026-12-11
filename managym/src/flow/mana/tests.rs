@@ -1,4 +1,3 @@
-use crate::state::ability::Modes;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TriggerSubject;
 mod manual_payment;
@@ -515,6 +514,32 @@ fn forests(count: usize) -> PaymentModel<'static> {
 
 fn pay(text: &str) -> Obligation {
     Obligation::mana(ManaCost::parse(text))
+}
+
+#[test]
+fn matcher_counts_repeated_pips_across_costs_and_life_substitutions() {
+    use super::Demand;
+    use crate::state::mana::Color;
+
+    let obligations = [pay("U"), pay("{U/P}{U/P}")];
+    let pool = Mana::parse("U");
+    let payable = |life| {
+        Demand::new(
+            life_budget(life),
+            &obligations,
+            SourcePolicy::All,
+            Color::Blue.bit(),
+        )
+        .unwrap()
+        .without_taps(&pool)
+    };
+    assert_eq!(payable(4), Some(true));
+    assert_eq!(payable(3), None);
+
+    // Each tier fits its printed value, but the combined demand exceeds
+    // the concrete pool's per-class capacity even when all pips merge.
+    let oversized = [pay("200"), pay("56")];
+    assert!(Demand::new(life_budget(20), &oversized, SourcePolicy::All, 0).is_none());
 }
 
 #[test]

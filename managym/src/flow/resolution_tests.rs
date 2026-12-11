@@ -3307,6 +3307,36 @@ fn cost_effect_completion_retains_output_and_parent_payment_across_choices() {
     assert_eq!(game.state.deterministic_hash(), after_sacrifice);
 }
 
+/// A library reveal names one appearance, even if another watched card
+/// shares its census bit or the same appearance occurs at multiple indices.
+#[test]
+fn a_library_reveal_names_every_watched_occurrence_of_only_that_object() {
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let library: Vec<_> = [PlayerId(0), PlayerId(1)]
+        .into_iter()
+        .flat_map(|player| game.library_from_top(player))
+        .collect();
+    let (shown, hidden) = library
+        .iter()
+        .find_map(|&a| {
+            library
+                .iter()
+                .find(|b| a.slot().abs_diff(b.slot()) == 64)
+                .map(|&b| (a, b))
+        })
+        .expect("two library slots sharing their low six bits");
+
+    game.reveal_cards(&[shown]);
+    for count in [3, 19, 66] {
+        let mut watch = vec![hidden; count];
+        watch[0] = shown;
+        watch[count - 1] = shown;
+        for (object, named) in game.object_references(&watch) {
+            assert_eq!(named, object == shown);
+        }
+    }
+}
+
 /// A player who ordered the top of their own library knows that order until
 /// a draw, shuffle or move disturbs it: no sampled world may contradict it.
 #[test]
@@ -8056,6 +8086,36 @@ fn snapshot_shuffle_preserves_a_declined_library_cast() {
     checked_command(&mut game, Action::Decline { player: owner });
     game.shuffle_unseen_libraries(12);
     assert_eq!(game.library_top_objects(owner, 1), [object]);
+}
+
+#[test]
+fn daybound_on_a_detached_face_and_its_temporary_copy_establishes_day() {
+    use crate::state::ability::DayNight;
+
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = fixture(player);
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].keywords.insert(Keyword::Daybound);
+    let mut printed = game.clone();
+    assert!(printed.sync_day_night());
+    assert_eq!(printed.state.turn.day_night, Some(DayNight::Day));
+
+    let copied = game.copiable_values(object);
+    game.move_object(object, ZoneType::Graveyard);
+    let land = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    assert!(!game.sync_day_night());
+    assert_eq!(game.state.turn.day_night, None);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(land).unwrap()],
+        Modification::Copy(copied.into()),
+        EffectDuration::EndOfTurn,
+    );
+    game.sync_day_night();
+    assert_eq!(game.state.turn.day_night, Some(DayNight::Day));
 }
 
 #[test]

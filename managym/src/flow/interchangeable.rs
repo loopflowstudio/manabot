@@ -13,6 +13,7 @@
 //! destructure every live rules struct without `..`, so adding a new
 //! id-bearing field fails to compile until it is explicitly classified.
 
+use smallvec::{smallvec, SmallVec};
 use std::{collections::BTreeMap, sync::Arc};
 
 use crate::{
@@ -75,8 +76,10 @@ pub(crate) type ActionAliases = Option<Box<[(usize, ObjectId)]>>;
 struct ReferenceCensus<'a> {
     game: &'a Game,
     watch: &'a [ObjectId],
-    /// `watch` positions sorted by object, so each walked reference costs a
-    /// binary search rather than a scan of the watch list.
+    /// A missing storage-slot bit rules out every generation in that slot.
+    /// Collisions are resolved against the full object identity.
+    watched_slots: u64,
+    /// Large watch lists index all occurrences, including duplicates.
     by_object: Vec<(ObjectId, usize)>,
     has_perm_watch: bool,
     named_mask: u64,
@@ -92,15 +95,22 @@ impl<'a> ReferenceCensus<'a> {
     }
 
     fn run_with_perm_flag(game: &'a Game, watch: &'a [ObjectId], has_perm_watch: bool) -> Self {
-        let mut by_object: Vec<(ObjectId, usize)> = watch
-            .iter()
-            .enumerate()
-            .map(|(slot, &object)| (object, slot))
-            .collect();
-        by_object.sort_unstable();
+        let watched_slots = watch.iter().fold(0, |bits, id| bits | Self::slot_bit(*id));
+        let mut by_object = Vec::new();
+        if watch.len() > FOLD_INLINE {
+            by_object.extend(
+                watch
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .map(|(slot, object)| (object, slot)),
+            );
+            by_object.sort_unstable();
+        }
         let mut census = Self {
             game,
             watch,
+            watched_slots,
             by_object,
             has_perm_watch,
             named_mask: 0,
@@ -141,7 +151,23 @@ impl<'a> ReferenceCensus<'a> {
     }
 
     #[inline]
+    fn slot_bit(object: ObjectId) -> u64 {
+        1 << (object.slot() % u64::BITS as usize)
+    }
+
+    #[inline]
     fn mark_object(&mut self, object: ObjectId) {
+        if self.watched_slots & Self::slot_bit(object) == 0 {
+            return;
+        }
+        if self.by_object.is_empty() {
+            for (i, &watched) in self.watch.iter().enumerate() {
+                if watched == object {
+                    self.named_mask |= 1u64 << i;
+                }
+            }
+            return;
+        }
         let start = self
             .by_object
             .partition_point(|&(watched, _)| watched < object);
@@ -2361,6 +2387,7 @@ fn same_characteristics_ignoring_own_grantor(
         creature_types_set: l_ct_set,
         is_legendary: l_legendary,
         is_animated: l_animated,
+        types: l_types,
         keywords: l_keywords,
         keyword_grants: l_keyword_grants,
         firebending: l_firebending,
@@ -2376,6 +2403,7 @@ fn same_characteristics_ignoring_own_grantor(
         creature_types_set: r_ct_set,
         is_legendary: r_legendary,
         is_animated: r_animated,
+        types: r_types,
         keywords: r_keywords,
         keyword_grants: r_keyword_grants,
         firebending: r_firebending,
@@ -2390,6 +2418,7 @@ fn same_characteristics_ignoring_own_grantor(
         || l_ct_set != r_ct_set
         || l_legendary != r_legendary
         || l_animated != r_animated
+        || l_types != r_types
         || l_keywords != r_keywords
         || l_keyword_grants != r_keyword_grants
         || l_firebending != r_firebending
@@ -2401,8 +2430,11 @@ fn same_characteristics_ignoring_own_grantor(
     {
         return false;
     }
-    if Arc::ptr_eq(l_details, r_details) {
+    if Arc::ptr_eq(l_details, r_details) || l_details == r_details {
         return true;
+    }
+    if l_details.static_abilities.is_empty() {
+        return false;
     }
     let CharacteristicDetails {
         mana_abilities: l_mana,
@@ -2414,7 +2446,6 @@ fn same_characteristics_ignoring_own_grantor(
         subtypes: l_subtypes,
         added_subtypes: l_added_subtypes,
         creature_types: l_creature_types,
-        types: l_types,
         ward: l_ward,
         activated_abilities: l_activated,
     } = l_details.as_ref();
@@ -2428,7 +2459,6 @@ fn same_characteristics_ignoring_own_grantor(
         subtypes: r_subtypes,
         added_subtypes: r_added_subtypes,
         creature_types: r_creature_types,
-        types: r_types,
         ward: r_ward,
         activated_abilities: r_activated,
     } = r_details.as_ref();
@@ -2440,7 +2470,6 @@ fn same_characteristics_ignoring_own_grantor(
         && l_subtypes == r_subtypes
         && l_added_subtypes == r_added_subtypes
         && l_creature_types == r_creature_types
-        && l_types == r_types
         && l_ward == r_ward
         && l_activated == r_activated
         && l_triggers.len() == r_triggers.len()
@@ -2496,13 +2525,25 @@ fn can_become_creature(view: &Characteristics) -> bool {
 /// Objects for one `ReferenceCensus`, each listed once in first-seen order.
 #[derive(Default)]
 struct WatchList {
-    objects: Vec<ObjectId>,
+    objects: SmallVec<[ObjectId; 16]>,
     slots: BTreeMap<ObjectId, usize>,
 }
 
 impl WatchList {
     /// The object's census slot, adding it on first sight.
     fn slot(&mut self, object: ObjectId) -> usize {
+        if self.slots.is_empty() {
+            if let Some(slot) = self.objects.iter().position(|&watched| watched == object) {
+                return slot;
+            }
+            let slot = self.objects.len();
+            if slot < self.objects.inline_size() {
+                self.objects.push(object);
+                return slot;
+            }
+            self.slots
+                .extend(self.objects.iter().enumerate().map(|(i, &o)| (o, i)));
+        }
         *self.slots.entry(object).or_insert_with(|| {
             self.objects.push(object);
             self.objects.len() - 1
@@ -2513,6 +2554,7 @@ impl WatchList {
 /// Candidate counts up to this are compared pairwise inline; larger sets sort
 /// by key hash first.
 const FOLD_INLINE: usize = 8;
+pub(super) type Representatives = SmallVec<[Option<usize>; FOLD_INLINE]>;
 
 /// Deterministic FNV-1a hasher (no `RandomState`): bucket order never feeds
 /// gameplay, but a fixed hash keeps runs reproducible.
@@ -2656,7 +2698,6 @@ enum FoldSubject {
 /// Cheap bucket key for foldable actions. Two actions can fold only if they
 /// share both their invariant shell and cheap subject bucket.
 type FoldKey = (ActionShell, SubjectKey);
-type FoldCandidate = (FoldKey, usize, ObjectId);
 
 /// Decompose a foldable action into its invariant shell and the subject it
 /// names. Face-down `TurnFaceUp`, library/stack targets, `ChooseMode`,
@@ -3136,14 +3177,7 @@ impl Game {
             return false;
         };
         if !Arc::ptr_eq(left_view, &right_view)
-            && left_view != &right_view
-            && (left_view.static_abilities.is_empty()
-                || !same_characteristics_ignoring_own_grantor(
-                    left_view,
-                    left_id,
-                    &right_view,
-                    right_id,
-                ))
+            && !same_characteristics_ignoring_own_grantor(left_view, left_id, &right_view, right_id)
         {
             return false;
         }
@@ -3440,8 +3474,7 @@ impl Game {
     /// survives; folded copies are returned as `(surviving_index, object)`
     /// alias pairs.
     ///
-    /// Fast path: zero heap allocations when no two foldable actions share a
-    /// cheap bucket key.
+    /// Small sets of distinct candidates return without allocating.
     pub(crate) fn fold_action_space(&self, mut space: ActionSpace) -> (ActionSpace, ActionAliases) {
         if space.actions.len() < 2
             || matches!(
@@ -3458,58 +3491,20 @@ impl Game {
 
         let allow_select_card = self.select_card_decision_allows_fold();
 
-        // Register-only fast path for 0, 1, or 2 foldable actions (the vast
-        // majority of priority prompts have `PassPriority` + 1–2 actions).
-        // Avoids zero-initializing an inline array or touching the heap.
-        let mut first: Option<FoldCandidate> = None;
-        let mut second: Option<FoldCandidate> = None;
-        let mut candidates: Vec<FoldCandidate> = Vec::new();
-        let mut has_dup = false;
-
+        let mut candidates: SmallVec<[(FoldKey, usize, ObjectId); FOLD_INLINE]> = SmallVec::new();
+        let mut needs_grouping = false;
         for (index, action) in space.actions.iter().enumerate() {
             let Some((key, object)) = self.fold_candidate(action, allow_select_card) else {
                 continue;
             };
-            let cand = (key, index, object);
-            if !candidates.is_empty() {
-                if !has_dup
-                    && candidates.len() <= FOLD_INLINE
-                    && candidates.iter().any(|(k, _, _)| *k == key)
-                {
-                    has_dup = true;
-                }
-                candidates.push(cand);
-            } else if let Some(c0) = first {
-                if let Some(c1) = second {
-                    candidates.reserve(space.actions.len());
-                    candidates.push(c0);
-                    candidates.push(c1);
-                    if !has_dup && (c0.0 == key || c1.0 == key) {
-                        has_dup = true;
-                    }
-                    candidates.push(cand);
-                } else {
-                    if c0.0 == key {
-                        has_dup = true;
-                    }
-                    second = Some(cand);
-                }
-            } else {
-                first = Some(cand);
-            }
+            // Larger sets check for duplicate keys in hash order.
+            needs_grouping = needs_grouping
+                || candidates.len() == FOLD_INLINE
+                || candidates.iter().any(|(earlier, _, _)| *earlier == key);
+            candidates.push((key, index, object));
         }
-
-        if !has_dup && candidates.len() <= FOLD_INLINE {
+        if !needs_grouping {
             return (space, None);
-        }
-
-        if candidates.is_empty() {
-            if let Some(c0) = first {
-                candidates.push(c0);
-            }
-            if let Some(c1) = second {
-                candidates.push(c1);
-            }
         }
 
         let Some(rep_of) = self.find_interchangeable_reps(candidates.len(), |i| {
@@ -3519,32 +3514,27 @@ impl Game {
             return (space, None);
         };
 
-        // Map original action index -> (representative original action index, folded object)
-        // for actions that fold into an earlier representative.
-        let mut folded_into: Vec<Option<(usize, ObjectId)>> = vec![None; space.actions.len()];
-        for (ci, rep_ci) in rep_of.into_iter().enumerate() {
-            if let Some(rep_ci) = rep_ci {
-                let (_, orig_idx, object) = candidates[ci];
-                folded_into[orig_idx] = Some((candidates[rep_ci].1, object));
-            }
-        }
-
-        // Compact surviving actions in place in emission order and remap alias
-        // indices to surviving action indices.
-        let orig_len = space.actions.len();
-        let mut new_index = vec![0usize; orig_len];
-        let mut aliases: Vec<(usize, ObjectId)> = Vec::new();
-        let mut write = 0usize;
-        for orig_idx in 0..orig_len {
-            if let Some((rep_orig_idx, object)) = folded_into[orig_idx] {
-                aliases.push((new_index[rep_orig_idx], object));
-            } else {
-                new_index[orig_idx] = write;
-                if write != orig_idx {
-                    space.actions.swap(write, orig_idx);
+        // Candidates are in emission order. Once a representative survives,
+        // its candidate slot holds its compacted action index for every alias.
+        let mut aliases = Vec::new();
+        let mut write = 0;
+        let mut next_candidate = 0;
+        for read in 0..space.actions.len() {
+            if let Some(&(_, index, object)) = candidates.get(next_candidate) {
+                if index == read {
+                    let ci = next_candidate;
+                    next_candidate += 1;
+                    if let Some(rep_ci) = rep_of[ci] {
+                        aliases.push((candidates[rep_ci].1, object));
+                        continue;
+                    }
+                    candidates[ci].1 = write;
                 }
-                write += 1;
             }
+            if write != read {
+                space.actions.swap(write, read);
+            }
+            write += 1;
         }
         space.actions.truncate(write);
         (space, Some(aliases.into_boxed_slice()))
@@ -3584,7 +3574,7 @@ impl Game {
     pub(super) fn interchangeable_permanent_reps(
         &self,
         permanents: impl Iterator<Item = Option<PermanentId>>,
-    ) -> Option<Vec<Option<usize>>> {
+    ) -> Option<Representatives> {
         let buckets: Vec<_> = permanents
             .map(|permanent| permanent.and_then(|id| self.permanent_fingerprint(id)))
             .collect();
@@ -3636,7 +3626,7 @@ impl Game {
     pub(crate) fn interchangeable_object_reps(
         &self,
         objects: &[ObjectId],
-    ) -> Option<Vec<Option<usize>>> {
+    ) -> Option<Representatives> {
         let keys: Vec<_> = objects
             .iter()
             .map(|&object| {
@@ -3659,7 +3649,7 @@ impl Game {
         &self,
         len: usize,
         item: impl Fn(usize) -> Option<(K, bool, ObjectId)>,
-    ) -> Option<Vec<Option<usize>>> {
+    ) -> Option<Representatives> {
         // Candidate indices in ascending order, partitioned into runs that
         // share a key hash; only items inside one run can share a key.
         let mut order: Vec<(u64, usize)> = Vec::new();
@@ -3672,15 +3662,15 @@ impl Game {
             }
         }
 
-        let mut cheap_group = vec![usize::MAX; len];
+        let mut membership: SmallVec<[(usize, usize); FOLD_INLINE]> =
+            smallvec![(usize::MAX, usize::MAX); len];
         let mut watch = WatchList::default();
-        let mut watch_slot = vec![usize::MAX; len];
         let mut has_perm_dup = false;
         let mut next_group = 0usize;
 
         let mut group_run = |run: &[usize]| {
             for (n, &i) in run.iter().enumerate() {
-                if cheap_group[i] != usize::MAX {
+                if membership[i].0 != usize::MAX {
                     continue;
                 }
                 let Some((key_i, is_perm, obj_i)) = item(i) else {
@@ -3688,7 +3678,7 @@ impl Game {
                 };
                 let mut group = usize::MAX;
                 for &j in &run[n + 1..] {
-                    if cheap_group[j] != usize::MAX {
+                    if membership[j].0 != usize::MAX {
                         continue;
                     }
                     let Some((key_j, _, obj_j)) = item(j) else {
@@ -3701,11 +3691,9 @@ impl Game {
                         group = next_group;
                         next_group += 1;
                         has_perm_dup |= is_perm;
-                        cheap_group[i] = group;
-                        watch_slot[i] = watch.slot(obj_i);
+                        membership[i] = (group, watch.slot(obj_i));
                     }
-                    cheap_group[j] = group;
-                    watch_slot[j] = watch.slot(obj_j);
+                    membership[j] = (group, watch.slot(obj_j));
                 }
             }
         };
@@ -3737,7 +3725,7 @@ impl Game {
             return None;
         }
 
-        let mut rep_of = vec![None; len];
+        let mut rep_of = smallvec![None; len];
         let mut any_folded = false;
         type PermRep = (usize, PermanentId, Arc<Characteristics>);
         // First permanent representative per cheap group, plus the rare
@@ -3748,11 +3736,11 @@ impl Game {
             Vec::new()
         };
         let mut extra_perm_reps: Vec<(usize, PermRep)> = Vec::new();
-        let mut card_rep: Vec<Option<usize>> = vec![None; next_group];
+        let mut card_rep: SmallVec<[Option<usize>; FOLD_INLINE]> = smallvec![None; next_group];
 
         for i in 0..len {
-            let g = cheap_group[i];
-            if g == usize::MAX || census.is_named(watch_slot[i]) {
+            let (g, slot) = membership[i];
+            if g == usize::MAX || census.is_named(slot) {
                 continue;
             }
             let Some((_, is_perm, object)) = item(i) else {
