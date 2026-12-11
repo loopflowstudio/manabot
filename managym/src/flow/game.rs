@@ -35,7 +35,7 @@ use crate::{
         turn::{DamageHistory, TurnSkips, TurnState},
     },
     state::{
-        card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId},
+        card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId, EffectiveActivation},
         game_object::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLookupError, ObjectVec, PermanentId,
             PermanentLkiLog, PermanentVec, PlayerId, Target,
@@ -657,7 +657,7 @@ pub struct ActivatedTargeting {
     pub source: ActivationSource,
     pub ability_index: usize,
     #[serde(serialize_with = "serialize_announced_ability")]
-    pub ability: Box<ActivatedAbilityDefinition>,
+    pub ability: Box<EffectiveActivation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_activation")]
@@ -757,7 +757,7 @@ impl DivisionParent {
 /// A live announcement keeps the grant provenance and linked set that catalog
 /// definitions omit.
 pub(super) fn serialize_announced_ability<S: serde::Serializer>(
-    ability: &impl Borrow<ActivatedAbilityDefinition>,
+    ability: &impl Borrow<EffectiveActivation>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     #[derive(serde::Serialize)]
@@ -768,12 +768,12 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
         #[serde(skip_serializing_if = "Option::is_none")]
         linked_set: Option<crate::state::ability::AbilitySet>,
     }
-    let definition = ability.borrow();
+    let effective = ability.borrow();
     serde::Serialize::serialize(
         &AnnouncedAbility {
-            definition,
-            acquired: definition.acquired,
-            linked_set: definition.linked_set,
+            definition: &effective.ability,
+            acquired: effective.acquired,
+            linked_set: effective.linked_set,
         },
         serializer,
     )
@@ -844,7 +844,7 @@ pub enum PendingChoice {
         source: ActivationSource,
         ability_index: usize,
         #[serde(serialize_with = "serialize_announced_ability")]
-        ability: Box<ActivatedAbilityDefinition>,
+        ability: Box<EffectiveActivation>,
         #[serde(skip_serializing_if = "Option::is_none")]
         copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     },

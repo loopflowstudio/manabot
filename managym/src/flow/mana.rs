@@ -57,8 +57,8 @@ use crate::{
             PlayerSelector,
         },
         card::{
-            mana_output_choices, ActivatedAbilityDefinition, ActivationZone, ReplacementEffect,
-            SacrificeCost, TapCost, TriggeredManaOutput,
+            mana_output_choices, ActivatedAbilityDefinition, ActivationZone, EffectiveActivation,
+            ReplacementEffect, SacrificeCost, TapCost, TriggeredManaOutput,
         },
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{
@@ -4811,7 +4811,7 @@ impl Game {
         }
     }
 
-    fn operation_tapped_return<A: Borrow<ActivatedAbilityDefinition>>(
+    fn operation_tapped_return<A: Borrow<EffectiveActivation>>(
         &self,
         operation: &Operation<A>,
     ) -> Option<TappedReturn> {
@@ -4833,7 +4833,7 @@ impl Game {
     fn announced_model(
         &self,
         player: PlayerId,
-        operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
+        operation: &Operation<impl Borrow<EffectiveActivation>>,
         help: Help,
     ) -> Option<(PaymentModel<'_>, [Option<SourceReservation>; 2], LifeCost)> {
         if let Some((_, payment, _)) = self.paying() {
@@ -6159,7 +6159,7 @@ impl Game {
     pub(crate) fn activation_payment_possible(
         &self,
         player: PlayerId,
-        payment: &Payment<impl Borrow<ActivatedAbilityDefinition> + Clone>,
+        payment: &Payment<impl Borrow<EffectiveActivation> + Clone>,
         selected_tap: Option<PermanentId>,
     ) -> bool {
         let Some(free) = self.free_tap_payment(payment) else {
@@ -6252,7 +6252,7 @@ impl Game {
     fn modeled_payment_possible(
         &self,
         player: PlayerId,
-        payment: &Payment<impl Borrow<ActivatedAbilityDefinition> + Clone>,
+        payment: &Payment<impl Borrow<EffectiveActivation> + Clone>,
         selected_tap: Option<PermanentId>,
     ) -> bool {
         let help = payment.help().for_remaining_cost(payment.mana().0);
@@ -6507,7 +6507,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
         x: u8,
     ) -> bool {
         // A waived equip cost is {0}.
@@ -6528,7 +6528,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
         x: u8,
     ) -> bool {
         let card_cost = match source {
@@ -6636,7 +6636,7 @@ impl Game {
     fn counted_activation_payable(
         &self,
         player: PlayerId,
-        operation: &Operation<impl Borrow<ActivatedAbilityDefinition> + Clone>,
+        operation: &Operation<impl Borrow<EffectiveActivation> + Clone>,
     ) -> bool {
         let Ok(owed) = self.cost_components(player, operation) else {
             return false;
@@ -6656,7 +6656,7 @@ impl Game {
         &self,
         player: PlayerId,
         cost: &ManaCost,
-        operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
+        operation: &Operation<impl Borrow<EffectiveActivation>>,
     ) -> bool {
         let Some((model, reservations, life)) =
             self.announced_model(player, operation, Help::default())

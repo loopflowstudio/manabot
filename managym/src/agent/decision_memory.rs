@@ -404,7 +404,7 @@ fn snapshot(
         printed.activated_abilities = view
             .activated_abilities
             .iter()
-            .map(public_activation)
+            .map(|ability| public_activation(&ability.ability))
             .collect();
         if !tapped {
             for ability in &view.mana_abilities {
