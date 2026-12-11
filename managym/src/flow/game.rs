@@ -988,6 +988,9 @@ pub struct TrackedState {
     /// Neither graveyard holds a card with an ability that functions there
     /// (CR 113.6k). A full scan sets it; a write that could break it clears it.
     graveyard_triggers_absent: Cell<bool>,
+    /// Upper bound on mechanics the battlefield, command zone and effect
+    /// records can supply, independent of conditions and layer order.
+    pub(super) board_features: Cell<Option<u8>>,
     /// Live permanents currently phased out (CR 702.26b); zero lets
     /// `is_phased_out` and `phase_in` short-circuit without indexing `permanents`.
     phased_out_count: u16,
@@ -1017,6 +1020,7 @@ impl TrackedState {
             history_log: self.history_log,
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
+            board_features: self.board_features.clone(),
             graveyard_triggers_absent: self.graveyard_triggers_absent.clone(),
             phased_out_count: self.phased_out_count,
             payment_sources: self.payment_sources.clone(),
@@ -1041,6 +1045,7 @@ impl TrackedState {
             history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
+            board_features: Cell::new(None),
             graveyard_triggers_absent: Cell::new(false),
             phased_out_count,
             help_taps: Default::default(),
@@ -2156,6 +2161,10 @@ impl TrackedState {
         if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
             self.revisions.graveyard_and_exile += 1;
         }
+        let supplies_rules = |zone| matches!(zone, ZoneType::Battlefield | ZoneType::Command);
+        if supplies_rules(to_zone) || from_zone.is_some_and(supplies_rules) {
+            self.board_features.set(None);
+        }
         if to_zone == ZoneType::Battlefield || from_zone == Some(ZoneType::Battlefield) {
             self.revisions.triggers += 1;
         }
@@ -2208,6 +2217,7 @@ impl Deref for TrackedState {
 
 impl TrackedState {
     fn invalidate_all(&mut self) {
+        self.board_features.set(None);
         self.transients_checked = false;
         self.graveyard_triggers_absent.set(false);
         self.revisions.characteristics += 1;

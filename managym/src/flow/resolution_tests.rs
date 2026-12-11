@@ -8053,6 +8053,36 @@ fn snapshot_shuffle_preserves_a_declined_library_cast() {
 }
 
 #[test]
+fn daybound_on_a_detached_face_and_its_temporary_copy_establishes_day() {
+    use crate::state::ability::DayNight;
+
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = fixture(player);
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].keywords.insert(Keyword::Daybound);
+    let mut printed = game.clone();
+    assert!(printed.sync_day_night());
+    assert_eq!(printed.state.turn.day_night, Some(DayNight::Day));
+
+    let copied = game.copiable_values(object);
+    game.move_object(object, ZoneType::Graveyard);
+    let land = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    assert!(!game.sync_day_night());
+    assert_eq!(game.state.turn.day_night, None);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(land).unwrap()],
+        Modification::Copy(copied.into()),
+        EffectDuration::EndOfTurn,
+    );
+    game.sync_day_night();
+    assert_eq!(game.state.turn.day_night, Some(DayNight::Day));
+}
+
+#[test]
 fn basic_supertype_follows_a_temporary_copy_and_its_departure() {
     let player = PlayerId(0);
     let (mut game, ogre, _) = fixture(player);

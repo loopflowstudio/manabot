@@ -1,6 +1,9 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
+mod board_features;
+pub(super) use board_features::BoardFeature;
+
 use crate::state::ability::AbilityKey;
 #[cfg(test)]
 use crate::state::ability::EffectValue;
@@ -1215,40 +1218,7 @@ impl Game {
     /// Skip layer evaluation at instruction boundaries in games with no
     /// potential visibility grant. The board still decides which grants apply.
     pub(super) fn may_have_visibility_statics(&self) -> bool {
-        let derived = self.derived.borrow();
-        if derived.revisions == self.state.revisions() {
-            if let Some(board) = &derived.board {
-                return board
-                    .play_rules
-                    .iter()
-                    .any(|p| p.library_top != LibraryTopAccess::Hidden)
-                    || board
-                        .player_modifications
-                        .iter()
-                        .flatten()
-                        .any(|rule| rule.modification == Modification::SeesOpponentsHands);
-            }
-        }
-        let grants_access = |ability: &StaticAbility| match ability {
-            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => true,
-            StaticAbility::PlayerHas { modification, .. } => {
-                **modification == Modification::SeesOpponentsHands
-            }
-            StaticAbility::Continuous(effect) => effect
-                .modifications
-                .iter()
-                .any(|modification| matches!(modification, Modification::GrantStatic(_))),
-            _ => false,
-        };
-        self.state.permanents.iter().flatten().any(|p| {
-            self.state[p.object].statics.iter().any(grants_access)
-        }) || [PlayerId(0), PlayerId(1)].into_iter().any(|player| {
-            self.state.zones.zone_objects(ZoneType::Command, player)
-                .iter().any(|&object| self.state[object].statics.iter().any(grants_access))
-        }) || self.state.effects.iter().any(|effect| {
-            effect.modification == Modification::SeesOpponentsHands
-                || matches!(&effect.modification, Modification::GrantStatic(ability) if grants_access(ability))
-        })
+        self.may_have_board_feature(BoardFeature::Visibility)
     }
 
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {
@@ -1405,41 +1375,10 @@ impl Game {
         rule: Option<crate::experience::PresentationRule>,
     ) {
         loop {
-            #[cfg(not(debug_assertions))]
-            {
-                let derived = self.derived.borrow();
-                if derived.revisions == self.state.revisions() {
-                    if let Some(board) = derived.board.as_deref() {
-                        if board.control_changes.is_empty() {
-                            return;
-                        }
-                    }
-                }
-            }
-            let cached = self.derived.borrow_mut().at(&self.state).board.clone();
-            // Most games have no layer-2 instruction. When another write
-            // invalidated the board, scan permanents directly before rebuilding
-            // every layer solely to check control. A phased-out control source
-            // conservatively falls through to `layer_board`, which handles
-            // phasing accurately. Granted statics start in layer 6, after
-            // control has been determined.
-            if cached.is_none()
-                && !self
-                    .state
-                    .effects
-                    .iter()
-                    .any(|e| e.modification == Modification::Control)
-                && !self.state.permanents.iter().flatten().any(|p| {
-                    p.control_differs_from_entry
-                        || self.state[p.object].statics.iter().any(|ability| {
-                            matches!(ability, StaticAbility::Continuous(effect)
-                                if effect.modifications.contains(&Modification::Control))
-                        })
-                })
-            {
+            if !self.may_have_board_feature(BoardFeature::Control) {
                 return;
             }
-            let board = cached.unwrap_or_else(|| self.layer_board());
+            let board = self.layer_board();
             if board.control_changes.is_empty() {
                 return;
             }
