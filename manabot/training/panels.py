@@ -17,6 +17,8 @@ from etude.report import (
     Series,
 )
 
+from manabot.training.deck_schedule import COHORTS
+
 PERF: tuple[MetricPanel, ...] = (
     Pace(),
     Elapsed(),
@@ -34,6 +36,7 @@ PERF: tuple[MetricPanel, ...] = (
             "time/collection/batch_assembly",
             "time/learning",
             "time/combat_probe",
+            "time/progress_probe",
         ),
         unit="seconds",
     ),
@@ -189,6 +192,32 @@ ML: tuple[MetricPanel, ...] = (
             unit="log-odds",
         )
         for kind in ("attack", "block")
+    ),
+    # Absent without a deck schedule.
+    *(
+        Series(
+            title=f"Cohort {metric.replace('_', ' ')}",
+            keys=tuple(f"cohort/{cohort}/{metric}" for cohort in COHORTS),
+        )
+        for metric in ("value_loss", "policy_loss", "entropy", "collection_kl")
+    ),
+    # Absent unless `RunSettings.progress_probe_every` is set.
+    *(
+        Series(
+            title=title,
+            keys=tuple(
+                f"progress_probe/{cohort}/{opponent}/{statistic}"
+                for cohort in (*COHORTS, "all")
+            ),
+        )
+        for opponent, name in (
+            ("stage_start", "stage start"),
+            ("heuristic", "heuristic"),
+        )
+        for statistic, title in (
+            ("score", f"Probe score against {name}"),
+            ("se", f"Probe standard error against {name}"),
+        )
     ),
     *MODULE_NORMS,
 )

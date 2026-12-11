@@ -1,4 +1,4 @@
-"""Self-play settings for recording, statistics, stall diagnostics and the combat probe.
+"""Self-play settings for recording, statistics, stall diagnostics and probes.
 
 `RunSettings` is the value SelfPlay and game capture receive. Recipe configs
 subclass it, so the same options are flat keys of every self-play recipe
@@ -24,6 +24,15 @@ class RunSettings(BaseModel):
     )
     combat_probe_rows: int = Field(
         default=256, ge=1, exclude_if=lambda value: value == 256
+    )
+
+    # Updates between progress probes; 0 disables.
+    progress_probe_every: int = Field(
+        default=0, ge=0, strict=True, exclude_if=lambda value: value == 0
+    )
+    # Paired deals of four crossed legs per (cohort, opponent) cell.
+    progress_probe_deals: int = Field(
+        default=64, ge=1, strict=True, exclude_if=lambda value: value == 64
     )
 
     @property

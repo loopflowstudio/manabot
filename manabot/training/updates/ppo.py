@@ -24,6 +24,11 @@ from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
 from manabot.training.learning import Learning
 from manabot.training.rollout.collection import RolloutBatch
+from manabot.training.updates.cohort_telemetry import (
+    CohortSums,
+    add_cohort_rows,
+    cohort_diagnostics,
+)
 from manabot.training.updates.decision_weights import (
     actor_term,
     batch_weights,
@@ -56,6 +61,7 @@ def update_iteration(
     iteration: int = 1,
     bootstrap_agent: ActorCritic | ScenePolicy | None = None,
     targets: BatchTargets | None = None,
+    row_cohorts: np.ndarray | None = None,
 ) -> UpdateDiagnostics:
     """Optimize one fresh collector batch on the shared learner and Adam owner."""
     dev = learner.device
@@ -144,9 +150,10 @@ def update_iteration(
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
     )
+    cohort_sums = None if row_cohorts is None else CohortSums(row_cohorts, normalized)
     with track("Minibatches"):
         admitted.admit_rows(training_rows, min(size, learner.execution_rows or size))
-        for _ in range(learning.epochs):
+        for epoch in range(learning.epochs):
             order = training_rows[rng.permutation(len(training_rows))]
             for start in range(0, len(order), size):
                 logical_rows = order[start : start + size]
@@ -243,6 +250,24 @@ def update_iteration(
                                     rows.log_probabilities,
                                     batch_actions_host[rows_host],
                                 )
+                            row_entropy = rl.entropy(logs, valid)
+                            if cohort_sums is not None and epoch == learning.epochs - 1:
+                                add_cohort_rows(
+                                    cohort_sums,
+                                    rows_host,
+                                    actor_mask=actor_mask,
+                                    policy=rl.clipped_surrogate(
+                                        log_ratio.detach(),
+                                        minibatch_advantages,
+                                        learning.clip,
+                                    ),
+                                    value=0.5
+                                    * rl.squared_value_loss(value, minibatch_targets),
+                                    entropy=row_entropy,
+                                    collection_kl=rl.reverse_kl(
+                                        logs, behavior_logs, valid
+                                    ),
+                                )
                             evidence = partial(
                                 minibatch_evidence,
                                 admitted,
@@ -276,7 +301,7 @@ def update_iteration(
                                     clip_fraction=rl.clip_fraction(
                                         log_ratio, learning.clip
                                     ),
-                                    entropy=rl.entropy(logs, valid).mean(),
+                                    entropy=row_entropy.mean(),
                                 ),
                                 row_weight=value_weight,
                             )
@@ -316,4 +341,6 @@ def update_iteration(
                 diagnostics["optimizer_exposures"] += len(logical_rows)
                 diagnostics["actor_exposures"] += actor_count
                 diagnostics["critic_exposures"] += len(logical_rows)
+    if cohort_sums is not None:
+        diagnostics["cohort"] = cohort_diagnostics(cohort_sums)
     return diagnostics
