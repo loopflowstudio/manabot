@@ -68,6 +68,55 @@
     "text_box": "Target creature gets +2/+0 until end of turn. When that creature dies this turn, you draw a card."
   },
   {
+    "key": "trk.academy_instructor",
+    "scryfall_id": "660ec8bc-dc03-4b42-84f3-091c19e2a853",
+    "name": "Academy Instructor",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Bolian", "Officer"],
+    "power": 0,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.officer", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "token": true,
+                    "card_type": "Creature",
+                    "subtype": "Officer"
+                  }
+                }
+              },
+              "toughness": 0
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "This creature gets +1/+0 for each Officer token you control.\nWhenever you cast a noncreature spell, create a 1/1 red Officer creature token."
+  },
+  {
     "key": "trk.adversary_by_algorithm",
     "scryfall_id": "41644f06-d08f-406c-a56a-47e1b5273982",
     "name": "Adversary by Algorithm",
@@ -597,6 +646,44 @@
     "text_box": "At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. Then that creature gains menace until end of turn if creatures you control have total power 8 or greater. (It can't be blocked except by two or more creatures.)"
   },
   {
+    "key": "trk.captain_michael_burnham",
+    "scryfall_id": "e10d6d71-9360-4ecf-97c8-22afb22aaeb7",
+    "name": "Captain Michael Burnham",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}},
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 2,
+              "then": {
+                "effect": "PutCounters",
+                "on": "This",
+                "kind": "plus_one_plus_one",
+                "amount": 1
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nLandfall — Whenever a land you control enters, Captain Burnham deals 1 damage to each opponent. If this is the second time this ability has resolved this turn, put a +1/+1 counter on Captain Burnham."
+  },
+  {
     "key": "trk.captains_tutelage",
     "scryfall_id": "0c340eba-645d-416a-9ed4-f2303aa8c919",
     "name": "Captain's Tutelage",
@@ -763,6 +850,51 @@
       }
     ],
     "text_box": "{T}: Add one mana of any color.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying, vigilance"
+  },
+  {
+    "key": "trk.cleveland_booker_empath",
+    "scryfall_id": "6b2e52e2-5cb9-4360-92d6-5c0d9e435d09",
+    "name": "Cleveland Booker, Empath",
+    "mana_cost": "{2}{R/G}{R/G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Kwejian", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.worm_2_2_rg", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{8}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, create a 2/2 red and green Worm creature token with \"This token can't block.\"\n{8}: Creatures you control get +2/+0 until end of turn."
   },
   {
     "key": "trk.cloak_and_phaser",
@@ -1277,6 +1409,46 @@
     "text_box": "When this creature enters, you may sacrifice another nonland permanent. When you do, this creature deals 2 damage to any target."
   },
   {
+    "key": "trk.dal_rel_augment_orphan",
+    "scryfall_id": "0da52d3a-dd83-4662-8e6d-3f4d4d389c3d",
+    "name": "Dal R'El, Augment Orphan",
+    "mana_cost": "{1}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Mutant", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [{"effect": "AddMana", "mana": "{R}"}],
+                [{"effect": "AddMana", "mana": "{G}"}]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Land"}}],
+        "mana_cost": "{3}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, add {R} or {G}.\n{3}, Sacrifice a land: Draw a card."
+  },
+  {
     "key": "trk.data_new_life",
     "scryfall_id": "96b7e757-c64d-48c8-bd9c-caad5f3c78fb",
     "name": "Data, New Life",
@@ -1562,6 +1734,37 @@
       }
     ],
     "text_box": "Flying\n{1}{W}: Untap target creature. Activate only as a sorcery and only once each turn."
+  },
+  {
+    "key": "trk.dvana_tendi_optimistic_ensign",
+    "scryfall_id": "206239ca-341a-4f07-8149-a24ccf20ee45",
+    "name": "D'Vana Tendi, Optimistic Ensign",
+    "mana_cost": "{1}{G/U}{G/U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Orion", "Scientist"],
+    "power": 2,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"]},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Untap", "what": "Target"}]
+          }
+        ]
+      },
+      {"mana_cost": "{3}", "effects": [{"effect": "Surveil", "count": 1}]}
+    ],
+    "text_box": "{T}: Untap another target permanent.\n{3}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
     "key": "trk.earth_sector_001",
@@ -2751,6 +2954,38 @@
     "text_box": "{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\n{2}, {T}: Draw a card, then discard a card."
   },
   {
+    "key": "trk.jake_sisko_war_correspondent",
+    "scryfall_id": "9e47c6b6-f99b-46be-98a1-92c98416aefe",
+    "name": "Jake Sisko, War Correspondent",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Citizen"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {"effect": "GainLife", "amount": 1},
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 2,
+              "then": {"effect": "CreateToken", "token": "token.clue", "count": 1}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, you gain 1 life. If this is the second time this ability has resolved this turn, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "trk.jett_reno_problem_solver",
     "scryfall_id": "6dc34d44-397a-4dda-a8e3-0c2ff7da110f",
     "name": "Jett Reno, Problem Solver",
@@ -3195,6 +3430,18 @@
     "text_box": "Deathtouch\n{2}: This creature gains reach until end of turn."
   },
   {
+    "key": "trk.mugato",
+    "scryfall_id": "f3c68b20-f202-4d55-bef1-398d96e55c57",
+    "name": "Mugato",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ape", "Beast"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["reach", "vigilance", "deathtouch"],
+    "text_box": "Reach, vigilance, deathtouch"
+  },
+  {
     "key": "trk.munitions_enthusiast",
     "scryfall_id": "6d73bb1c-39e3-429c-b6bb-96dae2254708",
     "name": "Munitions Enthusiast",
@@ -3224,6 +3471,34 @@
       }
     ],
     "text_box": "Trample\nWhen this creature dies, it deals 1 damage to any target."
+  },
+  {
+    "key": "trk.neelix_moral_support",
+    "scryfall_id": "09c0daa9-9eca-4817-a427-868d1efcfa20",
+    "name": "Neelix, Moral Support",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Talaxian", "Advisor"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When Neelix enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever you gain life, put a +1/+1 counter on Neelix."
   },
   {
     "key": "trk.nivar_science_academy",
@@ -3518,6 +3793,37 @@
     "text_box": "This creature can't attack alone."
   },
   {
+    "key": "trk.phlox_unorthodox_doctor",
+    "scryfall_id": "2695e76e-c27d-49fc-9ef2-d9eaff449f3d",
+    "name": "Phlox, Unorthodox Doctor",
+    "mana_cost": "{2}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Denobulan", "Doctor"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"counters": "Absent"}], "card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhenever a creature you control with a counter on it deals combat damage to a player, draw a card."
+  },
+  {
     "key": "trk.photosynthetic_physician",
     "scryfall_id": "88b87ddb-fbf8-4e6e-9895-1b30ae5ad63a",
     "name": "Photosynthetic Physician",
@@ -3537,6 +3843,49 @@
       }
     ],
     "text_box": "Reach\n{G}, Exile this card from your graveyard: Create a 1/1 red Officer creature token. Activate only as a sorcery."
+  },
+  {
+    "key": "trk.picard_leading_by_example",
+    "scryfall_id": "f9fa20c5-f241-4da2-9c99-c9b650095d74",
+    "name": "Picard, Leading by Example",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "ModifyPt": {
+                    "power": {"value": "Property", "of": "This", "property": "Power"},
+                    "toughness": {"value": "Property", "of": "This", "property": "Power"}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Another target creature gets +X/+X until end of turn, where X is Picard's power. Activate only as a sorcery."
   },
   {
     "key": "trk.planetary_bombardment",
@@ -4179,6 +4528,49 @@
     "text_box": "Other creatures you control get +1/+0.\nWhenever a creature dies, if Sarcophagus isn't a creature, put a charge counter on it.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 10+.)\n10+ | Flying"
   },
   {
+    "key": "trk.saru_unthreatened",
+    "scryfall_id": "445de44d-8af9-4ea3-b165-9e8eb8939820",
+    "name": "Saru, Unthreatened",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Kelpien", "Officer"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["hexproof"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Saru enters, another target creature you control gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
+  },
+  {
     "key": "trk.saurian_explorer",
     "scryfall_id": "197abe5e-cde2-4b29-a10f-d6b789776bfa",
     "name": "Saurian Explorer",
@@ -4460,6 +4852,42 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{4}{R}, {T}, Sacrifice this land: It deals 2 damage to target creature. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.spock_always_your_friend",
+    "scryfall_id": "1be731d5-8b21-4883-91c0-dd9070b1eadd",
+    "name": "Spock, Always Your Friend",
+    "mana_cost": "{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vulcan", "Human", "Scientist"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ],
+              "if_declined": [
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Spock enters, look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in any order."
   },
   {
     "key": "trk.starfleet_security",
@@ -4772,6 +5200,97 @@
       }
     ],
     "text_box": "Strange new worlds — {4}{U}, {T}: Tap target creature. This ability costs {X} less to activate, where X is the number of differently named lands you control."
+  },
+  {
+    "key": "trk.sylvia_tilly_joy_of_discovery",
+    "scryfall_id": "fe6e03b5-cd96-430b-9c74-96eca0212a81",
+    "name": "Sylvia Tilly, Joy of Discovery",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scientist", "Artificer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"All": [{"Mana": "{1}"}, {"cost": "ExileFromGraveyard", "count": 1}]},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [
+                        {
+                          "effect": "PutCounters",
+                          "on": "Target",
+                          "kind": "plus_one_plus_one",
+                          "amount": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Sylvia Tilly enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nAt the beginning of combat on your turn, you may pay {1} and exile a card from your graveyard. When you do, put a +1/+1 counter on target creature."
+  },
+  {
+    "key": "trk.syndicate_liquidators",
+    "scryfall_id": "18bb2edd-8dee-4714-a707-6542b6ebbd53",
+    "name": "Syndicate Liquidators",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Orion", "Pirate"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 2
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nLandfall — Whenever a land you control enters, put two +1/+1 counters on target creature you control."
   },
   {
     "key": "trk.tactical_officer",
@@ -5283,6 +5802,52 @@
     ],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Vigilance, ward {2}\nAt the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.the_doctor_emh",
+    "scryfall_id": "8fbad0dd-5f74-40c0-9e3e-c06be8eabb14",
+    "name": "The Doctor, EMH",
+    "mana_cost": "{3}{G/W}{G/W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Illusion", "Doctor"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {
+                  "effect": "PutCounters",
+                  "on": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "none_of": [{"counters": "Absent"}],
+                      "card_type": "Creature"
+                    }
+                  },
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When The Doctor enters, put a +1/+1 counter on target creature. Then put a +1/+1 counter on each creature you control with a counter on it."
   },
   {
     "key": "trk.the_duras_sisters",
