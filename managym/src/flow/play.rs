@@ -14,7 +14,6 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::AbilityKey;
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
-use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
 use crate::{
@@ -544,17 +543,18 @@ impl Game {
         }
         // CR 702.190a: sneak makes a spell castable as an instant during its
         // caster's declare blockers step; the alternative cost is then forced.
-        if let Some(sneak) = self
-            .alternative_costs(object, cast)
-            .iter()
-            .position(|cost| cost.keyword() == Some(PlayKeyword::Sneak))
-        {
-            if !self.has_instant_timing_with_flash(
+        if self.can_sneak(player)
+            && !self.has_instant_timing_with_flash(
                 player,
                 object,
                 cast,
                 permission.is_some_and(|p| p.terms().flash),
-            ) && self.can_sneak(player)
+            )
+        {
+            if let Some(sneak) = self
+                .alternative_costs(object, cast)
+                .iter()
+                .position(|cost| cost.keyword() == Some(PlayKeyword::Sneak))
             {
                 cast = cast
                     .choose_alternative(CastAlternative::Cost(sneak))
@@ -2671,7 +2671,7 @@ impl Game {
         let costs = if cast.alternative.is_none() {
             self.alternative_costs(object, cast)
         } else {
-            SmallVec::new()
+            Vec::new()
         };
         (start..costs.len()).filter_map(move |index| {
             let spell = cast.spell(&self.state[object]);
@@ -2692,8 +2692,8 @@ impl Game {
         &self,
         object: ObjectId,
         cast: CastChoices,
-    ) -> SmallVec<[AlternativeCost; 2]> {
-        let mut costs = SmallVec::new();
+    ) -> Vec<AlternativeCost> {
+        let mut costs = Vec::new();
         let mut visit = |cost: &AlternativeCost| {
             if !cost.is_cleave() && !costs.contains(cost) {
                 costs.push(cost.clone());
