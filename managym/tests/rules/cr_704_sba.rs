@@ -514,6 +514,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }]),

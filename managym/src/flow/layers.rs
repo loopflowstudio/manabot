@@ -5468,6 +5468,7 @@ fn effect_value_respects_layer_bindings() {
         live: &[],
         has_attachments: false,
         reads: StateReads::default(),
+        global_added_colors: 0,
     };
     let env = LayerValueEnv {
         eval: &eval,

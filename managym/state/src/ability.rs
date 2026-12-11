@@ -4468,6 +4468,10 @@ pub enum Effect {
         entry_modifications: Vec<Modification<EffectValue>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         linked: Option<LinkedExile>,
+        /// "You may" (CR 608.2d): the resolving player may decline a chosen
+        /// object, as `Sacrifice` and `Attach` do.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
         /// An Aura entering the battlefield enters attached to this player
         /// or permanent ("attached to target opponent", CR 303.4f); when it
         /// cannot legally enchant it, it stays where it is (CR 303.4g).
@@ -7614,11 +7618,7 @@ impl Effect {
             self,
             Effect::Sacrifice { optional: true, .. }
                 | Effect::Attach { optional: true, .. }
-                // "Sacrifice it unless you exile another [object]" (CR 702.72a).
-                | Effect::Move {
-                    linked: Some(LinkedExile::Champion),
-                    ..
-                }
+                | Effect::Move { optional: true, .. }
         );
         Some((clause, except, optional))
     }
@@ -8388,6 +8388,7 @@ impl Effect {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }
@@ -8440,6 +8441,7 @@ impl Effect {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }
@@ -8480,6 +8482,7 @@ impl Effect {
                 with_counters: with_counter.into_iter().map(Into::into).collect(),
                 entry_modifications: Vec::new(),
                 linked: None,
+                optional: false,
                 attacking_player: None,
                 attach_to: None,
             },
@@ -8504,6 +8507,7 @@ impl Effect {
             transformed: false,
             attacking: false,
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
             library_end: None,
@@ -8562,6 +8566,7 @@ impl Effect {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }
@@ -8596,6 +8601,7 @@ impl Effect {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: Some(linked),
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }
@@ -8617,6 +8623,7 @@ impl Effect {
                 with_counters: Vec::new(),
                 entry_modifications: Vec::new(),
                 linked: Some(LinkedExile::WithSource),
+                optional: false,
                 attacking_player: None,
                 attach_to: None,
             },

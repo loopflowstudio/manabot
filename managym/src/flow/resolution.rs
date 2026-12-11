@@ -3010,6 +3010,7 @@ impl Game {
                 with_counters,
                 entry_modifications,
                 linked,
+                optional: _,
                 attach_to,
             } => {
                 // Select before clearing: a `Moved` selector reads the objects
@@ -5804,6 +5805,7 @@ impl Game {
                             with_counters: Vec::new(),
                             entry_modifications: Vec::new(),
                             linked: None,
+                            optional: false,
                             attacking_player: None,
                             attach_to: None,
                         }]),

@@ -186,7 +186,8 @@
                 "except": "This"
               },
               "to": "Exile",
-              "linked": "Champion"
+              "linked": "Champion",
+              "optional": true
             },
             {
               "effect": "If",
@@ -360,7 +361,8 @@
                 "except": "This"
               },
               "to": "Exile",
-              "linked": "Champion"
+              "linked": "Champion",
+              "optional": true
             },
             {
               "effect": "If",
