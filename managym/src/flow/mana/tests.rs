@@ -2244,6 +2244,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",
+            "Grove of the Burnwillows",
             "Rubble Rouser",
             "Tarnished Citadel",
             "The Great Henge"
@@ -2343,6 +2344,7 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
                     [],
                     true,
                     &crate::state::card::CardTypes::new([crate::state::card::CardType::Creature]),
+                    0,
                 ),
                 equip: false,
             },

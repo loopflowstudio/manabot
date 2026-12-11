@@ -160,3 +160,97 @@ fn self_reflection_copies_values_and_replays_entry() {
 fn eaten_by_piranhas_strips_an_animated_vehicles_artifact_subtype() {
     crate::assert_vehicle_subtype_replaced("Eaten by Piranhas", "Skeleton");
 }
+
+#[test]
+fn sunken_citadel_enters_tapped_and_adds_two_only_for_land_abilities() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{permanent, permanent_named},
+        play::{choose, choose_entry_value},
+    };
+    use managym::{
+        agent::action::Action,
+        state::mana::{ManaRestriction, SpendingContext},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Sunken Citadel", "Eldrazi Temple", "Gray Ogre"]);
+    move_to_hand(&mut s, "Sunken Citadel");
+    choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+    choose_entry_value(&mut s, "Red");
+    let citadel = permanent_named(&s, "Sunken Citadel");
+    assert!(permanent(&s, citadel).tapped);
+    let view = s.game().characteristics(citadel);
+    let two = view.activated_abilities[1].mana_choices().unwrap();
+    let (class, amounts) = two[0].amounts_by_class().nth(1).unwrap();
+    assert_eq!(amounts[3], 2);
+    let restriction: ManaRestriction = class.unwrap().restriction.clone().unwrap();
+    assert_eq!(restriction.describe(), "abilities of land sources");
+    // A land source in any zone qualifies (CR 109.2c); a spell does not.
+    let land = view.activated_abilities[0].mana_cost.purpose.clone();
+    assert!(restriction.allows(&land));
+    assert!(!restriction.allows(&SpendingContext::cast(
+        [],
+        [managym::state::card::CardType::Land]
+    )));
+}
+
+#[test]
+fn sunken_citadel_two_mana_can_pay_two_land_abilities() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::permanent,
+        play::{activate, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, mana::Color, permanent::ValueChoice},
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Sunken Citadel", "Rishadan Port", "Mountain", "Forest"]);
+    let citadel = s.force_permanent_on_battlefield(0, "Sunken Citadel");
+    s.game_mut().state.permanents[citadel]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(Box::new(ValueChoice::Color(Color::Red)).into());
+    let first = s.force_permanent_on_battlefield(0, "Rishadan Port");
+    let second = s.force_permanent_on_battlefield(0, "Rishadan Port");
+    let targets = [
+        s.force_permanent_on_battlefield(1, "Mountain"),
+        s.force_permanent_on_battlefield(1, "Forest"),
+    ];
+    s.allow_priority_floats();
+    activate(&mut s, citadel, 1);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    }
+    for (port, target) in [first, second].into_iter().zip(targets) {
+        activate(&mut s, port, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        crate::support::play::pay_rest(&mut s);
+        settle(&mut s);
+        assert!(permanent(&s, target).tapped);
+    }
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+#[test]
+fn sunken_citadel_two_mana_pays_a_land_card_in_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::can_activate_card,
+    };
+    use managym::state::{mana::Color, permanent::ValueChoice};
+
+    let mut s = five_color_unfunded_setup(&["Sunken Citadel", "Night Market", "Forest"]);
+    let citadel = s.force_permanent_on_battlefield(0, "Sunken Citadel");
+    s.game_mut().state.permanents[citadel]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(Box::new(ValueChoice::Color(Color::Red)).into());
+    s.force_permanent_on_battlefield(0, "Forest");
+    let market = move_to_hand(&mut s, "Night Market");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // Cycling {3}: only the Citadel's two plus the Forest's one reach it.
+    assert!(can_activate_card(&s, market));
+}

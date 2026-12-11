@@ -203,6 +203,111 @@
     "text_box": "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card."
   },
   {
+    "key": "dmu.plaza_of_heroes",
+    "scryfall_id": "a2cfcf67-f83c-43af-9e2d-5513fcdde835",
+    "name": "Plaza of Heroes",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"supertype": "legendary"}}]}}, "{W}"]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"supertype": "legendary"}}]}}, "{U}"]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"supertype": "legendary"}}]}}, "{B}"]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"supertype": "legendary"}}]}}, "{R}"]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"supertype": "legendary"}}]}}, "{G}"]
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": {"ColorsAmong": {"supertype": "legendary"}}}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Exiled"}
+        ],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "supertype": "legendary",
+              "card_type": "Creature"
+            },
+            "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a legendary spell.\n{T}: Add one mana of any color among legendary permanents you control.\n{3}, {T}, Exile this land: Target legendary creature gains hexproof and indestructible until end of turn."
+  },
+  {
     "key": "dmu.prayer_of_binding",
     "scryfall_id": "322f90b6-6b49-458d-9d5b-b601bfdd0af8",
     "name": "Prayer of Binding",

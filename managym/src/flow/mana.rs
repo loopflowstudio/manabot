@@ -52,7 +52,10 @@ use crate::{
         turn::StepKind,
     },
     state::{
-        ability::{DelayedEvent, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector},
+        ability::{
+            DelayedEvent, Effect, EffectValue, ManaTypeSource, ObjectSelector, PaymentCost,
+            PlayerSelector,
+        },
         card::{
             mana_output_choices, ActivatedAbilityDefinition, ActivationZone, ReplacementEffect,
             SacrificeCost, TapCost, TriggeredManaOutput,
@@ -69,6 +72,19 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+/// The types present in `mana`, restricted or not (CR 106.1b).
+fn mana_types_of(mana: &Mana) -> ManaTypeSet {
+    let mut types = ManaTypeSet::EMPTY;
+    for (_, amounts) in mana.amounts_by_class() {
+        for (index, &amount) in amounts.iter().enumerate() {
+            if amount > 0 {
+                types.insert(ManaTypeSet::bit(index));
+            }
+        }
+    }
+    types
+}
 
 /// Whether a mana suffix has no effect during mana payment: empty, a
 /// reflexive trigger (CR 603.12), or a delayed trigger other than
@@ -3949,7 +3965,99 @@ impl Game {
                 }
                 Some(Effect::add_mana(output))
             }
+            Effect::AddManaOfType { of } => {
+                let outputs: Vec<Mana> = self
+                    .mana_types(of, frame)
+                    .iter()
+                    .map(|index| {
+                        let mut mana = Mana::default();
+                        mana.mana[index] = 1;
+                        mana
+                    })
+                    .collect();
+                Some(match <[Mana; 1]>::try_from(outputs) {
+                    Ok([only]) => Effect::add_mana(only),
+                    Err(outputs) if outputs.is_empty() => Effect::add_mana(Mana::default()),
+                    Err(outputs) => Effect::mana_choice(outputs),
+                })
+            }
             _ => None,
+        }
+    }
+
+    /// The types `of` names for the frame's controller as the board stands.
+    fn mana_types(&self, of: &ManaTypeSource, frame: &EffectFrame) -> ManaTypeSet {
+        let mut types = ManaTypeSet::EMPTY;
+        match of {
+            ManaTypeSource::ColorsAmong(predicate) => {
+                let colors =
+                    self.colors_among_permanents(frame.controller, predicate, Asker::Frame(frame));
+                for color in Color::COLORS {
+                    if colors & color.bit() != 0 {
+                        types.insert(ManaTypeSet::of(color));
+                    }
+                }
+            }
+            ManaTypeSource::CouldProduce(predicate) => {
+                let sources: Vec<_> = self.with_layer_board(|board| {
+                    board
+                        .matching_permanents(self, frame.controller, predicate, Asker::Frame(frame))
+                        .map(|(id, _)| (id, board.view_arc(id)))
+                        .collect()
+                });
+                for (id, view) in sources {
+                    let Some(permanent) = self.state.permanents[id].as_ref() else {
+                        continue;
+                    };
+                    let mut source = EffectFrame::new(permanent.controller, Vec::new());
+                    source.bind_source(Some(permanent.object), Some(permanent.object));
+                    // Printed fixed outputs, basic lands' among them.
+                    for ability in &view.mana_abilities {
+                        types.insert(mana_types_of(&ability.mana));
+                    }
+                    for ability in &view.activated_abilities {
+                        if ability.zone != ActivationZone::Battlefield {
+                            continue;
+                        }
+                        for effect in &ability.effects {
+                            self.add_producible_types(
+                                effect,
+                                &source,
+                                permanent.chosen.as_deref(),
+                                &mut types,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        types
+    }
+
+    /// CR 106.7: the types `effect` would produce if it resolved now, costs and
+    /// activation restrictions aside. Another "could produce" ability adds
+    /// nothing of its own: every source it reads is already being read.
+    fn add_producible_types(
+        &self,
+        effect: &Effect,
+        frame: &EffectFrame,
+        chosen: Option<&ValueChoice>,
+        types: &mut ManaTypeSet,
+    ) {
+        if matches!(
+            effect,
+            Effect::AddManaOfType {
+                of: ManaTypeSource::CouldProduce(_)
+            }
+        ) {
+            return;
+        }
+        let current = self.current_mana_output(effect, frame, chosen);
+        for mana in mana_output_choices(current.as_ref().unwrap_or(effect))
+            .iter()
+            .flatten()
+        {
+            types.insert(mana_types_of(mana));
         }
     }
 
@@ -4356,6 +4464,7 @@ impl Game {
         if !matches!(
             suffix,
             [Effect::GainLife {
+                who: PlayerSelector::You,
                 amount: EffectValue::Fixed(_)
             }] | [Effect::DealDamage {
                 what: ObjectSelector::Players(PlayerSelector::You),

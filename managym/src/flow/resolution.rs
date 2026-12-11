@@ -5222,16 +5222,16 @@ impl Game {
                 self.set_player_speed(who, next);
                 None
             }
-            Effect::GainLife { amount } => {
-                let amount = self.effect_value(amount, frame);
-                frame.batch = Some(self.event_batch(
-                    EventBinding::None,
-                    [ProposedEvent::LifeChange {
-                        lifelink: None,
-                        player: frame.controller,
-                        delta: amount.max(0),
-                    }],
-                ));
+            Effect::GainLife { who, amount } => {
+                let delta = self.effect_value(amount, frame).max(0);
+                let events =
+                    self.selected_players(who, frame)
+                        .map(|player| ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player,
+                            delta,
+                        });
+                frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
             Effect::Repeat { count, effect } => {
@@ -5520,7 +5520,8 @@ impl Game {
             }
             Effect::AddOneColorManaValue { .. }
             | Effect::AddManaCombination { .. }
-            | Effect::AddManaPerColor { .. } => {
+            | Effect::AddManaPerColor { .. }
+            | Effect::AddManaOfType { .. } => {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,

@@ -40,6 +40,34 @@
     "text_box": "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")"
   },
   {
+    "key": "fut.grove_of_the_burnwillows",
+    "scryfall_id": "e0b4d4b1-6e25-4c4b-a21a-1b7b1c1d6452",
+    "name": "Grove of the Burnwillows",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "GainLife", "who": "EachOpponent", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{T}: Add {R} or {G}. Each opponent gains 1 life."
+  },
+  {
     "key": "fut.muraganda_petroglyphs",
     "scryfall_id": "4091524c-569c-4668-b18a-7f869b1169f3",
     "name": "Muraganda Petroglyphs",

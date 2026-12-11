@@ -803,3 +803,44 @@ fn muraganda_petroglyphs_pumps_a_gargantuan_copy_of_tarmogoyf() {
     assert_eq!(s.game().characteristics(copy).pt(), (9, 9));
     assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
 }
+
+#[test]
+fn grove_of_the_burnwillows_gives_life_only_with_colored_mana() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let mut s = five_color_unfunded_setup(&["Grove of the Burnwillows"]);
+    let colorless = s.force_permanent_on_battlefield(0, "Grove of the Burnwillows");
+    let colored = s.force_permanent_on_battlefield(0, "Grove of the Burnwillows");
+    s.allow_priority_floats();
+    activate(&mut s, colorless, 0);
+    settle(&mut s);
+    s.assert_life(1, 20);
+    activate(&mut s, colored, 1);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    }
+    s.assert_life(1, 21);
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn grove_of_the_burnwillows_pays_a_spell_and_the_opponent_gains_once() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, pay_rest, settle},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Grove of the Burnwillows", "Gray Ogre"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Grove of the Burnwillows");
+    }
+    cast(&mut s, "Gray Ogre");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    s.assert_life(1, 21);
+}

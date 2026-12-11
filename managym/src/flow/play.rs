@@ -3960,6 +3960,7 @@ impl Game {
                 definition.subtypes.iter().map(String::as_str),
                 definition.has_all_creature_types(),
                 &definition.types,
+                definition.color_bits(),
             ),
             equip: ability.equip,
         };

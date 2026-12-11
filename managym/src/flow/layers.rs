@@ -18,8 +18,8 @@ use crate::{
     state::{
         ability::{
             Ability, AbilityOrigin, Actor, Aggregate, BoundController, Condition, Effect,
-            EffectValue, EffectiveTrigger, Except, GrantKey, ObjectProperty, ObjectSelector,
-            PlayerQuantity, PlayerSelector, PropertyValue, ValueNeeds, Whose,
+            EffectValue, EffectiveTrigger, Except, GrantKey, ManaTypeSource, ObjectProperty,
+            ObjectSelector, PlayerQuantity, PlayerSelector, PropertyValue, ValueNeeds, Whose,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
@@ -1376,7 +1376,7 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             Effect::AddMana { amount, .. }
             | Effect::AddOneColorManaValue { amount, .. }
             | Effect::AddManaCombination { amount, .. }
-            | Effect::GainLife { amount }
+            | Effect::GainLife { amount, .. }
             | Effect::DrainLife { amount }
             | Effect::LoseLife { amount, .. }
             | Effect::PutCounters { amount, .. } => {
@@ -1394,8 +1394,23 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                     effect_reads(reads, effect);
                 }
             }
-            Effect::AddManaPerColor { predicate } => {
+            Effect::AddManaPerColor { predicate }
+            | Effect::AddManaOfType {
+                of: ManaTypeSource::ColorsAmong(predicate),
+            } => {
                 reads.fields |= COLORS;
+                reads.predicate(predicate);
+            }
+            Effect::AddManaOfType {
+                of: ManaTypeSource::CouldProduce(predicate),
+            } => {
+                // The other permanents' own mana abilities may branch on or
+                // count any of these.
+                reads.fields |= ABILITIES | SUBTYPES | CARD_TYPES;
+                reads.state.life = true;
+                reads.state.hand = true;
+                reads.state.counters = true;
+                reads.state.graveyard.any = true;
                 reads.predicate(predicate);
             }
             _ => {}
@@ -2676,6 +2691,7 @@ fn finish_object(
                         &view.subtypes,
                         view.creature_types.is_all(),
                         &view.types,
+                        Color::bits(&view.colors),
                     ) =>
                     {
                         Some(source.clone())
@@ -2687,6 +2703,7 @@ fn finish_object(
                 view.subtypes.iter().map(String::as_str),
                 view.creature_types.is_all(),
                 &view.types,
+                Color::bits(&view.colors),
             )
         });
         let purpose = |equip: bool| SpendingContext::Activate {
@@ -2775,7 +2792,12 @@ fn assert_finished(view: &Characteristics, statics: &[StaticEntry], record: &Obj
             panic!("incremental finish_object diverged on activation spending context");
         };
         debug_assert!(
-            expected_source.describes(&view.subtypes, view.creature_types.is_all(), &view.types),
+            expected_source.describes(
+                &view.subtypes,
+                view.creature_types.is_all(),
+                &view.types,
+                Color::bits(&view.colors)
+            ),
             "incremental finish_object diverged on activation spending context"
         );
         debug_assert!(
@@ -4495,11 +4517,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::SetColors(colors) => {
                     if self.view(id).colors != *colors {
                         self.view_mut(id).details_mut().colors = colors.clone();
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
                 Modification::AddColors(colors) => {
                     if colors.iter().any(|c| !self.view(id).colors.contains(c)) {
                         self.view_mut(id).details_mut().colors.extend(colors);
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
                 Modification::AddKeywords(keywords) => {

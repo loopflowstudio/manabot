@@ -181,6 +181,9 @@ fn arcbound_ravager_grows_by_sacrifice_and_passes_its_counters_on_dying() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert!(s.game().state.permanents[ravager].is_none());
     assert!(s.choose_target(Target::Permanent(colossus)));
+    // "You may" is chosen as the ability resolves.
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::pay_rest(&mut s);
     settle(&mut s);
     assert_eq!(counters_of(&s, colossus, CounterKind::PlusOnePlusOne), 2);
 }

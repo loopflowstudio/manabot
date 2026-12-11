@@ -21,18 +21,25 @@
                   "card_type": "Artifact",
                   "card_types_any": ["Creature"]
                 },
+                "min": 1,
                 "max": 1
               },
               "effects": [
                 {
-                  "effect": "PutCounters",
-                  "on": "Target",
-                  "kind": "plus_one_plus_one",
-                  "amount": {
-                    "value": "Property",
-                    "of": "Triggering",
-                    "property": {"Counters": "plus_one_plus_one"}
-                  }
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{0}"},
+                  "if_paid": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "Target",
+                      "kind": "plus_one_plus_one",
+                      "amount": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": {"Counters": "plus_one_plus_one"}
+                      }
+                    }
+                  ]
                 }
               ]
             }

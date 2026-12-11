@@ -1755,6 +1755,7 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
     let no_mana = with(
         tap(),
         vec![Effect::GainLife {
+            who: PlayerSelector::You,
             amount: EffectValue::Fixed(1),
         }],
     );
@@ -1987,7 +1988,8 @@ fn is_mana_output(effect: &Effect) -> bool {
         } => !until_end_of_combat,
         Effect::AddOneColorManaValue { .. }
         | Effect::AddManaCombination { .. }
-        | Effect::AddManaPerColor { .. } => true,
+        | Effect::AddManaPerColor { .. }
+        | Effect::AddManaOfType { .. } => true,
         Effect::If {
             then, otherwise, ..
         } => [then, otherwise]

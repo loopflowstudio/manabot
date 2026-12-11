@@ -9817,7 +9817,7 @@ fn cargo_ship_mana_pays_abilities_of_artifact_cards_in_any_zone() {
     let mut s = five_color_unfunded_setup(&["Cargo Ship"]);
     let ship = s.force_permanent_on_battlefield(0, "Cargo Ship");
     let restriction = restriction_of_tapped(&mut s, ship);
-    let source = |type_| SpendingObject::new([], false, &CardTypes::new([type_]));
+    let source = |type_| SpendingObject::new([], false, &CardTypes::new([type_]), 0);
     for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Battlefield] {
         let activate = |type_| SpendingContext::Activate {
             zone,

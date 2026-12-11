@@ -38,7 +38,9 @@ use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
 use managym::flow::zones::TransformCause;
-use managym::state::ability::{AbilitySet, AbilitySlot, EntersUnder, ExileStop, Modes, Program};
+use managym::state::ability::{
+    AbilitySet, AbilitySlot, EntersUnder, ExileStop, ManaTypeSource, Modes, Program,
+};
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -1062,6 +1064,7 @@ effect_variants! {
     AddOneColorManaValue,
     AddManaCombination,
     AddManaPerColor,
+    AddManaOfType,
     Fight,
     RemoveCounters,
     Remember,
@@ -1592,6 +1595,9 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::AddManaPerColor {
             predicate: creature(),
+        },
+        Effect::AddManaOfType {
+            of: ManaTypeSource::ColorsAmong(creature()),
         },
     ]
 }

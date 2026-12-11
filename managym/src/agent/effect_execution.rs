@@ -3302,10 +3302,9 @@ mod tests {
             .zone_objects(ZoneType::Hand, viewer)
             .last()
             .unwrap();
-        game.state[spell].spell_effects = vec![Effect::GainLife {
-            amount: ObjectSelector::Paid(How::Tapped)
-                .property(ObjectProperty::ManaValue, Aggregate::Sum),
-        }]
+        game.state[spell].spell_effects = vec![Effect::gain_life(
+            ObjectSelector::Paid(How::Tapped).property(ObjectProperty::ManaValue, Aggregate::Sum),
+        )]
         .into();
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
@@ -3604,10 +3603,10 @@ mod tests {
                 cost: cost.clone(),
                 help: Default::default(),
             }],
-            vec![Effect::GainLife {
-                amount: ObjectSelector::Paid(How::Tapped)
+            vec![Effect::gain_life(
+                ObjectSelector::Paid(How::Tapped)
                     .property(ObjectProperty::Toughness, Aggregate::Sum),
-            }],
+            )],
             Vec::new(),
         );
         payment

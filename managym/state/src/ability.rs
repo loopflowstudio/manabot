@@ -2305,6 +2305,25 @@ pub enum PlayerSelector {
     SourceOwner,
 }
 
+/// Which mana types [`Effect::AddManaOfType`] offers.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum ManaTypeSource {
+    /// A color of a matching permanent its controller controls (CR 105.2).
+    ColorsAmong(CardPredicate),
+    /// A type a matching permanent its controller controls could produce
+    /// (CR 106.7).
+    CouldProduce(CardPredicate),
+}
+
 /// Whose control a moved card enters under, when not the resolving player's.
 #[derive(
     managym_state_derive::Authoring,
@@ -5000,9 +5019,12 @@ pub enum Effect {
     /// phases you may cast a copy of it from exile without paying its mana
     /// cost. The spell's program exiles it in the next instruction.
     Paradigm,
-    /// Resolving player gains `amount` life, read as the instruction
-    /// resolves.
+    /// The selected players (default you) gain `amount` life (CR 119.3),
+    /// read as the instruction resolves.
     GainLife {
+        #[author(default = PlayerSelector::You)]
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
         amount: EffectValue,
     },
     /// Change a player's speed (CR 702.179b-c): an increase gives a player
@@ -5220,6 +5242,12 @@ pub enum Effect {
     /// controls, using their current colors (CR 105.2, 613.1e).
     AddManaPerColor {
         predicate: CardPredicate,
+    },
+    /// Add one mana whose type is read from permanents as the mana is
+    /// produced (CR 106.1b, 605.3b): Meteor Crater, Reflecting Pool. No
+    /// readable type adds nothing (CR 106.5).
+    AddManaOfType {
+        of: ManaTypeSource,
     },
     /// Grant `amount` additional entry counters of `kind` to the resolving
     /// permanent spell(s) `spell` names (e.g., Wildgrowth Archaic). Non-copiable
@@ -6708,6 +6736,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }
             | Self::ChooseOne { .. } => false,
@@ -6764,7 +6793,7 @@ impl Effect {
             | Self::DealDamage { amount, .. }
             | Self::LoseLife { amount, .. }
             | Self::SetLifeTotal { amount, .. }
-            | Self::GainLife { amount }
+            | Self::GainLife { amount, .. }
             | Self::DrainLife { amount }
             | Self::AddMana { amount, .. }
             | Self::AddOneColorManaValue { amount, .. }
@@ -6870,6 +6899,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::DiscardCards { .. }
             | Self::ChooseOne { .. } => None,
         }
@@ -7053,6 +7083,7 @@ impl Effect {
             | Self::ShuffleIntoLibrary { .. }
             | Self::RemoveCounters { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. } => None,
         }
@@ -7208,6 +7239,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::MayCast(_)
             | Self::Discard { .. } => None,
         }
@@ -7228,6 +7260,7 @@ impl Effect {
             | Self::MillUntil { player: who, .. }
             | Self::ExileUntil { player: who, .. }
             | Self::LoseLife { player: who, .. }
+            | Self::GainLife { who, .. }
             | Self::SetLifeTotal { who, .. }
             | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
@@ -7324,7 +7357,6 @@ impl Effect {
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
             | Self::CreateDelayedTrigger { .. }
-            | Self::GainLife { .. }
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
@@ -7354,6 +7386,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. } => None,
         }
@@ -7486,6 +7519,7 @@ impl Effect {
                 | Self::AddOneColorManaValue { .. }
                 | Self::AddManaCombination { .. }
                 | Self::AddManaPerColor { .. }
+                | Self::AddManaOfType { .. }
         ) || self
             .find_child_effect(|effect| effect.could_add_mana().then_some(()))
             .is_some()
@@ -7638,6 +7672,7 @@ impl Effect {
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
+            | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. } => (false, selected_in_library),
         };
@@ -7862,6 +7897,7 @@ impl Effect {
     /// "You gain [amount] life."
     pub fn gain_life(amount: impl Into<EffectValue>) -> Self {
         Effect::GainLife {
+            who: PlayerSelector::You,
             amount: amount.into(),
         }
     }
