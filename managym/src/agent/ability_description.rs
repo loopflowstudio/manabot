@@ -1243,6 +1243,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "you've cast {} this turn",
             with_indefinite_article(&predicate_description(predicate, "spell"))
         ),
+        Condition::FirstSpellOfGame => "this spell is the first spell you've cast this game".into(),
         Condition::CastAnotherThisTurn(predicate) => format!(
             "you've cast another {} this turn",
             predicate_description(predicate, "spell")
@@ -2893,6 +2894,9 @@ fn player_value_description(
         }
         PlayerQuantity::CardsInGraveyard => {
             format!("the number of cards in {} graveyard", possessive())
+        }
+        PlayerQuantity::ExtraTurnsBegun => {
+            format!("the number of extra turns {player} has begun")
         }
         PlayerQuantity::TurnsTaken => format!("the number of turns {player} has taken"),
     }

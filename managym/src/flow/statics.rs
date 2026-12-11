@@ -2836,6 +2836,15 @@ impl Game {
             Condition::CastThisTurn(predicate) => self.state.turn.casts.this_turn[controller.0]
                 .iter()
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
+            Condition::FirstSpellOfGame => {
+                let casts = &self.state.turn.casts;
+                !casts.cast_in_earlier_turn[controller.0]
+                    && casts.unidentified[controller.0] == 0
+                    && source.is_some_and(|spell| {
+                        casts.this_turn[controller.0].first().map(|cast| cast.object)
+                            == Some(spell)
+                    })
+            }
             Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
                 [controller.0]
                 .iter()

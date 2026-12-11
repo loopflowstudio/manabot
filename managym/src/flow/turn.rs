@@ -586,8 +586,16 @@ pub struct TurnCasts {
     #[doc(hidden)]
     #[serde(skip_serializing_if = "no_unidentified_casts")]
     pub unidentified: [u32; 2],
+    /// Seats that cast a spell in a turn before the current one (CR 601.2i:
+    /// "the first spell you've cast this game"), set as each turn ends.
+    #[serde(skip_serializing_if = "no_flags")]
+    pub cast_in_earlier_turn: [bool; 2],
     #[serde(flatten)]
     pub previous: Option<Arc<CompletedTurn>>,
+}
+
+fn no_flags(flags: &[bool; 2]) -> bool {
+    *flags == [false; 2]
 }
 
 /// The preceding turn taken, including an extra turn (CR 500.7).
@@ -697,6 +705,9 @@ pub struct TurnState {
     /// last: it is taken first.
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
     pub extra_turns: EcoVec<ExtraTurn>,
+    /// Extra turns each seat has begun this game (CR 500.7).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub extra_turns_begun: [u8; 2],
     /// The extra turn now beginning, until the game runs its `during`
     /// instructions at the start of its untap step.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -977,6 +988,7 @@ impl TurnState {
             ability_resolutions_this_turn: TurnAbilityCounts::default(),
             ability_uses_this_turn: TurnAbilityCounts::default(),
             extra_turns: EcoVec::new(),
+            extra_turns_begun: [0; 2],
             beginning: None,
             resume_with: None,
             additional_combats: EcoVec::new(),
@@ -1306,6 +1318,10 @@ impl TurnState {
         self.entered_this_turn.clear();
         let active_player = self.active_player;
         let casts = self.casts_mut();
+        for seat in 0..2 {
+            casts.cast_in_earlier_turn[seat] |=
+                !casts.this_turn[seat].is_empty() || casts.unidentified[seat] > 0;
+        }
         let previous = CompletedTurn {
             active_player,
             casts: std::mem::take(&mut casts.this_turn),
@@ -1331,6 +1347,8 @@ impl TurnState {
                     continue;
                 }
                 self.resume_with.get_or_insert(after_this);
+                let begun = &mut self.extra_turns_begun[player.0];
+                *begun = begun.saturating_add(1);
                 if !turn.during.is_empty() {
                     self.beginning = Some(Box::new(turn));
                 }
@@ -1397,6 +1415,26 @@ mod schedule_tests {
         }
         finish_turn(&mut turn);
         assert!(turn.graveyard_arrivals.is_empty());
+    }
+
+    /// CR 500.7, 614.10a: an extra turn counts as begun only when it is
+    /// taken, not while it waits or when a skip spends it.
+    #[test]
+    fn extra_turns_begun_counts_only_turns_that_begin() {
+        let mut turn = TurnState::new(PlayerId(0));
+        turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
+        assert_eq!(turn.extra_turns_begun, [0, 0]);
+        assert_eq!(turn.next_turn_player(&mut TurnSkips::default()), PlayerId(0));
+        assert_eq!(turn.extra_turns_begun, [1, 0]);
+
+        let mut turn = TurnState::new(PlayerId(0));
+        turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
+        let mut skips = TurnSkips {
+            next_turns: [0, 1],
+            ..TurnSkips::default()
+        };
+        turn.next_turn_player(&mut skips);
+        assert_eq!(turn.extra_turns_begun, [0, 0]);
     }
 
     /// CR 614.10a: a skip is spent by the next turn the player would take,

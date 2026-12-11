@@ -694,6 +694,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
         extra_turns: _,
+        extra_turns_begun: _,
         beginning: _,
         resume_with: _,
         additional_combats: _,
@@ -714,6 +715,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
     let managym::flow::turn::TurnCasts {
         this_turn: _,
         unidentified: _,
+        cast_in_earlier_turn: _,
         previous,
     } = casts.as_ref();
     if let Some(previous) = previous.as_deref() {
@@ -814,6 +816,9 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             "extra_turns",
             Seen::Player(player::EXTRA_TURNS, player::EXTRA_TURNS + 1),
         ),
+        // TODO(TRK 5 pass 3): project into the Scene turn facts, Experience and text observation.
+        ("extra_turns_begun", Seen::Via("unprojected: TRK 5 pass 3")),
+        ("casts.cast_in_earlier_turn", Seen::Via("unprojected: TRK 5 pass 3")),
         (
             "beginning",
             Seen::Via("the scheduled-turn continuation program until the turn starts, then its records and delayed triggers"),
@@ -2036,6 +2041,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
         Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
+        Condition::FirstSpellOfGame => "Condition::FirstSpellOfGame",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
@@ -2111,6 +2117,7 @@ fn condition_witnesses() -> Vec<Condition> {
             ..Default::default()
         }),
         Condition::CastAnotherThisTurn(CardPredicate::default()),
+        Condition::FirstSpellOfGame,
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {

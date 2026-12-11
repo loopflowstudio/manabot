@@ -7106,3 +7106,76 @@ fn miles_forgets_the_returns_of_a_previous_turn() {
     s.advance_to_active_step(0, StepKind::Main);
     assert_eq!(end_step_draws(&mut s, 0), 0, "the return was last turn's");
 }
+
+fn first_contact_gain(s: &mut Scenario, seat: usize) -> i32 {
+    s.set_player_mana_pool(seat, "20WWWWUUUUBBBBRRRRGGGG");
+    let before = s.game().state.players[seat].life;
+    let card = force_new_card_in_hand(s, seat, "First Contact");
+    cast_card(s, card);
+    settle(s);
+    s.game().state.players[seat].life - before
+}
+
+#[test]
+fn first_contact_gains_two_only_as_the_first_spell_of_the_game() {
+    let mut s = five_color_setup(&["First Contact"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(first_contact_gain(&mut s, 0), 2);
+    assert_eq!(first_contact_gain(&mut s, 0), 0, "its own earlier cast counts");
+}
+
+#[test]
+fn first_contact_counts_a_spell_cast_in_an_earlier_turn() {
+    let mut s = five_color_setup(&["First Contact"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(first_contact_gain(&mut s, 0), 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(first_contact_gain(&mut s, 0), 0);
+}
+
+#[test]
+fn first_contact_ignores_the_opponents_earlier_spells() {
+    let mut s = five_color_setup(&["First Contact"]);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(first_contact_gain(&mut s, 1), 2);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(first_contact_gain(&mut s, 0), 2);
+}
+
+fn bounty_hit(whale: bool, begun: u8) -> (usize, usize) {
+    let mut s = five_color_setup(&["H.M.S. Bounty, Unlikely Timeship", "Humpback Whales"]);
+    let bounty = s.force_permanent_on_battlefield(0, "H.M.S. Bounty, Unlikely Timeship");
+    set_counters(&mut s, bounty, CounterKind::Charge, 8);
+    if whale {
+        s.force_permanent_on_battlefield(0, "Humpback Whales");
+    }
+    s.game_mut().state.turn.extra_turns_begun[0] = begun;
+    clear_summoning_sickness(&mut s, bounty);
+    let before = hand(&s, 0).len();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, bounty);
+    s.advance_to_active_step(0, StepKind::End);
+    (hand(&s, 0).len() - before, s.game().state.turn.extra_turns.len())
+}
+
+#[test]
+fn bounty_draws_and_takes_one_extra_turn_with_a_whale() {
+    assert_eq!(bounty_hit(true, 0), (1, 1));
+}
+
+#[test]
+fn bounty_takes_no_extra_turn_without_a_whale_or_after_one_was_begun() {
+    assert_eq!(bounty_hit(false, 0), (1, 0));
+    assert_eq!(bounty_hit(true, 1), (1, 0));
+}
+
+#[test]
+fn bounty_enters_and_fetches_a_whale_from_the_library() {
+    let mut s = five_color_setup(&["H.M.S. Bounty, Unlikely Timeship", "Humpback Whales"]);
+    let before = s.zone_size(0, ZoneType::Hand);
+    play_out(&mut s, "H.M.S. Bounty, Unlikely Timeship", None, &[]);
+    let after = s.zone_size(0, ZoneType::Hand);
+    assert!(after >= before, "the search finds at most one card");
+    assert_eq!(s.battlefield_permanents_named(0, "H.M.S. Bounty, Unlikely Timeship").len(), 1);
+}

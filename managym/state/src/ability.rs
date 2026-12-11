@@ -1079,6 +1079,11 @@ pub enum Condition {
     /// "if you've cast a [predicate] spell this turn", read from the
     /// turn's recorded casts as each spell was cast.
     CastThisTurn(CardPredicate),
+    /// "If this spell is the first spell you've cast this game" (CR 601.2i):
+    /// this spell's own cast was its controller's first, asked of the spell
+    /// itself so a later response cast changes nothing. A copy was never
+    /// cast (CR 707.10), so it is not.
+    FirstSpellOfGame,
     /// "if you've cast another [predicate] spell this turn": a recorded cast
     /// other than the resolving spell. A copy of a spell was never cast (CR
     /// 707.10), so for a copy the original counts.
@@ -1697,6 +1702,7 @@ impl Condition {
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn(_)
             | Self::CastAnotherThisTurn(_)
+            | Self::FirstSpellOfGame
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
             | Self::DealtCombatDamageBy { .. }
@@ -1744,7 +1750,7 @@ impl Condition {
             Self::CastAnotherThisTurn(predicate) => {
                 Needs::SOURCE.union(Needs::predicate(predicate))
             }
-            Self::CastFrom { .. } => Needs::SOURCE,
+            Self::CastFrom { .. } | Self::FirstSpellOfGame => Needs::SOURCE,
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
@@ -2814,6 +2820,9 @@ pub enum PlayerQuantity {
     TurnsTaken,
     /// The player's speed (CR 702.179f): `0` when they have none.
     Speed,
+    /// Extra turns this player has begun this game (CR 500.7): "haven't begun
+    /// an extra turn this game". A queued turn that never begins doesn't count.
+    ExtraTurnsBegun,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,

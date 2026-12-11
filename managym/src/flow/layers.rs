@@ -1181,6 +1181,7 @@ impl ReadSet {
                 // Immutable, rolled over with the turn, or never read by a layer.
                 PlayerQuantity::StartingLife
                 | PlayerQuantity::TurnsTaken
+                | PlayerQuantity::ExtraTurnsBegun
                 | PlayerQuantity::CardsInLibrary => {}
             },
             EffectValue::TurnHistory { count, turn, .. } => self
@@ -1276,6 +1277,7 @@ impl ReadSet {
             Condition::FirstOfTurn(crate::state::ability::TurnOccurrence::Upkeep) => {
                 self.state.step = true
             }
+            Condition::FirstSpellOfGame => self.condition_history(condition),
             Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }

@@ -67,8 +67,10 @@ pub(super) fn stack_object_programs(
 ) -> Result<(), SceneReadError> {
     match item {
         StackObject::Spell(spell) => {
-            if game.state[spell.object].is_card() && spell.cast_from != ZoneType::Hand {
-                programs.push(fact(TextTerm::CastFrom, program(&spell.cast_from)?));
+            if let Some(zone) = spell.cast_from.filter(|&zone| zone != ZoneType::Hand) {
+                if game.state[spell.object].is_card() {
+                    programs.push(fact(TextTerm::CastFrom, program(&zone)?));
+                }
             }
             let spent = &spell.spent;
             if let Some(keyword) = spent.cast_keyword() {

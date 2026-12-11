@@ -3215,6 +3215,38 @@
     "text_box": "Search your library for a basic land card or Planet card, put it onto the battlefield tapped, then shuffle.\nBeam me up {1}{G} (You may cast this card from your graveyard for {1}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.first_contact",
+    "scryfall_id": "5407e8f4-0c8e-4e66-9d2f-f22277aa38f4",
+    "name": "First Contact",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "MillCards", "count": 4},
+      {
+        "effect": "SelectCards",
+        "from": "CardsThisWay",
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+      },
+      {
+        "effect": "If",
+        "condition": "FirstSpellOfGame",
+        "then": [{"effect": "GainLife", "amount": 2}]
+      }
+    ],
+    "text_box": "Mill four cards. You may put a permanent card from among them into your hand. If this spell is the first spell you've cast this game, you gain 2 life. (To mill four cards, put the top four cards of your library into your graveyard.)"
+  },
+  {
     "key": "trk.free_borg_revolutionaries",
     "scryfall_id": "6711e910-e5a8-4602-9559-de5374bffff2",
     "name": "Free Borg Revolutionaries",
@@ -3669,6 +3701,101 @@
       }
     ],
     "text_box": "When Gwyndala enters, create a colorless Equipment artifact token named Neuroflux Heirloom with \"Equipped creature gets +1/+1\" and equip {2}. Attach it to Gwyndala.\n{2}: Each Equipment token you control becomes a copy of target Equipment you control until end of turn."
+  },
+  {
+    "key": "trk.h_m_s_bounty_unlikely_timeship",
+    "scryfall_id": "d75f0991-39a3-474e-8c01-9b3363c41a9f",
+    "name": "H.M.S. Bounty, Unlikely Timeship",
+    "mana_cost": "{4}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Spacecraft"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"subtype": "Whale"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "AllOf": [
+                  {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "subtype": "Whale"
+                        }
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  {
+                    "if": "Compare",
+                    "left": {"value": "Player", "who": "You", "quantity": "ExtraTurnsBegun"},
+                    "op": "Eq",
+                    "right": 0
+                  }
+                ]
+              },
+              "then": [{"effect": "TakeExtraTurn"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}}, "Station"]}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "charge", "amount": "StationAmount"}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "charge"}},
+          "op": "Ge",
+          "right": 8
+        },
+        "modifications": ["BecomeCreature", {"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "When H.M.S. Bounty enters, you may search your library for a Whale card, reveal it, put it into your hand, then shuffle.\nStation\n8+ | Flying\nWhenever H.M.S. Bounty deals combat damage to a player, draw a card. If you control a Whale and haven't begun an extra turn this game, take an extra turn after this one."
   },
   {
     "key": "trk.hemmer_fixing_what_is_broken",

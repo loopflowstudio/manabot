@@ -507,6 +507,7 @@ impl<'a> ReferenceCensus<'a> {
             ability_uses_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
+            extra_turns_begun: _,
             beginning: _,
             resume_with: _,
             additional_combats: _,
