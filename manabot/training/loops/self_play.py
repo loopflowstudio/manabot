@@ -27,7 +27,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from time import perf_counter
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -1975,8 +1975,8 @@ def run_training(
 
                     metrics, errors = search_exit_step(
                         search_exit,
-                        cast(Learner[ActorCritic], learner),
-                        cast(ActorCritic | None, ema),
+                        learner,
+                        ema,
                         counts,
                         rng,
                         seed=run.seed + COLLECTION_SEED + update - 1,

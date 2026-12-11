@@ -231,7 +231,9 @@ def test_learned_arena_replay_without_fitting(
         )
 
     monkeypatch.setattr(fixtures, "attach_learned_sampler", attach)
-    fixtures.test_arena_uses_exact_range_lifecycle_and_replays(tmp_path, learned=True)
+    fixtures.test_arena_uses_exact_range_lifecycle_and_replays(
+        tmp_path, scene=False, learned=True
+    )
 
 
 class ExpiringSampler(PhysicalHandSampler):

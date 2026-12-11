@@ -83,6 +83,26 @@ def test_published_symbols_come_from_their_defining_module() -> None:
                 )
 
 
+def test_published_symbols_avoid_scene_transition_prefix() -> None:
+    """Published APIs name steady-state concepts, not the retiring Scene prefix."""
+    offenders: list[str] = []
+    for mod in PUBLIC_MODULES:
+        module = import_module(mod)
+        for name in module.__all__:
+            value, warned = resolve(module, name)
+            if warned or getattr(value, "__deprecated__", False):
+                continue
+            if name.lower().startswith("scene"):
+                offenders.append(f"{mod}.{name}")
+    for name, symbol in native_exports().items():
+        if not symbol.deprecated and name.lower().startswith("scene"):
+            offenders.append(f"managym.{name}")
+    assert offenders == [], (
+        "Published APIs must not add Scene-prefixed names; name for the steady state: "
+        + ", ".join(offenders)
+    )
+
+
 def test_stub_comments_mark_only_the_deprecated_declaration() -> None:
     """Marker comments flag only the declaration they annotate."""
     sample = (

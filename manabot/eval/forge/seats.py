@@ -21,7 +21,7 @@ from manabot.policy.checkpoint import read_metadata
 from manabot.policy.game_input import (
     decision_settings,
     game_input,
-    require_search_space,
+    rollout_format,
 )
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
@@ -154,9 +154,12 @@ class EvaluationSeat:
             return
         from manabot.eval.search_benchmark import predict_root
 
-        space = require_search_space(sampler.space)
         predict_root(
-            sampler.policy.active, space.layout, obs, space.config.action_overflow
+            sampler.policy.active,
+            rollout_format(sampler.space),
+            obs,
+            decision_settings(sampler.space).action_overflow,
+            env=env,
         )
 
     def env(self, seed: int) -> Env:
@@ -237,7 +240,6 @@ def checkpoint_seat(
         )
     policy = policy_cache(device, capacity=1, compiled=False).forward(ref, precision)
     if search is not None:
-        require_search_space(policy.inputs.space)
         if not policy.active.supports_search:
             raise ValueError(
                 "search requires a signed-outcome checkpoint without belief inputs"
@@ -264,9 +266,9 @@ def _search_choice(
     )
 
     evaluator = sampler.policy.active
-    space = require_search_space(sampler.space)
-    layout = space.layout
-    overflow = space.config.action_overflow
+    settings = decision_settings(sampler.space)
+    layout = rollout_format(sampler.space)
+    overflow = settings.action_overflow
     threads = arm.positive_int("threads", 1)
 
     def choose(
@@ -291,11 +293,11 @@ def _search_choice(
         loss: PositionLoss | None,
     ) -> SearchChoice:
         actions = obs.action_space.actions
-        if len(actions) > space.config.max_actions:
+        if len(actions) > settings.max_actions:
             return SearchChoice(
                 sampler.choose_native(env, obs, seed), "action-overflow", skipped=True
             )
-        prior, _ = predict_root(evaluator, layout, obs, overflow)
+        prior, _ = predict_root(evaluator, layout, obs, overflow, env=env)
 
         def skip(reason: str) -> SearchChoice:
             slot = sampler.sample(np.log(prior), np.ones(len(prior), dtype=bool), seed)
