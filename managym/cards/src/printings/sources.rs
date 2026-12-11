@@ -157,4 +157,10 @@ pub(super) const SOURCES: &[(&str, &str)] = &[
     ("pwar", include_str!("pwar.tsv")),
     ("otj", include_str!("otj.tsv")),
     ("plc", include_str!("plc.tsv")),
+    ("arn", include_str!("arn.tsv")),
+    ("c21", include_str!("c21.tsv")),
+    ("cn2", include_str!("cn2.tsv")),
+    ("exo", include_str!("exo.tsv")),
+    ("ltr", include_str!("ltr.tsv")),
+    ("nph", include_str!("nph.tsv")),
 ];

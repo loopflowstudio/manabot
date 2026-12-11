@@ -1,0 +1,14 @@
+[
+  {
+    "key": "ltr.reprieve",
+    "scryfall_id": "1bd3fa8a-6c50-4f7f-9ae3-0810eec5e3db",
+    "name": "Reprieve",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Move", "what": {"select": "Target", "zones": ["Stack"]}, "to": "Hand"},
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Return target spell to its owner's hand.\nDraw a card."
+  }
+]

@@ -10,6 +10,8 @@ mod nec;
 mod nem;
 #[path = "cards/neo.rs"]
 mod neo;
+#[path = "cards/nph.rs"]
+mod nph;
 #[path = "cards/ody.rs"]
 mod ody;
 #[path = "cards/ogw.rs"]
