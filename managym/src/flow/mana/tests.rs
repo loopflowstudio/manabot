@@ -2242,6 +2242,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         suffixes,
         [
             "Ancient Tomb",
+            "Codie, Vociferous Codex",
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",

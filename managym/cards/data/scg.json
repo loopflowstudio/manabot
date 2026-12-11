@@ -1,5 +1,30 @@
 [
   {
+    "key": "scg.brain_freeze",
+    "scryfall_id": "59a43ef5-08f0-44fc-802d-b6cfd56b7d1f",
+    "name": "Brain Freeze",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "MillCards", "player": {"Target": {"players": "AnyPlayer"}}, "count": 3}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "Repeat",
+              "count": {"value": "SpellsCastBeforeTriggering"},
+              "then": "CopyTriggeringObject"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Target player mills three cards.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
+  },
+  {
     "key": "scg.dragon_mage",
     "scryfall_id": "7687a201-0ecc-4739-86e3-3b4090d345a8",
     "name": "Dragon Mage",

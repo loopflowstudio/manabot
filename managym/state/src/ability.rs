@@ -1060,6 +1060,10 @@ pub enum Condition {
     },
     YourTurn,
     DuringCombat,
+    /// "Before the combat damage step" (CR 506.1, 510): no combat damage
+    /// step of the turn's first combat phase has begun, and no later combat
+    /// phase or postcombat main phase has been reached.
+    BeforeCombatDamage,
     /// "During your main phase" pairs this with `YourTurn` (CR 505.1).
     DuringMainPhase,
     /// "During [an] end step" (CR 513.1); pair with `YourTurn` for "your".
@@ -1721,6 +1725,7 @@ impl Condition {
             Self::DayNight(_)
             | Self::YourTurn
             | Self::DuringCombat
+            | Self::BeforeCombatDamage
             | Self::DuringMainPhase
             | Self::DuringEndStep
             | Self::FirstOfTurn(_)
@@ -1825,6 +1830,7 @@ impl Condition {
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat
+            | Self::BeforeCombatDamage
             | Self::DuringMainPhase
             | Self::DuringEndStep
             | Self::FirstOfTurn(_)
@@ -4992,6 +4998,11 @@ pub enum Effect {
     ExileUntil {
         player: PlayerSelector,
         until: ExileStop,
+        /// An `ExileStop::Card` match also has at most this mana value (CR
+        /// 202.3), read as each card is exiled. A negative value matches
+        /// nothing.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_mana_value: Option<Box<EffectValue>>,
         effects: Vec<Effect>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         linked: bool,
@@ -5038,6 +5049,11 @@ pub enum Effect {
     RepeatWhile {
         effects: Vec<Effect>,
         condition: Condition,
+        /// "You may repeat this process" (CR 107.1c, 608.2c): after a pass
+        /// that leaves `condition` true, the controller chooses whether to
+        /// perform another.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
     },
     /// The source deals `amount` damage to each creature, permanent or
     /// player `what` names (a `Target` selector may name a player),
@@ -6926,6 +6942,7 @@ impl Effect {
     /// damage", "an X/X token", "that many times"), in field order.
     fn find_value<'a, T>(&'a self, mut f: impl FnMut(&'a EffectValue) -> Option<T>) -> Option<T> {
         match self {
+            Self::ExileUntil { max_mana_value, .. } => max_mana_value.as_deref().and_then(f),
             Self::ApplyContinuous { modification, .. } => modification.find_amount(f),
             Self::Move {
                 with_counter,
@@ -7047,7 +7064,6 @@ impl Effect {
             | Self::OwnerPutsIntoLibrary { .. }
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
-            | Self::ExileUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::If { .. }
@@ -9215,6 +9231,7 @@ mod tests {
             Effect::ExileUntil {
                 player: PlayerSelector::TriggeringPlayer,
                 until: super::ExileStop::Card(Default::default()),
+                max_mana_value: None,
                 effects: vec![],
                 linked: false,
             },

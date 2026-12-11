@@ -1018,6 +1018,13 @@ impl TurnState {
         PHASE_STEPS[self.current_phase][self.current_step]
     }
 
+    /// No combat damage step has begun, and the turn has not moved past its
+    /// first combat phase: a skipped damage step still ends the window.
+    pub fn before_combat_damage_step(&self) -> bool {
+        self.current_step_kind() < StepKind::FirstStrikeCombatDamage
+            && self.history[self.active_player.0].combat_phases <= 1
+    }
+
     /// The occurrence is under way and is the first of its kind this turn.
     pub fn first_of_turn(&self, occurrence: TurnOccurrence) -> bool {
         let history = &self.history[self.active_player.0];

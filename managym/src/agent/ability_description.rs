@@ -1207,6 +1207,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
+        Condition::BeforeCombatDamage => "before the combat damage step".into(),
         Condition::AttackingYou(predicate) => format!(
             "{} is attacking you",
             with_indefinite_article(&predicate_description(predicate, "creature"))
@@ -4009,11 +4010,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             },
             effects_description_in(triggering, effects)
         ),
-        ExileUntil { player, until, effects, .. } => format!(
+        ExileUntil { player, until, max_mana_value, effects, .. } => format!(
             "{} exiles cards from the top of their library until they exile {}: {}",
             player_description(triggering, player),
             match until {
-                ExileStop::Card(predicate) => format!("a {} card", predicate_description(predicate, "card")),
+                ExileStop::Card(predicate) => format!(
+                    "a {} card{}",
+                    predicate_description(predicate, "card"),
+                    max_mana_value.as_deref().map_or_else(String::new, |value| format!(
+                        " with mana value {} or less",
+                        value_description(triggering, value)
+                    ))
+                ),
                 ExileStop::TotalManaValue(total) => format!("cards with total mana value {total} or greater"),
             },
             effects_description_in(triggering, effects)
@@ -4029,7 +4037,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         If { condition: Condition::Always, then, .. } => effects_description_in(triggering, then),
         If { condition, then, otherwise } if otherwise.is_empty() => format!("If {}: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then)),
         If { condition, then, otherwise } => format!("If {}: {}. Otherwise: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then),effects_description_in(triggering, otherwise)),
-        RepeatWhile { effects, condition } => format!("{}. If {}, repeat this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition)),
+        RepeatWhile { effects, condition, optional } => format!("{}. If {}, {} this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition), if *optional { "you may repeat" } else { "repeat" }),
         DealDamage { amount, what, by } => {
             let verb = by.as_ref().map_or_else(
                 || "Deal".into(),

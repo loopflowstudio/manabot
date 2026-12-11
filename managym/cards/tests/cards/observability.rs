@@ -1253,6 +1253,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ExileUntil {
             player: PlayerSelector::You,
             until: ExileStop::Card(CardPredicate::creature()),
+            max_mana_value: None,
             linked: false,
             effects: vec![],
         },
@@ -1333,6 +1334,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RepeatWhile {
             effects: draw(),
             condition: Condition::Moved,
+            optional: false,
         },
         Effect::OnNthResolutionThisTurn {
             n: 2,
@@ -2013,6 +2015,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
+        Condition::BeforeCombatDamage => "Condition::BeforeCombatDamage",
         Condition::DuringMainPhase => "Condition::DuringMainPhase",
         Condition::DuringEndStep => "Condition::DuringEndStep",
         Condition::FirstOfTurn(_) => "Condition::FirstOfTurn",
@@ -2078,6 +2081,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::HasMaxSpeed,
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
+        Condition::BeforeCombatDamage,
         Condition::DuringMainPhase,
         Condition::DuringEndStep,
         Condition::FirstOfTurn(TurnOccurrence::EndStep),

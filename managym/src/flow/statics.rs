@@ -2799,6 +2799,7 @@ impl Game {
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
+            Condition::BeforeCombatDamage => self.state.turn.before_combat_damage_step(),
             Condition::DuringEndStep => {
                 self.state.turn.current_step_kind() == crate::flow::turn::StepKind::End
             }

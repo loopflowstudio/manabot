@@ -1586,3 +1586,90 @@ fn library_of_leng_and_a_hand_size_limit_apply_in_timestamp_order() {
     assert_eq!(limit("Library of Leng", "The Ten Rings"), Some(10));
     assert_eq!(limit("The Ten Rings", "Library of Leng"), None);
 }
+
+#[test]
+fn berserk_doubles_power_and_destroys_only_an_attacker_at_the_end_step() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::keywords;
+    use crate::support::play::{attack_with, cast_card, settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    for attacks in [true, false] {
+        let mut s = five_color_setup(&["Berserk", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        let berserk = force_new_card_in_hand(&mut s, 0, "Berserk");
+        cast_card(&mut s, berserk);
+        s.choose_target(Target::Permanent(ogre));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).power, 4);
+        assert!(keywords(&s, ogre).has(managym::state::card::Keyword::Trample));
+        if attacks {
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, ogre);
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        let late = force_new_card_in_hand(&mut s, 0, "Berserk");
+        assert!(!crate::support::play::castable(&mut s, late));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(s.game().permanent_object(ogre).is_none(), attacks);
+    }
+}
+
+#[test]
+fn berserk_is_castable_on_either_turn_until_the_combat_damage_step() {
+    use crate::support::game::{
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand,
+    };
+    use crate::support::play::{castable, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Berserk", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let berserk = force_new_card_in_hand(&mut s, 0, "Berserk");
+    crate::support::game::force_lands(&mut s, 0, "Forest", 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(castable(&mut s, berserk));
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.declare_attack();
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert!(s.game().state.turn.current_step_kind() < StepKind::CombatDamage);
+}
+
+#[test]
+fn berserk_destroys_the_attacker_even_after_it_stops_being_a_creature() {
+    use crate::support::game::{
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, until_end_of_turn,
+    };
+    use crate::support::play::{attack_with, cast_card, settle, spend_colorless};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+    use managym::state::{card::CardType, effect::Modification};
+
+    let mut s = five_color_setup(&["Berserk", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let berserk = force_new_card_in_hand(&mut s, 0, "Berserk");
+    cast_card(&mut s, berserk);
+    s.choose_target(Target::Permanent(ogre));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetTypes {
+            types: [CardType::Enchantment].into_iter().collect(),
+            subtypes: Vec::new(),
+        },
+    );
+    assert!(!s.game().characteristics(ogre).is_creature());
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s.game().permanent_object(ogre).is_none());
+}

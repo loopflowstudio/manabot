@@ -11,6 +11,51 @@
     "text_box": "Target player draws three cards."
   },
   {
+    "key": "lea.berserk",
+    "scryfall_id": "e173c8ce-2352-405e-ad00-e3bb94ced1ad",
+    "name": "Berserk",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "ModifyPt": {
+            "power": {"value": "Property", "of": "Target", "property": "Power"},
+            "toughness": 0
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+        "frequency": "Once",
+        "expiry": "Never",
+        "remember": "Target",
+        "program": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Matching",
+              "of": "Remembered",
+              "predicate": {"attacked_this_turn": true}
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [{"CastOnlyIf": "BeforeCombatDamage"}],
+    "text_box": "Cast this spell only before the combat damage step.\nTarget creature gains trample and gets +X/+0 until end of turn, where X is its power. At the beginning of the next end step, destroy that creature if it attacked this turn."
+  },
+  {
     "key": "lea.clone",
     "scryfall_id": "f00d33dd-4eb2-4446-9813-1923d8e2d2f3",
     "name": "Clone",

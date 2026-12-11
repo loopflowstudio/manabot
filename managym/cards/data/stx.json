@@ -74,6 +74,70 @@
     "text_box": "When this creature enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top."
   },
   {
+    "key": "stx.codie_vociferous_codex",
+    "scryfall_id": "e7d7e96e-5d35-41dc-9a8a-2049e2e56350",
+    "name": "Codie, Vociferous Codex",
+    "mana_cost": "{3}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Book", "Construct"],
+    "power": 1,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "effects": [
+          {"effect": "AddMana", "mana": "{W}{U}{B}{R}{G}"},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "Casts", "who": "You"}},
+            "frequency": "Once",
+            "expiry": "ThisTurn",
+            "program": [
+              {
+                "effect": "ExileUntil",
+                "player": "You",
+                "until": {"Card": {"card_types_any": ["Instant", "Sorcery"]}},
+                "max_mana_value": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                  "right": 1
+                },
+                "effects": [
+                  {
+                    "effect": "GrantPlay",
+                    "what": "Selected",
+                    "until": "ThisTurn",
+                    "terms": {"cost": "WithoutPayingManaCost"}
+                  },
+                  {
+                    "effect": "Move",
+                    "library_end": "BottomRandom",
+                    "what": "Unselected",
+                    "to": "Library"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "modification": {
+          "CantCast": {
+            "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"]
+          }
+        }
+      }
+    ],
+    "text_box": "You can't cast permanent spells.\n{4}, {T}: Add {W}{U}{B}{R}{G}. When you next cast a spell this turn, exile cards from the top of your library until you exile an instant or sorcery card with lesser mana value. Until end of turn, you may cast that card without paying its mana cost. Put each other card exiled this way on the bottom of your library in a random order."
+  },
+  {
     "key": "stx.deadly_brew",
     "scryfall_id": "87d33e48-90fc-4aac-b09a-68050bc053b5",
     "name": "Deadly Brew",

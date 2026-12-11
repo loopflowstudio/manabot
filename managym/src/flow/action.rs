@@ -433,7 +433,10 @@ impl Game {
                 }) => self.describe_cast_cost(*object, *cast, *step, |prompt| match prompt? {
                     CastCostPrompt::Alternative(cost) => Some(match cost {
                         cost @ AlternativeCost::Pay { .. } if cost.exile_from_hand().is_some() => {
-                            "Exile a card from your hand instead of paying the mana cost".into()
+                            match cost.life() {
+                                0 => "Exile a card from your hand instead of paying the mana cost".into(),
+                                life => format!("Pay {life} life and exile a card from your hand instead of paying the mana cost"),
+                            }
                         }
                         cost @ AlternativeCost::Pay { .. } => format!(
                             "Pay {} instead of the mana cost",

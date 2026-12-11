@@ -1203,3 +1203,30 @@ fn angels_grace_lets_a_face_down_creature_turn_face_up() {
         .iter()
         .any(|action| matches!(action, Action::TurnFaceUp { .. })));
 }
+
+#[test]
+fn empty_the_warrens_storm_counts_both_players_spells() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Empty the Warrens", "Dark Ritual"]);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    cast(&mut s, "Empty the Warrens");
+    settle(&mut s);
+    let goblins = s
+        .game()
+        .state
+        .zones
+        .zone_objects(
+            ZoneType::Battlefield,
+            managym::state::game_object::PlayerId(0),
+        )
+        .iter()
+        .filter(|&&object| s.game().state[object].name == "Goblin Token")
+        .count();
+    assert_eq!(goblins, 6);
+}

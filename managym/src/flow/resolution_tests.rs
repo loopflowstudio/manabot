@@ -4799,6 +4799,7 @@ fn top_exiles_shift_known_library_below_the_exiled_prefix() {
     game.run_frame(EffectFrame::new(
         you,
         vec![Effect::ExileUntil {
+            max_mana_value: None,
             player: PlayerSelector::You,
             until: ExileStop::Card(CardPredicate::creature()),
             effects: vec![],

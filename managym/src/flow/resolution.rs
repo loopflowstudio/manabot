@@ -4303,16 +4303,22 @@ impl Game {
             Effect::ExileUntil {
                 player,
                 until,
+                max_mana_value,
                 effects,
                 linked,
             } => {
+                let bound = max_mana_value
+                    .as_deref()
+                    .map(|value| self.effect_value(value, frame));
                 let players: Vec<_> = self.selected_players(player, frame).collect();
                 let (mut found, mut exiled) = (None, Vec::new());
                 for player in players {
                     let mut total = 0;
                     let (cards, hit) = self.exile_until(player, |game, top| match until {
                         ExileStop::Card(predicate) => {
-                            game.object_matches_predicate(top, predicate, Asker::Frame(frame))
+                            bound.is_none_or(|bound| {
+                                i64::from(game.object_mana_value(top)) <= i64::from(bound)
+                            }) && game.object_matches_predicate(top, predicate, Asker::Frame(frame))
                         }
                         ExileStop::TotalManaValue(at_least) => {
                             total += u32::from(game.object_mana_value(top));
@@ -4838,7 +4844,11 @@ impl Game {
                 frame.prepend_effects(branch.iter().cloned());
                 None
             }
-            Effect::RepeatWhile { effects, condition } => {
+            Effect::RepeatWhile {
+                effects,
+                condition,
+                optional,
+            } => {
                 // Each pass is its own scope, so its "if you do" reads that
                 // pass alone. The body can suspend: check the condition only
                 // when its instructions and their choices have finished.
@@ -4847,7 +4857,15 @@ impl Game {
                     .cloned()
                     .chain([Effect::If {
                         condition: condition.clone(),
-                        then: vec![effect.clone()],
+                        then: vec![if *optional {
+                            Effect::OptionalPayment {
+                                cost: crate::state::ability::PaymentCost::Mana(Default::default()),
+                                if_paid: vec![effect.clone()],
+                                if_declined: Vec::new(),
+                            }
+                        } else {
+                            effect.clone()
+                        }],
                         otherwise: Vec::new(),
                     }])
                     .collect();

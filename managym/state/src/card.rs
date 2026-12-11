@@ -3915,13 +3915,36 @@ impl AlternativeCost {
     /// The predicate of the card this alternative exiles from its caster's
     /// hand as it is paid.
     pub fn exile_from_hand(&self) -> Option<&crate::predicate::CardPredicate> {
-        match self {
-            Self::Pay {
-                cost: PaymentCost::ExileFromHand(predicate),
-                ..
-            } => Some(predicate),
+        let Self::Pay { cost, .. } = self else {
+            return None;
+        };
+        let parts = match cost {
+            PaymentCost::All(parts) => parts.as_slice(),
+            cost => std::slice::from_ref(cost),
+        };
+        parts.iter().find_map(|part| match part {
+            PaymentCost::ExileFromHand(predicate) => Some(&**predicate),
             _ => None,
-        }
+        })
+    }
+
+    /// The life paid alongside this alternative's other costs (Force of
+    /// Will's "pay 1 life and exile a blue card").
+    pub fn life(&self) -> u32 {
+        let Self::Pay {
+            cost: PaymentCost::All(parts),
+            ..
+        } = self
+        else {
+            return 0;
+        };
+        parts
+            .iter()
+            .map(|part| match part {
+                PaymentCost::Life(life) => *life,
+                _ => 0,
+            })
+            .sum()
     }
 
     /// The text change this alternative comes with, and its mana price.

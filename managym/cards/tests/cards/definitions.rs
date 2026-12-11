@@ -1336,6 +1336,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
     let reads_target = || Effect::destroy(ObjectSelector::ClauseTarget(0));
     let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());
     let exile_until = |effects| Effect::ExileUntil {
+        max_mana_value: None,
         player: PlayerSelector::You,
         until: ExileStop::Card(CardPredicate::default()),
         effects,
@@ -2741,6 +2742,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         4,
         &[
             "Avenger of the Fallen",
+            "Berserk",
             "Biolume Egg",
             "Bone-Cairn Butcher",
             "Charming Prince",
@@ -2797,6 +2799,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
     (
         5,
         &[
+            "Codie, Vociferous Codex",
             "Ether",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
