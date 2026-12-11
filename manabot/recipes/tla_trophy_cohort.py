@@ -7,7 +7,7 @@ Control runs reference scoring settings by archived tournament.
 
 from argparse import ArgumentParser
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Literal
@@ -40,6 +40,7 @@ class Preset:
 SMALL = Preset("small", 10, 10, (40902,), 1, Decimal("0.50"), 1)
 MEDIUM = Preset("medium", 800, 100, (40901, 40902), 44, Decimal("6.00"), 8)
 LARGE = Preset("large", 4000, 200, (40902,), 140, Decimal("18.00"), 16)
+MEDIUM_COLAB_G4 = replace(MEDIUM, max_hours=11.9)
 
 
 @dataclass(frozen=True)

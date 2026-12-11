@@ -5895,7 +5895,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
             else {
                 panic!("expected the original and a copy");
             };
-            assert_eq!(copy.targets, [first, second]);
+            assert_eq!(copy.answers.chosen, [first, second]);
             resolve_top(&mut branch);
             assert_eq!(top_ability(&branch), original);
             resolve_top(&mut branch);
@@ -5924,9 +5924,9 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
             else {
                 panic!("expected original and copy, with no activation trigger");
             };
-            assert_eq!(copy.targets, chosen);
+            assert_eq!(copy.answers.chosen, chosen);
             assert_eq!(copy.x, 3);
-            assert_eq!(copy.target_divisions, [2, 1]);
+            assert_eq!(copy.answers.divisions, [2, 1]);
             assert_eq!(branch.game().state.players[0].mana_pool.total(), mana - 2);
             resolve_top(&mut branch);
             assert_eq!(branch.life(0), 22, "the copy reads the original sacrifice");
@@ -6033,8 +6033,8 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
             panic!("expected the two real triggers and just one copy");
         };
         assert_eq!(copy.chosen_modes, [1]);
-        assert_eq!(stacked.targets, [Target::Permanent(ori)]);
-        assert_eq!(copy.targets, [Target::Permanent(other)]);
+        assert_eq!(stacked.answers.chosen, [Target::Permanent(ori)]);
+        assert_eq!(copy.answers.chosen, [Target::Permanent(other)]);
 
         for pay in [true, false, true] {
             resolve_top(&mut s);
@@ -8371,9 +8371,9 @@ fn gf_cerberus_keeps_announced_x_and_shares_when_retargeting() {
                 panic!("expected spell and copies");
             };
             assert_eq!(spell.x, 3);
-            assert_eq!(spell.target_divisions, [2, 1]);
+            assert_eq!(spell.answers.divisions, [2, 1]);
             assert_eq!(
-                spell.targets,
+                spell.answers.chosen,
                 if index == 2 {
                     [you, if change_last { opponent } else { creature }]
                 } else {
@@ -11338,7 +11338,7 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
         for ability in [bottom, top] {
             assert_eq!(ability.source_object(), Some(object));
             if ability.ability_index == 1 {
-                assert_eq!(ability.targets, [Target::Permanent(second_victim)]);
+                assert_eq!(ability.answers.chosen, [Target::Permanent(second_victim)]);
             }
         }
         let chapter_three_first = top.ability_index == 2;

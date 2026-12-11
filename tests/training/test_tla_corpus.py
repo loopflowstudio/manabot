@@ -134,7 +134,7 @@ def test_seven_wins_after_three_losses_is_not_a_trophy(tmp_path: Path) -> None:
     for row in rows:
         row["match_number"] = str(int(row["match_number"]) + 3)
     path, source = _source(tmp_path, losses + rows)
-    with pytest.raises(ValueError, match="three recorded losses"):
+    with pytest.raises(ValueError, match="3 recorded losses"):
         build_corpus(path, source)
 
 
@@ -430,3 +430,55 @@ def test_replayed_match_leaves_the_whole_event_out(
     )
     with pytest.raises(ValueError, match="unexpected game result"):
         build_corpus(path, source, target=2)
+
+
+def test_pick_two_trophy_is_four_wins_within_five_matches(tmp_path: Path) -> None:
+    def event(name: str, results: str) -> list[dict[str, str]]:
+        return [
+            dict(
+                _event(name)[0],
+                event_type="PickTwoDraft",
+                match_number=str(n),
+                won=str(result == "W"),
+            )
+            for n, result in enumerate(results, 1)
+        ]
+
+    rows = event("clean", "WLWWW") + event("late", "LLWWWW") + event("short", "WWW")
+    path, source = _source(tmp_path, rows)
+    corpus = build_corpus(path, source, target=None, event_type="PickTwoDraft")
+    assert corpus.selection == "complete-pick-two-trophies-v1"
+    assert [t.event_id for t in corpus.trophies] == ["clean"]
+    with pytest.raises(ValueError, match="unexpected population"):
+        build_corpus(path, source, target=None)
+
+
+def test_cli_applies_the_retained_name_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = [dict(row, **{"deck_Not A Card": "1"}) for row in _event("a")]
+    path, source = _source(tmp_path, rows)
+    path.with_name("source.json").write_text(source.model_dump_json())
+    path.with_name("name_map.json").write_text('{"Not A Card": "Llanowar Elves"}')
+    output = tmp_path / "derived"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["tla_corpus", str(output), "--source-dir", str(tmp_path), "--all-trophies"],
+    )
+    main()
+    corpus = Corpus.model_validate_json((output / "corpus.json").read_bytes())
+    [trophy] = corpus.eligible
+    assert trophy.deck is not None and trophy.deck.main["Llanowar Elves"] == 1
+
+
+@pytest.mark.parametrize(
+    ("name_map", "error"),
+    [({"Not A Card": "Plains"}, "merges"), ({"Absent": "Plains"}, "not source")],
+)
+def test_name_map_must_match_the_source_header(
+    tmp_path: Path, name_map: dict[str, str], error: str
+) -> None:
+    path, source = _source(tmp_path, _event("a"))
+    with pytest.raises(ValueError, match=error):
+        build_corpus(path, source, name_map=name_map)

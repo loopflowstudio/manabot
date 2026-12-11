@@ -1,6 +1,7 @@
 //! Exact payment transitions when an activation changes what another step reads.
 
 use super::*;
+use crate::flow::interchangeable::Representatives;
 use crate::flow::payment::{GraveyardExile, LifePayment, TapPayment};
 use crate::state::card::Restriction;
 use crate::state::effect::Modification;
@@ -141,7 +142,7 @@ impl<'a> CoupledPayment<'a> {
         &self,
         sources: &[ManaSource],
         include_simple_taps: bool,
-    ) -> Option<Vec<Option<usize>>> {
+    ) -> Option<Representatives> {
         let graveyard = self.graveyard.as_ref()?;
         self.game
             .interchangeable_permanent_reps(sources.iter().map(|source| {

@@ -7,6 +7,7 @@ use crate::state::ability::TriggerSubject;
 use crate::state::ability::TurnStep;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
+use crate::state::stack_object::TargetAnswers;
 
 use std::collections::BTreeMap;
 
@@ -501,8 +502,11 @@ fn stack(
         game.push_spell_to_stack(
             game.latest_appearance(object_id).unwrap(),
             controller,
-            targets,
-            indices,
+            TargetAnswers {
+                chosen: targets,
+                clauses: indices,
+                divisions: Vec::new(),
+            },
             Default::default(),
         )
         .unwrap();
@@ -538,10 +542,12 @@ fn stack(
                 source_definition_id,
                 source_object,
                 ability_index: 0,
-                targets,
+                answers: managym_state::stack_object::TargetAnswers {
+                    chosen: targets,
+                    clauses: Vec::new(),
+                    divisions: Vec::new(),
+                },
                 attached: None,
-                target_req_indices: Vec::new(),
-                target_divisions: Vec::new(),
                 x: 0,
                 loyalty_change: None,
                 linked_set: None,
@@ -567,9 +573,11 @@ fn stack(
             source_lki: None,
             source_definition_id: Some(source_definition_id),
             ability_index: 0,
-            targets,
-            target_req_indices: indices,
-            target_divisions: Vec::new(),
+            answers: managym_state::stack_object::TargetAnswers {
+                chosen: targets,
+                clauses: indices,
+                divisions: Vec::new(),
+            },
             context: None,
             departed: None,
             player: None,
@@ -1165,9 +1173,7 @@ fn counter_spell_cannot_affect_an_ability() {
         source_lki: None,
         source_definition_id: Some(game.state[source_object].definition_id),
         ability_index: 0,
-        targets: Vec::new(),
-        target_req_indices: Vec::new(),
-        target_divisions: Vec::new(),
+        answers: Default::default(),
         context: Some(Target::StackAbility(ability)),
         departed: None,
         player: None,
@@ -3299,6 +3305,36 @@ fn cost_effect_completion_retains_output_and_parent_payment_across_choices() {
     );
     assert_eq!(fork.state.events.iter().filter(|event| matches!(event, GameEvent::PermanentSacrificed { object_id: sacrificed, .. } if *sacrificed == object)).count(), 1);
     assert_eq!(game.state.deterministic_hash(), after_sacrifice);
+}
+
+/// A library reveal names one appearance, even if another watched card
+/// shares its census bit or the same appearance occurs at multiple indices.
+#[test]
+fn a_library_reveal_names_every_watched_occurrence_of_only_that_object() {
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let library: Vec<_> = [PlayerId(0), PlayerId(1)]
+        .into_iter()
+        .flat_map(|player| game.library_from_top(player))
+        .collect();
+    let (shown, hidden) = library
+        .iter()
+        .find_map(|&a| {
+            library
+                .iter()
+                .find(|b| a.slot().abs_diff(b.slot()) == 64)
+                .map(|&b| (a, b))
+        })
+        .expect("two library slots sharing their low six bits");
+
+    game.reveal_cards(&[shown]);
+    for count in [3, 19, 66] {
+        let mut watch = vec![hidden; count];
+        watch[0] = shown;
+        watch[count - 1] = shown;
+        for (object, named) in game.object_references(&watch) {
+            assert_eq!(named, object == shown);
+        }
+    }
 }
 
 /// A player who ordered the top of their own library knows that order until
@@ -8053,6 +8089,36 @@ fn snapshot_shuffle_preserves_a_declined_library_cast() {
 }
 
 #[test]
+fn daybound_on_a_detached_face_and_its_temporary_copy_establishes_day() {
+    use crate::state::ability::DayNight;
+
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = fixture(player);
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].keywords.insert(Keyword::Daybound);
+    let mut printed = game.clone();
+    assert!(printed.sync_day_night());
+    assert_eq!(printed.state.turn.day_night, Some(DayNight::Day));
+
+    let copied = game.copiable_values(object);
+    game.move_object(object, ZoneType::Graveyard);
+    let land = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    assert!(!game.sync_day_night());
+    assert_eq!(game.state.turn.day_night, None);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(land).unwrap()],
+        Modification::Copy(copied.into()),
+        EffectDuration::EndOfTurn,
+    );
+    game.sync_day_night();
+    assert_eq!(game.state.turn.day_night, Some(DayNight::Day));
+}
+
+#[test]
 fn basic_supertype_follows_a_temporary_copy_and_its_departure() {
     let player = PlayerId(0);
     let (mut game, ogre, _) = fixture(player);
@@ -10133,8 +10199,11 @@ fn preparation_resolution_coursework_unprepares_only_the_attached_creature() {
     game.push_spell_to_stack(
         game.latest_appearance(aura).unwrap(),
         player,
-        vec![Target::Permanent(permanent)],
-        vec![0],
+        TargetAnswers {
+            chosen: vec![Target::Permanent(permanent)],
+            clauses: vec![0],
+            divisions: Vec::new(),
+        },
         Default::default(),
     )
     .unwrap();

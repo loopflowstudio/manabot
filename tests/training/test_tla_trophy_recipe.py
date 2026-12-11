@@ -26,7 +26,14 @@ from manabot.infra.config import validate_training_model
 from manabot.policy.catalog import fresh_policy_tables
 from manabot.pools import Pool, PoolSplit
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, SMALL, Preset
+from manabot.recipes.tla_trophy_cohort import (
+    LARGE,
+    LARGE_40902,
+    MEDIUM,
+    MEDIUM_COLAB_G4,
+    SMALL,
+    Preset,
+)
 from manabot.training.learning import IterationSchedule
 from manabot.training.loops import self_play as loop
 import managym
@@ -294,6 +301,16 @@ def test_standing_trial_horizons_and_caps() -> None:
     assert LARGE == Preset("large", 4000, 200, (40902,), 140, Decimal("18.00"), 16)
     (job,) = tla_trial_template.training_jobs()
     assert (job.config.updates, job.config.checkpoint_every) == (800, 100)
+
+
+def test_colab_g4_trial_uses_full_lease_allowance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (standing,) = tla_trial_template.training_jobs()
+    monkeypatch.setattr(tla_trial_template, "PRESET", MEDIUM_COLAB_G4)
+    (colab,) = tla_trial_template.training_jobs()
+
+    assert colab.plain() == standing.plain().model_copy(update={"max_hours": 11.9})
 
 
 @pytest.mark.parametrize("resources", [Resources(vram_gb=16, ram_gb=12, vcpus=4), None])

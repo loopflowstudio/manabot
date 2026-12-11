@@ -6,6 +6,8 @@
 
 The standing training and evaluation builders set `etude.Resources` for shared
 GPUs. See docs/experiments.md#running-a-trial for reservations and overrides.
+For `--rent colab-g4-s8`, import `MEDIUM_COLAB_G4` from
+`manabot.recipes.tla_trophy_cohort` and set `PRESET = MEDIUM_COLAB_G4`.
 
 Copy this file to `experiments/<name>.py`, subclass `tla_trophy.Config` for your
 override, adjust `settings(config)`, and declare matched baseline/candidate jobs

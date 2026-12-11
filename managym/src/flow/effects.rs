@@ -254,10 +254,15 @@ impl Game {
     /// has from its latest `HasAbilitiesOfSource` record (Koh). Callers that
     /// offer or fire those abilities check ability loss themselves.
     pub(crate) fn inherited_definition_id(&self, permanent_id: PermanentId) -> Option<CardDefId> {
-        self.effects_on(permanent_id)
-            .filter(|effect| effect.modification == Modification::HasAbilitiesOfSource)
-            .last()?
+        self.latest_inheritance(self.permanent_object(permanent_id)?)?
             .source
+    }
+
+    pub(super) fn latest_inheritance(&self, object: ObjectId) -> Option<&ContinuousEffect> {
+        self.state
+            .effects
+            .on(object)
+            .rfind(|record| record.modification == Modification::HasAbilitiesOfSource)
     }
 
     /// Records affecting a player, in timestamp order.

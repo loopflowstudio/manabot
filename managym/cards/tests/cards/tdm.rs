@@ -957,7 +957,10 @@ fn skimming_strike_shuffles_after_drawing_and_the_dragon_can_be_cast_next_turn()
         countered.pass_priority();
     }
     cast_card(&mut countered, counter);
-    assert_eq!(top_spell(&countered).targets, [Target::StackSpell(omen)]);
+    assert_eq!(
+        top_spell(&countered).answers.chosen,
+        [Target::StackSpell(omen)]
+    );
     settle(&mut countered);
     assert_eq!(zone_of(&countered, dragon), Some(ZoneType::Graveyard));
     assert!(!permanent(&countered, bear).tapped);

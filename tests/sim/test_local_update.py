@@ -17,6 +17,7 @@ from manabot.belief.sampling_data import collect_frozen_policy
 from manabot.belief.sampling_fit import fit_belief_sampler
 from manabot.belief.state import ViewerHistory
 from manabot.belief.tracker import BeliefTracker
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
@@ -43,6 +44,7 @@ from managym.decision import Observation
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
 from managym.search import regularized_update
 from tests.fixtures.registered_game import play_registered
+from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 
 
 def test_zero_prior_floor_preserves_receipt_config_digest() -> None:
@@ -78,6 +80,7 @@ def make_teacher(
     *,
     config: LocalSearchConfig | None = None,
     observation: ObservationConfig | None = None,
+    scene: bool = False,
 ) -> tuple[LocalUpdateTeacher, Env]:
     torch.set_num_threads(1)
     torch.manual_seed(15)
@@ -93,14 +96,18 @@ def make_teacher(
         ),
     )
     match = Match(small_match())
-    path = tmp_path / "policy.pt"
-    save_checkpoint(
-        agent,
-        space,
-        path,
-        player_configs=match.to_rust(),
-        extra={"value_semantic": "signed_outcome"},
-    )
+    if scene:
+        path = tmp_path / "policy.safetensors"
+        save_scene_checkpoint(path, DecisionSettings(), player_configs=match.to_rust())
+    else:
+        path = tmp_path / "policy.pt"
+        save_checkpoint(
+            agent,
+            space,
+            path,
+            player_configs=match.to_rust(),
+            extra={"value_semantic": "signed_outcome"},
+        )
     teacher = LocalUpdateTeacher(
         path,
         file_sha256(path),
@@ -118,6 +125,7 @@ def make_teacher(
     [
         "managym/search.py",
         "manabot/backends/torch/facts.py",
+        "manabot/backends/torch/scene_policy.py",
         "manabot/sim/search/rollout.py",
         "manabot/sim/search/rollout_receipt.py",
         "manabot/sim/search/local_update_receipt.py",
@@ -189,8 +197,9 @@ def test_zero_support_update_is_the_restricted_simplex_optimum() -> None:
         )
 
 
-def test_real_root_replay_and_hidden_swap(tmp_path: Path) -> None:
-    teacher, env = make_teacher(tmp_path)
+@pytest.mark.parametrize("scene", [False, True], ids=["v11", "scene"])
+def test_real_root_replay_and_hidden_swap(tmp_path: Path, scene: bool) -> None:
+    teacher, env = make_teacher(tmp_path, scene=scene)
     viewer = env._engine.current_agent_index()
     tracker = BeliefTracker.from_engine(
         env._engine, viewer=viewer, likelihood=teacher.likelihood, epsilon=0
@@ -222,12 +231,16 @@ def test_real_root_replay_and_hidden_swap(tmp_path: Path) -> None:
         )
 
 
-@pytest.mark.parametrize("learned", [False, True])
+@pytest.mark.parametrize(
+    ("scene", "learned"),
+    [(False, False), (False, True), (True, False)],
+    ids=["v11", "v11-learned", "scene"],
+)
 def test_arena_uses_exact_range_lifecycle_and_replays(
-    tmp_path: Path, learned: bool
+    tmp_path: Path, scene: bool, learned: bool
 ) -> None:
 
-    teacher, _ = make_teacher(tmp_path)
+    teacher, _ = make_teacher(tmp_path, scene=scene)
     teacher = LocalUpdateTeacher(
         teacher.likelihood.checkpoint,
         teacher.likelihood.checkpoint_sha256,
@@ -405,15 +418,14 @@ def _searched_roots(env: Env, steps: int) -> list[managym.Env]:
     return roots
 
 
-def test_compact_rollouts_match_full_evidence(
-    tmp_path: Path,
-) -> None:
+@pytest.mark.parametrize("scene", [False, True], ids=["v11", "scene"])
+def test_compact_rollouts_match_full_evidence(tmp_path: Path, scene: bool) -> None:
     compact_config = LocalSearchConfig(
         worlds=2, depth=6, decision_seconds=60, sampling="compatible_prior"
     )
     assert compact_config.rollout_evidence == "compact"
     full_config = compact_config.model_copy(update={"rollout_evidence": "full"})
-    full, env = make_teacher(tmp_path, config=full_config)
+    full, env = make_teacher(tmp_path, config=full_config, scene=scene)
     checkpoint = full.likelihood.checkpoint
     digest = full.likelihood.checkpoint_sha256
     compact = LocalUpdateTeacher(

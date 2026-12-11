@@ -1176,6 +1176,9 @@ fn coupled_upfront_spending_checks_life_and_source_presence() {
     };
     let cost = cost.clone();
     assert_eq!(game.mana_spend_choices(PAYER, &cost).len(), 2);
+    // The spend is nested inside the mana ability, which stays the subject.
+    let context = game.decision_context(PAYER).unwrap();
+    assert_eq!(context.source.0.unwrap().label, "Gray Ogre");
 
     let mut missing = game.clone();
     missing.move_object(object, ZoneType::Graveyard);

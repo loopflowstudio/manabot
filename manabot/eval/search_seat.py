@@ -9,11 +9,12 @@ from etude.errors import RetryRequested
 import numpy as np
 
 from manabot.eval.agents import ForwardError, ResidentPolicy, checked_logits
-from manabot.policy.game_input import require_search_space
+from manabot.policy.game_input import decision_settings, rollout_format
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
 from managym.decision import DecisionFrame
 from managym.search import (
+    DecisionRows,
     FloatArray,
     Root,
     physical_search_worlds,
@@ -78,10 +79,12 @@ def search_actions(
     """Evaluate each ply once for the group and apply each seat's own update."""
     first = requests[0]
     policy = first.policy
-    space = require_search_space(policy.inputs.space)
+    space = policy.inputs.space
     deadline = max(request.deadline for request in requests)
 
-    def evaluate(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+    def evaluate(
+        batch: managym.ObservationBatch | DecisionRows,
+    ) -> tuple[np.ndarray, np.ndarray]:
         try:
             prepared = policy.prepare(batch)
             started = monotonic()
@@ -101,9 +104,9 @@ def search_actions(
     results = rollout_values(
         roots,
         evaluate,
-        space.layout,
+        rollout_format(space),
         depth=first.config.depth,
-        action_overflow=space.config.action_overflow,
+        action_overflow=decision_settings(space).action_overflow,
         check=lambda: check_deadline(deadline),
     )
     chosen: list[int | TimeoutError] = []

@@ -12,7 +12,7 @@ import torch
 
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.learner import Learner, execution_spans
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import (
     Edges,
@@ -32,7 +32,6 @@ from manabot.training.rollout.collection import (
     open_collector,
 )
 from manabot.training.updates.damped_policy import (
-    _execution_spans,
     update_damped_iteration,
 )
 from manabot.training.updates.targets import compute_batch_targets
@@ -79,12 +78,12 @@ def test_execution_spans_respect_every_limit(
 ) -> None:
     nodes = np.array([4, 4, 4, 7, 1]), max_nodes
     edges = np.array([30, 30, 30, 50, 10]), max_edges
-    assert _execution_spans(5, rows, nodes, edges) == expected
+    assert execution_spans(5, rows, nodes, edges) == expected
 
 
 @pytest.mark.parametrize("count", [0, 1, 7, 8])
 def test_rows_without_graphs_keep_fixed_row_chunks(count: int) -> None:
-    assert _execution_spans(count, 4) == [
+    assert execution_spans(count, 4) == [
         (start, min(start + 4, count)) for start in range(0, count, 4)
     ]
 

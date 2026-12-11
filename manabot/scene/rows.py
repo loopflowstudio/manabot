@@ -22,12 +22,22 @@ class SceneReadFailure:
     message: str
 
 
+# A native read limit no live offer set reaches. It bounds nothing in memory.
+_ALL_OFFERS = 2**31 - 1
+
+
 @dataclass(frozen=True)
 class SceneSpace:
-    """Native match and offer settings for Scene collection."""
+    """Native match and offer settings, and the reader for Scene decisions.
+
+    Implements `managym.search.DecisionFormat`. `complete_offers` keeps every
+    live offer; otherwise reads stop at `settings.max_actions` under the
+    caller's overflow rule.
+    """
 
     settings: DecisionSettings = DecisionSettings()
     card_frames: bool = False
+    complete_offers: bool = False
 
     def decision_rows(
         self,
@@ -40,19 +50,63 @@ class SceneSpace:
             raise ValueError("Scene play requires the live decision")
         if blank_decision_memory:
             raise ValueError("Scene does not support decision-memory ablation")
-        count = managym.policy_action_count(
-            len(observation.action_space.actions),
-            self.settings.max_actions,
-            self.settings.action_overflow,
-        )
+        return self.encode(engine)
+
+    def encode(self, env: managym.Env) -> "SceneRows":
+        count = env.action_count()
+        if not self.complete_offers:
+            count = managym.policy_action_count(
+                count, self.settings.max_actions, self.settings.action_overflow
+            )
         return SceneRows.from_scene(
-            _scene(engine, count, card_frames=self.card_frames),
-            self.settings.max_actions,
+            _scene(env, count, card_frames=self.card_frames),
+            max(count, self.settings.max_actions),
         )
 
-    def live_rows(self, scene: _Scene, count: int) -> "SceneRows":
-        """Academy supplies the complete live offer set."""
-        return SceneRows.from_scene(scene, max(count, self.settings.max_actions))
+    def register(
+        self, vector: managym.VectorEnv, outcomes: dict[str, np.ndarray]
+    ) -> None:
+        vector._set_step_outcomes(outcomes)
+
+    def read(
+        self,
+        vector: managym.VectorEnv,
+        live: Sequence[bool],
+        action_overflow: str,
+    ) -> "SceneRows":
+        rows, failures = self.read_slots(vector, live, action_overflow)
+        if failures:
+            raise managym.AgentError(next(iter(failures.values())).message)
+        return rows
+
+    def read_slots(
+        self,
+        vector: managym.VectorEnv,
+        live: Sequence[bool],
+        action_overflow: str,
+    ) -> tuple["SceneRows", dict[int, SceneReadFailure]]:
+        """Return the readable live slots in slot order and the rest by slot."""
+        packed, errors = vector._scene_rows(
+            list(live),
+            _ALL_OFFERS if self.complete_offers else self.settings.max_actions,
+            action_overflow,
+            self.card_frames,
+        )
+        batch = PackedScenes(packed)
+        rows = tuple(batch.row(i) for i in range(len(batch.scenes)))
+        capacity = self.settings.max_actions
+        if self.complete_offers:
+            capacity = max((capacity, *(row.action_count for row in rows)))
+        return SceneRows(rows, capacity), {
+            slot: SceneReadFailure(site, message) for slot, site, message in errors
+        }
+
+    def concatenate(self, selections: Sequence["SceneRows"]) -> "SceneRows":
+        """Join reads; complete reads each carry their own widest offer set."""
+        capacity = max(rows.action_capacity for rows in selections)
+        return SceneRows(
+            tuple(scene for rows in selections for scene in rows.scenes), capacity
+        )
 
     def configure(
         self, env: "RecordedVectorEnv", buffers: dict[str, np.ndarray]
@@ -74,33 +128,19 @@ class SceneSpace:
         self, env: "RecordedVectorEnv", slots: np.ndarray
     ) -> tuple["SceneRows", dict[int, SceneReadFailure]]:
         """Return readable decisions in request order and failures by native slot."""
-        mask = np.isin(np.arange(len(env.games)), slots).tolist()
-        with env.guard_decision_rows(slots, mask):
-            return self.read_native(env.native, len(env.games), slots)
-
-    def read_native(
-        self, vector: "managym.VectorEnv", num_envs: int, slots: np.ndarray
-    ) -> tuple["SceneRows", dict[int, SceneReadFailure]]:
-        """`read_vector` for an unrecorded vector of `num_envs` slots."""
-        active = np.zeros(num_envs, dtype=bool)
+        active = np.zeros(len(env.games), dtype=bool)
         active[slots] = True
-        packed, errors = vector._scene_rows(
-            active.tolist(),
-            self.settings.max_actions,
-            self.settings.action_overflow,
-            self.card_frames,
-        )
-        failures = {
-            slot: SceneReadFailure(site, message) for slot, site, message in errors
-        }
+        mask = active.tolist()
+
+        with env.guard_decision_rows(slots, mask):
+            rows, failures = self.read_slots(
+                env.native, mask, self.settings.action_overflow
+            )
         if failures:
             active[list(failures)] = False
             slots = slots[active[slots]]
-        batch = PackedScenes(packed)
-        rows = tuple(
-            batch.row(i) for i in np.searchsorted(np.flatnonzero(active), slots)
-        )
-        return SceneRows(rows, self.settings.max_actions), failures
+        order = np.searchsorted(np.flatnonzero(active), slots)
+        return rows.select(order), failures
 
 
 def _scene_dtype(fields: str, *, real: tuple[str, ...] = ()) -> np.dtype:
@@ -259,6 +299,10 @@ class SceneRows:
         return tuple(scene.action_metadata for scene in self.scenes)
 
     @cached_property
+    def turns(self) -> np.ndarray:
+        return np.fromiter((row.turn for row in self.scenes), np.int32, len(self))
+
+    @cached_property
     def action_counts(self) -> np.ndarray:
         return np.fromiter(
             (row.action_count for row in self.scenes), np.int32, len(self)
@@ -271,6 +315,11 @@ class SceneRows:
     @cached_property
     def edge_counts(self) -> np.ndarray:
         return np.fromiter((row.edge_count for row in self.scenes), np.int64, len(self))
+
+    def tables(self) -> dict[str, bytes]:
+        (scene,) = self.scenes
+        assert len(scene.batch.scenes) == 1, "comparison needs one encoded decision"
+        return scene.batch.handle.tables()
 
     def check_action_support(self) -> None:
         counts = self.action_counts

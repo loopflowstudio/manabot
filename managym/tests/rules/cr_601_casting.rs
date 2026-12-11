@@ -160,7 +160,7 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
         assert!(s.choose_target(Target::Permanent(land)));
     }
     spend_colorless(&mut s);
-    assert_eq!(top_spell(&s).targets, [Target::Permanent(land); 2]);
+    assert_eq!(top_spell(&s).answers.chosen, [Target::Permanent(land); 2]);
     settle(&mut s);
     assert_eq!(zone_of(&s, land_card), Some(ZoneType::Graveyard));
 }
@@ -272,9 +272,9 @@ fn cr_601_2d_announced_division_survives_payment() {
     ));
     let spell = top_spell(&s);
     assert_eq!(spell.x, 3);
-    assert_eq!(spell.targets, targets);
-    assert_eq!(spell.target_req_indices, [0, 0]);
-    assert_eq!(spell.target_divisions, [2, 1]);
+    assert_eq!(spell.answers.chosen, targets);
+    assert_eq!(spell.answers.clauses, [0, 0]);
+    assert_eq!(spell.answers.divisions, [2, 1]);
     let frames = s.game().continuation_frames(PlayerId(0));
     let [stack, announcement] = frames.as_slice() else {
         panic!("expected the stack spell and its payment announcement");
@@ -292,7 +292,7 @@ fn cr_601_2d_announced_division_survives_payment() {
 
     crate::support::play::tap_for_mana(&mut s, mountain);
     pay_rest(&mut s);
-    assert_eq!(top_spell(&s).target_divisions, [2, 1]);
+    assert_eq!(top_spell(&s).answers.divisions, [2, 1]);
     resolve_top(&mut s);
     assert_eq!(s.game().state.players[1].life, 18);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
@@ -320,7 +320,7 @@ fn cr_601_2c_announced_mode_survives_payment() {
         Some(PendingChoice::Pay { .. })
     ));
     assert_eq!(top_spell(&s).chosen_modes, [1]);
-    assert_eq!(top_spell(&s).targets, [Target::Permanent(artifact)]);
+    assert_eq!(top_spell(&s).answers.chosen, [Target::Permanent(artifact)]);
     let frames = s.game().continuation_frames(PlayerId(0));
     let [stack, announcement] = frames.as_slice() else {
         panic!("expected the stack spell and its payment announcement");
@@ -360,11 +360,11 @@ fn cr_601_2f_preview_and_payment_use_the_final_target_price() {
         .payment_preview(PlayerId(0), frame.revision, &frame.fingerprint, index)
         .unwrap();
     assert_eq!(preview.cost.as_deref(), Some("{1}{W}"));
-    assert!(top_spell(&s).targets.is_empty());
+    assert!(top_spell(&s).answers.chosen.is_empty());
 
     s.step_action(index);
     assert!(s.game().pending_choice.is_none());
-    assert_eq!(top_spell(&s).targets, [target]);
+    assert_eq!(top_spell(&s).answers.chosen, [target]);
     assert_eq!(top_spell(&s).spent.total(), 2);
 }
 

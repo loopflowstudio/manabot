@@ -3,6 +3,10 @@
 //! Concrete steps and receipts still use the engine.
 
 use super::*;
+use smallvec::SmallVec;
+
+/// Pips in one demand; costs rarely name more than a few kinds of mana.
+type Pips<'a> = SmallVec<[Pip<'a>; 8]>;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Unit {
@@ -250,7 +254,63 @@ pub(super) struct SupplyIndex {
     classes: Vec<(TapSupply, u32)>,
     incomplete_non_taps: bool,
     counted_mana: CountedMana,
-    untapped: FastHashMap<PermanentId, usize>,
+    /// Untapped sources and their class, sorted by permanent.
+    untapped: Vec<(PermanentId, usize)>,
+}
+
+/// Classes found linearly on small boards; hashed once a board has many.
+enum Groups {
+    Few(Vec<(TapSupply, u32)>),
+    Many(FastHashMap<TapSupply, (usize, u32)>),
+}
+
+impl Groups {
+    const FEW: usize = 16;
+
+    fn add(&mut self, supply: TapSupply) -> usize {
+        match self {
+            Self::Few(classes) => {
+                if let Some(class) = classes.iter().position(|(known, _)| *known == supply) {
+                    classes[class].1 += 1;
+                    return class;
+                }
+                if classes.len() < Self::FEW {
+                    classes.push((supply, 1));
+                    return classes.len() - 1;
+                }
+                let mut many: FastHashMap<_, _> = std::mem::take(classes)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(class, (known, count))| (known, (class, count)))
+                    .collect();
+                let class = many.len();
+                many.insert(supply, (class, 1));
+                *self = Self::Many(many);
+                class
+            }
+            Self::Many(groups) => {
+                let next = groups.len();
+                let (class, count) = groups.entry(supply).or_insert((next, 0));
+                *count += 1;
+                *class
+            }
+        }
+    }
+
+    fn into_classes(self) -> Vec<(TapSupply, u32)> {
+        match self {
+            Self::Few(classes) => classes,
+            Self::Many(groups) => {
+                let mut classes: Vec<_> = (0..groups.len())
+                    .map(|_| (TapSupply::default(), 0))
+                    .collect();
+                for (supply, (class, count)) in groups {
+                    classes[class] = (supply, count);
+                }
+                classes
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -300,8 +360,8 @@ impl SupplyIndex {
     {
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::supply_index();
-        let mut groups = FastHashMap::default();
-        let mut untapped = FastHashMap::default();
+        let mut groups = Groups::Few(Vec::new());
+        let mut untapped = Vec::new();
         let mut incomplete_non_taps = false;
         let mut candidates = FastHashSet::default();
         let mut cheapest = usize::MAX;
@@ -320,23 +380,16 @@ impl SupplyIndex {
                 continue;
             }
             let supply = TapSupply::from_source(source, abilities, payment_pool.as_deref_mut());
-            let next = groups.len();
-            let (class, count) = groups.entry(supply).or_insert((next, 0));
-            *count += 1;
-            untapped.insert(source.permanent, *class);
+            untapped.push((source.permanent, groups.add(supply)));
         }
-        let mut classes: Vec<_> = (0..groups.len())
-            .map(|_| (TapSupply::default(), 0))
-            .collect();
-        for (supply, (class, count)) in groups {
-            classes[class] = (supply, count);
-        }
+        let classes = groups.into_classes();
+        untapped.sort_by_key(|&(id, _)| id);
         // Every counted activation consumes at least the cheapest number of
         // distinct taps. Allow any output from any of those activations and
         // ignore competition with ordinary taps: this can only add supply.
         let capacity = candidates
             .iter()
-            .filter(|id| untapped.contains_key(id))
+            .filter(|&&id| untapped.binary_search_by_key(&id, |&(id, _)| id).is_ok())
             .count()
             / cheapest;
         units.sort_unstable();
@@ -350,6 +403,15 @@ impl SupplyIndex {
             },
             untapped,
         }
+    }
+
+    fn class_of(&self, id: PermanentId) -> Option<usize> {
+        // The stable sort preserves projection order for repeated permanents.
+        let end = self
+            .untapped
+            .partition_point(|&(permanent, _)| permanent <= id);
+        let &(permanent, class) = self.untapped[..end].last()?;
+        (permanent == id).then_some(class)
     }
 
     /// Reserved taps add no supply, indexed or otherwise. Abilities that
@@ -375,7 +437,7 @@ impl SupplyIndex {
                 {
                     return Some(false);
                 }
-                let Some(&class) = self.untapped.get(&id) else {
+                let Some(class) = self.class_of(id) else {
                     return Some(false);
                 };
                 remaining -= 1;
@@ -390,8 +452,7 @@ impl SupplyIndex {
                 remaining_taps = u32::try_from(remaining).ok()?;
             }
         }
-        let [first, second, third] =
-            excluded.map(|id| id.and_then(|id| self.untapped.get(&id).copied()));
+        let [first, second, third] = excluded.map(|id| id.and_then(|id| self.class_of(id)));
         self.covers(
             pool,
             demand,
@@ -423,7 +484,7 @@ impl SupplyIndex {
         let mut eligible = 0;
         let mut found = selected.is_none();
         for id in candidates {
-            let usable = !excluded.contains(&Some(id)) && self.untapped.contains_key(&id);
+            let usable = !excluded.contains(&Some(id)) && self.class_of(id).is_some();
             if Some(id) == selected {
                 if !usable {
                     return false;
@@ -479,7 +540,7 @@ impl SupplyIndex {
         let mut unpaid = remaining;
         let mut path = Vec::with_capacity(unpaid as usize + 1);
         for source in sources {
-            let Some(&class) = self.untapped.get(&source.permanent) else {
+            let Some(class) = self.class_of(source.permanent) else {
                 continue;
             };
             let assigned = &mut assignments[class];
@@ -543,7 +604,7 @@ impl SupplyIndex {
         let mut eligible = vec![0; self.classes.len()];
         for &id in candidates {
             if !excluded.contains(&Some(id)) {
-                if let Some(&class) = self.untapped.get(&id) {
+                if let Some(class) = self.class_of(id) {
                     eligible[class] += 1;
                 }
             }
@@ -573,7 +634,7 @@ impl SupplyIndex {
         candidates
             .iter()
             .map(|id| {
-                let Some(&class) = self.untapped.get(id) else {
+                let Some(class) = self.class_of(*id) else {
                     return Some(false);
                 };
                 *by_class[class].get_or_insert_with(|| {
@@ -728,7 +789,7 @@ impl Pip<'_> {
 
 pub(super) struct Demand<'a> {
     outputs: Option<&'a [Mana]>,
-    pips: Vec<Pip<'a>>,
+    pips: Pips<'a>,
     total: u32,
     life_payable: bool,
     life_capacity: u32,
@@ -755,27 +816,49 @@ impl<'a> Demand<'a> {
         let has_output = obligations
             .iter()
             .any(|owed| matches!(owed, Obligation::Output { .. }));
-        let mut pips = Vec::new();
+        let mut pips = Pips::new();
         let mut total = 0_u32;
         let mut life_payable = true;
+        let mut life_eligible = 0;
         let mut include = |cost: &'a ManaCost, taps, fee| {
             if cost.monocolored_hybrid.is_some() {
                 return None;
             }
-            let start = pips.len();
-            let mut push = |colors, help, count: u8, life| {
-                if count != 0 {
-                    pips.push(Pip {
-                        purpose: &cost.purpose,
-                        colors,
-                        help,
-                        fee,
-                        life,
-                        count: count.into(),
-                    });
-                }
-            };
+            let before = total;
             let phyrexian = cost.has_phyrexian();
+            // Fixed colors and generic mana are already distinct in a single
+            // cost. Only alternate symbols or later costs can repeat a pip.
+            let may_repeat = !pips.is_empty() || phyrexian || !cost.hybrid.is_empty();
+            let mut push = |colors, help, count: u8, life: bool| {
+                if count == 0 {
+                    return;
+                }
+                let count = u32::from(count);
+                total += count;
+                if life {
+                    life_eligible += count;
+                }
+                if may_repeat {
+                    if let Some(prev) = pips.iter_mut().find(|prev| {
+                        prev.colors == colors
+                            && prev.help == help
+                            && prev.purpose == &cost.purpose
+                            && prev.fee == fee
+                            && prev.life == life
+                    }) {
+                        prev.count += count;
+                        return;
+                    }
+                }
+                pips.push(Pip {
+                    purpose: &cost.purpose,
+                    colors,
+                    help,
+                    fee,
+                    life,
+                    count,
+                });
+            };
             for color in Color::MANA_TYPES {
                 let help = if taps == Taps::Convoke && color != Color::Colorless {
                     Taps::Convoke
@@ -821,8 +904,7 @@ impl<'a> Demand<'a> {
                     life_allowed && life_colors & (pair[0].bit() | pair[1].bit()) != 0,
                 );
             }
-            let amount = pips[start..].iter().map(|pip| pip.count).sum::<u32>();
-            total += amount;
+            let amount = total - before;
             // A concrete pool stores u8 counts per color and mana class.
             // Below that cap any matching can be executed without losing
             // one of its assigned units to saturation.
@@ -867,34 +949,13 @@ impl<'a> Demand<'a> {
         }
         // Fees and callers can sit on opposite sides of life gained or paid
         // by production. A single life node cannot enforce that order.
-        let life_eligible: u32 = pips
-            .iter()
-            .filter(|pip| pip.life)
-            .map(|pip| pip.count)
-            .sum();
         if has_output && life_eligible != 0 {
             return None;
         }
         let life_capacity = life_eligible.min(life.most_payable() / LifePayment::LIFE);
-        // Combine duplicate hybrid pips (including oppositely spelled pairs)
-        // and the same demand across identical adjacent cost tiers.
-        let mut unique: Vec<Pip<'a>> = Vec::new();
-        for pip in pips {
-            if let Some(prev) = unique.iter_mut().find(|prev| {
-                prev.colors == pip.colors
-                    && prev.help == pip.help
-                    && prev.purpose == pip.purpose
-                    && prev.fee == pip.fee
-                    && prev.life == pip.life
-            }) {
-                prev.count += pip.count;
-            } else {
-                unique.push(pip);
-            }
-        }
         Some(Self {
             outputs,
-            pips: unique,
+            pips,
             total,
             life_payable,
             life_capacity,
@@ -940,8 +1001,8 @@ impl<'a> Demand<'a> {
 /// permanents or individual units.
 struct Flow<'a, P> {
     pips: &'a [P],
-    heads: Vec<usize>,
-    edges: Vec<Edge>,
+    heads: SmallVec<[usize; 16]>,
+    edges: SmallVec<[Edge; 64]>,
     counted: Option<usize>,
 }
 
@@ -961,8 +1022,8 @@ impl<'a, P> Flow<'a, P> {
         let counted_node = (counted != 0).then_some(2 + pips.len());
         let mut flow = Self {
             pips,
-            heads: vec![Self::END; 2 + pips.len() + usize::from(counted_node.is_some())],
-            edges: Vec::new(),
+            heads: smallvec::smallvec![Self::END; 2 + pips.len() + usize::from(counted_node.is_some())],
+            edges: SmallVec::new(),
             counted: counted_node,
         };
         for (i, pip) in pips.iter().enumerate() {
@@ -1032,8 +1093,8 @@ impl<'a, P> Flow<'a, P> {
         if self.heads[Self::SOURCE] == Self::END {
             return remaining;
         }
-        let mut level = vec![usize::MAX; self.heads.len()];
-        let mut queue = Vec::with_capacity(self.heads.len());
+        let mut level: SmallVec<[usize; 16]> = smallvec::smallvec![usize::MAX; self.heads.len()];
+        let mut queue: SmallVec<[usize; 16]> = SmallVec::with_capacity(self.heads.len());
         let mut next = self.heads.clone();
         while remaining > 0 {
             queue.clear();
