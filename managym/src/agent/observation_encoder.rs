@@ -2,6 +2,7 @@
 //! Writes live rows through a `RowWriter` (`PackedRows` for policies,
 //! `InputRows` for engine tests).
 
+use super::continuation::ContinuationFrame;
 use super::observation::permanent::{Detail, PermanentData as ObservedPermanent};
 use super::observation_layout::{
     action, card, decklist, event, fact, name, permanent, player, relation, stack, turn_state,
@@ -643,13 +644,17 @@ pub(super) fn encode_board_rows(
         out,
     )?;
 
+    check_capacity(
+        "turn history relations",
+        relation_count(&obs.continuation, permanents.into_iter().flatten()),
+        limits.relations,
+    )?;
     let mut next = continuation_rows;
     for source in permanents.into_iter().flatten() {
         let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
             .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)))
             .chain(source.chosen_permanents.iter().map(|&chosen| (13, chosen)));
         for (kind, target) in pairs {
-            check_capacity("turn history relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
             // A standalone pair owns its pooling group, separate from pending work.
             row[relation::FRAME] =
@@ -672,6 +677,22 @@ pub(super) fn encode_board_rows(
         encode_events(&obs.recent_events, limits.events, out)?;
     }
     Ok(())
+}
+
+/// Rows the relations table needs: pending work, then turn history.
+pub fn relation_count<'a, D: Detail + 'a>(
+    frames: &[ContinuationFrame],
+    permanents: impl IntoIterator<Item = &'a ObservedPermanent<D>>,
+) -> usize {
+    let history: usize = permanents
+        .into_iter()
+        .map(|permanent| {
+            permanent.damaged_permanents.len()
+                + permanent.crewed_vehicles.len()
+                + permanent.chosen_permanents.len()
+        })
+        .sum();
+    super::continuation::relation_count(frames) + history
 }
 
 pub(super) fn check_capacity(
@@ -1386,7 +1407,10 @@ fn facts<'a>(
                 // A number is chosen only while an instruction resolves
                 // (`Effect::ChooseValue`); no permanent records one. Chosen
                 // objects are relation rows (`chosen_permanents`).
-                ValueChoice::Number(_) | ValueChoice::Objects(_) => None,
+                // The frozen layout has no anchor-word fact.
+                ValueChoice::AnchorWord(_) | ValueChoice::Number(_) | ValueChoice::Objects(_) => {
+                    None
+                }
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);
@@ -2099,6 +2123,7 @@ mod tests {
         let token = game.prepare_token("token.food", player, None).unwrap();
         game.state.entry_object_mut(token).replacement_effects =
             vec![ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
@@ -2353,6 +2378,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_upkeep_steps: 0,
                 additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
@@ -2400,6 +2426,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_upkeep_steps: 0,
                 additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],

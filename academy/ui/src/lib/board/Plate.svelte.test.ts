@@ -56,6 +56,24 @@ it("shows a player's granted protection", () => {
     },
   });
   expect(body).toContain('>Protection from everything</span>');
+  expect(body).toMatch(/aria-label="[^"]*Protection from everything/);
+});
+
+it("shows a player's damage shield with its sentence", () => {
+  const player: PlayerState = {
+    id: 1, player_index: 1, is_active: false, is_agent: false, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    effects: [
+      { modification: 'ModifyDamage', duration: 'EndOfTurn', description: 'Prevent the next 3 damage from the chosen source to you', timestamp: 1 },
+    ],
+  };
+  const { body } = render(Plate, {
+    props: {
+      player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+      onactivate: () => {}, onzone: () => {},
+    },
+  });
+  expect(body).toContain('>Prevent the next 3 damage from the chosen source to you</span>');
 });
 
 it('shows a player speed and omits it at no speed', () => {

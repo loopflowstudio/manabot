@@ -1,0 +1,41 @@
+[
+  {
+    "key": "pwar.blast_zone",
+    "scryfall_id": "d092c69e-3de0-4b32-8abd-c91ac4497288",
+    "name": "Blast Zone",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{X}{X}",
+        "effects": [{"effect": "PutCounters", "on": "This", "kind": "charge", "amount": "X"}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+              "exact_mana_value": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "charge"}
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "charge", "count": 1}
+    ],
+    "text_box": "This land enters with a charge counter on it.\n{T}: Add {C}.\n{X}{X}, {T}: Put X charge counters on this land.\n{3}, {T}, Sacrifice this land: Destroy each nonland permanent with mana value equal to the number of charge counters on this land."
+  }
+]

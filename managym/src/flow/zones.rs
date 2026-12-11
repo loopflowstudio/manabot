@@ -554,14 +554,14 @@ impl Game {
                         ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
                     };
                     reveals.push(Effect::OptionalPayment {
-                        cost: PaymentCost::Mana(ManaCost::default()),
+                        cost: Box::new(PaymentCost::Mana(ManaCost::default())),
                         if_paid: vec![
                             Effect::Reveal {
                                 what: ObjectSelector::This,
                             },
                             Effect::WhenYouDo {
                                 x: None,
-                                program: vec![Effect::MayCast(cast)].into(),
+                                program: vec![Effect::MayCast(Box::new(cast))].into(),
                             },
                         ],
                         if_declined: Vec::new(),
@@ -1122,6 +1122,15 @@ impl Game {
                 self.state
                     .record_player(*player, PlayerHistoryFact::Proliferated)
                     .proliferated = true;
+            }
+            GameEvent::FacedDilemma { player } => {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(*player, PlayerHistoryFact::DilemmasFaced)
+                        .dilemmas_faced,
+                    1,
+                );
             }
             GameEvent::LibrarySearched { player } => {
                 self.state
@@ -1763,6 +1772,11 @@ impl Game {
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
             let entry_modifications = entry.entry_modifications.take();
+            if old_zone == Some(ZoneType::Stack) {
+                self.state
+                    .effects
+                    .retarget_damage_source(prior_object, object_id);
+            }
             // CR 400.7a: abilities an effect gave a permanent spell stay on
             // the permanent it becomes.
             let carried: Vec<ContinuousEffect> = if old_zone == Some(ZoneType::Stack) {
@@ -1792,6 +1806,11 @@ impl Game {
                         .collect()
                 })
                 .unwrap_or_default();
+            // CR 702.62a: copies aren't cast, and only a creature spell gains haste.
+            let suspend_cast = self.state[object_id].types.is_creature()
+                && cast.as_ref().is_some_and(|cast| {
+                    cast.payment.is_some() && cast.cast_keyword == Some(PlayKeyword::Suspend)
+                });
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
@@ -1805,6 +1824,9 @@ impl Game {
                 }
             }
             self.push_effects(carried);
+            if suspend_cast {
+                self.grant_suspend_haste(object_id, holder);
+            }
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
                 .as_ref()
@@ -1865,8 +1887,10 @@ impl Game {
         if let Some(departed) = departed {
             if old_zone == Some(ZoneType::Battlefield) {
                 self.handle_leaves_battlefield(departed, to_zone, followups);
-            } else if matches!(old_zone, Some(ZoneType::Stack | ZoneType::Graveyard))
-                && self.state.effects.on(departed.id()).next().is_some()
+            } else if matches!(
+                old_zone,
+                Some(ZoneType::Stack | ZoneType::Graveyard | ZoneType::Exile)
+            ) && self.state.effects.on(departed.id()).next().is_some()
             {
                 self.end_effects_on(departed.id());
             }
@@ -2163,10 +2187,19 @@ impl Game {
             let departed = lki.map(|lki| Target::Permanent(lki.permanent));
             let player = lki.map(|lki| lki.controller);
             for trigger in watching {
-                let DelayedTriggerEvent::Leaves { or_exiled, .. } = trigger.event else {
+                let DelayedTriggerEvent::Leaves {
+                    or_exiled,
+                    controller,
+                    ..
+                } = trigger.event
+                else {
                     continue;
                 };
-                if to_zone == ZoneType::Graveyard || (or_exiled && to_zone == ZoneType::Exile) {
+                let under = controller.is_any()
+                    || player.is_some_and(|player| controller.includes(trigger.controller, player));
+                if under
+                    && (to_zone == ZoneType::Graveyard || (or_exiled && to_zone == ZoneType::Exile))
+                {
                     let pending = self.fire_delayed_trigger(&trigger, departed, player);
                     pending.follows_departure = trigger.source_ref() == Some(departing_object);
                 }

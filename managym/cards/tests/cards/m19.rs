@@ -626,3 +626,48 @@ fn integrated_vivien_emblem_survives_combat_death_and_opponent_sees_it() {
         "opponent viewer sees Vivien's emblem after Vivien dies"
     );
 }
+
+/// 2018-07-13 ruling: the replacement applies while resolving, when countered
+/// and when discarded.
+#[test]
+fn nexus_of_fate_never_reaches_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{now, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Nexus of Fate", "Counterspell"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    let nexus = force_new_card_in_hand(&mut s, 0, "Nexus of Fate");
+    let discarded = force_new_card_in_hand(&mut s, 0, "Nexus of Fate");
+    s.game_mut().move_object(discarded, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, now(&s, discarded)), Some(ZoneType::Library));
+
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mut countered = s.clone();
+    cast_card(&mut countered, nexus);
+    countered.set_player_mana_pool(0, "UU");
+    let counter = force_new_card_in_hand(&mut countered, 0, "Counterspell");
+    cast_card(&mut countered, counter);
+    assert!(countered.choose_target(Target::StackSpell(now(&countered, nexus))));
+    settle(&mut countered);
+    assert_eq!(
+        zone_of(&countered, now(&countered, nexus)),
+        Some(ZoneType::Library)
+    );
+
+    cast_card(&mut s, nexus);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, nexus)), Some(ZoneType::Library));
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Main,
+        "no next turn".into(),
+    );
+    assert_eq!(s.active_player(), 0, "the extra turn is the caster's");
+}

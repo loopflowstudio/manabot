@@ -486,3 +486,36 @@ fn regal_caracal_does_not_duplicate_lifelink() {
     let attacker = s.battlefield_permanents_named(0, "Cat Token")[0];
     crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 2);
 }
+
+/// Indestructible, and {5} makes any five colors, all at once.
+#[test]
+fn cascading_cataracts_survives_and_filters_into_five_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_cast,
+        play::{cast_card, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Cascading Cataracts", "Sliver Overlord"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let land = s.force_permanent_on_battlefield(0, "Cascading Cataracts");
+    assert!(s
+        .game()
+        .characteristics(land)
+        .keywords
+        .has(Keyword::Indestructible));
+    let overlord = force_new_card_in_hand(&mut s, 0, "Sliver Overlord");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, overlord), "{{4}} cannot pay the {{5}}");
+    s.set_player_mana_pool(0, "5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, overlord));
+    cast_card(&mut s, overlord);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Sliver Overlord").len(),
+        1
+    );
+}

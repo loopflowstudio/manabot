@@ -36,7 +36,7 @@ else:
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/mtgjson"
 OUT = ROOT / "managym/cards/src/collation"
-MTGJSON_VERSION = "5.3.0+20261210"
+MTGJSON_VERSION = "5.3.0+20261211"
 URL = "https://mtgjson.com/api/v5/{}.json.gz"
 
 # set -> (paper booster, Arena booster) names in MTGJSON.
@@ -49,6 +49,7 @@ BOOSTERS = {
     "msh": ("play", "play-arena"),
     "sos": ("play", "play-arena"),
     "spm": ("play", "arena"),
+    "tdm": ("play", "play-arena"),
     "tla": ("play", "play-arena"),
     "tmt": ("play", "play-arena"),
     "vow": ("draft", "arena"),
@@ -85,6 +86,7 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         # commons; all 68,632 unopened MSH packs did.
         ("msh", "arena"),
         ("sos", "arena"),
+        ("tdm", "arena"),
     ]
 } | {
     # Stellar Sights share the wildcard and foil sheets with EOE. In 10,000

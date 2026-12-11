@@ -6,6 +6,8 @@ use managym_test_support::cards::*;
 mod ncc;
 #[path = "cards/nec.rs"]
 mod nec;
+#[path = "cards/nem.rs"]
+mod nem;
 #[path = "cards/neo.rs"]
 mod neo;
 #[path = "cards/ody.rs"]
@@ -26,6 +28,8 @@ mod pcy;
 mod pjou;
 #[path = "cards/pls.rs"]
 mod pls;
+#[path = "cards/pm13.rs"]
+mod pm13;
 #[path = "cards/pm15.rs"]
 mod pm15;
 #[path = "cards/por.rs"]
@@ -38,6 +42,8 @@ mod psal;
 mod psnc;
 #[path = "cards/ptk.rs"]
 mod ptk;
+#[path = "cards/pwar.rs"]
+mod pwar;
 #[path = "cards/rav.rs"]
 mod rav;
 #[path = "cards/rix.rs"]

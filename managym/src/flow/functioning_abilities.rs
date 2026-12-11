@@ -110,9 +110,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Stack)
         }
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
-        StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => {
-            FunctionZones::InZone(ZoneType::Hand)
-        }
+        StaticAbility::BeginOnBattlefield
+        | StaticAbility::BeginOnBattlefieldWith { .. }
+        | StaticAbility::Foretell(_) => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
             if matches!(
                 modifier.subject,
@@ -239,6 +239,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         } => FunctionZones::AllZones,
         ReplacementEffect::DiscardedInstead { .. } => FunctionZones::InZone(ZoneType::Hand),
         ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
+            FunctionZones::Default
+        }
+        ReplacementEffect::Regenerate | ReplacementEffect::ShieldDestruction => {
             FunctionZones::Default
         }
         ReplacementEffect::EntersPrepared
@@ -800,6 +803,60 @@ mod tests {
     }
 
     #[test]
+    fn two_triggers_granted_by_one_effect_are_distinct_abilities() {
+        let mut game = test_game();
+        let ogre = game
+            .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
+            .unwrap();
+        let ogre_object = game.permanent_object(ogre).unwrap();
+        let state_trigger = |life| {
+            Modification::GrantTriggered(Box::new(Ability::Triggered {
+                condition: TriggerCondition::State(Condition::compare(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(crate::state::permanent::CounterKind::Ice),
+                        Aggregate::Sum,
+                    ),
+                    CompareOp::Eq,
+                    0,
+                )),
+                intervening_if: None,
+                program: vec![Effect::gain_life(life)].into(),
+            }))
+        };
+        game.state[ogre_object].statics = vec![StaticAbility::continuous(
+            StaticScope::you_control(CardPredicate::creature()),
+            None,
+            vec![
+                Modification::GrantStatic(Box::new(StaticAbility::Vanishing(1))),
+                state_trigger(1),
+                state_trigger(2),
+            ],
+        )];
+
+        let view = game.characteristics(ogre);
+        let slots: Vec<_> = view
+            .triggered_abilities
+            .iter()
+            .map(|trigger| trigger.slot)
+            .collect();
+        assert_eq!(
+            slots,
+            [0, 1, 2, 3],
+            "one slot rule covers every kind of grant"
+        );
+        let grant = view.triggered_abilities[0].acquired.expect("granted");
+        assert!(view
+            .triggered_abilities
+            .iter()
+            .all(|trigger| trigger.acquired == Some(grant) && grant.attachment.is_none()));
+
+        // A shared slot would let one waiting occurrence suppress the other.
+        game.collect_waiting_triggers();
+        game.collect_waiting_triggers();
+        assert_eq!(game.state.pending_triggers.len(), 2);
+    }
+
+    #[test]
     fn deck_construction_ability_never_functions_during_play() {
         let zones = static_ability_zones(&StaticAbility::AnyNumberInDeck);
         for zone in [
@@ -995,12 +1052,12 @@ mod tests {
                     per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
-                program: vec![Effect::MayCast(CastWindow {
+                program: vec![Effect::MayCast(Box::new(CastWindow {
                     predicate: CardPredicate::creature(),
                     ..CastWindow::new(CastFrom::ExiledWithSource {
                         owner: crate::state::ability::Actor::You,
                     })
-                })]
+                }))]
                 .into(),
             })),
             EffectDuration::Indefinite,
@@ -1019,7 +1076,8 @@ mod tests {
             .last()
             .unwrap()
             .acquired
-            .expect("granted triggered ability carries GrantKey");
+            .expect("granted triggered ability carries GrantKey")
+            .key;
         assert_ne!(grant_a, grant_b);
 
         // Neither separate grant can read Koh's printed exile.
@@ -1068,7 +1126,8 @@ mod tests {
             .last()
             .unwrap()
             .acquired
-            .expect("inherited triggered ability grant");
+            .expect("inherited triggered ability grant")
+            .key;
         assert_eq!(
             rioter_activated, rioter_triggered,
             "CR 607.5: abilities acquired together through one effect share a GrantKey"
@@ -1111,7 +1170,8 @@ mod tests {
             .last()
             .unwrap()
             .acquired
-            .expect("re-chosen inherited trigger grant");
+            .expect("re-chosen inherited trigger grant")
+            .key;
         assert_ne!(rechosen, rioter_activated);
         assert!(
             linked_exiles(&game, Some(rechosen)).is_empty(),

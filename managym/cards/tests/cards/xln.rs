@@ -293,7 +293,7 @@ fn spyglass_keeps_a_fixture_only_name_in_text_but_not_policy_input() {
         state::{game_object::PlayerId, permanent::ValueChoice},
     };
     let viewer = PlayerId(0);
-    let name = "70,000 Light-Years from Home";
+    let name = "Aboshan, Cephalid Emperor";
     let mut s = spyglass_and_banner_entry();
     choose_entry_value(&mut s, "for Sorcerous Spyglass");
     s.game_mut().scenario_naming_vocabulary().unwrap();

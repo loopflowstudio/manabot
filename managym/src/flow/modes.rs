@@ -2,7 +2,11 @@
 use super::decision::EffectFrame;
 use crate::{
     agent::action::Action,
-    state::{ability::Modes, game_object::PlayerId},
+    flow::event::GameEvent,
+    state::{
+        ability::{Modes, WhenKicked},
+        game_object::PlayerId,
+    },
     Game,
 };
 
@@ -13,6 +17,21 @@ pub(crate) enum ModeSelection {
 }
 
 impl Game {
+    /// `player` finished choosing `chosen` modes for a spell or ability, which
+    /// faces a dilemma (CR 700.17). An "instead" kicker pair is not a CR
+    /// 700.2 mode choice. Observers are matched now, before costs are paid.
+    pub(crate) fn finish_mode_choice(
+        &mut self,
+        player: PlayerId,
+        when_kicked: Option<WhenKicked>,
+        chosen: usize,
+    ) {
+        if chosen != 0 && when_kicked != Some(WhenKicked::Instead) {
+            self.emit(GameEvent::FacedDilemma { player });
+            self.process_game_events();
+        }
+    }
+
     pub(crate) fn mode_selection(
         &self,
         player: PlayerId,

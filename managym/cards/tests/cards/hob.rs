@@ -11390,6 +11390,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
                     by: Actor::You,
                     spell: None,
                     players: false,
+                    spells: false,
                     abilities_only: false,
                 }),
             },

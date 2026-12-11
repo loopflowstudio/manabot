@@ -1090,7 +1090,7 @@
     },
     "playing_around/keep_the_flyer_out_of_a_pumped_block": {
       "band": "beyond_heuristic",
-      "digest": "6200ef1d85598174e25014cb8873cd4622f73115f66b3c45f52355534087c9e9",
+      "digest": "558160d4ff1de621e8df871518a264f0c85f3ea992ebfa685eebec60094acad4",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1362,7 +1362,7 @@
     },
     "sequencing/earthbend_the_unblockable_land": {
       "band": "heuristic_solvable",
-      "digest": "57ff88d3c3e2ed1dd7b0356b83653ceb3291eb83ecb03626c5b01d020bd96c7d",
+      "digest": "a1826d01dcdc3e59830da7e677fa0ccf2a627a74d4fb9d22eebefd96b2f32d18",
       "ladder": {
         "heuristic": {
           "solved": 1,

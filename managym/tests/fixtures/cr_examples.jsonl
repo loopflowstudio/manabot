@@ -124,7 +124,7 @@
 {"rule":"613.7a","n":1,"status":"tested","test":"cards::khm::cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches","summary":"Rune of Flight's later timestamp lets its granted flying supersede the Hammer's flying removal."}
 {"rule":"613.9","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_9_independent_flying_changes_follow_timestamp_order","summary":"Independent effects adding and removing flying use timestamp order."}
 {"rule":"613.9","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_9_white_boost_reads_the_enchanted_color","summary":"A white-only stat boost sees the enchanted creature as white."}
-{"rule":"614.4","n":1,"status":"needs","needs":["regeneration"],"summary":"Regeneration protection must be set up before the destroy spell resolves."}
+{"rule":"614.4","n":1,"status":"tested","test":"cards::tsp::cr_614_4_regeneration_must_precede_the_destruction","summary":"Regeneration protection must be set up before the destroy spell resolves."}
 {"rule":"614.5","n":1,"status":"tested","test":"rules::cr_614_replacement::cr_614_5_each_doubler_applies_once_to_two_damage","summary":"Two doublers each apply once to the same damage."}
 {"rule":"614.12","n":1,"status":"tested","test":"cards::pls::cr_614_12_voice_of_all_copy_chooses_its_own_color","summary":"A token copy of Voice of All makes its own entry color choice."}
 {"rule":"614.12","n":2,"status":"needs","needs":["graveyard-continuous-effects"],"summary":"Scarwood Treefolk enters tapped even if it had no abilities in the graveyard."}

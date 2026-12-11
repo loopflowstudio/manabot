@@ -15,6 +15,8 @@ def _cards(packs: list[managym.CardPool]) -> list[dict[str, int]]:
 
 
 COMPLETE = sorted(coverage.CLOSED_LIMITED_SETS)
+# Cards in an Arena Play Booster. Literal, so a wrong collation can't vouch for itself.
+ARENA_PACK_SIZE = {code: 14 for code in COMPLETE} | {"eoe": 13}
 
 
 def test_sets_lists_only_the_sets_that_open() -> None:
@@ -30,12 +32,13 @@ def test_a_draft_and_sealed_pool_are_seeded_prefixes_that_limited_accepts(
     set_code: str,
 ) -> None:
     collation = BoosterCollation.of_set(set_code, arena=True)
+    size = ARENA_PACK_SIZE[set_code]
     packs = collation.open_packs(seed=7, count=24)
-    assert all(sum(pack.cards.values()) == 14 for pack in packs)
+    assert all(sum(pack.cards.values()) == size for pack in packs)
     assert _cards(collation.open_packs(seed=7, count=6)) == _cards(packs[:6])
     assert _cards(collation.open_packs(seed=8, count=6)) != _cards(packs[:6])
     sealed = collation.open_sealed(seed=7)
-    assert sum(sealed.cards.values()) == 6 * 14
+    assert sum(sealed.cards.values()) == 6 * size
     merged: dict[str, int] = {}
     for pack in packs[:6]:
         for name, count in pack.cards.items():

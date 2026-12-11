@@ -4692,7 +4692,7 @@
               "effect": "Move",
               "what": "Triggering",
               "to": "Exile",
-              "with_counter": {"kind": "croak"}
+              "with_counters": [{"kind": "croak"}]
             }
           ]
         }
@@ -5914,8 +5914,8 @@
         "from": {"Zone": "Hand"},
         "max": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
         "effects": [
-          {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-          {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}},
+          {"effect": "DiscardCards", "what": "Selected"},
+          {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}},
           {"effect": "DrawCards", "count": 1}
         ],
         "if_declined": [{"effect": "DrawCards", "count": 1}]
@@ -10292,7 +10292,7 @@
                   "to": "Battlefield",
                   "tapped": true,
                   "under": "Owner",
-                  "with_counter": {"kind": "plus_one_plus_one"}
+                  "with_counters": [{"kind": "plus_one_plus_one"}]
                 }
               ]
             }

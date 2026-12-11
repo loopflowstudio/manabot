@@ -19,11 +19,7 @@
             "per": "Object"
           },
           "program": [
-            {
-              "effect": "ForPlayer",
-              "player": "EachPlayer",
-              "effects": [{"effect": "Move", "what": {"Zone": "Hand"}, "to": "Graveyard"}]
-            },
+            {"effect": "DiscardHand", "who": "EachPlayer"},
             {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
           ]
         }
@@ -69,6 +65,44 @@
       }
     ],
     "text_box": "When this creature enters, you may search your library for a creature card with mana value 6 or greater, reveal it, put it into your hand, then shuffle."
+  },
+  {
+    "key": "scg.sliver_overlord",
+    "scryfall_id": "3c16915b-c50d-4fb5-830f-9ca4597a9c0f",
+    "name": "Sliver Overlord",
+    "mana_cost": "{W}{U}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Sliver", "Mutant"],
+    "power": 7,
+    "toughness": 7,
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Sliver"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "GainControl",
+            "player": "You",
+            "what": {"select": "Target", "zones": ["Battlefield"], "subtype": "Sliver"},
+            "duration": "Indefinite"
+          }
+        ]
+      }
+    ],
+    "text_box": "{3}: Search your library for a Sliver card, reveal that card, put it into your hand, then shuffle.\n{3}: Gain control of target Sliver. (This effect lasts indefinitely.)"
   },
   {
     "key": "scg.stifle",

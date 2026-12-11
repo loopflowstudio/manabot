@@ -510,7 +510,9 @@ impl<'a> ReferenceCensus<'a> {
             beginning: _,
             resume_with: _,
             additional_combats: _,
+            additional_upkeep_steps: _,
             additional_end_steps: _,
+            in_additional_upkeep: _,
             combat_attackers: _,
             combat_followed_by_main: _,
             extra_main_resume: _,
@@ -685,6 +687,7 @@ impl<'a> ReferenceCensus<'a> {
             spending: _,
             resolving: _,
             origin: _,
+            window_keyword: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
@@ -984,6 +987,7 @@ impl<'a> ReferenceCensus<'a> {
             DelayedTriggerEvent::Leaves {
                 watched,
                 or_exiled: _,
+                controller: _,
             } => self.mark_object(*watched),
             DelayedTriggerEvent::Whenever(_) | DelayedTriggerEvent::OnTurn { .. } => {}
         }
@@ -1007,6 +1011,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Bent { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::FacedDilemma { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }
@@ -1134,6 +1139,14 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_target(*by);
             }
             GameEvent::PlayerTargeted { by, .. } => self.mark_target(*by),
+            GameEvent::SpellTargeted {
+                spell,
+                by,
+                by_controller: _,
+            } => {
+                self.mark_target(Target::StackSpell(*spell));
+                self.mark_target(*by);
+            }
             GameEvent::AttackersDeclared {
                 player: _,
                 attackers,
@@ -1258,6 +1271,15 @@ impl<'a> ReferenceCensus<'a> {
                 ability_index: _,
                 ability,
                 copiable_ability: _,
+            }
+            | PendingChoice::ActivationHybrid {
+                player: _,
+                source,
+                ability_index: _,
+                ability,
+                copiable_ability: _,
+                x: _,
+                hybrid: _,
             } => {
                 match *source {
                     ActivationSource::Permanent(permanent) => self.mark_permanent(permanent),
@@ -1351,6 +1373,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
+            | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
@@ -1437,6 +1460,7 @@ impl<'a> ReferenceCensus<'a> {
             excess_damage: _,
             chosen_value: _,
             accepting: _,
+            damaged_players: _,
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,
@@ -1449,10 +1473,13 @@ impl<'a> ReferenceCensus<'a> {
             selected_from: _,
             moved,
             moved_from,
+            departed_pt,
             selected_revealed: _,
             selected_library_top: _,
             heads: _,
             counters_put: _,
+            counters_put_on: _,
+            iterating_colors: _,
             chosen,
             created,
             amassed,
@@ -1517,6 +1544,9 @@ impl<'a> ReferenceCensus<'a> {
         }
         for departure in moved_from.iter() {
             self.mark_object(departure.object);
+        }
+        for departed in departed_pt.iter() {
+            self.mark_object(departed.object);
         }
         self.mark_opt_object(*chosen);
         for &object in created {
@@ -2067,6 +2097,7 @@ impl<'a> ReferenceCensus<'a> {
                         leftover,
                         spending: _,
                         play_lands: _,
+                        keyword: _,
                     },
                 spends,
             } => {
@@ -2426,7 +2457,7 @@ fn same_characteristics_ignoring_own_grantor(
                 origin: l_origin,
                 inherited_from: l_inherited,
                 acquired: l_acquired,
-                ability_index: l_index,
+                slot: l_slot,
                 ability: l_ability,
                 program: l_program,
             } = lt;
@@ -2434,15 +2465,15 @@ fn same_characteristics_ignoring_own_grantor(
                 origin: r_origin,
                 inherited_from: r_inherited,
                 acquired: r_acquired,
-                ability_index: r_index,
+                slot: r_slot,
                 ability: r_ability,
                 program: r_program,
             } = rt;
             l_origin == r_origin
                 && l_inherited == r_inherited
-                && l_acquired.map(|k| normalize_own_grant_key(k, left_id))
-                    == r_acquired.map(|k| normalize_own_grant_key(k, right_id))
-                && l_index == r_index
+                && l_acquired.map(|grant| normalize_own_grant_key(grant.key, left_id))
+                    == r_acquired.map(|grant| normalize_own_grant_key(grant.key, right_id))
+                && l_slot == r_slot
                 && l_ability == r_ability
                 && l_program == r_program
         })
@@ -3200,6 +3231,7 @@ impl Game {
                 | PendingChoice::CastCostChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
+                | PendingChoice::ActivationHybrid { .. }
                 | PendingChoice::SpellMode { .. }
                 | PendingChoice::ChooseTargets { .. }
                 | PendingChoice::DivideAmount { .. } => false,

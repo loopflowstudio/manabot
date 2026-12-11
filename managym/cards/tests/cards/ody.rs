@@ -677,3 +677,73 @@ fn standstill_sacrifices_only_for_the_first_trigger_to_resolve() {
     settle(&mut s);
     s.assert_zone_size(1, ZoneType::Hand, hand + 3);
 }
+
+/// {5} makes exactly one of each color.
+#[test]
+fn crystal_quarry_makes_one_of_each_color() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_cast,
+        play::{cast_card, settle},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Crystal Quarry", "Sliver Overlord"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Crystal Quarry");
+    let overlord = force_new_card_in_hand(&mut s, 0, "Sliver Overlord");
+    s.set_player_mana_pool(0, "5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, overlord));
+    cast_card(&mut s, overlord);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Sliver Overlord").len(),
+        1
+    );
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+#[test]
+fn petrified_field_returns_a_land_card() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Petrified Field"]);
+    let field = s.force_permanent_on_battlefield(0, "Petrified Field");
+    let island = plant_in_graveyard(&mut s, 0, "Island");
+    activate(&mut s, field, 0);
+    assert!(s.choose_target(Target::GraveyardCard(island)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, island)), Some(ZoneType::Hand));
+    assert!(s
+        .battlefield_permanents_named(0, "Petrified Field")
+        .is_empty());
+}
+
+#[test]
+fn deserted_temple_untaps_a_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Deserted Temple"]);
+    let temple = s.force_permanent_on_battlefield(0, "Deserted Temple");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().state.permanents[forest]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, temple, 0);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, forest));
+}

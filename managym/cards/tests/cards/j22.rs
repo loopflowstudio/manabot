@@ -197,3 +197,32 @@ fn ashcoat_attacking_pumps_other_rats_by_the_number_of_rats() {
     );
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
 }
+
+#[test]
+fn ashcoat_offers_no_mill_from_a_short_library() {
+    use crate::support::{
+        game::{plant_in_graveyard, shorten_library},
+        inspect::hand,
+        play::{choose_mode, resolve_top, select_card},
+    };
+    for library in [3, 4] {
+        let mut s = five_color_setup(&["Ashcoat of the Shadow Swarm", "Graf Rats"]);
+        s.force_permanent_on_battlefield(0, "Ashcoat of the Shadow Swarm");
+        let rats = plant_in_graveyard(&mut s, 0, "Graf Rats");
+        shorten_library(&mut s, 0, library);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_top(&mut s);
+        if library == 3 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(s.zone_size(0, ZoneType::Library), 3);
+            assert!(hand(&s, 0).is_empty());
+            continue;
+        }
+        choose_mode(&mut s, 0);
+        select_card(&mut s, rats);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+        assert!(!hand(&s, 0).is_empty());
+    }
+}

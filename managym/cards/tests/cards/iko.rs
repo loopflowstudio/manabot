@@ -3,11 +3,11 @@
 use crate::support::{
     game::{
         animate, clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_card,
-        plant_in_graveyard, until_end_of_turn, Scenario,
+        plant_in_graveyard, player_effect, until_end_of_turn, Scenario,
     },
     inspect::{
-        card_of, keywords, library, library_card, library_top, offered_cards, permanent_named,
-        permanent_of, tapped, zone_of,
+        card_of, keywords, library, library_card, library_top, now, offer_labels, offered_cards,
+        offered_targets, permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
         activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
@@ -23,7 +23,7 @@ use managym::{
     search_state::witness,
     state::{
         card::{Keyword, Keywords},
-        effect::Modification,
+        effect::{EffectDuration, Modification},
         game_object::{PlayerId, Target},
         permanent::CounterKind,
         player::DecklistDisclosure,
@@ -703,4 +703,312 @@ fn kinnan_adds_one_mana_for_a_sol_ring_tap() {
     let pool = &s.game().state.players[PlayerId(0).0 as usize].mana_pool;
     assert_eq!(pool.total(), 3, "{{C}}{{C}} plus Kinnan's one: {pool:?}");
     assert_eq!(pool.unrestricted_colors()[Color::Colorless as usize], 3);
+}
+
+/// 2020-04-17 rulings: the power check happens only as the ability is
+/// activated.
+#[test]
+fn bonders_enclave_checks_power_only_on_activation() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, hand},
+        play::{activate, offers_ability, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Bonders' Enclave", "Serra Angel", "Gray Ogre"]);
+    let enclave = s.force_permanent_on_battlefield(0, "Bonders' Enclave");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3");
+    assert!(!offers_ability(&mut s, enclave, 0));
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let angel = card_of(&s, angel);
+    let before = hand(&s, 0).len();
+    activate(&mut s, enclave, 0);
+    spend_colorless(&mut s);
+    move_card(&mut s, angel, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+#[test]
+fn ruinous_ultimatum_spares_your_board_and_every_land() {
+    let mut s = five_color_setup(&["Ruinous Ultimatum", "Gray Ogre", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    play_and_settle(&mut s, "Ruinous Ultimatum");
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert!(s.game().state.permanents[forest].is_some());
+}
+
+#[test]
+fn inspired_ultimatum_gains_burns_and_draws() {
+    let mut s = five_color_setup(&["Inspired Ultimatum"]);
+    cast(&mut s, "Inspired Ultimatum");
+    let before = library(&s, 0).len();
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (25, 15));
+    let after = library(&s, 0).len();
+    assert_eq!(before - after, 5);
+}
+
+#[test]
+fn eerie_ultimatum_returns_one_permanent_card_of_each_name() {
+    let mut s = five_color_setup(&["Eerie Ultimatum", "Gray Ogre", "Gray Ogre", "Sol Ring"]);
+    let first = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let second = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    cast(&mut s, "Eerie Ultimatum");
+    resolve_top(&mut s);
+    select_card(&mut s, first);
+    assert!(!offered_cards(&s).contains(&second));
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+}
+
+#[test]
+fn emergent_ultimatum_shuffles_the_opponents_pick_and_casts_the_rest_free() {
+    let mut s = five_color_setup(&[
+        "Emergent Ultimatum",
+        "Gray Ogre",
+        "Divination",
+        "Llanowar Elves",
+    ]);
+    let found: Vec<_> = ["Gray Ogre", "Divination", "Llanowar Elves"]
+        .into_iter()
+        .map(|name| library_card(&s, 0, name))
+        .collect();
+    cast(&mut s, "Emergent Ultimatum");
+    resolve_top(&mut s);
+    for &card in &found {
+        select_card(&mut s, card);
+    }
+    // The opponent shuffles the Ogre back.
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let pick = offered_cards(&s)[0];
+    select_card(&mut s, pick);
+    let mut cast_count = 0;
+    for _ in 0..30 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            if s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            s.pass_priority();
+            continue;
+        }
+        let cast = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| !matches!(action, Action::Decline { .. }));
+        cast_count += 1;
+        s.step_action(cast.unwrap_or(0));
+    }
+    assert!(cast_count >= 2);
+}
+
+#[test]
+fn genesis_ultimatum_deploys_permanents_and_draws_the_rest() {
+    use crate::support::game::pin_top;
+    let mut s = five_color_setup(&["Genesis Ultimatum", "Gray Ogre", "Divination"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Divination"]);
+    cast(&mut s, "Genesis Ultimatum");
+    resolve_top(&mut s);
+    assert!(!offered_cards(&s).contains(&top[1]));
+    select_card(&mut s, top[0]);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Hand));
+}
+
+/// Only monocolored cards can be found (CR 105.2a), and a lone find is the
+/// opponent's pick: it shuffles back and nothing is cast.
+#[test]
+fn emergent_ultimatum_with_one_card_found_casts_nothing() {
+    let mut s = five_color_setup(&[
+        "Emergent Ultimatum",
+        "Gray Ogre",
+        "Sol Ring",
+        "Kotis, the Fangkeeper",
+    ]);
+    let gold = library_card(&s, 0, "Kotis, the Fangkeeper");
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    let ring = library_card(&s, 0, "Sol Ring");
+    let ultimatum = cast(&mut s, "Emergent Ultimatum");
+    resolve_top(&mut s);
+    assert!(!offered_cards(&s).contains(&ring));
+    assert!(!offered_cards(&s).contains(&gold));
+    // The Ogre is the only monocolored card, so the search ends with it and
+    // the opponent has one card to pick.
+    select_card(&mut s, ogre);
+    if s.action_space().player == Some(PlayerId(1)) {
+        let pick = offered_cards(&s)[0];
+        select_card(&mut s, pick);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, now(&s, ultimatum)), Some(ZoneType::Exile));
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+/// "The rest into your hand": an Aura with nothing it can enchant can't enter
+/// (CR 303.4g), so it is part of the rest.
+#[test]
+fn genesis_ultimatum_draws_an_aura_with_nothing_to_enchant() {
+    use crate::support::game::pin_top;
+    let mut s = five_color_setup(&["Genesis Ultimatum", "Rancor"]);
+    let aura = pin_top(&mut s, &["Rancor"])[0];
+    cast(&mut s, "Genesis Ultimatum");
+    resolve_top(&mut s);
+    select_card(&mut s, aura);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, aura)), Some(ZoneType::Hand));
+}
+
+/// Eerie Ultimatum rulings: one card alone may be returned, and it enters as
+/// the spell resolves with no priority after the choice.
+#[test]
+fn eerie_ultimatum_may_return_just_one_card() {
+    let mut s = five_color_setup(&["Eerie Ultimatum", "Gray Ogre", "Sol Ring"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    cast(&mut s, "Eerie Ultimatum");
+    resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Graveyard));
+}
+
+/// Spells cast while Emergent Ultimatum resolves may target it, though it has
+/// left the stack by the time they resolve.
+#[test]
+fn emergent_ultimatum_can_be_targeted_by_the_spells_it_casts() {
+    let mut s = five_color_setup(&["Emergent Ultimatum", "Counterspell", "Gray Ogre"]);
+    let counter = library_card(&s, 0, "Counterspell");
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    let ultimatum = cast(&mut s, "Emergent Ultimatum");
+    resolve_top(&mut s);
+    select_card(&mut s, counter);
+    select_card(&mut s, ogre);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    // The opponent shuffles the Ogre back.
+    let pick = offered_cards(&s)
+        .into_iter()
+        .find(|&card| s.game().state[card].name == "Gray Ogre")
+        .unwrap();
+    select_card(&mut s, pick);
+    let card = now(&s, counter);
+    select_card(&mut s, card);
+    let target = Target::StackSpell(now(&s, ultimatum));
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(offered_targets(&s).contains(&target));
+        assert!(s.choose_target(target));
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, counter)), Some(ZoneType::Graveyard));
+    // Ultimatum exiled itself first, so Counterspell's target was gone.
+    assert_eq!(zone_of(&s, now(&s, ultimatum)), Some(ZoneType::Exile));
+}
+
+/// "You may": every permanent card can be left for the hand.
+#[test]
+fn genesis_ultimatum_may_deploy_nothing() {
+    use crate::support::game::pin_top;
+    let mut s = five_color_setup(&["Genesis Ultimatum", "Gray Ogre"]);
+    let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+    cast(&mut s, "Genesis Ultimatum");
+    resolve_top(&mut s);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+}
+
+/// Enters triggers wait until Genesis Ultimatum has exiled itself.
+#[test]
+fn genesis_ultimatum_is_exiled_before_enters_triggers_are_stacked() {
+    use crate::support::game::pin_top;
+    let mut s = five_color_setup(&["Genesis Ultimatum", "Wall of Omens"]);
+    let wall = pin_top(&mut s, &["Wall of Omens"])[0];
+    let genesis = cast(&mut s, "Genesis Ultimatum");
+    resolve_top(&mut s);
+    select_card(&mut s, wall);
+    if offer_labels(&s)
+        .iter()
+        .any(|label| label.starts_with("Decline"))
+    {
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    }
+    assert_eq!(zone_of(&s, now(&s, genesis)), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+/// An Aura put onto the battlefield picks its host without targeting, so
+/// hexproof does not protect it.
+#[test]
+fn genesis_ultimatum_attaches_an_aura_to_a_hexproof_creature() {
+    use crate::support::game::pin_top;
+    let mut s = five_color_setup(&["Genesis Ultimatum", "Rancor", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    let aura = pin_top(&mut s, &["Rancor"])[0];
+    cast(&mut s, "Genesis Ultimatum");
+    resolve_top(&mut s);
+    select_card(&mut s, aura);
+    for _ in 0..3 {
+        let host = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| !matches!(action, Action::Decline { .. }));
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        s.step_action(host.unwrap_or(0));
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, aura)), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+}
+
+/// Inspired Ultimatum: you may be the player who gains life, one illegal
+/// target leaves the rest, and with both illegal nothing happens.
+#[test]
+fn inspired_ultimatum_resolves_unless_every_target_is_illegal() {
+    for both in [false, true] {
+        let mut s = five_color_setup(&["Inspired Ultimatum", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Inspired Ultimatum");
+        let before = library(&s, 0).len();
+        let gainer = PlayerId(usize::from(both));
+        assert!(s.choose_target(Target::Player(gainer)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if both {
+            player_effect(&mut s, 1, Modification::Hexproof, EffectDuration::EndOfTurn);
+        }
+        let card = card_of(&s, ogre);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        let drawn = before - library(&s, 0).len();
+        if both {
+            assert_eq!((s.life(1), drawn), (20, 0));
+        } else {
+            assert_eq!((s.life(0), drawn), (25, 5));
+        }
+    }
 }

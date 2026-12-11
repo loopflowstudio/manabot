@@ -77,7 +77,7 @@ class ObservationLimits:
         actions: int = 512,
         events: int = 32,
         facts: int = 2048,
-        relations: int = 256,
+        relations: int = 1024,
         effects: int = 128,
         effect_details: int = 4096,
         effect_members: int = 2048,
@@ -1143,6 +1143,8 @@ class Player:
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
+    # Additional upkeep steps still to come this turn (active player only).
+    additional_upkeep_steps: int
     # Additional end steps still to come this turn (active player only).
     additional_end_steps: int
     combat_mana: int
@@ -1188,6 +1190,7 @@ class PlayerTurnHistory:
     cards_left_graveyard: int
     cards_put_into_exile: int
     tokens_created: int
+    dilemmas_faced: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
     searched_library: bool
@@ -1405,6 +1408,7 @@ class Permanent:
     hexproof_from: list[str]
     protection_from: list[str]
     abilities_lost: bool
+    remaining_activated_abilities: list[str]
     # Face down (CR 708.2); a face-up copy of a manifest is nameless, not face down.
     face_down: bool
     combat_damage_to_players: list[int]

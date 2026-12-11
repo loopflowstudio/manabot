@@ -347,5 +347,27 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\n{T}: Add {G} or {U}."
+  },
+  {
+    "key": "gtc.thespian_s_stage",
+    "scryfall_id": "b6f27909-e5cd-44c0-91c4-21624f692fd9",
+    "name": "Thespian's Stage",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "BecomeCopy",
+            "what": "This",
+            "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"},
+            "retain_ability": true
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{2}, {T}: This land becomes a copy of target land, except it has this ability."
   }
 ]
