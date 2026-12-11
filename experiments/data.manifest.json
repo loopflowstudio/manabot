@@ -114238,6 +114238,22 @@
    "sha256": "b7d12fc52bcdbf27ef894dc5743884ca7f58dcbb78492130dd89f7d3c9c75323",
    "bytes": 217742
   },
+  "experiments/data/tdm/corpus-v1/corpus.json": {
+   "sha256": "198425d68a0cde4cdc023d1785782cc885b532237cbe5be727d1f2f30d5e515b",
+   "bytes": 104809826
+  },
+  "experiments/data/tdm/corpus-v1/games.csv.gz": {
+   "sha256": "e2e679168818d67d812972343ba541d626d0f57140bc22955e09dd07bc2086e4",
+   "bytes": 45818734
+  },
+  "experiments/data/tdm/corpus-v1/source.json": {
+   "sha256": "ff0da7b9915c792258a18bc2266e461d0b104a5303c6015eee99c0266ded5dd4",
+   "bytes": 500
+  },
+  "experiments/data/tdm/pools-v1/corpus.json": {
+   "sha256": "a480b1cc68ffea9f2a03dc3f745d116c09adfd26986e8025773517f7bd87acf5",
+   "bytes": 17338155
+  },
   "experiments/data/tla-frontier-c5fba4/receipts/evaluation-ledger.json": {
    "sha256": "7da48f39606809ace3ff74f9241277485c4327bbfe7106cc7cfe02446c0a1345",
    "bytes": 152178

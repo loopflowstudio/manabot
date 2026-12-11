@@ -46,7 +46,10 @@ use crate::{
     permanent_details::remaining_activations,
     state::{
         ability::Effect,
-        card::{CardDefId, PrintedCharacteristics, Restriction, SpellProfile, StaticAbility},
+        card::{
+            CardDefId, DamageSource, PrintedCharacteristics, ReplacementEffect, Restriction,
+            SpellProfile, StaticAbility,
+        },
         effect::{Affected, Modification},
         game_object::{
             AttachmentTarget, Object, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
@@ -728,6 +731,16 @@ impl Projection<'_> {
                     )),
                     effect.duration,
                 ))?,
+                Modification::Replacement(replacement)
+                    if chosen_damage_source(replacement).is_some() =>
+                {
+                    // The chosen object is an edge, not a text literal.
+                    let mut shown = replacement.clone();
+                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *shown {
+                        *source = DamageSource::Selected;
+                    }
+                    program(&(Modification::<i32>::Replacement(shown), effect.duration))?
+                }
                 modification => program(&(modification, effect.duration))?,
             };
             if matches!(effect.affected, Affected::NextSpell(_)) {
@@ -746,6 +759,11 @@ impl Projection<'_> {
             self.edge(node, affected, (EdgeKind::Affects, None));
             if let Some(source) = effect.source_object {
                 self.object_edge(node, source, (EdgeKind::Source, None));
+            }
+            if let Modification::Replacement(replacement) = &effect.modification {
+                if let Some(chosen) = chosen_damage_source(replacement) {
+                    self.object_edge(node, chosen, (EdgeKind::Source, None));
+                }
             }
         }
         Ok(())
@@ -1469,4 +1487,15 @@ fn append_term(text: &mut Program, part: Program) {
         text.push(TextTerm::NextAnswerTerm.word());
     }
     text.extend(part);
+}
+
+/// The object a "source of your choice" replacement was pinned to (CR 609.7a).
+fn chosen_damage_source(replacement: &ReplacementEffect) -> Option<ObjectId> {
+    match replacement {
+        ReplacementEffect::ModifyDamage {
+            source: DamageSource::Exact(chosen),
+            ..
+        } => Some(*chosen),
+        _ => None,
+    }
 }

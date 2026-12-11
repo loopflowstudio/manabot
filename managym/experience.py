@@ -500,6 +500,9 @@ class LegacyCardView(ProtocolModel):
     chosen_creature_type: str | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    effects: list["ContinuousEffectView"] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
 
 
 class ContinuousEffectView(ProtocolModel):

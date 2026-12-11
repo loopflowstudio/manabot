@@ -382,8 +382,12 @@ impl ExecutionNote for CastChoices {
             resolving,
             // Where the card was cast from; its reference says that.
             origin: _,
+            window_keyword,
         } = self;
         let mut facts = Vec::new();
+        if let Some(keyword) = window_keyword {
+            facts.push(format!("cast with {}", keyword.note()));
+        }
         if !profile.is_front() {
             facts.push(format!("{} face", profile.note()));
         }

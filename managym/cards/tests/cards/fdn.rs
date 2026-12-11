@@ -2032,11 +2032,11 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
             .effects_mut()
             .unwrap()
             .push(Effect::If {
-                condition: Condition::compare(
+                condition: Box::new(Condition::compare(
                     target().property(ObjectProperty::ManaSpent, Aggregate::Sum),
                     CompareOp::Lt,
                     target().property(ObjectProperty::ManaValue, Aggregate::Sum),
-                ),
+                )),
                 then: vec![Effect::gain_life(1)],
                 otherwise: Vec::new(),
             });
@@ -8473,12 +8473,12 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             ..CardPredicate::creature()
         });
         Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 max_mana_value: Some(Box::new(
                     ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                 )),
                 ..TargetRequirement::one(spec.clone())
-            },
+            }),
             effects: vec![Effect::put_onto_battlefield(
                 ObjectSelector::target(spec),
                 false,

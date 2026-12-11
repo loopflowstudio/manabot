@@ -14,9 +14,11 @@ use crate::{
         ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
         effect::{Affected, Modification},
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{AbilitySource, ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
         predicate::CardPredicate,
+        stack_object::StackObject,
+        zone::ZoneType,
     },
 };
 
@@ -369,6 +371,75 @@ impl Game {
             return self.spell_keywords(source, spell.controller);
         }
         self.state.source_base(source).1.keywords
+    }
+
+    /// The sources of damage a player may choose (CR 609.7a), as `(offered,
+    /// source)`: permanents, spells on the stack, command-zone objects, and
+    /// whatever a stacked, delayed or waiting ability or prevention effect
+    /// refers to. A referred source that has left its zone is offered as its
+    /// card's public appearance; a departed token or a card now hidden has
+    /// nothing to offer.
+    pub(super) fn damage_source_choices(&self) -> Vec<(ObjectId, ObjectId)> {
+        let permanents = [PlayerId(0), PlayerId(1)]
+            .into_iter()
+            .flat_map(|player| self.battlefield_permanents(player))
+            .filter_map(|id| self.permanent_object(id));
+        let stacked = self
+            .state
+            .stack_objects
+            .iter()
+            .filter_map(|item| match item {
+                StackObject::Spell(spell) => Some(spell.object),
+                StackObject::ActivatedAbility(ability) => Some(ability.source_object),
+                StackObject::TriggeredAbility(ability) => {
+                    ability.source_identity.map(AbilitySource::object)
+                }
+            });
+        let emblems = self.emblems().map(|(_, object)| object);
+        let waiting = self
+            .state
+            .pending_triggers
+            .iter()
+            .filter_map(|trigger| trigger.source_identity)
+            .chain(
+                self.state
+                    .delayed_triggers
+                    .iter()
+                    .map(|trigger| trigger.source_identity),
+            )
+            .map(AbilitySource::object)
+            .chain(
+                self.state
+                    .effects
+                    .iter()
+                    .filter(|record| matches!(record.modification, Modification::Replacement(_)))
+                    .filter_map(|record| record.source_object),
+            );
+        let mut choices: Vec<(ObjectId, ObjectId)> = Vec::new();
+        for source in permanents.chain(stacked).chain(emblems).chain(waiting) {
+            let offered = match self.state.live(source) {
+                Some(live) => live,
+                None => {
+                    let Some(card) = self.state.card_id(source) else {
+                        continue;
+                    };
+                    let current = self.state.object_of(card);
+                    match self.state.zones.zone_of(current) {
+                        Some(ZoneType::Graveyard | ZoneType::Exile | ZoneType::Command)
+                            if !self.hides_face_down_exile(current, PlayerId(0))
+                                && !self.hides_face_down_exile(current, PlayerId(1)) =>
+                        {
+                            current
+                        }
+                        _ => continue,
+                    }
+                }
+            };
+            if !choices.iter().any(|(taken, _)| *taken == offered) {
+                choices.push((offered, source));
+            }
+        }
+        choices
     }
 
     pub(crate) fn source_controller(&self, source: ObjectId) -> Option<PlayerId> {

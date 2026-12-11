@@ -653,10 +653,6 @@ impl Game {
                                 OrderedEnd::Bottom => "bottom",
                             }
                         )),
-                        Decision::ChooseDamageSource { .. } => Some(format!(
-                            "Choose {} as the damage source",
-                            self.observed_object_name(*object_id)
-                        )),
                         Decision::OrderSpellCopies { .. } => {
                             let recipient = self.observed_object_name(*object_id);
                             Some(format!("Resolve the copy targeting {recipient} next"))

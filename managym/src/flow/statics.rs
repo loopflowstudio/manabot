@@ -1306,15 +1306,17 @@ impl Game {
         if self.derived.borrow().validated == Some(writes) {
             return;
         }
-        if self.state.card_zone_triggers_absent() {
-            for (zone, owner) in [ZoneType::Graveyard, ZoneType::Exile]
-                .into_iter()
-                .flat_map(|zone| [PlayerId(0), PlayerId(1)].map(|owner| (zone, owner)))
-            {
-                for &object in self.state.zones.zone_objects(zone, owner).iter() {
+        if self.state.graveyard_triggers_absent() {
+            for owner in [PlayerId(0), PlayerId(1)] {
+                for &object in self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, owner)
+                    .iter()
+                {
                     assert!(
-                        !super::game::has_card_zone_trigger(&self.state[object].abilities),
-                        "card zone trigger marked absent"
+                        !super::game::has_graveyard_trigger(&self.state[object].abilities),
+                        "graveyard trigger marked absent"
                     );
                 }
             }
@@ -4303,7 +4305,7 @@ mod cache_tests {
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
-                    condition: Condition::UnspentManaAtLeast { count: 2 },
+                    condition: Box::new(Condition::UnspentManaAtLeast { count: 2 }),
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("R"))],
                 }],
@@ -4453,14 +4455,14 @@ mod cache_tests {
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
-                    condition: Condition::at_least(
+                    condition: Box::new(Condition::at_least(
                         ObjectSelector::each_you_control(CardPredicate {
                             tapped: true,
                             ..Default::default()
                         })
                         .count(),
                         1,
-                    ),
+                    )),
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("R"))],
                 }],

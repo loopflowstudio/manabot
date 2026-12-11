@@ -152,6 +152,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Wither
         | Keyword::Decayed
         | Keyword::Infect
+        | Keyword::Suspend
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -508,6 +509,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::WhileAffectedHasCounter(_) => 9.0,
         EffectDuration::EndOfCombat => 10.0,
         EffectDuration::YourNextUntapStep => 11.0,
+        EffectDuration::WhileYouControlAffected => 12.0,
     }
 }
 
@@ -536,6 +538,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Remembered => "ObjectSelector::Remembered",
         ObjectSelector::Grantor => "ObjectSelector::Grantor",
         ObjectSelector::Moved => "ObjectSelector::Moved",
+        ObjectSelector::CountersPutThisWay => "ObjectSelector::CountersPutThisWay",
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
         ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
         ObjectSelector::Selected => "ObjectSelector::Selected",
@@ -583,6 +586,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::ExiledWithSource,
         ObjectSelector::Grantor,
         ObjectSelector::Moved,
+        ObjectSelector::CountersPutThisWay,
         ObjectSelector::CardsThisWay,
         ObjectSelector::DamagedThisWay,
         ObjectSelector::Selected,
@@ -592,7 +596,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::Paid(How::Sacrificed),
         ObjectSelector::Matching {
             of: Box::new(ObjectSelector::CardsThisWay),
-            predicate: CardPredicate::creature(),
+            predicate: Box::new(CardPredicate::creature()),
             in_zone: None,
         },
         ObjectSelector::Zone(ZoneType::Hand),
@@ -610,7 +614,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::NextSpellYouCast,
         ObjectSelector::another_chosen(CardPredicate::creature()),
         ObjectSelector::Each {
-            clause: ObjectClause::creature_you_control(),
+            clause: Box::new(ObjectClause::creature_you_control()),
             controller: None,
             except: None,
             max_mana_value: Some(Box::new(EffectValue::X)),
@@ -652,6 +656,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::Declining => "PlayerSelector::Declining",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
+        PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
     }
 }
@@ -668,6 +673,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
         PlayerSelector::TargetOwner,
+        PlayerSelector::OwnerOf(Box::new(ObjectSelector::ExiledWithSource)),
         PlayerSelector::Accepting,
         PlayerSelector::Declining,
         PlayerSelector::EnchantedPlayer,
@@ -1089,6 +1095,8 @@ effect_variants! {
     CreateDelayedTrigger,
     ForPlayer,
     RestoreController,
+    ForEachColor,
+    BindColor,
     GainControl,
     ExchangeControl,
     CopyTriggeringObject,
@@ -1207,24 +1215,24 @@ fn effect_witnesses() -> Vec<Effect> {
             condition: None,
         },
         Effect::OptionalPayment {
-            cost: PaymentCost::waterbend(2),
+            cost: Box::new(PaymentCost::waterbend(2)),
             if_paid: draw(),
             if_declined: vec![Effect::discard()],
         },
         Effect::mill(2),
         Effect::MillUntil {
             player: PlayerSelector::EachOpponent,
-            predicate: CardPredicate {
+            predicate: Box::new(CardPredicate {
                 card_type: Some(CardType::Land),
                 ..Default::default()
-            },
+            }),
         },
         Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
             from: ObjectSelector::CardsThisWay,
-            predicate: creature(),
+            predicate: Box::new(creature()),
             max_total_mana_value: None,
             exact_mana_value: None,
             slots: Vec::new(),
@@ -1247,7 +1255,7 @@ fn effect_witnesses() -> Vec<Effect> {
             players: PlayerSelector::EachPlayer,
         },
         Effect::TargetClause {
-            requirement: TargetRequirement::one(target()),
+            requirement: Box::new(TargetRequirement::one(target())),
             effects: draw(),
         },
         Effect::SelectTargetRequirement { index: 0 },
@@ -1268,27 +1276,26 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::reveal_until_to(CardPredicate::creature(), ZoneType::Hand),
         Effect::ExileUntil {
             player: PlayerSelector::You,
-            until: ExileStop::Card(CardPredicate::creature()),
+            until: Box::new(ExileStop::Card(CardPredicate::creature())),
             max_mana_value: None,
             linked: false,
             effects: vec![],
         },
         Effect::If {
-            condition: Condition::YourTurn,
+            condition: Box::new(Condition::YourTurn),
             then: draw(),
             otherwise: vec![],
         },
         Effect::deal_damage(value(), ObjectSelector::target(target())),
         Effect::Counter {
             what: ObjectSelector::target(TargetSpec::spell()),
-            exile_if: Some(CardPredicate::default()),
+            exile_if: Some(Box::new(CardPredicate::default())),
         },
         Effect::DrawCards {
             who: PlayerSelector::Accepting,
             count: value(),
         },
         Effect::EachPlayerMay { effects: draw() },
-        Effect::ChooseDamageSource { effects: draw() },
         Effect::ChooseValue {
             kind: managym::state::card::ValueChoiceKind::CreatureType,
             effects: draw(),
@@ -1305,11 +1312,11 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::CreateEmblem {
             key: "emblem.vivien_reid".into(),
         },
-        Effect::MayCast(CastWindow {
+        Effect::MayCast(Box::new(CastWindow {
             if_none_cast: vec![Effect::gain_life(1)],
             ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
-        }),
-        Effect::MayCast(
+        })),
+        Effect::MayCast(Box::new(
             CastWindow {
                 mana_value: Some(CastManaValue::Below(
                     ObjectSelector::each_you_control(CardPredicate::subtype("Mountain")).count(),
@@ -1317,30 +1324,30 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..CastWindow::new(CastFrom::UntilNonland)
             }
             .free(),
-        ),
-        Effect::MayCast(CastWindow {
+        )),
+        Effect::MayCast(Box::new(CastWindow {
             any_number: true,
             ..CastWindow::new(CastFrom::EachLibraryTop).free()
-        }),
-        Effect::MayCast(CastWindow {
+        })),
+        Effect::MayCast(Box::new(CastWindow {
             mana_value: Some(CastManaValue::TotalAtMost(6.into())),
             any_number: true,
             ..CastWindow::new(CastFrom::CopiesOf(ObjectSelector::Moved)).free()
-        }),
-        Effect::MayCast(CastWindow::new(CastFrom::Cascade).free()),
-        Effect::MayCast(CastWindow {
+        })),
+        Effect::MayCast(Box::new(CastWindow::new(CastFrom::Cascade).free())),
+        Effect::MayCast(Box::new(CastWindow {
             leave_stack: managym::state::permission::LeaveStack::ExileInsteadOfGraveyard,
             ..CastWindow::new(CastFrom::Graveyard)
-        }),
-        Effect::MayCast(CastWindow {
+        })),
+        Effect::MayCast(Box::new(CastWindow {
             predicate: CardPredicate::card_type(CardType::Instant),
             ..CastWindow::new(CastFrom::Hand).free()
-        }),
-        Effect::MayCast(CastWindow::new(CastFrom::LibraryTop).free()),
-        Effect::MayCast(CastWindow {
+        })),
+        Effect::MayCast(Box::new(CastWindow::new(CastFrom::LibraryTop).free())),
+        Effect::MayCast(Box::new(CastWindow {
             predicate: CardPredicate::subtype("Ally"),
             ..CastWindow::new(CastFrom::ExiledWithSource { owner: Actor::You })
-        }),
+        })),
         Effect::create_tokens("token.clue", value()),
         Effect::gain_life(value()),
         Effect::Repeat {
@@ -1349,7 +1356,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::RepeatWhile {
             effects: draw(),
-            condition: Condition::Moved,
+            condition: Box::new(Condition::Moved),
             optional: false,
         },
         Effect::OnNthResolutionThisTurn {
@@ -1374,13 +1381,27 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
+        Effect::ChooseDamageSource {
+            effects: vec![Effect::ApplyContinuous {
+                affected: ObjectSelector::you(),
+                modification: Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::Selected,
+                    recipient: DamageRecipient::This,
+                    kind: DamageKind::Any,
+                    transform: DamageTransform::PreventNext {
+                        then: vec![Effect::Learn],
+                    },
+                }),
+                duration: EffectDuration::EndOfTurn,
+            }],
+        },
         Effect::ChooseOne {
             options: vec![draw(), vec![Effect::discard()]],
         },
         Effect::CounterUnlessPays {
             what: ObjectSelector::target(TargetSpec::spell()),
             x: None,
-            cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+            cost: Box::new(PaymentCost::Mana(ManaCost::parse("{2}"))),
             exile_if: Some(Box::new(CardPredicate::default())),
             if_paid: draw(),
         },
@@ -1397,7 +1418,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Simultaneously { effects: draw() },
         Effect::Airbend {
             what: ObjectSelector::Each {
-                clause: ObjectClause::creature(),
+                clause: Box::new(ObjectClause::creature()),
                 controller: None,
                 except: Some(Except::Target),
                 max_mana_value: None,
@@ -1430,10 +1451,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ExileLinked {
             chooser: LinkedChooser::Owner,
             zone: ZoneType::Battlefield,
-            predicate: CardPredicate {
+            predicate: Box::new(CardPredicate {
                 card_type: Some(CardType::Creature),
                 ..Default::default()
-            },
+            }),
             up_to: false,
             until: PlayDuration::WhileControllingSource,
             terms: Box::new(PlayTerms {
@@ -1467,14 +1488,14 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::RevealHandDiscardChosen {
             player: PlayerSelector::target(TargetSpec::opponent()),
-            predicate: CardPredicate {
+            predicate: Box::new(CardPredicate {
                 none_of: vec![
                     CardPredicate::card_type(CardType::Land),
                     CardPredicate::card_type(CardType::Instant),
                     CardPredicate::card_type(CardType::Sorcery),
                 ],
                 ..Default::default()
-            },
+            }),
             optional: true,
         },
         Effect::MayOnceEachTurn { effects: draw() },
@@ -1514,6 +1535,13 @@ fn effect_witnesses() -> Vec<Effect> {
             effects: vec![Effect::discard()],
         },
         Effect::RestoreController(PlayerId(0)),
+        Effect::ForEachColor {
+            effects: vec![Effect::discard()],
+        },
+        Effect::BindColor {
+            color: Some(Color::White),
+            iterating: true,
+        },
         Effect::EachPlayerChooses {
             from: ObjectSelector::each(ObjectClause::creature()),
             own: true,
@@ -1560,7 +1588,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::LoseGame,
         Effect::EndTheTurn,
         Effect::AdditionalCombatPhase {
-            attackers: Some(CardPredicate::creature()),
+            attackers: Some(Box::new(CardPredicate::creature())),
             followed_by_main: false,
             after_main: true,
         },
@@ -1594,7 +1622,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::MayExileTriggeringWithSource,
         Effect::ChooseExiledWithSource {
-            predicate: CardPredicate::creature(),
+            predicate: Box::new(CardPredicate::creature()),
         },
         Effect::HaveAbilitiesOf {
             definition: managym::state::card::CardDefId(0),
@@ -1640,10 +1668,10 @@ fn effect_witnesses() -> Vec<Effect> {
             )),
         },
         Effect::AddManaPerColor {
-            predicate: creature(),
+            predicate: Box::new(creature()),
         },
         Effect::AddManaOfType {
-            of: ManaTypeSource::ColorsAmong(creature()),
+            of: ManaTypeSource::ColorsAmong(Box::new(creature())),
         },
     ]
 }
@@ -1683,7 +1711,6 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::LeavesTheBattlefield { .. } => "TriggerCondition::LeavesTheBattlefield",
         TriggerCondition::While { .. } => "TriggerCondition::While",
         TriggerCondition::InGraveyard { .. } => "TriggerCondition::InGraveyard",
-        TriggerCondition::InExile { .. } => "TriggerCondition::InExile",
         TriggerCondition::YourAttackingCreatureTriggers => {
             "TriggerCondition::YourAttackingCreatureTriggers"
         }
@@ -1954,6 +1981,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             spell: Some(CardPredicate::subtype("Aura")),
             players: false,
             abilities_only: false,
+            spells: true,
         },
         TriggerCondition::PutsCountersOn {
             who: Actor::You,
@@ -1993,9 +2021,6 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 who: Actor::You,
                 nth: Some(2),
             }),
-        },
-        TriggerCondition::InExile {
-            condition: Box::new(TriggerCondition::YouCastThis),
         },
         TriggerCondition::YourAttackingCreatureTriggers,
         TriggerCondition::NthCounter {
@@ -3183,7 +3208,7 @@ fn every_condition_reaches_the_learning_tokens() {
     assert_eq!(names.len(), witnesses.len(), "one witness per variant");
     for condition in witnesses {
         let tokens = tokens_of(&spell(vec![Effect::If {
-            condition: condition.clone(),
+            condition: Box::new(condition.clone()),
             then: vec![Effect::discard()],
             otherwise: vec![],
         }]));
@@ -3398,7 +3423,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
     ] {
         let name = except_token(&except);
         let tokens = tokens_for(ObjectSelector::Each {
-            clause: ObjectClause::creature(),
+            clause: Box::new(ObjectClause::creature()),
             controller: None,
             except: Some(except),
             max_mana_value: None,
@@ -3445,7 +3470,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             transformed: false,
             attacking: false,
             under: Some(EntersUnder::Player(player)),
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,
@@ -3478,10 +3503,10 @@ fn every_target_relation_reaches_the_learning_tokens() {
         let name = format!("TargetRelation::{relation:?}");
         let name = name.split('(').next().unwrap();
         let clause = Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 relation: Some(relation),
                 ..TargetRequirement::one(TargetSpec::creature())
-            },
+            }),
             effects: vec![Effect::gain_life(1)],
         };
         assert!(
@@ -8364,8 +8389,8 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             "Deflecting Palm",
             &[
                 "Effect::ChooseDamageSource",
-                "DamageSource::Chosen",
-                "DamageTransform::PreventNextAndReflect",
+                "DamageSource::Selected",
+                "DamageTransform::PreventNext",
             ][..],
         ),
         (

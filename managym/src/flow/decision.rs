@@ -460,10 +460,16 @@ pub struct EffectFrame {
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
-    /// Whether the scope's latest `PutCounters` placed a counter
-    /// (`Condition::CountersPut`).
+    /// Whether the scope's latest `PutCounters` placed a counter on any
+    /// permanent or player (`Condition::CountersPut`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub counters_put: bool,
+    /// The permanents among those recipients (CR 122.6). Both accumulate
+    /// across the instructions of a running `ForEachColor`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub counters_put_on: Vec<ObjectId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub iterating_colors: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -626,6 +632,8 @@ impl EffectFrame {
             selected_library_top: false,
             heads: 0,
             counters_put: false,
+            counters_put_on: Vec::new(),
+            iterating_colors: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),
@@ -727,6 +735,9 @@ impl EffectFrame {
         child.selected_revealed = false;
         child.selected_library_top = false;
         child.selected_from = from;
+        child.iterating_colors = self.iterating_colors;
+        child.counters_put = self.counters_put;
+        child.counters_put_on = self.counters_put_on.clone();
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Selection(Box::new(parent));
     }
@@ -892,6 +903,9 @@ pub struct CastOffer {
     /// Offered land cards may be played, not cast (CR 305.2).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub play_lands: bool,
+    /// The keyword each spell cast this way is recorded with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyword: Option<crate::state::permission::PlayKeyword>,
 }
 
 /// Where a [`CastOffer`]'s candidates come from.
@@ -948,6 +962,7 @@ impl CastOffer {
             leftover: Leftover::Stay,
             spending: None,
             play_lands: false,
+            keyword: None,
         }
     }
 }
@@ -1411,12 +1426,6 @@ pub enum Decision {
     },
     /// Each recipient gets a copy (CR 707.10d). The prefix is the chosen
     /// resolution order. The copies enter the stack after the last choice.
-    /// "Choose a source of damage" (CR 609.7a); the choice becomes the
-    /// resolving frame's selection.
-    ChooseDamageSource {
-        player: PlayerId,
-        candidates: Vec<ObjectId>,
-    },
     OrderSpellCopies {
         player: PlayerId,
         spell: Target,
@@ -1605,7 +1614,6 @@ impl Decision {
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
             | Decision::OrderSpellCopies { player, .. }
-            | Decision::ChooseDamageSource { player, .. }
             | Decision::ChooseOption { player, .. }
             | Decision::Learn { player }
             | Decision::Discard { player, .. }
@@ -1672,7 +1680,6 @@ impl Decision {
             | Self::Proliferate { .. }
             | Self::EachPlayerMay { .. }
             | Self::AttachOnEntry { .. }
-            | Self::ChooseDamageSource { .. }
             | Self::ManaChoice { .. }
             | Self::ManaSpend { .. }
             | Self::ChooseObject { .. }
@@ -1995,7 +2002,7 @@ impl Game {
                 ObjectSelector::Matching { of, predicate, .. }
                     if **of == ObjectSelector::Zone(ZoneType::Hand) =>
                 {
-                    Some(predicate.clone())
+                    Some((**predicate).clone())
                 }
                 _ => None,
             }
@@ -2437,6 +2444,10 @@ impl Game {
                             parent.moved = frame.moved;
                             parent.moved_from = frame.moved_from;
                         }
+                        if parent.iterating_colors {
+                            parent.counters_put = frame.counters_put;
+                            parent.counters_put_on = frame.counters_put_on;
+                        }
                         frame = *parent;
                         continue;
                     }
@@ -2783,7 +2794,15 @@ impl Game {
         }
         match batch.binding {
             EventBinding::CountersPut => {
-                frame.counters_put = results.iter().any(|result| result.committed);
+                frame.counters_put = (frame.iterating_colors && frame.counters_put)
+                    || results.iter().any(|result| result.committed);
+                for (event, result) in batch.events.iter().zip(results) {
+                    if let ProposedEvent::CounterChange { target, .. } = event.event {
+                        if result.committed && !frame.counters_put_on.contains(&target) {
+                            frame.counters_put_on.push(target);
+                        }
+                    }
+                }
             }
             EventBinding::None
             | EventBinding::Deaths
@@ -2988,7 +3007,9 @@ impl Game {
                         Effect::draw_cards(1.into()),
                         Effect::discard(),
                         Effect::If {
-                            condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
+                            condition: Box::new(Condition::CardsThisWayMatch(
+                                CardPredicate::nonland(),
+                            )),
                             then: vec![Effect::put_counters(
                                 ObjectSelector::Remembered,
                                 CounterKind::PlusOnePlusOne,
@@ -3470,12 +3491,6 @@ impl Game {
                 kind: ActionSpaceKind::LookAndSelect,
                 actions: select_objects(*player, object_ids[*next..].iter().copied(), false),
                 focus: self.object_focus(&object_ids[*next..]),
-            },
-            Decision::ChooseDamageSource { player, candidates } => ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::LookAndSelect,
-                actions: select_objects(*player, candidates.iter().copied(), false),
-                focus: self.object_focus(candidates),
             },
             Decision::Discard {
                 player, selected, ..
@@ -4849,18 +4864,6 @@ impl Game {
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
-                Ok(())
-            }
-            (
-                Decision::ChooseDamageSource { candidates, .. },
-                Action::SelectCard { object, .. },
-            ) => {
-                if !candidates.contains(object) {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("object is not a damage source".into()));
-                }
-                suspended.frame.selected = vec![*object];
-                self.run_frame(suspended.frame);
                 Ok(())
             }
             (
@@ -7088,7 +7091,7 @@ mod payment_tests {
             PlayerId(0),
             vec![
                 Effect::OptionalPayment {
-                    cost,
+                    cost: Box::new(cost),
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                     if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },

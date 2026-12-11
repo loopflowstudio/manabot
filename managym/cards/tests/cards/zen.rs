@@ -1249,3 +1249,40 @@ fn bloodghast_has_haste_at_ten_life_and_never_blocks() {
     s.advance_to_step(StepKind::CombatDamage);
     assert_eq!(s.life(0), 18);
 }
+
+#[test]
+fn zendikar_fetchlands_pay_life_for_a_nonbasic_dual() {
+    for (fetch, dual) in [
+        ("Arid Mesa", "Sacred Foundry"),
+        ("Marsh Flats", "Godless Shrine"),
+        ("Misty Rainforest", "Breeding Pool"),
+        ("Scalding Tarn", "Steam Vents"),
+        ("Verdant Catacombs", "Overgrown Tomb"),
+    ] {
+        let mut s = five_color_setup(&[fetch, dual]);
+        let land = s.force_permanent_on_battlefield(0, fetch);
+        let card = card_of(&s, land);
+        let found = library_card(&s, 0, dual);
+        activate_first(&mut s, land);
+        assert_eq!(s.life(0), 19, "{fetch}");
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::select_card(&mut s, found);
+        settle(&mut s);
+        let permanent = permanent_named(&s, dual);
+        assert_eq!(
+            s.game().state.permanents[permanent]
+                .as_ref()
+                .map(|p| p.controller),
+            Some(PlayerId(0)),
+            "{fetch}"
+        );
+        assert_eq!(
+            s.game()
+                .state
+                .zones
+                .zone_of(crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard),
+            "{fetch}"
+        );
+    }
+}

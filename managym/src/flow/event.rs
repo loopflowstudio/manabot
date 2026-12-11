@@ -247,6 +247,13 @@ pub enum GameEvent {
         by: Target,
         by_controller: PlayerId,
     },
+    /// A spell on the stack became the target of a spell or ability
+    /// (CR 115.1).
+    SpellTargeted {
+        spell: ObjectId,
+        by: Target,
+        by_controller: PlayerId,
+    },
     /// A player became the target of a spell or ability (CR 115.1).
     PlayerTargeted {
         player: PlayerId,
@@ -314,11 +321,9 @@ pub enum GameEvent {
         count: i32,
         by: PlayerId,
     },
-    /// The last `kind` counter left an object that had some: a permanent, or
-    /// a card in exile (CR 122.1, 702.62a, 702.63a).
+    /// The last `kind` counter left a permanent that had some (CR 702.63a).
     LastCounterRemoved {
-        object: ObjectId,
-        permanent: Option<PermanentId>,
+        permanent: PermanentId,
         kind: CounterKind,
     },
     /// A Class became `level` (CR 717.2a).
@@ -493,6 +498,7 @@ pub enum EventKind {
     PermanentTapped,
     PermanentTargeted,
     PlayerTargeted,
+    SpellTargeted,
     AttackersDeclared,
     CombatAttackersDeclared,
     BlockersDeclared,
@@ -576,6 +582,7 @@ impl GameEvent {
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::PlayerTargeted { .. } => EventKind::PlayerTargeted,
+            GameEvent::SpellTargeted { .. } => EventKind::SpellTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,

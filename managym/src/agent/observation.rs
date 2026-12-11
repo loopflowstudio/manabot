@@ -983,6 +983,25 @@ impl ContinuousEffectData {
                 data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::Replacement(effect) => {
+                // The pinned object is no rules token; the program reads as
+                // authored and `name_chosen_source` names the choice.
+                let authored;
+                let modification = if matches!(
+                    effect.as_ref(),
+                    ReplacementEffect::ModifyDamage {
+                        source: DamageSource::Exact(_),
+                        ..
+                    }
+                ) {
+                    let mut effect = effect.clone();
+                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
+                        *source = DamageSource::Selected;
+                    }
+                    authored = Modification::Replacement(effect);
+                    &authored
+                } else {
+                    modification
+                };
                 data.amount = match effect.as_ref() {
                     ReplacementEffect::MultiplyTokens { multiplier } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {
@@ -1007,21 +1026,7 @@ impl ContinuousEffectData {
                 } else {
                     ObjectSelector::This
                 };
-                match effect.as_ref() {
-                    // The recorded object is no part of the policy vocabulary:
-                    // encode the rule as written, and let `observed` name it.
-                    ReplacementEffect::ModifyDamage {
-                        source: DamageSource::Object(_),
-                        ..
-                    } => {
-                        let mut written = effect.clone();
-                        if let ReplacementEffect::ModifyDamage { source, .. } = &mut *written {
-                            *source = DamageSource::Chosen;
-                        }
-                        data.describe_program(&Modification::Replacement(written), &affected);
-                    }
-                    _ => data.describe_program(modification, &affected),
-                }
+                data.describe_program(modification, &affected);
             }
             Modification::SwitchPt
             | Modification::LoseNonManaAbilities
@@ -1060,25 +1065,22 @@ impl ContinuousEffectData {
         data
     }
 
-    /// A record as a viewer sees it: a damage shield also names the source
-    /// chosen for it (CR 609.7a), which its rules text only calls "chosen".
-    pub(super) fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
-        let mut data = Self::new(effect);
-        if let Modification::Replacement(replacement) = &effect.modification {
-            if let ReplacementEffect::ModifyDamage {
-                source: DamageSource::Object(chosen),
-                ..
-            } = **replacement
-            {
-                if let Some(description) = &mut data.description {
-                    description.push_str(&format!(
-                        " (chosen source: {})",
-                        game.observed_object_name(chosen)
-                    ));
-                }
-            }
+    /// "A source of your choice" is public once chosen (CR 609.7a): name it.
+    pub(super) fn name_chosen_source(&mut self, game: &Game, effect: &ContinuousEffect) {
+        let Modification::Replacement(replacement) = &effect.modification else {
+            return;
+        };
+        if let ReplacementEffect::ModifyDamage {
+            source: DamageSource::Exact(source),
+            ..
+        } = **replacement
+        {
+            let name = game.observed_object_name(source);
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen source", &name));
         }
-        data
     }
 
     /// The effects on `affected`, in timestamp order.
@@ -1092,7 +1094,11 @@ impl ContinuousEffectData {
                     || matches!((effect.affected, affected),
                 (Affected::NextSpell(caster), Some(Affected::Player(player))) if caster == player)
             })
-            .map(|effect| Self::observed(game, effect))
+            .map(|effect| {
+                let mut data = Self::new(effect);
+                data.name_chosen_source(game, effect);
+                data
+            })
             .collect();
         if let Some(Affected::Player(player)) = affected {
             let statics = game.static_player_protections(player);
@@ -2775,6 +2781,7 @@ impl Observation {
             | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::PlayerTargeted { .. }
+            | GameEvent::SpellTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
             | GameEvent::CardsDiscarded { .. }

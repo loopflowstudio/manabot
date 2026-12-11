@@ -7,7 +7,7 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, ContextRead,
+        effect_target_requirements, Ability, Actor, Aggregate, Condition, ContextRead,
         DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
         ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation,
         TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
@@ -103,6 +103,8 @@ fn walk_values(
                     ("ApplyContinuous", "modification") => Needs::RESOLUTION.union(Needs::AFFECTED),
                     // Ward's price is read by the ward trigger as it resolves.
                     (_, "Ward") => Needs::RESOLUTION,
+                    // A prevention's reflexive trigger reads "that much".
+                    ("PreventNext", "then") => Needs::RESOLUTION.union(Needs::TRIGGERING),
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
                         Needs::RESOLUTION
                     }
@@ -236,9 +238,16 @@ fn walk_values(
                         }
                         continue;
                     }
-                    "with_counter" if parent == "Move" => {
+                    "with_counters" if parent == "Move" => {
                         // EntryCounters serializes a computed count as (kind, count).
-                        (field.get(1).and_then(value_needs), "/1")
+                        for (index, entry) in field.as_array().into_iter().flatten().enumerate() {
+                            if let Some(needs) = entry.get(1).and_then(value_needs) {
+                                if !needs.fits(bindings) {
+                                    found.push(format!("{child}/{index}/1"));
+                                }
+                            }
+                        }
+                        continue;
                     }
                     _ => (None, ""),
                 };
@@ -368,7 +377,7 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
             player: managym::state::ability::PlayerSelector::target(
                 managym::state::ability::TargetSpec::opponent(),
             ),
-            predicate: CardPredicate::excluding(CardPredicate::namesake()),
+            predicate: Box::new(CardPredicate::excluding(CardPredicate::namesake())),
             optional: false,
         }]
         .into(),
@@ -418,7 +427,7 @@ fn cost_reduction_and_resolution_both_bind_the_source() {
         .when(condition.clone())
         .into()],
         spell_effects: vec![Effect::If {
-            condition,
+            condition: Box::new(condition),
             then: Vec::new(),
             otherwise: Vec::new(),
         }]
@@ -436,7 +445,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
         distinct_names: false,
         random: false,
         may: false,
-        predicate: CardPredicate::namesake(),
+        predicate: Box::new(CardPredicate::namesake()),
         min: 0,
         max: EffectValue::Fixed(1),
         max_total_mana_value: None,
@@ -780,7 +789,9 @@ impl TargetAudit {
                 }
                 ReplacementEffect::ExileIfWouldDie { then, .. }
                 | ReplacementEffect::ModifyDamage {
-                    transform: DamageTransform::PreventAndRemoveCounters { then, .. },
+                    transform:
+                        DamageTransform::PreventAndRemoveCounters { then, .. }
+                        | DamageTransform::PreventNext { then },
                     ..
                 } => self.program(then, &path),
                 _ => {}
@@ -1038,11 +1049,12 @@ impl TargetAudit {
                     children("if_declined", if_declined);
                 }
                 Effect::ForEachTarget { effects }
+                | Effect::ChooseDamageSource { effects }
                 | Effect::ForPlayer { effects, .. }
+                | Effect::ForEachColor { effects }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
                 | Effect::ChooseValue { effects, .. }
-                | Effect::ChooseDamageSource { effects }
                 | Effect::OpponentChoosesRevealed { effects, .. }
                 | Effect::EachPlayerChooses { effects, .. }
                 | Effect::EachPlayerMay { effects }
@@ -1062,9 +1074,7 @@ impl TargetAudit {
                     }
                 }
                 Effect::OwnerPutsIntoLibrary { if_top, .. } => children("if_top", if_top),
-                Effect::MayCast(CastWindow { if_none_cast, .. }) => {
-                    children("if_none_cast", if_none_cast)
-                }
+                Effect::MayCast(window) => children("if_none_cast", &window.if_none_cast),
                 Effect::OptionalManaPaymentX { if_paid, .. } => children("if_paid", if_paid),
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
@@ -1159,6 +1169,7 @@ impl TargetAudit {
                 | Effect::Attach { .. }
                 | Effect::DistributeCountersToTappedOpponentCreatures { .. }
                 | Effect::RestoreController(_)
+                | Effect::BindColor { .. }
                 | Effect::GainLife { .. }
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
@@ -1338,7 +1349,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
     let exile_until = |effects| Effect::ExileUntil {
         max_mana_value: None,
         player: PlayerSelector::You,
-        until: ExileStop::Card(CardPredicate::default()),
+        until: Box::new(ExileStop::Card(CardPredicate::default())),
         effects,
         linked: false,
     };
@@ -1379,7 +1390,7 @@ fn untargeted_exile_linked_owner_passes_the_target_audit() {
         &[Effect::ExileLinked {
             chooser: LinkedChooser::Owner,
             zone: ZoneType::Hand,
-            predicate: CardPredicate::nonland(),
+            predicate: Box::new(CardPredicate::nonland()),
             up_to: false,
             until: PlayDuration::WhileControllingSource,
             terms: Box::new(PlayTerms::default()),
@@ -1447,14 +1458,14 @@ fn rejects_invalid_target_provenance() {
         ..one.clone()
     };
     let clause = |effects| Effect::TargetClause {
-        requirement: one.clone(),
+        requirement: Box::new(one.clone()),
         effects,
     };
     let damage = |what| Effect::deal_damage(1, what);
     let cases = [
         (
             vec![Effect::If {
-                condition: Condition::Always,
+                condition: Box::new(Condition::Always),
                 then: vec![clause(vec![])],
                 otherwise: vec![],
             }],
@@ -1498,7 +1509,7 @@ fn rejects_invalid_target_provenance() {
         ),
         (
             vec![Effect::If {
-                condition: Condition::target_matches(CardPredicate::creature()),
+                condition: Box::new(Condition::target_matches(CardPredicate::creature())),
                 then: vec![damage(ObjectSelector::AllTargets)],
                 otherwise: vec![Effect::gain_life(EffectValue::TargetDivision)],
             }],
@@ -1507,7 +1518,7 @@ fn rejects_invalid_target_provenance() {
         ),
         (
             vec![Effect::If {
-                condition: Condition::AllTargetsLegal,
+                condition: Box::new(Condition::AllTargetsLegal),
                 then: vec![Effect::gain_life(1)],
                 otherwise: vec![],
             }],
@@ -1589,7 +1600,7 @@ fn rejects_invalid_target_provenance() {
     audit.program(
         &[Effect::CounterUnlessPays {
             what: ObjectSelector::target(TargetSpec::ability()),
-            cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+            cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
             x: None,
             exile_if: None,
             if_paid: Vec::new(),
@@ -1601,7 +1612,7 @@ fn rejects_invalid_target_provenance() {
     // forbids the nested trigger's explicit clause.
     audit.program(
         &[Effect::If {
-            condition: Condition::Always,
+            condition: Box::new(Condition::Always),
             then: vec![Effect::WhenYouDo {
                 x: None,
                 program: vec![clause(vec![damage(ObjectSelector::ClauseTarget(0))])].into(),
@@ -1622,7 +1633,7 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
     let program = Program::Modes(Modes {
         modes: vec![
             vec![Effect::TargetClause {
-                requirement: target.clone(),
+                requirement: Box::new(target.clone()),
                 effects: vec![damage.clone()],
             }],
             vec![damage],
@@ -1670,11 +1681,11 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
     let allowed = PrintedCharacteristics {
         name: "Witness".into(),
         spell_effects: vec![Effect::If {
-            condition: Condition::AnyOf(vec![
+            condition: Box::new(Condition::AnyOf(vec![
                 Condition::Kicked,
                 Condition::target_matches(CardPredicate::creature()),
                 compares_x.clone(),
-            ]),
+            ])),
             then: vec![Effect::discard()],
             otherwise: vec![],
         }]
@@ -1842,7 +1853,7 @@ fn value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_point
         misplaced_value_reads(&definition),
         [
             "/spell_effects/0/GainLife/amount",
-            "/spell_effects/1/Move/with_counter/1",
+            "/spell_effects/1/Move/with_counters/0/1",
             "/statics/0/CostModification/change/Reduce/amount/Generic",
             "/statics/1/Continuous/modifications/0/ModifyPt/toughness",
         ],
@@ -2099,7 +2110,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             let targeted = own
                 && matching
                 && increase.get("Generic").is_some()
-                && target.is_some_and(|target| target["Matching"].get("per_counter").is_none());
+                && target.is_some_and(|target| target["Matching"].get("per").is_none());
             return !own_ability
                 && (targeted || (target.is_none() && (own || spells || activated.is_some())));
         }
@@ -2195,7 +2206,9 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
                 whose: Default::default(),
                 predicate: CardPredicate::creature(),
                 // A target tax is earned once, never per counter.
-                per_counter: Some(managym::state::permanent::CounterKind::PlusOnePlusOne),
+                per: Some(managym::state::ability::ObjectProperty::Counters(
+                    managym::state::permanent::CounterKind::PlusOnePlusOne,
+                )),
             })
             .into()],
         activated_abilities: vec![ActivatedAbilityDefinition {
@@ -2225,7 +2238,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
         distinct_names: false,
         random: false,
         from,
-        predicate: CardPredicate::default(),
+        predicate: Box::new(CardPredicate::default()),
         max_total_mana_value: None,
         slots: Vec::new(),
         max_mana_value: None,
@@ -2286,13 +2299,13 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
     let declare = || ObjectSelector::target(creature());
     let it = || ObjectSelector::Target(None);
     let if_matches = |then| Effect::If {
-        condition: Condition::target_matches(CardPredicate::creature()),
+        condition: Box::new(Condition::target_matches(CardPredicate::creature())),
         then,
         otherwise: vec![],
     };
     let players_creatures = || {
         Effect::destroy(ObjectSelector::Each {
-            clause: ObjectClause::creature(),
+            clause: Box::new(ObjectClause::creature()),
             controller: Some(BoundController::TargetPlayer),
             except: None,
             max_mana_value: None,
@@ -2356,7 +2369,7 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
         ),
         (
             vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(creature()),
+                requirement: Box::new(TargetRequirement::one(creature())),
                 effects: vec![Effect::destroy(declare())],
             }],
             "a selector declares a spec beside TargetClause",
@@ -2751,6 +2764,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Cityscape Leveler",
             "Conciliator's Duelist",
             "D-7 Battle Cruiser",
+            "Dalkovan Encampment",
             "Dalkovan Packbeasts",
             "Devastating Onslaught",
             "Dominion Infiltration",
@@ -2806,6 +2820,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         &[
             "Codie, Vociferous Codex",
             "Ether",
+            "Flamehold Grappler",
             "Glimpse of Nature",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
@@ -2839,13 +2854,16 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Esper Terra",
             "Esper Terra",
             "Foggy Swamp Visions",
+            "Mardu Siegebreaker",
         ],
     ),
     (
         8,
         &[
+            "All-Out Assault",
             "Captain Howler, Sea Scourge",
             "Casey Jones, Vigilante",
+            "Dalkovan Encampment",
             "Dorothea's Retribution",
             "Dorothea, Vengeful Victim",
             "Flitterwing Nuisance",

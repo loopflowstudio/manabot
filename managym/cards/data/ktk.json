@@ -77,9 +77,19 @@
             "modification": {
               "Replacement": {
                 "replace": "ModifyDamage",
-                "source": "Chosen",
+                "source": "Selected",
                 "recipient": {"Matching": {"players": "You"}},
-                "transform": "PreventNextAndReflect"
+                "transform": {
+                  "PreventNext": {
+                    "then": [
+                      {
+                        "effect": "DealDamage",
+                        "amount": "TriggeringAmount",
+                        "what": {"Players": "TriggeringPlayer"}
+                      }
+                    ]
+                  }
+                }
               }
             },
             "duration": "EndOfTurn"

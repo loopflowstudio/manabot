@@ -97,7 +97,7 @@ fn player_counter_placements_bind_results_and_skip_empty_instructions() {
     let mut s = five_color_setup(&["Day of Judgment"]);
     let spell = move_to_hand(&mut s, "Day of Judgment");
     let gain_if_counters_put = |amount| Effect::If {
-        condition: Condition::CountersPut,
+        condition: Box::new(Condition::CountersPut),
         then: vec![Effect::gain_life(amount)],
         otherwise: vec![],
     };
@@ -265,7 +265,7 @@ fn single_player_verbs_do_nothing_unless_the_selector_names_one_player() {
                 },
                 Effect::RevealHandDiscardChosen {
                     player,
-                    predicate: CardPredicate::nonland(),
+                    predicate: Box::new(CardPredicate::nonland()),
                     optional: false,
                 },
             ],

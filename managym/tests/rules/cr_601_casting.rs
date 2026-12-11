@@ -115,11 +115,11 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::TargetClause {
-        requirement: TargetRequirement {
+        requirement: Box::new(TargetRequirement {
             min: 2,
             max: 2,
             ..TargetRequirement::one(TargetSpec::creature())
-        },
+        }),
         effects: vec![Effect::tap(ObjectSelector::ClauseTarget(0))],
     }]
     .into();
@@ -145,10 +145,12 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
         .into_iter()
         .enumerate()
         .map(|(index, card_type)| Effect::TargetClause {
-            requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate {
-                card_type: Some(card_type),
-                ..Default::default()
-            })),
+            requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
+                CardPredicate {
+                    card_type: Some(card_type),
+                    ..Default::default()
+                },
+            ))),
             effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(index))],
         })
         .collect::<Vec<_>>()
@@ -954,10 +956,10 @@ fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
 fn creature_chosen_by_an_opponent() -> managym::state::ability::Effect {
     use managym::state::ability::{Effect, TargetRequirement, TargetSpec};
     Effect::TargetClause {
-        requirement: TargetRequirement {
+        requirement: Box::new(TargetRequirement {
             opponent_chooses: true,
             ..TargetRequirement::one(TargetSpec::creature())
-        },
+        }),
         effects: vec![Effect::gain_life(1)],
     }
 }

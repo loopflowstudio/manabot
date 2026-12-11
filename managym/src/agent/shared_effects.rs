@@ -123,7 +123,8 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
         .flat_map(|player| game.static_player_protections(player))
         .collect();
     for (order, record) in game.state.effects.iter().chain(&statics).enumerate() {
-        let effect = ContinuousEffectData::observed(game, record);
+        let mut effect = ContinuousEffectData::new(record);
+        effect.name_chosen_source(game, record);
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let source = record
             .source_object
@@ -358,6 +359,7 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         name if name.starts_with("WhileAffectedHasCounter(") => Some(9),
         "EndOfCombat" => Some(10),
         "YourNextUntapStep" => Some(11),
+        "WhileYouControlAffected" => Some(12),
         _ => None,
     }
 }

@@ -546,14 +546,14 @@ impl Game {
                         ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
                     };
                     reveals.push(Effect::OptionalPayment {
-                        cost: PaymentCost::Mana(ManaCost::default()),
+                        cost: Box::new(PaymentCost::Mana(ManaCost::default())),
                         if_paid: vec![
                             Effect::Reveal {
                                 what: ObjectSelector::This,
                             },
                             Effect::WhenYouDo {
                                 x: None,
-                                program: vec![Effect::MayCast(cast)].into(),
+                                program: vec![Effect::MayCast(Box::new(cast))].into(),
                             },
                         ],
                         if_declined: Vec::new(),
@@ -1792,6 +1792,11 @@ impl Game {
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
             let entry_modifications = entry.entry_modifications.take();
+            if old_zone == Some(ZoneType::Stack) {
+                self.state
+                    .effects
+                    .retarget_damage_source(prior_object, object_id);
+            }
             // CR 400.7a: abilities an effect gave a permanent spell stay on
             // the permanent it becomes.
             let carried: Vec<ContinuousEffect> = if old_zone == Some(ZoneType::Stack) {
@@ -1821,6 +1826,11 @@ impl Game {
                         .collect()
                 })
                 .unwrap_or_default();
+            // CR 702.62a: copies aren't cast, and only a creature spell gains haste.
+            let suspend_cast = self.state[object_id].types.is_creature()
+                && cast.as_ref().is_some_and(|cast| {
+                    cast.payment.is_some() && cast.cast_keyword == Some(PlayKeyword::Suspend)
+                });
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
@@ -1834,11 +1844,8 @@ impl Game {
                 }
             }
             self.push_effects(carried);
-            if old_zone == Some(ZoneType::Stack) {
-                // CR 609.7b: a chosen permanent spell stays the chosen source.
-                self.state
-                    .effects
-                    .follow_damage_source(prior_object, object_id);
+            if suspend_cast {
+                self.grant_suspend_haste(object_id, holder);
             }
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
@@ -1900,8 +1907,10 @@ impl Game {
         if let Some(departed) = departed {
             if old_zone == Some(ZoneType::Battlefield) {
                 self.handle_leaves_battlefield(departed, to_zone, followups);
-            } else if matches!(old_zone, Some(ZoneType::Stack | ZoneType::Graveyard))
-                && self.state.effects.on(departed.id()).next().is_some()
+            } else if matches!(
+                old_zone,
+                Some(ZoneType::Stack | ZoneType::Graveyard | ZoneType::Exile)
+            ) && self.state.effects.on(departed.id()).next().is_some()
             {
                 self.end_effects_on(departed.id());
             }

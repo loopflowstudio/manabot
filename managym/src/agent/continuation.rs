@@ -1635,7 +1635,6 @@ pub fn decision_code(decision: &Decision) -> u8 {
             OrderedEnd::Top => obligation::ORDER_LIBRARY_TOP,
         },
         Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
-        Decision::ChooseDamageSource { .. } => obligation::CHOOSE_OBJECT,
     }
 }
 

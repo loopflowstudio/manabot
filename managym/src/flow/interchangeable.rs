@@ -693,6 +693,7 @@ impl<'a> ReferenceCensus<'a> {
             spending: _,
             resolving: _,
             origin: _,
+            window_keyword: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
@@ -1137,13 +1138,8 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
-            | GameEvent::ClassLevelGained { permanent, .. } => self.mark_permanent(*permanent),
-            GameEvent::LastCounterRemoved {
-                object, permanent, ..
-            } => match permanent {
-                Some(permanent) => self.mark_permanent(*permanent),
-                None => self.mark_object(*object),
-            },
+            | GameEvent::ClassLevelGained { permanent, .. }
+            | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::PermanentTargeted {
                 permanent,
                 by,
@@ -1153,6 +1149,14 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_target(*by);
             }
             GameEvent::PlayerTargeted { by, .. } => self.mark_target(*by),
+            GameEvent::SpellTargeted {
+                spell,
+                by,
+                by_controller: _,
+            } => {
+                self.mark_target(Target::StackSpell(*spell));
+                self.mark_target(*by);
+            }
             GameEvent::AttackersDeclared {
                 player: _,
                 attackers,
@@ -1486,6 +1490,8 @@ impl<'a> ReferenceCensus<'a> {
             selected_library_top: _,
             heads: _,
             counters_put: _,
+            counters_put_on: _,
+            iterating_colors: _,
             chosen,
             created,
             amassed,
@@ -2070,14 +2076,6 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
-            Decision::ChooseDamageSource {
-                player: _,
-                candidates,
-            } => {
-                for &object in candidates {
-                    self.mark_object(object);
-                }
-            }
             Decision::OrderSpellCopies {
                 spell, recipients, ..
             } => {
@@ -2113,6 +2111,7 @@ impl<'a> ReferenceCensus<'a> {
                         leftover,
                         spending: _,
                         play_lands: _,
+                        keyword: _,
                     },
                 spends,
             } => {
@@ -3321,7 +3320,6 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderSpellCopies { .. }
-            | Decision::ChooseDamageSource { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }
             | Decision::OpponentSplitsRevealed { .. }

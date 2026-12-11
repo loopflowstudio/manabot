@@ -3182,7 +3182,7 @@
             "what": "This",
             "to": "Battlefield",
             "tapped": true,
-            "with_counter": {"kind": "plus_one_plus_one"}
+            "with_counters": [{"kind": "plus_one_plus_one"}]
           }
         ]
       }
@@ -3436,7 +3436,7 @@
         },
         "to": "Battlefield",
         "under": "Owner",
-        "with_counter": {"kind": "plus_one_plus_one"}
+        "with_counters": [{"kind": "plus_one_plus_one"}]
       }
     ],
     "statics": [
@@ -3846,7 +3846,7 @@
             "effect": "Move",
             "what": "This",
             "to": "Battlefield",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -6871,7 +6871,7 @@
             "effect": "Move",
             "what": "This",
             "to": "Battlefield",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -10493,7 +10493,7 @@
             "target": {
               "Matching": {
                 "predicate": {"card_type": "Creature"},
-                "per_counter": "plus_one_plus_one"
+                "per": {"Counters": "plus_one_plus_one"}
               }
             },
             "change": {"Reduce": {"amount": {"Generic": 1}}}

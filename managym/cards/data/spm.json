@@ -3780,7 +3780,7 @@
             "effect": "Move",
             "what": "Targets",
             "to": "Battlefield",
-            "with_counter": {"kind": "plus_one_plus_one"}
+            "with_counters": [{"kind": "plus_one_plus_one"}]
           }
         ]
       }

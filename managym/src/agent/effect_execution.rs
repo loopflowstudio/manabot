@@ -2496,9 +2496,6 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             out.field("ordered prefix", next);
             out.field("library end", end);
         }
-        Decision::ChooseDamageSource { candidates, .. } => {
-            out.object_ids("damage sources", candidates);
-        }
         Decision::OrderSpellCopies {
             spell,
             exceptions,

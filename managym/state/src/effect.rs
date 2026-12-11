@@ -941,6 +941,9 @@ pub enum EffectDuration {
     /// "Until end of combat": ends as the end of combat step ends, or in the
     /// cleanup step if combat never ended (CR 511.3, 514.2).
     EndOfCombat,
+    /// "Until you lose control of [it]" (CR 702.62a): ends once someone other
+    /// than the record controller controls the affected permanent.
+    WhileYouControlAffected,
 }
 
 impl EffectDuration {
@@ -950,7 +953,8 @@ impl EffectDuration {
             Self::WhileYouControlSource
             | Self::WhileSourceOnBattlefield
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
-            Self::EndOfTurn
+            Self::WhileYouControlAffected
+            | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite
             | Self::UntilYourNextTurn
@@ -1062,6 +1066,8 @@ struct EffectRecordsInner {
     has_copy: bool,
     has_card_ability: bool,
     has_replacement: bool,
+    /// A prevention shield watches one exact damage source (CR 615.12).
+    has_exact_damage_source: bool,
 }
 
 impl PartialEq for EffectRecords {
@@ -1096,7 +1102,18 @@ impl EffectRecordsInner {
                 self.has_card_ability = true;
             }
             Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
-            Modification::Replacement(_) => self.has_replacement = true,
+            Modification::Replacement(ref effect) => {
+                self.has_replacement = true;
+                if matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        source: DamageSource::Exact(_),
+                        ..
+                    }
+                ) {
+                    self.has_exact_damage_source = true;
+                }
+            }
             _ => {}
         }
         self.records.push(record);
@@ -1268,33 +1285,38 @@ impl EffectRecords {
             .is_some_and(|inner| inner.has_replacement)
     }
 
-    /// A chosen damage source that became another object (CR 609.7b).
-    pub fn follow_damage_source(&mut self, from: ObjectId, to: ObjectId) {
-        let names_it = |record: &ContinuousEffect| {
-            matches!(&record.modification, Modification::Replacement(effect)
-                if matches!(effect.as_ref(), ReplacementEffect::ModifyDamage {
-                    source: DamageSource::Object(chosen), ..
-                } if *chosen == from))
-        };
-        let Some(shared) = self.inner.as_mut() else {
-            return;
-        };
-        if !shared.has_replacement || !shared.records.iter().any(&names_it) {
+    /// Keep the records `keep` accepts, in order, and rebuild the index.
+    /// Leaves a shared table untouched when every record is kept.
+    /// CR 400.7a: a prevention effect watching a permanent spell as a source
+    /// of damage keeps watching the permanent it becomes.
+    pub fn retarget_damage_source(&mut self, spell: ObjectId, permanent: ObjectId) {
+        if !self
+            .inner
+            .as_ref()
+            .is_some_and(|inner| inner.has_exact_damage_source)
+        {
             return;
         }
-        for record in &mut Arc::make_mut(shared).records {
+        let watched = DamageSource::Exact(spell);
+        let watches = |record: &ContinuousEffect| {
+            matches!(&record.modification, Modification::Replacement(effect)
+                if matches!(&**effect, ReplacementEffect::ModifyDamage { source, .. }
+                    if *source == watched))
+        };
+        if !self.iter().any(watches) {
+            return;
+        }
+        for record in &mut self.write().records {
             if let Modification::Replacement(effect) = &mut record.modification {
-                if let ReplacementEffect::ModifyDamage { source, .. } = effect.as_mut() {
-                    if *source == DamageSource::Object(from) {
-                        *source = DamageSource::Object(to);
+                if let ReplacementEffect::ModifyDamage { source, .. } = &mut **effect {
+                    if *source == watched {
+                        *source = DamageSource::Exact(permanent);
                     }
                 }
             }
         }
     }
 
-    /// Keep the records `keep` accepts, in order, and rebuild the index.
-    /// Leaves a shared table untouched when every record is kept.
     pub fn retain(&mut self, mut keep: impl FnMut(&ContinuousEffect) -> bool) {
         let Some(shared) = self.inner.as_ref() else {
             return;

@@ -1215,6 +1215,13 @@
             "format": "int32"
           }
         },
+        "effects": {
+          "description": "Public continuous effects on the card off the battlefield (CR 611.2c), such as\nthe haste a suspended creature will have.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContinuousEffectView"
+          }
+        },
         "face_down": {
           "description": "Foretold and face down in exile; only its owner's views list it.",
           "type": "boolean"

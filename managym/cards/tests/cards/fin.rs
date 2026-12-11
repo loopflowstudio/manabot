@@ -5837,11 +5837,11 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
             costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![
                 Effect::TargetClause {
-                    requirement: TargetRequirement {
+                    requirement: Box::new(TargetRequirement {
                         max: 2,
                         division: Some(Box::new(EffectValue::X)),
                         ..TargetRequirement::one(targets)
-                    },
+                    }),
                     effects: vec![divided],
                 },
                 Effect::gain_life(
@@ -5993,9 +5993,11 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     modes: [1, 2]
                         .map(|count| {
                             vec![Effect::TargetClause {
-                                requirement: TargetRequirement::one(TargetSpec::creature()),
+                                requirement: Box::new(TargetRequirement::one(
+                                    TargetSpec::creature(),
+                                )),
                                 effects: vec![Effect::OptionalPayment {
-                                    cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                                    cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
                                     if_paid: vec![Effect::put_counters(
                                         ObjectSelector::target(TargetSpec::creature()),
                                         plus_one,

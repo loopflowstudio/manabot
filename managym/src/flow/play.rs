@@ -14,7 +14,6 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::AbilityKey;
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
-use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
 use crate::{
@@ -378,6 +377,7 @@ impl CastOffer {
         Some(CastChoices {
             spending: self.spending,
             resolving: true,
+            window_keyword: self.keyword,
             leave_stack: if self.leave_stack == LeaveStack::ExileInsteadOfGraveyard
                 && !spell.types.is_instant_or_sorcery()
             {
@@ -552,17 +552,18 @@ impl Game {
         }
         // CR 702.190a: sneak makes a spell castable as an instant during its
         // caster's declare blockers step; the alternative cost is then forced.
-        if let Some(sneak) = self
-            .alternative_costs(object, cast)
-            .iter()
-            .position(|cost| cost.keyword() == Some(PlayKeyword::Sneak))
-        {
-            if !self.has_instant_timing_with_flash(
+        if self.can_sneak(player)
+            && !self.has_instant_timing_with_flash(
                 player,
                 object,
                 cast,
                 permission.is_some_and(|p| p.terms().flash),
-            ) && self.can_sneak(player)
+            )
+        {
+            if let Some(sneak) = self
+                .alternative_costs(object, cast)
+                .iter()
+                .position(|cost| cost.keyword() == Some(PlayKeyword::Sneak))
             {
                 cast = cast
                     .choose_alternative(CastAlternative::Cost(sneak))
@@ -1920,7 +1921,7 @@ impl Game {
             } => Some(GraveyardExile {
                 source: Some(object),
                 excluded: Some(object),
-                predicate: predicate.clone(),
+                predicate: Box::new(predicate.clone()),
                 count: *remaining,
             }),
             _ => None,
@@ -2394,7 +2395,7 @@ impl Game {
         cast: CastChoices,
     ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
-        if !self.spell_targets_available(player, object, cast, &spell.target_requirements()) {
+        if !self.spell_targets_available(player, object, cast, &spell.target_clauses()) {
             return None;
         }
         if let Some(rule) = spell.spell_modes() {
@@ -2684,7 +2685,7 @@ impl Game {
         let costs = if cast.alternative.is_none() {
             self.alternative_costs(object, cast)
         } else {
-            SmallVec::new()
+            Vec::new()
         };
         (start..costs.len()).filter_map(move |index| {
             let spell = cast.spell(&self.state[object]);
@@ -2705,8 +2706,8 @@ impl Game {
         &self,
         object: ObjectId,
         cast: CastChoices,
-    ) -> SmallVec<[AlternativeCost; 2]> {
-        let mut costs = SmallVec::new();
+    ) -> Vec<AlternativeCost> {
+        let mut costs = Vec::new();
         let mut visit = |cost: &AlternativeCost| {
             if cost.text_swap().is_none() && !costs.contains(cost) {
                 costs.push(cost.clone());
@@ -2753,6 +2754,9 @@ impl Game {
     /// The keyword a cast is recorded with (`cast_with`): its alternative
     /// cost's keyword, Warp, or the play permission's keyword.
     pub(crate) fn cast_keyword(&self, object: ObjectId, cast: CastChoices) -> Option<PlayKeyword> {
+        if cast.window_keyword.is_some() {
+            return cast.window_keyword;
+        }
         match cast.alternative {
             Some(CastAlternative::Cost(_)) => self
                 .chosen_alternative(object, cast)
@@ -2958,7 +2962,7 @@ impl Game {
     ) -> bool {
         let requirements = cast
             .spell(&self.state[object])
-            .target_requirements_for_modes(&[mode]);
+            .target_clauses_for_modes(&[mode]);
         self.spell_targets_available(player, object, cast, &requirements)
     }
 
@@ -3754,8 +3758,9 @@ impl Game {
         Ok(())
     }
 
-    /// Ward (CR 702.21) — each targeted permanent or player sees, once, the spell or
-    /// ability that targeted it as that object is put on the stack.
+    /// Each targeted permanent, player, or spell sees, once, the spell or
+    /// ability that targeted it as that object is put on the stack (ward,
+    /// CR 702.21).
     pub(crate) fn emit_targeted(
         &mut self,
         targets: &[Target],
@@ -3775,6 +3780,11 @@ impl Game {
                 }),
                 Target::Player(player) => self.emit(GameEvent::PlayerTargeted {
                     player,
+                    by,
+                    by_controller,
+                }),
+                Target::StackSpell(spell) => self.emit(GameEvent::SpellTargeted {
+                    spell,
                     by,
                     by_controller,
                 }),
@@ -4049,6 +4059,18 @@ impl Game {
             let asker = Asker::if_present(self.permanent_object(permanent));
             self.tap_cost_candidates(player, tap, asker, Some(permanent))
                 .count() as i32
+        } else if ability.sacrifices_mana_value_x() {
+            self.state
+                .permanents
+                .iter()
+                .enumerate()
+                .filter(|(_, slot)| {
+                    slot.as_ref()
+                        .is_some_and(|permanent| permanent.controller == player)
+                })
+                .map(|(index, _)| self.permanent_mana_value(PermanentId(index)))
+                .max()
+                .unwrap_or(-1)
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {
             let source_object = self.permanent_object(permanent);
             self.graveyard_exile_matches(player, source_object, None, predicate)
@@ -4090,8 +4112,9 @@ impl Game {
         let last = (*bounds.end()).min(*candidates.end());
         let has_targets = ability.has_target_requirements();
         let board = (ability.mana_cost.x > 0).then(|| self.layer_board());
+        let gaps = ability.sacrifices_mana_value_x();
         (first..=last)
-            .map_while(move |x| {
+            .map(move |x| {
                 let counted = ability.with_announced_x(x);
                 let Some(board) = &board else {
                     let Some(counted) = counted else {
@@ -4138,6 +4161,9 @@ impl Game {
                 };
                 payable.then_some((x, Cow::Owned(announced)))
             })
+            // Payability is monotone in every X but a mana value.
+            .take_while(move |offer| gaps || offer.is_some())
+            .flatten()
             .filter(move |(x, announced)| {
                 !has_targets
                     || self.activation_targets_available(

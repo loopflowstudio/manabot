@@ -518,7 +518,7 @@ fn deflecting_palm_names_its_chosen_source_to_both_viewers() {
         .collect();
     assert_eq!(shields.len(), 1);
     assert!(
-        shields[0].ends_with("(chosen source: Lightning Bolt)"),
+        shields[0].starts_with("The next time Lightning Bolt would deal damage"),
         "{shields:?}"
     );
 }
