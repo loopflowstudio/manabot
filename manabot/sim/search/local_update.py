@@ -40,7 +40,10 @@ from manabot.env.env import Env
 from manabot.infra.config import COMPOUND_DECISIONS_REMOVED
 from manabot.infra.identity import file_sha256
 from manabot.model.world import validate_agent_setup
+from manabot.policy.game_input import rollout_format
 from manabot.policy.protocol import PolicyLoader
+from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.sim.player import SceneDecisionPolicy, encode_decisions
 from manabot.sim.search.branch import SelectedFullCloneBackend
 from manabot.sim.search.local_update_receipt import (
     LearnedBeliefReceipt,
@@ -82,6 +85,9 @@ def local_search_source_sha256() -> str:
         "manabot/sim/search/rollout_receipt.py",
         "manabot/sim/search/sampling.py",
         "manabot/backends/torch/policy.py",
+        "manabot/backends/torch/scene_policy.py",
+        "manabot/scene/rows.py",
+        "manabot/sim/player.py",
         "manabot/backends/torch/facts.py",
         "manabot/backends/torch/belief.py",
         "manabot/belief/sampling_data.py",
@@ -113,15 +119,18 @@ class LocalUpdateTeacher:
             checkpoint, expected_sha256=sha256, backend=backend
         )
         self.agent = self.likelihood.agent
-        if self.agent.belief_count_buckets:
-            raise ValueError("local search requires an observation-only policy")
-        if (
-            self.agent.config.value_kind != "categorical_wdl"
-            and self.agent.value_semantic != "signed_outcome"
-        ):
-            raise ValueError(
-                "scalar local-search checkpoint must declare signed_outcome values"
-            )
+        # Scene checkpoint admission already requires observation-only inputs
+        # and signed outcomes.
+        if not isinstance(self.agent, SceneDecisionPolicy):
+            if self.agent.belief_count_buckets:
+                raise ValueError("local search requires an observation-only policy")
+            if (
+                self.agent.config.value_kind != "categorical_wdl"
+                and self.agent.value_semantic != "signed_outcome"
+            ):
+                raise ValueError(
+                    "scalar local-search checkpoint must declare signed_outcome values"
+                )
         self.space = self.likelihood.obs_space
         self.config = config
         if file_sha256(checkpoint) != sha256:
@@ -179,7 +188,10 @@ class LocalUpdateTeacher:
         """
         if not engines:
             return []
-        encodings = managym.encode_observation_batch(engines, self.space.layout)
+        if isinstance(self.space, SceneSpace):
+            encodings = encode_decisions(self.space, engines)
+        else:
+            encodings = managym.encode_observation_batch(engines, self.space.layout)
         counts = encodings.action_counts
         if 0 in counts:
             raise ValueError("policy cannot represent complete legal offers")
@@ -197,8 +209,10 @@ class LocalUpdateTeacher:
         return predictions
 
     def evaluate(
-        self, batch: managym.ObservationBatch
+        self, batch: managym.ObservationBatch | SceneRows
     ) -> tuple[np.ndarray, np.ndarray]:
+        if isinstance(batch, SceneRows):
+            return self.likelihood.scene_inference.evaluate_rows(batch)
         return self.agent.evaluate(self.agent.prepare(batch, inference=True))
 
     def _run_rollouts(self, rollouts: list[Rollout], check: Callable[[], None]) -> None:
@@ -455,7 +469,7 @@ class LocalUpdateTeacher:
             (result,) = rollout_values(
                 [root],
                 self.evaluate,
-                self.space.layout,
+                rollout_format(self.space),
                 depth=self.config.depth,
                 check=check,
             )

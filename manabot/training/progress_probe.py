@@ -307,7 +307,11 @@ def play_probe_legs(
                 continue
             assert forward is not None
             if scene is not None:
-                rows, failures = scene.read_native(vector, count, np.asarray(wave))
+                mask = np.zeros(count, dtype=bool)
+                mask[wave] = True
+                rows, failures = scene.read_slots(
+                    vector, mask.tolist(), scene.settings.action_overflow
+                )
                 for slot in failures:
                     seated[slot] = None
                 wave = [slot for slot in wave if slot not in failures]

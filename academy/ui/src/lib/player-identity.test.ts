@@ -11,6 +11,13 @@ it('shortens only path-shaped bot names and retains exact provenance', () => {
   });
 });
 
+it('shortens the path of a searching policy, not its search budget', () => {
+  const budget = ' + search 64 rollouts/decision at depth 12';
+  const compact = (name: string) => playerIdentity({ name: name + budget, kind: 'bot' }).compact;
+  expect(compact('Scene')).toBe(`Scene${budget}`);
+  expect(compact('run/one/model')).toBe(`run/…/model${budget}`);
+});
+
 it.each(['run/model', 'Tournament winner', 'x'.repeat(60)])('keeps non-path names whole: %s', name => {
   expect(playerIdentity({ name, kind: 'bot' }).compact).toBe(name);
 });

@@ -1,6 +1,9 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
+mod board_features;
+pub(super) use board_features::{BoardFeature, BoardFeatures};
+
 use crate::state::ability::AbilityKey;
 #[cfg(test)]
 use crate::state::ability::EffectValue;
@@ -109,7 +112,7 @@ pub(super) fn count_distinct_names<'a>(
         .count()
 }
 
-/// CoW-shared heap fields of [`Characteristics`] (identity, types, subtypes,
+/// CoW-shared heap fields of [`Characteristics`] (identity, subtypes,
 /// colors, and ability lists). Kept behind an `Arc` so frequent layer 6/7
 /// keyword, counter, and P/T updates clone only the small flat outer struct.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -128,9 +131,6 @@ pub struct CharacteristicDetails {
     pub added_subtypes: Vec<String>,
     /// Its creature types (CR 205.3m); none unless it is a creature.
     pub creature_types: CreatureTypes,
-    /// Layer 4 card types: printed, added by static type grants, and
-    /// Creature when animated.
-    pub types: CardTypes,
     /// Its printed ward cost (layer 6), unless it has lost its abilities.
     pub ward: Option<PaymentCost>,
     /// Effective activations in layer/timestamp order, with current costs.
@@ -162,6 +162,9 @@ pub struct Characteristics {
     /// A creature by something other than its printed type: earthbend, its
     /// own counter threshold, or an effect.
     pub is_animated: bool,
+    /// Layer 4 card types: printed, added by static type grants, and
+    /// Creature when animated.
+    pub types: CardTypes,
     /// Layer 6 keywords.
     pub keywords: Keywords,
     /// Sources of effective keywords supplied from outside the permanent.
@@ -186,6 +189,7 @@ impl Default for Characteristics {
             creature_types_set: false,
             is_legendary: false,
             is_animated: false,
+            types: CardTypes::default(),
             keywords: Keywords::default(),
             keyword_grants: Vec::new(),
             firebending: 0,
@@ -310,6 +314,7 @@ impl Characteristics {
             name_set: _,
             creature_types_set: _,
             is_legendary: _,
+            types: _,
             is_animated: _,
             keywords,
             keyword_grants: _,
@@ -331,7 +336,6 @@ impl Characteristics {
             subtypes: _,
             added_subtypes: _,
             creature_types: _,
-            types: _,
             ward,
             activated_abilities,
         } = details.as_ref();
@@ -673,7 +677,7 @@ pub(crate) struct CastProhibition {
 
 impl LayerBoard {
     #[inline]
-    fn has_restriction(&self, kind: Restriction) -> bool {
+    pub(super) fn has_restriction(&self, kind: Restriction) -> bool {
         self.restriction_bits & kind.bit() != 0
     }
 
@@ -1211,45 +1215,6 @@ impl Game {
         self.player_has(viewer, &Modification::SeesOpponentsHands)
     }
 
-    /// Skip layer evaluation at instruction boundaries in games with no
-    /// potential visibility grant. The board still decides which grants apply.
-    pub(super) fn may_have_visibility_statics(&self) -> bool {
-        let derived = self.derived.borrow();
-        if derived.revisions == self.state.revisions() {
-            if let Some(board) = &derived.board {
-                return board
-                    .play_rules
-                    .iter()
-                    .any(|p| p.library_top != LibraryTopAccess::Hidden)
-                    || board
-                        .player_modifications
-                        .iter()
-                        .flatten()
-                        .any(|rule| rule.modification == Modification::SeesOpponentsHands);
-            }
-        }
-        let grants_access = |ability: &StaticAbility| match ability {
-            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => true,
-            StaticAbility::PlayerHas { modification, .. } => {
-                **modification == Modification::SeesOpponentsHands
-            }
-            StaticAbility::Continuous(effect) => effect
-                .modifications
-                .iter()
-                .any(|modification| matches!(modification, Modification::GrantStatic(_))),
-            _ => false,
-        };
-        self.state.permanents.iter().flatten().any(|p| {
-            self.state[p.object].statics.iter().any(grants_access)
-        }) || [PlayerId(0), PlayerId(1)].into_iter().any(|player| {
-            self.state.zones.zone_objects(ZoneType::Command, player)
-                .iter().any(|&object| self.state[object].statics.iter().any(grants_access))
-        }) || self.state.effects.iter().any(|effect| {
-            effect.modification == Modification::SeesOpponentsHands
-                || matches!(&effect.modification, Modification::GrantStatic(ability) if grants_access(ability))
-        })
-    }
-
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {
         self.with_layer_board(|board| {
             [PlayerId(0), PlayerId(1)].map(|owner| {
@@ -1404,41 +1369,10 @@ impl Game {
         rule: Option<crate::experience::PresentationRule>,
     ) {
         loop {
-            #[cfg(not(debug_assertions))]
-            {
-                let derived = self.derived.borrow();
-                if derived.revisions == self.state.revisions() {
-                    if let Some(board) = derived.board.as_deref() {
-                        if board.control_changes.is_empty() {
-                            return;
-                        }
-                    }
-                }
-            }
-            let cached = self.derived.borrow_mut().at(&self.state).board.clone();
-            // Most games have no layer-2 instruction. When another write
-            // invalidated the board, scan permanents directly before rebuilding
-            // every layer solely to check control. A phased-out control source
-            // conservatively falls through to `layer_board`, which handles
-            // phasing accurately. Granted statics start in layer 6, after
-            // control has been determined.
-            if cached.is_none()
-                && !self
-                    .state
-                    .effects
-                    .iter()
-                    .any(|e| e.modification == Modification::Control)
-                && !self.state.permanents.iter().flatten().any(|p| {
-                    p.control_differs_from_entry
-                        || self.state[p.object].statics.iter().any(|ability| {
-                            matches!(ability, StaticAbility::Continuous(effect)
-                                if effect.modifications.contains(&Modification::Control))
-                        })
-                })
-            {
+            if !self.may_have_board_feature(BoardFeature::Control) {
                 return;
             }
-            let board = cached.unwrap_or_else(|| self.layer_board());
+            let board = self.layer_board();
             if board.control_changes.is_empty() {
                 return;
             }
@@ -2440,9 +2374,14 @@ impl Game {
         self.state.effects.has_restriction(kind) || board.has_restriction(kind)
     }
 
+    pub(super) fn may_have_restriction(&self, kind: Restriction) -> bool {
+        self.state.effects.has_restriction(kind)
+            || (self.may_have_board_feature(BoardFeature::Restriction)
+                && self.with_layer_board(|board| board.has_restriction(kind)))
+    }
+
     pub(crate) fn has_restriction(&self, target: PermanentId, kind: Restriction) -> bool {
-        (self.state.effects.has_restriction(kind)
-            || self.with_layer_board(|board| board.has_restriction(kind)))
+        self.may_have_restriction(kind)
             && self.has_restriction_on(&self.layer_board(), target, kind)
     }
 
@@ -2475,9 +2414,7 @@ impl Game {
 
     pub(crate) fn min_blocker_sources(&self, target: PermanentId) -> Vec<(PermanentId, u8)> {
         let kind = Restriction::MinBlockers(0);
-        if !self.state.effects.has_restriction(kind)
-            && !self.with_layer_board(|board| board.has_restriction(kind))
-        {
+        if !self.may_have_restriction(kind) {
             return Vec::new();
         }
         self.min_blocker_sources_on(&self.layer_board(), target)
@@ -3585,6 +3522,51 @@ mod cache_tests {
         );
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn trigger_filter_tracks_conditions_inside_static_grants() {
+        use crate::{
+            flow::{event::EventKind, triggers::EventKinds},
+            state::{ability::Ability, card::StaticTriggeredGrant},
+        };
+
+        let mut game = scan_fixture();
+        let holder = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        let object = game.permanent_object(holder).unwrap();
+        game.state[object].statics = vec![StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::GrantTriggered(Box::new(
+                Ability::firebending(2),
+            ))],
+        )];
+        let attacks = EventKinds::of(EventKind::AttackersDeclared);
+        assert_eq!(game.possible_trigger_kinds(), attacks);
+
+        game.state[object]
+            .statics
+            .push(StaticAbility::TriggeredGrant(StaticTriggeredGrant {
+                scope: StaticScope::This,
+                ability: Box::new(Ability::on_second_draw(vec![])),
+            }));
+        let affected = game.affected_permanent(holder).unwrap();
+        game.apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::GrantStatic(Box::new(StaticAbility::Vanishing(1))),
+            EffectDuration::EndOfTurn,
+        );
+        let printed = attacks | EventKinds::of(EventKind::CardDrawn);
+        assert_eq!(
+            game.possible_trigger_kinds(),
+            printed
+                | EventKinds::of(EventKind::StepStarted)
+                | EventKinds::of(EventKind::LastCounterRemoved)
+        );
+        game.end_turn_effects();
+        assert_eq!(game.possible_trigger_kinds(), printed);
     }
 
     #[test]

@@ -16,6 +16,7 @@
 //! the face that enters.
 //! Each change is announced as `GameEvent::DayNightChanged`.
 
+use super::statics::BoardFeature;
 use crate::{
     flow::{event::GameEvent, game::Game, zones::TransformCause},
     state::{
@@ -68,6 +69,9 @@ impl Game {
     /// other permanents' abilities, so repeat until the board settles.
     /// Returns whether the designation or any face changed.
     pub(crate) fn sync_day_night(&mut self) -> bool {
+        if !self.may_have_board_feature(BoardFeature::DayNight) {
+            return false;
+        }
         let mut changed = false;
         if self.state.turn.day_night.is_none() {
             let initial = self.with_layer_board(|board| {

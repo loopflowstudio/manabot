@@ -373,7 +373,7 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
         let [StackObject::Spell(counter)] = game.state.stack_objects.as_slice() else {
             panic!("only the nested spell remains");
         };
-        assert_eq!(counter.targets, [Target::StackAbility(id)]);
+        assert_eq!(counter.answers.chosen, [Target::StackAbility(id)]);
         let counter = counter.object;
         assert_eq!(
             game.state

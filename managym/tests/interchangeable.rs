@@ -3122,15 +3122,15 @@ fn granted_source_history_reader_distinguishes_combat_damage() {
     assert!(game.interchangeable(left, right));
 }
 
-/// Twelve opponent tokens that differ only by `+1/+1` counters, with every
-/// duplicate beyond index 8, fold exactly as pairwise `interchangeable` says:
+/// More than sixteen watched tokens that differ only by `+1/+1` counters,
+/// with the first duplicate at index 8, fold exactly as pairwise `interchangeable` says:
 /// first appearance survives and each alias is interchangeable with its rep.
 #[test]
 fn many_targets_with_distinct_counters_fold_like_the_pairwise_predicate() {
     let entries = [("Mountain", 24), ("Lightning Bolt", 16)];
     let mut game = position(&["Mountain", "Mountain"], &entries, "Lightning Bolt");
     let opponent = PlayerId(1);
-    let counts = [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 8, 8];
+    let counts = [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 8, 8, 2, 3, 4, 5, 6, 7, 0];
     let mut tokens = Vec::new();
     for &count in &counts {
         let id = game.create_token("token.ally", opponent).unwrap();

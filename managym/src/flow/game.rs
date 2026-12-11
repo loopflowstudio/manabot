@@ -8,7 +8,7 @@ use crate::state::player::{ManaFloats, ManaPayment};
 use crate::state::predicate::GraveyardArrival;
 use std::{
     borrow::Borrow,
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
     sync::Arc,
@@ -715,11 +715,9 @@ pub enum DivisionParent {
     /// back once this clause is assigned.
     Trigger {
         player: PlayerId,
-        /// The divided clause being assigned.
-        requirement: usize,
-        chosen: Vec<Target>,
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        divisions: Vec<i32>,
+        /// `clause` is the divided clause being assigned.
+        #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_trigger")]
+        targets: TargetAnnouncement,
     },
 }
 
@@ -734,25 +732,25 @@ impl DivisionParent {
 
     pub(crate) fn chosen(&self) -> &[Target] {
         match self {
-            Self::Spell(targeting) => &targeting.targets.chosen,
-            Self::Activation(targeting) => &targeting.targets.chosen,
-            Self::Trigger { chosen, .. } => chosen,
+            Self::Spell(targeting) => &targeting.targets.answers.chosen,
+            Self::Activation(targeting) => &targeting.targets.answers.chosen,
+            Self::Trigger { targets, .. } => &targets.answers.chosen,
         }
     }
 
     pub(crate) fn divisions(&self) -> &[i32] {
         match self {
-            Self::Spell(targeting) => &targeting.targets.divisions,
-            Self::Activation(targeting) => &targeting.targets.divisions,
-            Self::Trigger { divisions, .. } => divisions,
+            Self::Spell(targeting) => &targeting.targets.answers.divisions,
+            Self::Activation(targeting) => &targeting.targets.answers.divisions,
+            Self::Trigger { targets, .. } => &targets.answers.divisions,
         }
     }
 
     pub(crate) fn divisions_mut(&mut self) -> &mut Vec<i32> {
         match self {
-            Self::Spell(targeting) => &mut targeting.targets.divisions,
-            Self::Activation(targeting) => &mut targeting.targets.divisions,
-            Self::Trigger { divisions, .. } => divisions,
+            Self::Spell(targeting) => &mut targeting.targets.answers.divisions,
+            Self::Activation(targeting) => &mut targeting.targets.answers.divisions,
+            Self::Trigger { targets, .. } => &mut targets.answers.divisions,
         }
     }
 }
@@ -991,6 +989,9 @@ pub struct TrackedState {
     /// Neither graveyard holds a card with an ability that functions there
     /// (CR 113.6k). A full scan sets it; a write that could break it clears it.
     graveyard_triggers_absent: Cell<bool>,
+    /// Mechanics and trigger kinds the current faces and effect records can
+    /// supply, including graveyard listeners regardless of conditions.
+    pub(super) board_features: OnceCell<super::statics::BoardFeatures>,
     /// Live permanents currently phased out (CR 702.26b); zero lets
     /// `is_phased_out` and `phase_in` short-circuit without indexing `permanents`.
     phased_out_count: u16,
@@ -1020,6 +1021,7 @@ impl TrackedState {
             history_log: self.history_log,
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
+            board_features: self.board_features.clone(),
             graveyard_triggers_absent: self.graveyard_triggers_absent.clone(),
             phased_out_count: self.phased_out_count,
             payment_sources: self.payment_sources.clone(),
@@ -1044,6 +1046,7 @@ impl TrackedState {
             history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
+            board_features: OnceCell::new(),
             graveyard_triggers_absent: Cell::new(false),
             phased_out_count,
             help_taps: Default::default(),
@@ -1110,8 +1113,24 @@ impl TrackedState {
     #[inline(always)]
     fn note_payment_write(&mut self) {
         self.payment_sources = Default::default();
+        self.note_decision_write();
+    }
+
+    /// A write to state no mana source reads, such as the event ledger, ids,
+    /// trigger bookkeeping or step progress. Offered help taps also bind the
+    /// pending decision, so they still drop.
+    #[inline(always)]
+    fn note_decision_write(&mut self) {
         self.help_taps.take();
         self.note_debug_write();
+    }
+
+    /// Library order and top-card knowledge: a rules write that no mana
+    /// source reads.
+    #[inline(always)]
+    fn note_knowledge_write(&mut self) {
+        self.stable_sba = None;
+        self.note_decision_write();
     }
 
     #[inline(always)]
@@ -1140,17 +1159,17 @@ impl TrackedState {
     }
 
     pub(crate) fn library_order_pins_mut(&mut self, owner: PlayerId) -> &mut BTreeSet<ObjectId> {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self.state.library_order_pins[owner.0]
     }
 
     pub(super) fn library_top_exposures_mut(&mut self) -> &mut Option<Box<[LibraryExposure; 2]>> {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self.state.library_top_exposure
     }
 
     pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryExposure {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self
             .state
             .library_top_exposure
@@ -1158,7 +1177,7 @@ impl TrackedState {
     }
 
     pub(super) fn forget_library_appearance(&mut self, owner: PlayerId, object: ObjectId) {
-        self.note_write();
+        self.note_knowledge_write();
         if let Some(exposure) = &mut self.state.library_top_exposure {
             let exposure = &mut exposure[owner.0];
             exposure.revealed.remove(&object);
@@ -1170,7 +1189,7 @@ impl TrackedState {
     }
 
     pub(super) fn library_top_announcement_mut(&mut self) -> &mut Option<LibraryTopAnnouncement> {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self.state.library_top_announcement
     }
 
@@ -1214,17 +1233,17 @@ impl TrackedState {
     /// Ids are read from the objects and records that carry them, never
     /// from the generator.
     pub(crate) fn id_gen_mut(&mut self) -> &mut IdGenerator {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.id_gen
     }
 
     pub(crate) fn events_mut(&mut self) -> &mut EventLedger {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.events
     }
 
     pub(crate) fn pending_events_mut(&mut self) -> &mut Vec<GameEvent> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.pending_events
     }
 
@@ -1271,12 +1290,12 @@ impl TrackedState {
     }
 
     pub(crate) fn trigger_placement_mut(&mut self) -> &mut Option<Box<TriggerPlacement>> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.trigger_placement
     }
 
     pub(crate) fn trigger_enqueue_counter_mut(&mut self) -> &mut u64 {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.trigger_enqueue_counter
     }
 
@@ -1286,12 +1305,12 @@ impl TrackedState {
     }
 
     pub(crate) fn cast_caller_mut(&mut self) -> &mut Option<Box<SuspendedResolution>> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.cast_caller
     }
 
     pub(crate) fn suspended_decision_mut(&mut self) -> &mut Option<SuspendedResolution> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.suspended_decision
     }
 
@@ -1470,17 +1489,17 @@ impl TrackedState {
 
     /// Step progress flags, which only the game loop reads.
     pub(crate) fn set_step_initialized(&mut self, value: bool) {
-        self.note_payment_write();
+        self.note_decision_write();
         self.state.turn.step_initialized = value;
     }
 
     pub(crate) fn set_turn_based_actions_complete(&mut self, value: bool) {
-        self.note_payment_write();
+        self.note_decision_write();
         self.state.turn.turn_based_actions_complete = value;
     }
 
     pub(crate) fn set_cleanup_priority(&mut self, value: bool) {
-        self.note_payment_write();
+        self.note_decision_write();
         self.state.turn.cleanup_priority = value;
     }
 
@@ -2142,6 +2161,10 @@ impl TrackedState {
         if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
             self.revisions.graveyard_and_exile += 1;
         }
+        let supplies_rules = |zone| matches!(zone, ZoneType::Battlefield | ZoneType::Command);
+        if supplies_rules(to_zone) || from_zone.is_some_and(supplies_rules) {
+            self.board_features.take();
+        }
         if to_zone == ZoneType::Battlefield || from_zone == Some(ZoneType::Battlefield) {
             self.revisions.triggers += 1;
         }
@@ -2157,6 +2180,7 @@ impl TrackedState {
             && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
         {
             self.graveyard_triggers_absent.set(false);
+            self.board_features.take();
         }
         let arrival = self
             .state
@@ -2194,6 +2218,7 @@ impl Deref for TrackedState {
 
 impl TrackedState {
     fn invalidate_all(&mut self) {
+        self.board_features.take();
         self.transients_checked = false;
         self.graveyard_triggers_absent.set(false);
         self.revisions.characteristics += 1;

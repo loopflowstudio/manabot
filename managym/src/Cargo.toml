@@ -33,6 +33,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 sha2 = "0.10"
 smallvec = "1"
+strum = { workspace = true }
 unicode-normalization = "0.1"
 
 [target.'cfg(unix)'.dependencies]

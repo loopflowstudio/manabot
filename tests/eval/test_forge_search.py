@@ -7,18 +7,21 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.observation import ObservationSpace
 from manabot.eval import search_benchmark
 from manabot.eval.agents import Sampler
 from manabot.eval.forge.decks import smoke_fdn_deck
 from manabot.eval.forge.protocol import Decision, GameRequest
 from manabot.eval.forge.run import main
-from manabot.eval.forge.seats import EvaluationSeat, SearchMetrics
+from manabot.eval.forge.seats import EvaluationSeat, SearchMetrics, checkpoint_seat
 from manabot.eval.forge.translate import DecisionMetrics, translate
+from manabot.scene.rows import SceneSpace
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 from managym import ActionEnum as A, Env, GameSetup, PlayerConfig, StackObjectKindEnum
 from managym._managym import _build_external_position
 from managym.search import SearchError
+from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 
 
 class UniformEvaluator:
@@ -31,12 +34,12 @@ class UniformEvaluator:
         )
 
 
-@pytest.fixture
-def search_seat():
+@pytest.fixture(params=[ObservationSpace(), SceneSpace()], ids=["v11", "scene"])
+def search_seat(request):
     policy = Sampler(
         "uniform",
         SimpleNamespace(
-            inputs=SimpleNamespace(space=ObservationSpace()),
+            inputs=SimpleNamespace(space=request.param),
             active=UniformEvaluator(),
         ),
     )
@@ -175,6 +178,29 @@ def test_search_failure_samples_the_already_computed_prior(
     slot = choose(env, obs, 7, deadline=deadline)
     assert metrics.skipped_reasons[reason] == 1
     assert 0 <= slot < len(obs.action_space.actions)
+
+
+def test_scene_checkpoint_seat_searches(tmp_path, monkeypatch):
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    path = tmp_path / "scene.safetensors"
+    save_scene_checkpoint(path, DecisionSettings())
+    seat = checkpoint_seat(
+        path,
+        deterministic=False,
+        decklists="open",
+        search=search_benchmark.SearchArm(
+            algorithm="flat_mirror",
+            budget=4,
+            params={"depth": 2, "gate": "all"},
+        ),
+    )
+    deck = smoke_fdn_deck()
+    seat.warm(GameRequest(seed=42, seat=0, decks=(deck, deck)), control=False)
+    env = priority_root(("Llanowar Elves",), ("Forest",))
+    metrics = SearchMetrics()
+    seat.open_game(metrics=metrics)(env, env.decision_observation(), 7)
+    assert metrics.receipt()["searched"] == 1
+    assert metrics.receipt()["commands"] > 0
 
 
 @pytest.mark.parametrize("extra", [[], ["--decklists", "open", "--deterministic"]])

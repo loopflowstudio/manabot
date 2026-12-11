@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 import random
 import sys
-from typing import TYPE_CHECKING, Protocol, TypeAlias, runtime_checkable
+from typing import Protocol, TypeAlias, runtime_checkable
 import uuid
 
 import numpy as np
@@ -31,6 +31,8 @@ from numpy.typing import NDArray
 import managym
 from managym.bots import BotDecision
 from managym.search import (
+    DecisionFormat,
+    DecisionRows,
     SearchConfig,
     SearchError,
     search_decision,
@@ -38,9 +40,6 @@ from managym.search import (
     search_source_identity,
     search_unavailable,
 )
-
-if TYPE_CHECKING:
-    from managym._managym import _Scene
 
 JSONValue: TypeAlias = (
     None | bool | int | float | str | list["JSONValue"] | dict[str, "JSONValue"]
@@ -139,7 +138,8 @@ class PolicyView:
     # Ordered references cover every native choice. A proposal must echo binding.
     choices: tuple[str, ...]
     capture_json: str | None = None
-    _scene: _Scene | None = None
+    # The live decision, for a session whose layout is a `DecisionFormat`.
+    _decision: DecisionRows | None = None
 
 
 @dataclass(frozen=True)
@@ -177,9 +177,9 @@ class PolicySession(Protocol):
 
 @runtime_checkable
 class SearchPolicySession(PolicySession, Protocol):
-    def observation_layout(self) -> managym.ObservationLayout: ...
+    def observation_layout(self) -> managym.ObservationLayout | DecisionFormat: ...
     def evaluate(
-        self, batch: managym.ObservationBatch
+        self, batch: managym.ObservationBatch | DecisionRows
     ) -> tuple[NDArray[np.floating], NDArray[np.floating]]: ...
 
 
@@ -722,11 +722,10 @@ class PolicyRunner:
         view = replace(
             self.view(obs), capture_json=env.capture_decision(self.seat, 0).to_json()
         )
-        card_frames = getattr(self.session, "_scene_card_frames", None)
-        if card_frames is not None:
-            from managym._managym import _scene
-
-            view = replace(view, _scene=_scene(env, card_frames=card_frames))
+        if isinstance(self.session, SearchPolicySession):
+            layout = self.session.observation_layout()
+            if isinstance(layout, DecisionFormat):
+                view = replace(view, _decision=layout.encode(env))
         decision = self.session.choose(view)
         if decision.binding != view.binding:
             raise ValueError("Policy returned a stale decision binding.")

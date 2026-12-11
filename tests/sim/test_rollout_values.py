@@ -7,7 +7,9 @@ import numpy as np
 import pytest
 
 from manabot.belief.deck_belief import UniformDeckBelief, deck_evidence
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.profiler import Profiler
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.search.deck_worlds import hypothesized_worlds
 from manabot.sim.search.flat_mirror import turn_reader
 import managym
@@ -244,3 +246,68 @@ def test_turn_limits_follow_each_root_and_leave_terminal_outcomes_exact() -> Non
         assert result.by_depth[-1].item() == -0.25
     assert ended.terminal.item() and ended.commands.item() == 1
     np.testing.assert_array_equal(ended.by_depth, terminal_score)
+
+
+def board(rows: SceneRows) -> tuple[np.ndarray, np.ndarray]:
+    """Uniform play with a value that depends on each row's own board."""
+    return np.zeros((len(rows), rows.action_capacity)), rows.node_counts / 4096
+
+
+@pytest.mark.parametrize("complete_offers", [False, True])
+def test_format_rollouts_match_across_pools_and_chunks(complete_offers: bool) -> None:
+    engine = managym.Env(seed=42)
+    engine.reset(setup("open"))
+    snapshot = engine.snapshot()
+    viewer = snapshot.acting_player
+    assert viewer is not None
+    actions = list(range(engine.action_count()))
+    seeds = [list(actions), [100 + action for action in actions]]
+    worlds = [
+        snapshot.restore(managym.RestoreOptions.determinize(viewer, seed)).snapshot()
+        for seed in range(2)
+    ]
+    root = Root(viewer, worlds, [0.5, 0.5], actions, seeds)
+    space = SceneSpace(complete_offers=complete_offers)
+    [whole] = rollout_values(
+        [root], board, space, depth=5, threads=1, check=lambda: None
+    )
+    [chunked] = rollout_values(
+        [root], board, space, depth=5, forward_rows=3, check=lambda: None
+    )
+    np.testing.assert_array_equal(whole.by_depth, chunked.by_depth)
+    np.testing.assert_array_equal(whole.commands, chunked.commands)
+    assert whole.leaf_turns is not None and (whole.leaf_turns >= 1).all()
+    # The rows are the native Scene of the position each branch reached.
+    for col, action in enumerate(actions):
+        branch = worlds[0].restore()
+        branch.step(action)
+        if not branch.is_game_over():
+            expected = space.encode(branch)
+            sign = 1 if branch.current_agent_index() == viewer else -1
+            assert whole.by_depth[0, 0, col] == sign * expected.node_counts[0] / 4096
+
+
+def test_format_rollouts_cap_or_keep_offers_past_the_action_limit() -> None:
+    engine = managym.Env(seed=42)
+    engine.reset(setup("open"))
+    viewer = engine.current_agent_index()
+    assert viewer is not None
+    root = Root(viewer, [engine], [1.0], [0], [[0]])
+    narrow = DecisionSettings(max_actions=1)
+
+    def run(space: SceneSpace, overflow: str) -> int:
+        [result] = rollout_values(
+            [root],
+            board,
+            space,
+            depth=3,
+            action_overflow=overflow,
+            check=lambda: None,
+        )
+        return result.truncated_decisions
+
+    assert run(SceneSpace(narrow, complete_offers=True), "error") == 0
+    capped = SceneSpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
+    assert run(capped, "first-legal") > 0
+    with pytest.raises(managym.ObservationCapacity):
+        run(SceneSpace(narrow), "error")

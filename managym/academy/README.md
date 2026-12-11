@@ -184,13 +184,44 @@ control** and surface every priority window that offers a real choice
 (including empty combat and mana-only floats). Priority stop/F6 automation retains its
 Commands and is marked **auto** in the history; traces from before native
 skipping keep their recorded forced **Auto** steps. Training defaults,
-world identities, tensor inputs and frozen evidence are unchanged. Native
-`decision_context_json` summarizes already-observed choices and the current
-continuation; `decision_offer_subjects_json` binds the exact rule entity,
-incarnation and board display ID; `Env.decision` carries any viewer-visible
-folded copies on `Offer.aliases` (copied to `InteractionOffer.aliases` on the
-experience wire) so every copy on the board or in hand stays interactive and
-sends the canonical Command. Stack-target offers name the exact spell or
+world identities, tensor inputs and frozen evidence are unchanged.
+
+`decision_surface_view(env, viewer)` projects Academy's viewer-safe board,
+`decision_context`, stack entries, schedule, and effective battlefield details.
+The board and context come from the native decision view, with no v11
+`ContinuationFrame` rows, validated against `LegacyHeroObservation`
+(`protocol/experience-v1.schema.json`):
+
+```python
+import managym
+from managym.experience_projection import decision_surface_view
+
+game = managym.Env(seed=42)
+game.reset([
+    managym.PlayerConfig("Alice", {"Mountain": 20, "Gray Ogre": 20}),
+    managym.PlayerConfig("Bob", {"Forest": 20, "Llanowar Elves": 20}),
+])
+for _ in range(2):  # keep both opening hands
+    game.step(0)
+
+actor = game.current_agent_index()
+acting = decision_surface_view(game, actor)
+waiting = decision_surface_view(game, 1 - actor)
+print(
+    acting["turn"]["step"],
+    acting["decision_context"]["stage"],
+    waiting["opponent"]["hand"],
+)
+# PRECOMBAT_MAIN_STEP priority []
+```
+
+`decision_context_json` summarizes already-observed choices and the engine's
+current decision holder and pending programs.
+`decision_offer_subjects_json` binds the exact rule entity, incarnation and
+board display ID; `Env.decision` carries any viewer-visible folded copies on
+`Offer.aliases` (copied to `InteractionOffer.aliases` on the experience wire)
+so every copy on the board or in hand stays interactive and sends the canonical
+Command. Stack-target offers name the exact spell or
 ability entry by its stack ID, including when one permanent has several
 abilities on the stack. Keep names
 the inherited target by its exact reference or marks it unavailable when
@@ -299,8 +330,9 @@ The target rounds up to whole worlds after pruning. Native physical-deal samplin
 rollouts (`managym.search.rollout_values`) and bound Commands remain
 authoritative; the two-KL numerical update (`regularized_update`) lives beside
 them in `managym.search`. Full legal probabilities, compatible signed values and
-a batched current-view `ObservationBatch` evaluator (`observation_layout()` and
-`evaluate(batch)`) are mandatory. Actions below the configured prior floor
+a batched current-view evaluator (`observation_layout()` returning an
+`ObservationLayout` or `DecisionFormat`, and `evaluate(batch)` over the
+matching `ObservationBatch` or `DecisionRows`) are mandatory. Actions below the configured prior floor
 (0.01 by default) are pruned with
 exact zero target weight (playing immediately without rollouts if only one
 clears the floor), and receipts retain the searched action set so Watch labels

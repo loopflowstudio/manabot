@@ -14,7 +14,7 @@ use super::{
     decision::{Decision, EffectFrame},
     identity::{DepartedObject, LatestAppearance, Transition},
     layers::{EnteringPermanent, EntryMoment},
-    statics::{Asker, Characteristics},
+    statics::{Asker, BoardFeature, Characteristics},
 };
 use crate::state::{
     ability::{DamageKind, DayNight, EffectValue, LibraryEnd, ObjectClause, TurnStep},
@@ -4004,8 +4004,8 @@ impl Game {
         {
             return true;
         }
-        // The layer board answers "any printed skip?" without a battlefield scan.
-        self.with_layer_board(|board| board.arithmetic.skip_replacements)
+        self.may_have_board_feature(BoardFeature::Skip)
+            && self.with_layer_board(|board| board.arithmetic.skip_replacements)
             && self
                 .matching_replacements(None, |_, you, effect| effect.skips(you, player, what))
                 .next()
@@ -5901,8 +5901,7 @@ mod tests {
             .push_spell_to_stack(
                 game.latest_appearance(bolt).unwrap(),
                 opponent,
-                vec![],
-                vec![],
+                Default::default(),
                 Default::default(),
             )
             .unwrap()
