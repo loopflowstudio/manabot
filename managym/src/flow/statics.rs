@@ -677,7 +677,7 @@ pub(crate) struct CastProhibition {
 
 impl LayerBoard {
     #[inline]
-    fn has_restriction(&self, kind: Restriction) -> bool {
+    pub(super) fn has_restriction(&self, kind: Restriction) -> bool {
         self.restriction_bits & kind.bit() != 0
     }
 
