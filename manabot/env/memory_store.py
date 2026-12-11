@@ -14,12 +14,15 @@ from dataclasses import dataclass, field, fields
 from hashlib import sha256
 import sys
 from typing import TYPE_CHECKING
+import warnings
 from weakref import WeakValueDictionary
 
 import numpy as np
+from typing_extensions import deprecated
 
 from manabot.env.decision_memory import MEMORY_FIELDS, MEMORY_WIDTHS
-from manabot.env.observation import column, columns
+from manabot.env.observation import v11_column, v11_columns
+from manabot.infra.config import V11_REMOVAL
 from manabot.policy.decision_memory import (
     MemoryCursor,
     admit_chunk,
@@ -40,20 +43,30 @@ if TYPE_CHECKING:
     from manabot.policy.spans import ObservationSelection
     from managym import ObservationLimits
 
-MemoryCapacities = tuple[int, int, int, int]
+_MemoryCapacities = tuple[int, int, int, int]
+if TYPE_CHECKING:
+    MemoryCapacities = _MemoryCapacities
 _CHUNK_ROWS = 32
-_RECORD_LAST_HIGH, _RECORD_LAST_LOW = columns(
+_RECORD_LAST_HIGH, _RECORD_LAST_LOW = v11_columns(
     "decision_records", "last_high", "last_low"
 )
 _RECORD_COUNTS = slice(
-    column("decision_records", "mana_count"),
-    column("decision_records", "choice_count") + 1,
+    v11_column("decision_records", "mana_count"),
+    v11_column("decision_records", "choice_count") + 1,
 )
-_REFERENCE_DETAIL_COUNT = column("decision_references", "detail_count")
-_MEMBER_REFERENCE = column("decision_members", "reference")
+_REFERENCE_DETAIL_COUNT = v11_column("decision_references", "detail_count")
+_MEMBER_REFERENCE = v11_column("decision_members", "reference")
 
 
-def memory_capacities(limits: ObservationLimits) -> MemoryCapacities:
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+def __getattr__(name: str) -> object:
+    if name != "MemoryCapacities":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    warnings.warn(f"{name} is {V11_REMOVAL}", DeprecationWarning, stacklevel=2)
+    return _MemoryCapacities
+
+
+def memory_capacities(limits: ObservationLimits) -> _MemoryCapacities:
     """Capacities in the field order used by retained prefixes and archives."""
     return (
         limits.decision_records,
@@ -160,6 +173,8 @@ class Tail:
         yield from reversed(nodes)
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 @dataclass(frozen=True, slots=True)
 class Prefix:
     identity: PrefixIdentity
@@ -352,7 +367,7 @@ class RetainedMemory:
     """One bounded, immutable decision prefix for each selected viewer row."""
 
     prefixes: tuple[Prefix, ...]
-    capacities: MemoryCapacities
+    capacities: _MemoryCapacities
 
     def __post_init__(self) -> None:
         if (
@@ -370,7 +385,7 @@ class RetainedMemory:
 
     def __reduce__(
         self,
-    ) -> tuple[type[RetainedMemory], tuple[tuple[Prefix, ...], MemoryCapacities]]:
+    ) -> tuple[type[RetainedMemory], tuple[tuple[Prefix, ...], _MemoryCapacities]]:
         # Restore through the constructor so loaded prefixes meet their capacities.
         return RetainedMemory, (self.prefixes, self.capacities)
 
@@ -428,7 +443,7 @@ class _StreamCapture:
 class MemoryStore:
     """Weak interning plus at most two current native prefixes per stream."""
 
-    def __init__(self, capacities: MemoryCapacities) -> None:
+    def __init__(self, capacities: _MemoryCapacities) -> None:
         if len(capacities) != len(MEMORY_FIELDS) or min(capacities) < 1:
             raise ValueError("decision-memory capacities must be positive")
         self.capacities = capacities
@@ -715,11 +730,13 @@ class MemoryStore:
         }
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 @dataclass(frozen=True)
 class MemoryArchive:
     """Each prefix/table lists its exact ordered chunks in one shared dictionary."""
 
-    capacities: MemoryCapacities
+    capacities: _MemoryCapacities
     identities: tuple[PrefixIdentity, ...]
     keys: tuple[str, ...]
     chunks: tuple[tuple[np.ndarray, ...], ...]
@@ -741,8 +758,10 @@ class MemoryArchive:
         )
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 def archive_memory(
-    prefixes: Sequence[Prefix], capacities: MemoryCapacities
+    prefixes: Sequence[Prefix], capacities: _MemoryCapacities
 ) -> MemoryArchive:
     chunks: dict[str, Chunk] = {}
     indexes: dict[str, int] = {}
@@ -766,6 +785,8 @@ def archive_memory(
     )
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 def restore_memory(archive: MemoryArchive) -> tuple[Prefix, ...]:
     store = MemoryStore(archive.capacities)
     if len(archive.keys) != len(archive.chunks):

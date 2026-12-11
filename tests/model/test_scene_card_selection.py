@@ -61,7 +61,7 @@ def test_yuyan_archers_selects_a_card_to_discard_or_declines() -> None:
         if offer.target != offer.source:
             target = printing(names, scene, focused_target(offer))
             assert operand.word is None
-            for token in ("ZoneType::Graveyard", "Effect::DrawCards"):
+            for token in ("Effect::DiscardCards", "Effect::DrawCards"):
                 assert (
                     TOKEN_KINDS["variant"],
                     managym.catalog_token_value(token),

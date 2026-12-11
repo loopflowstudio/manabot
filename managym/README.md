@@ -321,9 +321,12 @@ After retrieval, both viewers know a minimum count of the revealed Lesson in
 hand without identifying a hand slot.
 [Experimental Scene graph](../docs/engine.md#experimental-scene-graph)
 
-The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
-before admission: complete equal payloads share one header and typed detail
-slice, with one explicit membership per original record. Controller, exact
+The policy input factors resolved `EffectRecords` and functioning static
+player-protection grants (`PlayerHas` with `GrantStatic(Protection(_))`) through
+`agent/shared_effects.rs` before admission: complete equal payloads share one
+header and typed detail slice, with one explicit membership per entry (static
+player protections use `Indefinite` duration and their source's timestamp,
+continuing the membership order after resolved records). Controller, exact
 source appearance, timestamps, fixed affected sets and duplicate edges survive.
 Public object IDs are joins; private object storage slots do not enter this view.
 The native encoder writes bounded arrays sized by `ObservationLimits`
@@ -1718,8 +1721,20 @@ pass through the same canonical validator as retained decision captures.
 Neither input creates an executable decision binding.
 
 
+> **0.3.4 deprecation notice:** The v11 flat-layout bindings described below
+> (`ObservationLimits`, `ObservationLayout`, `observation_layout`,
+> `ObservationBatch`, `encode_observation_batch`, `ObservationRead`,
+> `ObservationValueLayout`, `ObservationColumnLayout`, `ObservationArrayLayout`,
+> `record_vocabulary`, `decision_memory_names`, `unrepresentable_state`, and
+> the flat-layout methods on `VectorEnv` and `RolloutPool`) emit
+> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`, when
+> the Scene API is published. `Env`, `VectorEnv`, `RolloutPool`, `Observation`,
+> `ObservationCapacity`, `policy_action_count`, token catalogs, and
+> `Env`/`Observation`/`GameSnapshot` decision-memory capture remain
+> non-deprecated.
+
 All fourteen policy-input row capacities are configured through
-`managym.ObservationLimits` (256 permanents per player, 256 relations, 2048
+`managym.ObservationLimits` (256 permanents per player, 1024 relations, 2048
 facts, 512 actions and 128 shared effects by default; see
 [observation limits](../docs/engine.md#observation-limits)). The policy input keeps
 trigger-placement action joins and retained
@@ -1732,6 +1747,19 @@ layout, checkpoint admission and measurement commands are documented in
 To encode observations into an `ObservationBatch`, call
 `encode_observation_batch(items, layout, action_overflow="error")` with `Env`
 or `Observation` items (`ObservationLayout` accepts policy input v11 only).
+Strict fixed-layout callers (`encode_observation_batch`, `VectorEnv`,
+`RolloutPool`) raise `managym.ObservationCapacity` whenever an observation
+exceeds a configured limit. Live policy serving
+(`managym.policy.encode_policy_observations`) encodes the complete offer —
+every legal action and the continuation relations those actions join
+(`action.continuation_index` -> relation frame) — widening `actions` and
+`relations` on demand when a board exceeds a narrower layout (such as a saved
+checkpoint with `relations=64` or `256` on a trigger-heavy decision), while
+object strides and other row limits (`facts`, `effects`, `effect_details`,
+`effect_members`) continue to refuse overflow. Search rollouts hold one fixed
+layout with at least the default `actions` (512) and `relations` (1024); a
+rollout that reaches a larger offer raises `ObservationCapacity`.
+
 `RolloutPool.set_observation_layout(layout, action_overflow="error")` pairs with
 `encode_active_batch()` and `step_active_batch(actions)` to return
 `(active_slots, ObservationBatch)`.
@@ -1933,7 +1961,8 @@ cards that arrive in public zones (CR 701.17c). Sphinx's Tutelage repeats with
 the same opponent target when two nonland arrivals share a color, including
 cards redirected to exile. The caller keeps its instruction results while
 selection effects run. Mill, optional discard/draw and basic/tutor searches use
-ordinary `MillCards`, `If`, `SelectObjects` (`"SelectCards"`), `Move` and `ShuffleLibrary` composition.
+ordinary `MillCards`, `If`, `SelectObjects` (`"SelectCards"`), `DiscardCards`,
+`Move` and `ShuffleLibrary` composition.
 An unrestricted `Effect::search_for_card` requires a choice while the library
 contains cards. Rune-Scarred Demon uses an unrevealed move into hand. Micromancer
 reveals the chosen card, which gives both viewers knowledge of it in hand.
@@ -2728,12 +2757,15 @@ discard by its controller that turn, including payments and replaced moves.
 
 `Effect::Discard` selects its discarding player(s) with `who: PlayerSelector`
 (defaulting to `You`) and prompts a single player with cards in hand directly;
-discarding already-selected cards uses `Effect::DiscardCards { what }`, keeping
-only objects currently in a hand (CR 701.9a).
+discarding already-selected cards (from `SelectCards` or `EachPlayerChooses`)
+uses `Effect::DiscardCards { what }`, keeping only objects currently in a hand
+(CR 701.9a). Whole-hand discards use `Effect::DiscardHand { who }`, which moves
+every selected player's hand together in one event.
 When both players discard, as in Chapter II of The Death of Gwen Stacy,
 they choose privately in active-player order. A player with at most the
-requested count chooses their entire hand automatically. The cards move
-together, and the resolving effect can read them via `CardsThisWay`.
+requested count chooses their entire hand automatically. All three verbs bind
+their committed discards to `CardsThisWay` (not `Moved`), and catalog checks
+reject hand-to-graveyard `Effect::Move` in authored cards.
 
 Banner of Kinship asks for a creature type before it enters. Choose the
 alphabetical group, then the type. Both players can inspect the chosen type

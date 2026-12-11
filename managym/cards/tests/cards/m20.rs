@@ -1185,3 +1185,52 @@ fn brought_back_aura_can_enchant_hexproof_but_not_protection_or_a_simultaneous_a
         }
     }
 }
+
+/// Two lands are sacrificed on entry; with fewer than two others, Lotus Field
+/// goes too (2019-07-12 ruling).
+#[test]
+fn lotus_field_sacrifices_two_lands_or_everything_it_has() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Lotus Field"]);
+    for land in ["Forest", "Island"] {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    enter_and_settle(&mut s, "Lotus Field");
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Island").is_empty());
+    let field = s.battlefield_permanents_named(0, "Lotus Field")[0];
+    assert!(s.game().state.permanents[field].as_ref().unwrap().tapped);
+
+    for others in [0, 1] {
+        let mut s = five_color_setup(&["Lotus Field"]);
+        if others == 1 {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        enter_and_settle(&mut s, "Lotus Field");
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Lotus Field").is_empty());
+    }
+}
+
+#[test]
+fn lotus_field_makes_three_of_one_color() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_cast,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Lotus Field", "Divination", "Boros Charm"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Lotus Field");
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    let charm = force_new_card_in_hand(&mut s, 0, "Boros Charm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, divination));
+    assert!(!can_cast(&s, charm), "three of one color, not two colors");
+}

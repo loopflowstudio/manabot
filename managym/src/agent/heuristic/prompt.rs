@@ -16,6 +16,7 @@ pub(super) enum Prompt<'a> {
     OpeningKeep { mulligans: usize },
     OpeningBottom { remaining: usize },
     OpeningEntry,
+    OpeningExile,
     AnnounceX,
     DivideDamage,
     AssignCombatDamage,
@@ -60,6 +61,7 @@ impl<'a> Prompt<'a> {
                     }
                 }
                 opening::ENTRY => return Self::OpeningEntry,
+                opening::EXILE => return Self::OpeningExile,
                 _ => (),
             }
         }

@@ -99,7 +99,7 @@ impl Game {
                 && !view
                     .triggered_abilities
                     .iter()
-                    .any(|trigger| trigger.acquired == Some(key))
+                    .any(|trigger| trigger.acquired.is_some_and(|grant| grant.key == key))
         };
         if self.state.exile_links.iter().any(|link| lost(self, link)) {
             let kept = self

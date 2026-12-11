@@ -8,8 +8,8 @@ use crate::support::{
     game::{
         self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
         five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
-        move_from_library, pin_top, plant_in_graveyard, player_effect, response_priority_setup,
-        set_counters, until_end_of_turn, Scenario,
+        move_from_library, pin_top, plant_in_graveyard, player_effect, protection,
+        response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         self, can_activate, can_activate_card, card_of, counters, counters_of, current_object,
@@ -24,6 +24,7 @@ use crate::support::{
 };
 use managym::state::ability::DamageKind;
 use managym::state::ability::Program;
+use managym::state::card::SourceQuality;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
@@ -1750,6 +1751,7 @@ fn villager_copying_at_night() -> (Scenario, PermanentId) {
     s.game_mut().state[villager]
         .replacement_effects
         .push(ReplacementEffect::EntersAsCopy {
+            tapped: false,
             on: EntryCopyScope::This(managym_state::ability::ObjectClause::creature()),
             exceptions: vec![],
             additional_counters: None,
@@ -1997,11 +1999,13 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
         ogre,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                requirement: Box::new(TargetRequirement::one(TargetSpec::creature_you_control())),
                 effects: vec![],
             },
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+                requirement: Box::new(TargetRequirement::one(
+                    TargetSpec::creature_opponent_controls(),
+                )),
                 effects: vec![],
             },
             Effect::deal_damage(
@@ -3759,8 +3763,8 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
     let lki = waiting.source_lki.as_ref().unwrap();
     assert_eq!(lki.object, ogre_now);
     assert_eq!(lki.granted_abilities.as_ref(), std::slice::from_ref(grant));
-    assert_eq!(waiting.acquired, grant.acquired);
-    assert_eq!(waiting.ability_index, grant.ability_index);
+    assert_eq!(waiting.acquired, grant.acquired.map(|grant| grant.key));
+    assert_eq!(waiting.ability_index, grant.slot);
     assert_eq!(waiting.program, grant.program);
     assert_eq!(waiting.inline.as_ref().unwrap().body, rule.shown(None));
 
@@ -3963,7 +3967,7 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
     let [grant] = view.triggered_abilities.as_slice() else {
         panic!("one grant from Olivia")
     };
-    let acquired = grant.acquired;
+    let acquired = grant.acquired.map(|grant| grant.key);
     let ability = grant.ability.clone();
     let spell = game::move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![
@@ -4123,7 +4127,7 @@ fn returning_attacking_outside_combat_just_enters() {
             ),
             intervening_if: None,
             program: vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(spec.clone()),
+                requirement: Box::new(TargetRequirement::one(spec.clone())),
                 effects: vec![Effect::Move {
                     unrevealed: false,
                     face_down: false,
@@ -4134,7 +4138,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     transformed: false,
                     attacking: true,
                     under: None,
-                    with_counter: None,
+                    with_counters: Vec::new(),
                     entry_modifications: Vec::new(),
                     linked: None,
                     attacking_player: None,
@@ -4235,7 +4239,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         random: false,
         may: false,
         from,
-        predicate: CardPredicate::default(),
+        predicate: Box::new(CardPredicate::default()),
         max_total_mana_value: None,
         exact_mana_value: None,
         slots: Vec::new(),
@@ -5392,14 +5396,14 @@ fn blood_from_a_targeted_spell_requires_at_least_one_legal_target() {
         .effects_mut()
         .unwrap();
     effects[0] = Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::permanent(
+        requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
             CardPredicate::creature_or_planeswalker(),
-        )),
+        ))),
         effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(0))],
     };
     effects.push(Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::card_type(
-            CardType::Artifact,
+        requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
+            CardPredicate::card_type(CardType::Artifact),
         ))),
         effects: vec![Effect::tap(ObjectSelector::ClauseTarget(1))],
     });
@@ -7050,6 +7054,31 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
     assert!(!s.game().characteristics(ogre).has_subtype("Spirit"));
 }
 
+/// CR 608.2h, 707.2: Ghastly Mimicry's trigger still copies its host after
+/// that creature has left.
+#[test]
+fn mirrorhall_mimicry_copies_a_departed_host() {
+    let mut s = five_color_setup(&["Mirrorhall Mimic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mimic = plant_in_graveyard(&mut s, 0, "Mirrorhall Mimic");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    play::cast_profile(&mut s, mimic, SpellProfile::BackFace);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waiting");
+    let card = card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1);
+    assert!(s.game().characteristics(ogres[0]).has_subtype("Spirit"));
+}
+
 #[test]
 fn mirrorhall_mimic_copies_a_token_then_another_mimics_copy() {
     let mut s = five_color_setup(&[
@@ -7435,7 +7464,7 @@ fn sinners_judgment_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7532,7 +7561,7 @@ fn curse_of_hospitality_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7649,7 +7678,7 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
             player_effect(
                 &mut s,
                 0,
-                Modification::ProtectionFromEverything,
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             );
         }
@@ -13298,7 +13327,7 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
             Case::Prevented => player_effect(
                 &mut s,
                 1,
-                Modification::ProtectionFromEverything,
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             ),
             Case::LifeLossOnly => {
@@ -14695,4 +14724,27 @@ fn undying_malice_returns_the_owners_card_tapped_with_a_counter_once() {
     move_card(&mut s, card, ZoneType::Graveyard);
     stack_departures(&mut s);
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 701.17b: "you may mill two" isn't offered with fewer than two cards.
+#[test]
+fn crawling_infestation_offers_no_mill_from_a_short_library() {
+    for library in [0, 1, 2] {
+        let mut s = five_color_setup(&["Crawling Infestation"]);
+        s.force_permanent_on_battlefield(0, "Crawling Infestation");
+        s.advance_to_active_step(1, StepKind::Main);
+        game::shorten_library(&mut s, 0, library);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_top(&mut s);
+        if library < 2 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(s.zone_size(0, ZoneType::Library), library);
+            assert!(s.battlefield_permanents_named(0, "Insect").is_empty());
+            continue;
+        }
+        choose_mode(&mut s, 0);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
 }

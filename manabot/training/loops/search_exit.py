@@ -255,7 +255,7 @@ def _settle_game(
         error=info.get("game_error", outcome) if not complete else None,
         frame_json=info.get("game_error_frame"),
         native_trace=info.get("game_error_trace"),
-        observation=settings.observation,
+        observation=settings.v11_observation,
         valid_samples=len(game.pending) if complete else 0,
         discarded_samples=0 if complete else len(game.pending),
         seconds=perf_counter() - game.started,
@@ -354,7 +354,7 @@ def select_search_roots(
     priors = policy_probabilities(logits, batch.action_counts)
     overflows = (
         set(truncated_action_slots(vector, rows, active, batch.layout.limits.actions))
-        if settings.self_play.observation.action_overflow == "first-legal"
+        if settings.self_play.v11_observation.action_overflow == "first-legal"
         else set()
     )
     actions = [0] * len(active)
@@ -476,7 +476,7 @@ def score_search_roots(
             depth=teacher.depth,
             threads=base.workers,
             forward_rows=512,
-            action_overflow=base.observation.action_overflow,
+            action_overflow=base.v11_observation.action_overflow,
             check=check,
             profiler=profiler,
             _turn_limits=limits,
@@ -501,7 +501,7 @@ def start_search_games(
         threads=min(size, base.workers),
         decision_events=layout.policy_history,
     )
-    vector.set_observation_layout(buffers, layout, base.observation.action_overflow)
+    vector.set_observation_layout(buffers, layout, base.v11_observation.action_overflow)
     if (source := base.deck_source) is not None:
         vector.set_training_decks(
             source.players(),

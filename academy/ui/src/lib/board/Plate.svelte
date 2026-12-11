@@ -73,6 +73,11 @@
   const statuses = $derived(Object.entries(effectStatuses)
     .filter(([modification]) => player.effects?.some(effect => effect.modification === modification))
     .map(([, status]) => status));
+  /** A player's protection is a granted static, described as "You: protection from …". */
+  const protections = $derived([...new Set((player.effects ?? []).flatMap(effect => {
+    const quality = effect.modification === 'GrantStatic' && effect.description?.match(/^You: (protection from .*)/)?.[1];
+    return quality ? [quality.charAt(0).toUpperCase() + quality.slice(1)] : [];
+  }))]);
   /** Stacked grants (two Don & Raph triggers) share one line with a count. */
   const grantStatuses = $derived.by(() => {
     const counts = new Map<string, number>();
@@ -83,7 +88,9 @@
     }
     return [...counts].map(([status, count]) => (count > 1 ? `${status} ×${count}` : status));
   });
-  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...grantStatuses]
+  /** A damage shield on the player (New Way Forward): its own sentence, naming any chosen source. */
+  const shields = $derived((player.effects ?? []).flatMap(effect => (effect.modification === 'ModifyDamage' && effect.description ? [effect.description] : [])));
+  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...protections, ...grantStatuses, ...shields]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -108,7 +115,7 @@
     {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
     {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
-    {#each [...statuses, ...grantStatuses] as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each [...statuses, ...protections, ...grantStatuses, ...shields] as status, index (`${index}:${status}`)}<span class="type-caption effect-status">{status}</span>{/each}
   </button>
   <ul class="zones">
     {#each zones as zone (zone.key)}

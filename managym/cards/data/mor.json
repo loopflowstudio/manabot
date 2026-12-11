@@ -87,6 +87,39 @@
     "text_box": "Target creature gets +1/+0 and gains first strike until end of turn. (It deals combat damage before creatures without first strike.)"
   },
   {
+    "key": "mor.mutavault",
+    "scryfall_id": "8ca3c48b-f104-4292-9a4e-2ce87a65893c",
+    "name": "Mutavault",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "AllCreatureTypes",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}: This land becomes a 2/2 creature with all creature types until end of turn. It's still a land."
+  },
+  {
     "key": "mor.negate",
     "scryfall_id": "5a501252-e722-4ebf-bcf7-f53a42745fa7",
     "name": "Negate",

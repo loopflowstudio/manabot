@@ -166,7 +166,7 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
             } else if let Some(SpendPredicate::Activated { source, .. }) =
                 node.downcast_ref::<SpendPredicate>()
             {
-                (!source.only_types_and_subtypes())
+                (!source.only_types_subtypes_and_colors())
                     .then_some("activation spending reads only card types and subtypes")
             } else if let Some(ManaRestriction::Only(purposes)) =
                 node.downcast_ref::<ManaRestriction>()

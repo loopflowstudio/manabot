@@ -1826,7 +1826,7 @@
                   "effect": "Move",
                   "what": "Target",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "finality"}
+                  "with_counters": [{"kind": "finality"}]
                 },
                 {
                   "effect": "ApplyContinuous",
@@ -3509,7 +3509,7 @@
             "effect": "Move",
             "what": "This",
             "to": "Battlefield",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -3766,12 +3766,8 @@
             "from": {"Zone": "Hand"},
             "max": 2,
             "effects": [
-              {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-              {
-                "effect": "If",
-                "condition": "Moved",
-                "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-              }
+              {"effect": "DiscardCards", "what": "Selected"},
+              {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
             ]
           },
           {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
@@ -4766,12 +4762,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 2}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 2}
               ]
             }
           ]
@@ -8240,7 +8232,9 @@
         "change": {"Increase": {"Generic": 2}}
       }
     ],
-    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "NonlandCardName"}],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {"filter": "Nonland"}}}
+    ],
     "text_box": "Flying\nAs this Vehicle enters, choose a nonland card name.\nActivated abilities of sources with the chosen name cost {2} more to activate.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
   },
   {

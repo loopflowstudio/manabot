@@ -12,7 +12,7 @@ use crate::{
         game::{Game, GameOutcome},
         priority::LoopSample,
         proposed_event::EventBinding,
-        turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
+        turn::{PhaseKind, StepKind, TurnSkips, TurnState, PHASE_STEPS},
     },
     state::{
         ability::TurnStep,
@@ -290,19 +290,14 @@ impl Game {
             self.state.turn.current_step_kind()
         };
         self.on_step_end(step);
-        self.state.turn.start_cleanup();
+        self.state.start_cleanup();
     }
 
     /// A skipped step has no turn-based actions, triggers or priority.
     fn advance_to_next_step(&mut self) {
         let mut step = self.state.turn.current_step;
         loop {
-            let skips = if self.state.turn.extra_turns.is_empty() {
-                [false; 2]
-            } else {
-                [PlayerId(0), PlayerId(1)].map(|player| self.skips(player, Skipped::ExtraTurn))
-            };
-            self.state.advance_step_from(step, skips);
+            self.advance_step_past_skipped_turns(step);
             let turn = &self.state.turn;
             let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
                 if !turn.player_controls.is_empty() {
@@ -312,6 +307,30 @@ impl Game {
             };
             self.remember_player_information(false);
             step = skipped;
+        }
+    }
+
+    /// Advance from `step`, spending the records of any turn that passes
+    /// over (CR 614.10a).
+    fn advance_step_past_skipped_turns(&mut self, step: usize) {
+        let seats = [PlayerId(0), PlayerId(1)];
+        let owed = if self.state.effects.has_replacement() {
+            seats.map(|player| self.turn_skip_records(player))
+        } else {
+            [0; 2]
+        };
+        let mut skips = TurnSkips {
+            extra_turns: if self.state.turn.extra_turns.is_empty() {
+                [false; 2]
+            } else {
+                seats.map(|player| self.skips(player, Skipped::ExtraTurn))
+            },
+            next_turns: owed,
+        };
+        self.state.advance_step_from(step, &mut skips);
+        for player in seats {
+            let spent = owed[player.0] - skips.next_turns[player.0];
+            self.spend_turn_skips(player, spent);
         }
     }
 
@@ -400,6 +419,9 @@ impl Game {
         // Emitted (not just logged) so step-based triggers such as
         // "at the beginning of your upkeep" can see it.
         self.emit(GameEvent::StepStarted { step });
+        if step == StepKind::Upkeep {
+            self.queue_suspend_upkeep();
+        }
         match step {
             StepKind::BeginningOfCombat => {
                 // CR 507.1 — Beginning of combat creates/refreshes combat state.

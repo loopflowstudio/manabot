@@ -612,19 +612,25 @@ Phases that share one run and each keep state of their own pass `name=` to
 
 ## Self-play settings
 
-`SelfPlay` binds the `ModelConfig`, `ObservationConfig`, `MatchConfig`
-(including sideboards) and the world once; a world that differs from the
-installed native runtime fails validation. `elemental_self_play()`,
-`sampled_self_play()` and the other builders in `manabot.recipes.builders`
-return the settings our recipes use. A variant is a training function that
-changes a copy's fields (`settings.model_copy(update={...})`) in its body and
-adds a config field only for what its runs vary.
+`SelfPlay` binds either a Scene run (`SceneConfig` + `DecisionSettings` on
+`scene` and `decisions`, with `model=None` and `observation=None`) or a
+deprecated v11 run (`ModelConfig` + `ObservationConfig` on `model` and
+`observation`, with `scene=None` and `decisions=None`), alongside `MatchConfig`
+(including sideboards) and the world; a world that differs from the installed
+native runtime fails validation. Saved Scene run records store `"decisions"`
+instead of `"observation"` (while still converting legacy `"observation"`
+records on resume). `elemental_self_play()`, `sampled_self_play()` and the
+other builders in `manabot.recipes.builders` return the settings our recipes
+use. A variant is a training function that changes a copy's fields
+(`settings.model_copy(update={...})`) in its body and adds a config field only
+for what its runs vary.
 
-Call `manabot.infra.config.validate_training_model(model)` when declaring a
-new training architecture. The current recipe builders check that each
-attention head has a width divisible by 8. For width 160, five heads give
-32 channels per head. Checkpoint readers and frozen recipes also admit older
-head widths, such as 20 for the eight-head `w160l8`.
+Call `manabot.infra.config.validate_training_head_width(width, heads)` for new
+Scene architectures, or `manabot.infra.config.validate_training_model(model)`
+for v11 `ModelConfig`s. The current recipe builders check that each attention
+head has a width divisible by 8. For width 160, five heads give 32 channels per
+head. Checkpoint readers and frozen recipes also admit older head widths, such
+as 20 for the eight-head `w160l8`.
 
 `workers` accepts 1 (default) or any positive count up to `streams` CPU
 observation producers: persistent
@@ -649,9 +655,11 @@ same backend forward as checkpoint evaluation. It joins the chunk outputs on
 the device and draws once for each original row group.
 
 The policy reads only the acting viewer's tensors; private labels are never
-model inputs. Learner and behavior weights are raw; EMA is a separately named
-evaluation output with its own clock. The selection rule is
-`last-complete-raw`, never the best seed or best evaluation.
+model inputs. Learner and behavior weights are raw; EMA is tracked separately
+with its own clock. `tla-v4` Scene runs set `checkpoint_weights="ema"` so the
+published checkpoint exports EMA weights (while `tla-v3` and `scene=None` v11
+runs keep `checkpoint_weights="raw"`). The selection rule uses the last
+complete checkpoint, never the best seed or best evaluation.
 
 ### Schedules and clocks
 
@@ -1064,7 +1072,7 @@ For a learner milestone written before policy records, start from the sibling
 
 Scene accepts learner milestones and published raw or EMA policies from the
 same family on `SelfPlay.pretrained`. Scene learner forks require matching
-`SceneConfig`, `ObservationConfig`, node columns and architecture receipt.
+`SceneConfig`, `DecisionSettings`, node columns and architecture receipt.
 Retained words keep their raw weights, EMA weights and Adam moments. New words
 start at zero in all four tables. A parent trained with `deck_source` can fork
 onto any admitted decks. A fixed-`match` parent binds the fork to its saved
@@ -1355,9 +1363,9 @@ reserved memory and keep the allocated key for per-update peaks.
 
 #### Combat probe
 
-`self_play` probes combat decisions every 5 updates (updates 5, 10, 15, …) by
-default and logs the results in the update row; `etude report` draws them in the
-`ML` and `PERF` panels with no extra games. Adjust the cadence or cap — or turn
+On v11 runs, `self_play` probes combat decisions every 5 updates (updates 5,
+10, 15, …) by default and logs the results in the update row; `etude report`
+draws them in the `ML` and `PERF` panels with no extra games. Scene runs skip it. Adjust the cadence or cap — or turn
 it off with `0` — through `RunSettings`:
 
 ```bash

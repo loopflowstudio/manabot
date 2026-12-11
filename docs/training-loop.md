@@ -761,7 +761,7 @@ class MinimalConfig(BaseModel):
     updates: int = Field(default=3, ge=1)
     streams: int = Field(default=4, ge=2)
     decisions: int = Field(default=64, ge=1)
-    model: ModelConfig = ModelConfig(hidden_dim=64)
+    model: ModelConfig = Field(default_factory=lambda: ModelConfig(hidden_dim=64))
 
 
 def train(config: MinimalConfig) -> None:

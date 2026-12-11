@@ -7,8 +7,8 @@ use ecow::EcoVec;
 
 use crate::state::{
     ability::{
-        AbilityKey, Actor, DayNight, Effect, HistoryTurn, KeywordAction, PlayerControlDuration,
-        TurnCount, TurnOccurrence,
+        AbilityKey, Actor, AdditionalStep, DayNight, Effect, HistoryTurn, KeywordAction,
+        PlayerControlDuration, TurnCount, TurnOccurrence,
     },
     game_object::{AbilitySource, ObjectId, PlayerId},
     predicate::{CardPredicate, GraveyardArrival},
@@ -312,6 +312,10 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub tokens_created: u16,
+    /// Dilemmas this player faced (CR 700.17).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub dilemmas_faced: u16,
 }
 
 impl PlayerTurnHistory {
@@ -338,6 +342,7 @@ impl PlayerTurnHistory {
             TurnCount::CardsLeftGraveyard => u32::from(self.cards_left_graveyard),
             TurnCount::CardsPutIntoExile => u32::from(self.cards_put_into_exile),
             TurnCount::TokensCreated => u32::from(self.tokens_created),
+            TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
         })
     }
 
@@ -350,6 +355,7 @@ impl PlayerTurnHistory {
             KeywordAction::Connive => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
+            KeywordAction::FaceDilemma => self.dilemmas_faced > 0,
             KeywordAction::Waterbend => self.bent & Bending::Water as u8 != 0,
             KeywordAction::Earthbend => self.bent & Bending::Earth as u8 != 0,
             KeywordAction::Firebend => self.bent & Bending::Fire as u8 != 0,
@@ -698,9 +704,15 @@ pub struct TurnState {
     /// 500.8), the most recently created last; each may limit its attackers.
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
     pub additional_combats: EcoVec<AdditionalCombat>,
-    /// Additional end steps to follow the current end step (CR 500.8).
+    /// Additional upkeep steps to follow the current one (CR 500.9).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub additional_upkeep_steps: u32,
+    /// Additional end steps to follow the current one (CR 500.9).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub additional_end_steps: u32,
+    /// The current upkeep is an additional step, so not the turn's first.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub in_additional_upkeep: bool,
     /// During an additional combat phase that limits its attackers: which
     /// creatures can attack ("only land creatures can attack"). Boxed: it is
     /// rarely set and would otherwise hold a whole predicate inline in every
@@ -965,7 +977,9 @@ impl TurnState {
             additional_combats: EcoVec::new(),
             combat_followed_by_main: false,
             extra_main_resume: None,
+            additional_upkeep_steps: 0,
             additional_end_steps: 0,
+            in_additional_upkeep: false,
             combat_attackers: None,
             day_night: None,
             current_phase: 0,
@@ -1014,6 +1028,9 @@ impl TurnState {
             TurnOccurrence::EndStep => {
                 self.current_step_kind() == StepKind::End && history.end_steps == 1
             }
+            TurnOccurrence::Upkeep => {
+                self.current_step_kind() == StepKind::Upkeep && !self.in_additional_upkeep
+            }
         }
     }
 
@@ -1059,6 +1076,7 @@ impl TurnState {
                     )
                 })
                 .collect(),
+            additional_upkeep_steps: self.additional_upkeep_steps,
             additional_end_steps: self.additional_end_steps,
         }
     }
@@ -1103,7 +1121,9 @@ impl TurnState {
             self.phase_segments_completed[self.active_player.0] += 1;
         }
         self.additional_combats.clear();
+        self.additional_upkeep_steps = 0;
         self.additional_end_steps = 0;
+        self.in_additional_upkeep = false;
         self.combat_attackers = None;
         self.combat_followed_by_main = false;
         self.extra_main_resume = None;
@@ -1113,14 +1133,14 @@ impl TurnState {
     }
 
     pub fn advance_step(&mut self) {
-        self.advance_step_skipping(|_| false);
+        self.advance_step_skipping(&mut TurnSkips::default());
     }
 
-    /// Advance one step; an extra turn whose player `skips` never begins
-    /// (CR 614.10) and is discarded, leaving the next one or the resumed turn.
-    pub fn advance_step_skipping(&mut self, skips: impl Fn(PlayerId) -> bool) {
+    /// Advance one step; a turn `skips` names never begins (CR 614.10), and
+    /// the one after it is taken instead.
+    pub fn advance_step_skipping(&mut self, skips: &mut TurnSkips) {
         self.end_control_interval(self.current_step_kind());
-        self.advance_step_position(&skips);
+        self.advance_step_position(skips);
     }
 
     /// Begin pending intervals only after the game commits to taking this step.
@@ -1140,6 +1160,14 @@ impl TurnState {
             for control in self.player_controls.make_mut() {
                 control.active |= begins(control);
             }
+        }
+    }
+
+    /// The count of additional steps pending after the current `step`.
+    pub(crate) fn additional_steps_mut(&mut self, step: AdditionalStep) -> &mut u32 {
+        match step {
+            AdditionalStep::Upkeep => &mut self.additional_upkeep_steps,
+            AdditionalStep::End => &mut self.additional_end_steps,
         }
     }
 
@@ -1175,15 +1203,17 @@ impl TurnState {
         }
         let repeats = match kind {
             StepKind::EndOfCombat => self.next_combat_repeats(),
+            StepKind::Upkeep => self.additional_upkeep_steps > 0,
             StepKind::End => self.additional_end_steps > 0,
             _ => false,
         };
-        // Both repeat from the start of their phase: the end step is the
-        // ending phase's first step.
-        if repeats {
+        if !repeats {
+            position_after(self.current_phase, self.current_step)
+        } else if kind == StepKind::EndOfCombat {
+            // A whole additional combat phase (CR 500.8).
             (self.current_phase, 0)
         } else {
-            position_after(self.current_phase, self.current_step)
+            (self.current_phase, self.current_step)
         }
     }
 
@@ -1196,7 +1226,7 @@ impl TurnState {
             .is_some_and(|next| !(self.combat_followed_by_main && next.follows_main()))
     }
 
-    fn advance_step_position(&mut self, skips: &impl Fn(PlayerId) -> bool) {
+    fn advance_step_position(&mut self, skips: &mut TurnSkips) {
         self.reset_step();
 
         let ended = self.current_step_kind();
@@ -1238,6 +1268,11 @@ impl TurnState {
             }
         } else if ended == StepKind::End && started == StepKind::End {
             self.additional_end_steps -= 1;
+        } else if ended == StepKind::Upkeep {
+            self.in_additional_upkeep = started == StepKind::Upkeep;
+            if self.in_additional_upkeep {
+                self.additional_upkeep_steps -= 1;
+            }
         }
         if matches!(
             started,
@@ -1280,21 +1315,47 @@ impl TurnState {
     }
 
     /// Who takes the next turn: the most recent extra turn's player, else
-    /// the player after the last ordinary turn (CR 500.7).
-    fn next_turn_player(&mut self, skips: &impl Fn(PlayerId) -> bool) -> PlayerId {
-        let after_this = PlayerId((self.active_player.0 + 1) % 2);
-        while let Some(turn) = self.extra_turns.pop() {
-            let player = turn.player;
-            if skips(player) {
-                continue;
+    /// the player after the last ordinary turn (CR 500.7). A skipped turn
+    /// never begins, so the schedule asks again (CR 614.10a).
+    fn next_turn_player(&mut self, skips: &mut TurnSkips) -> PlayerId {
+        let mut after_this = PlayerId((self.active_player.0 + 1) % 2);
+        loop {
+            while let Some(turn) = self.extra_turns.pop() {
+                let player = turn.player;
+                if skips.spend(player) || skips.extra_turns[player.0] {
+                    continue;
+                }
+                self.resume_with.get_or_insert(after_this);
+                if !turn.during.is_empty() {
+                    self.beginning = Some(Box::new(turn));
+                }
+                return player;
             }
-            self.resume_with.get_or_insert(after_this);
-            if !turn.during.is_empty() {
-                self.beginning = Some(Box::new(turn));
+            let player = self.resume_with.take().unwrap_or(after_this);
+            if !skips.spend(player) {
+                return player;
             }
-            return player;
+            after_this = PlayerId((player.0 + 1) % 2);
         }
-        self.resume_with.take().unwrap_or(after_this)
+    }
+}
+
+/// The turns each seat won't take (CR 614.10), read before a step advances.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TurnSkips {
+    /// Whether the seat skips every extra turn.
+    pub extra_turns: [bool; 2],
+    /// Turns of any kind the seat still skips, one per record; the schedule
+    /// counts down each one it spends.
+    pub next_turns: [u32; 2],
+}
+
+impl TurnSkips {
+    fn spend(&mut self, player: PlayerId) -> bool {
+        let left = &mut self.next_turns[player.0];
+        let spends = *left > 0;
+        *left -= u32::from(spends);
+        spends
     }
 }
 
@@ -1331,6 +1392,31 @@ mod schedule_tests {
         }
         finish_turn(&mut turn);
         assert!(turn.graveyard_arrivals.is_empty());
+    }
+
+    /// CR 614.10a: a skip is spent by the next turn the player would take,
+    /// extra or ordinary; a skipped turn never begins.
+    #[test]
+    fn skipped_turns_are_spent_by_extra_and_ordinary_turns() {
+        let mut turn = TurnState::new(PlayerId(0));
+        turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
+        let mut skips = TurnSkips {
+            next_turns: [0, 2],
+            ..TurnSkips::default()
+        };
+        // The extra turn spends one, the opponent's ordinary turn the other.
+        assert_eq!(turn.next_turn_player(&mut skips), PlayerId(0));
+        assert_eq!(skips.next_turns, [0, 0]);
+        assert_eq!(turn.next_turn_player(&mut skips), PlayerId(1));
+
+        let mut turn = TurnState::new(PlayerId(0));
+        let mut skips = TurnSkips {
+            next_turns: [1, 2],
+            ..TurnSkips::default()
+        };
+        // Both seats owe turns, spent in schedule order: theirs, mine, theirs.
+        assert_eq!(turn.next_turn_player(&mut skips), PlayerId(0));
+        assert_eq!(skips.next_turns, [0, 0]);
     }
 
     #[test]
@@ -1413,14 +1499,23 @@ mod schedule_tests {
         assert_eq!(turn.public_schedule().extra_turns, vec![1, 0]);
         turn.extra_turns.make_mut().reverse();
         assert_eq!(turn.public_schedule().extra_turns, vec![0, 1]);
-        assert_eq!(turn.next_turn_player(&|_| false), PlayerId(0));
+        assert_eq!(
+            turn.next_turn_player(&mut TurnSkips::default()),
+            PlayerId(0)
+        );
         let schedule = turn.public_schedule();
         assert_eq!(schedule.extra_turns, vec![1]);
         assert_eq!(schedule.resume_with, Some(1));
-        assert_eq!(turn.next_turn_player(&|_| false), PlayerId(1));
+        assert_eq!(
+            turn.next_turn_player(&mut TurnSkips::default()),
+            PlayerId(1)
+        );
         assert!(turn.public_schedule().extra_turns.is_empty());
         assert_eq!(turn.public_schedule().resume_with, Some(1));
-        assert_eq!(turn.next_turn_player(&|_| false), PlayerId(1));
+        assert_eq!(
+            turn.next_turn_player(&mut TurnSkips::default()),
+            PlayerId(1)
+        );
         assert_eq!(turn.public_schedule().resume_with, None);
     }
 
@@ -1493,6 +1588,24 @@ mod schedule_tests {
         assert_eq!(turn.additional_end_steps, 0);
         turn.advance_step();
         assert_eq!(turn.current_step_kind(), StepKind::Untap);
+    }
+
+    #[test]
+    fn additional_upkeep_steps_repeat_only_the_upkeep() {
+        use StepKind::*;
+        let mut turn = TurnState::new(PlayerId(0));
+        turn.advance_step();
+        assert!(turn.first_of_turn(TurnOccurrence::Upkeep));
+        *turn.additional_steps_mut(AdditionalStep::Upkeep) = 2;
+        for left in [1, 0] {
+            turn.advance_step();
+            assert_eq!(turn.current_step_kind(), Upkeep);
+            assert_eq!(turn.additional_upkeep_steps, left);
+            assert!(!turn.first_of_turn(TurnOccurrence::Upkeep));
+        }
+        turn.advance_step();
+        assert_eq!(turn.current_step_kind(), Draw);
+        assert!(!turn.in_additional_upkeep);
     }
 
     #[test]

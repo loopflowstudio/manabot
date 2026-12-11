@@ -7,10 +7,17 @@
   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter
   ```
 - For an empty or wrong choice-space bug, play seeded random `managym.Env` games with decks of the affected cards (both `ManaPayment` modes, via `GameSetup`) on the fix and on a base wheel under `.runs/`. A clean sweep counts only if the base one fails.
+  When the fix only removes offers, have base decline them without drawing from the
+  RNG: its other (count, index) rows must then equal the fix's.
 - For an engine-wide change, play the same seeded games on both wheels with
   decks of every changed card and record (rendered text, chosen index, offer
   count) per decision. Equal (index, count) sequences mean only wording moved;
   anything else is a play change to explain, including twins that stop folding.
+  `touch` a `git archive` base tree before building it: archive mtimes make Cargo
+  reuse newer artifacts, and both wheels run the same engine.
+- To reach one interaction on a live board, `Env.edit_game_state` places the
+  permanents; pick offers by `capture_text_decision(env).actions[i].description`
+  (`Env` action descriptions are `None` for printed abilities).
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` at every decision:
@@ -44,6 +51,13 @@
 
 - Compare uninstrumented release `bench_steps` and `bench_search` (`cargo run --release --locked --manifest-path managym/Cargo.toml --example bench_steps`) against an isolated Loopflow checkout of the base on the same idle host.
 - Match Cargo package flags (`-p managym` vs workspace default `fixtures`) so feature unification stays identical across arms, and confirm game digests match byte-for-byte.
+- Before trusting local wall time or a local `engine_budget.py compare`, read
+  `uptime`: under load, unchanged search code has failed by 50%. Compare
+  `/usr/bin/time -l` instructions retired instead.
+- To rehearse CI's pairing locally, `git archive <reference>` into
+  `.runs/ref`, copy `managym/examples/curated` and both `bench_*.rs` over it,
+  build, then `scripts/engine_budget.py sample --candidate … --reference …
+  --artifact .runs/budget`.
 
 - For card-data or description changes, seeded games reach few cards. Also
   dump text on both trees: append a temporary `#[test]` to

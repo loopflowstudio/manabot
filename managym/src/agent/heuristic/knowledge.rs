@@ -1,6 +1,7 @@
 //! Compile small, typed estimates from the public card programs once per pack.
 
 use crate::state::ability::Program;
+use crate::state::permission::PlayCost;
 use std::sync::OnceLock;
 
 use crate::{
@@ -213,7 +214,7 @@ impl Effects {
                     effects,
                 } if !flat => {
                     let mut clause = Self {
-                        targeting: vec![requirement.clone()],
+                        targeting: vec![(**requirement).clone()],
                         ..Self::default()
                     };
                     clause.visit(effects, kicked, 1.0, 1);
@@ -327,10 +328,10 @@ impl Effects {
         for effect in effects {
             match effect {
                 Effect::If {
-                    condition: Condition::Kicked,
+                    condition,
                     then,
                     otherwise,
-                } => {
+                } if **condition == Condition::Kicked => {
                     self.visit(
                         if kicked { then } else { otherwise },
                         kicked,
@@ -350,6 +351,7 @@ impl Effects {
                     self.visit(otherwise, kicked, 0.5 * weight, repeat);
                 }
                 Effect::ForPlayer { effects, .. }
+                | Effect::ForEachColor { effects }
                 | Effect::ForEachTarget { effects }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
@@ -503,6 +505,7 @@ impl Effects {
                 Effect::Harness { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Suspect { what } => self.mark(what, Polarity::Harmful),
                 Effect::Connive { what } => self.mark(what, Polarity::Beneficial),
+                Effect::Endure { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Untap { what } => {
                     self.mark(what, Polarity::Beneficial);
                     self.untap = true;
@@ -514,7 +517,7 @@ impl Effects {
                 }
                 | Effect::MoveCounters {
                     to: on,
-                    kind: CounterKind::PlusOnePlusOne,
+                    kind: Some(CounterKind::PlusOnePlusOne),
                     count: amount,
                     ..
                 } => {
@@ -597,7 +600,9 @@ impl Effects {
                 Effect::PutTopCardsInHand { count } => self.cards += weight * *count as f32,
                 Effect::MayCast(window) => match window.from {
                     CastFrom::UntilNonland => self.cards += 1.35 * weight,
-                    CastFrom::LibraryTop if window.free => self.casts_top_free = true,
+                    CastFrom::LibraryTop if window.cost == PlayCost::WithoutPayingManaCost => {
+                        self.casts_top_free = true
+                    }
                     _ => {}
                 },
                 Effect::CreateToken {
@@ -622,13 +627,14 @@ impl Effects {
                     self.filters_draws = true;
                     self.cards += 0.22 * weight * estimate(count)
                 }
-                Effect::GainLife { amount } => {
-                    self.life += weight * repeat as f32 * estimate(amount)
-                }
+                Effect::GainLife {
+                    who: PlayerSelector::You,
+                    amount,
+                } => self.life += weight * repeat as f32 * estimate(amount),
                 Effect::AddMana { mana, .. } => self.mana |= mana_bits(mana),
-                Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
-                    self.mana |= 0b01_1111
-                }
+                Effect::AddOneColorManaValue { .. }
+                | Effect::AddManaPerColor { .. }
+                | Effect::AddManaOfType { .. } => self.mana |= 0b01_1111,
                 Effect::AddManaCombination { colors, .. } => {
                     for color in colors {
                         self.mana |= color.bit();

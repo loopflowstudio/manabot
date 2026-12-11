@@ -29,9 +29,9 @@ use crate::{
             LinkedAbilitySource, ObjectSelector, PaymentCost, TargetSpec, ValueNeeds, Whose,
         },
         card::{
-            ActivatedAbilityDefinition, CardTypes, CreatureRule, Keyword, Keywords,
-            PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile, StaticAbility,
-            StaticRestriction, StaticScope,
+            ActivatedAbilityDefinition, CardTypes, CreatureRule, EffectiveActivation, Keyword,
+            Keywords, PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile,
+            StaticAbility, StaticRestriction, StaticScope,
         },
         cost_modification::{CostChange, CostSubject},
         effect::Modification,
@@ -135,7 +135,7 @@ pub struct CharacteristicDetails {
     pub ward: Option<PaymentCost>,
     /// Effective activations in layer/timestamp order, with current costs.
     /// Its index binds offers and payments; stacking captures the chosen effects.
-    pub activated_abilities: Vec<ActivatedAbilityDefinition>,
+    pub activated_abilities: Vec<EffectiveActivation>,
 }
 
 fn empty_details() -> Arc<CharacteristicDetails> {
@@ -492,13 +492,15 @@ pub(super) struct PlayerRule {
     pub modification: Modification,
     pub source: ObjectId,
     pub slot: usize,
-    when: Option<(Condition, PlayerId)>,
+    /// The source's controller, for whom the condition is asked.
+    pub controller: PlayerId,
+    when: Option<Condition>,
 }
 
 impl PlayerRule {
     pub(super) fn applies(&self, game: &Game) -> bool {
-        self.when.as_ref().is_none_or(|(condition, controller)| {
-            game.check_source_condition(condition, *controller, self.source)
+        self.when.as_ref().is_none_or(|condition| {
+            game.check_source_condition(condition, self.controller, self.source)
         })
     }
 }
@@ -576,6 +578,7 @@ pub(super) struct StaticKinds {
     pub(super) spells_have_conspire: bool,
     pub(super) spells_have_alternative: bool,
     pub(super) spells_have_casualty: bool,
+    pub(super) cards_in_hand_have_miracle: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
 }
@@ -594,6 +597,7 @@ impl StaticKinds {
             StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,
             StaticAbility::SpellsHaveConspire { .. } => self.spells_have_conspire = true,
             StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
+            StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
@@ -659,6 +663,10 @@ pub(crate) struct CastProhibition {
     /// The static ability's source, or a rules effect's source object.
     pub source: Option<ObjectId>,
     pub spells: CardPredicate,
+    /// The affected player may cast this many matching spells each turn
+    /// before the rest are prohibited; zero prohibits them outright.
+    pub each_turn: u8,
+    pub player: PlayerId,
     /// A condition on the source's controller ("during your turn").
     pub when: Option<(Condition, PlayerId)>,
 }
@@ -676,6 +684,7 @@ impl LayerBoard {
             || !self.final_chapters.is_empty()
             || self.reads.mana
             || self.reads.tapped
+            || self.reads.step
             || !self.reads.history.is_empty()
             || self
                 .player_modifications
@@ -806,8 +815,9 @@ impl DerivedCache {
             mana: self.revisions.mana_pools != revisions.mana_pools,
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
-            speed: self.revisions.speed != revisions.speed,
+            speed: self.revisions.speed_and_step != revisions.speed_and_step,
             counters: self.revisions.counters != revisions.counters,
+            step: self.revisions.speed_and_step != revisions.speed_and_step,
             history,
             graveyard: GraveyardReads::changed(
                 self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
@@ -916,16 +926,16 @@ impl Game {
                 {
                     granted_play_statics.push((ability.as_ref(), *player, source));
                 }
-                if let (
-                    crate::state::effect::Affected::Player(player),
-                    Modification::CantCast(spells),
-                ) = (&effect.affected, &effect.modification)
+                if let (crate::state::effect::Affected::Player(player), Some((spells, each_turn))) =
+                    (&effect.affected, effect.modification.cast_prohibition())
                 {
                     play_rules[player.0]
                         .cast_prohibitions
                         .push(CastProhibition {
                             source: effect.source_object,
-                            spells: (**spells).clone(),
+                            spells: spells.clone(),
+                            each_turn,
+                            player: *player,
                             when: None,
                         });
                 }
@@ -946,20 +956,24 @@ impl Game {
                             if !who.includes(controller, PlayerId(seat)) {
                                 continue;
                             }
-                            let when = condition.clone().map(|condition| (condition, controller));
-                            match modification.as_ref() {
-                                Modification::CantCast(spells) => {
+                            match modification.cast_prohibition() {
+                                Some((spells, each_turn)) => {
                                     rules.cast_prohibitions.push(CastProhibition {
                                         source: Some(object_id),
-                                        spells: (**spells).clone(),
-                                        when,
+                                        spells: spells.clone(),
+                                        each_turn,
+                                        player: PlayerId(seat),
+                                        when: condition
+                                            .clone()
+                                            .map(|condition| (condition, controller)),
                                     });
                                 }
-                                modification => player_modifications[seat].push(PlayerRule {
-                                    modification: modification.clone(),
+                                None => player_modifications[seat].push(PlayerRule {
+                                    modification: modification.as_ref().clone(),
                                     source: object_id,
                                     slot,
-                                    when,
+                                    controller,
+                                    when: condition.clone(),
                                 }),
                             }
                         }
@@ -1672,7 +1686,7 @@ impl Game {
         for index in 0..view.activated_abilities.len() {
             let ability = &view.activated_abilities[index];
             let cost = ability.mana_cost.clone();
-            let cost = if cost.x == 0 {
+            let cost = if cost.x == 0 && cost.monocolored_hybrid().is_empty() {
                 self.price_activation_cost(&board, id, ability, cost)
             } else {
                 cost
@@ -1723,7 +1737,9 @@ impl Game {
         ability.mana_cost = cost;
         let details = Arc::make_mut(view).details_mut();
         details.mana_abilities.clear();
-        details.activated_abilities.push(ability);
+        details
+            .activated_abilities
+            .push(EffectiveActivation::printed(0, ability));
     }
 
     pub(super) fn layer_state_condition(
@@ -1849,6 +1865,7 @@ impl Game {
                     crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower
                         | crate::state::predicate::SourceRelation::ManaValueEqualsSourcePower
                         | crate::state::predicate::SourceRelation::PowerGreaterThanSource
+                        | crate::state::predicate::SourceRelation::PowerLessThanSource
                 )
             )
             .then(|| {
@@ -2784,6 +2801,9 @@ impl Game {
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
+            Condition::DuringEndStep => {
+                self.state.turn.current_step_kind() == crate::flow::turn::StepKind::End
+            }
             Condition::DuringMainPhase => matches!(
                 self.state.turn.current_phase_kind(),
                 crate::flow::turn::PhaseKind::PrecombatMain
@@ -2835,18 +2855,6 @@ impl Game {
                     entered_under == controller
                         && self.recorded_object_matches_predicate(object, predicate, asker)
                 }),
-            Condition::PermanentsEnteredThisTurnAtLeast { predicate, count } => {
-                self.state
-                    .turn
-                    .entered_this_turn
-                    .iter()
-                    .filter(|&&(object, entered_under)| {
-                        entered_under == controller
-                            && self.recorded_object_matches_predicate(object, predicate, asker)
-                    })
-                    .count()
-                    >= *count as usize
-            }
             Condition::AttackedThisTurn(predicate) => {
                 self.state.turn.active_player == controller
                     && self
@@ -2910,6 +2918,9 @@ impl Game {
             }),
             Condition::SourceDealtCombatDamage => {
                 source_permanent().is_some_and(|permanent| permanent.history.dealt_combat())
+            }
+            Condition::SourceDealtDamage => {
+                source_permanent().is_some_and(|permanent| permanent.history.dealt_damage())
             }
             Condition::AllOf(conditions) => conditions.iter().all(|condition| {
                 self.condition_holds(condition, controller, frame, source, triggering)
@@ -3043,6 +3054,10 @@ impl Game {
             Condition::SourceClassLevelAtLeast(level) => {
                 source_permanent().is_some_and(|p| self.class_level(p.object) >= *level)
             }
+            Condition::SourceChosenAnchorWord(word) => source_permanent().is_some_and(|p| {
+                matches!(p.chosen.as_deref(),
+                    Some(crate::state::permanent::ValueChoice::AnchorWord(chosen)) if chosen == word)
+            }),
             Condition::SourceSaddled => source_id().is_some_and(|id| {
                 self.permanent_has_modification(id, &crate::state::effect::Modification::Saddled)
             }),
@@ -3073,7 +3088,7 @@ impl Game {
                             && self.lki_matches_predicate(lki, predicate, asker)
                     })
             }),
-            Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
+            Condition::WonFlip => frame.is_some_and(|frame| frame.heads > 0),
             Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame
@@ -3196,7 +3211,7 @@ impl Game {
     /// Whether an ability's "tap [its grantor]" cost can be paid: the
     /// granting permanent is untapped. Summoning sickness doesn't matter
     /// (CR 302.6). True for an ability without that cost.
-    pub(crate) fn can_tap_grantor(&self, ability: &ActivatedAbilityDefinition) -> bool {
+    pub(crate) fn can_tap_grantor(&self, ability: &EffectiveActivation) -> bool {
         !ability.taps_grantor()
             || ability
                 .acquired
@@ -4283,7 +4298,7 @@ mod cache_tests {
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
-                    condition: Condition::UnspentManaAtLeast { count: 2 },
+                    condition: Box::new(Condition::UnspentManaAtLeast { count: 2 }),
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("R"))],
                 }],
@@ -4433,14 +4448,14 @@ mod cache_tests {
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
-                    condition: Condition::at_least(
+                    condition: Box::new(Condition::at_least(
                         ObjectSelector::each_you_control(CardPredicate {
                             tapped: true,
                             ..Default::default()
                         })
                         .count(),
                         1,
-                    ),
+                    )),
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("R"))],
                 }],

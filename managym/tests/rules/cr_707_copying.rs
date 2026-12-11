@@ -110,7 +110,7 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
     }))];
 
     let spell = move_to_hand(&mut s, "Fumigate");
-    s.game_mut().state[spell].spell_effects = vec![Effect::MayCast(
+    s.game_mut().state[spell].spell_effects = vec![Effect::MayCast(Box::new(
         CastWindow::new(CastFrom::CopiesOf(ObjectSelector::each(ObjectClause {
             whose: Whose::owned_by(Actor::You),
             ..ObjectClause::new(
@@ -119,7 +119,7 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
             )
         })))
         .free(),
-    )]
+    ))]
     .into();
 
     cast_card(&mut s, spell);

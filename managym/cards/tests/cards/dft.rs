@@ -6395,7 +6395,7 @@ mod skyseers_chariot {
         else {
             panic!("the Chariot must ask for a name");
         };
-        assert!(scope.nonland_only());
+        assert_eq!(scope.filter, managym::state::card::NameFilter::Nonland);
         let lands = names
             .iter()
             .filter(|entry| matches!(entry.name.as_str(), "Forest" | "Island" | "Plains"))
@@ -6653,6 +6653,99 @@ mod cursecloth_wrappings {
         let mut s = five_color_setup(&["Cursecloth Wrappings", "Dryad Arbor"]);
         let card = grant(&mut s, "Dryad Arbor");
         assert!(!offers_activation(&s, card));
+    }
+
+    /// CR 602.2b, 601.2b: embalming a card with monocolored hybrid symbols
+    /// (`{2/G}{2/G}`) announces each symbol before pricing and payment.
+    #[test]
+    fn embalm_announces_monocolored_hybrid_symbols() {
+        use crate::support::{
+            game::five_color_unfunded_setup,
+            inspect::{assert_choice_contract, mode_labels},
+            play::{activate_card, choose_mode, pay_rest},
+        };
+        use managym::agent::action::ActionSpaceKind;
+
+        // Two Plains cannot pay {2/G}{2/G}.
+        let mut s = five_color_unfunded_setup(&["Cursecloth Wrappings", "Wildgrowth Archaic"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let card = grant(&mut s, "Wildgrowth Archaic");
+        assert!(!offers_activation(&s, card));
+
+        // Two Forests pay {G}{G} with no ambiguous hybrid choice.
+        let mut s = five_color_unfunded_setup(&["Cursecloth Wrappings", "Wildgrowth Archaic"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        let card = grant(&mut s, "Wildgrowth Archaic");
+        assert!(offers_activation(&s, card));
+        activate_card(&mut s, card, 0);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Wildgrowth Archaic")
+                .len(),
+            1
+        );
+        assert_eq!(s.untapped_permanents_named(0, "Forest"), 0);
+
+        // Two Forests + two Plains make both {G} and {2} legal for the first
+        // {2/G}; choosing {2} forces {G} for the second, spending three lands.
+        let mut s = five_color_unfunded_setup(&["Cursecloth Wrappings", "Wildgrowth Archaic"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Forest");
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let card = grant(&mut s, "Wildgrowth Archaic");
+        activate_card(&mut s, card, 0);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_choice_contract(&s);
+        assert_eq!(
+            mode_labels(&s),
+            ["Choose {G} for {2/G}", "Choose {2} for {2/G}"]
+        );
+        choose_mode(&mut s, 1);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Wildgrowth Archaic")
+                .len(),
+            1
+        );
+        assert_eq!(
+            s.untapped_permanents_named(0, "Forest") + s.untapped_permanents_named(0, "Plains"),
+            1
+        );
+
+        // Producing mana manually mid-payment (e.g. from a multi-color land)
+        // finishes automatic payment cleanly without underflow.
+        let mut s = five_color_unfunded_setup(&[
+            "Cursecloth Wrappings",
+            "Wildgrowth Archaic",
+            "Nomad Outpost",
+        ]);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let outpost = s.force_permanent_on_battlefield(0, "Nomad Outpost");
+        let card = grant(&mut s, "Wildgrowth Archaic");
+        activate_card(&mut s, card, 0);
+        // Only {2}{2} is payable without green, so hybrid announcements skip
+        // directly to payment.
+        activate(&mut s, outpost, 0);
+        choose_mode(&mut s, 2); // Add {B}
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Wildgrowth Archaic")
+                .len(),
+            1
+        );
     }
 }
 
@@ -7298,7 +7391,10 @@ fn hand_size(s: &Scenario) -> usize {
 
 fn each(zones: &[ZoneType]) -> ObjectSelector {
     ObjectSelector::Each {
-        clause: ObjectClause::new(ZoneSet::of(zones), CardPredicate::creature()),
+        clause: Box::new(ObjectClause::new(
+            ZoneSet::of(zones),
+            CardPredicate::creature(),
+        )),
         controller: None,
         except: None,
         max_mana_value: None,
@@ -9213,4 +9309,82 @@ fn waxen_shapethief_may_enter_as_your_artifact() {
         .filter(|p| s.game().state[p.object].name == "Air Response Unit")
         .count();
     assert_eq!(copies, 2);
+}
+
+/// CR 701.9a: Greasewrench's two cards are one discard event of two cards,
+/// even when a replacement exiles them, and declining discards nothing.
+#[test]
+fn greasewrench_goblin_discards_two_cards_in_one_event() {
+    use crate::support::{
+        game::{
+            clear_hand, five_color_unfunded_setup, force_new_card_in_hand, put_onto_battlefield,
+        },
+        inspect::{hand, stack_text},
+        play::{activate, choose, resolve_top, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+    for (discard, exiled) in [(true, false), (true, true), (false, false)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Greasewrench Goblin",
+            "Tinybones, Pocket Nuisance",
+            "Necrodominance",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+        if exiled {
+            s.force_permanent_on_battlefield(0, "Necrodominance");
+        }
+        let goblin = put_onto_battlefield(&mut s, 0, "Greasewrench Goblin");
+        clear_hand(&mut s, 0);
+        let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let second = force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2R");
+        activate(&mut s, goblin, 0);
+        assert!(stack_text(&s).contains("Discard the chosen cards"));
+        resolve_top(&mut s);
+        if discard {
+            select_card(&mut s, first);
+            select_card(&mut s, second);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.turn.history[0].cards_discarded,
+            if discard { 2 } else { 0 }
+        );
+        assert_eq!(s.life(1), if discard { 19 } else { 20 });
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert_eq!(zone_of(&s, first) == Some(ZoneType::Hand), !discard);
+    }
+}
+
+/// CR 701.9a: Kickoff's discard is seen by discard triggers and turn history.
+#[test]
+fn kickoff_celebrations_discard_is_a_discard() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::{hand, stack_text},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&[
+        "Kickoff Celebrations",
+        "Tinybones, Pocket Nuisance",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+    clear_hand(&mut s, 0);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Kickoff Celebrations");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(stack_text(&s).contains("Discard the chosen cards"));
+    resolve_top(&mut s);
+    select_card(&mut s, fodder);
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
+    assert_eq!(s.life(1), 19);
+    assert_eq!(hand(&s, 0).len(), 2);
 }

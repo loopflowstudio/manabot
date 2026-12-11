@@ -246,26 +246,31 @@ def test_search_exit_blends_ema_on_the_forked_ema_clock(
             1
         ],
     )
-    checks = 0
+    error_policy = ex.self_play.game_errors
+    assert error_policy is not None
 
-    def bounded() -> None:
-        nonlocal checks
-        checks += 1
-        assert checks < 2000, "fixture should finish its quota and drain"
+    def record_attempt(state: GameErrorState, attempt: GameAttempt) -> GameErrorState:
+        next_state = settle(state, attempt, error_policy)
+        assert next_state.attempted <= ex.search_streams, (
+            "fixture should finish its quota and drain"
+        )
+        return next_state
 
     counts = Counts(ema_update_offset=1000)
     with device_settings(ex.self_play):
         learner, ema = create(ex.self_play, seed=17)
-        exit_loop.search_exit_step(
+        row, _ = exit_loop.search_exit_step(
             ex,
             learner,
             ema,
             counts,
             np.random.default_rng(79101),
             seed=4,
-            check=bounded,
+            check=lambda: None,
             game_errors=GameErrorState(),
+            record_attempt=record_attempt,
         )
+    assert row["exit/games"] == ex.search_streams
     assert decays == [0.99]
     assert counts.updates == 1 and counts.ema_updates() == 1001
 
@@ -281,19 +286,16 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
     sample_root = exit_loop.search_root
     calls: list[int] = []
     attempted = 0
-    checks = 0
     attempts: list[GameAttempt] = []
     error_policy = base.game_errors
     assert error_policy is not None
 
     def record_attempt(state: GameErrorState, attempt: GameAttempt) -> GameErrorState:
         attempts.append(attempt)
+        assert len(attempts) <= ex.search_streams, (
+            "fixture should finish its quota and drain"
+        )
         return settle(state, attempt, error_policy)
-
-    def bounded() -> None:
-        nonlocal checks
-        checks += 1
-        assert checks < 2000, "fixture should finish its quota and drain"
 
     def sometimes_unavailable(*args, **kwargs):
         nonlocal attempted
@@ -321,7 +323,12 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         learner, ema = create(base, seed=17)
         assert isinstance(learner.agent, ActorCritic)
         collection = exit_loop.collect_search_targets(
-            ex, learner, rng, seed=4, check=bounded, record_attempt=record_attempt
+            ex,
+            learner,
+            rng,
+            seed=4,
+            check=lambda: None,
+            record_attempt=record_attempt,
         )
         assert max(calls) == 2
         assert collection.fallbacks == 1

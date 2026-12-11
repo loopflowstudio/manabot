@@ -66,6 +66,7 @@ from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.belief.deck_hypothesis import DeckBeliefTraining
 from manabot.belief.hand_prediction import HandBeliefTraining
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, policy_input_mismatch
@@ -147,6 +148,7 @@ from manabot.training.state.continuation import (
     export_continuation,
     restore_continuation,
     restore_host_rng,
+    resume_decisions,
     resume_observation,
 )
 from manabot.training.state.game_errors import (
@@ -236,8 +238,20 @@ class SelfPlay(BaseModel):
     match: MatchConfig | None = None
     deck_source: UniformDecks | None = None
     deck_schedule: DeckSchedule | None = None
-    observation: ObservationConfig = ObservationConfig()
     scene: SceneConfig | None = None
+    # v11 runs record `observation`; Scene runs record `decisions`.
+    observation: ObservationConfig | None = Field(
+        default_factory=lambda data: (
+            ObservationConfig() if data.get("scene") is None else None
+        ),
+        exclude_if=lambda value: value is None,
+    )
+    decisions: DecisionSettings | None = Field(
+        default_factory=lambda data: (
+            None if data.get("scene") is None else DecisionSettings()
+        ),
+        exclude_if=lambda value: value is None,
+    )
     model: ModelConfig | None = Field(
         default_factory=lambda data: ModelConfig() if data["scene"] is None else None,
     )
@@ -295,6 +309,24 @@ class SelfPlay(BaseModel):
                 if key not in ("bucketed_shapes", "live_tokens")
             }
         return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def scene_decisions(cls, data: Any) -> Any:
+        # compatibility: remove in 0.4.0 (retire-v11-flat)
+        # Scene runs were given, and recorded, their decisions as `observation`.
+        if (
+            not isinstance(data, dict)
+            or data.get("scene") is None
+            or data.get("observation") is None
+        ):
+            return data
+        if data.get("decisions") is not None:
+            raise ValueError("Scene takes decisions, not observation")
+        return data | {
+            "decisions": DecisionSettings.for_scene(data["observation"]),
+            "observation": None,
+        }
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
@@ -375,29 +407,36 @@ class SelfPlay(BaseModel):
                 raise ValueError(
                     "a deck source requires the complete world policy vocabulary"
                 )
-        if (
-            model is not None
-            and model.recent_events
-            and (model.world is None or not 1 <= self.observation.max_events <= 32)
-        ):
-            raise ValueError("recent events require a world and 1..32 event rows")
-        memory = (
-            self.observation.max_decision_records,
-            self.observation.max_decision_reference_details,
-            self.observation.max_decision_references,
-            self.observation.max_decision_members,
-        )
-        if model is not None and model.decision_memory != "none" and not all(memory):
-            raise ValueError("decision memory requires all four decision capacities")
-        if memory[0] and None in (
-            self.collection_rows,
-            self.bootstrap_rows,
-            self.learner_rows,
-        ):
-            raise ValueError(
-                "decision-memory collection requires explicit collection_rows, "
-                "bootstrap_rows and learner_rows"
+        if model is None:
+            if self.observation is not None or self.decisions is None:
+                raise ValueError("Scene takes decisions, not observation")
+        else:
+            observation = self.observation
+            if observation is None or self.decisions is not None:
+                raise ValueError("v11 takes observation, not decisions")
+            if model.recent_events and (
+                model.world is None or not 1 <= observation.max_events <= 32
+            ):
+                raise ValueError("recent events require a world and 1..32 event rows")
+            memory = (
+                observation.max_decision_records,
+                observation.max_decision_reference_details,
+                observation.max_decision_references,
+                observation.max_decision_members,
             )
+            if model.decision_memory != "none" and not all(memory):
+                raise ValueError(
+                    "decision memory requires all four decision capacities"
+                )
+            if memory[0] and None in (
+                self.collection_rows,
+                self.bootstrap_rows,
+                self.learner_rows,
+            ):
+                raise ValueError(
+                    "decision-memory collection requires explicit collection_rows, "
+                    "bootstrap_rows and learner_rows"
+                )
         if self.learner_transitions is not None and (
             not isinstance(self.learning, DampedPolicyLearning)
             or self.learning.decision_schedule is None
@@ -441,12 +480,11 @@ class SelfPlay(BaseModel):
         if self.scene is not None:
             if self.deck_belief is not None or self.hand_belief is not None:
                 raise ValueError("Scene training has no belief co-training")
-            SceneSpace.from_config(self.observation, card_frames=self.scene.card_frames)
         else:
             assert model is not None
             if self.hand_belief is not None:
                 self.hand_belief.encoder_config(model)
-            self.observation = self.observation.model_copy(
+            self.observation = self.v11_observation.model_copy(
                 update={"policy_history_version": int(model.recent_events)}
             )
         return self
@@ -455,6 +493,16 @@ class SelfPlay(BaseModel):
     def v11_model(self) -> ModelConfig:
         assert self.model is not None
         return self.model
+
+    @property
+    def v11_observation(self) -> ObservationConfig:
+        assert self.observation is not None
+        return self.observation
+
+    @property
+    def scene_space(self) -> SceneSpace:
+        assert self.scene is not None and self.decisions is not None
+        return SceneSpace(self.decisions, self.scene.card_frames)
 
 
 def root_match(settings: SelfPlay) -> MatchConfig:
@@ -539,11 +587,9 @@ def self_play_collector(
         snapshot_bank = SnapshotBank(settings.snapshot, scorer=snapshot_scorer)
     schedule = settings.deck_schedule
     collector = open_weighted_collector(
-        SceneSpace.from_config(
-            settings.observation, card_frames=settings.scene.card_frames
-        )
+        settings.scene_space
         if settings.scene is not None
-        else ObservationSpace(settings.observation),
+        else ObservationSpace(settings.v11_observation),
         Match(root_match(settings)),
         Reward(RewardConfig()),
         num_envs=settings.streams,
@@ -761,9 +807,7 @@ def create(
     agent: ActorCritic | ScenePolicy
     source = fork.checkpoint if fork is not None else settings.pretrained
     if settings.scene is not None:
-        space = SceneSpace.from_config(
-            settings.observation, card_frames=settings.scene.card_frames
-        )
+        space = settings.scene_space
         seed_torch(seed)
         try:
             if isinstance(source, Path):
@@ -782,7 +826,7 @@ def create(
                 raise
             raise learner_fork_error(fork.source, error) from error
     else:
-        space = ObservationSpace(settings.observation)
+        space = ObservationSpace(settings.v11_observation)
         assert source is None or isinstance(source, (Path, PolicyCheckpoint))
         published = (
             load_published_policy(settings, space, role="pretrained", source=source)
@@ -1223,7 +1267,8 @@ def step(
     counts.optimizer_exposures += metrics.get("optimizer_exposures", 0)
     probe: dict[str, float | int] = {}
     every = settings.run_settings.combat_probe_every
-    if every and counts.updates % every == 0:
+    # The probe edits v11 observation columns.
+    if settings.scene is None and every and counts.updates % every == 0:
         with collector.operation("combat_probe"), learner.forward_precision():
             started = perf_counter()
             probe = combat_probe(
@@ -1523,10 +1568,13 @@ def resume_training(
             resume_model(
                 ModelConfig.from_checkpoint(admitted["model"]), settings.v11_model
             )
-        resume_observation(
-            ObservationConfig.from_checkpoint(admitted["observation"]),
-            settings.observation,
-        )
+        if settings.decisions is None:
+            resume_observation(
+                ObservationConfig.from_checkpoint(admitted["observation"]),
+                settings.v11_observation,
+            )
+        else:
+            resume_decisions(admitted, settings.decisions)
         resume_learning(admitted["learning"], learning)
         resume_setup(
             admission.inputs,

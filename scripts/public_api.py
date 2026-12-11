@@ -155,7 +155,9 @@ def callable_symbol(
 
 def python_class(cls: type) -> Symbol:
     if f"{cls.__module__}.{cls.__qualname__}" in OPAQUE_TYPES:
-        return Symbol(kind="opaque")
+        return Symbol(
+            kind="opaque", deprecated=bool(getattr(cls, "__deprecated__", False))
+        )
     members: dict[str, Symbol] = {}
     hooks: set[str] = set()
     if issubclass(cls, BaseModel):

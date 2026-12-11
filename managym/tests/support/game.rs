@@ -14,7 +14,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{Ability, ObjectSelector},
-        card::PrintedCharacteristics,
+        card::{PrintedCharacteristics, SourceQuality, StaticAbility},
         effect::{Affected, EffectDuration, Modification},
         game_object::{Object, ObjectId, PermanentId, PlayerId},
         mana::Mana,
@@ -545,6 +545,11 @@ pub fn until_end_of_turn(s: &mut Scenario, id: PermanentId, modification: Modifi
     );
 }
 
+/// The rule granting its holder protection from `quality` (CR 702.16).
+pub fn protection(quality: SourceQuality) -> Modification {
+    Modification::GrantStatic(Box::new(StaticAbility::Protection(quality)))
+}
+
 /// Record a continuous effect on a player.
 pub fn player_effect(
     s: &mut Scenario,
@@ -613,4 +618,13 @@ pub fn ur_lessons_setup() -> Scenario {
 /// Set a player's speed (CR 702.179b-c) through the engine's own write path.
 pub fn set_speed(s: &mut Scenario, player: usize, speed: u8) {
     s.game_mut().set_player_speed(PlayerId(player), speed);
+}
+
+/// Exile from the top of the library until `keep` cards are left.
+pub fn shorten_library(s: &mut Scenario, player: usize, keep: usize) {
+    while s.zone_size(player, ZoneType::Library) > keep {
+        let top = crate::inspect::library_top(s, player);
+        move_card(s, top, ZoneType::Exile);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
 }

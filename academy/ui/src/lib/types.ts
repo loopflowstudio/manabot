@@ -39,6 +39,8 @@ export interface CardState {
   counters?: Record<string, number>;
   /** The creature type an emblem was created with. */
   chosen_creature_type?: string | null;
+  /** Public continuous effects on it off the battlefield, such as a suspended creature's haste. */
+  effects?: ContinuousEffect[];
 }
 
 /** A public permission to play a card in its current zone; only set terms are present. */
@@ -59,6 +61,7 @@ export interface CastPermission {
   waterbend?: boolean;
   foretold?: boolean;
   flashback?: boolean;
+  harmonize?: boolean;
   follows_source_controller?: boolean;
   on_adventure?: boolean;
   /** This exact exiled copy stays prepared while linked to its source. */
@@ -136,7 +139,9 @@ export type PermanentRestriction =
   | 'cant_attack'
   | 'cant_become_untapped'
   | 'min_blockers'
-  | 'cant_have_counters_put_on_it';
+  | 'cant_have_counters_put_on_it'
+  | 'cant_be_sacrificed'
+  | 'cant_be_beamed_up';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -151,6 +156,8 @@ export interface PermanentState {
   /** Effective evergreen grants, keyed by keyword: granting permanent, effect timestamp, or counter. */
   keyword_grants?: Record<string, AbilityGrantView>;
   keyword_abilities?: KeywordAbilityView[];
+  /** Activated abilities still had after losing abilities (CR 613.1f). */
+  remaining_activated_abilities?: KeywordAbilityView[];
   attacks_despite_defender?: boolean;
   restrictions?: RestrictionView[];
   types?: CardTypes;
@@ -283,6 +290,7 @@ export interface PlayerTurnHistory {
   cards_left_graveyard?: number;
   cards_put_into_exile?: number;
   tokens_created?: number;
+  dilemmas_faced?: number;
   plus_one_counters_put_on_creatures?: number;
   counters_put_on_creatures?: number;
   searched_library?: boolean;
@@ -347,6 +355,8 @@ export interface PlayerState {
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
+  /** Additional upkeep steps still to come this turn. */
+  additional_upkeep_steps?: number;
   /** Additional end steps still to come this turn. */
   additional_end_steps?: number;
   /** Continuous effects on this player, in timestamp order. */
@@ -447,6 +457,8 @@ export interface StackEntryView {
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** The keyword whose alternative cost paid for the spell, such as `Harmonize`. */
+  cast_with?: string;
   /** The creature type chosen as the spell was cast. */
   chosen_creature_type?: string | null;
 }
@@ -474,6 +486,7 @@ export interface ScheduleView {
   resume_with?: number;
   current_combat?: CombatView;
   additional_combats: CombatView[];
+  additional_upkeep_steps?: number;
   additional_end_steps?: number;
 }
 

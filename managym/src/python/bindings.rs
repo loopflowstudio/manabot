@@ -1019,6 +1019,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
+    pub additional_upkeep_steps: u32,
+    #[pyo3(get, set)]
     pub additional_end_steps: u32,
     #[pyo3(get, set)]
     pub no_maximum_hand_size: bool,
@@ -1290,6 +1292,7 @@ impl From<PlayerData> for PyPlayer {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
@@ -1341,6 +1344,7 @@ impl From<PyPlayer> for PlayerData {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
@@ -1786,6 +1790,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub flashback: bool,
     #[pyo3(get)]
+    pub harmonize: bool,
+    #[pyo3(get)]
     pub on_adventure: bool,
     #[pyo3(get)]
     pub prepared: bool,
@@ -1827,6 +1833,7 @@ impl From<CastPermissionData> for PyCastPermission {
             foretold: value.foretold,
             follows_source_controller: value.follows_source_controller,
             flashback: value.flashback,
+            harmonize: value.harmonize,
             on_adventure: value.on_adventure,
             prepared: value.prepared,
             face_down: value.face_down,
@@ -2107,6 +2114,7 @@ impl PyPermanent {
             ValueChoice::BasicLandType(s) => format!("basic land type {s}"),
             ValueChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             ValueChoice::Number(number) => format!("number {number}"),
+            ValueChoice::AnchorWord(word) => word.clone(),
             // Never projected here: see `chosen_permanents`.
             ValueChoice::Objects(_) => "creatures".into(),
             ValueChoice::Parity(parity) => match parity {
@@ -2186,6 +2194,14 @@ impl PyPermanent {
     #[getter]
     fn protection_from(&self) -> Vec<String> {
         self.data.protection_from.clone()
+    }
+    #[getter]
+    fn remaining_activated_abilities(&self) -> Vec<String> {
+        self.data.remaining_activated_abilities.clone()
+    }
+    #[setter]
+    fn set_remaining_activated_abilities(&mut self, value: Vec<String>) {
+        self.data.remaining_activated_abilities = value;
     }
     #[getter]
     fn abilities_lost(&self) -> bool {
@@ -5006,8 +5022,12 @@ fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> 
 /// State in `obs` the policy input cannot represent, if any (see
 /// `observation_encoder::unrepresentable_state`); every encoder refuses it.
 #[pyfunction]
-fn unrepresentable_state(obs: PyObservation) -> Option<String> {
-    crate::agent::observation_encoder::unrepresentable_state(&Observation::from(obs))
+fn unrepresentable_state(py: Python<'_>, obs: PyObservation) -> PyResult<Option<String>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "unrepresentable_state")?;
+    Ok(crate::agent::observation_encoder::unrepresentable_state(
+        &Observation::from(obs),
+    ))
 }
 
 fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::AuthoredSetup> {
@@ -5132,8 +5152,10 @@ type RecordNameRow = (&'static str, String, i32, Option<u16>, Option<i32>);
 /// Every name the fact and shared-effect encoders hash; the token is the
 /// learning token card text uses for the same concept, or `None`.
 #[pyfunction]
-fn record_vocabulary() -> Vec<RecordNameRow> {
-    crate::agent::record_vocabulary::record_names()
+fn record_vocabulary(py: Python<'_>) -> PyResult<Vec<RecordNameRow>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "record_vocabulary")?;
+    Ok(crate::agent::record_vocabulary::record_names()
         .into_iter()
         .map(|name| {
             (
@@ -5144,7 +5166,7 @@ fn record_vocabulary() -> Vec<RecordNameRow> {
                 name.token.map(|(_, value)| value),
             )
         })
-        .collect()
+        .collect())
 }
 
 /// Runtime program tokens, as (kind, name, value).
@@ -5158,8 +5180,10 @@ fn runtime_tokens() -> Vec<(u16, String, i32)> {
 
 /// Decision-memory names and their stable hashes in the token namespace.
 #[pyfunction]
-fn decision_memory_names() -> Vec<(String, i32)> {
-    crate::agent::decision_memory::decision_memory_names()
+fn decision_memory_names(py: Python<'_>) -> PyResult<Vec<(String, i32)>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "decision_memory_names")?;
+    Ok(crate::agent::decision_memory::decision_memory_names())
 }
 
 /// The world pool by its public name (`"world"`, the only pool).
@@ -5290,7 +5314,7 @@ fn parse_continuation_frames_json(
     if frames.iter().enumerate().any(|(index, frame)| {
         !(1..=15).contains(&frame.kind)
             || (frame.kind == 15
-                && (!(1..=5).contains(&frame.decision)
+                && (!(1..=crate::agent::continuation::MAX_OPENING_CODE).contains(&frame.decision)
                     || frame.parent.is_some()
                     || !frame.mode.is_some_and(|mulligans| mulligans <= 7)
                     || (frame.decision == 4) != frame.active_clause.is_some()

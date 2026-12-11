@@ -7,10 +7,10 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, ContextRead,
+        effect_target_requirements, Ability, Actor, Aggregate, Condition, ContextRead,
         DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
         ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation,
-        TargetRequirement, TargetSpec, TriggerCondition, TurnStep, ValueNeeds,
+        TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
@@ -99,8 +99,12 @@ fn walk_values(
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
                 let bindings = match (parent, key.as_str()) {
+                    // Each recipient reads its own amount (CR 701.10b).
+                    ("ApplyContinuous", "modification") => Needs::RESOLUTION.union(Needs::AFFECTED),
                     // Ward's price is read by the ward trigger as it resolves.
                     (_, "Ward") => Needs::RESOLUTION,
+                    // A prevention's reflexive trigger reads "that much".
+                    ("PreventNext", "then") => Needs::RESOLUTION.union(Needs::TRIGGERING),
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
                         Needs::RESOLUTION
                     }
@@ -194,9 +198,10 @@ fn walk_values(
                                         || part.parse::<usize>().is_ok()
                                 })
                             },
-                        ) =>
+                        ) || path.contains("/activated_abilities/")
+                            && path.rsplit_once("/costs/").is_some() =>
                     {
-                        // CostComponent::for_cast reads only the announced X,
+                        // Announcement and payment read only the announced X,
                         // not arbitrary expressions that happen to depend on it.
                         if field != "X" {
                             found.push(child);
@@ -233,9 +238,16 @@ fn walk_values(
                         }
                         continue;
                     }
-                    "with_counter" if parent == "Move" => {
+                    "with_counters" if parent == "Move" => {
                         // EntryCounters serializes a computed count as (kind, count).
-                        (field.get(1).and_then(value_needs), "/1")
+                        for (index, entry) in field.as_array().into_iter().flatten().enumerate() {
+                            if let Some(needs) = entry.get(1).and_then(value_needs) {
+                                if !needs.fits(bindings) {
+                                    found.push(format!("{child}/{index}/1"));
+                                }
+                            }
+                        }
+                        continue;
                     }
                     _ => (None, ""),
                 };
@@ -365,7 +377,7 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
             player: managym::state::ability::PlayerSelector::target(
                 managym::state::ability::TargetSpec::opponent(),
             ),
-            predicate: CardPredicate::excluding(CardPredicate::namesake()),
+            predicate: Box::new(CardPredicate::excluding(CardPredicate::namesake())),
             optional: false,
         }]
         .into(),
@@ -415,7 +427,7 @@ fn cost_reduction_and_resolution_both_bind_the_source() {
         .when(condition.clone())
         .into()],
         spell_effects: vec![Effect::If {
-            condition,
+            condition: Box::new(condition),
             then: Vec::new(),
             otherwise: Vec::new(),
         }]
@@ -433,7 +445,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
         distinct_names: false,
         random: false,
         may: false,
-        predicate: CardPredicate::namesake(),
+        predicate: Box::new(CardPredicate::namesake()),
         min: 0,
         max: EffectValue::Fixed(1),
         max_total_mana_value: None,
@@ -546,6 +558,28 @@ fn every_multi_target_instruction_reads_all_its_targets() {
         .map(|definition| &definition.name)
         .collect();
     assert!(one_slot.is_empty(), "{one_slot:?}");
+}
+
+/// A `modal` activation is one bullet of a modal ability (CR 700.2a) written
+/// as its own row, so it needs a sibling bullet at the same cost, and no use
+/// limit: each row would count its own.
+#[test]
+fn modal_activations_are_sibling_rows_without_use_limits() {
+    for card in authored_definitions() {
+        let rows = &card.activated_abilities;
+        for row in rows.iter().filter(|row| row.modal) {
+            let siblings = rows.iter().filter(|other| {
+                other.modal && other.costs == row.costs && other.mana_cost == row.mana_cost
+            });
+            assert!(siblings.count() > 1, "{}: lone modal row", card.name);
+            let limits = &row.restrictions;
+            assert!(
+                !limits.once_each_turn && !limits.once_per_object(),
+                "{}: a use limit would apply to each bullet separately",
+                card.name
+            );
+        }
+    }
 }
 
 /// The rules read CR 605.1a (`is_mana_ability`); the payment engine reads what
@@ -664,6 +698,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
             ]
             .into(),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::This(clause(zone)),
                 exceptions: vec![],
                 additional_counters: None,
@@ -754,7 +789,9 @@ impl TargetAudit {
                 }
                 ReplacementEffect::ExileIfWouldDie { then, .. }
                 | ReplacementEffect::ModifyDamage {
-                    transform: DamageTransform::PreventAndRemoveCounters { then, .. },
+                    transform:
+                        DamageTransform::PreventAndRemoveCounters { then, .. }
+                        | DamageTransform::PreventNext { then },
                     ..
                 } => self.program(then, &path),
                 _ => {}
@@ -1012,7 +1049,9 @@ impl TargetAudit {
                     children("if_declined", if_declined);
                 }
                 Effect::ForEachTarget { effects }
+                | Effect::ChooseDamageSource { effects }
                 | Effect::ForPlayer { effects, .. }
+                | Effect::ForEachColor { effects }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
                 | Effect::ChooseValue { effects, .. }
@@ -1035,9 +1074,7 @@ impl TargetAudit {
                     }
                 }
                 Effect::OwnerPutsIntoLibrary { if_top, .. } => children("if_top", if_top),
-                Effect::MayCast(CastWindow { if_none_cast, .. }) => {
-                    children("if_none_cast", if_none_cast)
-                }
+                Effect::MayCast(window) => children("if_none_cast", &window.if_none_cast),
                 Effect::OptionalManaPaymentX { if_paid, .. } => children("if_paid", if_paid),
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
@@ -1095,7 +1132,7 @@ impl TargetAudit {
                 | Effect::Destroy { .. }
                 | Effect::Airbend { .. }
                 | Effect::AdditionalCombatPhase { .. }
-                | Effect::AdditionalEndStep
+                | Effect::AdditionalStep { .. }
                 | Effect::PayLifeBid { .. }
                 | Effect::NameAndExileFromTargetPlayer { .. }
                 | Effect::ExileNamed { .. }
@@ -1124,6 +1161,7 @@ impl TargetAudit {
                 | Effect::Counter { .. }
                 | Effect::DrawCards { .. }
                 | Effect::Connive { .. }
+                | Effect::Endure { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
@@ -1131,6 +1169,7 @@ impl TargetAudit {
                 | Effect::Attach { .. }
                 | Effect::DistributeCountersToTappedOpponentCreatures { .. }
                 | Effect::RestoreController(_)
+                | Effect::BindColor { .. }
                 | Effect::GainLife { .. }
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
@@ -1139,7 +1178,8 @@ impl TargetAudit {
                 | Effect::Surveil { .. }
                 | Effect::Proliferate
                 | Effect::AddCounterOfEachKind { .. }
-                | Effect::FlipCoin
+                | Effect::RememberChoice { .. }
+                | Effect::FlipCoins { .. }
                 | Effect::RevealLibraryTop
                 | Effect::PutTopCardsInHand { .. }
                 | Effect::CopyTriggeringObject
@@ -1157,6 +1197,7 @@ impl TargetAudit {
                 | Effect::ShuffleIntoLibrary { .. }
                 | Effect::RemoveCounters { .. }
                 | Effect::AddManaPerColor { .. }
+                | Effect::AddManaOfType { .. }
                 | Effect::AddSpellEntryCounters { .. }
                 | Effect::MoveCounters { .. }
                 | Effect::DealDamage { .. } => {}
@@ -1307,7 +1348,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
     let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());
     let exile_until = |effects| Effect::ExileUntil {
         player: PlayerSelector::You,
-        until: ExileStop::Card(CardPredicate::default()),
+        until: Box::new(ExileStop::Card(CardPredicate::default())),
         effects,
         linked: false,
     };
@@ -1348,7 +1389,7 @@ fn untargeted_exile_linked_owner_passes_the_target_audit() {
         &[Effect::ExileLinked {
             chooser: LinkedChooser::Owner,
             zone: ZoneType::Hand,
-            predicate: CardPredicate::nonland(),
+            predicate: Box::new(CardPredicate::nonland()),
             up_to: false,
             until: PlayDuration::WhileControllingSource,
             terms: Box::new(PlayTerms::default()),
@@ -1416,14 +1457,14 @@ fn rejects_invalid_target_provenance() {
         ..one.clone()
     };
     let clause = |effects| Effect::TargetClause {
-        requirement: one.clone(),
+        requirement: Box::new(one.clone()),
         effects,
     };
     let damage = |what| Effect::deal_damage(1, what);
     let cases = [
         (
             vec![Effect::If {
-                condition: Condition::Always,
+                condition: Box::new(Condition::Always),
                 then: vec![clause(vec![])],
                 otherwise: vec![],
             }],
@@ -1467,7 +1508,7 @@ fn rejects_invalid_target_provenance() {
         ),
         (
             vec![Effect::If {
-                condition: Condition::target_matches(CardPredicate::creature()),
+                condition: Box::new(Condition::target_matches(CardPredicate::creature())),
                 then: vec![damage(ObjectSelector::AllTargets)],
                 otherwise: vec![Effect::gain_life(EffectValue::TargetDivision)],
             }],
@@ -1476,7 +1517,7 @@ fn rejects_invalid_target_provenance() {
         ),
         (
             vec![Effect::If {
-                condition: Condition::AllTargetsLegal,
+                condition: Box::new(Condition::AllTargetsLegal),
                 then: vec![Effect::gain_life(1)],
                 otherwise: vec![],
             }],
@@ -1558,7 +1599,7 @@ fn rejects_invalid_target_provenance() {
     audit.program(
         &[Effect::CounterUnlessPays {
             what: ObjectSelector::target(TargetSpec::ability()),
-            cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+            cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
             x: None,
             exile_if: None,
             if_paid: Vec::new(),
@@ -1570,7 +1611,7 @@ fn rejects_invalid_target_provenance() {
     // forbids the nested trigger's explicit clause.
     audit.program(
         &[Effect::If {
-            condition: Condition::Always,
+            condition: Box::new(Condition::Always),
             then: vec![Effect::WhenYouDo {
                 x: None,
                 program: vec![clause(vec![damage(ObjectSelector::ClauseTarget(0))])].into(),
@@ -1591,7 +1632,7 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
     let program = Program::Modes(Modes {
         modes: vec![
             vec![Effect::TargetClause {
-                requirement: target.clone(),
+                requirement: Box::new(target.clone()),
                 effects: vec![damage.clone()],
             }],
             vec![damage],
@@ -1639,11 +1680,11 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
     let allowed = PrintedCharacteristics {
         name: "Witness".into(),
         spell_effects: vec![Effect::If {
-            condition: Condition::AnyOf(vec![
+            condition: Box::new(Condition::AnyOf(vec![
                 Condition::Kicked,
                 Condition::target_matches(CardPredicate::creature()),
                 compares_x.clone(),
-            ]),
+            ])),
             then: vec![Effect::discard()],
             otherwise: vec![],
         }]
@@ -1811,7 +1852,7 @@ fn value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_point
         misplaced_value_reads(&definition),
         [
             "/spell_effects/0/GainLife/amount",
-            "/spell_effects/1/Move/with_counter/1",
+            "/spell_effects/1/Move/with_counters/0/1",
             "/statics/0/CostModification/change/Reduce/amount/Generic",
             "/statics/1/Continuous/modifications/0/ModifyPt/toughness",
         ],
@@ -2063,10 +2104,18 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 _ => false,
             };
         }
+        if let Some(increase) = change.get("Increase") {
+            // A tax on a target is the spell's own, earned once.
+            let targeted = own
+                && matching
+                && increase.get("Generic").is_some()
+                && target.is_some_and(|target| target["Matching"].get("per").is_none());
+            return !own_ability
+                && (targeted || (target.is_none() && (own || spells || activated.is_some())));
+        }
         target.is_none()
             && !own_ability
-            && ((change.get("Increase").is_some() && (own || spells || activated.is_some()))
-                || (change.get("Loyalty").is_some() && activated.is_some() && !equip)
+            && ((change.get("Loyalty").is_some() && activated.is_some() && !equip)
                 || (equip
                     && change.get("Alternative").is_some_and(|mana| {
                         // The catalog uses one distinct alternative, a complete waiver.
@@ -2155,7 +2204,10 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
             .if_targets(CostTarget::Matching {
                 whose: Default::default(),
                 predicate: CardPredicate::creature(),
-                per_counter: None,
+                // A target tax is earned once, never per counter.
+                per: Some(managym::state::ability::ObjectProperty::Counters(
+                    managym::state::permanent::CounterKind::PlusOnePlusOne,
+                )),
             })
             .into()],
         activated_abilities: vec![ActivatedAbilityDefinition {
@@ -2185,7 +2237,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
         distinct_names: false,
         random: false,
         from,
-        predicate: CardPredicate::default(),
+        predicate: Box::new(CardPredicate::default()),
         max_total_mana_value: None,
         slots: Vec::new(),
         max_mana_value: None,
@@ -2246,13 +2298,13 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
     let declare = || ObjectSelector::target(creature());
     let it = || ObjectSelector::Target(None);
     let if_matches = |then| Effect::If {
-        condition: Condition::target_matches(CardPredicate::creature()),
+        condition: Box::new(Condition::target_matches(CardPredicate::creature())),
         then,
         otherwise: vec![],
     };
     let players_creatures = || {
         Effect::destroy(ObjectSelector::Each {
-            clause: ObjectClause::creature(),
+            clause: Box::new(ObjectClause::creature()),
             controller: Some(BoundController::TargetPlayer),
             except: None,
             max_mana_value: None,
@@ -2316,7 +2368,7 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
         ),
         (
             vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(creature()),
+                requirement: Box::new(TargetRequirement::one(creature())),
                 effects: vec![Effect::destroy(declare())],
             }],
             "a selector declares a spec beside TargetClause",
@@ -2373,6 +2425,66 @@ enum ModesReader {
     Trigger,
 }
 
+fn names_a_hand(selector: &ObjectSelector) -> bool {
+    match selector {
+        ObjectSelector::Zone(ZoneType::Hand)
+        | ObjectSelector::ZoneOf {
+            zone: ZoneType::Hand,
+            ..
+        } => true,
+        ObjectSelector::Matching { of, .. } => names_a_hand(of),
+        _ => false,
+    }
+}
+
+/// The instructions a selection from a hand runs over what was chosen, or
+/// none for any other node.
+fn hand_selection(effect: &Effect) -> Option<(&[Effect], &[Effect])> {
+    match effect {
+        Effect::SelectObjects {
+            from,
+            effects,
+            if_declined,
+            ..
+        } if names_a_hand(from) => Some((effects, if_declined)),
+        Effect::EachPlayerChooses { from, effects, .. } if names_a_hand(from) => {
+            Some((effects, &[]))
+        }
+        _ => None,
+    }
+}
+
+/// CR 701.9a — a card leaving a hand for a graveyard is discarded, and the
+/// discard verbs say so to every reader of the program. `DiscardCards` binds
+/// `CardsThisWay` and leaves `Moved` as it was.
+#[derive(Default)]
+struct ChosenFromHand {
+    discarded: bool,
+    moves_chosen_to_graveyard: bool,
+    reads_stale_moved: bool,
+}
+
+impl Visitor for ChosenFromHand {
+    fn node(&mut self, node: &dyn Any) {
+        match node.downcast_ref::<Effect>() {
+            Some(Effect::DiscardCards { .. }) => self.discarded = true,
+            Some(Effect::Move { what, to, .. }) => {
+                self.discarded = false;
+                self.moves_chosen_to_graveyard |= *to == ZoneType::Graveyard
+                    && matches!(what, ObjectSelector::Selected | ObjectSelector::Unselected);
+            }
+            Some(Effect::Sacrifice { .. }) => self.discarded = false,
+            _ => {}
+        }
+        let reads_moved = matches!(node.downcast_ref::<Condition>(), Some(Condition::Moved))
+            || matches!(
+                node.downcast_ref::<ObjectSelector>(),
+                Some(ObjectSelector::Moved)
+            );
+        self.reads_stale_moved |= self.discarded && reads_moved;
+    }
+}
+
 /// Authored fields the engine accepts and then ignores. A typed node is keyed
 /// by its address; the walk visits an owner before what it owns.
 #[derive(Default)]
@@ -2401,10 +2513,41 @@ impl SilentFields {
             }
         }
     }
+
+    fn hand_discards(&mut self, effect: &Effect) {
+        if let Effect::Move {
+            what,
+            to: ZoneType::Graveyard,
+            ..
+        } = effect
+        {
+            if names_a_hand(what) {
+                self.findings.push("Move spells a hand discard".into());
+            }
+        }
+        let Some((effects, if_declined)) = hand_selection(effect) else {
+            return;
+        };
+        for branch in [effects, if_declined] {
+            let mut chosen = ChosenFromHand::default();
+            for effect in branch {
+                effect.walk(&mut chosen);
+            }
+            if chosen.moves_chosen_to_graveyard {
+                self.findings.push("Move spells a hand discard".into());
+            }
+            if chosen.reads_stale_moved {
+                self.findings.push("Moved never names a discard".into());
+            }
+        }
+    }
 }
 
 impl Visitor for SilentFields {
     fn node(&mut self, node: &dyn Any) {
+        if let Some(effect) = node.downcast_ref::<Effect>() {
+            self.hand_discards(effect);
+        }
         if let Some(face) = node.downcast_ref::<PrintedCharacteristics>() {
             if let Some(rule) = face.spell_modes() {
                 self.modes.insert(rule, ModesReader::Spell);
@@ -2455,6 +2598,53 @@ fn authored_programs_set_only_fields_the_engine_reads() {
         })
         .collect();
     assert!(findings.is_empty(), "{}", findings.join("\n"));
+}
+
+#[test]
+fn rejects_hand_to_graveyard_move_discards() {
+    let found = |effect: Effect| {
+        let mut definition = PrintedCharacteristics::default();
+        definition.spell_effects = vec![effect].into();
+        silent_fields(&definition)
+    };
+    let from_hand = |effects| {
+        Effect::select_cards(
+            ObjectSelector::Zone(ZoneType::Hand),
+            CardPredicate::default(),
+            0,
+            EffectValue::Fixed(1),
+            effects,
+            Vec::new(),
+        )
+    };
+    let bin = |what| Effect::move_to(what, ZoneType::Graveyard);
+    let discard = Effect::DiscardCards {
+        what: ObjectSelector::Selected,
+    };
+
+    for effect in [
+        from_hand(vec![bin(ObjectSelector::Selected)]),
+        from_hand(vec![Effect::if_you_do(vec![bin(ObjectSelector::Selected)])]),
+        bin(ObjectSelector::Zone(ZoneType::Hand)),
+    ] {
+        assert_eq!(found(effect), ["Move spells a hand discard"]);
+    }
+    for read in [
+        Effect::if_you_do(Vec::new()),
+        Effect::draw_cards(ObjectSelector::Moved.count()),
+    ] {
+        assert_eq!(
+            found(from_hand(vec![discard.clone(), read])),
+            ["Moved never names a discard"]
+        );
+    }
+    for effect in [
+        Effect::may_discard(1, vec![Effect::gain_life(1)]),
+        Effect::discard_draw(2, 1),
+        Effect::discard_at_random(ObjectSelector::Zone(ZoneType::Hand), 1),
+    ] {
+        assert_eq!(found(effect), Vec::<String>::new());
+    }
 }
 
 #[test]
@@ -2563,48 +2753,75 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
     (
         4,
         &[
+            "Avenger of the Fallen",
             "Biolume Egg",
+            "Blastoneuron",
+            "Bone-Cairn Butcher",
             "Charming Prince",
             "Chrome Dome",
             "Cityscape Leveler",
             "Conciliator's Duelist",
+            "D-7 Battle Cruiser",
+            "Dalkovan Encampment",
+            "Dalkovan Packbeasts",
+            "Devastating Onslaught",
+            "Dominion Infiltration",
+            "Dragonback Lancer",
             "Elrond, Moon-Reader",
             "Ennis, Debate Moderator",
             "Explosive Getaway",
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
+            "Ghost of Illyria",
+            "Gray and Adira, Forever Joined",
             "Hide on the Ceiling",
             "Koya, Death from Above",
             "Kykar, Zephyr Awakener",
+            "L'Rell, Fierce Visionary",
             "Manaform Hellkite",
             "Meek Attack",
             "Mimic Vat",
             "Morningtide's Light",
+            "Mystifying Maze",
+            "Nightblade Brigade",
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
             "Push the Limit",
             "Random Encounter",
+            "Reigning Victor",
             "Roll-Roll-Roll-Roll",
             "Roll-Roll-Roll-Roll",
             "Roll-Roll-Roll-Roll",
             "Roll-Roll-Roll-Roll",
             "S.H.I.E.L.D. Flying Car",
+            "Salt Road Skirmish",
+            "Shock Brigade",
             "Splinter Twin",
+            "Stadium Headliner",
             "Systems Override",
+            "Tasha Yar, Out of Time",
+            "Test of Priorities",
             "The Fire Crystal",
             "Unexpected Request",
+            "Venerated Stormsinger",
             "Vindictive Triumph",
+            "Voice of Victory",
+            "War Effort",
             "Wiccan, Rising Magician",
+            "Zurgo's Vanguard",
+            "Zurgo, Thunder's Decree",
         ],
     ),
     (
         5,
         &[
             "Ether",
+            "Flamehold Grappler",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
+            "Rediscover the Way",
             "Rimefire Torque",
             "Summon: Brynhildr",
             "Summon: Brynhildr",
@@ -2633,13 +2850,16 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Esper Terra",
             "Esper Terra",
             "Foggy Swamp Visions",
+            "Mardu Siegebreaker",
         ],
     ),
     (
         8,
         &[
+            "All-Out Assault",
             "Captain Howler, Sea Scourge",
             "Casey Jones, Vigilante",
+            "Dalkovan Encampment",
             "Dorothea's Retribution",
             "Dorothea, Vengeful Victim",
             "Flitterwing Nuisance",
@@ -2658,6 +2878,9 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Summon: Leviathan",
             "The Clone Saga",
             "The Last Ronin",
+            "The Naked Time",
+            "Thunder of Unity",
+            "Thunder of Unity",
             "Wall of Tears",
         ],
     ),

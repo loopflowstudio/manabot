@@ -392,7 +392,11 @@ def test_concatenate_complete_games(
     assert_worker_rows(agent, merged, (first, second))
 
 
-@pytest.mark.filterwarnings("error::DeprecationWarning")
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@pytest.mark.filterwarnings(
+    "error::DeprecationWarning",
+    "ignore:.*the v11 flat policy input is removed:DeprecationWarning",
+)
 def test_rectangular_batch_view_preserves_seats_and_bootstrap_credit() -> None:
     torch.set_num_threads(1)
     space = ObservationSpace(ObservationConfig(max_actions=64))

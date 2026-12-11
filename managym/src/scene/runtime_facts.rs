@@ -172,6 +172,12 @@ pub(super) fn player_programs(
                 (combat.attackers.is_some() || combat.follows_main()).then_some(combat)
             }),
         )?;
+        if turn.additional_upkeep_steps > 0 {
+            programs.push(fact(
+                TextTerm::AdditionalUpkeepSteps,
+                number(turn.additional_upkeep_steps as i32),
+            ));
+        }
         if turn.additional_end_steps > 0 {
             programs.push(fact(
                 TextTerm::AdditionalEndSteps,
@@ -275,6 +281,7 @@ fn player_history(
     count!(CardsLeftGraveyard);
     count!(CardsPutIntoExile);
     count!(TokensCreated);
+    count!(DilemmasFaced);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [
@@ -368,6 +375,7 @@ pub(super) fn permanent_programs(
                     PermanentHistoryFlag::DealtCombat => TextTerm::DealtCombatDamage,
                     PermanentHistoryFlag::DealtThisTurn => TextTerm::HasDealtDamageThisTurn,
                     PermanentHistoryFlag::TappedThisTurn => TextTerm::TappedThisTurn,
+                    PermanentHistoryFlag::DealtDamage => TextTerm::HasDealtDamage,
                 };
                 programs.push(vec![term.word()]);
             }
@@ -454,7 +462,8 @@ pub(super) fn permanent_programs(
                     .triggered_abilities
                     .iter()
                     .find(|trigger| {
-                        trigger.acquired == Some(grant) && trigger.ability_index == index
+                        trigger.acquired.is_some_and(|held| held.key == grant)
+                            && trigger.slot == index
                     })
                     .map(|trigger| &trigger.ability),
             };

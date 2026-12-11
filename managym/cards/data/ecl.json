@@ -1097,7 +1097,7 @@
               "mana_value": {
                 "TotalAtMost": {"value": "TurnHistory", "who": "You", "count": "LifeGained"}
               },
-              "free": true
+              "cost": "WithoutPayingManaCost"
             }
           ]
         }
@@ -3246,7 +3246,7 @@
                   "what": "This",
                   "to": "Battlefield",
                   "under": "Owner",
-                  "with_counter": {"kind": "minus_one_minus_one"}
+                  "with_counters": [{"kind": "minus_one_minus_one"}]
                 }
               ]
             }
@@ -4124,12 +4124,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 1}
               ]
             }
           ]
@@ -4938,7 +4934,7 @@
             {
               "effect": "MayCast",
               "from": {"ExiledWithCounter": {"counter": "dream", "owner": "You"}},
-              "free": true
+              "cost": "WithoutPayingManaCost"
             }
           ]
         }
@@ -6797,7 +6793,13 @@
             "expiry": "Never",
             "remember": "Moved",
             "program": [
-              {"effect": "Move", "what": "Remembered", "to": "Battlefield", "tapped": true}
+              {
+                "effect": "Move",
+                "what": "Remembered",
+                "to": "Battlefield",
+                "tapped": true,
+                "under": "Owner"
+              }
             ]
           }
         ]
@@ -7801,7 +7803,7 @@
                             "what": "This",
                             "to": "Battlefield",
                             "under": "Owner",
-                            "with_counter": {"kind": "minus_one_minus_one"}
+                            "with_counters": [{"kind": "minus_one_minus_one"}]
                           }
                         ]
                       }
@@ -10126,8 +10128,8 @@
         "from": {"Zone": "Hand"},
         "max": 1,
         "effects": [
-          {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-          {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 1}]}
+          {"effect": "DiscardCards", "what": "Selected"},
+          {"effect": "DrawCards", "count": 1}
         ]
       }
     ],

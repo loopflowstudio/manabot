@@ -458,7 +458,7 @@ class Config(tla_trophy.Config):
 
 def train(config: Config) -> None:
     if config.arm == "flat-full":
-        tla_trophy.train_settings(tla_trophy.settings(config), config)
+        tla_trophy.train_settings(tla_trophy.settings(config, scene=None), config)
         return
 
     pools = playable("train")
@@ -489,7 +489,9 @@ def train(config: Config) -> None:
             decklists="closed",
             sampling="uniform-independent-v1",
         )
-    settings = tla_trophy.settings(config, deck_source=source, deck_schedule=schedule)
+    settings = tla_trophy.settings(
+        config, scene=None, deck_source=source, deck_schedule=schedule
+    )
     admit_execution(settings.device)
     with track(clocks=CLOCKS, config=config) as run:
         if audit:
@@ -522,6 +524,7 @@ def training_jobs(
             smoke=tla_trophy.smoke_config(Config, arm=arm),
             revision=revision,
             seeds=SEEDS,
+            resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
         )
         for arm in ARMS
     ]

@@ -650,7 +650,8 @@ mod tests {
             branch.advance_event_batch(&mut batch, None),
             BatchProgress::Complete { .. }
         ));
-        assert!(batch.events[0].applied.is_empty());
+        // Only the shield counter itself replaced the destruction.
+        assert_eq!(batch.events[0].applied.len(), 1);
 
         let before = checkpoint(&game).unwrap();
         let checked = check_replacements(&game, 1).unwrap();
@@ -832,6 +833,7 @@ mod tests {
         game.state[villager].replacement_effects.extend([
             ReplacementEffect::enters_tapped(),
             ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
@@ -891,6 +893,7 @@ mod tests {
             game.state[source]
                 .replacement_effects
                 .push(ReplacementEffect::EntersAsCopy {
+                    tapped: false,
                     on: EntryCopyScope::This(ObjectClause::creature()),
                     exceptions: Vec::new(),
                     additional_counters: None,

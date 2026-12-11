@@ -504,6 +504,26 @@ fn match_state_hash_distinguishes_graveyard_arrival_origins() {
 }
 
 #[test]
+fn retained_links_are_outside_serialized_copy_effects() {
+    use managym::state::{ability::AbilitySet, effect::CopyEffect};
+
+    let plain = CopyEffect {
+        of: CardDefId(7),
+        exceptions: Vec::new(),
+        linked_sets: Vec::new(),
+    };
+    let linked = CopyEffect {
+        linked_sets: vec![(0, AbilitySet::Printed(CardDefId(7)))],
+        ..plain.clone()
+    };
+    assert_ne!(plain, linked);
+    assert_eq!(
+        serde_json::to_value(&plain).unwrap(),
+        serde_json::to_value(&linked).unwrap()
+    );
+}
+
+#[test]
 fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     use managym::{
         flow::trigger::{PendingTrigger, TriggerId},
@@ -634,12 +654,15 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     let acquired_eff = EffectiveTrigger {
         inherited_from: None,
         origin: AbilityOrigin::Permanent(PermanentId(2)),
-        acquired: Some(key),
-        ability_index: 3,
+        acquired: Some(AbilityGrant {
+            key,
+            attachment: None,
+        }),
+        slot: 3,
         ability: once_ability,
         program: false,
     };
     let eff_json = serde_json::to_value(&acquired_eff).unwrap();
     assert!(eff_json.get("acquired").is_none());
-    assert!(eff_json.get("ability_index").is_none());
+    assert!(eff_json.get("slot").is_none());
 }

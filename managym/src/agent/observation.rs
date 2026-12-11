@@ -4,9 +4,10 @@ use permanent::{Detail, ScalarDetail};
 
 use crate::cards::names::NameOption;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
+use crate::permanent_details::{activation_label, remaining_activations};
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
-use crate::state::permission::LeaveStack;
+use crate::state::permission::{LeaveStack, PlayKeyword};
 use crate::{
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     agent::observation_encoder::representable,
@@ -22,7 +23,10 @@ use crate::{
     },
     state::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
-        card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
+        card::{
+            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, ReplacementEffect,
+            Restriction,
+        },
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target, Timestamp},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
@@ -159,8 +163,12 @@ pub struct PlayerData {
     /// player's row (CR 500.8).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
+    /// Additional upkeep steps still to come this turn, on the active player's
+    /// row (CR 500.9).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_upkeep_steps: u32,
     /// Additional end steps still to come this turn, on the active player's
-    /// row (CR 500.8).
+    /// row (CR 500.9).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_end_steps: u32,
     /// Continuous effects on this player, in timestamp order.
@@ -277,6 +285,8 @@ pub struct CastPermissionData {
     pub follows_source_controller: bool,
     #[serde(default)]
     pub flashback: bool,
+    #[serde(default)]
+    pub harmonize: bool,
     /// Permanent sustaining this permission.
     #[serde(default)]
     pub source_permanent_id: Option<i32>,
@@ -636,9 +646,9 @@ impl StackObjectData {
     }
 }
 
-/// One continuous-effect record (`state::effect`) affecting a player or
-/// permanent, as its holder's `effects` list shows it. Every record from a
-/// resolved spell or ability is public.
+/// One continuous effect affecting a player or permanent, as its holder's
+/// `effects` list shows it: a `state::effect` record from a resolved spell or
+/// ability, or a player's protection from a functioning static. All are public.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContinuousEffectData {
@@ -723,7 +733,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 89] = [
+pub const MODIFICATION_NAMES: [&str; 92] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -757,7 +767,6 @@ pub const MODIFICATION_NAMES: [&str; 89] = [
     "NextCreatureCastFlash",
     "Skip",
     "LifeTotalCantChange",
-    "ProtectionFromEverything",
     "Control",
     "HasAbilitiesOfSource",
     "Saddled",
@@ -777,7 +786,6 @@ pub const MODIFICATION_NAMES: [&str; 89] = [
     "CantCast",
     "EntersWithCounters",
     "CantActivatePowerUp",
-    "ProtectionFromOpponents",
     "LoseLandTypes",
     "CantBecomeUntapped",
     Restriction::CantActivateNonmanaAbilities.name(),
@@ -811,8 +819,13 @@ pub const MODIFICATION_NAMES: [&str; 89] = [
     "SpendAnyManaToCast",
     Restriction::CantBeAttacked.name(),
     Restriction::CantHaveCountersPutOnIt.name(),
+    Restriction::CantBeSacrificed.name(),
     "CantDraw",
     "ExileOnResolve",
+    Restriction::CantBeBeamedUp.name(),
+    "Regenerate",
+    "CantCastMoreThan",
+    "ModifyCounters",
 ];
 
 impl ContinuousEffectData {
@@ -823,10 +836,25 @@ impl ContinuousEffectData {
             effect.source,
             effect.timestamp.0 as i32,
         );
-        if let (Modification::StateBasedActionDoesntApply(action), Affected::Object(_)) =
-            (&effect.modification, effect.affected)
+        if matches!(
+            effect.modification,
+            Modification::StateBasedActionDoesntApply(_)
+        ) && matches!(effect.affected, Affected::Object(_))
         {
-            data.description = Some(format!("{action:?} does not apply to this permanent"));
+            data.describe(
+                &effect.modification,
+                &crate::state::ability::ObjectSelector::This,
+            );
+        }
+        // A player's granted static is described by its holder, not as a
+        // permanent's ("This").
+        if matches!(effect.affected, Affected::Player(_))
+            && matches!(effect.modification, Modification::GrantStatic(_))
+        {
+            data.describe_program(
+                &effect.modification,
+                &crate::state::ability::ObjectSelector::you(),
+            );
         }
         if matches!(effect.affected, Affected::NextSpell(_)) {
             let selector = crate::state::ability::ObjectSelector::NextSpellYouCast;
@@ -850,6 +878,15 @@ impl ContinuousEffectData {
     ) {
         self.program = crate::cards::tokens::rules_tokens(modification, default_content_pack())
             .expect("registered rules payload");
+        self.describe(modification, affected);
+    }
+
+    /// The sentence alone, for a record whose token program is already set.
+    fn describe(
+        &mut self,
+        modification: &Modification,
+        affected: &crate::state::ability::ObjectSelector,
+    ) {
         self.description = Some(super::ability_description::continuous_description(
             affected,
             &modification.map_amount(|amount| (*amount).into()),
@@ -887,9 +924,7 @@ impl ContinuousEffectData {
                 data.description = Some(format!("Copy of {}", values.definition.name));
             }
             Modification::StateBasedActionDoesntApply(action) => {
-                data.description = Some(format!(
-                    "{action:?} does not apply to permanents you control"
-                ));
+                data.describe(modification, &ObjectSelector::you());
                 data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
                     .expect("SBA token program");
             }
@@ -898,6 +933,7 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::CantCastMoreThan { .. }
             | Modification::SpendAnyManaToCast(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
@@ -944,6 +980,25 @@ impl ContinuousEffectData {
                 data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::Replacement(effect) => {
+                // The pinned object is no rules token; the program reads as
+                // authored and `name_chosen_source` names the choice.
+                let authored;
+                let modification = if matches!(
+                    effect.as_ref(),
+                    ReplacementEffect::ModifyDamage {
+                        source: DamageSource::Exact(_),
+                        ..
+                    }
+                ) {
+                    let mut effect = effect.clone();
+                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
+                        *source = DamageSource::Selected;
+                    }
+                    authored = Modification::Replacement(effect);
+                    &authored
+                } else {
+                    modification
+                };
                 data.amount = match effect.as_ref() {
                     ReplacementEffect::MultiplyTokens { multiplier } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {
@@ -997,8 +1052,6 @@ impl ContinuousEffectData {
             | Modification::CantLoseAndOpponentsCantWin
             | Modification::CantActivatePowerUp
             | Modification::Hexproof
-            | Modification::ProtectionFromEverything
-            | Modification::ProtectionFromOpponents
             | Modification::Control
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented(_)
@@ -1008,9 +1061,28 @@ impl ContinuousEffectData {
         data
     }
 
-    /// The records affecting `affected`, in timestamp order.
+    /// "A source of your choice" is public once chosen (CR 609.7a): name it.
+    pub(super) fn name_chosen_source(&mut self, game: &Game, effect: &ContinuousEffect) {
+        let Modification::Replacement(replacement) = &effect.modification else {
+            return;
+        };
+        if let ReplacementEffect::ModifyDamage {
+            source: DamageSource::Exact(source),
+            ..
+        } = **replacement
+        {
+            let name = game.observed_object_name(source);
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen source", &name));
+        }
+    }
+
+    /// The effects on `affected`, in timestamp order.
     fn list(game: &Game, affected: Option<Affected>) -> Vec<Self> {
-        game.state
+        let mut list: Vec<Self> = game
+            .state
             .effects
             .iter()
             .filter(|effect| {
@@ -1018,8 +1090,20 @@ impl ContinuousEffectData {
                     || matches!((effect.affected, affected),
                 (Affected::NextSpell(caster), Some(Affected::Player(player))) if caster == player)
             })
-            .map(Self::new)
-            .collect()
+            .map(|effect| {
+                let mut data = Self::new(effect);
+                data.name_chosen_source(game, effect);
+                data
+            })
+            .collect();
+        if let Some(Affected::Player(player)) = affected {
+            let statics = game.static_player_protections(player);
+            if !statics.is_empty() {
+                list.extend(statics.iter().map(Self::new));
+                list.sort_by_key(|effect| effect.timestamp);
+            }
+        }
+        list
     }
 }
 
@@ -1191,6 +1275,7 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::HarmonizeTap { object, .. }
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
@@ -1208,7 +1293,9 @@ impl crate::flow::game::PendingChoice {
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
-            Self::ActivationX { source, .. } => game.activation_object(*source),
+            Self::ActivationX { source, .. } | Self::ActivationHybrid { source, .. } => {
+                game.activation_object(*source)
+            }
             Self::Pay { payment, .. } => match &payment.owed[0] {
                 CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..) => None,
                 CostComponent::Mana { .. } if !payment.waterbends() => None,
@@ -1756,6 +1843,11 @@ impl Observation {
             } else {
                 0
             },
+            additional_upkeep_steps: if game.active_player() == player {
+                game.state.turn.additional_upkeep_steps
+            } else {
+                0
+            },
             additional_end_steps: if game.active_player() == player {
                 game.state.turn.additional_end_steps
             } else {
@@ -2006,8 +2098,9 @@ impl Observation {
             attached_to: permanent
                 .attached_to
                 .and_then(|attachment| match attachment {
-                    // A host exiled to pay a cost is gone before state-based
-                    // actions unattach this (CR 400.7).
+                    // A host that left while a cost was paid or mid-resolution
+                    // is gone before state-based actions unattach this
+                    // (CR 400.7, 704.3).
                     AttachmentTarget::Permanent(object) => game
                         .lookup_current_permanent(object)
                         .ok()
@@ -2063,6 +2156,10 @@ impl Observation {
                 })
                 .collect(),
             abilities_lost: characteristics.abilities_lost,
+            remaining_activated_abilities: remaining_activations(&characteristics)
+                .iter()
+                .map(activation_label)
+                .collect(),
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
@@ -2241,6 +2338,18 @@ impl Observation {
                 }));
         let source_power = game.stack_source_power(stack_object);
         let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
+        // A cast still being announced has no receipt yet, but its route
+        // already says whether it is harmonize or flashback.
+        let harmonizing = match stack_object {
+            StackObject::Spell(spell) => {
+                spell.spent.was_cast_with(PlayKeyword::Harmonize)
+                    || game.pending_spell_cast().is_some_and(|(object, cast)| {
+                        object == spell.object
+                            && game.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
+                    })
+            }
+            _ => false,
+        };
         StackObjectData {
             paid_amount,
             mana_spent: match stack_object {
@@ -2359,6 +2468,7 @@ impl Observation {
                 StackObject::Spell(spell) => spell
                     .spent
                     .cast_keyword()
+                    .or(harmonizing.then_some(PlayKeyword::Harmonize))
                     .map(|keyword| format!("{keyword:?}")),
                 _ => None,
             },
@@ -2378,7 +2488,8 @@ impl Observation {
                 _ => None,
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
-            flashback: matches!(stack_object, StackObject::Spell(spell) if spell.leave_stack == LeaveStack::Exile),
+            flashback: matches!(stack_object, StackObject::Spell(spell)
+                if spell.leave_stack == LeaveStack::Exile && !harmonizing),
             chosen_creature_type: match stack_object {
                 StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
                 _ => None,
@@ -2647,6 +2758,7 @@ impl Observation {
             | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::PlayerTargeted { .. }
+            | GameEvent::SpellTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
             | GameEvent::CardsDiscarded { .. }
@@ -2662,6 +2774,7 @@ impl Observation {
             | GameEvent::ClassLevelGained { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::FacedDilemma { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }

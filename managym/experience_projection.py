@@ -88,6 +88,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "foretold",
         "flashback",
         "follows_source_controller",
+        "harmonize",
         "on_adventure",
         "prepared",
         "face_down",
@@ -306,6 +307,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "cards_left_graveyard": history.cards_left_graveyard,
         "cards_put_into_exile": history.cards_put_into_exile,
         "tokens_created": history.tokens_created,
+        "dilemmas_faced": history.dilemmas_faced,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -347,6 +349,26 @@ def _effects(effects: list[managym.ContinuousEffect]) -> list[dict[str, Any]]:
         }
         out.append({key: value for key, value in values.items() if value is not None})
     return out
+
+
+def _attach_card_effects(data: dict[str, Any], obs: managym.Observation) -> None:
+    """Show public effects that follow a card outside the battlefield, such as
+    suspend granted to an exiled spell, on that card's own view."""
+    by_card: dict[int, list[tuple[int, managym.ContinuousEffect]]] = {}
+    for shared in obs.shared_effects or []:
+        for member in shared.members:
+            if member.target.object_id is not None:
+                by_card.setdefault(int(member.target.object_id), []).append(
+                    (int(member.order), shared.effect)
+                )
+    if not by_card:
+        return
+    for side in ("agent", "opponent"):
+        for zone in ("graveyard", "exile", "command"):
+            for card in data[side].get(zone, []):
+                if ordered := by_card.get(card["id"]):
+                    ordered.sort(key=lambda item: item[0])
+                    card["effects"] = _effects([effect for _, effect in ordered])
 
 
 def object_records(
@@ -505,6 +527,11 @@ def _serialize_player(
             else {}
         ),
         **(
+            {"additional_upkeep_steps": player.additional_upkeep_steps}
+            if player.additional_upkeep_steps
+            else {}
+        ),
+        **(
             {"additional_end_steps": player.additional_end_steps}
             if player.additional_end_steps
             else {}
@@ -595,6 +622,7 @@ def serialize_observation(
     ]
     if inspected:
         data["agent"].setdefault("inspected", []).extend(inspected)
+    _attach_card_effects(data, obs)
     # Native projection supplies the viewer’s own copies and any public choices.
     data["agent"]["sideboard"] = [
         {
@@ -697,19 +725,26 @@ def stack_entries(
             if entry.sneak_defender is not None
             else None,
             "from_prepared": entry.from_prepared,
-            "flashback": entry.flashback,
+            "flashback": entry.flashback and entry.cast_with != "BeamMeUp",
+            "cast_with": entry.cast_with,
             "chosen_creature_type": entry.chosen_creature_type,
         }
         for entry in entries
     ]
 
 
-def label_target_offers(
+def label_offers_in_context(
     offers: list[dict[str, Any]], context: dict[str, Any] | None
 ) -> None:
-    """Name exact stack choices and inherited targets from native offer subjects."""
+    """Name exact stack choices and inherited targets from native offer subjects,
+    and keep a miracle reveal from reading as a payment (CR 702.94a)."""
     assignment = context.get("retarget") if context is not None else None
+    miracle = context is not None and context.get("stage") == "miracle"
     for offer in offers:
+        # The reveal is a zero-mana PAY_COST. A "pay" verb would make it the
+        # offer a client submits by default, showing the card unasked.
+        if miracle and offer["action_type"] == "PAY_COST":
+            offer["verb"] = "choose"
         keep = (
             offer["action_type"] == "DECLINE_CHOICE"
             and assignment is not None

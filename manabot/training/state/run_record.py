@@ -68,7 +68,8 @@ class SnapshotRequirements(TypedDict, total=False):
 class AdmittedSettings(TypedDict):
     model: NotRequired[dict[str, object]]
     scene: NotRequired[SceneConfig | None]
-    observation: dict[str, object]
+    observation: NotRequired[dict[str, object]]
+    decisions: NotRequired[dict[str, object]]
     learning: dict[str, object]
     # compatibility: remove in 0.4.0 (implicit training saves)
     match: NotRequired[MatchConfig | None]

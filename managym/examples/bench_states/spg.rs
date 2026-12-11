@@ -224,7 +224,7 @@ fn settle_triggers(mut env: Env) -> Env {
 }
 
 /// Untap every permanent, as a new turn would.
-fn untap(mut env: Env) -> Env {
+pub(super) fn untap(mut env: Env) -> Env {
     let game = env.fixture_game_mut();
     for permanent in game.state.permanents.iter_mut().flatten() {
         permanent.tapped = false;

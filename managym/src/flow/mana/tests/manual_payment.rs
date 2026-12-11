@@ -26,8 +26,8 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, CardType, DamageRecipient,
-            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, SacrificeCost,
-            StaticAbility, StaticScope,
+            DamageSource, DamageTransform, EffectiveActivation, Keyword, ManaAbility,
+            ReplacementEffect, SacrificeCost, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
@@ -854,7 +854,10 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
         )],
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Condition::at_least(ObjectSelector::each_you_control(powerful).count(), 1),
+            condition: Box::new(Condition::at_least(
+                ObjectSelector::each_you_control(powerful).count(),
+                1,
+            )),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }],
@@ -1609,14 +1612,14 @@ fn mana_counter_cost_can_require_replacement_order() {
     let player = PlayerId(0);
     let fixed = Effect::add_mana(Mana::parse("G"));
     let dynamic = Effect::If {
-        condition: Condition::at_least(
+        condition: Box::new(Condition::at_least(
             ObjectSelector::each_you_control(CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
             })
             .count(),
             1,
-        ),
+        )),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![fixed.clone()],
     };
@@ -2141,13 +2144,16 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(blue(&game));
 
     let mut fork = game.clone();
-    fork.record_activation(ogre, &ability);
+    fork.record_activation(ogre, &EffectiveActivation::printed(0, ability));
     assert!(!blue(&fork));
     assert!(blue(&game));
     let mut fork = game.clone();
-    fork.state.advance_step_from(0, [false; 2]);
+    fork.state.advance_step_from(0, &mut Default::default());
     assert!(!blue(&fork));
-    assert_eq!(game.state.revisions(), fork.state.revisions());
+    // Only the step moved: the layer board's other inputs didn't.
+    let mut stepped = game.state.revisions();
+    stepped.speed_and_step += 1;
+    assert_eq!(stepped, fork.state.revisions());
 
     game.scenario_clear_hand(player);
     game.scenario_force_card_in_hand(player, "Gray Ogre")
@@ -2338,11 +2344,14 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         restrictions: ActivationRestrictions {
-            condition: Some(Condition::at_least(
-                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
-                    .count(),
-                1,
-            )),
+            condition: Some(
+                Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                        .count(),
+                    1,
+                )
+                .into(),
+            ),
             ..Default::default()
         },
         costs: vec![PaymentCost::source(How::Tapped)],

@@ -58,6 +58,10 @@ pub enum SourceRelation {
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
     PowerGreaterThanSource,
+    /// Power less than the asking source's current power ("Creatures with
+    /// power less than this creature's power can't block it", CR 509.1b).
+    /// Read like `PowerGreaterThanSource`.
+    PowerLessThanSource,
     /// Mana value equal to the asking source's current power (Jackal,
     /// Genius Geneticist); a spell's X counts on the stack (CR 202.3e).
     ManaValueEqualsSourcePower,
@@ -133,6 +137,9 @@ impl SourceRelation {
             Self::PowerGreaterThanSource => source
                 .power
                 .is_some_and(|source_power| power() > source_power),
+            Self::PowerLessThanSource => source
+                .power
+                .is_some_and(|source_power| power() < source_power),
             Self::ManaValueEqualsSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) == source_power),
@@ -418,17 +425,18 @@ impl CardPredicate {
             && self.subtypes_any.is_empty()
             && self.any_of.is_empty()
             && self.none_of.is_empty()
+            && self.colors_any.is_empty()
             && self.type_fields_only()
     }
 
-    /// Whether card types and subtypes suffice, including all alternatives and exclusions.
-    pub fn only_types_and_subtypes(&self) -> bool {
+    /// Whether card types, subtypes and colors suffice, including all alternatives and exclusions.
+    pub fn only_types_subtypes_and_colors(&self) -> bool {
         self.type_fields_only()
             && self
                 .any_of
                 .iter()
                 .chain(&self.none_of)
-                .all(Self::only_types_and_subtypes)
+                .all(Self::only_types_subtypes_and_colors)
     }
 
     /// Return the subtype of the canonical subtype-only predicate.
@@ -439,6 +447,7 @@ impl CardPredicate {
                 && self.subtypes_any.is_empty()
                 && self.any_of.is_empty()
                 && self.none_of.is_empty()
+                && self.colors_any.is_empty()
                 && self.type_fields_only()
         })
     }
@@ -463,7 +472,7 @@ impl CardPredicate {
                 discarded_this_turn: false,
                 warped: false,
                 subtypes_any: _,
-                colors_any,
+                colors_any: _,
                 min_colors: None,
                 has_mana_symbol: None,
                 has_x_in_mana_cost: false,
@@ -492,7 +501,7 @@ impl CardPredicate {
                 modified: false,
                 min_mana_value: None,
                 max_mana_value: None,
-            } if colors_any.is_empty()
+            }
         )
     }
 
@@ -695,7 +704,10 @@ impl CardPredicate {
             || self.max_power.is_some()
             || self.toughness_greater_than_power
             || self.max_power_plus_toughness.is_some()
-            || self.source_relation == Some(SourceRelation::PowerGreaterThanSource)
+            || matches!(
+                self.source_relation,
+                Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource)
+            )
             || self.any_child(Self::reads_pt)
     }
 
@@ -924,7 +936,7 @@ mod tests {
             has_mana_symbol: Some(Color::Blue),
             ..Default::default()
         };
-        assert!(!predicate.only_types_and_subtypes());
+        assert!(!predicate.only_types_subtypes_and_colors());
         for (mana_cost, color_override, expected) in [
             (Some("{1}{U}"), Some(Default::default()), true),
             (Some("{R}"), Some([Color::Blue].into()), false),

@@ -9,6 +9,52 @@
     "text_box": "Counter target spell."
   },
   {
+    "key": "tsp.gemstone_caverns",
+    "scryfall_id": "94d74254-4750-4fb3-9e53-473a5f98b315",
+    "name": "Gemstone Caverns",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "luck"}},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [
+              {
+                "effect": "ChooseOne",
+                "options": [
+                  [{"effect": "AddMana", "mana": "{W}"}],
+                  [{"effect": "AddMana", "mana": "{U}"}],
+                  [{"effect": "AddMana", "mana": "{B}"}],
+                  [{"effect": "AddMana", "mana": "{R}"}],
+                  [{"effect": "AddMana", "mana": "{G}"}]
+                ]
+              }
+            ],
+            "otherwise": [{"effect": "AddMana", "mana": "{C}"}]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "BeginOnBattlefieldWith",
+        "not_starting_player": true,
+        "counter": "luck",
+        "exile_from_hand": true
+      }
+    ],
+    "text_box": "If this card is in your opening hand and you're not the starting player, you may begin the game with Gemstone Caverns on the battlefield with a luck counter on it. If you do, exile a card from your hand.\n{T}: Add {C}. If Gemstone Caverns has a luck counter on it, instead add one mana of any color."
+  },
+  {
     "key": "tsp.mystical_teachings",
     "scryfall_id": "a057e5f3-b6bd-4995-b990-714201f36989",
     "name": "Mystical Teachings",
@@ -60,6 +106,89 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
     "text_box": "As this artifact enters, choose a color.\nWhenever a player casts a spell of the chosen color, you may gain 1 life.\n{T}: Add one mana of the chosen color."
+  },
+  {
+    "key": "tsp.paradox_haze",
+    "scryfall_id": "a7c74def-83e5-4420-989d-2304bf4743ae",
+    "name": "Paradox Haze",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "players": "AnyPlayer"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"FirstOfTurn": "Upkeep"},
+            "condition": {"when": "BeginningOf", "step": "Upkeep", "attached_controller": true}
+          },
+          "program": [{"effect": "AdditionalStep", "step": "Upkeep"}]
+        }
+      }
+    ],
+    "text_box": "Enchant player\nAt the beginning of enchanted player's first upkeep each turn, that player gets an additional upkeep step after this step."
+  },
+  {
+    "key": "tsp.swarmyard",
+    "scryfall_id": "25bfe849-a508-4fa8-8999-909fe8ec34fa",
+    "name": "Swarmyard",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "subtypes_any": ["Insect", "Rat", "Spider", "Squirrel"]
+            },
+            "modification": {"Replacement": "Regenerate"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Regenerate target Insect, Rat, Spider, or Squirrel. (The next time it would be destroyed this turn, instead tap it, remove it from combat, and heal all damage on it.)"
+  },
+  {
+    "key": "tsp.terramorphic_expanse",
+    "scryfall_id": "fd097ea2-0a1c-44a0-824b-d5373df513fb",
+    "name": "Terramorphic Expanse",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
   },
   {
     "key": "tsp.think_twice",

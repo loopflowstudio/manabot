@@ -1,0 +1,26 @@
+[
+  {
+    "key": "leg.darkness",
+    "scryfall_id": "53b04dab-45b7-418b-a0f0-bcf35145fc53",
+    "name": "Darkness",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachPlayer"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {}},
+            "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+            "kind": "Combat",
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Prevent all combat damage that would be dealt this turn."
+  }
+]
