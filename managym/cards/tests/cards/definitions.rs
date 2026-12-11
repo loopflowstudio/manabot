@@ -2573,6 +2573,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Cityscape Leveler",
             "Conciliator's Duelist",
             "Dalkovan Packbeasts",
+            "Devastating Onslaught",
             "Dragonback Lancer",
             "Elrond, Moon-Reader",
             "Ennis, Debate Moderator",
