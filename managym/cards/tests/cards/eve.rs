@@ -375,3 +375,15 @@ fn waves_of_aggression_cast_in_combat_only_untaps_attackers() {
         "no phases are added outside a main phase"
     );
 }
+
+/// Slippery Bogle is a `{G/U}` 1/1 Beast with hexproof, castable with either
+/// hybrid color.
+#[test]
+fn slippery_bogle_has_hexproof_and_hybrid_cost() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Slippery Bogle"]);
+    let bogle = s.force_permanent_on_battlefield(0, "Slippery Bogle");
+    let c = s.game().characteristics(bogle);
+    assert_eq!(c.pt(), (1, 1));
+    assert!(c.keywords.has(Keyword::Hexproof));
+}

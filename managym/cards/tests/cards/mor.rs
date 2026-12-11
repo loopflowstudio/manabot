@@ -277,3 +277,32 @@ fn mutavault_becomes_a_2_2_with_every_creature_type() {
 fn mutavault_summoning_sickness_binds_once_it_is_a_creature() {
     crate::support::play::manland_summoning_sickness("Mutavault", 0, "1");
 }
+
+/// Kinsbaile Cavalier gives double strike to every Knight creature its
+/// controller controls, itself included, and to nothing else.
+#[test]
+fn kinsbaile_cavalier_gives_your_knights_double_strike() {
+    use crate::support::game::five_color_setup;
+    use managym::state::{card::Keyword, game_object::PlayerId};
+    let mut s = five_color_setup(&["Kinsbaile Cavalier", "Gray Ogre"]);
+    let cavalier = s.force_permanent_on_battlefield(0, "Kinsbaile Cavalier");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let knight = s
+        .game_mut()
+        .create_token("token.knight_2_2_w", PlayerId(0))
+        .unwrap();
+    let enemy = s
+        .game_mut()
+        .create_token("token.knight_2_2_w", PlayerId(1))
+        .unwrap();
+    let ds = |s: &crate::support::game::Scenario, id| {
+        s.game()
+            .characteristics(id)
+            .keywords
+            .has(Keyword::DoubleStrike)
+    };
+    assert!(ds(&s, cavalier));
+    assert!(ds(&s, knight));
+    assert!(!ds(&s, ogre));
+    assert!(!ds(&s, enemy));
+}

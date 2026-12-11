@@ -87,6 +87,29 @@
     "text_box": "Target creature gets +1/+0 and gains first strike until end of turn. (It deals combat damage before creatures without first strike.)"
   },
   {
+    "key": "mor.kinsbaile_cavalier",
+    "scryfall_id": "ebe3d840-95af-4664-ace0-625f89f06a41",
+    "name": "Kinsbaile Cavalier",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Knight"}
+          }
+        },
+        "modifications": [{"AddKeywords": ["double_strike"]}]
+      }
+    ],
+    "text_box": "Knight creatures you control have double strike."
+  },
+  {
     "key": "mor.mutavault",
     "scryfall_id": "8ca3c48b-f104-4292-9a4e-2ce87a65893c",
     "name": "Mutavault",

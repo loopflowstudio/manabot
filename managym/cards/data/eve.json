@@ -18,6 +18,18 @@
     "text_box": "Vivid — {T}: For each color among permanents you control, add one mana of that color."
   },
   {
+    "key": "eve.slippery_bogle",
+    "scryfall_id": "19714d6c-2bfa-4ee0-aa2f-5ccc196bc5d8",
+    "name": "Slippery Bogle",
+    "mana_cost": "{G/U}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["hexproof"],
+    "text_box": "Hexproof (This creature can't be the target of spells or abilities your opponents control.)"
+  },
+  {
     "key": "eve.waves_of_aggression",
     "scryfall_id": "83d52ba7-ffb3-4c24-85d8-8635ef1880d9",
     "name": "Waves of Aggression",
