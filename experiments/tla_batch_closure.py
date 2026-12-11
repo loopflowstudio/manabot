@@ -146,10 +146,10 @@ def training_jobs(
             updates=MAX_UPDATES,
             checkpoint_every=arm.checkpoint_every,
             seeds=SEEDS,
-            # Dollar-only caps let Etude pack all 6 runs on one shared PRO 6000 / G4.
-            max_hours=None,
+            # Hold scarce Colab G4s for Colab's full ~12h window; max_training_seconds + max_usd stop the run.
+            max_hours=11.9,
             max_usd=RUN_USD,
-            max_attempts=2,
+            max_attempts=6,
         )
         jobs.append(
             tla_trophy.training_job(
