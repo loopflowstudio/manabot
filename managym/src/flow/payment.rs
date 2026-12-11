@@ -2917,8 +2917,20 @@ impl Game {
                         .and_then(|id| self.state.combat.as_ref()?.defender(id));
                     self.announced_spell_mut(spell)?.sneak_defender = defender;
                 }
-                if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
-                {
+                // Like a sacrifice, a permanent chosen for exile leaves only
+                // once mana abilities are done, so it may tap for this cost
+                // first (CR 601.2g-h).
+                if matches!(component, CostComponent::Exile { .. }) && permanent.is_some() {
+                    payment
+                        .receipt
+                        .contribute(object, How::Exiled, Toward::Printed);
+                    payment.owed.remove(0);
+                } else if self.pay_cost_object(
+                    player,
+                    &mut payment.owed[0],
+                    &mut payment.receipt,
+                    object,
+                ) {
                     payment.owed.remove(0);
                 }
             }
@@ -3331,7 +3343,7 @@ impl Game {
             .map(|object| self.zone_move_proposal(object, ZoneType::Hand, Default::default()))
     }
 
-    /// The chosen returns, discards and graveyard exiles the payment has not yet
+    /// The chosen returns, discards and exiles the payment has not yet
     /// done (CR 601.2h); `announced_cost_batch` adds the chosen sacrifices.
     /// A chosen card that has left its zone since is no longer the object
     /// chosen (CR 400.7): the cost can't be paid.
@@ -3345,6 +3357,13 @@ impl Game {
         }
         let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
         events.extend(self.blight_counter_events(player, &payment.receipt));
+        events.extend(
+            payment
+                .receipt
+                .contributed(How::Exiled, Toward::Printed)
+                .filter(|object| self.state.permanent_of(*object).is_some())
+                .map(|object| self.zone_move_proposal(object, ZoneType::Exile, Default::default())),
+        );
         for object in payment.receipt.paid_as(How::Discarded) {
             if !self.state.zones.is_latest(object)
                 || self.state.zones.zone_of(object) != Some(ZoneType::Hand)
