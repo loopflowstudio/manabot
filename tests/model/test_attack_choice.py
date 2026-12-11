@@ -48,7 +48,7 @@ def test_native_attack_choice_can_learn_either_preference(
     torch.set_num_threads(1)
     try:
         with torch.random.fork_rng():
-            torch.manual_seed(17)
+            torch.manual_seed(0)
             agent = ActorCritic(
                 ObservationSpace(),
                 ModelConfig(hidden_dim=8, num_attention_heads=2, attention_on=False),

@@ -728,7 +728,7 @@
                       "effect": "Move",
                       "what": "Selected",
                       "to": "Battlefield",
-                      "with_counter": {"kind": "plus_one_plus_one"},
+                      "with_counters": [{"kind": "plus_one_plus_one"}],
                       "entry_modifications": [
                         {"SetCreatureTypes": ["Borg"]},
                         {"AddTypes": ["Artifact", "Creature"]}
@@ -974,7 +974,7 @@
                 "effect": "Move",
                 "what": "Selected",
                 "to": "Battlefield",
-                "with_counter": {"kind": "charge", "count": 7}
+                "with_counters": [{"kind": "charge", "count": 7}]
               },
               "ShuffleLibrary"
             ],
@@ -2183,7 +2183,7 @@
               "effect": "Move",
               "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"},
               "to": "Battlefield",
-              "with_counter": {"kind": "plus_one_plus_one"},
+              "with_counters": [{"kind": "plus_one_plus_one"}],
               "entry_modifications": [
                 {"SetCreatureTypes": ["Borg"]},
                 {"AddTypes": ["Artifact", "Creature"]}
@@ -8768,7 +8768,7 @@
                 "max_mana_value": 4
               },
               "to": "Battlefield",
-              "with_counter": {"kind": "finality"}
+              "with_counters": [{"kind": "finality"}]
             }
           ]
         }

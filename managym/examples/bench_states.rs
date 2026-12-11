@@ -3866,6 +3866,13 @@ mod tests {
             "hybrid-payment-search",
             "formation-breaker-blockers",
             "armament-counter-division",
+            "stormscale-scion-storm",
+            "elspeth-dragonback-landfall",
+            "taigam-multi-suspend-upkeep",
+            "ureni-damage-division",
+            "dragonfire-blade-equip-choices",
+            "eerie-ultimatum-graveyard-selection",
+            "new-way-forward-source-choice",
         ] {
             assert_choices_at_every_size(name);
         }

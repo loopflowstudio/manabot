@@ -96,3 +96,25 @@ fn driver_of_the_dead_can_return_a_simultaneous_death_including_its_own_copy() {
         );
     }
 }
+
+#[test]
+fn craterhoof_behemoth_pumps_by_the_creature_count_and_grants_trample() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent_of},
+        play::{enter_and_settle, play_and_settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Craterhoof Behemoth", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hoof = enter_and_settle(&mut s, "Craterhoof Behemoth");
+    let hoof = permanent_of(&s, hoof).expect("Craterhoof entered");
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    assert_eq!(s.game().characteristics(hoof).pt(), (7, 7));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    // The set and X are fixed as the ability resolves (CR 611.2c).
+    let late = play_and_settle(&mut s, "Hill Giant");
+    let late = permanent_of(&s, late).expect("Hill Giant entered");
+    assert_eq!(s.game().characteristics(late).pt(), (3, 3));
+    assert!(!keywords(&s, late).has(Keyword::Trample));
+}

@@ -830,9 +830,11 @@ impl Game {
         controller: PlayerId,
     ) {
         self.end_effects(|effect| {
-            effect.duration == EffectDuration::WhileYouControlSource
-                && effect.source_object == Some(object)
-                && effect.controller != controller
+            effect.controller != controller
+                && ((effect.duration == EffectDuration::WhileYouControlSource
+                    && effect.source_object == Some(object))
+                    || (effect.duration == EffectDuration::WhileYouControlAffected
+                        && effect.affects_object(object)))
         });
     }
 

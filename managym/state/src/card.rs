@@ -351,6 +351,9 @@ macro_rules! for_each_keyword {
             /// CR 702.90 — Damage this deals to a creature is dealt as
             /// `-1/-1` counters, and to a player as poison counters.
             Infect => infect,
+            /// CR 702.62a — Exiled with time counters, its owner removes one
+            /// each upkeep and may cast it free once the last is gone.
+            Suspend => suspend,
         }
     };
 }
@@ -878,6 +881,14 @@ pub enum DamageTransform {
     /// Aura enchants instead" (CR 614.9): a redirection that survives
     /// "damage can't be prevented" and fails closed while unattached.
     RedirectToAttached,
+    /// "The next time [a source] would deal damage to [you], prevent that
+    /// damage. When damage is prevented this way, [then]" (CR 615.1a): the
+    /// effect ends once it applies, and `then` is a reflexive trigger (CR
+    /// 603.12) whose amount is the damage prevented and whose player is the
+    /// prevented source's controller.
+    PreventNext {
+        then: Vec<Effect>,
+    },
 }
 
 impl DamageTransform {
@@ -892,7 +903,8 @@ impl DamageTransform {
             Self::Prevent(_)
             | Self::PreventAll
             | Self::PreventAndRemoveCounters { .. }
-            | Self::PreventAndAddCounters { .. } => true,
+            | Self::PreventAndAddCounters { .. }
+            | Self::PreventNext { .. } => true,
             Self::Double
             | Self::Add(_)
             | Self::RedirectToSource
@@ -1164,6 +1176,12 @@ pub enum DamageSource {
     This,
     /// Damage dealt by the permanent the replacement's source is attached to.
     Attached,
+    /// "A source of your choice" (CR 609.7a): the source the enclosing
+    /// `ChooseDamageSource` picked, pinned to `Exact` as the effect is created.
+    Selected,
+    /// The chosen source of damage (CR 609.7a).
+    #[author(runtime)]
+    Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
 }
 
 impl DamageSource {
@@ -1188,7 +1206,7 @@ impl DamageSource {
     pub fn predicate(&self) -> Option<&CardPredicate> {
         match self {
             Self::Matching { predicate, .. } => predicate.as_deref(),
-            Self::This | Self::Attached => None,
+            Self::This | Self::Attached | Self::Selected | Self::Exact(_) => None,
         }
     }
 }
@@ -2140,10 +2158,19 @@ impl ActivatedAbilityDefinition {
             matches!(
                 cost,
                 PaymentCost::SacrificeX(_)
+                    | PaymentCost::SacrificeManaValueX(_)
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
             ) || matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         })
+    }
+
+    /// Whether an announced X picks which mana value is sacrificed, so that a
+    /// larger X can be payable where a smaller one is not.
+    pub fn sacrifices_mana_value_x(&self) -> bool {
+        self.costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::SacrificeManaValueX(_)))
     }
 
     /// The permanents an announced X may tap, if the ability taps X.
@@ -2181,6 +2208,12 @@ impl ActivatedAbilityDefinition {
                 PaymentCost::SacrificeX(sacrifice) => {
                     let mut sacrifice = sacrifice.clone();
                     sacrifice.count = usize::from(count);
+                    *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::SacrificeManaValueX(sacrifice) => {
+                    let mut sacrifice = sacrifice.clone();
+                    sacrifice.predicate.min_mana_value = Some(count);
+                    sacrifice.predicate.max_mana_value = Some(count);
                     *cost = PaymentCost::Sacrifice(sacrifice);
                 }
                 PaymentCost::TapX(tap) => {
@@ -2992,12 +3025,15 @@ pub enum SourceQuality {
     /// "From each of your opponents" (CR 702.16k): any source controlled by
     /// a player other than the protected permanent's controller.
     Opponents,
+    /// "Hexproof from monocolored": a source of exactly one color (CR 105.2a).
+    Monocolored,
 }
 
 impl SourceQuality {
     /// Every standard source quality named by protection or hexproof-from.
     pub const ALL: &'static [Self] = &[
         Self::Everything,
+        Self::Monocolored,
         Self::Color(Color::White),
         Self::Color(Color::Blue),
         Self::Color(Color::Black),
@@ -3020,6 +3056,7 @@ impl SourceQuality {
             Self::Everything => "everything",
             Self::ChosenColor => "chosen color",
             Self::Opponents => "your opponents",
+            Self::Monocolored => "monocolored",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -3067,6 +3104,7 @@ impl SourceQuality {
             Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
             Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
+            Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
             Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
             Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
             Self::Subtype(subtype) => QualityLeaf::Text(subtype),

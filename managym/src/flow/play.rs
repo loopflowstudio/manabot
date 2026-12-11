@@ -369,6 +369,7 @@ impl CastOffer {
         Some(CastChoices {
             spending: self.spending,
             resolving: true,
+            window_keyword: self.keyword,
             leave_stack: if self.leave_stack == LeaveStack::ExileInsteadOfGraveyard
                 && !spell.types.is_instant_or_sorcery()
             {
@@ -2740,6 +2741,9 @@ impl Game {
     /// The keyword a cast is recorded with (`cast_with`): its alternative
     /// cost's keyword, Warp, or the play permission's keyword.
     pub(crate) fn cast_keyword(&self, object: ObjectId, cast: CastChoices) -> Option<PlayKeyword> {
+        if cast.window_keyword.is_some() {
+            return cast.window_keyword;
+        }
         match cast.alternative {
             Some(CastAlternative::Cost(_)) => self
                 .chosen_alternative(object, cast)
@@ -3741,8 +3745,9 @@ impl Game {
         Ok(())
     }
 
-    /// Ward (CR 702.21) — each targeted permanent or player sees, once, the spell or
-    /// ability that targeted it as that object is put on the stack.
+    /// Each targeted permanent, player, or spell sees, once, the spell or
+    /// ability that targeted it as that object is put on the stack (ward,
+    /// CR 702.21).
     pub(crate) fn emit_targeted(
         &mut self,
         targets: &[Target],
@@ -3762,6 +3767,11 @@ impl Game {
                 }),
                 Target::Player(player) => self.emit(GameEvent::PlayerTargeted {
                     player,
+                    by,
+                    by_controller,
+                }),
+                Target::StackSpell(spell) => self.emit(GameEvent::SpellTargeted {
+                    spell,
                     by,
                     by_controller,
                 }),
@@ -4036,6 +4046,18 @@ impl Game {
             let asker = Asker::if_present(self.permanent_object(permanent));
             self.tap_cost_candidates(player, tap, asker, Some(permanent))
                 .count() as i32
+        } else if ability.sacrifices_mana_value_x() {
+            self.state
+                .permanents
+                .iter()
+                .enumerate()
+                .filter(|(_, slot)| {
+                    slot.as_ref()
+                        .is_some_and(|permanent| permanent.controller == player)
+                })
+                .map(|(index, _)| self.permanent_mana_value(PermanentId(index)))
+                .max()
+                .unwrap_or(-1)
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {
             let source_object = self.permanent_object(permanent);
             self.graveyard_exile_matches(player, source_object, None, predicate)
@@ -4077,8 +4099,9 @@ impl Game {
         let last = (*bounds.end()).min(*candidates.end());
         let has_targets = ability.has_target_requirements();
         let board = (ability.mana_cost.x > 0).then(|| self.layer_board());
+        let gaps = ability.sacrifices_mana_value_x();
         (first..=last)
-            .map_while(move |x| {
+            .map(move |x| {
                 let counted = ability.with_announced_x(x);
                 let Some(board) = &board else {
                     let Some(counted) = counted else {
@@ -4125,6 +4148,9 @@ impl Game {
                 };
                 payable.then_some((x, Cow::Owned(announced)))
             })
+            // Payability is monotone in every X but a mana value.
+            .take_while(move |offer| gaps || offer.is_some())
+            .flatten()
             .filter(move |(x, announced)| {
                 !has_targets
                     || self.activation_targets_available(

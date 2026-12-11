@@ -39,6 +39,8 @@ export interface CardState {
   counters?: Record<string, number>;
   /** The creature type an emblem was created with. */
   chosen_creature_type?: string | null;
+  /** Public continuous effects on it off the battlefield, such as a suspended creature's haste. */
+  effects?: ContinuousEffect[];
 }
 
 /** A public permission to play a card in its current zone; only set terms are present. */

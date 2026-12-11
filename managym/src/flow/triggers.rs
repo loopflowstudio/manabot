@@ -128,6 +128,7 @@ fn trigger_abilities<'a>(
 struct BatchEntryFilter {
     from: Option<ZoneType>,
     was_created: bool,
+    was_cast: bool,
     entered_or_cast_from: Option<ZoneType>,
 }
 
@@ -139,6 +140,7 @@ impl BatchEntryFilter {
         Some(Self {
             from: self.from.or(inner.from),
             was_created: self.was_created || inner.was_created,
+            was_cast: self.was_cast || inner.was_cast,
             entered_or_cast_from: self.entered_or_cast_from.or(inner.entered_or_cast_from),
         })
     }
@@ -416,13 +418,17 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             EventKinds::of(EventKind::PermanentTapped)
         }
         TriggerCondition::BecomesUntapped { .. } => EventKinds::of(EventKind::PermanentUntapped),
-        TriggerCondition::BecomesTargeted { players, .. } => {
-            let permanents = EventKinds::of(EventKind::PermanentTargeted);
+        TriggerCondition::BecomesTargeted {
+            players, spells, ..
+        } => {
+            let mut kinds = EventKinds::of(EventKind::PermanentTargeted);
             if *players {
-                permanents | EventKinds::of(EventKind::PlayerTargeted)
-            } else {
-                permanents
+                kinds = kinds | EventKinds::of(EventKind::PlayerTargeted);
             }
+            if *spells {
+                kinds = kinds | EventKinds::of(EventKind::SpellTargeted);
+            }
+            kinds
         }
         TriggerCondition::BeginningOf { .. } => EventKinds::of(EventKind::StepStarted),
         TriggerCondition::YourAttackingCreatureTriggers => {
@@ -2145,6 +2151,16 @@ impl Game {
                     .is_some_and(|entry| entry.cast_from == Some(zone)))
     }
 
+    /// Whether this permanent was a spell somebody cast: a copy of a spell,
+    /// a token, and a card put onto the battlefield were not (CR 707.10).
+    /// A spell never changes controller, so whoever cast it controls it as
+    /// it enters ("if you cast it").
+    fn was_cast(&self, object: ObjectId) -> bool {
+        self.state
+            .spell_entry(object)
+            .is_some_and(|entry| entry.payment.is_some())
+    }
+
     /// Whether one event of a batch passes the trigger's per-entry wrappers
     /// and matches its leaf condition.
     fn batch_member_fires(
@@ -2171,6 +2187,9 @@ impl Game {
                     } if self.state.objects.provenance(*object_id)
                         .is_some_and(|(_, _, kind)| kind == ObjectKind::Token)
                 ))
+            && (!filter.was_cast
+                || matches!(member, GameEvent::CardMoved { object_id, .. }
+                    if self.was_cast(*object_id)))
             && self.trigger_condition_fires(condition, owner, member)
     }
 
@@ -2310,9 +2329,9 @@ impl Game {
             | TriggerMember::DamageTotal(_) => {}
         }
         match event {
-            GameEvent::PermanentTargeted { by, .. } | GameEvent::PlayerTargeted { by, .. } => {
-                Some(*by)
-            }
+            GameEvent::PermanentTargeted { by, .. }
+            | GameEvent::PlayerTargeted { by, .. }
+            | GameEvent::SpellTargeted { by, .. } => Some(*by),
             GameEvent::CrewsOrSaddles { target, .. } if reads_triggering => {
                 Some(Target::Permanent(*target))
             }
@@ -3682,12 +3701,18 @@ impl Game {
         let is_enter_batch = matches!(event, GameEvent::Simultaneous { .. });
         loop {
             let (inner, enabled) = match condition {
-                TriggerCondition::WasCast { condition } => (
-                    condition,
-                    self.state
-                        .spell_entry(object)
-                        .is_some_and(|entry| entry.payment.is_some()),
-                ),
+                TriggerCondition::WasCast { condition } => {
+                    if is_enter_batch {
+                        entry_filter.was_cast = true;
+                        (condition, true)
+                    } else {
+                        let entering = match event {
+                            GameEvent::CardMoved { object_id, .. } => *object_id,
+                            _ => object,
+                        };
+                        (condition, self.was_cast(entering))
+                    }
+                }
                 TriggerCondition::FromZone { zone, condition } => {
                     if is_enter_batch {
                         let ok = entry_filter.from.is_none_or(|prev| prev == *zone);
@@ -4100,6 +4125,35 @@ impl Game {
                         source_object,
                         source_controller,
                         *permanent,
+                    )
+            }
+            (
+                TriggerCondition::BecomesTargeted {
+                    subject,
+                    by,
+                    spell,
+                    abilities_only,
+                    spells: true,
+                    ..
+                },
+                GameEvent::SpellTargeted {
+                    spell: targeted,
+                    by: targeting,
+                    by_controller,
+                },
+            ) => {
+                by.includes(source_controller, *by_controller)
+                    && self.targeting_object_matches(
+                        targeting,
+                        *abilities_only,
+                        spell.as_ref(),
+                        source_object,
+                    )
+                    && self.subject_matches_spell(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *targeted,
                     )
             }
             (
@@ -4812,6 +4866,42 @@ impl Game {
                 }
                 _ => false,
             })
+    }
+
+    /// A spell on the stack as the subject of a "[subject] spell" trigger.
+    /// Relations only a permanent can bear never match.
+    fn subject_matches_spell(
+        &self,
+        subject: &TriggerSubject,
+        source_object: ObjectId,
+        source_controller: PlayerId,
+        object: ObjectId,
+    ) -> bool {
+        let Some(spell) = self.spell_on_stack(object) else {
+            return false;
+        };
+        match subject {
+            TriggerSubject::ThisOr(other) => {
+                object == source_object
+                    || self.subject_matches_spell(other, source_object, source_controller, object)
+            }
+            TriggerSubject::This => object == source_object,
+            TriggerSubject::Matching {
+                whose,
+                predicate,
+                another,
+            } => {
+                whose.matches(source_controller, spell.controller, || {
+                    Some(self.state[object].owner)
+                }) && !(*another && object == source_object)
+                    && self.object_matches_predicate(
+                        object,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+            }
+            _ => false,
+        }
     }
 
     fn subject_matches_permanent(

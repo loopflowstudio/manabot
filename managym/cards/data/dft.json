@@ -1826,7 +1826,7 @@
                   "effect": "Move",
                   "what": "Target",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "finality"}
+                  "with_counters": [{"kind": "finality"}]
                 },
                 {
                   "effect": "ApplyContinuous",
@@ -3509,7 +3509,7 @@
             "effect": "Move",
             "what": "This",
             "to": "Battlefield",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }

@@ -1574,6 +1574,7 @@ class _Renderer:
             "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
             "EndOfCombat": "until end of combat: ",
+            "WhileYouControlAffected": "until its record controller loses control of it: ",
         }.get(effect.duration, "")
         if effect.duration.startswith("WhileAffectedHasCounter("):
             until = "while it has the counter: "
