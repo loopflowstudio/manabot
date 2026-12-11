@@ -16,8 +16,9 @@ use crate::{
     flow::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
-            CastOffer, Decision, EffectFrame, FrameCompletion, Leftover, OfferedCards,
-            ResolutionTarget, SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
+            reads_power_or_toughness, CastOffer, Decision, DepartedPt, EffectFrame,
+            FrameCompletion, Leftover, OfferedCards, ResolutionTarget, SelectionDomain,
+            SelectionOrigin, SelectionWalk, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -703,6 +704,13 @@ impl ValueEnv for GameValueEnv<'_> {
             | ObjectSelector::ClauseTarget(_)
             | ObjectSelector::AllTargets) => {
                 let frame = self.frame?;
+                // A card still in the graveyard is read live (CR 608.2h).
+                let target = |chosen| {
+                    matches!(chosen, Target::GraveyardCard(card) if game.state.card_of(card).is_none())
+                        .then(|| frame.departed_property(chosen, property))
+                        .flatten()
+                        .or_else(|| target(chosen))
+                };
                 // A singular read can vary by recipient within the active clause.
                 if let (ObjectSelector::Target(_), Some(slot)) = (
                     targets,
@@ -1115,6 +1123,12 @@ impl Game {
                     .as_ref()
                     .map_or(0, |permanent| permanent.counters.total()),
             ),
+            ObjectProperty::CounterKinds => PropertyValue::counter_kinds(
+                &self.state.permanents[id]
+                    .as_ref()
+                    .expect("a selected permanent exists")
+                    .counters,
+            ),
         }
     }
 
@@ -1147,6 +1161,7 @@ impl Game {
             ),
             ObjectProperty::Counters(kind) => PropertyValue::Number(lki.counters.get(kind)),
             ObjectProperty::TotalCounters => PropertyValue::Number(lki.counters.total()),
+            ObjectProperty::CounterKinds => PropertyValue::counter_kinds(&lki.counters),
         }
     }
 
@@ -1218,6 +1233,7 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(pt().0),
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
             ObjectProperty::Counters(_) | ObjectProperty::TotalCounters => PropertyValue::Number(0),
+            ObjectProperty::CounterKinds => PropertyValue::counter_kinds(&Default::default()),
         }
     }
 
@@ -2245,6 +2261,11 @@ impl Game {
                 let seats = both().map(|seat| (!accepting[seat.0]).then_some(seat));
                 return Some(seats.into_iter().flatten());
             }
+            PlayerSelector::DamagedThisWay => {
+                let damaged = &frame?.damaged_players;
+                let seats = both().map(|seat| damaged[seat.0].then_some(seat));
+                return Some(seats.into_iter().flatten());
+            }
             PlayerSelector::You => Some(controller),
             PlayerSelector::EachOpponent => Some(PlayerId(1 - controller.0)),
             PlayerSelector::TriggeringPlayer => frame?.triggering_player,
@@ -2946,8 +2967,28 @@ impl Game {
                 let library_top_departure = what.is_library_top();
                 let mut events = Vec::new();
                 let mut reordered = Vec::new();
+                let reads_departed_pt = reads_power_or_toughness(&frame.queue);
                 for object in selected {
                     let from = self.state.zones.zone_of(object);
+                    // CR 608.2h: a later instruction reads a characteristic-
+                    // defined card as it last existed in the graveyard.
+                    if reads_departed_pt
+                        && from == Some(ZoneType::Graveyard)
+                        && self.state[object].pt_cda().is_some()
+                    {
+                        let (power, toughness) = self.object_pt(object);
+                        let departed = DepartedPt {
+                            object,
+                            power,
+                            toughness,
+                        };
+                        frame.departed_pt = frame
+                            .departed_pt
+                            .iter()
+                            .copied()
+                            .chain([departed])
+                            .collect();
+                    }
                     // "Put that card on top" of the library it is already in
                     // (Cruel Tutor, after its shuffle) only reorders it.
                     if let (Some(ZoneType::Library), ZoneType::Library, Some(_)) =
@@ -4366,6 +4407,7 @@ impl Game {
                 // A skipped or fully prevented instruction damages nothing
                 // "this way"; the batch binding fills in what it committed.
                 frame.damaged.clear();
+                frame.damaged_players = [false; 2];
                 frame.excess_damage = 0;
                 let damage = |source, affected, amount| ProposedEvent::Damage {
                     source,
@@ -4467,6 +4509,7 @@ impl Game {
                 // Both exact creatures must still be present (CR 701.14b).
                 frame.excess_damage = 0;
                 frame.damaged.clear();
+                frame.damaged_players = [false; 2];
                 let fighter = |what| {
                     let [object] = *self.select(what, frame).as_slice() else {
                         return None;
@@ -5256,13 +5299,17 @@ impl Game {
                     .as_ref()
                     .map_or_else(Vec::new, |what| self.capture_bindings(what, frame));
                 let events = match event {
-                    DelayedEvent::Dies => remembered
+                    DelayedEvent::Dies | DelayedEvent::DiesUnderControl(_) => remembered
                         .iter()
                         .map(|binding| binding.object)
                         .filter(|object| self.lookup_current_permanent(*object).is_ok())
                         .map(|watched| DelayedTriggerEvent::Leaves {
                             watched,
                             or_exiled: false,
+                            controller: match event {
+                                DelayedEvent::DiesUnderControl(actor) => *actor,
+                                _ => Actor::AnyPlayer,
+                            },
                         })
                         .collect(),
                     DelayedEvent::OnYourNextTurn(condition) => {
@@ -5595,6 +5642,7 @@ impl Game {
                         event: DelayedTriggerEvent::Leaves {
                             watched,
                             or_exiled: true,
+                            controller: Actor::AnyPlayer,
                         },
                         controller,
                         source_identity: crate::state::game_object::AbilitySource::new(

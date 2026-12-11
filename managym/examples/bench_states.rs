@@ -3858,6 +3858,20 @@ mod tests {
     }
 
     #[test]
+    fn tdm_uncommon_stress_shapes_reach_their_choices_at_every_size() {
+        for name in [
+            "stalwart-mass-counters",
+            "host-mass-death-counters",
+            "veteran-counter-kinds",
+            "hybrid-payment-search",
+            "formation-breaker-blockers",
+            "armament-counter-division",
+        ] {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
     fn sos_stress_shapes_reach_their_choices_at_every_size() {
         for state in sos::STATES {
             let name = state.name;

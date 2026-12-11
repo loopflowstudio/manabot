@@ -126,6 +126,7 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError
             CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
             CostComponent::Discard => Ok(PaymentCost::Discard),
             CostComponent::DiscardAtRandom => Ok(PaymentCost::DiscardAtRandom),
+            CostComponent::DiscardHand => Ok(PaymentCost::DiscardHand),
             CostComponent::DiscardMatching(predicate) => {
                 Ok(PaymentCost::DiscardMatching(predicate.clone()))
             }
@@ -2142,6 +2143,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
+                    | CostComponent::DiscardHand
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)

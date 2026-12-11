@@ -685,6 +685,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         BeholdChosenType { predicate: predicate(), count: 1, scope: None },
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,
+        DiscardHand,
         Blight(1),
         Reveal(predicate()),
         DiscardMatching(predicate()),
@@ -737,6 +738,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Behold { predicate: creature(), count: 1, exile: false },
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,
+        DiscardHand,
         Blight(1),
         BlightX {
             max: Box::new(EffectValue::Fixed(1)),

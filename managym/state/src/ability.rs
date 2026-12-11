@@ -781,6 +781,10 @@ pub enum TriggerCondition {
         /// player"); the subject then matches only permanents.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         players: bool,
+        /// "...if it's the first time counters have been put on that
+        /// creature this turn" (CR 122.6).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
     /// only the Nth matching spell its caster cast this turn ("whenever
@@ -1097,6 +1101,9 @@ pub enum Condition {
     },
     /// Whether this exact battlefield incarnation has dealt combat damage.
     SourceDealtCombatDamage,
+    /// Whether this exact battlefield incarnation has dealt damage of any
+    /// kind (CR 120.2, 400.7).
+    SourceDealtDamage,
     /// "if an opponent was dealt combat damage by a legendary creature this
     /// turn": a matching player was dealt combat damage this turn by a source
     /// that matched [source] as it dealt that damage (CR 510.2), whatever it
@@ -1659,6 +1666,7 @@ impl Condition {
             Self::SourceTapped | Self::SourceMatches(_) => read == ContextRead::SourceLki,
             Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
+            | Self::SourceDealtDamage
             | Self::SourceAttackingAlone
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
@@ -1730,6 +1738,7 @@ impl Condition {
             | Self::SourceClassLevelAtLeast(_)
             | Self::SourceChosenAnchorWord(_)
             | Self::SourceDealtCombatDamage
+            | Self::SourceDealtDamage
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
             Self::CastAnotherThisTurn(predicate) => {
@@ -2365,6 +2374,10 @@ pub enum PlayerSelector {
     /// The owner of the resolving ability's source, as it is or last existed
     /// ("Gandalf's owner", CR 108.3).
     SourceOwner,
+    /// Each player the preceding damage instruction dealt damage to ("a
+    /// player is dealt damage this way", CR 120.3), after prevention and
+    /// redirection.
+    DamagedThisWay,
 }
 
 /// Which mana types [`Effect::AddManaOfType`] offers.
@@ -2418,7 +2431,8 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
-            | Self::SourceOwner => Needs::FRAME,
+            | Self::SourceOwner
+            | Self::DamagedThisWay => Needs::FRAME,
         }
     }
 
@@ -2438,7 +2452,8 @@ impl PlayerSelector {
             | Self::TargetController
             | Self::TargetOwner
             | Self::Accepting
-            | Self::Declining => false,
+            | Self::Declining
+            | Self::DamagedThisWay => false,
         }
     }
 
@@ -2471,7 +2486,8 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
-            | Self::SourceOwner => None,
+            | Self::SourceOwner
+            | Self::DamagedThisWay => None,
         }
     }
 
@@ -2508,6 +2524,9 @@ pub enum ObjectProperty {
     /// How many counters of every kind are on it ("the number of counters
     /// on it", CR 122.1).
     TotalCounters,
+    /// The kinds of counters on it, as a set: `Distinct` counts the
+    /// "different kinds of counters among" several objects (CR 122.1).
+    CounterKinds,
     ManaSpent,
     CardTypes,
     /// Effective keyword abilities, restricted to the listed set when supplied.
@@ -2554,6 +2573,11 @@ const fn property_set_words() -> usize {
     let count = crate::subtype::SUBTYPES.len();
     let count = if Keyword::ALL.len() > count {
         Keyword::ALL.len()
+    } else {
+        count
+    };
+    let count = if CounterKind::ALL.len() > count {
+        CounterKind::ALL.len()
     } else {
         count
     };
@@ -2604,6 +2628,16 @@ impl PropertyValue {
             .filter(|&k| keywords.has(k))
         {
             let index = keyword as usize;
+            words[index / width] |= 1 << (index % width);
+        }
+        Self::Set(words)
+    }
+
+    pub fn counter_kinds(counters: &crate::permanent::Counters) -> Self {
+        let mut words = [0; PROPERTY_SET_WORDS];
+        let width = u32::BITS as usize;
+        for (kind, _) in counters.iter() {
+            let index = kind as usize;
             words[index / width] |= 1 << (index % width);
         }
         Self::Set(words)
@@ -3087,6 +3121,9 @@ pub enum PaymentCost {
     /// "Discard a card at random" (CR 701.9b): the payer only decides
     /// whether to pay. Only a resolving payment (ward) owes it.
     DiscardAtRandom,
+    /// "Discard your hand" (CR 118.3): every card in the payer's hand at
+    /// once, with no choice; an empty hand pays it.
+    DiscardHand,
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -3165,6 +3202,7 @@ impl PaymentCost {
             | Self::BeholdChosenType { .. }
             | Self::Choose(_)
             | Self::DiscardAtRandom
+            | Self::DiscardHand
             | Self::Tap(..)
             | Self::TapPower { .. }
             | Self::AddCounters { .. }
@@ -3373,6 +3411,7 @@ impl PaymentCost {
             | Self::BeholdChosenType { .. }
             | Self::Choose(_)
             | Self::DiscardAtRandom
+            | Self::DiscardHand
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -5381,6 +5420,10 @@ pub enum ExileStop {
 pub enum DelayedEvent {
     /// Watch each captured object's death during that exact battlefield stint.
     Dies,
+    /// [`Self::Dies`], matched only if the object's last controller is this
+    /// actor, relative to the watcher's controller ("when it dies under your
+    /// control", CR 603.7).
+    DiesUnderControl(Actor),
     /// A [`TriggerCondition`] matched only during the controller's next turn
     /// ("at the beginning of the end step on your next turn", CR 603.7): the
     /// current turn doesn't count, and a next turn without the event ends the
@@ -6395,6 +6438,7 @@ impl PaymentCost {
             | Self::GetCounters { .. }
             | Self::Discard
             | Self::DiscardAtRandom
+            | Self::DiscardHand
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
@@ -6437,6 +6481,7 @@ impl PaymentCost {
             | Self::BeholdChosenType { .. }
             | Self::Choose(_)
             | Self::DiscardAtRandom
+            | Self::DiscardHand
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }

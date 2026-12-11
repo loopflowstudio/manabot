@@ -2771,6 +2771,21 @@ fn a_counter_put_this_turn_is_a_scene_program_on_the_permanent() {
         !has_put(&game),
         "a counter from a prior turn leaves no program"
     );
+    game.state
+        .turn
+        .record_counter_put(object, PlayerId(1), CounterKind::Lore);
+    assert!(
+        !has_put(&game),
+        "an opponent's counter is not the controller's"
+    );
+    let mut by_opponent = put.clone();
+    by_opponent.extend(program(&false).unwrap());
+    game.publish_action_space(game.priority_action_space(PlayerId(0)));
+    assert!(project(&game)
+        .unwrap()
+        .nodes
+        .iter()
+        .any(|node| node.programs.contains(&by_opponent)));
 }
 
 #[test]
@@ -4283,6 +4298,80 @@ fn scene_offers_declining_an_optional_token_replacement() {
                 assert_eq!(creatures("Hill Giant"), 1 + 2 * doubled);
             } else {
                 assert_eq!(creatures("Goblin Token"), 2 * doubled);
+            }
+        }
+    }
+}
+
+/// Lie in Wait has returned Tarmogoyf and its damage waits on a replacement
+/// order, so the frame still holds the power the card left with.
+#[test]
+fn departed_power_projects_while_damage_replacements_are_ordered() {
+    use crate::agent::{observation::Observation, record_vocabulary::missing_program_tokens};
+    let mut game = priority_fixture(&[
+        "Lie in Wait",
+        "Tarmogoyf",
+        "Daunting Defender",
+        "Twinflame Tyrant",
+        "Forest",
+        "Forest",
+        "Swamp",
+    ]);
+    let (caster, opponent) = (PlayerId(0), PlayerId(1));
+    for land in ["Island", "Swamp", "Forest"] {
+        game.scenario_force_battlefield(caster, land, true).unwrap();
+    }
+    game.scenario_force_battlefield(caster, "Twinflame Tyrant", true)
+        .unwrap();
+    let defender = game
+        .scenario_force_battlefield(opponent, "Daunting Defender", true)
+        .unwrap();
+    // Creature and land make Tarmogoyf's power 2 there, and 1 once it leaves.
+    let [goyf, _] = ["Tarmogoyf", "Forest"].map(|name| {
+        let card = hand_card(&mut game, caster, name);
+        game.move_object(card, ZoneType::Graveyard)
+    });
+    let lie = hand_card(&mut game, caster, "Lie in Wait");
+    game.process_game_events();
+    game.scenario_refresh_priority().unwrap();
+
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == lie),
+    );
+    for target in [Target::GraveyardCard(goyf), Target::Permanent(defender)] {
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ChooseTarget { target: t, .. } if *t == target),
+        );
+    }
+    while !matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::OrderReplacement { candidates, .. }) if candidates.len() == 2
+    ) {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+
+    project(&game).unwrap().admit().unwrap();
+    let departed = (
+        crate::scene::TokenKind::Text as u16,
+        crate::cards::tokens::name_value("power as it left the graveyard"),
+    );
+    for viewer in [caster, opponent] {
+        let observation = Observation::for_player(&game, viewer);
+        let mut frames = game.continuation_frames(viewer);
+        game.project_effect_execution(viewer, &mut frames, true)
+            .unwrap();
+        for frames in [&observation.continuation, &frames] {
+            // Only the player ordering the replacements sees the frame.
+            assert_eq!(
+                frames
+                    .iter()
+                    .any(|frame| frame.effect_execution.contains(&departed)),
+                viewer == opponent
+            );
+            for frame in frames {
+                assert!(missing_program_tokens(&frame.effect_execution).is_empty());
             }
         }
     }

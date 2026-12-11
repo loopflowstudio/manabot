@@ -2172,10 +2172,19 @@ impl Game {
             let departed = lki.map(|lki| Target::Permanent(lki.permanent));
             let player = lki.map(|lki| lki.controller);
             for trigger in watching {
-                let DelayedTriggerEvent::Leaves { or_exiled, .. } = trigger.event else {
+                let DelayedTriggerEvent::Leaves {
+                    or_exiled,
+                    controller,
+                    ..
+                } = trigger.event
+                else {
                     continue;
                 };
-                if to_zone == ZoneType::Graveyard || (or_exiled && to_zone == ZoneType::Exile) {
+                let under = controller.is_any()
+                    || player.is_some_and(|player| controller.includes(trigger.controller, player));
+                if under
+                    && (to_zone == ZoneType::Graveyard || (or_exiled && to_zone == ZoneType::Exile))
+                {
                     let pending = self.fire_delayed_trigger(&trigger, departed, player);
                     pending.follows_departure = trigger.source_ref() == Some(departing_object);
                 }

@@ -1861,6 +1861,7 @@ impl Game {
                     crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower
                         | crate::state::predicate::SourceRelation::ManaValueEqualsSourcePower
                         | crate::state::predicate::SourceRelation::PowerGreaterThanSource
+                        | crate::state::predicate::SourceRelation::PowerLessThanSource
                 )
             )
             .then(|| {
@@ -2913,6 +2914,9 @@ impl Game {
             }),
             Condition::SourceDealtCombatDamage => {
                 source_permanent().is_some_and(|permanent| permanent.history.dealt_combat())
+            }
+            Condition::SourceDealtDamage => {
+                source_permanent().is_some_and(|permanent| permanent.history.dealt_damage())
             }
             Condition::AllOf(conditions) => conditions.iter().all(|condition| {
                 self.condition_holds(condition, controller, frame, source, triggering)
