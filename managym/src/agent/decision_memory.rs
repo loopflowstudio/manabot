@@ -1654,7 +1654,7 @@ mod tests {
         let mut scope = NameScope {
             start: 0,
             end: creature_type_names().len(),
-            filter: crate::cards::names::NameFilter::Any,
+            filter: crate::state::card::NameFilter::Any,
         };
         assert!(!scope.is_leaf());
         while !scope.is_leaf() {

@@ -2692,6 +2692,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
+        EffectValue::CoinsHeads => "the number of coins that came up heads".into(),
         EffectValue::CounteredThisWay => {
             "the number of spells and abilities countered this way".into()
         }
@@ -3342,10 +3343,16 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         ),
         None => String::new(),
     };
-    let free = match (window.free, window.any_number) {
-        (false, _) => "",
-        (true, false) => " without paying its mana cost",
-        (true, true) => " without paying their mana costs",
+    let free = match (&window.cost, window.any_number) {
+        (PlayCost::WithoutPayingManaCost, false) => " without paying its mana cost".into(),
+        (PlayCost::WithoutPayingManaCost, true) => " without paying their mana costs".into(),
+        (PlayCost::Mana(cost) | PlayCost::Miracle(cost), false) => {
+            format!(
+                " by paying {} rather than its mana cost",
+                cost_description(cost)
+            )
+        }
+        _ => String::new(),
     };
     let mut text = format!("{found}You may cast {cards}{bound}{free}");
     if window.spending.is_some() {
@@ -3837,8 +3844,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Proliferate => "Proliferate".into(),
+        RememberChoice { on } => format!(
+            "{} remembers the choice",
+            selector_description(triggering, on)
+        ),
         AddCounterOfEachKind { what } => format!("For each kind of counter on {}, give it another counter of that kind", selector_description(triggering, what)),
-        FlipCoin => "Flip a coin".into(),
+        FlipCoins { count: 1 } => "Flip a coin".into(),
+        FlipCoins { count } => format!("Flip {count} coins"),
         Surveil { count } => format!("Surveil {}", value_description(triggering.targeting_only(), count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
@@ -4462,6 +4474,10 @@ fn continuous_replacement_description(
             what: Skipped::CombatPhases,
             ..
         } => format!("{subject}: skip all combat phases of the next turn"),
+        ReplacementEffect::Skip {
+            what: Skipped::Turn,
+            ..
+        } => format!("{subject}: skip the next turn"),
         ReplacementEffect::MultiplyTokens { multiplier } => {
             let times = match multiplier {
                 2 => "twice".to_string(),

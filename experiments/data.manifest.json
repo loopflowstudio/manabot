@@ -78206,6 +78206,22 @@
    "sha256": "7f6817b3ec4cc8827b2613b52239fd10135f7570250926a56716d45f4048bfb3",
    "bytes": 6452
   },
+  "experiments/data/sos/corpus-v1/corpus.json": {
+   "sha256": "3879c41d57eb9f474bb80a1a9e5987a90c90d54302006f5ad41a43a7577d3ed0",
+   "bytes": 92025158
+  },
+  "experiments/data/sos/corpus-v1/games.csv.gz": {
+   "sha256": "1be513933918ca243c137af0314aae099c721c408786c9cb56f08027d9b113fb",
+   "bytes": 49412352
+  },
+  "experiments/data/sos/corpus-v1/source.json": {
+   "sha256": "a385c50e7d25a59f9ce031737073de31fd35cf326fed576c83ea3b2ab821259e",
+   "bytes": 500
+  },
+  "experiments/data/sos/pools-v1/corpus.json": {
+   "sha256": "b127fb8e1ed8b38f88b6796fe9a1ed160fa234a78ccb671cd9de6e75268943a6",
+   "bytes": 16423452
+  },
   "experiments/data/state-representation-5da5f4/allocation.json": {
    "sha256": "b4e386ed185f149b27cfe013452cdd1863c08bcf368939863e9d113bbfa807c4",
    "bytes": 1107

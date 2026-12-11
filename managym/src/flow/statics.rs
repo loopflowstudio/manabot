@@ -576,6 +576,7 @@ pub(super) struct StaticKinds {
     pub(super) spells_have_conspire: bool,
     pub(super) spells_have_alternative: bool,
     pub(super) spells_have_casualty: bool,
+    pub(super) cards_in_hand_have_miracle: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
 }
@@ -594,6 +595,7 @@ impl StaticKinds {
             StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,
             StaticAbility::SpellsHaveConspire { .. } => self.spells_have_conspire = true,
             StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
+            StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
@@ -3066,7 +3068,7 @@ impl Game {
                             && self.lki_matches_predicate(lki, predicate, asker)
                     })
             }),
-            Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
+            Condition::WonFlip => frame.is_some_and(|frame| frame.heads > 0),
             Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame

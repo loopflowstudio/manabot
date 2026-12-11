@@ -47,7 +47,7 @@ use crate::{
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, SpellEntry, ValueChoice},
-        permission::{LeaveStack, PlayDuration, PlayTerms},
+        permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -444,10 +444,9 @@ pub struct EffectFrame {
     /// card's position. A nested selection names its own pool, never this.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_library_top: bool,
-    /// Whether the controller won the scope's latest coin flip
-    /// (`Condition::WonFlip`, CR 705.2).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub won_flip: bool,
+    /// Coins that came up heads in the scope's latest flip (CR 705.1).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub heads: i32,
     /// Whether the scope's latest `PutCounters` placed a counter
     /// (`Condition::CountersPut`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -610,7 +609,7 @@ impl EffectFrame {
             unselected: Vec::new(),
             selected_revealed: false,
             selected_library_top: false,
-            won_flip: false,
+            heads: 0,
             counters_put: false,
             selected_from: None,
             moved: Vec::new(),
@@ -795,9 +794,9 @@ pub struct CastOffer {
     /// Spells still castable this way; absent for any number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remaining: Option<u8>,
-    /// Cast without paying their mana costs (CR 118.9).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub free: bool,
+    /// What the spells cost (CR 118.9).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub cost: PlayCost,
     /// An instant or sorcery cast this way is exiled instead of going to
     /// its owner's graveyard.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
@@ -865,7 +864,7 @@ impl CastOffer {
             below: None,
             budget: None,
             remaining: Some(1),
-            free: false,
+            cost: PlayCost::Normal,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
             leftover: Leftover::Stay,
@@ -2804,6 +2803,20 @@ impl Game {
                 frame.cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))
                     .sum::<u32>() as i32;
+                let miracle =
+                    batch
+                        .events
+                        .first()
+                        .zip(results.first())
+                        .and_then(|(draw, result)| match draw.event {
+                            ProposedEvent::Draw { player, .. }
+                                if draw.instead.is_none()
+                                    && self.state.turn.history[player.0].cards_drawn == 1 =>
+                            {
+                                self.miracle_reveals(player, result.arrivals().into_iter().next()?)
+                            }
+                            _ => None,
+                        });
                 let instead = batch.events.into_iter().next().and_then(|draw| {
                     if let (None, ProposedEvent::Draw { player, .. }, Some(&(next, _))) =
                         (&draw.instead, draw.event, owed.front())
@@ -2830,8 +2843,9 @@ impl Game {
                 if instead.is_some() || !owed.is_empty() {
                     frame.batch = Some(self.draw_batch(frame, owed, start, applied, false));
                 }
-                if let Some(instead) = instead {
-                    frame.enter_child(*instead);
+                // A replaced draw draws nothing, so at most one of these runs.
+                if let Some(child) = instead.map(|instead| *instead).or(miracle) {
+                    frame.enter_child(child);
                 }
             }
             EventBinding::Connive => {
@@ -4046,7 +4060,7 @@ impl Game {
                                 ValueChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
                             ValueChoiceKind::Riot => unreachable!("riot answers apply directly"),
-                            ValueChoiceKind::CardName | ValueChoiceKind::NonlandCardName => {
+                            ValueChoiceKind::CardName { .. } => {
                                 unreachable!("card naming has its own vocabulary")
                             }
                         };
@@ -5501,7 +5515,9 @@ impl Game {
         objects
             .iter()
             .filter_map(|&object| match self.state.zones.zone_of(object) {
-                Some(zone @ (ZoneType::Exile | ZoneType::Graveyard)) => Some((object, zone)),
+                Some(zone @ (ZoneType::Hand | ZoneType::Exile | ZoneType::Graveyard)) => {
+                    Some((object, zone))
+                }
                 _ => None,
             })
     }

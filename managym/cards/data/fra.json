@@ -9841,7 +9841,7 @@
                   "from": {"CopiesOf": "Moved"},
                   "mana_value": {"TotalAtMost": 6},
                   "any_number": true,
-                  "free": true
+                  "cost": "WithoutPayingManaCost"
                 }
               ]
             }

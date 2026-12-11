@@ -4698,7 +4698,7 @@ impl Game {
             .contributions()
             .iter()
             .filter_map(|paid| match paid.how {
-                How::Sacrificed | How::Returned => Some((paid.object, false, true)),
+                How::Sacrificed | How::Returned | How::Exiled => Some((paid.object, false, true)),
                 How::Tapped if paid.toward.is_counted_tap() => Some((paid.object, true, false)),
                 _ => None,
             });

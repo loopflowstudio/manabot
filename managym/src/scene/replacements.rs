@@ -4,6 +4,7 @@ use super::{
     AnswerLabel, AskTerm, EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
     TextTerm, Word,
 };
+use crate::state::card::NameFilter;
 use crate::{
     agent::action::Action,
     cards::{
@@ -101,7 +102,9 @@ impl Projection<'_> {
             ValueChoice::Color(color) => (ValueChoiceKind::Color, program(color)?),
             ValueChoice::CreatureType(kind) => (ValueChoiceKind::CreatureType, program(kind)?),
             ValueChoice::CardName(name) => (
-                ValueChoiceKind::CardName,
+                ValueChoiceKind::CardName {
+                    filter: NameFilter::Any,
+                },
                 vec![name_word(name, &default_content_pack().name_candidates())],
             ),
             ValueChoice::Opponent(seat) => {

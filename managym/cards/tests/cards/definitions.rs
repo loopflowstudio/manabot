@@ -1141,7 +1141,8 @@ impl TargetAudit {
                 | Effect::Surveil { .. }
                 | Effect::Proliferate
                 | Effect::AddCounterOfEachKind { .. }
-                | Effect::FlipCoin
+                | Effect::RememberChoice { .. }
+                | Effect::FlipCoins { .. }
                 | Effect::RevealLibraryTop
                 | Effect::PutTopCardsInHand { .. }
                 | Effect::CopyTriggeringObject

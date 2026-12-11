@@ -7,6 +7,7 @@
 //! including those aliases. Together with printed [`catalog_tokens`] they
 //! form the policy's program vocabulary.
 
+use crate::state::card::NameFilter;
 use std::{
     collections::{BTreeSet, HashSet},
     sync::LazyLock,
@@ -329,6 +330,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             event::GameEvent,
             game::{
                 CastAlternative, CastChoiceStep, CastChoices, HarmonizeTap, HybridAnnouncement,
+                OfferedMana,
             },
             payment::{CostComponent, Help},
             proposed_event::{CandidateEffect, CounterProvenance, EventBinding, EventCause},
@@ -430,8 +432,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         LorwynCreatureType,
-        CardName,
-        NonlandCardName,
+        CardName {
+            filter: NameFilter::Nonland
+        },
         NoncreatureCardType,
         BasicLandType,
         Opponent,
@@ -458,7 +461,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
-    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0));
+    let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
+    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0), Mana(two));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0), Conspire);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
@@ -606,6 +610,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
         Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue,
+        Miracle(ManaCost::parse("{1}")),
     );
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
     register_rules(out, &CandidateEffect::AdventureExile);

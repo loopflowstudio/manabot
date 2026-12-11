@@ -1348,7 +1348,7 @@
                   "right": 1
                 }
               },
-              "free": true
+              "cost": "WithoutPayingManaCost"
             }
           ]
         }
@@ -2173,7 +2173,7 @@
                 "effect": "MayCast",
                 "from": {"ExiledWithSource": {}},
                 "any_number": true,
-                "free": true,
+                "cost": "WithoutPayingManaCost",
                 "play_lands": true
               }
             ]
@@ -9188,7 +9188,7 @@
                 {
                   "effect": "MayCast",
                   "from": {"Objects": "Target"},
-                  "free": true,
+                  "cost": "WithoutPayingManaCost",
                   "leave_stack": "ExileInsteadOfGraveyard"
                 }
               ]
@@ -12665,7 +12665,7 @@
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{2}",
         "effects": [
-          "FlipCoin",
+          {"effect": "FlipCoins", "count": 1},
           {
             "effect": "If",
             "condition": "WonFlip",

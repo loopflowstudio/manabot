@@ -151,6 +151,7 @@ _STAGES = frozenset(
         "choose_pile",
         "free_cast",
         "behold",
+        "miracle",
         "proliferate",
         "attach_on_entry",
         "each_player_may",

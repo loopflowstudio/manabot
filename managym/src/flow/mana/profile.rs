@@ -201,7 +201,8 @@ impl BoardArithmeticProfile {
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
             | SpellsHaveConspire { .. }
-            | SpellsHaveAlternative { .. } => return None,
+            | SpellsHaveAlternative { .. }
+            | CardsInHandHaveMiracle { .. } => return None,
         }
         profile.reads_keywords |= reads.reads_keywords();
         if inert_keywords {

@@ -69,7 +69,7 @@ from managym.experience import (
 from managym.experience_projection import (
     decision_surface_view,
     enum_name,
-    label_target_offers,
+    label_offers_in_context,
     offer_verb,
     redact_observation,
     serialize_observation,
@@ -2448,7 +2448,7 @@ class GameSession:
         projection = decision_surface_view(self.env, viewer)
         context = projection.get("decision_context")
         if context is not None and prompt is not None:
-            label_target_offers(offers, context)
+            label_offers_in_context(offers, context)
             prompt = {
                 **prompt,
                 "instruction": context["instruction"],

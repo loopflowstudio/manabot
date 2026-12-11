@@ -8240,7 +8240,9 @@
         "change": {"Increase": {"Generic": 2}}
       }
     ],
-    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "NonlandCardName"}],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {"filter": "Nonland"}}}
+    ],
     "text_box": "Flying\nAs this Vehicle enters, choose a nonland card name.\nActivated abilities of sources with the chosen name cost {2} more to activate.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
   },
   {

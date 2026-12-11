@@ -69,11 +69,17 @@ def mythic_rate_counts(summary: dict) -> tuple[int, int]:
 
 
 def proportion_z(k_a: int, n_a: int, k_b: int, n_b: int) -> float:
+    """Two-sample z for copies per pack.
+
+    Above one copy per pack (a guaranteed bonus slot) the whole copies are
+    certain, so only the fractional part varies.
+    """
     if not n_a or not n_b:
         return 0.0
     p_a, p_b = k_a / n_a, k_b / n_b
     pooled = (k_a + k_b) / (n_a + n_b)
-    se = math.sqrt(pooled * (1 - pooled) * (1 / n_a + 1 / n_b))
+    spread = (pooled % 1) * (1 - pooled % 1)
+    se = math.sqrt(spread * (1 / n_a + 1 / n_b))
     return (p_a - p_b) / se if se else 0.0
 
 

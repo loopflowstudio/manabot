@@ -367,6 +367,38 @@ fn flashback_nodes(scene: &Scene) -> impl Iterator<Item = &Node> {
         .filter(move |node| node.programs.contains(&exile))
 }
 
+/// CR 702.94a: the ask is about the miracle cost, and accepting is not a payment.
+#[test]
+fn scene_asks_a_miracle_reveal_as_a_miracle() {
+    let player = PlayerId(0);
+    let mut names = vec!["Lorehold, the Historian"];
+    names.extend(["Lightning Bolt"; 20]);
+    let mut game = priority_fixture(&names);
+    game.scenario_force_battlefield(player, "Lorehold, the Historian", true)
+        .unwrap();
+    let bolt = (game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, player)
+        .iter())
+    .copied()
+    .find(|&object| game.state[object].name == "Lightning Bolt")
+    .unwrap();
+    game.state
+        .zones
+        .reposition(ZoneType::Library, player, bolt, usize::MAX);
+    game.state.turn.history[player.0].cards_drawn = 0;
+    game.draw_cards(player, 1);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let ask = ask_text(&scene);
+    assert!(ask.contains(&AskTerm::Miracle.word()));
+    assert!(!ask.contains(&AskTerm::MayPay.word()));
+    let paid = TextTerm::PayCost.word();
+    assert!(offers(&scene).all(|offer| !offer.literal.contains(&paid)));
+}
+
 #[test]
 fn scene_distinguishes_equal_price_warp_and_normal_casts() {
     let player = PlayerId(0);

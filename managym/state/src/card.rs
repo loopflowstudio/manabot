@@ -966,6 +966,9 @@ pub enum Skipped {
     Step(crate::ability::TurnStep),
     CombatPhases,
     ExtraTurn,
+    /// One whole turn, ordinary or extra (CR 614.10a). Each record on a
+    /// player skips one turn and is spent by it.
+    Turn,
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
@@ -1260,6 +1263,48 @@ impl DamageRecipient {
     }
 }
 
+/// Which catalog names a naming prompt may offer (CR 201.4).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
+pub enum NameFilter {
+    #[default]
+    Any,
+    /// Artifact card names.
+    ArtifactOnly,
+    /// Names of cards that are not lands.
+    Nonland,
+    /// Land card names.
+    Land,
+}
+
+impl NameFilter {
+    pub fn is_any(&self) -> bool {
+        *self == Self::Any
+    }
+
+    /// The words that narrow "a card name", with their article.
+    pub fn qualifier(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Any => None,
+            Self::ArtifactOnly => Some(("an", "artifact")),
+            Self::Nonland => Some(("a", "nonland")),
+            Self::Land => Some(("a", "land")),
+        }
+    }
+}
+
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -1278,9 +1323,12 @@ pub enum ValueChoiceKind {
     /// "Choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or
     /// Treefolk" (CR 205.3m): the answer is an ordinary creature type.
     LorwynCreatureType,
-    CardName,
-    /// "Choose a nonland card name" (CR 201.4).
-    NonlandCardName,
+    /// "Choose a [filter] card name" (CR 201.4).
+    CardName {
+        #[author(default)]
+        #[serde(skip_serializing_if = "NameFilter::is_any")]
+        filter: NameFilter,
+    },
     /// "Choose a card type other than creature" (CR 205.2a).
     NoncreatureCardType,
     /// "Choose a basic land type" (CR 305.6).
@@ -3245,6 +3293,13 @@ pub enum StaticAbility {
     SpellsHaveAssist {
         predicate: crate::predicate::CardPredicate,
         assist: ManaPaymentAssist,
+    },
+    /// "Each [predicate] card in your hand has miracle {cost}" (CR 702.94a):
+    /// its owner may reveal it as they draw it, if it's the first card they've
+    /// drawn this turn, and when they do may cast it for `cost`.
+    CardsInHandHaveMiracle {
+        predicate: crate::predicate::CardPredicate,
+        cost: crate::mana::ManaCost,
     },
     /// "[Predicate] spells you cast have web-slinging {cost}": the spell may
     /// be cast for `cost` as though it printed it. `who` casts them relative
