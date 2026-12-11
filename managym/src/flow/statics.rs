@@ -29,9 +29,9 @@ use crate::{
             LinkedAbilitySource, ObjectSelector, PaymentCost, TargetSpec, ValueNeeds, Whose,
         },
         card::{
-            ActivatedAbilityDefinition, CardTypes, CreatureRule, Keyword, Keywords,
-            PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile, StaticAbility,
-            StaticRestriction, StaticScope,
+            ActivatedAbilityDefinition, CardTypes, CreatureRule, EffectiveActivation, Keyword,
+            Keywords, PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile,
+            StaticAbility, StaticRestriction, StaticScope,
         },
         cost_modification::{CostChange, CostSubject},
         effect::Modification,
@@ -135,7 +135,7 @@ pub struct CharacteristicDetails {
     pub ward: Option<PaymentCost>,
     /// Effective activations in layer/timestamp order, with current costs.
     /// Its index binds offers and payments; stacking captures the chosen effects.
-    pub activated_abilities: Vec<ActivatedAbilityDefinition>,
+    pub activated_abilities: Vec<EffectiveActivation>,
 }
 
 fn empty_details() -> Arc<CharacteristicDetails> {
@@ -678,6 +678,7 @@ impl LayerBoard {
             || !self.final_chapters.is_empty()
             || self.reads.mana
             || self.reads.tapped
+            || self.reads.step
             || !self.reads.history.is_empty()
             || self
                 .player_modifications
@@ -808,8 +809,9 @@ impl DerivedCache {
             mana: self.revisions.mana_pools != revisions.mana_pools,
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
-            speed: self.revisions.speed != revisions.speed,
+            speed: self.revisions.speed_and_step != revisions.speed_and_step,
             counters: self.revisions.counters != revisions.counters,
+            step: self.revisions.speed_and_step != revisions.speed_and_step,
             history,
             graveyard: GraveyardReads::changed(
                 self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
@@ -1725,7 +1727,9 @@ impl Game {
         ability.mana_cost = cost;
         let details = Arc::make_mut(view).details_mut();
         details.mana_abilities.clear();
-        details.activated_abilities.push(ability);
+        details
+            .activated_abilities
+            .push(EffectiveActivation::printed(0, ability));
     }
 
     pub(super) fn layer_state_condition(
@@ -2786,6 +2790,9 @@ impl Game {
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
+            Condition::DuringEndStep => {
+                self.state.turn.current_step_kind() == crate::flow::turn::StepKind::End
+            }
             Condition::DuringMainPhase => matches!(
                 self.state.turn.current_phase_kind(),
                 crate::flow::turn::PhaseKind::PrecombatMain
@@ -3186,7 +3193,7 @@ impl Game {
     /// Whether an ability's "tap [its grantor]" cost can be paid: the
     /// granting permanent is untapped. Summoning sickness doesn't matter
     /// (CR 302.6). True for an ability without that cost.
-    pub(crate) fn can_tap_grantor(&self, ability: &ActivatedAbilityDefinition) -> bool {
+    pub(crate) fn can_tap_grantor(&self, ability: &EffectiveActivation) -> bool {
         !ability.taps_grantor()
             || ability
                 .acquired

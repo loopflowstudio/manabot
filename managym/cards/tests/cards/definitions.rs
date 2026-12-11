@@ -194,9 +194,10 @@ fn walk_values(
                                         || part.parse::<usize>().is_ok()
                                 })
                             },
-                        ) =>
+                        ) || path.contains("/activated_abilities/")
+                            && path.rsplit_once("/costs/").is_some() =>
                     {
-                        // CostComponent::for_cast reads only the announced X,
+                        // Announcement and payment read only the announced X,
                         // not arbitrary expressions that happen to depend on it.
                         if field != "X" {
                             found.push(child);
@@ -1146,6 +1147,7 @@ impl TargetAudit {
                 | Effect::Counter { .. }
                 | Effect::DrawCards { .. }
                 | Effect::Connive { .. }
+                | Effect::Endure { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
@@ -2586,12 +2588,16 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
     (
         4,
         &[
+            "Avenger of the Fallen",
             "Biolume Egg",
+            "Bone-Cairn Butcher",
             "Charming Prince",
             "Chrome Dome",
             "Cityscape Leveler",
             "Conciliator's Duelist",
+            "Dalkovan Packbeasts",
             "Devastating Onslaught",
+            "Dragonback Lancer",
             "Elrond, Moon-Reader",
             "Ennis, Debate Moderator",
             "Explosive Getaway",
@@ -2604,22 +2610,30 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Meek Attack",
             "Mimic Vat",
             "Morningtide's Light",
+            "Nightblade Brigade",
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
             "Push the Limit",
             "Random Encounter",
+            "Reigning Victor",
             "Roll-Roll-Roll-Roll",
             "Roll-Roll-Roll-Roll",
             "Roll-Roll-Roll-Roll",
             "Roll-Roll-Roll-Roll",
             "S.H.I.E.L.D. Flying Car",
+            "Shock Brigade",
             "Splinter Twin",
+            "Stadium Headliner",
             "Systems Override",
             "The Fire Crystal",
             "Unexpected Request",
+            "Venerated Stormsinger",
             "Vindictive Triumph",
+            "Voice of Victory",
             "Wiccan, Rising Magician",
+            "Zurgo's Vanguard",
+            "Zurgo, Thunder's Decree",
         ],
     ),
     (

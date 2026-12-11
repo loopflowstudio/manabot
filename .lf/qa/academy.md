@@ -14,6 +14,7 @@
 
 - A `passive` villain casts nothing, so give your own deck the targets; a 40-card deck runs out around turn 30, which ends a script with no offers.
 - Reach a deep decision with a `/ws/play` script (`new_game` with `{card: count}` decks and `villain_type: "passive"`, then `command` offers by label), then open `/?game=<id>` to click it.
+- Combat is a draft with no `action-option`: when `[data-testid=combat-draft][data-kind=attackers]` shows, click your `.board [data-testid=board-card]`s, then `primary-action`.
 - To click a prepared board headlessly, pass `config.seed`, then run a `chromium` script from `@playwright/test` on `/?game=<id>`; keep it inside `academy/ui/` while running (module resolution) and click `[data-testid=action-option]`. No Chrome extension needed.
 - Recent moves play back after a load or a Command, so the board and offers lag; press Escape before reading either. A script with no browser build uses `ACADEMY_STATIC_BUILD=1 npm run build` plus `ACADEMY_FRONTEND_BUILD`.
 - Games saved by the base: `git archive <base> | tar -x -C .runs/qa/base`, `touch` every extracted `managym/` file (archive mtimes make cargo reuse newer artifacts), build there with its own `CARGO_TARGET_DIR`, serve with `PYTHONPATH` at it and `python -P` (else the checkout shadows it; print `managym.__file__`), then `resume` the same `ACADEMY_TRACES_DIR` on HEAD. Any changed offer description, or any card-data edit to a card in either deck (it moves `state_digest` from step 1), ends a resumed game as `record_diverged`; check that its Replay still opens.

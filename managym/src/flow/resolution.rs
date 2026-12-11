@@ -1420,6 +1420,7 @@ impl Game {
                             ..PlayTerms::default()
                         }),
                         to_owner: false,
+                        keyword: None,
                     }],
                 },
             ]),
@@ -3980,6 +3981,7 @@ impl Game {
                 until,
                 terms,
                 to_owner,
+                keyword,
             } => {
                 let origin = frame
                     .source_ref()
@@ -4005,6 +4007,7 @@ impl Game {
                     let grant = PlayGrant {
                         origin,
                         group,
+                        keyword: *keyword,
                         source: match until {
                             PlayDuration::WhileControllingSource
                             | PlayDuration::WhileSourceOnBattlefield
@@ -4496,8 +4499,12 @@ impl Game {
                 let copied = self.select_one_or_lki(of, frame)?;
                 let values = self.copiable_values_or_lki(copied)?;
                 let mut exceptions = self.resolve_copy_exceptions(exceptions, frame);
+                // CR 607.5: a retained activated ability stays linked to what
+                // it exiled, which the copied printed abilities do not share.
+                let mut retained_link = None;
                 if *retain_ability {
                     exceptions.push(frame.copiable_ability.as_deref()?.clone());
+                    retained_link = self.linked_ability_source(frame).map(|source| source.set);
                 }
                 let content = default_content_pack();
                 let copies = std::iter::repeat_n(values, affected.len());
@@ -4506,6 +4513,7 @@ impl Game {
                     if let Some(duration) = duration {
                         let mut copy = self.state[object].clone();
                         copy.become_copy_of_values(values, faces, &exceptions);
+                        copy.link_retained_activation(retained_link);
                         self.apply_continuous_in_frame(
                             frame,
                             vec![Affected::Object(object)],
@@ -4515,6 +4523,7 @@ impl Game {
                     } else {
                         self.supersede_copy_effects(object);
                         self.state[object].become_copy_of_values(values, faces, &exceptions);
+                        self.state[object].link_retained_activation(retained_link);
                     }
                 }
                 self.refresh_control();
@@ -4752,6 +4761,52 @@ impl Game {
                         },
                     }],
                 ));
+                None
+            }
+            Effect::Endure { what, count, token } => {
+                // CR 608.2h: N is read once. CR 701.63b: enduring 0 is nothing.
+                let amount = self.effect_value(count, frame);
+                if amount <= 0 {
+                    return None;
+                }
+                // "This creature" is named by its source even once it has left.
+                let object = match what {
+                    ObjectSelector::This => frame.source_ref(),
+                    _ => self.select_one_or_lki(what, frame),
+                }?;
+                let permanent = self.lookup_current_permanent(object).ok();
+                let controller = match permanent {
+                    Some(id) => self.live_permanent(id).controller,
+                    None => self.object_lki(object)?.controller,
+                };
+                let size = EffectValue::Fixed(amount);
+                let spirit = vec![Effect::CreateToken {
+                    token: token.clone(),
+                    count: EffectValue::Fixed(1),
+                    tapped_and_attacking: false,
+                    tapped: false,
+                    base_pt: Some(Box::new((size.clone(), size.clone()))),
+                }];
+                // "You" is the enduring permanent's controller (CR 701.63a).
+                frame
+                    .queue
+                    .push_front(Effect::RestoreController(frame.controller));
+                frame.resolve_for(controller);
+                if permanent.is_some_and(|id| self.can_have_counters_put_on(id)) {
+                    frame.remember_exact(object);
+                    return Some(Decision::ChooseOption {
+                        player: controller,
+                        options: vec![
+                            vec![Effect::PutCounters {
+                                on: ObjectSelector::Remembered,
+                                kind: CounterKind::PlusOnePlusOne,
+                                amount: size,
+                            }],
+                            spirit,
+                        ],
+                    });
+                }
+                frame.prepend_effects(spirit.into_iter());
                 None
             }
             Effect::Amass {

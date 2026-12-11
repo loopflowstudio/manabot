@@ -442,7 +442,7 @@ impl BoardArithmeticProfile {
         self.stateful_triggers || self.writes_non_pt
     }
 
-    pub(super) fn stateful_delve(self) -> bool {
+    pub(in crate::flow) fn stateful_delve(self) -> bool {
         self.reads().graveyard.any
     }
 

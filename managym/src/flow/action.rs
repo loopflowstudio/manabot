@@ -4,9 +4,9 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // Player action computation and action space construction.
 
 use crate::agent::ability_description::{
-    cost_description, counter_description, effects_description, effects_description_for,
-    mana_choices_description, mana_description, payment_description, pending_trigger_description,
-    token_creation_description,
+    capitalized, cost_description, counter_description, effects_description,
+    effects_description_for, flash_surcharge_description, mana_choices_description,
+    mana_description, payment_description, pending_trigger_description, token_creation_description,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -27,7 +27,8 @@ use crate::{
     state::{
         ability::{Effect, EffectValue},
         card::{
-            ActivationZone, AdditionalCost, AlternativeCost, PrintedCharacteristics, SpellProfile,
+            ActivationZone, AdditionalCost, AlternativeCost, EffectiveActivation,
+            PrintedCharacteristics, SpellProfile,
         },
         game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::ManaCost,
@@ -135,6 +136,8 @@ impl Game {
                             "from exile after warp".to_string()
                         } else if grant.is_keyword(PlayKeyword::Adventure) {
                             "from exile on an adventure".to_string()
+                        } else if grant.is_keyword(PlayKeyword::Harmonize) {
+                            "with granted harmonize".to_string()
                         } else {
                             let using = grant
                                 .origin
@@ -169,6 +172,12 @@ impl Game {
                                 format!("with warp for {price}")
                             }
                             (_, _, Some(PlayKeyword::Escape)) => "with escape".into(),
+                            (_, _, Some(PlayKeyword::Harmonize)) => match &play.terms.cost {
+                                PlayCost::Mana(cost) => {
+                                    format!("with harmonize for {}", cost_description(cost))
+                                }
+                                _ => "with harmonize".into(),
+                            },
                             (_, _, Some(PlayKeyword::Mayhem)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with mayhem for {}", cost_description(cost))
@@ -443,10 +452,10 @@ impl Game {
                         AdditionalCost::Gift(gift) => {
                             Some(format!("Promise an opponent a gift: {}", gift.name()))
                         }
-                        AdditionalCost::FlashSurcharge(cost) => Some(format!(
-                            "Pay {} more to cast as though it had flash",
-                            cost_description(cost)
-                        )),
+                        AdditionalCost::FlashSurcharge(cost) => Some(capitalized(format!(
+                            "{} to cast as though it had flash",
+                            flash_surcharge_description(cost)
+                        ))),
                         AdditionalCost::Optional(
                             crate::state::ability::PaymentCost::TapPower {
                                 power,
@@ -484,6 +493,15 @@ impl Game {
                 object: object_id, ..
             } => {
                 let name = &self.state.entry_object(*object_id).name;
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::HarmonizeTap { .. })
+                ) {
+                    return Some(format!(
+                        "Tap {name} for harmonize (reduce by {{{}}})",
+                        self.harmonize_reduction(*object_id)
+                    ));
+                }
                 let paying = self.paying().and_then(|(_, _, component)| match component {
                     CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
@@ -653,6 +671,14 @@ impl Game {
                         .is_some_and(|trigger| self.pending_mode_rule(trigger).is_some()) =>
             {
                 Some("Finish choosing modes".into())
+            }
+            Action::Decline { .. }
+                if matches!(
+                    &self.pending_choice,
+                    Some(PendingChoice::HarmonizeTap { .. })
+                ) =>
+            {
+                Some("Don't tap a creature for harmonize".into())
             }
             Action::Decline { .. }
                 if matches!(
@@ -1007,6 +1033,21 @@ impl Game {
             Some(Decision::ChooseOption { options, .. }) => match options.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
                 [Effect::AddMana { mana, .. }] => Some(format!("Add {}", mana_description(mana))),
+                // "Put N +1/+1 counters on [it]" names the exact object (endure).
+                [Effect::PutCounters {
+                    on: crate::state::ability::ObjectSelector::Remembered,
+                    kind,
+                    amount: EffectValue::Fixed(amount),
+                }] => {
+                    let frame = &self.state.suspended_decision.as_ref()?.frame;
+                    let object = frame.remembered.first()?.object;
+                    Some(format!(
+                        "Put {amount} {} counter{} on {}",
+                        counter_description(*kind),
+                        if *amount == 1 { "" } else { "s" },
+                        self.state[object].name
+                    ))
+                }
                 [Effect::CreateToken {
                     token,
                     count: EffectValue::Fixed(1),
@@ -1406,20 +1447,27 @@ impl Game {
         let object = self.state.object_of(card);
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object).enumerate() {
-            if ability.zone.zone() == zone
-                && (!(locked || self.nonmana_source_prohibited(object))
-                    || ability.is_mana_ability())
-                && self.check_activation_terms(player, object, ability).is_ok()
-                && self.activation_costs_payable(player, object, ability)
-                && if ability.announces_x() {
-                    self.legal_activation_x_values(player, source, ability_index, ability)
-                        .next()
-                        .is_some()
-                } else {
-                    self.activation_targets_available(player, source, ability_index, ability, 0)
-                        && self.activation_payable(player, source, ability_index, ability, 0)
-                }
+            if ability.zone.zone() != zone
+                || ((locked || self.nonmana_source_prohibited(object))
+                    && !ability.is_mana_ability())
+                || self
+                    .check_activation_terms(player, object, ability)
+                    .is_err()
+                || !self.activation_costs_payable(player, object, ability)
             {
+                continue;
+            }
+            // Off the battlefield the printed slot is the list position.
+            let ability = &EffectiveActivation::printed(ability_index, ability.clone());
+            let announceable = if ability.announces_x() {
+                self.legal_activation_x_values(player, source, ability_index, ability)
+                    .next()
+                    .is_some()
+            } else {
+                self.activation_targets_available(player, source, ability_index, ability, 0)
+                    && self.activation_payable(player, source, ability_index, ability, 0)
+            };
+            if announceable {
                 actions.push(Action::ActivateCardAbility {
                     player,
                     object,
@@ -1624,6 +1672,26 @@ impl Game {
                     })
                     .collect(),
                 focus: vec![self.state[object].id],
+            }),
+            PendingChoice::HarmonizeTap {
+                player,
+                object,
+                cast,
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::PayOrNot,
+                actions: self
+                    .harmonize_options(*player, *object, *cast)
+                    .into_iter()
+                    .map(|tap| match tap.creature() {
+                        Some(object) => Action::SelectCard {
+                            player: *player,
+                            object,
+                        },
+                        None => Action::Decline { player: *player },
+                    })
+                    .collect(),
+                focus: vec![self.state[*object].id],
             }),
             PendingChoice::FreeCastChoice { player, object, .. }
             | PendingChoice::CastCostChoice { player, object, .. } => Some(ActionSpace {
@@ -2088,6 +2156,14 @@ impl Game {
                 self.choose_division_amount(*player, *mode)
             }
             Action::SelectCard { player, object }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::HarmonizeTap { .. })
+                ) =>
+            {
+                self.harmonize_tap_action(*player, Some(*object))
+            }
+            Action::SelectCard { player, object }
                 if self.state.suspended_decision.is_none() && self.paying().is_some() =>
             {
                 self.pay_with_object(*player, *object)
@@ -2110,6 +2186,9 @@ impl Game {
                     }
                     Some(PendingChoice::CastCostChoice { .. }) => {
                         self.cast_cost_choice_action(*player, false)
+                    }
+                    Some(PendingChoice::HarmonizeTap { .. }) => {
+                        self.harmonize_tap_action(*player, None)
                     }
                     None if self.placing_trigger().is_some() => {
                         self.decline_trigger_target(*player)

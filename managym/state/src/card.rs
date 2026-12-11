@@ -344,6 +344,9 @@ macro_rules! for_each_keyword {
             /// CR 702.80a — Damage this deals to a creature is dealt as
             /// `-1/-1` counters instead of being marked.
             Wither => wither,
+            /// CR 702.147a — Can't block, and when it attacks it is
+            /// sacrificed at end of combat.
+            Decayed => decayed,
         }
     };
 }
@@ -779,6 +782,9 @@ pub enum Restriction {
     /// "Can't have counters put on it" (CR 101.2, 122.6): placing, moving and
     /// paying with counters all fail; counters already there stay.
     CantHaveCountersPutOnIt,
+    /// "Can't be sacrificed" (CR 101.2, 701.21a): no cost can sacrifice it,
+    /// and an instruction to sacrifice it does nothing.
+    CantBeSacrificed,
     /// "Can't be beamed up" (CR 702.196b): it can't be returned to pay a
     /// beam me up cost. It can still be returned any other way.
     CantBeBeamedUp,
@@ -806,6 +812,7 @@ impl Restriction {
         Self::MustBeBlockedByAllAble,
         Self::CantBeAttacked,
         Self::CantHaveCountersPutOnIt,
+        Self::CantBeSacrificed,
         Self::CantBeBeamedUp,
     ];
 
@@ -2103,19 +2110,19 @@ impl ActivatedAbilityDefinition {
         self.mana_cost.x > 0
             || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
             || self.remove_counters_x().is_some()
-            || self.has_object_count_x()
+            || self.has_counted_cost_x()
     }
 
-    /// Whether a cost's object count is the announced X (`SacrificeX`,
-    /// `TapX`, `ExileFromGraveyardX`).
-    pub fn has_object_count_x(&self) -> bool {
+    /// Whether a non-mana cost counts the announced X (`SacrificeX`, `TapX`,
+    /// `ExileFromGraveyardX`, "Pay X life").
+    pub fn has_counted_cost_x(&self) -> bool {
         self.costs.iter().any(|cost| {
             matches!(
                 cost,
                 PaymentCost::SacrificeX(_)
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
-            )
+            ) || matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         })
     }
 
@@ -2138,15 +2145,17 @@ impl ActivatedAbilityDefinition {
     /// This ability once X is announced: each X-counted cost is the fixed
     /// cost of X objects (CR 107.1c). `None` when no cost counts X.
     pub fn with_announced_x(&self, x: i32) -> Option<Self> {
-        if !self.has_object_count_x() {
+        if !self.has_counted_cost_x() {
             return None;
         }
         let count = u8::try_from(x).unwrap_or(u8::MAX);
         let mut announced = self.clone();
-        // Tapping zero permanents is no cost at all.
-        announced
-            .costs
-            .retain(|cost| x > 0 || !matches!(cost, PaymentCost::TapX(_)));
+        // Tapping zero permanents or paying zero life is no cost at all.
+        announced.costs.retain(|cost| {
+            x > 0
+                || !matches!(cost, PaymentCost::TapX(_))
+                    && !matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
+        });
         for cost in &mut announced.costs {
             match cost {
                 PaymentCost::SacrificeX(sacrifice) => {
@@ -2164,6 +2173,9 @@ impl ActivatedAbilityDefinition {
                         predicate: predicate.clone(),
                         count,
                     };
+                }
+                PaymentCost::LifeValue(value) if **value == EffectValue::X => {
+                    *cost = PaymentCost::Life(u32::try_from(x).unwrap_or(0));
                 }
                 _ => {}
             }
@@ -2770,28 +2782,62 @@ pub struct ActivatedAbilityDefinition {
     /// When and how often the ability may be activated (CR 602.5).
     #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
     pub restrictions: ActivationRestrictions,
-    /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
-    /// ability on a permanent, or `None` for printed / Layer-1 copied abilities.
-    /// Omitted from catalog serialization.
-    #[author(runtime)]
-    #[serde(skip)]
-    pub acquired: Option<AbilityGrant>,
-    /// CR 607.5: the set this ability was printed in or acquired with, kept
-    /// by "except it has this ability" so that the retained ability alone
-    /// stays linked to what it exiled before the copy. `None` reads the set
-    /// of the object that has the ability. Omitted from the ability's text,
-    /// like `acquired`; live announcements and stacked abilities record it.
-    #[author(runtime)]
-    #[serde(skip)]
-    pub linked_set: Option<crate::ability::AbilitySet>,
-    /// Slot within the printed or acquired ability set, stamped by the layer
-    /// view so the ability keeps its [`crate::ability::AbilityKey`] when
-    /// earlier abilities come or go.
-    #[author(runtime)]
-    #[serde(skip)]
-    pub ability_index: usize,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
+}
+
+/// An activated ability as an object has it now, with the identity layer
+/// evaluation gave it (CR 607.5). Reads as its authored definition. It has no
+/// `Serialize` or `Walk`: runtime identity is written only where a live
+/// announcement is serialized.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EffectiveActivation {
+    /// The Layer-6 acquiring effect that granted or inherited the ability, or
+    /// `None` for printed and Layer-1 copied abilities.
+    pub acquired: Option<AbilityGrant>,
+    /// The set the ability was printed in or acquired with, kept by "except
+    /// it has this ability" so that the retained ability alone stays linked
+    /// to what it exiled before the copy. `None` reads the set of the object
+    /// that has the ability.
+    pub linked_set: Option<crate::ability::AbilitySet>,
+    /// Slot within the printed or acquired ability set, so the ability keeps
+    /// its [`crate::ability::AbilityKey`] when earlier abilities come or go.
+    /// Not the position in an effective ability list.
+    pub slot: usize,
+    pub ability: ActivatedAbilityDefinition,
+}
+
+impl EffectiveActivation {
+    /// A printed or copied ability at `slot` of its object's printed set.
+    pub fn printed(slot: usize, ability: ActivatedAbilityDefinition) -> Self {
+        Self {
+            slot,
+            ability,
+            ..Self::default()
+        }
+    }
+
+    /// [`ActivatedAbilityDefinition::with_announced_x`], keeping the identity.
+    pub fn with_announced_x(&self, x: i32) -> Option<Self> {
+        Some(Self {
+            ability: self.ability.with_announced_x(x)?,
+            ..*self
+        })
+    }
+}
+
+impl std::ops::Deref for EffectiveActivation {
+    type Target = ActivatedAbilityDefinition;
+
+    fn deref(&self) -> &Self::Target {
+        &self.ability
+    }
+}
+
+impl std::ops::DerefMut for EffectiveActivation {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.ability
+    }
 }
 
 /// "Activate only ..." restrictions on an activated ability (CR 602.5b,
@@ -3559,7 +3605,10 @@ pub enum BlockRestriction {
     CantBeBlockedBy(CardPredicate),
 }
 
-fn serialize_kicker<S: serde::Serializer>(cost: &PaymentCost, out: S) -> Result<S::Ok, S::Error> {
+fn serialize_mana_bare<S: serde::Serializer>(
+    cost: &PaymentCost,
+    out: S,
+) -> Result<S::Ok, S::Error> {
     match cost {
         PaymentCost::Mana(mana) => serde::Serialize::serialize(mana, out),
         other => serde::Serialize::serialize(other, out),
@@ -3595,15 +3644,18 @@ pub enum AdditionalCost {
     Pay(PaymentCost),
     /// Kicker (CR 702.33): an optional cost chosen while casting. Mana
     /// kickers serialize as the bare mana cost.
-    #[serde(serialize_with = "serialize_kicker")]
+    #[serde(serialize_with = "serialize_mana_bare")]
     Kicker(PaymentCost),
     /// "As an additional cost to cast this spell, you may [cost]" that is not
     /// kicker (e.g. "you may blight 1", "you may waterbend {4}", teamwork's
     /// `PaymentCost::teamwork`): chosen like kicker, which marks the spell
     /// kicked.
     Optional(PaymentCost),
-    /// Optional additional cost to cast as though the spell had flash.
-    FlashSurcharge(ManaCost),
+    /// "You may cast this spell as though it had flash if you [pay cost] as
+    /// an additional cost to cast it" (CR 601.2b, 118.8): mana or not
+    /// (behold). Mana serializes as the bare mana cost.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    FlashSurcharge(PaymentCost),
     /// Replicate (CR 702.56): an optional cost paid any number of times,
     /// announced like X (stored on `CastChoices.replicate` / `SpellOnStack.replicate`,
     /// independent of announced X). When the
@@ -4351,8 +4403,11 @@ impl AdditionalCost {
     pub fn may_spend_mana(&self) -> bool {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
-            Self::Pay(cost) | Self::Kicker(cost) | Self::Optional(cost) => cost.may_spend_mana(),
-            Self::FlashSurcharge(cost) | Self::Replicate(cost) => spends(cost),
+            Self::Pay(cost)
+            | Self::Kicker(cost)
+            | Self::Optional(cost)
+            | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
+            Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
         }
     }
@@ -4476,7 +4531,7 @@ impl PrintedCharacteristics {
             .min_by_key(|cost| cost.tail_choice_rank())
     }
 
-    pub fn flash_surcharge(&self) -> Option<&ManaCost> {
+    pub fn flash_surcharge(&self) -> Option<&PaymentCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::FlashSurcharge(cost) => Some(cost),
             _ => None,

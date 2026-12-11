@@ -942,7 +942,12 @@ mod tests {
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
-                            None | Some(PlayKeyword::Mayhem | PlayKeyword::BeamMeUp),
+                            None
+                            | Some(
+                                PlayKeyword::Mayhem
+                                | PlayKeyword::Harmonize
+                                | PlayKeyword::BeamMeUp,
+                            ),
                             PlayLimit::Unlimited,
                         ) => 9,
                         (

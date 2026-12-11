@@ -254,6 +254,34 @@ impl Ability {
         }
     }
 
+    /// Decayed's triggered ability (CR 702.147a): "When this creature
+    /// attacks, sacrifice it at end of combat."
+    pub fn decayed() -> Self {
+        Self::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+            program: vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::EndOfCombat,
+                    Actor::AnyPlayer,
+                ))),
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::Never,
+                remember: Some(ObjectSelector::This),
+                x: None,
+                program: vec![Effect::Sacrifice {
+                    who: PlayerSelector::You,
+                    what: ObjectSelector::Remembered,
+                    optional: false,
+                    exploit: false,
+                }]
+                .into(),
+            }]
+            .into(),
+        }
+    }
+
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
             program,
@@ -989,6 +1017,8 @@ pub enum Condition {
     DuringCombat,
     /// "During your main phase" pairs this with `YourTurn` (CR 505.1).
     DuringMainPhase,
+    /// "During [an] end step" (CR 513.1); pair with `YourTurn` for "your".
+    DuringEndStep,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
     /// Skipped phases and steps never began (CR 500.11).
@@ -1639,6 +1669,7 @@ impl Condition {
             | Self::YourTurn
             | Self::DuringCombat
             | Self::DuringMainPhase
+            | Self::DuringEndStep
             | Self::FirstOfTurn(_)
             | Self::Always
             | Self::AnyGraveyardAtLeast { .. }
@@ -1740,6 +1771,7 @@ impl Condition {
             | Self::DayNight(_)
             | Self::DuringCombat
             | Self::DuringMainPhase
+            | Self::DuringEndStep
             | Self::FirstOfTurn(_)
             | Self::AnyGraveyardAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
@@ -4730,6 +4762,10 @@ pub enum Effect {
         /// that owner's.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         to_owner: bool,
+        /// The keyword the permission gives the card: "gains harmonize"
+        /// (CR 702.180a).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        keyword: Option<crate::permission::PlayKeyword>,
     },
     /// Let the designated player look at each face-down exiled card `what`
     /// names (CR 406.3), until it leaves exile, while `condition` holds.
@@ -4933,6 +4969,16 @@ pub enum Effect {
         /// part of the token's copiable values (CR 111.3, 707.2).
         #[serde(skip_serializing_if = "Option::is_none", default)]
         base_pt: Option<Box<(EffectValue, EffectValue)>>,
+    },
+    /// "[what] endures N" (CR 701.63a): its controller puts N +1/+1
+    /// counters on it, or else creates an N/N white Spirit `token`. N is read
+    /// once. Enduring 0 does nothing (CR 701.63b). A permanent that can't
+    /// get the counters, including one that has left, leaves only the token.
+    Endure {
+        what: ObjectSelector,
+        count: EffectValue,
+        #[serde(rename = "token_name")]
+        token: String,
     },
     /// "Amass [subtype] N" (CR 701.47): if the resolving player controls no
     /// Army creature, they create the `token` Army first; they then choose an
@@ -6682,6 +6728,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
@@ -6781,6 +6828,7 @@ impl Effect {
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
             | Self::Amass { count: amount, .. }
+            | Self::Endure { count: amount, .. }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
             | Self::Repeat { count: amount, .. } => f(amount),
@@ -7027,6 +7075,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
@@ -7093,6 +7142,7 @@ impl Effect {
                 spell: selector, ..
             }
             | Effect::Connive { what: selector }
+            | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
             | Effect::EachPlayerChooses { from: selector, .. }
@@ -7325,6 +7375,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
@@ -7614,6 +7665,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
@@ -7839,6 +7891,7 @@ impl Effect {
                     ..PlayTerms::default()
                 }),
                 to_owner: false,
+                keyword: None,
             },
         ]
     }
@@ -8744,14 +8797,14 @@ impl AbilityKey {
     pub fn for_activation(
         source: ObjectId,
         face: crate::card::CardDefId,
-        ability: &crate::card::ActivatedAbilityDefinition,
+        ability: &crate::card::EffectiveActivation,
     ) -> Self {
         Self {
             source,
             set: ability.acquired.map_or(AbilitySet::Printed(face), |grant| {
                 AbilitySet::Acquired(grant.key)
             }),
-            slot: AbilitySlot::Activated(ability.ability_index),
+            slot: AbilitySlot::Activated(ability.slot),
         }
     }
 }
@@ -9434,6 +9487,7 @@ mod tests {
         assert!(affected(EffectDuration::WhileSourceOnBattlefield).reads(R::SourceObject));
         assert!(!affected(EffectDuration::EndOfTurn).reads(R::SourceObject));
         let grant = |until| Effect::GrantPlay {
+            keyword: None,
             what: ObjectSelector::Triggering,
             until,
             terms: Box::new(PlayTerms::default()),

@@ -239,6 +239,10 @@ impl Game {
                         Restriction::CantHaveCountersPutOnIt,
                     ),
                     (
+                        PermanentRestriction::CantBeSacrificed,
+                        Restriction::CantBeSacrificed,
+                    ),
+                    (
                         PermanentRestriction::CantAttackAlone,
                         Restriction::CantAttackAlone,
                     ),

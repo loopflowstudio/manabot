@@ -12,21 +12,22 @@
 // this card from your graveyard").
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::ability::{AbilityKey, AbilitySet};
+use crate::state::ability::AbilityKey;
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
 use crate::{
     agent::action::{Action, AgentError},
+    cards::tokens::public_activation,
     flow::{
         cast_permission::{PlayPermission, PlayRoute},
         decision::{CastOffer, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastAlternative, CastChoiceStep, CastChoices,
-            CastOrigin, DivisionParent, Game, HybridAnnouncement, OfferedMana, PendingChoice,
-            SpellTargeting,
+            CastOrigin, DivisionParent, Game, HarmonizeTap, HybridAnnouncement, OfferedMana,
+            PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
         mana::PaymentModel,
@@ -43,7 +44,7 @@ use crate::{
         ability::{Effect, EffectValue, Modes, PaymentCost, TargetRequirement, TurnOccurrence},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, AlternativeCost, CardType,
-            Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
+            EffectiveActivation, Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
         },
         effect::{CopyException, Modification},
         game_object::{
@@ -135,6 +136,9 @@ pub(crate) struct CastPrice {
     pub enters_with: Option<CounterKind>,
     pub warped: bool,
     pub cost_increase: Option<ManaCost>,
+    /// Harmonize shares flashback's exit replacement but not its name or its
+    /// creature tap (CR 702.180a), so equal prices stay two routes.
+    pub harmonize: bool,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -160,24 +164,12 @@ fn find_payable_hybrid(
 }
 
 /// CR 707.9b acquires the ability as written. Its new source supplies the
-/// grant identity and spending context when the copy is activated.
-/// CR 607.5: it stays linked to what it exiled where it was (`source_set`),
-/// which the copied printed abilities do not share.
-fn copiable_activation(
-    ability: &ActivatedAbilityDefinition,
-    source_set: AbilitySet,
-) -> Arc<CopyException> {
-    let mut retained = ability.clone();
-    retained.linked_set = ability.linked_set.or_else(|| {
-        Some(
-            ability
-                .acquired
-                .map_or(source_set, |grant| AbilitySet::Acquired(grant.key)),
-        )
-    });
-    retained.acquired = None;
-    retained.mana_cost.purpose = SpendingContext::Resolving;
-    Arc::new(CopyException::GrantActivated(Box::new(retained)))
+/// grant identity and spending context when the copy is activated, and the
+/// copying effect records the set it stays linked to (CR 607.5).
+fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyException> {
+    Arc::new(CopyException::GrantActivated(Box::new(public_activation(
+        ability,
+    ))))
 }
 
 impl SpellTargeting {
@@ -380,6 +372,22 @@ impl CastOffer {
     }
 }
 
+/// The generic mana a creature's tap takes off a harmonize cost: its power,
+/// negative power counting as zero (CR 702.180a, 107.1b).
+fn harmonize_power(creature: &crate::flow::statics::Characteristics) -> u8 {
+    u8::try_from(creature.power.max(0)).unwrap_or(u8::MAX)
+}
+
+/// A creature that may be tapped to harmonize a spell.
+struct HarmonizeCreature {
+    object: ObjectId,
+    reduction: i64,
+    /// Position of an earlier creature whose tap pays the same.
+    like: Option<usize>,
+    /// Whether the tap gives up no mana.
+    free: bool,
+}
+
 pub(super) enum XAnnouncements {
     Menu,
     Scan(RangeInclusive<u8>),
@@ -433,17 +441,28 @@ impl Game {
             return None;
         }
         let mut price = self.priority_cast_terms(object, cast, spell, permission.as_ref());
-        if free_cast
-            || (cast.flash_surcharge && self.alternative_cost_available(player, object, cast))
-        {
+        let fixed = free_cast
+            || (cast.flash_surcharge && self.alternative_cost_available(player, object, cast));
+        if fixed {
             price.mana = self.fixed_cast_price(player, object, cast);
-        } else if cast.flash_surcharge {
-            let surcharge = spell.flash_surcharge()?;
-            price.mana = price.mana.map(|cost| cost.plus(surcharge));
         }
+        let surcharge = match cast
+            .flash_surcharge
+            .then(|| spell.flash_surcharge())
+            .flatten()
+        {
+            // A fixed price already includes a mana surcharge.
+            Some(PaymentCost::Mana(extra)) => {
+                if !fixed {
+                    price.mana = price.mana.map(|cost| cost.plus(extra));
+                }
+                None
+            }
+            other => other,
+        };
         price
             .additional
-            .splice(0..0, spell.payment_costs().cloned());
+            .splice(0..0, spell.payment_costs().chain(surcharge).cloned());
         Some(price)
     }
 
@@ -472,6 +491,7 @@ impl Game {
             enters_with: permission.and_then(|p| p.terms().enters_with),
             warped: cast.alternative == Some(CastAlternative::Warp),
             cost_increase: permission.and_then(|p| p.terms().cost_increase.clone()),
+            harmonize: permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Harmonize),
         }
     }
 
@@ -1089,6 +1109,9 @@ impl Game {
         if cast.kicked {
             spell.optional_payment().into_iter().for_each(&mut owe);
         }
+        if cast.flash_surcharge {
+            spell.flash_surcharge().into_iter().for_each(&mut owe);
+        }
         if let Some(permission) = &permission {
             permission
                 .terms()
@@ -1219,9 +1242,6 @@ impl Game {
             from: self.casting_zone(object),
             x: cast.x,
         };
-        if cast.flash_surcharge {
-            cost = cost.plus(card_ref.flash_surcharge()?);
-        }
         for component in extra {
             if let CostComponent::Mana { cost: extra, .. } = component {
                 cost = cost.plus(&extra.with_x(cast.x));
@@ -1539,24 +1559,15 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
-        // CR 601.2f: the total cost is determined with the spell already on
-        // the stack (CR 601.2a). Before it is announced, a modifier that
-        // reads what its move changes (a graveyard count for a flashback
-        // spell, say) is read on a fork where it has moved; the spell no
-        // longer counts toward its own reduction.
-        let announced = || {
-            let mut announced = self.clone();
-            let (spell, cast) = announced
-                .announce_spell_on_stack(player, object, cast)
-                .ok()?;
-            announced.payable_spell_cost(player, spell, cast, targets)
-        };
+        if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, cast) {
+            return self.payable_harmonize_cost(player, object, cast, targets);
+        }
         let moves = cast
             .origin
             .is_none()
             .then(|| self.spell_cost_reads_cast_move(player, object));
         if moves == Some(Some(true)) {
-            return announced();
+            return self.payable_announced_cost(player, object, cast, targets);
         }
         if cast.tiered_mode.is_none() {
             if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
@@ -1571,8 +1582,76 @@ impl Game {
         }
         let cost = self.payable_spell_cost_where_it_is(player, object, cast, targets);
         debug_assert!(
-            moves != Some(Some(false)) || cost == announced(),
+            moves != Some(Some(false))
+                || cost == self.payable_announced_cost(player, object, cast, targets),
             "a cost modifier read the spell's move to the stack"
+        );
+        cost
+    }
+
+    /// CR 601.2f: the total cost is determined with the spell already on the
+    /// stack (CR 601.2a). Before it is announced, a modifier that reads what
+    /// its move changes (a graveyard count for a flashback spell, say) is read
+    /// on a fork where it has moved; the spell no longer counts toward its own
+    /// reduction.
+    fn payable_announced_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        let mut announced = self.fork_unobserved();
+        let (spell, cast) = announced
+            .announce_spell_on_stack(player, object, cast)
+            .ok()?;
+        announced.payable_spell_cost(player, spell, cast, targets)
+    }
+
+    /// The first payable cost of a harmonize cast whose tap is unannounced:
+    /// without a tap, then tapping each creature in turn.
+    fn payable_harmonize_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        // CR 601.2a, f: the creature's power is read with the card on the
+        // stack, which a power that counts graveyard cards observes.
+        if cast.origin.is_none()
+            && (self.with_layer_board(|board| board.arithmetic.stateful_delve())
+                || self.spell_cost_reads_cast_move(player, object) == Some(true))
+        {
+            return self.payable_announced_cost(player, object, cast, targets);
+        }
+        let tapping = |harmonize| {
+            let tapped = CastChoices { harmonize, ..cast };
+            self.payable_spell_cost(player, object, tapped, targets)
+        };
+        let with_tap = || {
+            let creatures = self.harmonize_creatures(player, object, cast);
+            let first = |creature: &HarmonizeCreature| {
+                creature
+                    .like
+                    .is_none()
+                    .then(|| tapping(HarmonizeTap::Creature(creature.object)))
+                    .flatten()
+            };
+            // No tap can pay for more than the strongest creature's does,
+            // when that one gives up no mana.
+            let strongest = creatures.iter().max_by_key(|creature| creature.reduction)?;
+            if strongest.free && tapping(HarmonizeTap::Creature(strongest.object)).is_none() {
+                debug_assert!(creatures.iter().all(|creature| first(creature).is_none()));
+                return None;
+            }
+            creatures.iter().find_map(first)
+        };
+        let cost = tapping(HarmonizeTap::Declined).or_else(with_tap);
+        debug_assert!(
+            cast.origin.is_some()
+                || cost == self.payable_announced_cost(player, object, cast, targets),
+            "harmonize read the spell's move to the stack"
         );
         cost
     }
@@ -1823,11 +1902,16 @@ impl Game {
             }),
             _ => None,
         });
+        // CR 702.180b: the creature tapped to harmonize can't also make mana.
+        let harmonizer = cast
+            .harmonize
+            .creature()
+            .and_then(|creature| self.state.permanent_of(creature));
         // A creature tapped to conspire can't also tap for the mana.
         let taps = extra.iter().find_map(|component| match component {
             CostComponent::Tap(cost, Toward::Conspire) => Some((
-                self.sacrifice_candidates(player, &cost.predicate, Asker::Source(object))
-                    .filter(|&id| !self.live_permanent(id).tapped)
+                self.cost_candidates(player, How::Tapped, &cost.predicate, Asker::Source(object))
+                    .filter(|&id| !self.live_permanent(id).tapped && Some(id) != harmonizer)
                     .collect::<Vec<_>>(),
                 cost.count,
             )),
@@ -1844,7 +1928,7 @@ impl Game {
                 player,
                 &pool,
                 &cost,
-                CostPermissionContext::from_help(help),
+                CostPermissionContext::from_help(help).with_reserved_tap(harmonizer),
                 life.into(),
                 sacrifice,
                 graveyard.clone().and_then(|mut cost| {
@@ -1877,15 +1961,15 @@ impl Game {
             0
         };
         let sacrifice = extra.iter().find_map(|part| match part {
-            CostComponent::Sacrifice(cost, toward) => Some((cost, *toward)),
+            CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
             CostComponent::ReturnToHand(cost, toward) if !cost.predicate.tapped => {
-                Some((cost, *toward))
+                Some((How::Returned, cost, *toward))
             }
             _ => None,
         });
         let food;
-        let (sacrifice, toward, asker) = if let Some((cost, toward)) = sacrifice {
-            (cost, toward, Asker::Source(object))
+        let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {
+            (how, cost, toward, Asker::Source(object))
         } else if extra
             .iter()
             .any(|part| matches!(part, CostComponent::Forage { .. }))
@@ -1901,12 +1985,12 @@ impl Game {
                 return true;
             }
             food = forage_food_cost();
-            (&food, Toward::Forage, Asker::Rules)
+            (How::Sacrificed, &food, Toward::Forage, Asker::Rules)
         } else {
             return payable(self, discarded, None);
         };
         let candidates: Vec<_> = self
-            .sacrifice_candidates(player, &sacrifice.predicate, asker)
+            .cost_candidates(player, how, &sacrifice.predicate, asker)
             .filter(|&id| self.can_pay_toward(id, toward))
             .collect();
         payable(self, discarded, Some((&candidates, sacrifice.count)))
@@ -2126,6 +2210,7 @@ impl Game {
         let cast =
             self.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
         if self.spell_priced_by_targets(object, cast)
+            || self.cast_harmonizes(object, cast)
             || (cast.tiered_mode.is_none()
                 && cast
                     .spell(&self.state[object])
@@ -2860,6 +2945,20 @@ impl Game {
         object: ObjectId,
         mut cast: CastChoices,
     ) -> Result<(), AgentError> {
+        if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, cast) {
+            match self.harmonize_options(player, object, cast).as_slice() {
+                [] => return Err(AgentError("no payable harmonize cost".into())),
+                &[harmonize] => cast.harmonize = harmonize,
+                _ => {
+                    self.pending_choice = Some(PendingChoice::HarmonizeTap {
+                        player,
+                        object,
+                        cast,
+                    });
+                    return Ok(());
+                }
+            }
+        }
         if cast.additional_cost.is_none() && self.spell_cost_branches(object, cast).len() > 1 {
             match self.spell_cost_options(player, object, cast).as_slice() {
                 [] => return Err(AgentError("no payable additional cost".into())),
@@ -2902,6 +3001,112 @@ impl Game {
             }
         }
         self.advance_spell_modes(player, object, cast, Vec::new())
+    }
+
+    /// Whether this cast uses a harmonize permission, printed or granted.
+    pub(crate) fn cast_harmonizes(&self, object: ObjectId, cast: CastChoices) -> bool {
+        cast.route.is_some() && self.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
+    }
+
+    /// Each creature `player` may tap to harmonize `object`. Tapping is not a
+    /// {T} cost, so summoning sickness doesn't matter (CR 302.6). Two of equal
+    /// power are alike when their taps give up the same mana.
+    fn harmonize_creatures(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<HarmonizeCreature> {
+        let creatures: Vec<_> = self
+            .iter_battlefield_permanents(player)
+            .filter(|&id| !self.live_permanent(id).tapped)
+            .filter_map(|id| {
+                let view = self.characteristics(id);
+                view.is_creature()
+                    .then(|| (id, i64::from(harmonize_power(&view))))
+            })
+            .collect();
+        let uses = self.spell_tap_uses(player, object, cast, &creatures);
+        creatures
+            .iter()
+            .zip(uses)
+            .map(|(&(id, reduction), tap)| HarmonizeCreature {
+                object: self.live_permanent(id).object,
+                reduction,
+                like: tap.like,
+                free: tap.free,
+            })
+            .collect()
+    }
+
+    /// Declining, then each creature whose tap leaves the cast payable
+    /// (CR 601.2h).
+    pub(crate) fn harmonize_options(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<HarmonizeTap> {
+        let payable =
+            |harmonize| self.can_pay_cast(player, object, CastChoices { harmonize, ..cast });
+        let mut options = Vec::new();
+        if payable(HarmonizeTap::Declined) {
+            options.push(HarmonizeTap::Declined);
+        }
+        let creatures = self.harmonize_creatures(player, object, cast);
+        let mut answers: Vec<bool> = Vec::with_capacity(creatures.len());
+        for creature in creatures {
+            let tap = HarmonizeTap::Creature(creature.object);
+            let answer = creature
+                .like
+                .map_or_else(|| payable(tap), |like| answers[like]);
+            debug_assert_eq!(answer, payable(tap), "like creatures pay differently");
+            if answer {
+                options.push(tap);
+            }
+            answers.push(answer);
+        }
+        options
+    }
+
+    /// The generic mana tapping `creature` takes off a harmonize cost.
+    pub(crate) fn harmonize_reduction(&self, creature: ObjectId) -> u8 {
+        self.state
+            .permanent_of(creature)
+            .map_or(0, |id| harmonize_power(&self.characteristics(id)))
+    }
+
+    /// Answer the pending harmonize choice: `creature` to tap, or none.
+    pub(crate) fn harmonize_tap_action(
+        &mut self,
+        player: PlayerId,
+        creature: Option<ObjectId>,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::HarmonizeTap {
+            player: chooser,
+            object,
+            cast,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no harmonize choice is pending".into()));
+        };
+        let harmonize = creature.map_or(HarmonizeTap::Declined, HarmonizeTap::Creature);
+        let tappable = creature.is_none_or(|creature| {
+            self.state.permanent_of(creature).is_some_and(|id| {
+                self.live_permanent(id).controller == player
+                    && !self.is_phased_out(id)
+                    && !self.live_permanent(id).tapped
+                    && self.characteristics(id).is_creature()
+            })
+        });
+        if chooser != player
+            || !tappable
+            || !self.can_pay_cast(player, object, CastChoices { harmonize, ..cast })
+        {
+            return Err(AgentError("illegal harmonize tap".into()));
+        }
+        self.pending_choice = None;
+        self.begin_mode_selection(player, object, CastChoices { harmonize, ..cast })
     }
 
     fn advance_spell_modes(
@@ -3183,6 +3388,7 @@ impl Game {
             | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::HarmonizeTap { object, cast, .. }
             | PendingChoice::AnnounceHybrid { object, cast, .. }
             | PendingChoice::SpellMode { object, cast, .. } => Some((*object, *cast)),
             PendingChoice::ChooseTargets { targeting, .. } => {
@@ -3246,6 +3452,11 @@ impl Game {
                 object,
                 cast,
                 ..
+            })
+            | Some(PendingChoice::HarmonizeTap {
+                player,
+                object,
+                cast,
             }) => SpellTargeting::new(*player, *object, *cast, Vec::new()),
             _ => return Ok(()),
         };
@@ -3461,10 +3672,7 @@ impl Game {
                 // Payment can change the board. Bind the unpriced layer view
                 // alongside the finalized ability at announcement.
                 let raw = self.layer_view(permanent_id);
-                copiable_activation(
-                    &raw.activated_abilities[ability_index],
-                    self.printed_ability_set(self.live_permanent(permanent_id).object),
-                )
+                copiable_activation(&raw.activated_abilities[ability_index])
             });
         self.announce(Announcement::Ability, |game| {
             if ability.announces_x() {
@@ -3524,7 +3732,7 @@ impl Game {
     pub(crate) fn activation_used(
         &self,
         permanent: &Permanent,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
         limits: ActivationLimits,
     ) -> bool {
         let key = self.activation_key(permanent, ability);
@@ -3535,7 +3743,7 @@ impl Game {
     pub(crate) fn activation_key(
         &self,
         permanent: &Permanent,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
     ) -> AbilityKey {
         let face = self.state[permanent.object].definition_id;
         AbilityKey::for_activation(permanent.object, face, ability)
@@ -3546,7 +3754,7 @@ impl Game {
     pub(crate) fn record_activation(
         &mut self,
         permanent_id: PermanentId,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
     ) {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return;
@@ -3622,7 +3830,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
     ) -> RangeInclusive<i32> {
         let permanent = match source {
             ActivationSource::Permanent(permanent) => permanent,
@@ -3694,9 +3902,9 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &'a ActivatedAbilityDefinition,
+        ability: &'a EffectiveActivation,
         candidates: RangeInclusive<i32>,
-    ) -> impl Iterator<Item = (i32, Cow<'a, ActivatedAbilityDefinition>)> + 'a {
+    ) -> impl Iterator<Item = (i32, Cow<'a, EffectiveActivation>)> + 'a {
         let bounds = self.activation_x_bounds(player, source, ability_index, ability);
         let first = (*bounds.start()).max(*candidates.start());
         let last = (*bounds.end()).min(*candidates.end());
@@ -3763,7 +3971,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &'a ActivatedAbilityDefinition,
+        ability: &'a EffectiveActivation,
     ) -> impl Iterator<Item = i32> + 'a {
         self.legal_activation_announcements(player, source, ability_index, ability, 0..=i32::MAX)
             .map(|(x, _)| x)
@@ -3823,6 +4031,8 @@ impl Game {
         let ability = self
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
+        // Off the battlefield the printed slot is the list position.
+        let ability = &EffectiveActivation::printed(ability_index, ability.clone());
         self.check_activation_terms(player, object, ability)?;
         if !self.activation_costs_payable(player, object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
@@ -3831,7 +4041,7 @@ impl Game {
             .effects
             .iter()
             .any(Effect::retains_copy_ability)
-            .then(|| copiable_activation(ability, self.printed_ability_set(object)));
+            .then(|| copiable_activation(ability));
         if ability.announces_x() {
             let source = ActivationSource::Card(card);
             let ability = ability.clone();
@@ -3922,6 +4132,15 @@ impl Game {
                 return Err(AgentError("activation condition does not hold".into()));
             }
         }
+        // CR 118.3: "sacrifice this" can't be paid by what can't be sacrificed.
+        if ability.sacrifices_source()
+            && self
+                .state
+                .permanent_of(source)
+                .is_some_and(|id| !self.can_be_sacrificed(id))
+        {
+            return Err(AgentError("source can't be sacrificed".into()));
+        }
         Ok(())
     }
 
@@ -3999,7 +4218,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: Box<ActivatedAbilityDefinition>,
+        ability: Box<EffectiveActivation>,
         copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
@@ -4052,7 +4271,7 @@ impl Game {
         player: PlayerId,
         permanent_id: PermanentId,
         ability_index: usize,
-        ability: ActivatedAbilityDefinition,
+        ability: EffectiveActivation,
         x: i32,
         tap: bool,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -4104,7 +4323,7 @@ impl Game {
             target_divisions: Vec::new(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            effects: ability.effects,
+            effects: ability.ability.effects,
             program,
             source_transforms,
             inherited_from,
@@ -4133,7 +4352,7 @@ impl Game {
         player: PlayerId,
         card: CardId,
         ability_index: usize,
-        ability: ActivatedAbilityDefinition,
+        ability: EffectiveActivation,
         receipt: &PaymentReceipt,
         x: i32,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -4160,7 +4379,7 @@ impl Game {
             target_divisions: Vec::new(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            effects: ability.effects,
+            effects: ability.ability.effects,
             program: false,
             source_transforms: 0,
             inherited_from: None,
@@ -4270,7 +4489,7 @@ mod alternative_cost_tests {
             AdditionalCost::Optional(PaymentCost::teamwork(4)),
             AdditionalCost::Bargain,
             AdditionalCost::Gift(crate::state::card::GiftKind::Treasure),
-            AdditionalCost::FlashSurcharge(mana()),
+            AdditionalCost::FlashSurcharge(PaymentCost::Mana(mana())),
             AdditionalCost::Replicate(mana()),
         ]
     }
@@ -4296,7 +4515,7 @@ mod alternative_cost_tests {
         use crate::state::ability::PaymentCost;
         let kicker = AdditionalCost::Kicker(PaymentCost::Mana(ManaCost::default()));
         for shadow in [
-            AdditionalCost::FlashSurcharge(ManaCost::default()),
+            AdditionalCost::FlashSurcharge(PaymentCost::Mana(ManaCost::default())),
             AdditionalCost::Replicate(ManaCost::default()),
         ] {
             let card = PrintedCharacteristics {

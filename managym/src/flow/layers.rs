@@ -23,7 +23,8 @@ use crate::{
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
-            CardTypes, InheritedAbilitySource, Keyword, Keywords, StaticAbility, StaticScope,
+            CardTypes, EffectiveActivation, InheritedAbilitySource, Keyword, Keywords,
+            StaticAbility, StaticScope,
         },
         effect::Modification,
         game_object::{
@@ -359,6 +360,8 @@ pub(super) struct StateReads {
     pub life: bool,
     pub speed: bool,
     pub counters: bool,
+    /// The current phase and step, which move without any other write.
+    pub step: bool,
     /// History facts the board watches, or facts that changed.
     pub history: HistoryReads,
     pub graveyard: GraveyardReads,
@@ -371,6 +374,7 @@ impl StateReads {
         self.tapped |= other.tapped;
         self.life |= other.life;
         self.speed |= other.speed;
+        self.step |= other.step;
         self.counters |= other.counters;
         self.history.include(other.history);
         self.graveyard.merge(other.graveyard);
@@ -383,6 +387,7 @@ impl StateReads {
             || self.life
             || self.speed
             || self.counters
+            || self.step
             || !self.history.is_empty()
             || self.graveyard.any
     }
@@ -393,6 +398,7 @@ impl StateReads {
             || (self.tapped && other.tapped)
             || (self.life && other.life)
             || (self.speed && other.speed)
+            || (self.step && other.step)
             || (self.counters && other.counters)
             || self.history.reads(other.history)
             || (self.graveyard.any && other.graveyard.any)
@@ -1281,13 +1287,14 @@ impl ReadSet {
                 }
                 self.fields |= COLORS;
             }
-            // Phase, global, and resolution-context conditions: no layer
+            Condition::DuringCombat | Condition::DuringMainPhase | Condition::DuringEndStep => {
+                self.state.step = true
+            }
+            // Global and resolution-context conditions: no layer
             // board reads them, so none is a `StateReads` flag.
             Condition::DayNight { .. }
             | Condition::OwnsMeldPair { .. }
             | Condition::YourTurn { .. }
-            | Condition::DuringCombat { .. }
-            | Condition::DuringMainPhase { .. }
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
             | Condition::Kicked { .. }
@@ -2505,15 +2512,24 @@ pub(super) fn evaluate_board<T>(
 /// A printed or acquired set's activated abilities, each stamped with its slot.
 fn slotted(
     abilities: &[ActivatedAbilityDefinition],
-) -> impl Iterator<Item = ActivatedAbilityDefinition> + '_ {
+) -> impl Iterator<Item = EffectiveActivation> + '_ {
     abilities
         .iter()
         .cloned()
         .enumerate()
-        .map(|(ability_index, ability)| ActivatedAbilityDefinition {
-            ability_index,
-            ..ability
-        })
+        .map(|(slot, ability)| EffectiveActivation::printed(slot, ability))
+}
+
+/// The activated abilities `object` shows, those a copy retained still linked
+/// to their own set (CR 607.5).
+fn shown_activations(object: &Object) -> Vec<EffectiveActivation> {
+    let mut abilities: Vec<_> = slotted(&object.activated_abilities).collect();
+    if let Some(copy) = object.copy() {
+        for (slot, set) in copy.retained_links(abilities.len()) {
+            abilities[slot].linked_set = Some(set);
+        }
+    }
+    abilities
 }
 
 /// The copiable object, bound static plans, and board summaries of one live incarnation.
@@ -2552,7 +2568,7 @@ fn build_seed(
             mana_abilities: source.mana_abilities.clone(),
             triggered_mana_abilities: source.triggered_mana_abilities.clone(),
             ward: source.ward().cloned(),
-            activated_abilities: slotted(&source.activated_abilities).collect(),
+            activated_abilities: shown_activations(source),
             triggered_abilities: source
                 .abilities
                 .iter()
@@ -4211,7 +4227,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             .filter(|&slot| slot != usize::MAX);
         let key = GrantKey::new(grantor, ctx.timestamp, static_slot);
         let acquired = Some(key);
-        let acquire = |ability: ActivatedAbilityDefinition| ActivatedAbilityDefinition {
+        let acquire = |ability: EffectiveActivation| EffectiveActivation {
             acquired: Some(AbilityGrant {
                 key,
                 attachment: None,
@@ -4234,10 +4250,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 if *strips {
                     self.lose_all_abilities(id);
                 }
-                self.view_mut(id)
-                    .details_mut()
-                    .activated_abilities
-                    .extend(intrinsic_mana_ability(|name| name == subtype).map(acquire));
+                self.view_mut(id).details_mut().activated_abilities.extend(
+                    intrinsic_mana_ability(|name| name == subtype)
+                        .map(|ability| acquire(EffectiveActivation::printed(0, ability))),
+                );
                 self.object_mut(id).dirty |= DIRTY_TYPES | DIRTY_ACTIVATIONS;
             }
             Operation::Inherit => {
@@ -4301,7 +4317,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             // Abilities that function only from another zone do
                             // nothing on the battlefield (CR 113.6).
                             activated.extend(
-                                slotted(&face.activated_abilities)
+                                shown_activations(face)
+                                    .into_iter()
                                     .filter(|ability| ability.zone == ActivationZone::Battlefield)
                                     .map(|mut ability| {
                                         ability.acquired = set;
@@ -4328,16 +4345,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     }),
                     _ => None,
                 };
-                let mut granted = (**ability).clone();
-                granted.acquired = Some(AbilityGrant { key, attachment });
                 let details = self.view_mut(id).details_mut();
                 // One effect can grant several abilities under one key.
-                granted.ability_index = details
+                let slot = details
                     .activated_abilities
                     .iter()
                     .filter(|other| other.acquired.is_some_and(|grant| grant.key == key))
                     .count();
-                details.activated_abilities.push(granted);
+                details.activated_abilities.push(EffectiveActivation {
+                    acquired: Some(AbilityGrant { key, attachment }),
+                    ..EffectiveActivation::printed(slot, (**ability).clone())
+                });
                 self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
             }
             Operation::CatalogTrigger(ability) => {
@@ -4406,7 +4424,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             types.iter().any(|subtype| subtype == name)
                                 && !view.subtypes.iter().any(|subtype| subtype == name)
                         })
-                        .map(acquire)
+                        .map(|ability| acquire(EffectiveActivation::printed(0, ability)))
                     } else {
                         None
                     };
@@ -4678,7 +4696,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             details.ward = None;
             details
                 .activated_abilities
-                .retain(ActivatedAbilityDefinition::is_mana_ability);
+                .retain(|ability| ability.is_mana_ability());
             details.triggered_abilities.clear();
         }
         if !self.statics(id).is_empty() {

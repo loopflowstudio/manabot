@@ -383,6 +383,7 @@ class LegacyCastPermissionView(ProtocolModel):
     follows_source_controller: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    harmonize: bool = Field(default=False, exclude_if=lambda value: not value)
     on_adventure: bool = Field(default=False, exclude_if=lambda value: not value)
     prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -562,6 +563,7 @@ class PermanentRestriction(str, Enum):
     CANT_BECOME_UNTAPPED = "cant_become_untapped"
     MIN_BLOCKERS = "min_blockers"
     CANT_HAVE_COUNTERS_PUT_ON_IT = "cant_have_counters_put_on_it"
+    CANT_BE_SACRIFICED = "cant_be_sacrificed"
     CANT_BE_BEAMED_UP = "cant_be_beamed_up"
 
 
@@ -887,8 +889,8 @@ class StackEntryView(ProtocolModel):
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     # A spell cast with flashback, exiled as it leaves the stack.
     flashback: bool = Field(default=False, exclude_if=lambda value: not value)
-    # A spell cast with beam me up, likewise exiled as it leaves the stack.
-    beamed_up: bool = Field(default=False, exclude_if=lambda value: not value)
+    # The keyword whose alternative cost paid for the spell, such as `Harmonize`.
+    cast_with: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # The creature type chosen as the spell was cast.
     chosen_creature_type: str | None = Field(
         default=None, exclude_if=lambda value: value is None

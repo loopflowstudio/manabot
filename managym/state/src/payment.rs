@@ -116,6 +116,8 @@ pub enum Toward {
     Casualty,
     /// A creature tapped to conspire (CR 702.78a).
     Conspire,
+    /// The creature tapped to harmonize (CR 702.180a-b).
+    Harmonize,
     /// The creature returned to beam up a spell (CR 702.196a), which a
     /// creature that can't be beamed up can't pay (CR 702.196b).
     BeamMeUp,
@@ -125,7 +127,10 @@ impl Toward {
     /// A tap chosen as one of a counted set and made as the payment
     /// completes.
     pub fn is_counted_tap(self) -> bool {
-        matches!(self, Self::Printed | Self::Station | Self::Conspire)
+        matches!(
+            self,
+            Self::Printed | Self::Station | Self::Conspire | Self::Harmonize
+        )
     }
 }
 

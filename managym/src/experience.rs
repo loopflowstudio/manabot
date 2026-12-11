@@ -377,6 +377,8 @@ pub struct LegacyCastPermissionView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harmonize: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_adventure: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prepared: bool,
@@ -492,6 +494,7 @@ pub enum PermanentRestriction {
     CantBecomeUntapped,
     MinBlockers,
     CantHaveCountersPutOnIt,
+    CantBeSacrificed,
     CantBeBeamedUp,
 }
 
@@ -927,9 +930,9 @@ pub struct StackEntryView {
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
-    /// A spell cast with beam me up, likewise exiled as it leaves the stack.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub beamed_up: bool,
+    /// The keyword whose alternative cost paid for the spell, such as `Harmonize`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<String>,
     /// The creature type chosen as the spell was cast.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,

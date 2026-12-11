@@ -1702,6 +1702,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
         Toward::BeamMeUp => " to be beamed up",
+        Toward::Harmonize => " to harmonize",
     };
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));

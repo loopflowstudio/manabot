@@ -242,7 +242,7 @@ def test_beam_me_up_spell_is_not_called_flashback() -> None:
     assert "cast with beam me up; exiled as it leaves the stack" in text
     assert "cast with flashback" not in text
     [spell] = decision_surface_view(env, env.current_agent_index())["stack_objects"]
-    assert spell["beamed_up"] and not spell.get("flashback")
+    assert spell["cast_with"] == "BeamMeUp" and not spell.get("flashback")
 
 
 def test_power_up_activations_reach_text_and_academy_before_limit_is_spent() -> None:
@@ -1821,6 +1821,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "foretold": "foretold, face down",
         "follows_source_controller": "permission follows the controller of <source>",
         "flashback": "with flashback, exiling the spell when it leaves the stack",
+        "harmonize": "with harmonize, optionally tapping a creature to reduce it, "
+        "exiling the spell when it leaves the stack",
         "on_adventure": "permanent spell only",
         "prepared": "prepared copy, kept while linked to its source",
         "face_down": "face down in exile",
@@ -5228,9 +5230,7 @@ def _choose_until(env: managym.Env, done: str, *wordings: str) -> None:
         actions = capture_text_decision(env).actions
         if any(done in action.description for action in actions):
             return
-        wording = next(
-            w for w in wordings if any(w in a.description for a in actions)
-        )
+        wording = next(w for w in wordings if any(w in a.description for a in actions))
         _choose(env, wording)
     raise AssertionError(f"{done} never offered")
 
@@ -5263,3 +5263,9 @@ def test_an_effect_on_a_spell_names_its_stack_entry() -> None:
     _choose(env, "Pass priority")  # Daydreamer's cast trigger resolves.
     text = capture_text_decision(env).text
     assert "dream counter" in text
+
+
+def test_monocolored_hybrid_cost_reaches_text() -> None:
+    """The capture names hybrid colors; a {2/color} card failed to render."""
+    env = priority_root((), ("Reigning Victor",))
+    assert "{2/R}{2/W}{2/B}" in capture_text_decision(env).text

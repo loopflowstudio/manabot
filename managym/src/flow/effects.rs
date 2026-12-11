@@ -337,6 +337,12 @@ impl Game {
         !self.has_restriction(permanent_id, Restriction::CantHaveCountersPutOnIt)
     }
 
+    /// CR 101.2, 701.21a: whether this permanent can be sacrificed, whether
+    /// to pay a cost or because something says to.
+    pub fn can_be_sacrificed(&self, permanent_id: PermanentId) -> bool {
+        !self.has_restriction(permanent_id, Restriction::CantBeSacrificed)
+    }
+
     /// "Its activated abilities can't be activated this turn", mana
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {

@@ -32,8 +32,8 @@ use crate::{
         binding::ObjectBinding,
         card::{CardDefId, CardType, PrintedCharacteristics, StaticAbility, StaticScope},
         game_object::{
-            AbilitySource, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId, PublicId,
-            Target, Timestamp,
+            AbilitySource, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId, Target,
+            Timestamp,
         },
         permanent::CounterKind,
         stack_object::{Departed, StackObject, TriggeredAbilityOnStack},
@@ -1190,6 +1190,7 @@ impl Game {
                     }
                 }
                 self.speed_triggers(event);
+                self.decayed_triggers(event);
                 self.presentation_triggers(event, waiting);
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
@@ -2887,6 +2888,50 @@ impl Game {
             crate::state::ability::Condition::HasMaxSpeed,
         ));
         self.enqueue_inline_trigger(None, active, speed_trigger, None);
+    }
+
+    /// CR 702.147a: each declared attacker with decayed triggers. A creature
+    /// put onto the battlefield attacking was never declared (CR 508.4).
+    fn decayed_triggers(&mut self, event: &GameEvent) {
+        let GameEvent::AttackersDeclared {
+            player, attackers, ..
+        } = event
+        else {
+            return;
+        };
+        for &attacker in attackers {
+            if !self
+                .characteristics(attacker)
+                .keywords
+                .has(crate::state::card::Keyword::Decayed)
+            {
+                continue;
+            }
+            let Some(lki) = self
+                .permanent_object(attacker)
+                .and_then(|object| self.snapshot_current_permanent(object))
+            else {
+                continue;
+            };
+            let object = lki.object;
+            // CR 603.2d: doublers cover keyword triggers too.
+            let extra = self.current_additional_trigger_counts(&lki.into()).any;
+            let Ability::Triggered {
+                condition, program, ..
+            } = Ability::decayed();
+            let trigger = InlineTrigger::new(
+                TriggerCarrier::Condition(condition),
+                program.selected(&[]).into_owned(),
+            );
+            for _ in 0..=extra {
+                self.enqueue_inline_trigger(
+                    AbilitySource::exact(object),
+                    *player,
+                    trigger.clone(),
+                    None,
+                );
+            }
+        }
     }
 
     /// "When you cast this spell" abilities of the spell just cast; the spell

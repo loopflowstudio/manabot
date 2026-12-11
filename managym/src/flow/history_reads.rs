@@ -369,7 +369,8 @@ impl HistoryReads {
                     facts.union(Self::program(&trigger.ability).intersection(Self::SOURCE_FACTS));
             }
             for ability in &view.activated_abilities {
-                facts = facts.union(Self::program(ability).intersection(Self::SOURCE_FACTS));
+                facts =
+                    facts.union(Self::program(&ability.ability).intersection(Self::SOURCE_FACTS));
             }
         }
         facts

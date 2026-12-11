@@ -1957,6 +1957,20 @@ impl<'game> Projection<'game> {
                     })
                 })
             }
+            (Some(PendingChoice::HarmonizeTap { object, .. }), _) => {
+                self.ask_term = Some(AskTerm::AdditionalCosts);
+                self.ask_text = program(&Toward::Harmonize)?;
+                self.announce(*object)?;
+                self.offers(actions, |view, action| match action {
+                    Action::SelectCard { object, .. } => {
+                        Ok((vec![TextTerm::Tap.word()], Some(view.card(*object)?)))
+                    }
+                    Action::Decline { .. } => {
+                        Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                    }
+                    _ => Err(unsupported(action)),
+                })
+            }
             (Some(PendingChoice::AdditionalCost { object, cast, .. }), _) => {
                 self.ask_term = Some(AskTerm::AdditionalCosts);
                 self.announce(*object)?;
@@ -2296,7 +2310,9 @@ impl<'game> Projection<'game> {
                             if price.warped {
                                 terms.extend(program(&PlayKeyword::Warp)?);
                             }
-                            if price.leave_stack == LeaveStack::Exile {
+                            if price.harmonize {
+                                terms.extend(program(&PlayKeyword::Harmonize)?);
+                            } else if price.leave_stack == LeaveStack::Exile {
                                 match route {
                                     Some(PlayRoute::SelfCard(_)) => {
                                         terms.push(TextTerm::PrintedFlashback.word());
