@@ -938,6 +938,70 @@
     "text_box": "At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. Then that creature gains menace until end of turn if creatures you control have total power 8 or greater. (It can't be blocked except by two or more creatures.)"
   },
   {
+    "key": "trk.captain_james_t_kirk",
+    "scryfall_id": "40a0466d-20bb-4ed5-858d-947fb9144580",
+    "name": "Captain James T. Kirk",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}],
+                [{"effect": "CreateToken", "token": "token.officer", "count": 1}],
+                [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              ],
+              "min": 1,
+              "up_to": {
+                "value": "Arithmetic",
+                "op": "Max",
+                "left": 1,
+                "right": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": 3,
+                  "right": {
+                    "value": "Arithmetic",
+                    "op": "Mul",
+                    "left": 2,
+                    "right": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Whenever Captain Kirk enters or attacks, choose one. If you have no cards in hand, choose one or more instead.\n• Discard a card, then draw a card.\n• Create a 1/1 red Officer creature token.\n• Creatures you control get +1/+0 until end of turn."
+  },
+  {
     "key": "trk.captain_jean_luc_picard",
     "scryfall_id": "b7114271-eb05-41e2-ad96-a34f53492312",
     "name": "Captain Jean-Luc Picard",
@@ -4662,6 +4726,43 @@
     "text_box": "Whenever Jett Reno becomes tapped, surveil 1. If her power is 4 or greater, instead draw a card.\nWhenever you face a dilemma, put a +1/+1 counter on Jett Reno. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.kai_winn_faithless_leader",
+    "scryfall_id": "973ab6cd-fc23-4816-aa08-f77c93e1b1d6",
+    "name": "Kai Winn, Faithless Leader",
+    "mana_cost": "{1}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bajoran", "Cleric"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"source_relation": "ChosenName"}
+          },
+          "program": [{"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 3}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "ActivatesAbility",
+            "who": "Opponent",
+            "source": {"source_relation": "ChosenName"}
+          },
+          "program": [{"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 3}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {"filter": "Nonland"}}}
+    ],
+    "text_box": "As Kai Winn enters, choose a nonland card name.\nWhenever an opponent casts a spell with the chosen name or activates an ability of a source with the chosen name, that player loses 3 life."
+  },
+  {
     "key": "trk.khaaaaaaaaaaaannn",
     "scryfall_id": "22c60c17-74ec-460b-bf7a-e56e42239826",
     "name": "Khaaaaaaaaaaaannn!",
@@ -6264,6 +6365,35 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "trk.quark_humble_proprietor",
+    "scryfall_id": "96104754-57e2-46e9-948d-628aab2aa0ad",
+    "name": "Quark, Humble Proprietor",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ferengi", "Rogue"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Treasure"}}
+        },
+        "kind": "CantBeSacrificed"
+      }
+    ],
+    "text_box": "You can't sacrifice Treasure tokens.\nAt the beginning of each upkeep, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
     "key": "trk.quarks_bar",
@@ -8121,6 +8251,60 @@
     "text_box": "When this artifact enters, draw a card.\n{2}, {T}, Sacrifice this artifact: Choose one —\n• This artifact deals 2 damage to target opponent.\n• You gain 3 life."
   },
   {
+    "key": "trk.tell_me_what_you_see",
+    "scryfall_id": "e339c8fb-26d2-4514-aeb7-014274df0c9c",
+    "name": "Tell Me What You See",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{0}"},
+                  "if_paid": [
+                    {
+                      "effect": "ForPlayer",
+                      "player": "EachOpponent",
+                      "effects": [{"effect": "DrawCards", "count": 1}]
+                    }
+                  ],
+                  "if_declined": [
+                    {"effect": "LoseLife", "player": "You", "amount": 4},
+                    {
+                      "effect": "ForPlayer",
+                      "player": "EachOpponent",
+                      "effects": [{"effect": "Surveil", "count": 1}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["FaceDilemma"]},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, target opponent may have you draw a card. If they don't, they lose 4 life and you surveil 1.\nWhenever you face a dilemma, you may return this enchantment to its owner's hand. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
     "key": "trk.temporal_anomaly",
     "scryfall_id": "d2000219-0a57-48e6-ab0f-d5ad0fb7bcf6",
     "name": "Temporal Anomaly",
@@ -9932,6 +10116,93 @@
       }
     ],
     "text_box": "Lands you control enter untapped.\nWhen this enchantment enters, search your library for a basic land card or Planet card, reveal it, put it into your hand, then shuffle.\nStrange new worlds — {7}{U}{U}, Sacrifice this enchantment: Draw two cards. This ability costs {X} less to activate, where X is the number of differently named lands you control."
+  },
+  {
+    "key": "trk.wesley_crusher_starfleet_cadet",
+    "scryfall_id": "956eeb71-fd5f-4a26-aff6-77127c0ad4e7",
+    "name": "Wesley Crusher, Starfleet Cadet",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Stack"], "none_of": [{"card_type": "Creature"}]},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {"effect": "CounterUnlessPays", "what": "Target", "cost": {"Mana": "{2}"}}
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1,
+                      "max_mana_value": 2
+                    },
+                    "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"Restriction": "CantBeBlocked"},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+                    "effects": [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "Target",
+                        "effects": [
+                          {"effect": "DrawCards", "count": 2},
+                          {"effect": "Discard", "count": 2}
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ],
+              "min": 2,
+              "up_to": 2
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Wesley Crusher enters, choose two —\n• Counter target noncreature spell unless its controller pays {2}.\n• Return target creature with mana value 2 or less to its owner's hand.\n• Target creature can't be blocked this turn.\n• Target player draws two cards, then discards two cards."
   },
   {
     "key": "trk.worf_honor_bound_warrior",

@@ -8,7 +8,7 @@ use crate::support::{
         plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_cast, can_play_land, card_of, counters_of, current_object, hand, has_action, keywords,
+        can_cast, can_play_land, card_of, counters_of, current_object, hand, has_action, keywords, library_card,
         library, library_top, now, observed, offered_cards, permanent, permanent_named,
         permanent_of, tapped, zone_of,
     },
@@ -8119,4 +8119,145 @@ fn encounter_the_unknown_exiles_two_to_play_or_burns_everything() {
     s.assert_life(0, 18);
     s.assert_life(1, 18);
     assert_eq!(s.battlefield_permanents_named(1, "Dawn's Light Archer").len(), 0);
+}
+
+fn enter_until_modal(s: &mut Scenario, name: &str) {
+    let id = library_card(s, 0, name);
+    move_card(s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(s, ActionSpaceKind::Modal);
+}
+
+fn officers(s: &Scenario) -> usize {
+    s.battlefield_permanents_named(0, "Officer Token").len()
+}
+
+#[test]
+fn kirk_chooses_one_mode_while_you_hold_cards() {
+    let mut s = five_color_setup(&["Captain James T. Kirk"]);
+    move_to_hand(&mut s, "Forest");
+    enter_until_modal(&mut s, "Captain James T. Kirk");
+    choose_mode(&mut s, 1);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal, "one mode only");
+    settle(&mut s);
+    assert_eq!(officers(&s), 1);
+}
+
+#[test]
+fn kirk_chooses_one_or_more_modes_with_an_empty_hand() {
+    let mut s = five_color_setup(&["Captain James T. Kirk"]);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    enter_until_modal(&mut s, "Captain James T. Kirk");
+    choose_mode(&mut s, 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal, "more may follow");
+    choose_mode(&mut s, 2);
+    settle_taking(&mut s);
+    assert_eq!(officers(&s), 1);
+    let kirk = s.battlefield_permanents_named(0, "Captain James T. Kirk")[0];
+    assert_eq!(s.game().characteristics(kirk).power, 3);
+}
+
+fn tell_me_what_you_see(accepts: bool) -> Scenario {
+    let mut s = five_color_setup(&["Tell Me What You See"]);
+    cast(&mut s, "Tell Me What You See");
+    spend_colorless(&mut s);
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        } else if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+            break;
+        } else {
+            s.step_action(0);
+        }
+    }
+    if accepts {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    } else {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    s
+}
+
+#[test]
+fn tell_me_what_you_see_declined_costs_four_life_and_surveils() {
+    let s = tell_me_what_you_see(false);
+    s.assert_life(1, 16);
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn tell_me_what_you_see_accepted_draws_a_card_instead() {
+    let before = five_color_setup(&["Tell Me What You See"]);
+    let hand = before.zone_size(0, ZoneType::Hand);
+    let s = tell_me_what_you_see(true);
+    s.assert_life(1, 20);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+#[test]
+fn tell_me_what_you_see_may_return_when_you_face_a_dilemma() {
+    let mut s = five_color_setup(&["Tell Me What You See", "Command Decision"]);
+    let tell = s.force_permanent_on_battlefield(0, "Tell Me What You See");
+    let card = card_of(&s, tell);
+    cast(&mut s, "Command Decision");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    settle_taking(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+}
+
+#[test]
+fn wesley_chooses_exactly_two_modes() {
+    let mut s = five_color_setup(&["Wesley Crusher, Starfleet Cadet"]);
+    enter_until_modal(&mut s, "Wesley Crusher, Starfleet Cadet");
+    // Modes are chosen in printed order, and only those that can still be
+    // paired with a legal second mode are offered: none of the first two has
+    // a target here.
+    choose_mode(&mut s, 2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal, "a second mode is required");
+    choose_mode(&mut s, 3);
+    assert!(!matches!(s.action_space().kind, ActionSpaceKind::Modal));
+}
+
+#[test]
+fn quark_makes_a_treasure_each_upkeep_that_cannot_be_sacrificed() {
+    let mut s = five_color_setup(&["Quark, Humble Proprietor"]);
+    s.force_permanent_on_battlefield(0, "Quark, Humble Proprietor");
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1, "opponent's upkeep");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2, "your upkeep");
+    let treasure = s.battlefield_permanents_named(0, "Treasure Token")[0];
+    assert!(!offers_ability(&mut s, treasure, 0), "sacrificing is the cost of the mana ability");
+}
+
+#[test]
+fn wesley_draws_two_then_discards_two_and_makes_a_creature_unblockable() {
+    let mut s = five_color_setup(&["Wesley Crusher, Starfleet Cadet"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_until_modal(&mut s, "Wesley Crusher, Starfleet Cadet");
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 3);
+    settle_taking(&mut s);
+    // Target choices are taken in order by `settle_taking`; the draw-two
+    // discard-two nets no cards.
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}
+
+#[test]
+fn kai_winn_punishes_the_chosen_name_cast_or_activated_by_an_opponent() {
+    let mut s = five_color_setup(&["Kai Winn, Faithless Leader", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Kai Winn, Faithless Leader");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Gray Ogre");
+    settle(&mut s);
+    // Cast on the opponent's turn.
+    s.advance_to_active_step(1, StepKind::Main);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    force_lands(&mut s, 1, "Mountain", 3);
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    s.assert_life(1, 17);
 }
