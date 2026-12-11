@@ -337,7 +337,7 @@ pub(super) enum GraveyardCardKey<'a> {
     Object(ObjectId),
     Characteristics {
         name: Option<&'a str>,
-        types: Option<&'a std::collections::BTreeSet<CardType>>,
+        types: Option<&'a crate::state::card::CardTypeSet>,
         subtypes: Option<(&'a [String], bool)>,
         supertypes: Option<&'a [String]>,
         colors: Option<u8>,
@@ -2611,7 +2611,7 @@ fn build_seed(
             name: source.name.clone(),
             subtypes: source.subtypes.clone(),
             creature_types: source.creature_types(),
-            types: source.types.clone(),
+            types: source.types,
             colors: source.colors(),
             mana_abilities: source.mana_abilities.clone(),
             triggered_mana_abilities: source.triggered_mana_abilities.clone(),
