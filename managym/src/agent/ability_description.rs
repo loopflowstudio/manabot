@@ -1444,6 +1444,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::SourceAttacking => "it's attacking".into(),
         Condition::SourceSaddled => "this is saddled".into(),
         Condition::SourceClassLevel(level) => format!("this Class is level {level}"),
+        Condition::SourceChosenAnchorWord(word) => format!("{word} was chosen"),
         Condition::SourceClassLevelAtLeast(level) => {
             format!("this Class is level {level} or greater")
         }
@@ -3676,7 +3677,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let names = if *distinct_names { " with different names" } else { "" };
             let wanted = format!("{}{names}{mv} from {}", predicate_text, selector_description(triggering, from));
             let count = value_description(triggering, max);
-            let choice = if *min == SELECT_EXACTLY_MAX { format!("as many {wanted} as {count}") } else { format!("{min}–{count} {wanted}") };
+            // A search bounded by the library's own size is "any number".
+            let any_number = matches!(from, ObjectSelector::Zone(ZoneType::Library))
+                && matches!(max, EffectValue::Objects { of, .. } if **of == *from);
+            let choice = if any_number { format!("any number of {wanted}") } else if *min == SELECT_EXACTLY_MAX { format!("as many {wanted} as {count}") } else { format!("{min}–{count} {wanted}") };
             format!("Choose {choice}: {}. If none chosen: {}", effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
         TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
@@ -4335,6 +4339,7 @@ fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String
         cant_be_copied,
         restrictions,
         effects,
+        modal,
     } = ability;
     let ActivationRestrictions {
         sorcery_timing,
@@ -4370,8 +4375,10 @@ fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String
     if paid.is_empty() {
         paid.push("{0}".into());
     }
+    // A modal row is one bullet of its printed ability (CR 700.2a).
+    let choice = if *modal { "Choose one — • " } else { "" };
     let mut text = format!(
-        "{prefix}{}: {}",
+        "{prefix}{}: {choice}{}",
         paid.join(", "),
         effects_description(effects)
     );
@@ -5005,6 +5012,21 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn searching_up_to_the_whole_library_reads_as_any_number() {
+        let face = &default_content_pack()
+            .definitions()
+            .find(|row| row.registry_name() == "Andromedan Automatons")
+            .unwrap()
+            .printed;
+        let rule = face.abilities[0].trigger_rule();
+        let text = trigger_description(Some(face), &face.name, rule, None, 0, 0);
+        assert!(
+            text.contains("any number of cards named Andromedan Automatons from your library"),
+            "{text}"
+        );
     }
 
     #[test]

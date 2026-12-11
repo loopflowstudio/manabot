@@ -1583,7 +1583,7 @@ impl<'game> Projection<'game> {
                     } else {
                         self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     }
-                    return self.entry_value(question.kind, *scope, actions);
+                    return self.entry_value(question.kind.clone(), *scope, actions);
                 }
                 Decision::NameCard { .. } => {
                     return self.name_card(&suspended.frame, &suspended.decision, actions);
@@ -2000,6 +2000,33 @@ impl<'game> Projection<'game> {
                 self.announce(*object)?;
                 let options = game
                     .hybrid_options(*player, *object, *cast)
+                    .expect("hybrid announcement");
+                self.ask_text = program(&options)?;
+                self.offers(actions, |_, action| {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        return Err(unsupported(action));
+                    };
+                    let option = options.get(*mode).ok_or_else(|| unsupported(action))?;
+                    Ok((
+                        literal(Some(TextTerm::PayCost.word()), program(option)?),
+                        None,
+                    ))
+                })
+            }
+            (
+                Some(PendingChoice::ActivationHybrid {
+                    player,
+                    source,
+                    ability,
+                    x,
+                    hybrid,
+                    ..
+                }),
+                _,
+            ) => {
+                self.ask_term = Some(AskTerm::Hybrid);
+                self.announce_activation(*player, *source, activation_program(ability, None)?, *x);
+                let options = crate::flow::game::Game::activation_hybrid_options(ability, *hybrid)
                     .expect("hybrid announcement");
                 self.ask_text = program(&options)?;
                 self.offers(actions, |_, action| {

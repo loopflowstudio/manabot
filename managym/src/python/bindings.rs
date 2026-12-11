@@ -2114,6 +2114,7 @@ impl PyPermanent {
             ValueChoice::BasicLandType(s) => format!("basic land type {s}"),
             ValueChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             ValueChoice::Number(number) => format!("number {number}"),
+            ValueChoice::AnchorWord(word) => word.clone(),
             // Never projected here: see `chosen_permanents`.
             ValueChoice::Objects(_) => "creatures".into(),
             ValueChoice::Parity(parity) => match parity {

@@ -1261,6 +1261,15 @@ impl<'a> ReferenceCensus<'a> {
                 ability_index: _,
                 ability,
                 copiable_ability: _,
+            }
+            | PendingChoice::ActivationHybrid {
+                player: _,
+                source,
+                ability_index: _,
+                ability,
+                copiable_ability: _,
+                x: _,
+                hybrid: _,
             } => {
                 match *source {
                     ActivationSource::Permanent(permanent) => self.mark_permanent(permanent),
@@ -2429,7 +2438,7 @@ fn same_characteristics_ignoring_own_grantor(
                 origin: l_origin,
                 inherited_from: l_inherited,
                 acquired: l_acquired,
-                ability_index: l_index,
+                slot: l_slot,
                 ability: l_ability,
                 program: l_program,
             } = lt;
@@ -2437,15 +2446,15 @@ fn same_characteristics_ignoring_own_grantor(
                 origin: r_origin,
                 inherited_from: r_inherited,
                 acquired: r_acquired,
-                ability_index: r_index,
+                slot: r_slot,
                 ability: r_ability,
                 program: r_program,
             } = rt;
             l_origin == r_origin
                 && l_inherited == r_inherited
-                && l_acquired.map(|k| normalize_own_grant_key(k, left_id))
-                    == r_acquired.map(|k| normalize_own_grant_key(k, right_id))
-                && l_index == r_index
+                && l_acquired.map(|grant| normalize_own_grant_key(grant.key, left_id))
+                    == r_acquired.map(|grant| normalize_own_grant_key(grant.key, right_id))
+                && l_slot == r_slot
                 && l_ability == r_ability
                 && l_program == r_program
         })
@@ -3203,6 +3212,7 @@ impl Game {
                 | PendingChoice::CastCostChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
+                | PendingChoice::ActivationHybrid { .. }
                 | PendingChoice::SpellMode { .. }
                 | PendingChoice::ChooseTargets { .. }
                 | PendingChoice::DivideAmount { .. } => false,

@@ -1315,6 +1315,30 @@ impl Game {
                 };
                 frame.ability = Some(*ability_index);
             }
+            PendingChoice::ActivationHybrid {
+                source,
+                ability_index,
+                ability,
+                x,
+                hybrid,
+                ..
+            } => {
+                frame.decision = obligation::ANNOUNCE_HYBRID;
+                frame.source = match *source {
+                    ActivationSource::Permanent(permanent) => {
+                        self.target_reference(Target::Permanent(permanent), viewer)
+                    }
+                    ActivationSource::Card(card) => {
+                        self.object_reference(self.state.object_of(card), viewer)
+                    }
+                };
+                frame.ability = Some(*ability_index);
+                frame.x = *x;
+                frame.mode = Some(hybrid.count());
+                frame.cost(&Game::activation_cost_after_hybrid_choices(
+                    ability, *hybrid,
+                ));
+            }
         }
         Ok(frame)
     }

@@ -23,8 +23,8 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, AbilityKey, AbilitySet, AbilitySlot, Actor,
-            AttackSize, AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
+            effect_target_requirements, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
+            AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, HistoryTurn, InlineTrigger, KeywordAction,
             LinkedAbilitySource, Per, Program, SpellTargetFilter, SpellTargetQuantifier,
             TargetSpec, TriggerCarrier, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
@@ -76,16 +76,11 @@ impl TriggerAbility {
     fn key(self, source: &TriggerSourceSnapshot) -> AbilityKey {
         match self {
             Self::Printed(index) => AbilityKey::printed(source.object, source.definition, index),
-            Self::Granted(slot) => {
-                let grant = &source.granted_abilities()[slot];
-                AbilityKey {
-                    source: source.object,
-                    set: grant
-                        .acquired
-                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
-                    slot: AbilitySlot::Triggered(grant.ability_index),
-                }
-            }
+            Self::Granted(position) => AbilityKey::for_trigger(
+                source.object,
+                source.definition,
+                &source.granted_abilities()[position],
+            ),
         }
     }
 
@@ -93,18 +88,18 @@ impl TriggerAbility {
         let identity = AbilitySource::exact(source.object);
         match self {
             Self::Printed(index) => PendingTrigger::new(id, source.controller, identity, index),
-            Self::Granted(slot) => {
-                let grant = &source.granted_abilities()[slot];
-                let Ability::Triggered { condition, .. } = &grant.ability;
+            Self::Granted(position) => {
+                let trigger = &source.granted_abilities()[position];
+                let Ability::Triggered { condition, .. } = &trigger.ability;
                 PendingTrigger {
                     inline: Some(Box::new(InlineTrigger {
                         event: TriggerCarrier::Condition(condition.clone()),
-                        body: grant.ability.trigger_rule().shown(None),
+                        body: trigger.ability.trigger_rule().shown(None),
                     })),
-                    inherited_from: grant.inherited_from,
-                    acquired: grant.acquired,
-                    program: grant.program,
-                    ..PendingTrigger::new(id, source.controller, identity, grant.ability_index)
+                    inherited_from: trigger.inherited_from,
+                    acquired: trigger.acquired.map(|grant| grant.key),
+                    program: trigger.program,
+                    ..PendingTrigger::new(id, source.controller, identity, trigger.slot)
                 }
             }
         }
@@ -123,7 +118,7 @@ fn trigger_abilities<'a>(
             granted
                 .iter()
                 .enumerate()
-                .map(|(slot, grant)| (TriggerAbility::Granted(slot), &grant.ability)),
+                .map(|(position, grant)| (TriggerAbility::Granted(position), &grant.ability)),
         )
 }
 
@@ -202,22 +197,34 @@ pub(crate) struct TriggerSourceSnapshot {
 }
 
 /// Extra occurrences of a source's triggers: every cause, plus those only a
-/// creature dying adds (CR 603.2d).
+/// creature dying or attacking adds (CR 603.2d). Every captured source carries
+/// one, so the counts stay narrow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AdditionalTriggerCounts {
-    any: usize,
-    on_creature_dies: usize,
+    any: u16,
+    on_creature_dies: u16,
+    on_creature_attacks: u16,
 }
 
 impl AdditionalTriggerCounts {
-    pub(crate) fn for_event(self, creature_dies: bool) -> usize {
-        self.any
-            + if creature_dies {
-                self.on_creature_dies
-            } else {
-                0
-            }
+    pub(crate) fn for_event(self, creature_dies: bool, creature_attacks: bool) -> usize {
+        let mut times = usize::from(self.any);
+        if creature_dies {
+            times += usize::from(self.on_creature_dies);
+        }
+        if creature_attacks {
+            times += usize::from(self.on_creature_attacks);
+        }
+        times
     }
+}
+
+/// Whether `event` declares creatures as attackers (CR 508.1m). A creature
+/// put onto the battlefield attacking never "attacks" (CR 508.4). A batch
+/// holding the declaration also holds its taps, which attacking does not
+/// cause (CR 508.1f), so batch watchers are never doubled.
+fn is_creature_attacking_event(event: &GameEvent) -> bool {
+    matches!(event, GameEvent::AttackersDeclared { attackers, .. } if !attackers.is_empty())
 }
 
 impl TriggerSourceSnapshot {
@@ -2370,9 +2377,10 @@ impl Game {
         owner: TriggerOwner,
         event: &GameEvent,
     ) -> usize {
-        self.additional_trigger_counts(source)
-            .for_event(self.is_creature_dying_event(event))
-            + self.additional_enter_times(source, condition, owner, event)
+        self.additional_trigger_counts(source).for_event(
+            self.is_creature_dying_event(event),
+            is_creature_attacking_event(event),
+        ) + self.additional_enter_times(source, condition, owner, event)
     }
 
     /// Extra occurrences for permanents entering the battlefield (CR 603.2d):
@@ -2485,12 +2493,14 @@ impl Game {
             return counts;
         }
         self.for_each_covering_additional_trigger(source, |_, additional| {
-            match &additional.on {
-                None => counts.any += 1,
-                Some(AdditionalTriggerEvent::CreatureDies) => counts.on_creature_dies += 1,
+            let count = match &additional.on {
+                None => &mut counts.any,
+                Some(AdditionalTriggerEvent::CreatureDies) => &mut counts.on_creature_dies,
+                Some(AdditionalTriggerEvent::CreatureAttacks) => &mut counts.on_creature_attacks,
                 // Decided per entering permanent when the event is checked.
-                Some(AdditionalTriggerEvent::Enters(_)) => {}
-            }
+                Some(AdditionalTriggerEvent::Enters(_)) => return,
+            };
+            *count = count.saturating_add(1);
         });
         counts
     }
@@ -2821,15 +2831,15 @@ impl Game {
                     TriggerAbility::Printed(index) => {
                         ability_index == index && acquired.is_none() && inline.is_none()
                     }
-                    TriggerAbility::Granted(slot) => {
-                        let grant = &granted[slot];
-                        ability_index == grant.ability_index
-                            && acquired == grant.acquired
+                    TriggerAbility::Granted(position) => {
+                        let trigger = &granted[position];
+                        ability_index == trigger.slot
+                            && acquired == trigger.acquired.map(|grant| grant.key)
                             && inline.as_deref().is_some_and(|inline| {
                                 matches!(inline.event, TriggerCarrier::Condition(_))
-                                    && (grant.acquired.is_some()
+                                    && (trigger.acquired.is_some()
                                         || &inline.body.program
-                                            == grant.ability.trigger_rule().program)
+                                            == trigger.ability.trigger_rule().program)
                             })
                     }
                 }
@@ -2915,7 +2925,9 @@ impl Game {
             };
             let object = lki.object;
             // CR 603.2d: doublers cover keyword triggers too.
-            let extra = self.current_additional_trigger_counts(&lki.into()).any;
+            let extra = self
+                .current_additional_trigger_counts(&lki.into())
+                .for_event(false, true);
             let Ability::Triggered {
                 condition, program, ..
             } = Ability::decayed();

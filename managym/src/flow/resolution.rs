@@ -2596,6 +2596,39 @@ impl Game {
                         self.grant_embalm(frame, affected, *duration);
                         return None;
                     }
+                    // "Double the power ... of each creature": each recipient
+                    // reads its own amount, all before any record applies
+                    // (CR 701.10b, 608.2h).
+                    (modification, _)
+                        if modification
+                            .find_amount(|value| value.needs().affected.then_some(()))
+                            .is_some() =>
+                    {
+                        let resolved: Vec<_> = affected
+                            .into_iter()
+                            .map(|recipient| {
+                                let env = GameValueEnv {
+                                    affected_object: match recipient {
+                                        Affected::Object(object) => Some(object),
+                                        Affected::Player(_) | Affected::NextSpell(_) => None,
+                                    },
+                                    ..GameValueEnv::resolving(self, frame)
+                                };
+                                let resolved =
+                                    modification.resolve(|value| evaluate_value(&env, value));
+                                (recipient, resolved)
+                            })
+                            .collect();
+                        for (recipient, modification) in resolved {
+                            self.apply_continuous_in_frame(
+                                frame,
+                                vec![recipient],
+                                modification,
+                                *duration,
+                            );
+                        }
+                        return None;
+                    }
                     (modification, _) => {
                         modification.resolve(|value| self.effect_value(value, frame))
                     }
@@ -5115,7 +5148,7 @@ impl Game {
                 Some(
                     super::proposed_event::EntryQuestion {
                         object: None,
-                        kind: *kind,
+                        kind: kind.clone(),
                     }
                     .decision(self, frame.controller),
                 )

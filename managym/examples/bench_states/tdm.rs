@@ -1,11 +1,17 @@
 //! Tarkir: Dragonstorm clan mechanics: harmonize beside mana creatures,
-//! mobilize under Zurgo, mass copy and endure fan-out, and X-target renew.
+//! mobilize under Zurgo, mass copy and endure fan-out, X-target renew, anchor
+//! words, Saga chapters and Dragonstorm returns.
 use super::{
-    actions, advance_to, before_resolution, msh::choose, msh_connive::cast, settle, until, Action,
-    ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, State, ZoneType,
+    actions, advance_to, before_resolution,
+    msh::{choose, permanent},
+    msh_connive::cast,
+    settle, until, Action, ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, State,
+    ZoneType,
 };
 use managym::flow::turn::StepKind;
 use managym::state::mana::Mana;
+use managym::state::permanent::ValueChoice;
+use std::sync::Arc;
 
 pub(super) const STATES: &[State] = &[
     State::new(
@@ -36,6 +42,26 @@ pub(super) const STATES: &[State] = &[
         "rakshasa-renew-x",
         "Rot-Curse Rakshasa renews decayed counters onto up to N opposing creatures",
     ),
+    State::new(
+        "windcrag-attack-triggers",
+        "N creatures with attack triggers attack under a Mardu Windcrag Siege and an Abzan Hollowmurk Siege",
+    ),
+    State::new(
+        "roar-double-pt",
+        "Roar of Endless Song's third chapter doubles N creatures of varying size",
+    ),
+    State::new(
+        "glacierwood-graveyard-lands",
+        "A Sultai Glacierwood Siege offers N land cards in the graveyard",
+    ),
+    State::new(
+        "dragonstorm-bounce-chain",
+        "Boulderborn Dragon enters beside N Dragonstorms, each returning itself",
+    ),
+    State::new(
+        "revival-counter-division",
+        "Revival of the Ancestors' second chapter divides three counters among N creatures",
+    ),
 ];
 
 fn mana(name: &str, size: usize) -> String {
@@ -45,6 +71,7 @@ fn mana(name: &str, size: usize) -> String {
         "naga-mass-copy" => "UUU".into(),
         "endure-fan-out" => "WWWW".into(),
         "rakshasa-renew-x" => "B".repeat(size + 2),
+        "dragonstorm-bounce-chain" => "RRRRRRRR".into(),
         _ => String::new(),
     }
 }
@@ -56,8 +83,12 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             seat.add("Songcrafter Mage", 1);
             seat.add("Llanowar Elves", n);
             seat.graveyard.extend(
-                ["Nature's Rhythm", "Channeled Dragonfire", "Winternight Stories"]
-                    .map(String::from),
+                [
+                    "Nature's Rhythm",
+                    "Channeled Dragonfire",
+                    "Winternight Stories",
+                ]
+                .map(String::from),
             );
         }
         "harmonize-graveyard-scan" => {
@@ -95,6 +126,40 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             seat.graveyard.push("Rot-Curse Rakshasa".into());
             opponent.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
         }
+        "windcrag-attack-triggers" => {
+            seat.add("Windcrag Siege", 1);
+            seat.add("Hollowmurk Siege", 1);
+            seat.cycle(
+                &[
+                    "Boulderborn Dragon",
+                    "Delta Bloodflies",
+                    "Dalkovan Packbeasts",
+                ],
+                n,
+            );
+        }
+        "roar-double-pt" => {
+            seat.add("Roar of Endless Song", 1);
+            seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+        }
+        "glacierwood-graveyard-lands" => {
+            seat.add("Glacierwood Siege", 1);
+            seat.graveyard
+                .extend(std::iter::repeat_n("Forest".to_string(), n));
+        }
+        "dragonstorm-bounce-chain" => {
+            let storms = [
+                "Corroding Dragonstorm",
+                "Roiling Dragonstorm",
+                "Teeming Dragonstorm",
+            ];
+            seat.cycle(&storms, n);
+            seat.hand.push("Boulderborn Dragon".into());
+        }
+        "revival-counter-division" => {
+            seat.add("Revival of the Ancestors", 1);
+            seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+        }
         _ => unreachable!(),
     }
     for player in seats {
@@ -114,6 +179,56 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         // Keep opponent alive through wide combat so the end-step Zurgo triggers fire.
         env.fixture_game_mut().state.players[1].life = 200;
     }
+    match recipe.state.as_str() {
+        "windcrag-attack-triggers" => {
+            choose_anchor_word(env, "Windcrag Siege", "Mardu");
+            choose_anchor_word(env, "Hollowmurk Siege", "Abzan");
+        }
+        "glacierwood-graveyard-lands" => choose_anchor_word(env, "Glacierwood Siege", "Sultai"),
+        // The lore counter already there, so the next one starts the chapter.
+        "roar-double-pt" => add_lore(env, "Roar of Endless Song", 2),
+        "revival-counter-division" => add_lore(env, "Revival of the Ancestors", 1),
+        _ => {}
+    }
+}
+
+fn add_lore(env: &mut Env, name: &str, count: i32) {
+    let saga = permanent(env, name);
+    env.fixture_game_mut().state.permanents[saga]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Lore, count);
+}
+
+/// Fixtures put permanents onto the battlefield without their entry choice.
+fn choose_anchor_word(env: &mut Env, name: &str, word: &str) {
+    let siege = permanent(env, name);
+    env.fixture_game_mut().state.permanents[siege]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(Arc::new(ValueChoice::AnchorWord(word.into())));
+}
+
+fn attack_with_all(env: &mut Env) {
+    while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+        attack_one(env);
+    }
+}
+
+fn attack_one(env: &mut Env) {
+    let attack = actions(env)
+        .iter()
+        .position(|a| {
+            matches!(
+                a,
+                Action::DeclareAttacker {
+                    attack: Some(_),
+                    ..
+                }
+            )
+        })
+        .unwrap_or(0);
+    env.step(attack as i64).unwrap();
 }
 
 /// Activate the one renew card in the graveyard.
@@ -154,21 +269,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         "mobilize-zurgo" | "mobilize-zurgo-end-step" => {
             env = advance_to(env, ActionSpaceKind::DeclareAttacker);
             points.push(("declare".into(), env.fork().unwrap()));
-            while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
-                let attack = actions(&mut env)
-                    .iter()
-                    .position(|a| {
-                        matches!(
-                            a,
-                            Action::DeclareAttacker {
-                                attack: Some(_),
-                                ..
-                            }
-                        )
-                    })
-                    .unwrap_or(0);
-                env.step(attack as i64).unwrap();
-            }
+            attack_with_all(&mut env);
             if recipe.state == "mobilize-zurgo" {
                 points.push(("triggers".into(), env));
             } else {
@@ -210,6 +311,53 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 .expect("pass priority to resolve Day of Judgment");
             env.step(pass as i64).unwrap();
             points.push(("triggers".into(), env));
+        }
+        "windcrag-attack-triggers" => {
+            env = advance_to(env, ActionSpaceKind::DeclareAttacker);
+            points.push(("declare".into(), env.fork().unwrap()));
+            let mut last_declare = env.fork().unwrap();
+            while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                last_declare = env.fork().unwrap();
+                attack_one(&mut env);
+            }
+            points.push(("commit-attack".into(), last_declare));
+            points.push(("triggers".into(), env));
+        }
+        "roar-double-pt" => {
+            // The chapter triggers after the controller's next draw.
+            env = until(env, "saga chapter", |env| {
+                !env.fixture_game_mut().state.stack_objects.is_empty()
+            });
+            env = before_resolution(env, false);
+            points.push(("resolution".into(), env.fork().unwrap()));
+            points.push(("resolved".into(), settle(env)));
+        }
+        "revival-counter-division" => {
+            // The chapter triggers after the controller's next draw.
+            env = until(env, "saga chapter", |env| {
+                !env.fixture_game_mut().state.stack_objects.is_empty()
+                    || env.action_space_kind() == Some(ActionSpaceKind::ChooseTarget)
+            });
+            points.push(("chapter".into(), env.fork().unwrap()));
+            points.push(("resolved".into(), settle(env)));
+        }
+        "glacierwood-graveyard-lands" => {}
+        "dragonstorm-bounce-chain" => {
+            cast(&mut env, "Boulderborn Dragon");
+            env = before_resolution(env, false);
+            points.push(("resolution".into(), env.fork().unwrap()));
+            env = until(env, "dragonstorm triggers", |env| {
+                let game = env.fixture_game_mut();
+                game.state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .any(|p| game.state[p.object].name == "Boulderborn Dragon")
+                    && !game.state.stack_objects.is_empty()
+                    || env.action_space_kind() == Some(ActionSpaceKind::OrderTriggers)
+            });
+            points.push(("triggers".into(), env.fork().unwrap()));
+            points.push(("resolved".into(), settle(env)));
         }
         "rakshasa-renew-x" => {
             renew(&mut env);

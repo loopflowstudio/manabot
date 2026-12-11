@@ -424,6 +424,9 @@ pub enum ValueChoice {
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).
     Parity(Parity),
+    /// The anchor word chosen as the permanent entered; its other abilities
+    /// are linked to this answer (CR 607.2d).
+    AnchorWord(String),
     /// "Choose a creature ...": the exact appearances a later linked ability
     /// means by "the chosen creature" (CR 607.2). More than one only when the
     /// choosing ability happened more than once (CR 607.3). Observations

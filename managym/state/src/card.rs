@@ -1317,7 +1317,6 @@ impl NameFilter {
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
     Clone,
-    Copy,
     Debug,
     PartialEq,
     Eq,
@@ -1356,6 +1355,9 @@ pub enum ValueChoiceKind {
     /// One instance of riot (CR 702.136a): a +1/+1 counter or haste. The
     /// answer applies to the entry at once and is never stored as a choice.
     Riot,
+    /// "As this enchantment enters, choose <A> or <B>": the anchor words in
+    /// printed order (CR 207.2c, 614.12c).
+    AnchorWord(Vec<String>),
 }
 
 /// What a permanent's controller does as it transforms.
@@ -3137,6 +3139,9 @@ pub enum AdditionalTriggerEvent {
     /// to trigger": the permanent entering is covered by this scope, read
     /// relative to the static's source.
     Enters(Box<StaticScope>),
+    /// "If a creature attacking causes a triggered ability ... to trigger":
+    /// the attack declaration, whoever controls the attacker (CR 508.1m).
+    CreatureAttacks,
 }
 
 impl AdditionalTriggers {

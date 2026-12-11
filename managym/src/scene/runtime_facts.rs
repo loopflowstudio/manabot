@@ -461,7 +461,8 @@ pub(super) fn permanent_programs(
                     .triggered_abilities
                     .iter()
                     .find(|trigger| {
-                        trigger.acquired == Some(grant) && trigger.ability_index == index
+                        trigger.acquired.is_some_and(|held| held.key == grant)
+                            && trigger.slot == index
                     })
                     .map(|trigger| &trigger.ability),
             };

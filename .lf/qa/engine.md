@@ -11,11 +11,13 @@
   decks of every changed card and record (rendered text, chosen index, offer
   count) per decision. Equal (index, count) sequences mean only wording moved;
   anything else is a play change to explain, including twins that stop folding.
+  `touch` a `git archive` base tree before building it: archive mtimes make Cargo
+  reuse newer artifacts, and both wheels run the same engine.
 - To reach one interaction on a live board, `Env.edit_game_state` places the
   permanents; pick offers by `capture_text_decision(env).actions[i].description`
   (`Env` action descriptions are `None` for printed abilities). Static grants
-  (`Modification::GrantStatic`) still render as Rust `Debug`, so a struct field
-  change moves observation text.
+  (`Modification::GrantStatic`) and last-known characteristics still render as
+  Rust `Debug`, so a struct field change moves observation text.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` at every decision:
