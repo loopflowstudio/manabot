@@ -8531,3 +8531,84 @@ fn casting_combadge_copies_it_into_a_second_token_equipment() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, COMBADGE).len(), 2);
 }
+
+const BONES: &str = "Dr. Leonard \"Bones\" McCoy";
+
+#[test]
+fn bones_mccoy_returns_a_non_doctor_permanent_card_only() {
+    let mut s = five_color_setup(&[BONES, "Gray Ogre", "Lightning Bolt"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let doctor = plant_in_graveyard(&mut s, 0, BONES);
+    enter_until_mode(&mut s, BONES);
+    choose_mode(&mut s, 0);
+    let targets = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+        .count();
+    assert_eq!(targets, 1, "not the Doctor, not the instant");
+    settle_taking(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, now(&s, doctor)), Some(ZoneType::Graveyard));
+}
+
+fn bones_chooses_ogre(owner: usize) -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[BONES, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(owner, "Gray Ogre");
+    enter_until_mode(&mut s, BONES);
+    choose_mode(&mut s, 1);
+    aim(&mut s, &[Target::Permanent(ogre)]);
+    settle(&mut s);
+    (s, ogre)
+}
+
+#[test]
+fn bones_mccoy_returns_the_dead_creature_at_end_step_with_a_counter() {
+    for owner in [0, 1] {
+        let (mut s, ogre) = bones_chooses_ogre(owner);
+        destroy(&mut s, ogre);
+        s.pass_priority();
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(owner, "Gray Ogre").is_empty());
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(owner, "Gray Ogre");
+        assert_eq!(back.len(), 1, "returns under its owner's control");
+        assert_eq!(size(&s, back[0]), (3, 3), "+1/+1 counter");
+    }
+}
+
+#[test]
+fn bones_mccoy_watches_only_the_chosen_creature_and_only_once() {
+    let mut s = five_color_setup(&[BONES, "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    enter_until_mode(&mut s, BONES);
+    choose_mode(&mut s, 1);
+    aim(&mut s, &[Target::Permanent(ogre)]);
+    settle(&mut s);
+    destroy(&mut s, wurm);
+    destroy(&mut s, ogre);
+    s.pass_priority();
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+}
+
+#[test]
+fn bones_mccoy_death_after_the_end_step_began_returns_at_the_next_end_step() {
+    let (mut s, ogre) = bones_chooses_ogre(0);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    destroy(&mut s, ogre);
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}

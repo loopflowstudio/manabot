@@ -2870,6 +2870,88 @@
     "text_box": "Other creatures you control with counters on them have hexproof.\nIf you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead."
   },
   {
+    "key": "trk.dr_leonard_bones_mccoy",
+    "scryfall_id": "d8593bf7-5248-4f4a-bf8b-9816d2f76c6b",
+    "name": "Dr. Leonard \"Bones\" McCoy",
+    "mana_cost": "{1}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Doctor"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "none_of": [
+                          {"subtype": "Doctor"},
+                          {"card_type": "Instant"},
+                          {"card_type": "Sorcery"}
+                        ]
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "max": 1,
+                      "another": true
+                    },
+                    "effects": [
+                      {
+                        "effect": "CreateDelayedTrigger",
+                        "event": "Dies",
+                        "frequency": "Once",
+                        "expiry": "ThisTurn",
+                        "remember": "Target",
+                        "program": [
+                          {
+                            "effect": "CreateDelayedTrigger",
+                            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                            "frequency": "Once",
+                            "expiry": "Never",
+                            "remember": "Triggering",
+                            "program": [
+                              {
+                                "effect": "Move",
+                                "what": "Remembered",
+                                "to": "Battlefield",
+                                "under": "Owner",
+                                "with_counter": {"kind": "plus_one_plus_one"}
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Dr. McCoy enters, choose one —\n• Return target non-Doctor permanent card from your graveyard to your hand.\n• Choose up to one other target creature. When it dies this turn, return that card to the battlefield under its owner's control with a +1/+1 counter on it at the beginning of the next end step."
+  },
+  {
     "key": "trk.dr_mccoy_surly_surgeon",
     "scryfall_id": "b300d814-cf74-44ba-b253-ec179ec54a20",
     "name": "Dr. McCoy, Surly Surgeon",

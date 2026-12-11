@@ -2752,6 +2752,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Dalkovan Packbeasts",
             "Devastating Onslaught",
             "Dominion Infiltration",
+            "Dr. Leonard \"Bones\" McCoy",
             "Dragonback Lancer",
             "Elrond, Moon-Reader",
             "Ennis, Debate Moderator",
