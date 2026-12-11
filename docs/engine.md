@@ -1834,7 +1834,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Decision::ChooseOption` (`AskTerm::ChooseOne` in Scene, while keeping the
   wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`). If no remaining
   option has any effect (an empty list or only empty decline branches), no
-  decision is offered and resolution continues:
+  decision is offered and resolution continues. An optional mill therefore needs
+  no library-size `If` guard:
 
   ```jsonc
   // A dual-color mana ability: picks the color when activated/resolved (CR 605.3b).
@@ -1843,17 +1844,6 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     "options": [
       [{"effect": "AddMana", "mana": "{W}"}],
       [{"effect": "AddMana", "mana": "{U}"}]
-    ]
-  }
-
-  // Optional mill (Crawling Infestation): needs no library-size If guard.
-  // With 2+ cards in library, offers mill or decline; with 0 or 1 card, the
-  // mill option is dropped and no Modal prompt opens (CR 701.17b).
-  {
-    "effect": "ChooseOne",
-    "options": [
-      [{"effect": "MillCards", "count": 2}],
-      []
     ]
   }
   ```

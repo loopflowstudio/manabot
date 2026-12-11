@@ -5582,22 +5582,10 @@ impl Game {
                 player: frame.controller,
             }),
             Effect::ChooseOne { options } => {
-                // The common case clones the options once, unfiltered.
-                let options = if options.iter().all(|option| self.can_choose(option, frame)) {
-                    options.clone()
-                } else {
-                    let open: Vec<_> = options
-                        .iter()
-                        .filter(|option| self.can_choose(option, frame))
-                        .cloned()
-                        .collect();
-                    // Only declining is left, so there is nothing to ask.
-                    if open.iter().all(Vec::is_empty) {
-                        return None;
-                    }
-                    open
-                };
-                (!options.is_empty()).then(|| Decision::ChooseOption {
+                let mut options = options.clone();
+                options.retain(|option| self.can_choose(option, frame));
+                // With nothing left but declining, there is nothing to ask.
+                (!options.iter().all(Vec::is_empty)).then(|| Decision::ChooseOption {
                     player: frame.controller,
                     options,
                 })
