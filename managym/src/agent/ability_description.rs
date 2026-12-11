@@ -3759,7 +3759,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Discard { who, count } => format!("{} discards {} cards", capitalized(player_description(triggering, who)), value_description(triggering.targeting_only(), count)),
         DiscardCards { what: ObjectSelector::Selected } => "Discard the chosen cards".into(),
         DiscardCards { what } => format!("Discard {}", selector_description(triggering, what)),
-        Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
+        Destroy { what, cant_regenerate } => format!("Destroy {}{}",selector_description(triggering, what), if *cant_regenerate { ". It can't be regenerated" } else { "" }),
+        ChooseDamageSource { effects } => format!("Choose a source of damage. {}", effects_description_in(triggering, effects)),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
         GrantPlay { what, until, terms, to_owner, keyword } => {
@@ -4771,6 +4772,9 @@ fn modification_sentence(
             "{subject} may spend mana as though it were mana of any type to cast {}{until}",
             predicate_description(spells, "spells")
         ),
+        Modification::DamageLifeFloor => format!(
+            "damage that would reduce {subject}'s life total to less than 1 reduces it to 1 instead{until}"
+        ),
         Modification::CantLoseAndOpponentsCantWin => {
             let possessive = match affected {
                 ObjectSelector::Players(PlayerSelector::You) => "your",
@@ -4866,6 +4870,10 @@ fn continuous_replacement_description(
         } => format!(
             "Prevent all damage that would be dealt to {} {control}{until}",
             predicate_description(permanents, "permanents")
+        ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventNextAndReflect, .. } => format!(
+            "The next time the chosen source would deal damage to {}{until}, prevent it and deal that much damage to that source's controller",
+            subject.to_lowercase()
         ),
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"

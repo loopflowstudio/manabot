@@ -221,6 +221,18 @@
     "text_box": "This creature attacks each combat if able.\nThis creature can't be blocked by Walls."
   },
   {
+    "key": "lea.library_of_leng",
+    "scryfall_id": "2340edcb-8cd5-4ccd-99e2-b9a29f72c495",
+    "name": "Library of Leng",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+    "replacement_effects": [
+      {"replace": "DiscardedInstead", "to": "Library", "yours": true, "optional": true}
+    ],
+    "text_box": "You have no maximum hand size.\nIf an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard."
+  },
+  {
     "key": "lea.lightning_bolt",
     "scryfall_id": "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
     "name": "Lightning Bolt",

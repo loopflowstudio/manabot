@@ -28,6 +28,8 @@ mod p02;
 mod pcy;
 #[path = "cards/pjou.rs"]
 mod pjou;
+#[path = "cards/plc.rs"]
+mod plc;
 #[path = "cards/pls.rs"]
 mod pls;
 #[path = "cards/pm13.rs"]

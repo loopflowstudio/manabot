@@ -22,7 +22,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use super::{
     ability::{Ability, DamageKind, EffectValue},
     card::{
-        ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keywords,
+        ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, DamageSource, Keywords,
         PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
@@ -235,6 +235,9 @@ pub enum Modification<N = i32> {
     CantCastOrActivateNonmana,
     /// The affected player can't lose the game and their opponents can't win it.
     CantLoseAndOpponentsCantWin,
+    /// "Damage that would reduce your life total to less than 1 reduces it to
+    /// 1 instead" (CR 120.3a, 614.1a). Life loss that isn't damage ignores it.
+    DamageLifeFloor,
     /// The first time the affected player flips a coin each turn, they win the flip.
     FirstCoinFlipWins,
     /// During their turn, the affected player may reuse an exhaust ability if
@@ -332,7 +335,8 @@ impl<N> Modification<N> {
             | Self::SpendAnyManaToCast(_)
             | Self::SetChosenColor
             | Self::AddChosenCreatureType
-            | Self::CantLoseAndOpponentsCantWin => None,
+            | Self::CantLoseAndOpponentsCantWin
+            | Self::DamageLifeFloor => None,
         }
     }
 
@@ -447,6 +451,7 @@ impl<N> Modification<N> {
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
+            Self::DamageLifeFloor => Modification::DamageLifeFloor,
             Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,
             Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
             Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
@@ -1261,6 +1266,31 @@ impl EffectRecords {
         self.inner
             .as_ref()
             .is_some_and(|inner| inner.has_replacement)
+    }
+
+    /// A chosen damage source that became another object (CR 609.7b).
+    pub fn follow_damage_source(&mut self, from: ObjectId, to: ObjectId) {
+        let names_it = |record: &ContinuousEffect| {
+            matches!(&record.modification, Modification::Replacement(effect)
+                if matches!(effect.as_ref(), ReplacementEffect::ModifyDamage {
+                    source: DamageSource::Object(chosen), ..
+                } if *chosen == from))
+        };
+        let Some(shared) = self.inner.as_mut() else {
+            return;
+        };
+        if !shared.has_replacement || !shared.records.iter().any(&names_it) {
+            return;
+        }
+        for record in &mut Arc::make_mut(shared).records {
+            if let Modification::Replacement(effect) = &mut record.modification {
+                if let ReplacementEffect::ModifyDamage { source, .. } = effect.as_mut() {
+                    if *source == DamageSource::Object(from) {
+                        *source = DamageSource::Object(to);
+                    }
+                }
+            }
+        }
     }
 
     /// Keep the records `keep` accepts, in order, and rebuild the index.

@@ -4647,6 +4647,16 @@ pub enum Effect {
     /// as they all were before (CR 603.10a).
     Destroy {
         what: ObjectSelector,
+        /// "It can't be regenerated": no regeneration shield applies to this
+        /// destruction (CR 701.19c). Shield counters still do.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cant_regenerate: bool,
+    },
+    /// "Choose a source of damage" (CR 609.7a), a resolution-time choice
+    /// that doesn't target. `effects` read it as `DamageSource::Chosen`.
+    ChooseDamageSource {
+        effects: Vec<Effect>,
     },
     /// Airbend (CR 701.65) each permanent `what` names: exile it; its owner
     /// may cast that exact exiled card for {2} rather than its mana cost.
@@ -6800,6 +6810,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
             | Self::EachPlayerChooses { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
@@ -6961,6 +6972,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
             | Self::ExileNamed { .. }
@@ -7104,6 +7116,7 @@ impl Effect {
             | Self::RevealUntil { effects, .. }
             | Self::ExileUntil { effects, .. }
             | Self::ChooseValue { effects, .. }
+            | Self::ChooseDamageSource { effects }
             | Self::MayOnceEachTurn { effects } => effects.iter().find_map(f),
             Self::ChooseOne { options } => options.iter().flatten().find_map(f),
             // Delayed and reflexive programs resolve as their own abilities.
@@ -7272,7 +7285,7 @@ impl Effect {
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
             | Effect::Unattach { what: selector }
-            | Effect::Destroy { what: selector }
+            | Effect::Destroy { what: selector, .. }
             | Effect::Airbend { what: selector }
             | Effect::GainControl { what: selector, .. }
             | Effect::ExchangeControl { what: selector }
@@ -7310,6 +7323,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
             | Self::ExileNamed { .. }
             | Self::OptionalManaPaymentX { .. }
@@ -7446,6 +7460,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
             | Self::OptionalManaPaymentX { .. }
             | Self::MayExileTriggeringWithSource
@@ -7736,6 +7751,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
             | Self::EachPlayerChooses { .. }
             | Self::OptionalManaPaymentX { .. }
@@ -7972,7 +7988,10 @@ impl Effect {
 
     /// "Destroy [what]."
     pub fn destroy(what: ObjectSelector) -> Self {
-        Effect::Destroy { what }
+        Effect::Destroy {
+            what,
+            cant_regenerate: false,
+        }
     }
 
     /// "Deal [amount] damage to [what]."

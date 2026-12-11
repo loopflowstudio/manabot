@@ -62,6 +62,34 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {W}."
   },
   {
+    "key": "ktk.deflecting_palm",
+    "scryfall_id": "32374918-1bcb-4516-96af-f27da752517e",
+    "name": "Deflecting Palm",
+    "mana_cost": "{W}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChooseDamageSource",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "Replacement": {
+                "replace": "ModifyDamage",
+                "source": "Chosen",
+                "recipient": {"Matching": {"players": "You"}},
+                "transform": "PreventNextAndReflect"
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "The next time a source of your choice would deal damage to you this turn, prevent that damage. If damage is prevented this way, Deflecting Palm deals that much damage to that source's controller."
+  },
+  {
     "key": "ktk.dismal_backwater",
     "scryfall_id": "63742780-47ee-4a66-993a-69e06c14967d",
     "name": "Dismal Backwater",

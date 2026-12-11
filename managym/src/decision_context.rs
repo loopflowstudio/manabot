@@ -1069,6 +1069,10 @@ impl Game {
                         "Choose which remaining target's copy should resolve next. All copies go on the stack when the order is complete.",
                     )
                 }
+                Decision::ChooseDamageSource { .. } => (
+                    "choose_damage_source",
+                    "Choose a source of damage.",
+                ),
                 Decision::ManifestDread { .. } => (
                     "manifest_dread",
                     "Choose a card to manifest. Put the other into your graveyard.",

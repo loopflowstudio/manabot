@@ -240,7 +240,10 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             what: GraveyardMover::This,
             ..
         } => FunctionZones::AllZones,
-        ReplacementEffect::DiscardedInstead { .. } => FunctionZones::InZone(ZoneType::Hand),
+        ReplacementEffect::DiscardedInstead { yours: false, .. } => {
+            FunctionZones::InZone(ZoneType::Hand)
+        }
+        ReplacementEffect::DiscardedInstead { yours: true, .. } => FunctionZones::Default,
         ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
             FunctionZones::Default
         }

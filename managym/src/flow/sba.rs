@@ -315,6 +315,7 @@ impl Game {
                         ProposedEvent::Destroy {
                             target,
                             cause: EventCause::StateBasedAction,
+                            cant_regenerate: false,
                         }
                     } else {
                         self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())

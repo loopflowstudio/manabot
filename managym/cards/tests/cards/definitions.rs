@@ -1042,6 +1042,7 @@ impl TargetAudit {
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
                 | Effect::ChooseValue { effects, .. }
+                | Effect::ChooseDamageSource { effects }
                 | Effect::OpponentChoosesRevealed { effects, .. }
                 | Effect::EachPlayerChooses { effects, .. }
                 | Effect::EachPlayerMay { effects }

@@ -1,0 +1,1 @@
+{"card":"plc.pongify","published_at":"2021-03-19","ruling_hash":"b0b20efad5c3","status":"tested","summary":"An illegal target makes no Ape; a surviving legal target still does.","test":"cards::plc::pongify_makes_an_ape_only_if_it_resolves"}

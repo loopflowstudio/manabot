@@ -1806,6 +1806,12 @@ impl Game {
                 }
             }
             self.push_effects(carried);
+            if old_zone == Some(ZoneType::Stack) {
+                // CR 609.7b: a chosen permanent spell stays the chosen source.
+                self.state
+                    .effects
+                    .follow_damage_source(prior_object, object_id);
+            }
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
                 .as_ref()

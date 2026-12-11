@@ -441,6 +441,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::PayLifeForMana(Color::Black)),
         (true, Modification::SpendAnyManaToCast(Box::default())),
         (true, Modification::CantLoseAndOpponentsCantWin),
+        (true, Modification::DamageLifeFloor),
         (true, Modification::CantActivatePowerUp),
         (true, Modification::CantCast(Box::default())),
         (
@@ -1087,6 +1088,7 @@ effect_variants! {
     RecordSourceChoice,
     MayLookAtWhileExiled,
     Connive,
+    ChooseDamageSource,
 }
 
 /// One value of every `Effect` variant.
@@ -1267,6 +1269,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: value(),
         },
         Effect::EachPlayerMay { effects: draw() },
+        Effect::ChooseDamageSource { effects: draw() },
         Effect::ChooseValue {
             kind: managym::state::card::ValueChoiceKind::CreatureType,
             effects: draw(),
@@ -8315,6 +8318,20 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             "Magma Pummeler",
             &["DamageTransform::PreventAndRemoveCounters"][..],
         ),
+        ("Angel's Grace", &["Modification::DamageLifeFloor"][..]),
+        (
+            "Deflecting Palm",
+            &[
+                "Effect::ChooseDamageSource",
+                "DamageSource::Chosen",
+                "DamageTransform::PreventNextAndReflect",
+            ][..],
+        ),
+        (
+            "Library of Leng",
+            &["ReplacementEffect::DiscardedInstead"][..],
+        ),
+        ("Pongify", &["Effect::Destroy", "Effect::CreateToken"][..]),
     ] {
         let program = tokens_of(&card_definition(name));
         for variant in variants {

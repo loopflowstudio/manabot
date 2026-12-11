@@ -2449,6 +2449,29 @@ impl Game {
         );
     }
 
+    /// CR 609.7a: permanents, spells on the stack, and the sources of
+    /// abilities on the stack, even ones that have since left.
+    fn damage_source_choices(&self) -> Vec<ObjectId> {
+        let permanents = (0..2).flat_map(|seat| {
+            self.state
+                .zones
+                .zone_objects(ZoneType::Battlefield, PlayerId(seat))
+                .iter()
+                .copied()
+        });
+        let mut sources: Vec<ObjectId> = permanents.collect();
+        for entry in &self.state.stack_objects {
+            let source = match entry {
+                StackObject::Spell(spell) => Some(spell.object),
+                _ => entry.source_object(),
+            };
+            if let Some(source) = source.filter(|source| !sources.contains(source)) {
+                sources.push(source);
+            }
+        }
+        sources
+    }
+
     /// The players and battlefield permanents a selector names, fixed now
     /// (CR 611.2c), including player targets in the active clause.
     fn resolve_affected(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Affected> {
@@ -2595,6 +2618,12 @@ impl Game {
                     return None;
                 }
                 let modification = match (modification, frame.chosen_value.as_deref()) {
+                    (Modification::Replacement(effect), _) if effect.reads_chosen_source() => {
+                        let &source = frame.selected.first()?;
+                        let mut effect = effect.clone();
+                        effect.bind_chosen_source(source);
+                        Modification::Replacement(effect)
+                    }
                     (
                         Modification::SetChosenColor,
                         Some(crate::state::permanent::ValueChoice::Color(color)),
@@ -3180,7 +3209,10 @@ impl Game {
                     options,
                 })
             }
-            Effect::Destroy { what } => {
+            Effect::Destroy {
+                what,
+                cant_regenerate,
+            } => {
                 // One simultaneous destruction: leave-the-battlefield
                 // abilities look back at the permanents as they all were
                 // before it (CR 603.10a).
@@ -3188,7 +3220,11 @@ impl Game {
                     .selected_permanents(what, frame)
                     .into_iter()
                     .filter_map(|id| self.permanent_object(id))
-                    .map(|target| ProposedEvent::destroy(target));
+                    .map(|target| ProposedEvent::Destroy {
+                        target,
+                        cause: EventCause::Effect,
+                        cant_regenerate: *cant_regenerate,
+                    });
                 frame.batch = Some(self.event_batch(EventBinding::Destroyed, events));
                 None
             }
@@ -3484,6 +3520,12 @@ impl Game {
                                 return outside_pool.contains(&object);
                             }
                             if cards_only && self.state.card_of(object).is_none() {
+                                return false;
+                            }
+                            if *from == ObjectSelector::CardsThisWay
+                                && *predicate != CardPredicate::default()
+                                && frame.hidden_this_way.contains(&object)
+                            {
                                 return false;
                             }
                             let matches = if graveyard_types {
@@ -5162,6 +5204,17 @@ impl Game {
                     });
                 }
                 Some(decision)
+            }
+            Effect::ChooseDamageSource { effects } => {
+                let candidates = self.damage_source_choices();
+                if candidates.is_empty() {
+                    return None;
+                }
+                frame.select_scope(Vec::new(), Vec::new(), None, effects.clone());
+                Some(Decision::ChooseDamageSource {
+                    player: frame.controller,
+                    candidates,
+                })
             }
             Effect::ChooseValue { kind, effects } => {
                 frame.choose_value_scope(effects.clone());

@@ -2265,6 +2265,7 @@ fn destruction_replacement_order_projects_in_scene_and_text() {
     let mut frame = EffectFrame::new(
         PlayerId(1),
         vec![Effect::Destroy {
+            cant_regenerate: false,
             what: ObjectSelector::This,
         }],
     );

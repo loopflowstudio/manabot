@@ -503,6 +503,8 @@ pub(crate) enum ProposedEvent {
     Destroy {
         target: ObjectId,
         cause: EventCause,
+        /// CR 701.19c: regeneration shields don't apply to it.
+        cant_regenerate: bool,
     },
     Sacrifice {
         target: ObjectId,
@@ -561,6 +563,7 @@ impl ProposedEvent {
         Self::Destroy {
             target,
             cause: EventCause::Effect,
+            cant_regenerate: false,
         }
     }
 
@@ -638,18 +641,25 @@ impl serde::Serialize for ProposedEvent {
                 variant.serialize_field("delta", delta)?;
                 variant.end()
             }
-            Self::Destroy { target, cause } => {
+            Self::Destroy {
+                target,
+                cause,
+                cant_regenerate,
+            } => {
                 // Recorded effect destructions carry no cause.
                 let caused = *cause != EventCause::Effect;
                 let mut variant = serializer.serialize_struct_variant(
                     "ProposedEvent",
                     2,
                     "Destroy",
-                    1 + usize::from(caused),
+                    1 + usize::from(caused) + usize::from(*cant_regenerate),
                 )?;
                 variant.serialize_field("target", &RecordedExact(target))?;
                 if caused {
                     variant.serialize_field("cause", cause)?;
+                }
+                if *cant_regenerate {
+                    variant.serialize_field("cant_regenerate", cant_regenerate)?;
                 }
                 variant.end()
             }
@@ -1008,6 +1018,9 @@ impl ReplacementCandidate {
                     )
                 }
                 DamageTransform::HealPriorDamage => "Heal the permanent first".into(),
+                DamageTransform::PreventNextAndReflect => {
+                    "Prevent the damage and deal that much to its source's controller".into()
+                }
                 DamageTransform::Add(_) => "Increase the damage".into(),
                 DamageTransform::PreventAndRemoveCounters { kind, .. } => {
                     format!(
@@ -1091,6 +1104,8 @@ impl ReplacementCandidate {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct PendingEvent {
     pub event: ProposedEvent,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reflected: Option<ReflectedDamage>,
     /// Index of the original proposal; a creation's token entries keep its ordinal.
     pub(crate) ordinal: usize,
     pub(crate) sacrifice: Option<(ObjectId, PlayerId)>,
@@ -1171,6 +1186,34 @@ pub(crate) struct ReflexiveTrigger {
     pub effects: Vec<crate::state::ability::Effect>,
     /// The trigger's context, such as the graveyard card a copy chose.
     pub context: Option<Target>,
+}
+
+impl EventBatch {
+    /// The cards a replaced discard left on top of a library.
+    pub(super) fn discards_into_library(&self, results: &[EventResult]) -> Vec<ObjectId> {
+        self.events
+            .iter()
+            .zip(results)
+            .filter(|(pending, _)| {
+                matches!(&pending.event, ProposedEvent::ZoneMove { to: ZoneType::Library, entry, .. }
+                    if entry.discard.is_some())
+            })
+            .flat_map(|(_, result)| result.arrivals())
+            .collect()
+    }
+}
+
+/// A one-shot prevention shield that applied to a pending damage event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct ReflectedDamage {
+    /// The record spent, by its timestamp.
+    shield: Timestamp,
+    /// The shield's own source, which deals the reflected damage.
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    source: ObjectId,
+    /// The prevented source's controller.
+    player: PlayerId,
+    amount: i32,
 }
 
 /// What a damage prevention removes instead (CR 615.1a). `source` owns the
@@ -1688,7 +1731,8 @@ fn duplicate_fold_key(
                 | RedirectToAttached
                 | HealPriorDamage
                 | PreventAndAddCounters { .. }
-                | PreventAndRemoveCounters { .. } => None,
+                | PreventAndRemoveCounters { .. }
+                | PreventNextAndReflect => None,
             }
         }
         (
@@ -1775,7 +1819,8 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                     | PreventAll
                     | HealPriorDamage
                     | PreventAndAddCounters { .. }
-                    | PreventAndRemoveCounters { .. },
+                    | PreventAndRemoveCounters { .. }
+                    | PreventNextAndReflect,
                 ) => true,
             }
         }),
@@ -1941,7 +1986,11 @@ impl Game {
         }
         let mut sacrifice = None;
         match event {
-            ProposedEvent::Destroy { target, cause } => {
+            ProposedEvent::Destroy {
+                target,
+                cause,
+                cant_regenerate,
+            } => {
                 let id = self.lookup_current_permanent(target).ok()?;
                 if self
                     .characteristics(id)
@@ -1950,7 +1999,10 @@ impl Game {
                 {
                     return None;
                 }
-                if self.destruction_replacements(target, cause).is_empty() {
+                if self
+                    .destruction_replacements(target, cause, cant_regenerate)
+                    .is_empty()
+                {
                     event = self.destroyed_move(target)?;
                 }
             }
@@ -1976,6 +2028,7 @@ impl Game {
             suppressed: false,
             counter_removal: None,
             regeneration: None,
+            reflected: None,
             counter_gain: None,
             heal_prior: None,
             instead: None,
@@ -2002,6 +2055,7 @@ impl Game {
         &self,
         target: ObjectId,
         cause: EventCause,
+        cant_regenerate: bool,
     ) -> Vec<ReplacementCandidate> {
         let Ok(id) = self.lookup_current_permanent(target) else {
             return Vec::new();
@@ -2019,7 +2073,7 @@ impl Game {
                 ReplacementEffect::ShieldDestruction,
             ));
         }
-        if self.state.effects.has_replacement() {
+        if !cant_regenerate && self.state.effects.has_replacement() {
             out.extend(matching_records(
                 self.state.effects.on(object),
                 |_| Some((object, permanent.controller)),
@@ -2549,6 +2603,19 @@ impl Game {
         }
         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
+            // CR 615.5: the shield is spent and its additional effect follows
+            // the prevention.
+            if let Some(reflected) = pending.reflected {
+                self.state
+                    .effects
+                    .retain(|record| record.timestamp != reflected.shield);
+                followups.push(ProposedEvent::Damage {
+                    source: Some(reflected.source),
+                    target: ProposedDamageTarget::Player(reflected.player),
+                    amount: reflected.amount,
+                    combat: false,
+                });
+            }
             // The prevented damage is now zero and commits nothing; the
             // counters it removes instead come off with the batch.
             if let (
@@ -3811,7 +3878,9 @@ impl Game {
                     what: GraveyardMover::This,
                     ..
                 } => true,
-                ReplacementEffect::DiscardedInstead { by, .. } => {
+                ReplacementEffect::DiscardedInstead {
+                    by, yours: false, ..
+                } => {
                     matches!(discard, Some(DiscardCause::Effect { controller, .. }) if by.includes(face.owner, controller))
                 }
                 _ => false,
@@ -3824,6 +3893,18 @@ impl Game {
             self.functioning_replacements(None),
             self.graveyard_replacement_matcher(object, true),
         ));
+        if let Some(DiscardCause::Effect {
+            controller: causer, ..
+        }) = discard
+        {
+            let discarder = face.owner;
+            out.extend(
+                self.matching_replacements(None, move |_, controller, effect| {
+                    matches!(effect, ReplacementEffect::DiscardedInstead { by, yours: true, .. }
+                    if controller == discarder && by.includes(discarder, causer))
+                }),
+            );
+        }
         out
     }
 
@@ -4088,9 +4169,11 @@ impl Game {
                 to,
                 entry,
             } => self.zone_move_replacements(*object_id, *from, *to, entry, entering),
-            ProposedEvent::Destroy { target, cause } => {
-                self.destruction_replacements(*target, *cause)
-            }
+            ProposedEvent::Destroy {
+                target,
+                cause,
+                cant_regenerate,
+            } => self.destruction_replacements(*target, *cause, *cant_regenerate),
             ProposedEvent::LifeChange { player, delta, .. }
                 if *delta > 0 && self.can_gain_life(*player) =>
             {
@@ -4749,6 +4832,9 @@ impl Game {
     ) -> bool {
         match filter {
             DamageSource::This => damage_source == Some(replacement_source),
+            // Only the effect's creation binds `Chosen`; unbound matches nothing.
+            DamageSource::Chosen => false,
+            DamageSource::Object(chosen) => damage_source == Some(*chosen),
             DamageSource::Attached => {
                 let host = self
                     .state
@@ -4953,10 +5039,10 @@ impl Game {
             }
             (
                 ProposedEvent::Damage {
+                    source,
                     amount,
                     target,
                     combat,
-                    ..
                 },
                 ReplacementEffect::ModifyDamage { transform, .. },
             ) => match transform {
@@ -4974,6 +5060,20 @@ impl Game {
                             .effect_controller
                             .or_else(|| self.source_controller(candidate.identity.source));
                         pending.counter_gain = Some((*kind, std::mem::take(amount), by));
+                    }
+                }
+                DamageTransform::PreventNextAndReflect => {
+                    if let (Some(source), Some(shield)) = (*source, candidate.identity.effect) {
+                        if let Some(player) = self.source_controller(source) {
+                            if *amount > 0 {
+                                pending.reflected = Some(ReflectedDamage {
+                                    shield,
+                                    source: candidate.identity.source,
+                                    player,
+                                    amount: std::mem::take(amount),
+                                });
+                            }
+                        }
                     }
                 }
                 DamageTransform::PreventAll => *amount = 0,

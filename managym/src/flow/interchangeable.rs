@@ -1460,6 +1460,8 @@ impl<'a> ReferenceCensus<'a> {
             countered: _,
             applied_replacements,
             this_way,
+            // A subset of `this_way`, marked with it.
+            hidden_this_way: _,
             damaged,
             selected,
             unselected,
@@ -2048,6 +2050,14 @@ impl<'a> ReferenceCensus<'a> {
                 end: _,
             } => {
                 for &object in object_ids {
+                    self.mark_object(object);
+                }
+            }
+            Decision::ChooseDamageSource {
+                player: _,
+                candidates,
+            } => {
+                for &object in candidates {
                     self.mark_object(object);
                 }
             }
@@ -3268,6 +3278,7 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderSpellCopies { .. }
+            | Decision::ChooseDamageSource { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }
             | Decision::OpponentSplitsRevealed { .. }

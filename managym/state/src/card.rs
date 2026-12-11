@@ -873,6 +873,11 @@ pub enum DamageTransform {
     PreventAndAddCounters {
         kind: CounterKind,
     },
+    /// "The next time [the source] would deal damage, prevent that damage. If
+    /// damage is prevented this way, [this] deals that much damage to that
+    /// source's controller" (CR 615.5): a one-shot shield, spent only when it
+    /// prevents something (CR 615.12).
+    PreventNextAndReflect,
     /// "If damage would be dealt to you, it's dealt to the creature this
     /// Aura enchants instead" (CR 614.9): a redirection that survives
     /// "damage can't be prevented" and fails closed while unattached.
@@ -891,7 +896,8 @@ impl DamageTransform {
             Self::Prevent(_)
             | Self::PreventAll
             | Self::PreventAndRemoveCounters { .. }
-            | Self::PreventAndAddCounters { .. } => true,
+            | Self::PreventAndAddCounters { .. }
+            | Self::PreventNextAndReflect => true,
             Self::Double
             | Self::Add(_)
             | Self::RedirectToSource
@@ -911,7 +917,11 @@ impl ReplacementEffect {
 
     /// A "you may" replacement, which its affected player can decline.
     pub fn is_optional(&self) -> bool {
-        matches!(self, Self::ReplaceTokenCreation { optional: true, .. })
+        matches!(
+            self,
+            Self::ReplaceTokenCreation { optional: true, .. }
+                | Self::DiscardedInstead { optional: true, .. }
+        )
     }
 
     /// The variant's rules name, independent of its parameters.
@@ -931,6 +941,26 @@ impl ReplacementEffect {
         Self::GraveyardInstead {
             what: GraveyardMover::ThisPermanent,
             to: ReplacementZone::Exile,
+        }
+    }
+
+    /// Whether this still names the source a `ChooseDamageSource` chose.
+    pub fn reads_chosen_source(&self) -> bool {
+        matches!(
+            self,
+            Self::ModifyDamage {
+                source: DamageSource::Chosen,
+                ..
+            }
+        )
+    }
+
+    /// Fix the chosen damage source as the effect is created (CR 609.7).
+    pub fn bind_chosen_source(&mut self, chosen: crate::game_object::ObjectId) {
+        if let Self::ModifyDamage { source, .. } = self {
+            if *source == DamageSource::Chosen {
+                *source = DamageSource::Object(chosen);
+            }
         }
     }
 
@@ -1163,6 +1193,12 @@ pub enum DamageSource {
     This,
     /// Damage dealt by the permanent the replacement's source is attached to.
     Attached,
+    /// The source the enclosing `ChooseDamageSource` chose (CR 609.7a); the
+    /// effect records it as `Object` when it is created.
+    Chosen,
+    /// One exact chosen source (CR 609.7).
+    #[author(runtime)]
+    Object(crate::game_object::ObjectId),
 }
 
 impl DamageSource {
@@ -1187,7 +1223,7 @@ impl DamageSource {
     pub fn predicate(&self) -> Option<&CardPredicate> {
         match self {
             Self::Matching { predicate, .. } => predicate.as_deref(),
-            Self::This | Self::Attached => None,
+            Self::This | Self::Attached | Self::Chosen | Self::Object(_) => None,
         }
     }
 }
@@ -1481,9 +1517,20 @@ pub enum ReplacementEffect {
     ExileOnResolve {
         counter: CounterKind,
     },
+    /// A discard goes to `to` instead of the graveyard (CR 701.9c, 614.1a)
+    /// when an effect `by` this player causes it.
     DiscardedInstead {
         by: super::ability::Actor,
         to: ZoneType,
+        /// A permanent's rule over every card its controller discards,
+        /// rather than the discarded card's own.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        yours: bool,
+        /// "You may": declining spends it for this discard (CR 614.5).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
     },
     EntersPrepared,
     /// "As this enters, [exile/sacrifice] any number of [what]" (CR 614.1c),

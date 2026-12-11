@@ -338,6 +338,7 @@ impl BoardArithmeticProfile {
             | SeesOpponentsHands
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
+            | DamageLifeFloor
             | Hexproof => {}
         }
     }

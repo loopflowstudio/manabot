@@ -403,7 +403,7 @@ impl Projection<'_> {
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
-            ProposedEvent::Destroy { target, cause } => (
+            ProposedEvent::Destroy { target, cause, .. } => (
                 EventWord::Destroy,
                 program(cause)?,
                 Some(self.card(*target)?),

@@ -3084,6 +3084,7 @@ impl Game {
                 frame
                     .this_way
                     .iter()
+                    .filter(|object| !frame.hidden_this_way.contains(object))
                     .any(|object| self.recorded_object_matches_predicate(*object, predicate, asker))
             }),
             Condition::AttachedTo {

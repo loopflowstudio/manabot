@@ -11,6 +11,7 @@ use managym::agent::action::Action;
 use managym::flow::turn::StepKind;
 use managym::state::{
     ability::{Actor, TurnStep},
+    card::SpellProfile,
     card::{ReplacementEffect, Skipped},
     effect::{EffectDuration, Modification},
     game_object::{PlayerId, Target},
@@ -1103,4 +1104,102 @@ fn living_end_cannot_be_flashed_back_for_its_missing_mana_cost() {
     s.set_player_mana_pool(0, "6BB");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert_eq!(cast_offer(&s), None);
+}
+
+fn graced(names: &[&str], life: i32) -> Scenario {
+    let mut s = five_color_setup(names);
+    s.game_mut().scenario_set_life(PlayerId(0), life);
+    crate::support::play::cast(&mut s, "Angel's Grace");
+    settle(&mut s);
+    s
+}
+
+fn bolt_yourself(s: &mut Scenario) {
+    crate::support::play::cast(s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(s);
+}
+
+#[test]
+fn angels_grace_stops_damage_at_one_each_time() {
+    let mut s = graced(&["Angel's Grace", "Lightning Bolt"], 2);
+    bolt_yourself(&mut s);
+    s.assert_life(0, 1);
+    bolt_yourself(&mut s);
+    s.assert_life(0, 1);
+}
+
+#[test]
+fn angels_grace_leaves_life_loss_alone_and_damage_below_one_still_counts() {
+    let mut s = graced(
+        &["Angel's Grace", "Lightning Bolt", "Shredder's Revenge"],
+        1,
+    );
+    crate::support::play::cast(&mut s, "Shredder's Revenge");
+    crate::support::play::choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, -1);
+    bolt_yourself(&mut s);
+    s.assert_life(0, -4);
+    assert!(!s.game().is_game_over(), "can't lose this turn");
+    // CR 104.3b: once the effect ends, the player loses.
+    s.advance_until(|s| s.game().is_game_over(), "never lost".into());
+    s.assert_winner(1);
+}
+
+#[test]
+fn angels_grace_does_not_shrink_the_damage_lifelink_sees() {
+    let mut s = five_color_setup(&["Angel's Grace", "Vampire Nighthawk"]);
+    s.game_mut().scenario_set_life(PlayerId(0), 1);
+    let hawk = s.force_permanent_on_battlefield(1, "Vampire Nighthawk");
+    s.advance_until(
+        |s| s.active_player() == 1 && s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+        "never attacked".into(),
+    );
+    crate::support::play::attack_with(&mut s, hawk);
+    s.advance_until(
+        |s| {
+            s.action_space().kind == ActionSpaceKind::Priority
+                && s.action_space().player == Some(PlayerId(0))
+        },
+        "no response window".into(),
+    );
+    let grace = crate::support::game::force_new_card_in_hand(&mut s, 0, "Angel's Grace");
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, grace);
+    settle(&mut s);
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(0, 1);
+    s.assert_life(1, 22);
+}
+
+#[test]
+fn angels_grace_has_split_second() {
+    let mut s = five_color_setup(&["Angel's Grace", "Lightning Bolt"]);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    crate::support::play::cast(&mut s, "Angel's Grace");
+    assert!(!crate::support::inspect::can_cast(&s, bolt));
+    settle(&mut s);
+    assert!(crate::support::inspect::can_cast(&s, bolt));
+}
+
+#[test]
+fn angels_grace_lets_a_face_down_creature_turn_face_up() {
+    let mut s = five_color_setup(&["Angel's Grace", "Grim Haruspex"]);
+    let haruspex = move_to_hand(&mut s, "Grim Haruspex");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_profile(&mut s, haruspex, SpellProfile::FaceDown);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "WB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast(&mut s, "Angel's Grace");
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::TurnFaceUp { .. })));
 }

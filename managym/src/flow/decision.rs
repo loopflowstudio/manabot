@@ -408,6 +408,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub this_way: Vec<ObjectId>,
+    /// Cards discarded this way into a library unrevealed. They count, but
+    /// have no characteristics for an effect to match (CR 701.9c).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden_this_way: Vec<ObjectId>,
     /// The permanents the latest damage instruction dealt damage to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -604,6 +608,7 @@ impl EffectFrame {
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
+            hidden_this_way: Vec::new(),
             damaged: Vec::new(),
             selected: Vec::new(),
             unselected: Vec::new(),
@@ -1333,6 +1338,12 @@ pub enum Decision {
     },
     /// Each recipient gets a copy (CR 707.10d). The prefix is the chosen
     /// resolution order. The copies enter the stack after the last choice.
+    /// "Choose a source of damage" (CR 609.7a); the choice becomes the
+    /// resolving frame's selection.
+    ChooseDamageSource {
+        player: PlayerId,
+        candidates: Vec<ObjectId>,
+    },
     OrderSpellCopies {
         player: PlayerId,
         spell: Target,
@@ -1521,6 +1532,7 @@ impl Decision {
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
             | Decision::OrderSpellCopies { player, .. }
+            | Decision::ChooseDamageSource { player, .. }
             | Decision::ChooseOption { player, .. }
             | Decision::Learn { player }
             | Decision::Discard { player, .. }
@@ -1587,6 +1599,7 @@ impl Decision {
             | Self::Proliferate { .. }
             | Self::EachPlayerMay { .. }
             | Self::AttachOnEntry { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::ManaChoice { .. }
             | Self::ManaSpend { .. }
             | Self::ChooseObject { .. }
@@ -2277,6 +2290,7 @@ impl Game {
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
+                        let discarded = batch.discards_into_library(&results);
                         self.bind_event_results(&mut frame, batch, &results);
                         self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
@@ -2284,6 +2298,17 @@ impl Game {
                         // results are already its own.
                         if !followups.is_empty() {
                             frame.batch = Some(self.event_batch(EventBinding::None, followups));
+                        }
+                        // CR 401.4: cards discarded onto one library together
+                        // are ordered by their owner.
+                        if discarded.len() > 1 {
+                            if let Some(decision) =
+                                self.reorder_library_cards(discarded, LibraryEnd::Top, &frame)
+                            {
+                                *self.state.suspended_decision_mut() =
+                                    Some(SuspendedResolution { frame, decision });
+                                return Ok(());
+                            }
                         }
                         if frame.batch.is_some() {
                             continue;
@@ -2646,6 +2671,10 @@ impl Game {
         results: &[EventResult],
     ) {
         let moved = results.iter().flat_map(|result| result.arrivals());
+        let hidden = batch.discards_into_library(results);
+        if !hidden.is_empty() {
+            frame.hidden_this_way = hidden;
+        }
         if matches!(
             batch.binding,
             EventBinding::Moved { .. }
@@ -3351,6 +3380,12 @@ impl Game {
                 kind: ActionSpaceKind::LookAndSelect,
                 actions: select_objects(*player, object_ids[*next..].iter().copied(), false),
                 focus: self.object_focus(&object_ids[*next..]),
+            },
+            Decision::ChooseDamageSource { player, candidates } => ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::LookAndSelect,
+                actions: select_objects(*player, candidates.iter().copied(), false),
+                focus: self.object_focus(candidates),
             },
             Decision::Discard {
                 player, selected, ..
@@ -4719,6 +4754,18 @@ impl Game {
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
+                Ok(())
+            }
+            (
+                Decision::ChooseDamageSource { candidates, .. },
+                Action::SelectCard { object, .. },
+            ) => {
+                if !candidates.contains(object) {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("object is not a damage source".into()));
+                }
+                suspended.frame.selected = vec![*object];
+                self.run_frame(suspended.frame);
                 Ok(())
             }
             (

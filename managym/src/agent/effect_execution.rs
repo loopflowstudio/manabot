@@ -1589,9 +1589,16 @@ impl<'a> Projection<'a> {
                         });
                     }
                 }
-                ProposedEvent::Destroy { target, cause } => {
+                ProposedEvent::Destroy {
+                    target,
+                    cause,
+                    cant_regenerate,
+                } => {
                     self.object("pending destruction", *target);
                     self.field("destruction cause", cause);
+                    if *cant_regenerate {
+                        self.field("can't be regenerated", cant_regenerate);
+                    }
                     let visible = self.visible;
                     self.summary(|| {
                         format!(
@@ -2478,6 +2485,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             out.object_ids("library order", object_ids);
             out.field("ordered prefix", next);
             out.field("library end", end);
+        }
+        Decision::ChooseDamageSource { candidates, .. } => {
+            out.object_ids("damage sources", candidates);
         }
         Decision::OrderSpellCopies {
             spell,

@@ -1770,6 +1770,11 @@ impl<'game> Projection<'game> {
                     }
                     return self.target_offers(actions);
                 }
+                Decision::ChooseDamageSource { .. } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.ask_term = Some(AskTerm::SelectCards);
+                    return self.select_cards(actions, vec![], None);
+                }
                 Decision::ChooseConniver { candidates, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Order);

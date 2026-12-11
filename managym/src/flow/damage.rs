@@ -161,12 +161,19 @@ impl Game {
                 self.player_damage_capture(source, player, amount);
                 // CR 120.3b: infect gives poison instead of losing life.
                 let locked = keywords.has(Keyword::Infect) || self.life_total_cant_change(player);
+                let floored = self.player_has(player, &Modification::DamageLifeFloor);
                 let Some(life) = self.state.life_mut(player) else {
                     return result;
                 };
                 let old_life = *life;
                 if !locked {
-                    *life = life.saturating_sub(amount);
+                    // The floor holds only a life total still at 1 or more.
+                    let floor = if floored && old_life >= 1 {
+                        1
+                    } else {
+                        i32::MIN
+                    };
+                    *life = life.saturating_sub(amount).max(floor);
                 }
                 let new_life = *life;
                 let history = self.state.record_player(

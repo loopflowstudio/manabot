@@ -1,11 +1,19 @@
 //! Tests for cards filed in `src/ktk.rs`, in card order.
 
 use crate::support::{
-    game::five_color_setup,
-    inspect::top_spell,
-    play::{cast, settle, spend_colorless, spend_named, tapped_dual_land_pays_either_color},
+    game::{five_color_setup, force_new_card_in_hand, until_end_of_turn},
+    inspect::{offered_cards, top_spell},
+    play::{
+        attack_with, cast, cast_card, select_card, settle, spend_colorless, spend_named,
+        tapped_dual_land_pays_either_color,
+    },
 };
 use managym::agent::action::ActionSpaceKind;
+use managym::state::{
+    card::{Keyword, Keywords},
+    effect::Modification,
+    game_object::{PermanentId, PlayerId, Target},
+};
 
 #[test]
 fn prowess_resolves_above_the_noncreature_spell() {
@@ -105,7 +113,7 @@ use crate::support::{
 use managym::{
     agent::{action::Action, observation::Observation},
     flow::event::GameEvent,
-    state::{card::SpellProfile, game_object::ObjectId, game_object::PlayerId, zone::ZoneType},
+    state::{card::SpellProfile, game_object::ObjectId, zone::ZoneType},
     Game,
 };
 
@@ -318,4 +326,177 @@ fn a_sampled_world_backs_a_cast_face_down_object_only_with_a_morph_card() {
             assert_eq!(cards, [HARUSPEX], "seed {seed}");
         }
     }
+}
+
+const PALM: &str = "Deflecting Palm";
+
+/// Give `player` priority with a fresh copy of `name` and cast it.
+fn respond(s: &mut Scenario, player: usize, name: &str) -> ObjectId {
+    s.advance_until(
+        |s| {
+            s.action_space().kind == ActionSpaceKind::Priority
+                && s.action_space().player == Some(PlayerId(player))
+        },
+        "no priority".into(),
+    );
+    let card = force_new_card_in_hand(s, player, name);
+    s.set_player_mana_pool(player, "RWRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, card);
+    top_spell(s).object
+}
+
+/// Resolve the top spell up to its source choice, then make it.
+fn choose_source(s: &mut Scenario, source: ObjectId) {
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+        "no source choice".into(),
+    );
+    select_card(s, source);
+}
+
+/// Player 1's creature attacks and player 0 palms it before damage.
+fn palm_the_attacker(s: &mut Scenario, attacker: PermanentId) {
+    let source = crate::support::inspect::card_of(s, attacker);
+    s.advance_until(
+        |s| s.active_player() == 1 && s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+        "never attacked".into(),
+    );
+    attack_with(s, attacker);
+    respond(s, 0, PALM);
+    choose_source(s, source);
+}
+
+#[test]
+fn deflecting_palm_turns_a_burn_spell_back_on_its_controller() {
+    let mut s = crate::support::game::five_color_setup(&[PALM, "Lightning Bolt"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let palm_holder = 1;
+    respond(&mut s, palm_holder, PALM);
+    choose_source(&mut s, bolt);
+    settle(&mut s);
+    s.assert_life(1, 20);
+    s.assert_life(0, 17);
+}
+
+#[test]
+fn deflecting_palm_stops_only_the_next_damage_from_a_double_striker() {
+    let mut s = crate::support::game::five_color_setup(&[PALM, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+    );
+    // Granted for the attacking turn as well.
+    s.advance_until(|s| s.active_player() == 1, "no turn".into());
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+    );
+    palm_the_attacker(&mut s, ogre);
+    s.advance_until(
+        |s| s.current_step() == managym::flow::turn::StepKind::EndOfCombat,
+        "combat never ended".into(),
+    );
+    s.assert_life(0, 18);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn deflecting_palm_offers_every_permanent_without_targeting() {
+    let mut s = crate::support::game::five_color_setup(&[PALM, "Gigantic Big Bear"]);
+    let scout = s.force_permanent_on_battlefield(1, "Gigantic Big Bear");
+    let scout = crate::support::inspect::card_of(&s, scout);
+    cast(&mut s, PALM);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+        "no source choice".into(),
+    );
+    assert!(offered_cards(&s).contains(&scout), "hexproof is no bar");
+}
+
+#[test]
+fn deflecting_palm_can_prevent_another_palms_damage() {
+    let mut s = crate::support::game::five_color_setup(&[PALM, "Lightning Bolt"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let theirs = respond(&mut s, 1, PALM);
+    respond(&mut s, 0, PALM);
+    // Player 0's Palm resolves first and watches player 1's Palm.
+    choose_source(&mut s, theirs);
+    choose_source(&mut s, bolt);
+    settle(&mut s);
+    // Their Palm's 3 damage to player 0 is prevented and sent back.
+    s.assert_life(0, 20);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn deflecting_palm_follows_a_chosen_permanent_spell_onto_the_battlefield() {
+    let mut s = crate::support::game::five_color_setup(&[PALM, "Raging Goblin"]);
+    s.advance_until(
+        |s| s.active_player() == 1 && s.current_step() == managym::flow::turn::StepKind::Main,
+        "no turn".into(),
+    );
+    let goblin = respond(&mut s, 1, "Raging Goblin");
+    respond(&mut s, 0, PALM);
+    choose_source(&mut s, goblin);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+        "never attacked".into(),
+    );
+    let permanent = s.battlefield_permanents_named(1, "Raging Goblin")[0];
+    attack_with(&mut s, permanent);
+    s.advance_until(
+        |s| s.current_step() == managym::flow::turn::StepKind::EndOfCombat,
+        "combat never ended".into(),
+    );
+    s.assert_life(0, 20);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn deflecting_palm_expires_with_the_turn() {
+    let mut s = five_color_setup(&["Deflecting Palm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let source = crate::support::inspect::card_of(&s, ogre);
+    cast(&mut s, "Deflecting Palm");
+    choose_source(&mut s, source);
+    settle(&mut s);
+    s.advance_until(
+        |s| s.active_player() == 1 && s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+        "never attacked".into(),
+    );
+    crate::support::play::attack_with(&mut s, ogre);
+    s.advance_until(
+        |s| s.current_step() == managym::flow::turn::StepKind::EndOfCombat,
+        "combat never ended".into(),
+    );
+    s.assert_life(0, 18);
+    s.assert_life(1, 20);
+}
+
+/// Two shields on one source: the player being damaged picks which applies.
+#[test]
+fn deflecting_palm_shields_let_the_damaged_player_order_them() {
+    let mut s = five_color_setup(&["Deflecting Palm", "Lightning Bolt"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..2 {
+        respond(&mut s, 1, "Deflecting Palm");
+        choose_source(&mut s, bolt);
+    }
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::Modal,
+        "no replacement order".into(),
+    );
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    s.step_action(0);
+    settle(&mut s);
+    s.assert_life(1, 20);
+    s.assert_life(0, 17);
 }

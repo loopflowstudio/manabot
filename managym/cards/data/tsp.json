@@ -1,5 +1,28 @@
 [
   {
+    "key": "tsp.angels_grace",
+    "scryfall_id": "580cb5be-fa59-4eb9-8808-7d2943fb6413",
+    "name": "Angel's Grace",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "keywords": ["split_second"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "CantLoseAndOpponentsCantWin",
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "DamageLifeFloor",
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Split second\nYou can't lose the game this turn and your opponents can't win the game this turn. Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead."
+  },
+  {
     "key": "tsp.cancel",
     "scryfall_id": "b4e175f7-f649-451b-9ee5-ad1140b2e8a7",
     "name": "Cancel",

@@ -544,7 +544,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, DamageSource;
         Matching { whose, predicate: Some(predicate()) },
-        This, Attached,
+        This, Attached, Chosen,
+        ; omit Object,
     );
     witnesses!(out, DamageRecipient;
         This,
@@ -606,6 +607,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         HealPriorDamage,
         PreventAndAddCounters { kind: counter },
         RedirectToAttached,
+        PreventNextAndReflect,
     );
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
@@ -815,7 +817,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CantCastOrActivateNonmana,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
             SeesOpponentsHands, PayLifeForMana,
-            CantLoseAndOpponentsCantWin,
+            CantLoseAndOpponentsCantWin, DamageLifeFloor,
             LoseLandTypes, Hexproof, Control,
             HasAbilitiesOfSource, AllCreatureTypes,
     );
@@ -844,7 +846,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile },
         ExileInstead,
         ExileOnResolve { counter: CounterKind::Dream },
-        DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
+        DiscardedInstead { by: Actor::You, to: ZoneType::Exile, yours: false, optional: false },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
