@@ -35,6 +35,8 @@
   card fails as "Could not prepare the requested game" (the name is in the
   server log). In a click driver, `Escape` skips the opponent read-out and
   `Space` confirms "No blocks", which has no `action-option` button.
+- Art check: `/api/card-art/art/<slug>.jpg?of=object` is 200 with art, 204 when
+  the name is shared by several definitions (a second token of a name blanks both).
 - For screenshots, run Playwright's `chromium` from a script in `academy/ui/`.
   A finished game opens as a replay at position 0; fill the range input to its
   `max` to see the last board.
