@@ -2773,6 +2773,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Dragonback Lancer",
             "Elrond, Moon-Reader",
             "Ennis, Debate Moderator",
+            "Erica Ortegas, Plucky Pilot",
             "Explosive Getaway",
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
@@ -2855,6 +2856,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Esper Terra",
             "Foggy Swamp Visions",
             "Mardu Siegebreaker",
+            "Will Riker, First in the Field",
         ],
     ),
     (
