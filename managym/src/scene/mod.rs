@@ -43,6 +43,7 @@ use crate::{
         cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
         history_reads::HistoryReads, resolution::stacked_trigger_rule, statics::Characteristics,
     },
+    permanent_details::remaining_activations,
     state::{
         ability::Effect,
         card::{CardDefId, PrintedCharacteristics, Restriction, SpellProfile, StaticAbility},
@@ -780,6 +781,11 @@ impl Projection<'_> {
         }
         if view.abilities_lost {
             programs.push(vec![TextTerm::AbilitiesLost.word()]);
+        }
+        for ability in remaining_activations(view) {
+            programs.push(program(&crate::cards::tokens::public_activation(
+                &ability.ability,
+            ))?);
         }
         let printed_abilities = shown.filter(|_| !view.abilities_lost);
         if let Some(ward) = view

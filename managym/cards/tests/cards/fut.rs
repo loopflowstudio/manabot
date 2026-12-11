@@ -7,7 +7,7 @@ use crate::support::{
 };
 use crate::support::{
     game::{plant_in_graveyard, until_end_of_turn},
-    inspect::{counters_of, now, permanent_of, tapped, zone_of},
+    inspect::{counters_of, now, observed, permanent_of, tapped, zone_of},
     play::{enter_and_settle, play_land, tap_for_mana},
 };
 use managym::{
@@ -15,7 +15,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         card::SpellProfile,
-        game_object::{ObjectId, PlayerId},
+        game_object::{ObjectId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -988,4 +988,53 @@ fn magus_of_the_moon_keeps_setting_types_without_its_abilities() {
     let card = crate::support::inspect::card_of(&s, magus);
     crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
     assert!(land_subtypes(&s, depths).is_empty());
+}
+
+/// A land that lost its abilities still lists the Mountain ability it has
+/// (CR 305.6), in Academy's details and in observations.
+#[test]
+fn magus_of_the_moon_lands_list_their_mountain_ability() {
+    let (mut s, magus) = magus_board(&["Dark Depths"]);
+    let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let listed = |s: &Scenario, id: PermanentId| {
+        let public = s.game().state.permanents[id].as_ref().unwrap().id.0;
+        s.game().permanent_details(PlayerId(0))[&public]
+            .remaining_activated_abilities
+            .iter()
+            .map(|a| (a.label.clone(), a.granted, a.source.clone()))
+            .collect::<Vec<_>>()
+    };
+    let mountain = [("{T}: Add {R}".to_string(), true, Some(MAGUS.to_string()))];
+    assert_eq!(listed(&s, depths), mountain);
+    assert_eq!(
+        observed(&s, depths).remaining_activated_abilities,
+        ["{T}: Add {R}"]
+    );
+    assert!(listed(&s, forest).is_empty());
+    assert!(observed(&s, forest)
+        .remaining_activated_abilities
+        .is_empty());
+
+    until_end_of_turn(&mut s, magus, Modification::LoseAllAbilities);
+    assert!(listed(&s, magus).is_empty(), "nothing survives on Magus");
+    assert_eq!(listed(&s, depths), mountain);
+
+    let card = crate::support::inspect::card_of(&s, magus);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    assert!(listed(&s, depths).is_empty());
+}
+
+/// Imprisoned in the Moon removes the Mountain ability and grants its own.
+#[test]
+fn imprisoned_in_the_moon_on_a_magus_land_leaves_only_colorless() {
+    let (mut s, _) = magus_board(&["Imprisoned in the Moon", "Dark Depths"]);
+    let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+    crate::support::play::cast(&mut s, "Imprisoned in the Moon");
+    assert!(s.choose_target(Target::Permanent(depths)));
+    settle(&mut s);
+    assert_eq!(
+        observed(&s, depths).remaining_activated_abilities,
+        ["{T}: Add {C}"]
+    );
 }
