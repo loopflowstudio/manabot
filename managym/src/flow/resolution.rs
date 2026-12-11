@@ -571,6 +571,21 @@ impl<'a> GameValueEnv<'a> {
                     }
                 }
             }
+            ObjectSelector::AttachedTo(hosts) if frame.is_none() => {
+                // Every attachment of the permanents `hosts` names: "another
+                // creature you control with a Communicator attached".
+                let mut named = Vec::new();
+                let collect: &mut dyn FnMut(
+                    ObjectId,
+                    Option<(PermanentId, &super::statics::Characteristics)>,
+                ) = &mut |object, _| named.push(object);
+                self.for_each_object(hosts, collect)?;
+                for host in named.into_iter().filter_map(|host| game.state.permanent_of(host)) {
+                    game.attachments(host)
+                        .filter_map(|id| game.permanent_object(id))
+                        .for_each(|object| visit(object, None));
+                }
+            }
             ObjectSelector::Zone(zone) => {
                 game.state
                     .zones

@@ -8478,3 +8478,56 @@ fn brazen_bluff_declined_lets_you_cast_a_noncreature_spell_free() {
     s.assert_life(1, 17);
     s.assert_life(0, 17);
 }
+
+const COMBADGE: &str = "Combadge";
+
+fn equip_to(s: &mut Scenario, gear: PermanentId, creature: PermanentId) {
+    activate(s, gear, 0);
+    aim(s, &[Target::Permanent(creature)]);
+    spend_colorless(s);
+    settle(s);
+}
+
+/// Attack with `attacker` into a lone blocker and report whether it may be blocked.
+fn attacker_can_be_blocked(layout: &[(usize, usize)]) -> bool {
+    let mut s = five_color_setup(&[COMBADGE, "Gray Ogre", "Craw Wurm"]);
+    let ogres = ready(&mut s, 0, &["Gray Ogre", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    for &(badge, host) in layout {
+        let _ = badge;
+        let gear = s.force_permanent_on_battlefield(0, COMBADGE);
+        equip_to(&mut s, gear, ogres[host]);
+    }
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogres[0]);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.action_space().kind == ActionSpaceKind::DeclareBlocker
+        && s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }))
+}
+
+#[test]
+fn combadge_makes_its_bearer_unblockable_beside_another_bearer() {
+    assert!(!attacker_can_be_blocked(&[(0, 0), (1, 1)]));
+}
+
+#[test]
+fn combadge_alone_on_the_attacker_does_not_trigger() {
+    assert!(attacker_can_be_blocked(&[(0, 0)]), "no other bearer");
+}
+
+#[test]
+fn two_combadges_on_one_creature_are_not_another_creature() {
+    assert!(attacker_can_be_blocked(&[(0, 0), (1, 0)]));
+}
+
+#[test]
+fn casting_combadge_copies_it_into_a_second_token_equipment() {
+    let mut s = five_color_setup(&[COMBADGE]);
+    cast(&mut s, COMBADGE);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, COMBADGE).len(), 2);
+}

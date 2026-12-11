@@ -1646,6 +1646,96 @@
     "text_box": "Collective Drone's power is equal to the number of artifact creatures you control."
   },
   {
+    "key": "trk.combadge",
+    "scryfall_id": "8bcf6bb5-f689-4d61-8f69-3290eeab539d",
+    "name": "Combadge",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Communicator", "Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "While",
+                  "holds": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Matching",
+                        "of": {
+                          "AttachedTo": {
+                            "select": "Each",
+                            "clause": {
+                              "zones": ["Battlefield"],
+                              "whose": {"controlled_by": "You"},
+                              "card_type": "Creature"
+                            },
+                            "except": "This"
+                          }
+                        },
+                        "predicate": {"subtype": "Communicator"}
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "condition": {
+                    "when": "Attacks",
+                    "subject": "This",
+                    "per": "Object",
+                    "attackers": "Any"
+                  }
+                },
+                "program": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "This",
+                    "modification": {"Restriction": "CantBeBlocked"},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When you cast this spell, copy it. (The copy becomes a token.)\nEquipped creature has \"Whenever this creature attacks while you control another creature with a Communicator attached to it, this creature can't be blocked this turn.\"\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "trk.command_decision",
     "scryfall_id": "9f1f789b-5c08-4a4d-b3a3-4d51ad9f1a4d",
     "name": "Command Decision",
