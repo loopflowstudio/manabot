@@ -168,6 +168,8 @@ for (const [mode, deck] of [
 ]) {
   test(`a human can float mana from the chosen land at priority with ${mode}`, async ({page}) => {
     await page.goto(SETUP);
+    // A choice made before the page hydrates never reaches the app.
+    await expect(page.getByTestId('connection-badge')).toHaveText('connected');
     const taps = page.getByRole('combobox', {name: 'Mana floats'});
     await expect(taps.locator('option:checked')).toHaveText('Off');
     await taps.selectOption({label: mode});

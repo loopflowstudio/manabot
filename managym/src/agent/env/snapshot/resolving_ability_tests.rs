@@ -1,6 +1,6 @@
 use super::*;
 use crate::agent::action::Action;
-use crate::state::ability::{InlineTrigger, TriggerEvent};
+use crate::state::ability::{InlineTrigger, TriggerCarrier};
 
 fn resolution_env(card: &str, decision_memory: bool) -> Env {
     let mut env = Env::new(42, false, false).with_decision_memory(decision_memory);
@@ -285,7 +285,7 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
             known_to,
         }],
         inline: Some(Box::new(InlineTrigger::new(
-            TriggerEvent::Delayed,
+            TriggerCarrier::Delayed,
             vec![
                 Effect::MayCast(CastWindow::new(CastFrom::Hand).free()),
                 Effect::Scry { count: 1 },

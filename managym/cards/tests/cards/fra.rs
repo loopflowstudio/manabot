@@ -1,4 +1,8 @@
-use crate::{cast_prepared_insets, support::game::Scenario};
+use crate::{
+    cast_prepared_insets,
+    support::game::{protection, Scenario},
+};
+use managym::state::card::SourceQuality;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permanent::Designation;
 use managym::state::permission::LeaveStack;
@@ -78,7 +82,7 @@ fn croaking_counterpart_prepares_unwind_history_without_copy_exceptions() {
     assert_eq!(copies.len(), 2);
     let copy = copies.iter().copied().find(|&copy| copy != first).unwrap();
     let spell = &s.game().state[copy];
-    assert_eq!(spell.kind(), ObjectKind::SpellCopy);
+    assert_eq!(spell.kind(), ObjectKind::Copy);
     assert_eq!(spell.name, "Unwind History");
     assert_eq!(spell.types.types, [CardType::Sorcery].into());
     assert!(!spell.has_subtype("Frog"));
@@ -825,6 +829,7 @@ fn empower_reuses_existing_tokens_and_chooses_only_one() {
             let object = card_of(&branch, oath);
             branch.game_mut().state[object].replacement_effects =
                 vec![ReplacementEffect::EntersWithCounters {
+                    tapped_if: None,
                     on: EntryScope::other_you_control(CardPredicate::card_type(
                         CardType::Planeswalker,
                     )),
@@ -6007,7 +6012,7 @@ fn uldaros_matches_card_types_and_casts_copies_under_one_budget() {
         .copied()
         .find(|&id| s.game().state[id].name == "Ironheart, Clever Champion")
         .unwrap();
-    assert_eq!(s.game().state[ironheart_copy].kind(), ObjectKind::SpellCopy);
+    assert_eq!(s.game().state[ironheart_copy].kind(), ObjectKind::Copy);
     select_card(&mut s, ironheart_copy);
     assert_eq!(zone_of(&s, ironheart), Some(ZoneType::Exile));
     assert!(offered_cards(&s).is_empty(), "only one mana value remains");
@@ -8234,7 +8239,7 @@ fn winter_convokes_with_a_summoning_sick_creature() {
 
     let mut s = five_color_unfunded_setup(&["Winter, Team Player", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert!(permanent(&s, ogre).summoning_sick);
+    assert!(permanent(&s, ogre).without_continuous_control);
     let winter = move_to_hand(&mut s, "Winter, Team Player");
     s.set_player_mana_pool(0, "CCCC");
     cast_card(&mut s, winter);
@@ -9344,7 +9349,7 @@ fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
         agent::action::{Action, ActionSpaceKind},
         flow::{combat::AttackTarget, turn::StepKind},
         state::{
-            card::{GraveyardMover, Redirect, ReplacementEffect},
+            card::{GraveyardMover, ReplacementEffect, ReplacementZone},
             game_object::PlayerId,
             permanent::CounterKind,
             predicate::CardPredicate,
@@ -9368,7 +9373,7 @@ fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
     let dryad = s.game().permanent_object(dryad).unwrap();
     s.game_mut().state[dryad].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::all_cards(CardPredicate::creature()),
-        to: Redirect::Exile,
+        to: ReplacementZone::Exile,
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
@@ -9875,10 +9880,7 @@ fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage()
         },
         flow::turn::StepKind,
         state::{
-            effect::{EffectDuration, Modification},
-            game_object::PlayerId,
-            permanent::CounterKind,
-            zone::ZoneType,
+            effect::EffectDuration, game_object::PlayerId, permanent::CounterKind, zone::ZoneType,
         },
     };
 
@@ -9911,7 +9913,7 @@ fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage()
     player_effect(
         &mut prevented,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     activate(&mut prevented, warden, 0);
@@ -9992,12 +9994,7 @@ fn ruric_thar_magecrusher_loses_hexproof_only_after_committed_combat_damage() {
     };
     use managym::{
         flow::turn::StepKind,
-        state::{
-            card::Keyword,
-            effect::{EffectDuration, Modification},
-            target::Target,
-            zone::ZoneType,
-        },
+        state::{card::Keyword, effect::EffectDuration, target::Target, zone::ZoneType},
     };
 
     let name = "Ruric Thar, Magecrusher";
@@ -10017,7 +10014,7 @@ fn ruric_thar_magecrusher_loses_hexproof_only_after_committed_combat_damage() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_step(StepKind::DeclareAttackers);
@@ -10184,11 +10181,13 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
 
     s.set_player_mana_pool(0, "3");
     let equipment = move_to_hand(&mut s, "Fireshrieker");
-    s.game_mut().state[equipment].spell_effects.push(
-        managym::state::ability::Effect::declare_target(TargetRequirement::one(
-            TargetSpec::creature_you_control(),
-        )),
-    );
+    s.game_mut().state[equipment]
+        .spell_effects
+        .effects_mut()
+        .unwrap()
+        .push(managym::state::ability::Effect::declare_target(
+            TargetRequirement::one(TargetSpec::creature_you_control()),
+        ));
     // Check each alternative separately, then their union without the turn limit.
     for condition in conditions {
         let mut branch = s.clone();

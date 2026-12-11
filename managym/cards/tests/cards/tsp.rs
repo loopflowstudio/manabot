@@ -256,3 +256,28 @@ fn paradise_plume_with_no_chosen_color_neither_triggers_nor_adds_colorless() {
     assert_eq!(s.game().state.players[0].mana_pool.mana(), &empty);
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+#[test]
+fn terramorphic_expanse_sacrifices_for_a_tapped_basic() {
+    use crate::support::inspect::{card_of, offered_cards, zone_of};
+    use crate::support::play::{activate, resolve_top, select_card};
+    let mut s = five_color_setup(&["Terramorphic Expanse"]);
+    let land = s.force_permanent_on_battlefield(0, "Terramorphic Expanse");
+    let card = card_of(&s, land);
+    let before = s.game().state.permanents.iter().flatten().count();
+    activate(&mut s, land, 0);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    let basic = offered_cards(&s)[0];
+    select_card(&mut s, basic);
+    settle(&mut s);
+    let entered = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    assert_eq!(entered.len(), before);
+    assert!(entered.iter().all(|p| p.tapped));
+}

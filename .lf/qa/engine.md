@@ -7,6 +7,24 @@
   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter
   ```
 - For an empty or wrong choice-space bug, play seeded random `managym.Env` games with decks of the affected cards (both `ManaPayment` modes, via `GameSetup`) on the fix and on a base wheel under `.runs/`. A clean sweep counts only if the base one fails.
+- For an engine-wide change, play the same seeded games on both wheels with
+  decks of every changed card and record (rendered text, chosen index, offer
+  count) per decision. Equal (index, count) sequences mean only wording moved;
+  anything else is a play change to explain, including twins that stop folding.
+- To reach one interaction on a live board, `Env.edit_game_state` places the
+  permanents; pick offers by `capture_text_decision(env).actions[i].description`
+  (`Env` action descriptions are `None` for printed abilities). Copy exceptions
+  render as Rust `Debug`, so a struct field change moves observation text.
+- For a card batch, play seeded random games with the new cards in both
+  `ManaPayment` modes, with at most 60-card decks, and render
+  `manabot.semantic.text_observation.capture_text_decision` at every decision:
+  card tests never render it, and the renderer fails closed on unread wording.
+  Submit each pick with `submit_response`, weight against passing, seat about
+  six new cards a deck and play hundreds of games: for ECL's 72, 24 games were
+  clean and 800 found four failures.
+  For a renderer change, also render each capture with
+  `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
+  the base must fail where fixed and match byte for byte elsewhere.
 - Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
 - Rebuild the release Python extension from `managym/` and install the matching `.so` atomically (`mv`) to avoid macOS codesign `SIGKILL`:
   ```sh
@@ -20,6 +38,8 @@
   1. Rebuild the native extension.
   2. Run `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
   3. Inspect any drifted case first, then run `./scripts/record-conformance` to re-record the three canonical receipts in place (never add suffixed copies or new `-vN` directories).
+     The refresh script skips `trigger-order-w17-token-cards.json`: after a
+     hash-version bump, update its `root_digest` and run `test_trigger_order.py`.
   4. Verify with `cargo test --manifest-path managym/Cargo.toml --test conformance_tests --test semantic_conformance_tests`, `uv run --extra dev python scripts/generate_authored_match_receipt.py --check`, and `uv run --extra dev python -m conformance.authored_match_parity verify`.
 - Use the [semantic conformance runbook](semantic-conformance.md) for release rules and wire surfaces. Check pending-ability focus, recorded target provenance, and Command replay in directed fixtures before re-recording receipts.
 - Always verify recorded `Command` sequences reach the expected decisions before re-recording digests.
@@ -28,6 +48,13 @@
 
 - Compare uninstrumented release `bench_steps` and `bench_search` (`cargo run --release --locked --manifest-path managym/Cargo.toml --example bench_steps`) against an isolated Loopflow checkout of the base on the same idle host.
 - Match Cargo package flags (`-p managym` vs workspace default `fixtures`) so feature unification stays identical across arms, and confirm game digests match byte-for-byte.
+- Before trusting local wall time or a local `engine_budget.py compare`, read
+  `uptime`: under load, unchanged search code has failed by 50%. Compare
+  `/usr/bin/time -l` instructions retired instead.
+- To rehearse CI's pairing locally, `git archive <reference>` into
+  `.runs/ref`, copy `managym/examples/curated` and both `bench_*.rs` over it,
+  build, then `scripts/engine_budget.py sample --candidate … --reference …
+  --artifact .runs/budget`.
 
 - For card-data or description changes, seeded games reach few cards. Also
   dump text on both trees: append a temporary `#[test]` to

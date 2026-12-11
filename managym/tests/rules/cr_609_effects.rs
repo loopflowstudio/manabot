@@ -27,7 +27,7 @@ use managym::{
 };
 
 fn resolve_spell_with(s: &mut Scenario, spell: ObjectId, effects: Vec<Effect>) {
-    s.game_mut().state[spell].spell_effects = effects;
+    s.game_mut().state[spell].spell_effects = effects.into();
     cast_card(s, spell);
     spend_colorless(s);
     resolve_top(s);
@@ -163,7 +163,8 @@ fn put_counters_targets_a_player() {
         ObjectSelector::target(TargetSpec::player()),
         CounterKind::Poison,
         2,
-    )];
+    )]
+    .into();
     cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     spend_colorless(&mut s);
@@ -199,7 +200,7 @@ fn players_selector_for_opponent_restricts_controls_and_discards() {
                 duration: PlayerControlDuration::NextTurn,
             },
             Effect::Discard {
-                what: opponent,
+                who: PlayerSelector::EachOpponent,
                 count: 1.into(),
             },
         ],
@@ -236,7 +237,7 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
             },
             Effect::deal_damage(5, nobody.clone()),
             Effect::Discard {
-                what: nobody,
+                who: PlayerSelector::TriggeringPlayer,
                 count: 1.into(),
             },
             Effect::GainLife { amount: 1.into() },
@@ -285,6 +286,7 @@ fn each_player_chooses_over_no_players_does_nothing() {
             own: true,
             starting_with_you: false,
             chooser: PlayerSelector::TriggeringPlayer,
+            by_you: false,
             per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
@@ -316,7 +318,7 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
         let spell = move_to_hand(&mut s, "Day of Judgment");
         let discard = if direct {
             Effect::Discard {
-                what: ObjectSelector::Players(PlayerSelector::EachPlayer),
+                who: PlayerSelector::EachPlayer,
                 count: 2.into(),
             }
         } else {
@@ -325,13 +327,13 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
                 own: true,
                 starting_with_you: false,
                 chooser: PlayerSelector::EachPlayer,
+                by_you: false,
                 per_chooser: false,
                 min: 2.into(),
                 max: Some(2.into()),
                 max_total_power: None,
-                effects: vec![Effect::Discard {
+                effects: vec![Effect::DiscardCards {
                     what: ObjectSelector::Selected,
-                    count: 1.into(),
                 }],
             }
         };
@@ -378,7 +380,7 @@ fn cr_609_3_discard_and_library_moves_do_as_much_as_possible() {
         &mut s,
         spell,
         vec![Effect::Discard {
-            what: ObjectSelector::you(),
+            who: PlayerSelector::You,
             count: 2.into(),
         }],
     );
@@ -454,7 +456,8 @@ fn cr_122_5_and_609_3_move_counters() {
         to: ObjectSelector::target(TargetSpec::creature()),
         kind: CounterKind::PlusOnePlusOne,
         count: 2.into(),
-    }];
+    }]
+    .into();
     cast_card(&mut same, spell);
     assert!(same.choose_target(Target::Permanent(source)));
     spend_colorless(&mut same);
@@ -473,6 +476,7 @@ fn cr_122_5_and_609_3_move_counters() {
     let mut clamped = s.clone();
     clamped.game_mut().state[dest_obj].replacement_effects.push(
         ReplacementEffect::ModifyCounters {
+            controlled_by: Actor::You,
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: CardPredicate::creature(),
             multiplier: 2,
@@ -487,7 +491,8 @@ fn cr_122_5_and_609_3_move_counters() {
         to: ObjectSelector::each_you_control(CardPredicate::subtype("Bear")),
         kind: CounterKind::PlusOnePlusOne,
         count: 5.into(),
-    }];
+    }]
+    .into();
     cast_card(&mut clamped, spell);
     spend_colorless(&mut clamped);
     settle(&mut clamped);
@@ -524,7 +529,8 @@ fn cr_122_5_and_609_3_move_counters() {
         to: ObjectSelector::each_you_control(CardPredicate::subtype("Bear")),
         kind: CounterKind::PlusOnePlusOne,
         count: 2.into(),
-    }];
+    }]
+    .into();
     cast_card(&mut empty, spell);
     spend_colorless(&mut empty);
     settle(&mut empty);
@@ -535,4 +541,24 @@ fn cr_122_5_and_609_3_move_counters() {
         .state
         .turn
         .put_counter_on(PlayerId(0), dest_obj, None));
+}
+
+#[test]
+fn cr_701_9a_only_a_card_in_a_hand_can_be_discarded() {
+    let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
+    let bears = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Battlefield);
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    resolve_spell_with(
+        &mut s,
+        spell,
+        vec![Effect::DiscardCards {
+            what: ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature())),
+        }],
+    );
+    assert!(s
+        .game()
+        .state
+        .zones
+        .contains(bears, ZoneType::Battlefield, PlayerId(0)));
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
 }

@@ -82,7 +82,7 @@ fn confiscate_competes_with_later_control_and_releases_its_permanent() {
         spend_colorless(s);
         settle(s);
         assert_eq!(permanent(s, ogre).controller, PlayerId(0));
-        assert!(permanent(s, ogre).summoning_sick);
+        assert!(permanent(s, ogre).without_continuous_control);
         let view = Observation::for_player(s.game(), PlayerId(1));
         let row = view
             .opponent_permanents
@@ -112,7 +112,7 @@ fn confiscate_competes_with_later_control_and_releases_its_permanent() {
         let aura = card_of(s, permanent_named(s, "Confiscate"));
         move_card(s, aura, ZoneType::Graveyard);
         assert_eq!(permanent(s, ogre).controller, PlayerId(1));
-        assert!(permanent(s, ogre).summoning_sick);
+        assert!(permanent(s, ogre).without_continuous_control);
     }
     assert_eq!(
         s.game().state.deterministic_hash(),

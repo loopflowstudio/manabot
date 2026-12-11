@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use managym::state::ability::EntersUnder;
 use managym::{
     agent::action::{ActionSpaceKind, ActionType},
     flow::{
@@ -119,7 +120,8 @@ fn cr_704_3_life_below_zero_mid_resolution_is_not_checked() {
     s.game_mut().state[spell].spell_effects = vec![
         Effect::deal_damage(3, ObjectSelector::you()),
         Effect::gain_life(3),
-    ];
+    ]
+    .into();
     s.game_mut().state.players[0].life = 2;
     s.set_player_mana_pool(0, "2U");
     cast_card(&mut s, spell);
@@ -490,6 +492,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
     assert_ne!(old_ref, new_ref);
 
     s.game_mut().state.delayed_triggers.push(DelayedTrigger {
+        departed: None,
         remembered: Vec::new(),
         event: DelayedTriggerEvent::Leaves {
             watched: old_ref,
@@ -506,7 +509,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             tapped: true,
             transformed: false,
             attacking: false,
-            under: Some(PlayerSelector::Owner),
+            under: Some(EntersUnder::Owner),
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
@@ -741,7 +744,8 @@ fn maro_discard_then_draw() -> (Scenario, ObjectId) {
             who: PlayerSelector::You,
         },
         Effect::draw_cards(7.into()),
-    ];
+    ]
+    .into();
     assert_eq!(s.game().characteristics(maro).pt(), (2, 2));
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
@@ -857,4 +861,19 @@ fn cr_704_5g_shield_counter_does_not_replace_lethal_damage() {
     assert_eq!(zone_of(&s, dying), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, surviving), Some(ZoneType::Battlefield));
     assert_eq!(counters_of(&s, sturdy, CounterKind::Shield), 1);
+}
+
+/// CR 704.5g, 122.1h — state-based destruction is still a move to the
+/// graveyard that replacements see.
+#[test]
+fn cr_704_5g_lethal_damage_death_can_be_replaced() {
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    set_counters(&mut s, ogre, CounterKind::Finality, 1);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = 2;
+
+    s.pass_priority();
+
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }

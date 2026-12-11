@@ -1,0 +1,2 @@
+ddn.mystic_monastery
+ddn.nomad_outpost

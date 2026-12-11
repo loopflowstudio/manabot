@@ -55,6 +55,7 @@ player_history_facts! {
     NoncombatDamageTaken,
     Proliferated,
     PlusOneCountersPutOnCreatures,
+    CountersPutOnCreatures,
     CombatDamageTaken,
     EquipActivations,
     MaxAttackBatchPower,
@@ -63,6 +64,9 @@ player_history_facts! {
     FlippedCoin,
     SpellsCast,
     PlaysOutsideHand,
+    CardsLeftGraveyard,
+    CardsPutIntoExile,
+    TokensCreated,
 }
 
 impl PlayerHistoryFact {
@@ -106,10 +110,14 @@ impl PlayerHistoryFact {
             TurnCount::CardsFromLibraryToGraveyard => Self::CardsFromLibraryToGraveyard,
             TurnCount::NoncombatDamageTaken => Self::NoncombatDamageTaken,
             TurnCount::PlusOneCountersPutOnCreatures => Self::PlusOneCountersPutOnCreatures,
+            TurnCount::CountersPutOnCreatures => Self::CountersPutOnCreatures,
             TurnCount::CombatDamageTaken => Self::CombatDamageTaken,
             TurnCount::EquipActivations => Self::EquipActivations,
             TurnCount::SpellsCast => Self::SpellsCast,
             TurnCount::PlaysOutsideHand => Self::PlaysOutsideHand,
+            TurnCount::CardsLeftGraveyard => Self::CardsLeftGraveyard,
+            TurnCount::CardsPutIntoExile => Self::CardsPutIntoExile,
+            TurnCount::TokensCreated => Self::TokensCreated,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -358,7 +366,8 @@ impl HistoryReads {
                     facts.union(Self::program(&trigger.ability).intersection(Self::SOURCE_FACTS));
             }
             for ability in &view.activated_abilities {
-                facts = facts.union(Self::program(ability).intersection(Self::SOURCE_FACTS));
+                facts =
+                    facts.union(Self::program(&ability.ability).intersection(Self::SOURCE_FACTS));
             }
         }
         facts
@@ -443,6 +452,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         } else if let Some(value) = node.downcast_ref::<EffectValue>() {
             match value {
                 EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
+                EffectValue::AttackedThisTurn(_) => HistoryReads::ATTACKS,
                 _ => return,
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {
@@ -527,19 +537,16 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         let reads = match name {
             "Expend" => Player::ManaSpentCasting.bit(ThisTurn),
             "ManaSpentToCast" => HistoryReads::MANA_SPENT,
-            "CastThisTurn" => Player::SpellsCast.bit(ThisTurn),
+            "CastThisTurn" | "CastAnotherThisTurn" => Player::SpellsCast.bit(ThisTurn),
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
             "AttackedThisCombat" => HistoryReads::ATTACKS,
-            "PermanentsEnteredThisTurnAtLeast" | "PermanentsEnteredThisTurn" => {
-                HistoryReads::ENTERED_PERMANENTS
-            }
+            "PermanentsEnteredThisTurn" => HistoryReads::ENTERED_PERMANENTS,
             "DealtCombatDamageBy" => HistoryReads::COMBAT_HITS,
             "CrewedByThis" => HistoryReads::CREWED,
             "PutCounterOnSourceThisTurn" => HistoryReads::SOURCE_COUNTERS_PUT,
             "CreatureDamagedByThis" => HistoryReads::DAMAGE_PAIRS,
             "DamagedBySourceInCombat" => HistoryReads::COMBAT_HITS,
-            "CreaturesAttackedThisTurn" => HistoryReads::ATTACKS,
             "SourceDealtCombatDamage" => HistoryReads::SOURCE_COMBAT_DAMAGE,
             "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => HistoryReads::MANA_SPENT,
             "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),

@@ -7,10 +7,14 @@
 // `Game::cost_components` and its arms here.
 
 use super::history_reads::PlayerHistoryFact;
-use std::borrow::Borrow;
+use std::{
+    borrow::{Borrow, Cow},
+    collections::BTreeMap,
+};
 
 use crate::{
     agent::action::{Action, AgentError},
+    cards::names::{NameOption, NameScope},
     flow::{
         decision::{
             Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
@@ -23,22 +27,35 @@ use crate::{
         },
         statics::Asker,
     },
+    state::subtype::{canonical_subtype, creature_type_names},
     state::{
-        ability::{Effect, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue},
-        card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
-        game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
+        ability::{
+            CastWindow, Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector,
+            PaymentCost, Program, PropertyValue,
+        },
+        card::{ActivatedAbilityDefinition, EffectiveActivation, SacrificeCost, TapCost},
+        game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
+        permission::PlayCost,
         predicate::CardPredicate,
         zone::ZoneType,
     },
 };
 
+/// One option of a creature-type choice: a type, or a group of types with
+/// its first and last.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum BeholdTypeOption {
+    Type(&'static str),
+    Group(NameScope, [&'static str; 2]),
+}
+
 /// A fully announced spell or activation (CR 601.2a-e, 602.2).
 /// Live activations own the finalized definition. Feasibility probes borrow it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
+pub enum Operation<A = Box<EffectiveActivation>> {
     Spell {
         #[serde(rename = "card")]
         object: ObjectId,
@@ -46,14 +63,14 @@ pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
         cast: CastChoices,
         /// One-shot cost records that matched when this spell's cost was fixed.
         #[serde(skip_serializing_if = "Vec::is_empty")]
-        next_spell_costs: Vec<PublicId>,
+        next_spell_costs: Vec<Timestamp>,
     },
     Activation {
         source: ActivationSource,
         ability_index: usize,
         #[serde(
             serialize_with = "serialize_announced_ability",
-            bound(serialize = "A: Borrow<ActivatedAbilityDefinition>")
+            bound(serialize = "A: Borrow<EffectiveActivation>")
         )]
         ability: A,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -119,6 +136,8 @@ pub enum CostComponent {
     Tap(TapCost, Toward),
     /// "Discard a card".
     Discard,
+    /// "Discard a card at random" (CR 701.9b), paid while resolving.
+    DiscardAtRandom,
     AnyOf(Vec<Vec<CostComponent>>),
     Exile {
         what: ObjectSelector,
@@ -126,12 +145,24 @@ pub enum CostComponent {
     /// Behold `remaining` more distinct matching cards (CR 701.4a); with
     /// `exile`, each is exiled and linked to the spell's permanent.
     Behold {
-        predicate: CardPredicate,
+        predicate: Box<CardPredicate>,
         remaining: u8,
         exile: bool,
+        /// The chosen type, for "of that type" (CR 205.3m).
+        creature_type: Option<String>,
+    },
+    /// "Choose a creature type and behold `count` of that type" before the
+    /// type is chosen (CR 601.2b, 701.4a); `scope` is the group of payable
+    /// types the chooser has narrowed to.
+    BeholdChosenType {
+        predicate: Box<CardPredicate>,
+        count: u8,
+        scope: Option<NameScope>,
     },
     /// Blight N (CR 701.68a): choose a creature to take `-1/-1` counters.
     Blight(u16),
+    /// Choose an object `PaymentCost::Choose` names.
+    Choose(Box<ObjectClause>),
     Reveal(Box<CardPredicate>),
     /// "Discard a [predicate] card" as an announced activation cost.
     DiscardMatching(Box<CardPredicate>),
@@ -220,6 +251,14 @@ pub enum CostComponent {
 }
 
 impl CostComponent {
+    /// How an object this component takes is paid: sacrificed or returned.
+    fn object_cost_how(&self) -> How {
+        match self {
+            Self::ReturnToHand(..) => How::Returned,
+            _ => How::Sacrificed,
+        }
+    }
+
     pub(crate) fn label(&self) -> String {
         use crate::agent::ability_description::{
             cost_description, counter_description, predicate_description,
@@ -230,12 +269,16 @@ impl CostComponent {
                 predicate,
                 remaining,
                 exile,
+                ..
             } => {
                 crate::agent::ability_description::behold_description(predicate, *remaining, *exile)
             }
+            Self::BeholdChosenType { count, .. } => format!("Behold {count} of a chosen type"),
             Self::Blight(count) => format!("Blight {count}"),
+            Self::Choose(clause) => crate::agent::ability_description::choose_description(clause),
             Self::Reveal(_) => "Reveal a card".into(),
             Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
+            Self::DiscardAtRandom => "Discard a card at random".into(),
             Self::Life(life) => format!("Pay {life} life"),
             Self::GetCounters(kind, count) => {
                 format!("Get {count} {} counters", counter_description(*kind))
@@ -325,6 +368,14 @@ impl CostComponent {
     /// made: the one place a definition's `PaymentCost` becomes components.
     /// A waterbend cost is its generic mana, all of which taps may pay.
     pub fn resolving(cost: &PaymentCost) -> Vec<Self> {
+        Self::from_cost(cost, None)
+    }
+
+    pub(super) fn for_cast(cost: &PaymentCost, x: u8) -> Vec<Self> {
+        Self::from_cost(cost, Some(x))
+    }
+
+    fn from_cost(cost: &PaymentCost, cast_x: Option<u8>) -> Vec<Self> {
         match cost {
             PaymentCost::Mana(cost) => vec![Self::mana(cost.clone())],
             // A spell's {X} is fixed and its help computed with the cast
@@ -339,10 +390,17 @@ impl CostComponent {
                     ..Help::default()
                 },
             }],
-            // Read into `Life` when the resolving ability starts paying.
+            // CR 601.2b, f: the cast's announced X fixes the life owed.
+            PaymentCost::LifeValue(value) if matches!(**value, EffectValue::X) => cast_x
+                .filter(|&x| x != 0)
+                .map(|x| Self::Life(u32::from(x)))
+                .into_iter()
+                .collect(),
+            // Other values are read when the resolving ability starts paying.
             PaymentCost::LifeValue(_) => Vec::new(),
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
+            PaymentCost::DiscardAtRandom => vec![Self::DiscardAtRandom],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]
             }
@@ -365,7 +423,12 @@ impl CostComponent {
                 symbols: 0,
             }],
             PaymentCost::AnyOf(parts) => {
-                vec![Self::AnyOf(parts.iter().map(Self::resolving).collect())]
+                vec![Self::AnyOf(
+                    parts
+                        .iter()
+                        .map(|part| Self::from_cost(part, cast_x))
+                        .collect(),
+                )]
             }
             PaymentCost::Sacrifice(cost) => vec![Self::Sacrifice(cost.clone(), Toward::Printed)],
             PaymentCost::ReturnToHand(cost) => {
@@ -384,6 +447,7 @@ impl CostComponent {
             PaymentCost::RemoveCounters { .. }
             | PaymentCost::RemoveCountersX { .. }
             | PaymentCost::SacrificeX(_)
+            | PaymentCost::TapX(_)
             | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::ExileFromHand(predicate) => {
@@ -394,12 +458,23 @@ impl CostComponent {
                 count,
                 exile,
             } if *count > 0 => vec![Self::Behold {
-                predicate: predicate.clone(),
+                predicate: Box::new(predicate.clone()),
                 remaining: *count,
                 exile: *exile,
+                creature_type: None,
             }],
             PaymentCost::Behold { .. } => Vec::new(),
+            PaymentCost::BlightX { .. } => cast_x
+                .map(|x| Self::Blight(u16::from(x)))
+                .into_iter()
+                .collect(),
+            PaymentCost::BeholdChosenType { predicate, count } => vec![Self::BeholdChosenType {
+                predicate: Box::new(predicate.clone()),
+                count: *count,
+                scope: None,
+            }],
             PaymentCost::Blight(count) => vec![Self::Blight(*count)],
+            PaymentCost::Choose(clause) => vec![Self::Choose(clause.clone())],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
             PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
             PaymentCost::TapPower { power, toward } if *power > 0 => vec![Self::TapPower {
@@ -421,7 +496,10 @@ impl CostComponent {
             // with the grant (`Game::can_tap_grantor`).
             PaymentCost::Object { .. } => Vec::new(),
             PaymentCost::All(parts) => {
-                let components: Vec<_> = parts.iter().flat_map(Self::resolving).collect();
+                let components: Vec<_> = parts
+                    .iter()
+                    .flat_map(|part| Self::from_cost(part, cast_x))
+                    .collect();
                 if components.is_empty() {
                     vec![Self::mana(ManaCost::default())]
                 } else {
@@ -787,8 +865,8 @@ impl TapPayment {
 /// spent, and none after. What follows it is paid after the mana: graveyard
 /// exiles are chosen then (CR 601.2h), the rest as the payment completes.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct Payment<A = Box<ActivatedAbilityDefinition>> {
-    #[serde(bound(serialize = "A: Borrow<ActivatedAbilityDefinition>"))]
+pub struct Payment<A = Box<EffectiveActivation>> {
+    #[serde(bound(serialize = "A: Borrow<EffectiveActivation>"))]
     pub operation: Operation<A>,
     pub owed: Vec<CostComponent>,
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
@@ -1091,6 +1169,27 @@ impl PaymentProgress {
         }
     }
 
+    /// CR 702.94a: the miracle cost, when this optional step owes nothing and
+    /// accepting it reveals a card just drawn so it may be cast for that cost.
+    pub(crate) fn miracle_cost(&self) -> Option<&ManaCost> {
+        self.if_paid.iter().find_map(|effect| {
+            let Effect::WhenYouDo {
+                program: Program::Effects(effects),
+                ..
+            } = effect
+            else {
+                return None;
+            };
+            match effects.as_slice() {
+                [Effect::MayCast(CastWindow {
+                    cost: PlayCost::Miracle(cost),
+                    ..
+                })] => Some(cost),
+                _ => None,
+            }
+        })
+    }
+
     pub fn current(&self) -> Option<&CostComponent> {
         self.owed.first()
     }
@@ -1131,7 +1230,129 @@ impl Game {
     fn blight_candidates(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.iter_battlefield_permanents(player)
             .filter(|&id| self.characteristics(id).is_creature())
+            // CR 118.3: a creature that can't receive the counters can't pay.
+            .filter(|&id| self.can_have_counters_put_on(id))
             .filter_map(|id| self.permanent_object(id))
+    }
+
+    /// The creature types `player` can behold `count` objects of (CR 205.3m,
+    /// 701.4a), in vocabulary order. One pass over the candidates.
+    fn behold_types(
+        &self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        predicate: &CardPredicate,
+        count: u8,
+        receipt: &PaymentReceipt,
+    ) -> Cow<'static, [&'static str]> {
+        let mut every_type = 0usize;
+        let mut listed: BTreeMap<&str, usize> = BTreeMap::new();
+        for object in self
+            .behold_candidates(player, source, predicate)
+            .filter(|object| !receipt.paid_as(How::Beheld).any(|paid| paid == *object))
+        {
+            let view = self
+                .state
+                .permanent_of(object)
+                .map(|id| self.characteristics(id));
+            let (all, subtypes) = match &view {
+                Some(view) => (view.has_all_creature_types(), view.subtypes.as_slice()),
+                None => {
+                    let card = &self.state[object];
+                    (card.has_all_creature_types(), card.subtypes.as_slice())
+                }
+            };
+            if all {
+                every_type += 1;
+                // Every type is payable: the menu is the whole vocabulary.
+                if every_type >= usize::from(count) {
+                    return Cow::Borrowed(creature_type_names());
+                }
+            } else {
+                for name in subtypes.iter().filter_map(|name| canonical_subtype(name)) {
+                    *listed.entry(name).or_default() += 1;
+                }
+            }
+        }
+        creature_type_names()
+            .iter()
+            .copied()
+            .filter(|name| every_type + listed.get(name).unwrap_or(&0) >= usize::from(count))
+            .collect()
+    }
+
+    /// The payable types of the pending "choose a creature type and behold"
+    /// cost and the span of them on offer. Types are grouped as card names
+    /// are, so one prompt never exceeds `NAME_BRANCHING` options.
+    fn behold_type_scope(&self) -> Option<(Cow<'static, [&'static str]>, NameScope)> {
+        let (player, payment, component) = self.paying()?;
+        let CostComponent::BeholdChosenType {
+            predicate,
+            count,
+            scope,
+        } = component
+        else {
+            return None;
+        };
+        let source = self.payment_source_object(&payment.operation);
+        let types = self.behold_types(player, source, predicate, *count, &payment.receipt);
+        let scope = scope.unwrap_or(NameScope {
+            start: 0,
+            end: types.len(),
+            filter: crate::state::card::NameFilter::Any,
+        });
+        Some((types, scope))
+    }
+
+    pub(crate) fn behold_type_option_count(&self) -> usize {
+        self.behold_type_scope()
+            .map_or(0, |(_, scope)| scope.option_count())
+    }
+
+    /// Option `mode` of the pending creature-type choice.
+    pub(crate) fn behold_type_option(&self, mode: usize) -> Option<BeholdTypeOption> {
+        let (types, scope) = self.behold_type_scope()?;
+        Some(match scope.option(mode)? {
+            NameOption::Name(row) => BeholdTypeOption::Type(types[row]),
+            NameOption::Group(group) => {
+                BeholdTypeOption::Group(group, [types[group.start], types[group.end - 1]])
+            }
+        })
+    }
+
+    /// Narrow to a group of types, or fix the type and owe its beholds.
+    pub(crate) fn choose_behold_type(
+        &mut self,
+        player: PlayerId,
+        mode: usize,
+    ) -> Result<(), AgentError> {
+        let mut payment = self.pending_payment(player)?.clone();
+        let option = self
+            .behold_type_option(mode)
+            .ok_or_else(|| AgentError("creature type choice out of range".into()))?;
+        let CostComponent::BeholdChosenType {
+            predicate,
+            count,
+            scope,
+        } = &mut payment.owed[0]
+        else {
+            return Err(AgentError("no creature type choice is pending".into()));
+        };
+        match option {
+            BeholdTypeOption::Group(group, _) => *scope = Some(group),
+            BeholdTypeOption::Type(name) => {
+                payment.owed[0] = CostComponent::Behold {
+                    predicate: Box::new(CardPredicate {
+                        subtype: Some(name.to_owned()),
+                        ..(**predicate).clone()
+                    }),
+                    remaining: *count,
+                    exile: false,
+                    creature_type: Some(name.to_owned()),
+                };
+            }
+        }
+        self.advance_payment(player, payment)
     }
 
     pub(crate) fn behold_label(&self, object: ObjectId, exile: bool) -> String {
@@ -1195,7 +1416,8 @@ impl Game {
         match component {
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 let sneak = self.is_sneak_return(component, source);
-                self.sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
+                let how = component.object_cost_how();
+                self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
                     .filter_map(|id| self.permanent_object(id))
                     .filter(|&object| {
@@ -1234,6 +1456,9 @@ impl Game {
                 })
                 .collect(),
             CostComponent::Blight(_) => self.blight_candidates(player).collect(),
+            CostComponent::Choose(clause) => {
+                self.select(&ObjectSelector::each((**clause).clone()), frame)
+            }
             CostComponent::Discard => self.discard_candidates(player, source).collect(),
             CostComponent::DiscardMatching(predicate) | CostComponent::Reveal(predicate) => self
                 .discard_candidates(player, source)
@@ -1307,7 +1532,8 @@ impl Game {
         }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
-        parts.all(|part| match part.borrow() {
+        let mut sacrifices = Vec::new();
+        let each = parts.all(|part| match part.borrow() {
             CostComponent::Discard => self.discard_candidates(player, reserved).next().is_some(),
             CostComponent::DiscardMatching(predicate) => {
                 self.discard_candidates(player, reserved).any(|candidate| {
@@ -1321,8 +1547,20 @@ impl Game {
             // Chosen after mana abilities, which can add cards: checked with
             // the mana (`graveyard_shortfall`).
             CostComponent::ExileFromGraveyard { .. } => true,
-            part => self.can_pay_component(player, Some(source), &frame, part, &receipt),
-        })
+            part => {
+                if let CostComponent::Sacrifice(cost, _) = part {
+                    let asker = Asker::Frame(&frame);
+                    let candidates: Vec<_> = self
+                        .cost_candidates(player, How::Sacrificed, &cost.predicate, asker)
+                        .collect();
+                    sacrifices.extend(std::iter::repeat_n(candidates, cost.count));
+                }
+                self.can_pay_component(player, Some(source), &frame, part, &receipt)
+            }
+        });
+        // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
+        // need different permanents.
+        each && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
     }
 
     /// Record one legal object payment and return whether this completes
@@ -1409,8 +1647,14 @@ impl Game {
                 true
             }
             CostComponent::Behold {
-                remaining, exile, ..
+                remaining,
+                exile,
+                creature_type,
+                ..
             } => {
+                if let Some(name) = creature_type {
+                    receipt.choose_creature_type(name);
+                }
                 if *exile {
                     let Some(exiled) = self
                         .latest_appearance(object)
@@ -1432,6 +1676,10 @@ impl Game {
                 for _ in 0..*count {
                     receipt.contribute(object, How::Blighted, Toward::Printed);
                 }
+                true
+            }
+            CostComponent::Choose(_) => {
+                receipt.contribute(object, How::Chosen, Toward::Printed);
                 true
             }
             _ => unreachable!("not an object payment"),
@@ -1475,7 +1723,18 @@ impl Game {
                     .count()
                     >= usize::from(*remaining)
             }
+            CostComponent::BeholdChosenType {
+                predicate, count, ..
+            } => !self
+                .behold_types(player, source, predicate, *count, receipt)
+                .is_empty(),
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
+            CostComponent::Choose(_) => !self
+                .cost_objects(player, source, frame, component, receipt)
+                .is_empty(),
+            CostComponent::AddCounters(..) => source
+                .and_then(|object| self.state.permanent_of(object))
+                .is_none_or(|id| self.can_have_counters_put_on(id)),
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
@@ -1517,6 +1776,9 @@ impl Game {
                     .map(|object| self.graveyard_symbols(object, *color))
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
+            }
+            CostComponent::DiscardAtRandom => {
+                self.discard_candidates(player, None).next().is_some()
             }
             CostComponent::Discard
             | CostComponent::DiscardMatching(_)
@@ -1662,8 +1924,10 @@ impl Game {
 
     /// The cost of a resolution payment is paid: spend its once-each-turn
     /// option, then run the "if paid" branch before the rest of `frame`.
-    /// The branch still reads the receipt of the resolving spell or ability
-    /// from `frame.spent`.
+    /// The branch reads the objects this payment's printed cost took from `frame.spent`
+    /// ("a copy of the blighted creature", CR 608.2c), beside the mana the
+    /// resolving spell was cast with: mana spent now is not mana spent to
+    /// cast it (CR 601.2h).
     pub(crate) fn finish_resolution_payment(
         &mut self,
         payment: PaymentProgress,
@@ -1682,6 +1946,14 @@ impl Game {
             .chain(self.returned_permanent_moves(&payment.receipt))
             .chain(self.blight_counter_events(payment.player, &payment.receipt))
             .collect();
+        if !payment.if_paid.is_empty() {
+            // A permanent tapped only to help pay mana is not an object the
+            // cost names.
+            let named = payment.receipt.contributions().iter();
+            for paid in named.filter(|paid| paid.toward == Toward::Printed) {
+                frame.spent.contribute(paid.object, paid.how, paid.toward);
+            }
+        }
         frame.prepend_effects(payment.if_paid.into_iter());
         if cost_events.is_empty() {
             if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
@@ -1704,6 +1976,7 @@ impl Game {
         &'a self,
         player: PlayerId,
         payment: &'a Payment<A>,
+        how: How,
         cost: &'a SacrificeCost,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
@@ -1725,7 +1998,7 @@ impl Game {
             } if cost.another => Some(id),
             _ => None,
         };
-        self.sacrifice_candidates(player, &cost.predicate, Asker::if_present(source))
+        self.cost_candidates(player, how, &cost.predicate, Asker::if_present(source))
             .filter(move |&id| selected.is_none_or(|selected| id == selected))
             .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
             .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
@@ -1792,8 +2065,14 @@ impl Game {
         let mut objects = Vec::new();
         if exiled == 0 {
             objects.extend(
-                self.sacrifice_payment_choices(player, payment, &forage_food_cost(), None)
-                    .filter_map(|id| self.permanent_object(id)),
+                self.sacrifice_payment_choices(
+                    player,
+                    payment,
+                    How::Sacrificed,
+                    &forage_food_cost(),
+                    None,
+                )
+                .filter_map(|id| self.permanent_object(id)),
             );
         }
         let Operation::Spell { object: spell, .. } = payment.operation else {
@@ -1835,7 +2114,7 @@ impl Game {
             .filter(move |object| self.object_matches_predicate(*object, predicate, asker))
     }
 
-    fn graveyard_exile_cost<A: Borrow<ActivatedAbilityDefinition>>(
+    fn graveyard_exile_cost<A: Borrow<EffectiveActivation>>(
         &self,
         operation: &Operation<A>,
         predicate: &CardPredicate,
@@ -1862,7 +2141,7 @@ impl Game {
 
     /// The exile cost when mana abilities must supply more matching cards
     /// (CR 601.2g–h). Once priced, the payment owns the obligation.
-    pub(crate) fn graveyard_shortfall<A: Borrow<ActivatedAbilityDefinition>>(
+    pub(crate) fn graveyard_shortfall<A: Borrow<EffectiveActivation>>(
         &self,
         player: PlayerId,
         operation: &Operation<A>,
@@ -2135,7 +2414,7 @@ impl Game {
     pub(crate) fn cost_components(
         &self,
         player: PlayerId,
-        operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
+        operation: &Operation<impl Borrow<EffectiveActivation>>,
     ) -> Result<Vec<CostComponent>, AgentError> {
         match operation {
             Operation::Spell { object, cast, .. } => {
@@ -2281,12 +2560,20 @@ impl Game {
         operation: Operation,
     ) -> Result<(), AgentError> {
         let owed = self.cost_components(player, &operation)?;
+        let mut receipt = PaymentReceipt::default();
+        // CR 702.180b: the creature chosen at announcement taps with the
+        // other chosen costs, and is reserved from mana abilities until then.
+        if let Operation::Spell { cast, .. } = &operation {
+            if let Some(creature) = cast.harmonize.creature() {
+                receipt.contribute(creature, How::Tapped, Toward::Harmonize);
+            }
+        }
         self.advance_payment(
             player,
             Payment {
                 operation,
                 owed,
-                receipt: PaymentReceipt::default(),
+                receipt,
                 stage: CostStage::default(),
             },
         )
@@ -2627,11 +2914,13 @@ impl Game {
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
+            | CostComponent::Choose(_)
             | CostComponent::Reveal(_)) => {
                 let payable = match &component {
                     CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                         permanent.is_some_and(|id| {
-                            self.sacrifice_payment_choices(player, &payment, cost, Some(id))
+                            let how = component.object_cost_how();
+                            self.sacrifice_payment_choices(player, &payment, how, cost, Some(id))
                                 .next()
                                 .is_some()
                         })
@@ -2654,8 +2943,20 @@ impl Game {
                         .and_then(|id| self.state.combat.as_ref()?.defender(id));
                     self.announced_spell_mut(spell)?.sneak_defender = defender;
                 }
-                if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
-                {
+                // Like a sacrifice, a permanent chosen for exile leaves only
+                // once mana abilities are done, so it may tap for this cost
+                // first (CR 601.2g-h).
+                if matches!(component, CostComponent::Exile { .. }) && permanent.is_some() {
+                    payment
+                        .receipt
+                        .contribute(object, How::Exiled, Toward::Printed);
+                    payment.owed.remove(0);
+                } else if self.pay_cost_object(
+                    player,
+                    &mut payment.owed[0],
+                    &mut payment.receipt,
+                    object,
+                ) {
                     payment.owed.remove(0);
                 }
             }
@@ -2783,6 +3084,9 @@ impl Game {
             CostComponent::AnyOf(_) => {
                 return Err(AgentError("choose the cost alternative first".into()));
             }
+            CostComponent::BeholdChosenType { .. } => {
+                return Err(AgentError("choose the creature type first".into()));
+            }
             CostComponent::TapPays { .. } => {
                 return Err(AgentError("choose what the tapped permanent pays".into()));
             }
@@ -2791,6 +3095,7 @@ impl Game {
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
+            | CostComponent::DiscardAtRandom
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
@@ -3064,7 +3369,7 @@ impl Game {
             .map(|object| self.zone_move_proposal(object, ZoneType::Hand, Default::default()))
     }
 
-    /// The chosen returns, discards and graveyard exiles the payment has not yet
+    /// The chosen returns, discards and exiles the payment has not yet
     /// done (CR 601.2h); `announced_cost_batch` adds the chosen sacrifices.
     /// A chosen card that has left its zone since is no longer the object
     /// chosen (CR 400.7): the cost can't be paid.
@@ -3078,6 +3383,13 @@ impl Game {
         }
         let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
         events.extend(self.blight_counter_events(player, &payment.receipt));
+        events.extend(
+            payment
+                .receipt
+                .contributed(How::Exiled, Toward::Printed)
+                .filter(|object| self.state.permanent_of(*object).is_some())
+                .map(|object| self.zone_move_proposal(object, ZoneType::Exile, Default::default())),
+        );
         for object in payment.receipt.paid_as(How::Discarded) {
             if !self.state.zones.is_latest(object)
                 || self.state.zones.zone_of(object) != Some(ZoneType::Hand)
@@ -3102,9 +3414,7 @@ impl Game {
             .receipt
             .contributions()
             .iter()
-            .filter(|paid| {
-                paid.how == How::Tapped && matches!(paid.toward, Toward::Printed | Toward::Station)
-            })
+            .filter(|paid| paid.how == How::Tapped && paid.toward.is_counted_tap())
             .map(|paid| {
                 self.state
                     .permanent_of(paid.object)
@@ -3233,7 +3543,9 @@ impl Game {
                                     ZoneType::Exile,
                                     Default::default(),
                                 ),
-                                How::Beheld | How::Blighted => unreachable!("not a source cost"),
+                                How::Beheld | How::Blighted | How::Chosen => {
+                                    unreachable!("not a source cost")
+                                }
                                 How::Returned => self.zone_move_proposal(
                                     source_object,
                                     ZoneType::Hand,
@@ -3421,7 +3733,7 @@ impl Game {
         if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = component
         {
             return self
-                .sacrifice_payment_choices(player, payment, cost, None)
+                .sacrifice_payment_choices(player, payment, component.object_cost_how(), cost, None)
                 .filter_map(|permanent| self.permanent_object(permanent))
                 .collect();
         }
@@ -3450,9 +3762,17 @@ impl Game {
         payment: &Payment,
     ) -> Vec<PermanentId> {
         let mut candidates = self.waterbend_candidates(player);
-        if let Some(source) = payment.tapped_source() {
-            candidates.retain(|candidate| *candidate != source);
-        }
+        let source = payment.tapped_source();
+        // A permanent chosen for a counted tap cost (conspire, station) stays
+        // untapped until the costs are made, and is spoken for.
+        let chosen: Vec<_> = payment
+            .receipt
+            .contributions()
+            .iter()
+            .filter(|paid| paid.how == How::Tapped && paid.toward.is_counted_tap())
+            .filter_map(|paid| self.state.permanent_of(paid.object))
+            .collect();
+        candidates.retain(|candidate| Some(*candidate) != source && !chosen.contains(candidate));
         candidates
     }
 
@@ -3700,4 +4020,20 @@ fn excluded_tap_source<A>(
         ) => Some(*source),
         _ => None,
     }
+}
+
+/// Whether every slot can take its own candidate.
+fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>]) -> bool {
+    let takes = |candidate| (0..slots.len()).filter(move |&slot| slots[slot].contains(&candidate));
+    let mut assigned = vec![None; slots.len()];
+    let mut seen = vec![false; slots.len()];
+    let mut tried = Vec::new();
+    for &candidate in slots.iter().flatten() {
+        if !tried.contains(&candidate) {
+            tried.push(candidate);
+            seen.fill(false);
+            super::matching::augment(candidate, &takes, &mut assigned, &mut seen);
+        }
+    }
+    assigned.iter().all(Option::is_some)
 }

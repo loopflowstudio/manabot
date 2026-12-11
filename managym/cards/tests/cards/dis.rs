@@ -430,3 +430,45 @@ fn spell_snare_counts_announced_x_in_mana_value() {
         assert_eq!(castable(&mut s, snare), legal, "X = {x}");
     }
 }
+
+#[test]
+fn blood_crypt_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Blood Crypt",
+        ["Swamp", "Mountain"],
+        "BR",
+    );
+}
+
+#[test]
+fn blood_crypt_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Blood Crypt");
+}
+
+#[test]
+fn hallowed_fountain_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Hallowed Fountain",
+        ["Plains", "Island"],
+        "WU",
+    );
+}
+
+#[test]
+fn hallowed_fountain_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Hallowed Fountain");
+}
+
+#[test]
+fn breeding_pool_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Breeding Pool",
+        ["Forest", "Island"],
+        "GU",
+    );
+}
+
+#[test]
+fn breeding_pool_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Breeding Pool");
+}

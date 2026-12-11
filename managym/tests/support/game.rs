@@ -14,7 +14,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{Ability, ObjectSelector},
-        card::PrintedCharacteristics,
+        card::{PrintedCharacteristics, SourceQuality, StaticAbility},
         effect::{Affected, EffectDuration, Modification},
         game_object::{Object, ObjectId, PermanentId, PlayerId},
         mana::Mana,
@@ -508,7 +508,7 @@ pub fn clear_summoning_sickness(s: &mut Scenario, id: PermanentId) {
     s.game_mut().state.permanents[id]
         .as_mut()
         .expect("permanent")
-        .summoning_sick = false;
+        .without_continuous_control = false;
 }
 
 /// Clear summoning sickness on player 0's first permanent with this name and
@@ -518,7 +518,7 @@ pub fn ready(s: &mut Scenario, name: &str) {
     s.game_mut().state.permanents[source]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.game_mut().scenario_refresh_priority().unwrap();
 }
 
@@ -543,6 +543,11 @@ pub fn until_end_of_turn(s: &mut Scenario, id: PermanentId, modification: Modifi
         modification,
         EffectDuration::EndOfTurn,
     );
+}
+
+/// The rule granting its holder protection from `quality` (CR 702.16).
+pub fn protection(quality: SourceQuality) -> Modification {
+    Modification::GrantStatic(Box::new(StaticAbility::Protection(quality)))
 }
 
 /// Record a continuous effect on a player.

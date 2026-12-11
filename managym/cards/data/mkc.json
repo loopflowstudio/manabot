@@ -37,7 +37,7 @@
         }
       }
     ],
-    "replacement_effects": [{"replace": "SkipExtraTurn", "who": "Opponent"}],
+    "replacement_effects": [{"replace": "Skip", "who": "Opponent", "what": "ExtraTurn"}],
     "text_box": "If an opponent would begin an extra turn, that player skips that turn instead.\nWhenever an opponent attacks you with two or more creatures, draws their second card each turn, or casts their second spell each turn, you draw a card."
   }
 ]

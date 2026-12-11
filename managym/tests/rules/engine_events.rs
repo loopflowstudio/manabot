@@ -117,7 +117,7 @@ fn attack_trigger_creates_tapped_and_attacking_token() {
     s.game_mut().state.permanents[ogre]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let ogre_card = card_of(&s, ogre);
     inject_ability(
         &mut s,
@@ -162,7 +162,7 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
         s.game_mut().state.permanents[ogre]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
     }
     let attacker_card = card_of(&s, attacker);
     inject_ability(
@@ -201,7 +201,7 @@ fn deals_damage_binds_source_as_triggering_object() {
     s.game_mut().state.permanents[attacker]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     // Only the attacker can attack; the tapped watcher stays home.
     s.game_mut().state.permanents[watcher]
         .as_mut()
@@ -249,7 +249,7 @@ fn one_or_more_attack_trigger_fires_once() {
         s.game_mut().state.permanents[ogre]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
     }
     let ogre_a_card = card_of(&s, ogre_a);
     inject_ability(
@@ -313,7 +313,7 @@ fn becomes_tapped_fires_when_attacker_taps() {
     s.game_mut().state.permanents[ogre]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let ogre_card = card_of(&s, ogre);
     inject_ability(
         &mut s,
@@ -350,7 +350,7 @@ fn vigilance_attacker_does_not_become_tapped() {
     s.game_mut().state.permanents[angel]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let angel_card = card_of(&s, angel);
     inject_ability(
         &mut s,
@@ -391,7 +391,7 @@ fn tapped_for_mana_trigger() {
     s.game_mut().state.permanents[elves]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let elves_card = card_of(&s, elves);
     inject_ability(
         &mut s,
@@ -424,7 +424,7 @@ fn attack_tap_is_not_tapped_for_mana() {
     s.game_mut().state.permanents[ogre]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let ogre_card = card_of(&s, ogre);
     inject_ability(
         &mut s,
@@ -502,7 +502,7 @@ fn block_restriction_respects_effective_power() {
     s.game_mut().state.permanents[attacker]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let attacker_card = card_of(&s, attacker);
     s.game_mut().state[attacker_card]
         .statics
@@ -564,7 +564,7 @@ fn cant_be_blocked_this_turn_blocks_all_blocks() {
     s.game_mut().state.permanents[attacker]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     until_end_of_turn(
         &mut s,
         attacker,

@@ -8,6 +8,16 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // A coin flip names how many coins it flips.
+    (Variant, "Effect::FlipCoin", Some("Effect::FlipCoins")),
+    // A nonland card name is `CardName` narrowed by its filter.
+    (
+        Variant,
+        "EntryChoiceKind::NonlandCardName",
+        Some("EntryChoiceKind::CardName"),
+    ),
+    // A cast window's price became its `cost` (`PlayCost`).
+    (Field, "free", Some("cost")),
     // `Targets` is a unit variant and spells declare targets in their effects.
     (Structure, "/ObjectSelector::Targets", None),
     (Field, "targeting", None),
@@ -229,16 +239,36 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "Effect::TransformSource",
         Some("Effect::Transform"),
     ),
+    // Event windows are one wrapper; the first learned row supplies it.
     (
         Variant,
-        "Effect::TriggerModes",
-        Some("TriggerProgram::Modes"),
+        "TriggerCondition::ActiveIf",
+        Some("TriggerCondition::While"),
     ),
     (
         Structure,
-        "/Effect::TriggerModes",
-        Some("/TriggerProgram::Modes"),
+        "/TriggerCondition::ActiveIf",
+        Some("/TriggerCondition::While"),
     ),
+    (
+        Variant,
+        "TriggerCondition::WhileSourceAttacking",
+        Some("TriggerCondition::While"),
+    ),
+    (
+        Structure,
+        "/TriggerCondition::WhileSourceAttacking",
+        Some("/TriggerCondition::While"),
+    ),
+    // Announced modes live on the program of spells and triggers alike;
+    // `Effect::Modal`'s learned row passes to resolution-time choices.
+    (Variant, "Effect::TriggerModes", Some("Program::Modes")),
+    (Structure, "/Effect::TriggerModes", Some("/Program::Modes")),
+    (Variant, "TriggerProgram::Modes", Some("Program::Modes")),
+    (Structure, "/TriggerProgram::Modes", Some("/Program::Modes")),
+    (Variant, "Effect::Modal", Some("Effect::ChooseOne")),
+    (Structure, "/Effect::Modal", Some("/Effect::ChooseOne")),
+    (Variant, "PlayerSelector::Owner", Some("EntersUnder::Owner")),
     // Cost changes share one subject, optional target and amount.
     (Variant, "StaticAbility::SpellsCostLess", None),
     (Structure, "/StaticAbility::SpellsCostLess", None),
@@ -579,6 +609,27 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Condition::GraveyardAtLeast", None),
     (Variant, "Condition::LifeAtLeast", None),
     (Structure, "/Condition::LifeAtLeast", None),
+    (Variant, "Condition::PermanentsEnteredThisTurnAtLeast", None),
+    (
+        Structure,
+        "/Condition::PermanentsEnteredThisTurnAtLeast",
+        None,
+    ),
+    (
+        Variant,
+        "PlayerQuantity::CreaturesAttackedThisTurn",
+        Some("EffectValue::AttackedThisTurn"),
+    ),
+    (
+        Variant,
+        "Modification::ProtectionFromEverything",
+        Some("StaticAbility::Protection"),
+    ),
+    (
+        Variant,
+        "Modification::ProtectionFromOpponents",
+        Some("StaticAbility::Protection"),
+    ),
     (Variant, "Condition::OpponentControlsMoreCreatures", None),
     (Variant, "Condition::OpponentHasMoreCardsInHand", None),
     (Variant, "Condition::OpponentLostLifeThisTurnAtLeast", None),
@@ -784,12 +835,12 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
         "Redirect::OwnerLibraryShuffled",
-        Some("Redirect::OwnerLibrary"),
+        Some("ReplacementZone::OwnerLibrary"),
     ),
     (
         Structure,
         "/Redirect::OwnerLibraryShuffled",
-        Some("/Redirect::OwnerLibrary"),
+        Some("/ReplacementZone::OwnerLibrary"),
     ),
     (
         Variant,
@@ -1262,12 +1313,198 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/TriggerCondition::Crews",
         Some("/TriggerCondition::CrewsOrSaddles"),
     ),
+    // One skip replacement owns steps, combat phases and extra turns.
+    (
+        Variant,
+        "ReplacementEffect::SkipExtraTurn",
+        Some("ReplacementEffect::Skip"),
+    ),
+    (
+        Structure,
+        "/ReplacementEffect::SkipExtraTurn",
+        Some("/ReplacementEffect::Skip"),
+    ),
+    (
+        Variant,
+        "StaticAbility::SkipStep",
+        Some("ReplacementEffect::Skip"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::SkipStep",
+        Some("/ReplacementEffect::Skip"),
+    ),
+    (
+        Variant,
+        "Modification::SkipsCombatPhasesNextTurn",
+        Some("ReplacementEffect::Skip"),
+    ),
+    (
+        Structure,
+        "/Modification::SkipsCombatPhasesNextTurn",
+        Some("/ReplacementEffect::Skip"),
+    ),
     // `CastChoices.alternative` carries the web-slinging choice.
     (Field, "web_slinging", None),
     (Field, "web_slinging_index", None),
+    // The one keyword question became a keyword-valued field.
+    (Field, "has_flashback", Some("play_keyword")),
+    (Variant, "Redirect::Exile", Some("ReplacementZone::Exile")),
+    (
+        Variant,
+        "Redirect::OwnerLibrary",
+        Some("ReplacementZone::OwnerLibrary"),
+    ),
+    (
+        Structure,
+        "/Redirect::OwnerLibrary",
+        Some("/ReplacementZone::OwnerLibrary"),
+    ),
+    (
+        Variant,
+        "Modification::ExileIfWouldLeave",
+        Some("ReplacementEffect::ExileInstead"),
+    ),
+    (
+        Variant,
+        "Modification::CantBeBlockedBy",
+        Some("BlockRestriction::CantBeBlockedBy"),
+    ),
+    (
+        Structure,
+        "/Modification::CantBeBlockedBy",
+        Some("/BlockRestriction::CantBeBlockedBy"),
+    ),
+    (
+        Variant,
+        "StaticAbility::CombatRule",
+        Some("StaticAbility::CreatureRule"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::CombatRule",
+        Some("/StaticAbility::CreatureRule"),
+    ),
+    (
+        Variant,
+        "Modification::CombatRule",
+        Some("Modification::CreatureRule"),
+    ),
+    (
+        Structure,
+        "/Modification::CombatRule",
+        Some("/Modification::CreatureRule"),
+    ),
+    (
+        Variant,
+        "CombatRule::AttacksDespiteDefender",
+        Some("CreatureRule::AttacksDespiteDefender"),
+    ),
+    (
+        Variant,
+        "CombatRule::AssignDamageWithToughnessWhenGreater",
+        Some("CreatureRule::AssignDamageWithToughnessWhenGreater"),
+    ),
+    (
+        Variant,
+        "CombatRule::AssignDamageWithAbsolutePower",
+        Some("CreatureRule::AssignDamageWithAbsolutePower"),
+    ),
+    (
+        Variant,
+        "CombatRule::StationWithToughnessWhenGreater",
+        Some("CreatureRule::StationWithToughnessWhenGreater"),
+    ),
+    (
+        Variant,
+        "CombatRule::CrewSaddleWithToughness",
+        Some("CreatureRule::CrewSaddleWithToughness"),
+    ),
+    (
+        Variant,
+        "CombatRule::CrewSaddlePowerBonus",
+        Some("CreatureRule::CrewSaddlePowerBonus"),
+    ),
+    (
+        Structure,
+        "/CombatRule::CrewSaddlePowerBonus",
+        Some("/CreatureRule::CrewSaddlePowerBonus"),
+    ),
+    // Delayed events and duplicate triggers became ordinary conditions.
+    (
+        Variant,
+        "DelayedEvent::CreatureDies",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Variant,
+        "DelayedEvent::EndStep",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Variant,
+        "DelayedEvent::YouCastSpell",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Variant,
+        "DelayedEvent::TappedForMana",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Variant,
+        "DelayedEvent::Upkeep",
+        Some("DelayedEvent::Whenever"),
+    ),
+    (
+        Structure,
+        "/DelayedEvent::EndStep",
+        Some("/DelayedEvent::Whenever"),
+    ),
+    (
+        Structure,
+        "/DelayedEvent::YouCastSpell",
+        Some("/DelayedEvent::Whenever"),
+    ),
+    (
+        Structure,
+        "/DelayedEvent::TappedForMana",
+        Some("/DelayedEvent::Whenever"),
+    ),
+    (Field, "your_turn", None),
+    (
+        Variant,
+        "TriggerCondition::SourceDealsDamage",
+        Some("TriggerCondition::DealsDamage"),
+    ),
+    (
+        Variant,
+        "TriggerCondition::SourceDealsCombatDamage",
+        Some("TriggerCondition::DealsDamage"),
+    ),
+    (
+        Variant,
+        "TriggerCondition::NoCounters",
+        Some("TriggerCondition::State"),
+    ),
+    (
+        Structure,
+        "/TriggerCondition::NoCounters",
+        Some("/TriggerCondition::State"),
+    ),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
+    // The live record is `Modification::GrantStatic`, which has its own row.
+    ("token", "Modification::ProtectionFromEverything", None),
+    ("token", "Modification::ProtectionFromOpponents", None),
+    ("token", "ReplacementEffect::SkipExtraTurn", None),
+    ("token", "StaticAbility::SkipStep", None),
+    (
+        "token",
+        "Modification::SkipsCombatPhasesNextTurn",
+        Some("Modification::Skip"),
+    ),
     (
         "token",
         "Modification::ExileIfWouldDie",
@@ -1337,6 +1574,21 @@ pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
     ("token", "Modification::Suspected", None),
     ("token", "Modification::Prepared", None),
     ("token", "Modification::ModeChosen", None),
+    (
+        "token",
+        "Modification::ExileIfWouldLeave",
+        Some("Modification::ExileInstead"),
+    ),
+    (
+        "token",
+        "Modification::CantBeBlockedBy",
+        Some("Modification::BlockRestriction"),
+    ),
+    (
+        "token",
+        "Modification::CombatRule",
+        Some("Modification::CreatureRule"),
+    ),
 ];
 
 // MTG-504, pre-0.3.0. These symbols also had synthetic record-name keys.
@@ -1857,6 +2109,26 @@ mod tests {
     }
 
     #[test]
+    fn resolution_choices_while_wrappers_and_announced_modes_carry_their_rows() {
+        for (old, new) in [
+            ("TriggerCondition::ActiveIf", "TriggerCondition::While"),
+            (
+                "TriggerCondition::WhileSourceAttacking",
+                "TriggerCondition::While",
+            ),
+            ("Effect::TriggerModes", "Program::Modes"),
+            ("TriggerProgram::Modes", "Program::Modes"),
+            ("Effect::Modal", "Effect::ChooseOne"),
+            ("PlayerSelector::Owner", "EntersUnder::Owner"),
+        ] {
+            assert!(
+                token_renames().any(|entry| entry == (Variant, old, Some(new))),
+                "{old}"
+            );
+        }
+    }
+
+    #[test]
     fn waterbend_and_teamwork_additional_costs_retire_into_optional_payments() {
         for old in [
             "AdditionalCost::Waterbend",
@@ -2007,6 +2279,52 @@ mod tests {
                 !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
                 "{old}"
             );
+        }
+    }
+
+    #[test]
+    fn turn_history_and_player_protection_variants_keep_checkpoint_dispositions() {
+        for (kind, old, successor) in [
+            (Variant, "Condition::PermanentsEnteredThisTurnAtLeast", None),
+            (
+                Structure,
+                "/Condition::PermanentsEnteredThisTurnAtLeast",
+                None,
+            ),
+            (
+                Variant,
+                "PlayerQuantity::CreaturesAttackedThisTurn",
+                Some("EffectValue::AttackedThisTurn"),
+            ),
+            (
+                Variant,
+                "Modification::ProtectionFromEverything",
+                Some("StaticAbility::Protection"),
+            ),
+            (
+                Variant,
+                "Modification::ProtectionFromOpponents",
+                Some("StaticAbility::Protection"),
+            ),
+        ] {
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+        }
+        for old in [
+            "Modification::ProtectionFromEverything",
+            "Modification::ProtectionFromOpponents",
+        ] {
+            assert!(record_renames()
+                .iter()
+                .any(|(namespace, name, successor)| *namespace == "token"
+                    && name == old
+                    && successor.is_none()));
         }
     }
 
@@ -2232,6 +2550,32 @@ mod tests {
     }
 
     #[test]
+    fn unified_replacement_and_creature_rule_names_keep_their_learned_vectors() {
+        for (old, new) in [
+            ("Redirect::Exile", "ReplacementZone::Exile"),
+            (
+                "Modification::ExileIfWouldLeave",
+                "ReplacementEffect::ExileInstead",
+            ),
+            (
+                "Modification::CantBeBlockedBy",
+                "BlockRestriction::CantBeBlockedBy",
+            ),
+            (
+                "CombatRule::CrewSaddlePowerBonus",
+                "CreatureRule::CrewSaddlePowerBonus",
+            ),
+        ] {
+            assert!(token_renames().any(|entry| entry == (Variant, old, Some(new))));
+        }
+        assert!(record_renames()
+            .iter()
+            .any(|(space, old, new)| *space == "token"
+                && old == "Modification::CombatRule"
+                && *new == Some("Modification::CreatureRule")));
+    }
+
+    #[test]
     fn unnamed_token_names_carry_their_learned_vectors_to_the_token_name() {
         let records = record_names();
         let renames = record_renames();
@@ -2324,6 +2668,82 @@ mod tests {
             ),
             (Variant, "AlternativeCost::AlternativeMana", None),
             (Variant, "AlternativeCost::ExileFromHand", None),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+        }
+    }
+
+    #[test]
+    fn folded_trigger_tokens_keep_their_checkpoint_dispositions() {
+        for (kind, old, successor) in [
+            (
+                Variant,
+                "DelayedEvent::CreatureDies",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Variant,
+                "DelayedEvent::EndStep",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Variant,
+                "DelayedEvent::YouCastSpell",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Variant,
+                "DelayedEvent::TappedForMana",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Variant,
+                "DelayedEvent::Upkeep",
+                Some("DelayedEvent::Whenever"),
+            ),
+            (
+                Structure,
+                "/DelayedEvent::EndStep",
+                Some("/DelayedEvent::Whenever"),
+            ),
+            (
+                Structure,
+                "/DelayedEvent::YouCastSpell",
+                Some("/DelayedEvent::Whenever"),
+            ),
+            (
+                Structure,
+                "/DelayedEvent::TappedForMana",
+                Some("/DelayedEvent::Whenever"),
+            ),
+            (Field, "your_turn", None),
+            (
+                Variant,
+                "TriggerCondition::SourceDealsDamage",
+                Some("TriggerCondition::DealsDamage"),
+            ),
+            (
+                Variant,
+                "TriggerCondition::SourceDealsCombatDamage",
+                Some("TriggerCondition::DealsDamage"),
+            ),
+            (
+                Variant,
+                "TriggerCondition::NoCounters",
+                Some("TriggerCondition::State"),
+            ),
+            (
+                Structure,
+                "/TriggerCondition::NoCounters",
+                Some("/TriggerCondition::State"),
+            ),
         ] {
             assert!(
                 !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),

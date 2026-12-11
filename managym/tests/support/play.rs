@@ -370,6 +370,7 @@ pub fn choose_entry_value(s: &mut Scenario, value: &str) {
                     .label
                     .strip_prefix("Names ")
                     .or_else(|| offer.label.strip_prefix("Nonland names "))
+                    .or_else(|| offer.label.strip_prefix("Land names "))
                     .or_else(|| offer.label.strip_prefix("Artifact names "))
                     .or_else(|| offer.label.strip_prefix("Types "));
                 range
@@ -1023,7 +1024,8 @@ pub fn flicker_permanent(s: &mut Scenario, target: PermanentId) {
     s.game_mut().state[spell].spell_effects = vec![
         Effect::exile(ObjectSelector::target(TargetSpec::creature())),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
-    ];
+    ]
+    .into();
     cast_card(s, spell);
     if s.action_space().kind == ActionSpaceKind::ChooseTarget {
         assert!(s.choose_target(Target::Permanent(target)));
@@ -1228,4 +1230,73 @@ pub fn stack_departures(s: &mut Scenario) {
     if !s.game().state.pending_triggers.is_empty() {
         s.pass_priority();
     }
+}
+
+/// Play the two-color shockland `name`: paying 2 life it enters untapped and
+/// pays a spell of either of its colors, declining it enters tapped. Its two
+/// land types are real while it stays nonbasic.
+pub fn shockland_pays_life_or_enters_tapped(name: &str, types: [&str; 2], colors: &str) {
+    let spells = [
+        ('W', "Healer's Hawk"),
+        ('U', "Wind Drake"),
+        ('B', "Typhoid Rats"),
+        ('R', "Raging Goblin"),
+        ('G', "Llanowar Elves"),
+    ];
+    for paid in [true, false] {
+        for (color, spell) in spells {
+            let mut s = five_color_setup(&[name, spell]);
+            let id = move_to_hand(&mut s, name);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            choose(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+            );
+            pay_or_decline(&mut s, paid);
+            let land = crate::inspect::permanent_named(&s, name);
+            assert_eq!(s.life(0), if paid { 18 } else { 20 }, "{name}");
+            assert_eq!(tapped(&s, land), !paid, "{name}");
+            let characteristics = s.game().characteristics(land);
+            assert!(types.iter().all(|t| characteristics.has_subtype(t)));
+            assert!(
+                s.game().state[card_of(&s, land)].supertypes.is_empty(),
+                "{name} is nonbasic"
+            );
+            // Wind Drake is {2}{U}: the pool pays its generic part.
+            s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+            let id = move_to_hand(&mut s, spell);
+            assert_eq!(
+                castable(&mut s, id),
+                paid && colors.contains(color),
+                "{name} for {color}"
+            );
+        }
+    }
+}
+
+/// An effect that puts the shockland `name` onto the battlefield tapped still
+/// offers the 2 life, and it stays tapped either way.
+pub fn shockland_put_tapped_stays_tapped_when_paid(name: &str) {
+    for paid in [true, false] {
+        let mut s = five_color_setup(&[name, "Splendid Reclamation"]);
+        crate::game::plant_in_graveyard(&mut s, 0, name);
+        cast(&mut s, "Splendid Reclamation");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, paid);
+        let land = crate::inspect::permanent_named(&s, name);
+        assert_eq!(s.life(0), if paid { 18 } else { 20 }, "{name}");
+        assert!(tapped(&s, land), "{name}");
+    }
+}
+
+fn pay_or_decline(s: &mut Scenario, pay: bool) {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(s, |a| {
+        if pay {
+            matches!(a, Action::PayCost { .. })
+        } else {
+            matches!(a, Action::Decline { .. })
+        }
+    });
 }

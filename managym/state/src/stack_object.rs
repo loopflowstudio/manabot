@@ -1,6 +1,8 @@
 use super::ability::Effect;
 use super::card::{AbilityGrant, CardDefId};
-use super::game_object::{AbilitySource, Exact, ObjectId, ObjectLki, PlayerId, PublicId, Target};
+use super::game_object::{
+    AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
+};
 use crate::binding::ObjectBinding;
 use crate::card::SpellProfile;
 use crate::payment::PaymentReceipt;
@@ -34,12 +36,19 @@ pub struct SpellOnStack {
     /// Whether the kicker cost was paid while casting (CR 702.33).
     pub kicked: bool,
     /// The value of X announced while casting (CR 107.3); its mana value
-    /// on the stack includes it (CR 202.3e).
+    /// on the stack includes it only for printed {X} symbols (CR 202.3e).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
     /// How many times the replicate cost was paid (CR 702.56a).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub replicate: u8,
+    /// The sources of each casualty instance paid as this was cast (CR
+    /// 702.153a). A source that has left no longer grants the copy.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub casualty: Vec<crate::game_object::ObjectId>,
+    /// How many instances of conspire were paid (CR 702.78a).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub conspire: u8,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]
     pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
@@ -112,6 +121,8 @@ pub struct SpellLki {
     pub profile: SpellProfile,
     /// Including its announced X (CR 202.3e).
     pub mana_value: u8,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub x: u8,
     /// Where it was cast from (CR 601.2a), for "cast from outside your hand".
     #[serde(skip_serializing_if = "super::zone::ZoneType::is_hand")]
     pub cast_from: super::zone::ZoneType,
@@ -173,6 +184,9 @@ pub struct ActivatedAbilityOnStack {
     /// (CR 606.4); `None` for any other ability.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loyalty_change: Option<i32>,
+    /// The activated ability's retained linked set (CR 607.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub linked_set: Option<super::ability::AbilitySet>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// activated ability, fixed at activation. Printed / Layer-1 copies have none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -216,7 +230,7 @@ pub struct TriggeredAbilityOnStack {
     pub controller: PlayerId,
     #[serde(flatten)]
     pub source_identity: Option<AbilitySource>,
-    pub source_lki: Option<std::sync::Arc<ObjectLki>>,
+    pub source_lki: Option<std::sync::Arc<PermanentLki>>,
     #[serde(
         rename = "source_card_registry_key",
         skip_serializing_if = "Option::is_none"
@@ -413,6 +427,14 @@ impl StackObject {
         matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
     }
 
+    /// The retained linked set an activated ability brought with it (CR 607.5).
+    pub fn linked_set(&self) -> Option<super::ability::AbilitySet> {
+        match self {
+            Self::ActivatedAbility(ability) => ability.linked_set,
+            Self::Spell(_) | Self::TriggeredAbility(_) => None,
+        }
+    }
+
     pub fn targets_mut(&mut self) -> &mut [Target] {
         match self {
             StackObject::Spell(spell) => &mut spell.targets,
@@ -424,16 +446,16 @@ impl StackObject {
 
 impl TriggeredAbilityOnStack {
     pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
-        use crate::ability::{AbilityKey, AbilitySet, TriggerEvent};
+        use crate::ability::{AbilityKey, AbilitySet, AbilitySlot, TriggerCarrier};
         let set = match self.inline.as_deref().map(|inline| &inline.event) {
             None => AbilitySet::Printed(self.source_definition_id?),
-            Some(TriggerEvent::Condition(_)) => AbilitySet::Acquired(self.acquired?),
-            Some(TriggerEvent::Delayed | TriggerEvent::Reflexive) => return None,
+            Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
+            Some(TriggerCarrier::Delayed | TriggerCarrier::Reflexive) => return None,
         };
         Some(AbilityKey {
             source: self.source_object()?,
             set,
-            index: self.ability_index,
+            slot: AbilitySlot::Triggered(self.ability_index),
         })
     }
 

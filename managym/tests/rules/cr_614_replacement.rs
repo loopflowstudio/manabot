@@ -1,3 +1,4 @@
+use managym::state::ability::DamageKind;
 use managym::{
     agent::action::{ActionSpaceKind, ActionType},
     flow::{
@@ -40,7 +41,7 @@ fn resolve_bolt_with_drivers(
                 .push(ReplacementEffect::ModifyDamage {
                     source: DamageSource::any(),
                     recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                    combat: None,
+                    kind: DamageKind::Any,
                     transform: transform.clone(),
                 });
         }
@@ -200,6 +201,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
     s.game_mut().state[object].replacement_effects = vec![
         ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::This,
             count: 2.into(),
             condition: None,
@@ -253,6 +255,7 @@ fn entry_replacements_do_not_modify_other_objects_or_nonbattlefield_moves() {
     s.game_mut().state[driver].replacement_effects = vec![
         ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::This,
             count: 2.into(),
             condition: None,
@@ -292,7 +295,7 @@ fn lifelink_spell_uses_its_stack_controller_for_doubling_and_gain() {
                 .push(ReplacementEffect::ModifyDamage {
                     source: DamageSource::any(),
                     recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                    combat: None,
+                    kind: DamageKind::Any,
                     transform: DamageTransform::Prevent(1),
                 });
         }
@@ -405,7 +408,7 @@ fn cr_614_shield_counter_still_applies_after_its_permanents_printed_replacement(
         .push(ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::This,
-            combat: None,
+            kind: DamageKind::Any,
             transform: DamageTransform::Double,
         });
     cast(&mut s, "Pyroclasm");
@@ -431,7 +434,7 @@ fn cr_614_shielded_destruction_does_not_offer_graveyard_replacements() {
         inspect::{counters_of, mode_labels},
         play::{cast, resolve_top, settle},
     };
-    use managym::state::card::{GraveyardMover, Redirect};
+    use managym::state::card::{GraveyardMover, ReplacementZone};
 
     let mut s = response_priority_setup(&["Hero's Downfall", "Gray Ogre"]);
     let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -439,8 +442,8 @@ fn cr_614_shielded_destruction_does_not_offer_graveyard_replacements() {
     set_counters(&mut s, victim, CounterKind::Shield, 1);
     s.game_mut().state[card].replacement_effects.extend(
         [
-            Redirect::Exile,
-            Redirect::OwnerLibrary {
+            ReplacementZone::Exile,
+            ReplacementZone::OwnerLibrary {
                 end: None,
                 reveal: false,
             },
@@ -486,7 +489,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
     };
     use managym::state::{
         ability::{Effect, ObjectSelector, TargetSpec},
-        card::{CardType, CardTypes, GraveyardMover, Redirect},
+        card::{CardType, CardTypes, GraveyardMover, ReplacementZone},
         predicate::CardPredicate,
     };
     let mut s = five_color_setup(&["Gray Ogre", "Day of Judgment", "Sol Ring"]);
@@ -497,7 +500,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::all_cards(CardPredicate::default()),
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         });
     let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = card_of(&s, creature);
@@ -505,7 +508,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
-            to: Redirect::OwnerLibrary {
+            to: ReplacementZone::OwnerLibrary {
                 end: None,
                 reveal: false,
             },
@@ -513,7 +516,8 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::target(
         TargetSpec::creature(),
-    ))];
+    ))]
+    .into();
     cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Permanent(creature)));
     spend_colorless(&mut s);
@@ -641,7 +645,8 @@ fn return_permanents_together(s: &mut Scenario) {
     s.game_mut().state[spell].spell_effects = vec![Effect::put_onto_battlefield(
         ObjectSelector::graveyard(Actor::You, CardPredicate::default()),
         false,
-    )];
+    )]
+    .into();
     cast_card(s, spell);
     resolve_top(s);
 }
@@ -770,7 +775,8 @@ fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
     s.game_mut().state[remove].spell_effects = vec![Effect::remove_counter(
         ObjectSelector::target(TargetSpec::creature()),
         CounterKind::Finality,
-    )];
+    )]
+    .into();
     cast_card(&mut s, remove);
     settle(&mut s);
     assert_eq!(counters_of(&s, victim, CounterKind::Finality), 0);
@@ -793,7 +799,8 @@ fn resolve_damage_with_death_replacement(s: &mut Scenario) {
             ObjectSelector::DamagedThisWay,
             Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
         ),
-    ];
+    ]
+    .into();
     cast_card(s, spell);
     settle(s);
 }

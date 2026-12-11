@@ -54,7 +54,12 @@
         "Triggered": {
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
-            {"effect": "MayCast", "from": "EachLibraryTop", "any_number": true, "free": true}
+            {
+              "effect": "MayCast",
+              "from": "EachLibraryTop",
+              "any_number": true,
+              "cost": "WithoutPayingManaCost"
+            }
           ]
         }
       }
@@ -216,7 +221,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+          "condition": {"when": "IsDealtDamage", "subject": "This"},
           "program": [
             {
               "effect": "ForPlayer",

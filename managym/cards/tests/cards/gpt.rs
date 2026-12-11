@@ -129,3 +129,45 @@ fn mortify_does_not_lock_in_the_targets_card_type() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 }
+
+#[test]
+fn steam_vents_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Steam Vents",
+        ["Island", "Mountain"],
+        "UR",
+    );
+}
+
+#[test]
+fn steam_vents_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Steam Vents");
+}
+
+#[test]
+fn godless_shrine_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Godless Shrine",
+        ["Plains", "Swamp"],
+        "WB",
+    );
+}
+
+#[test]
+fn godless_shrine_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Godless Shrine");
+}
+
+#[test]
+fn stomping_ground_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Stomping Ground",
+        ["Mountain", "Forest"],
+        "RG",
+    );
+}
+
+#[test]
+fn stomping_ground_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Stomping Ground");
+}

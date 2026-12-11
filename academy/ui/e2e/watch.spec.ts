@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+
+const arenaFixtures = new URL('../../../tests/fixtures/arena_logs/', import.meta.url);
+const arenaFile = (path: string): string => fileURLToPath(new URL(path, arenaFixtures));
 
 test('Watch reads choices and consequences on the board', async ({ page }) => {
   await page.goto('/?watch=1');
@@ -61,22 +65,127 @@ test('Watch reads choices and consequences on the board', async ({ page }) => {
 });
 
 test('opens formatted arena JSON as one game', async ({ page }) => {
-  const game = { match_id: 'recorded-match', decisions: [] };
-  let imported: unknown;
+  const game = '{\n  "match_id": "recorded-match",\n  "seed": 18446744073709551615,\n  "decisions": []\n}';
+  let imported: string | null = null;
   await page.route('**/api/watch/import', async route => {
-    imported = route.request().postDataJSON();
+    imported = route.request().postData();
     await route.fulfill({ status: 400, json: { detail: 'arena_import_invalid' } });
   });
   await page.goto('/games');
   await page.getByText('Open a recorded game file',{exact:true}).click();
-  await expect(page.getByLabel('Open a game file')).toHaveAccessibleDescription('An exported training game or an evaluation trace');
+  await expect(page.getByLabel('Open a game file')).toHaveAccessibleDescription(
+    'An exported training game, evaluation trace, or MTG Arena log. You can select cards.json with the log or choose it separately.',
+  );
   await page.getByLabel('Open a game file').setInputFiles({
     name: 'game.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(game, null, 2)),
+    buffer: Buffer.from(game),
   });
   await expect(page.getByRole('alert')).toHaveText('arena import invalid');
   expect(imported).toEqual(game);
+});
+
+test('steps through a broadcast Arena log from History at 1280 × 800', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 800});
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+
+  await page.goto('/games');
+  await page.getByText('Open a recorded game file', {exact: true}).click();
+  await page.getByLabel('Open a game file').setInputFiles([
+    arenaFile('pro_games/cards.json'),
+    arenaFile('pro_games/arena_logs/duke-steuer-g5.log'),
+  ]);
+  await page.getByRole('button', {name: 'Open Arena log'}).click();
+
+  const board = page.getByTestId('game');
+  const counter = page.getByTestId('position-counter');
+  const next = page.getByRole('button', {name: 'Next', exact: true});
+  const reveal = page.getByRole('checkbox', {name: 'Show both hands'});
+  const topHand = page.locator('[data-testid="hand-ribbon"][data-ribbon="top"]');
+  const bottomHand = page.locator('[data-testid="hand-ribbon"][data-ribbon="bottom"]');
+  await expect(counter).toHaveText('Position 1 / 26');
+  await expect(board).toHaveAttribute('data-turn', '1');
+  const plate = page.locator('[data-plate-side="you"]');
+  await expect(plate.getByText('Library', {exact: true}).locator('..')).toHaveText('Library');
+  await expect(plate.getByText('Graveyard', {exact: true}).locator('..')).toHaveText('Graveyard0');
+  await expect(plate.getByText('Exile', {exact: true}).locator('..')).toHaveText('Exile');
+  await expect(reveal).toBeChecked();
+  await expect(topHand.getByTestId('board-card')).toHaveCount(5);
+  await expect(bottomHand.getByTestId('board-card')).toHaveCount(7);
+  await reveal.uncheck();
+  await expect(topHand.getByTestId('card-back')).toHaveCount(5);
+  await reveal.check();
+  await expect(topHand.getByTestId('board-card')).toHaveCount(5);
+  await page.getByTestId('game-menu').click();
+  await expect(page.getByTestId('recording-heading')).toHaveText('MTG Arena log');
+  await page.getByTestId('game-menu').click();
+  await expect(page.getByRole('button', {name: 'Next decision'})).toBeDisabled();
+
+  for (let position = 2; position <= 26; position++) {
+    await next.click();
+    await expect(counter).toHaveText(`Position ${position} / 26`);
+  }
+  await expect(board).toHaveAttribute('data-turn', '12');
+  await expect(board.locator('.rows [data-card-name="Shark"]')).toBeVisible();
+  await expect(board.locator('.rows [data-card-name="Lotus Field"]')).toHaveCount(2);
+  await expect(board.locator('.rows [data-card-name="Worldspine Wurm"]')).toContainText('30/30');
+  await expect(page.getByTestId('game-log')).toContainText('Lotus Field');
+  await expect(page.getByTestId('game-result')).toHaveText('Reid Duke wins');
+  await expect(page.getByTestId('game-result-dialog')).toContainText('Reid Duke 20 · Nathan Steuer 19');
+  await expect(page.getByTestId('action-option')).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Try another line'})).toHaveCount(0);
+  await expect(next).toBeDisabled();
+  expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]))
+    .toEqual([1280, 800]);
+  expect(errors).toEqual([]);
+
+  await page.goto('/games');
+  const history = page.getByTestId('game-history-row').filter({hasText: 'Nathan Steuer'});
+  await expect(history.getByText('MTG Arena log', {exact: true})).toBeVisible();
+  await expect(history.getByText('Human', {exact: true})).toHaveCount(2);
+  await expect(history).not.toContainText(/Bot|Unknown/);
+  await expect(page.locator('select[name="bot"] option[value^="arena-log:"]')).toHaveCount(0);
+});
+
+test('opens a gzipped 17Lands log with the recorded viewer at the bottom', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 800});
+  await page.goto('/games');
+  await page.getByText('Open a recorded game file', {exact: true}).click();
+  await page.getByLabel('Open a game file').setInputFiles(arenaFile('17lands/games/dafore-powered-cube.log.gz'));
+  await page.getByLabel('Arena card table (optional)').setInputFiles(arenaFile('17lands/cards.json'));
+  await page.getByRole('button', {name: 'Open Arena log'}).click();
+  const counter = page.getByTestId('position-counter');
+  await expect(counter).toHaveText('Position 1 / 232');
+  await expect(page.locator('[data-plate-side="you"]')).toHaveAttribute('data-player-index', '1');
+  await page.getByRole('button', {name: 'Next', exact: true}).click();
+  await expect(counter).toHaveText('Position 2 / 232');
+  await expect(page.locator('[data-ribbon="top"]').getByTestId('card-back')).toHaveCount(7);
+  await expect(page.getByRole('checkbox', {name: 'Show both hands'})).toHaveCount(0);
+  await page.keyboard.press('End');
+  await expect(counter).toHaveText('Position 232 / 232');
+  await expect(page.locator('.rows [data-card-name="Mox Emerald"]')).toBeVisible();
+  await expect(page.getByTestId('game-result')).toHaveText('Dafore wins');
+});
+
+test('picks one game from a personal Arena log in History', async ({page}) => {
+  await page.goto('/games');
+  await page.getByText('Open a recorded game file', {exact: true}).click();
+  await page.getByLabel('Open a game file').setInputFiles(arenaFile('client.log'));
+  const listing = page.waitForResponse('**/api/watch/import/arena-log');
+  await page.getByRole('button', {name: 'Open Arena log'}).click();
+  expect((await listing).ok()).toBe(true);
+  const choice = page.getByRole('combobox', {name: 'Recorded game'});
+  await expect(choice.getByRole('option')).toHaveCount(2);
+  await choice.selectOption({index: 1});
+  await page.getByRole('button', {name: 'Open selected game'}).click();
+  await expect(page.getByTestId('position-counter')).toHaveText('Position 1 / 330', {timeout: 20_000});
+  for (const side of ['you', 'opponent']) {
+    const plate = page.locator(`[data-plate-side="${side}"]`);
+    await expect(plate.getByText('Graveyard', {exact: true}).locator('..')).toHaveText('Graveyard0');
+    await expect(plate.getByText('Exile', {exact: true}).locator('..')).toHaveText('Exile0');
+  }
 });
 
 test('loads replay history when navigating from Watch to Replay', async ({ page }) => {

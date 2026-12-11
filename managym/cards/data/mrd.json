@@ -46,8 +46,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}{W}{W}"}],
               [{"effect": "AddMana", "mana": "{U}{U}{U}"}],
               [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
@@ -96,8 +96,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -120,7 +120,9 @@
       {
         "Triggered": {
           "condition": {"when": "Dies", "subject": "This"},
-          "program": [{"effect": "Modal", "modes": [[{"effect": "DrawCards", "count": 1}], []]}]
+          "program": [
+            {"effect": "ChooseOne", "options": [[{"effect": "DrawCards", "count": 1}], []]}
+          ]
         }
       }
     ],
@@ -137,7 +139,7 @@
       {
         "effect": "OptionalPayment",
         "cost": {"cost": "DiscardMatching", "card_type": "Artifact"},
-        "if_declined": [{"effect": "Discard", "what": {"Players": "You"}, "count": 2}]
+        "if_declined": [{"effect": "Discard", "count": 2}]
       }
     ],
     "text_box": "Draw three cards. Then discard two cards unless you discard an artifact card."

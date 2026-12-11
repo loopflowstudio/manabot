@@ -2,13 +2,16 @@
 
 use crate::support::inspect::now;
 use crate::support::{
-    game::five_color_setup,
-    inspect::offered_targets,
-    play::{cast, choose, settle, target_opponent},
+    game::{five_color_setup, move_card},
+    inspect::{card_of, offered_targets},
+    play::{cast, choose, settle, spend_colorless, target_opponent},
 };
 use managym::{
     agent::action::Action,
-    state::game_object::{PlayerId, Target},
+    state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    },
 };
 
 /// One token per creature the target player controls, each a copy under the
@@ -476,4 +479,35 @@ fn clone_legion_copies_enter_before_essence_can_replace_the_others() {
         1
     );
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// 2 damage on one target, or 1 on each of two; a lost target's damage is not
+/// moved to the other (CR 601.2d, 608.2b).
+#[test]
+fn twin_bolt_divides_two_damage_and_keeps_the_division() {
+    for (targets, lose_one) in [(1, false), (2, false), (2, true)] {
+        let mut s = five_color_setup(&["Twin Bolt", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Twin Bolt");
+        target_opponent(&mut s);
+        if targets == 2 {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+            );
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        spend_colorless(&mut s);
+        if lose_one {
+            let card = card_of(&s, giant);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        s.assert_life(1, if targets == 2 { 19 } else { 18 });
+        if !lose_one {
+            let damage = s.game().state.permanents[giant].as_ref().unwrap().damage;
+            assert_eq!(damage, i32::from(targets == 2));
+        }
+    }
 }

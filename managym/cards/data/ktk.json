@@ -18,8 +18,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -49,8 +49,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]
@@ -80,8 +80,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -91,6 +91,30 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {B}."
+  },
+  {
+    "key": "ktk.frontier_bivouac",
+    "scryfall_id": "e4335951-e73e-45cb-b2a5-6e9d14ba87ee",
+    "name": "Frontier Bivouac",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G}, {U}, or {R}."
   },
   {
     "key": "ktk.jungle_hollow",
@@ -111,8 +135,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -155,6 +179,30 @@
     "text_box": "Haste\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)"
   },
   {
+    "key": "ktk.opulent_palace",
+    "scryfall_id": "21326575-80b9-4a4e-a93c-6880ec6575d5",
+    "name": "Opulent Palace",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B}, {G}, or {U}."
+  },
+  {
     "key": "ktk.rugged_highlands",
     "scryfall_id": "501ce6cb-0324-4cca-bc79-903cefe1ac1f",
     "name": "Rugged Highlands",
@@ -173,8 +221,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -184,6 +232,30 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {G}."
+  },
+  {
+    "key": "ktk.sandsteppe_citadel",
+    "scryfall_id": "2dd40d90-c939-458a-9a98-27d10da6ff2f",
+    "name": "Sandsteppe Citadel",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W}, {B}, or {G}."
   },
   {
     "key": "ktk.scoured_barrens",
@@ -204,8 +276,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -235,8 +307,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -266,8 +338,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -297,8 +369,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -328,8 +400,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]

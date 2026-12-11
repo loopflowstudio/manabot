@@ -34,7 +34,7 @@ class ManaCost(CaptureModel):
     cost: list[int]
     mana_value: int
     hybrid: list[list[int | str]] = []
-    monocolored_hybrid: list[int] = []
+    monocolored_hybrid: list[int | str] = []
     phyrexian: list[UInt8] = Field(
         default_factory=lambda: [0] * 5, min_length=5, max_length=5
     )
@@ -151,6 +151,7 @@ class Continuation(CaptureModel):
     mana_progress: ManaProgressView | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    life_cost: int | None = Field(default=None, exclude_if=lambda value: value is None)
     chosen_mode: int | None
     pending: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     # `source` is a spell or activated ability being announced: on the stack by

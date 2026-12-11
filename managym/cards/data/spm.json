@@ -71,9 +71,8 @@
     "name": "Amazing Acrobatics",
     "mana_cost": "{1}{U}{U}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -97,7 +96,7 @@
         "min": 1,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose one or both —\n• Counter target spell.\n• Tap one or two target creatures."
   },
   {
@@ -860,8 +859,8 @@
         "mana_cost": "{1}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -1639,7 +1638,7 @@
         "Triggered": {
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
-            {"effect": "Discard", "what": {"Players": "You"}},
+            {"effect": "Discard"},
             {
               "effect": "DrawCards",
               "count": {"value": "TurnHistory", "who": "You", "count": "CardsDiscarded"}
@@ -1689,8 +1688,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -1845,9 +1844,8 @@
     "name": "Heroes' Hangout",
     "mana_cost": "{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
@@ -1892,7 +1890,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Date Night — Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.\n• Patrol Night — One or two target creatures each get +1/+0 and gain first strike until end of turn."
   },
   {
@@ -1914,7 +1912,7 @@
       {"effect": "Move", "what": "Targets", "to": "Exile"},
       {
         "effect": "CreateDelayedTrigger",
-        "event": {"EndStep": {}},
+        "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
         "frequency": "Once",
         "expiry": "Never",
         "remember": "Moved",
@@ -1978,8 +1976,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -2555,7 +2553,7 @@
                 "property": {"Counters": "ingenuity"}
               }
             },
-            "free": true
+            "cost": "WithoutPayingManaCost"
           }
         ]
       }
@@ -2713,7 +2711,9 @@
             "per": "Batch",
             "attackers": "Any"
           },
-          "program": [{"effect": "Modal", "modes": [[{"effect": "MillCards", "count": 1}], []]}]
+          "program": [
+            {"effect": "ChooseOne", "options": [[{"effect": "MillCards", "count": 1}], []]}
+          ]
         }
       }
     ],
@@ -3390,8 +3390,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -3508,8 +3508,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
@@ -4144,10 +4144,7 @@
     "name": "Romantic Rendezvous",
     "mana_cost": "{1}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {"effect": "Discard", "what": {"Players": "You"}},
-      {"effect": "DrawCards", "count": 2}
-    ],
+    "spell_effects": [{"effect": "Discard"}, {"effect": "DrawCards", "count": 2}],
     "text_box": "Discard a card, then draw two cards."
   },
   {
@@ -4276,8 +4273,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -4373,9 +4370,8 @@
     "name": "School Daze",
     "mana_cost": "{3}{U}{U}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [{"effect": "DrawCards", "count": 3}],
           [
@@ -4390,7 +4386,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Do Homework — Draw three cards.\n• Fight Crime — Counter target spell. Draw a card."
   },
   {
@@ -4456,9 +4452,8 @@
     "name": "Scout the City",
     "mana_cost": "{1}{G}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {"effect": "MillCards", "count": 3},
@@ -4493,7 +4488,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Look Around — Mill three cards. You may put a permanent card from among them into your hand. You gain 3 life. (To mill three cards, put the top three cards of your library into your graveyard.)\n• Bring Down — Destroy target creature with flying."
   },
   {
@@ -4502,9 +4497,8 @@
     "name": "Secret Identity",
     "mana_cost": "{U}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -4576,7 +4570,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Conceal — Until end of turn, target creature you control becomes a Citizen with base power and toughness 1/1 and gains hexproof.\n• Reveal — Until end of turn, target creature you control becomes a Hero with base power and toughness 3/4 and gains flying and vigilance."
   },
   {
@@ -4637,8 +4631,12 @@
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
           "program": [
-            {"effect": "Discard", "what": {"Players": "You"}},
-            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 1}]}
+            {"effect": "Discard"},
+            {
+              "effect": "If",
+              "condition": {"if": "CardsThisWayMatch"},
+              "then": [{"effect": "DrawCards", "count": 1}]
+            }
           ]
         }
       },
@@ -4892,8 +4890,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -5029,9 +5027,8 @@
     "name": "Spectacular Tactics",
     "mana_cost": "{1}{W}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -5069,7 +5066,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Put a +1/+1 counter on target creature you control. It gains hexproof until end of turn.\n• Destroy target creature with power 4 or greater."
   },
   {
@@ -5507,8 +5504,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -5601,7 +5598,7 @@
     "toughness": 1,
     "statics": [
       {"static": "PlayerHas", "modification": "NothingCanBeCountered"},
-      {"static": "PlayerHas", "modification": "DamageCantBePrevented"}
+      {"static": "PlayerHas", "modification": {"DamageCantBePrevented": "Any"}}
     ],
     "replacement_effects": [
       {"replace": "Riot", "on": "This"},
@@ -5661,7 +5658,6 @@
         "Triggered": {
           "condition": {
             "when": "DealsDamage",
-            "kind": "Any",
             "source": "This",
             "to": {"Permanent": {"Matching": {"predicate": {"subtype": "Spider"}}}}
           },
@@ -5735,9 +5731,10 @@
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
           "intervening_if": {
-            "if": "PermanentsEnteredThisTurnAtLeast",
-            "predicate": {"card_type": "Creature"},
-            "count": 2
+            "if": "Compare",
+            "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Creature"}},
+            "op": "Ge",
+            "right": 2
           },
           "program": [{"effect": "DrawCards", "count": 1}, {"effect": "GainLife", "amount": 2}]
         }
@@ -5878,13 +5875,7 @@
       },
       {
         "Triggered": {
-          "condition": {
-            "when": "DealsDamage",
-            "kind": "Any",
-            "source": "This",
-            "to": "Any",
-            "min_amount": 4
-          },
+          "condition": {"when": "DealsDamage", "source": "This", "to": "Any", "min_amount": 4},
           "program": [
             {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
             {
@@ -6065,7 +6056,7 @@
             "modification": {
               "GrantTriggered": {
                 "Triggered": {
-                  "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+                  "condition": {"when": "IsDealtDamage", "subject": "This"},
                   "program": [
                     {
                       "effect": "PutCounters",
@@ -6095,8 +6086,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]
@@ -6235,8 +6226,8 @@
           "condition": {"when": "Casts", "who": "You", "predicate": {"min_mana_value": 4}},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
                   {
@@ -6294,8 +6285,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -6565,7 +6556,9 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"YouCastSpell": {"card_type": "Creature"}},
+              "event": {
+                "Whenever": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}}
+              },
               "frequency": "Once",
               "expiry": "ThisTurn",
               "program": [
@@ -6586,7 +6579,7 @@
           "program": [
             {
               "effect": "ChooseValue",
-              "kind": "CardName",
+              "kind": {"CardName": {}},
               "effects": [
                 {
                   "effect": "CreateDelayedTrigger",
@@ -6645,7 +6638,7 @@
             {
               "effect": "EachPlayerMay",
               "effects": [
-                {"effect": "Discard", "what": {"Players": "Accepting"}},
+                {"effect": "Discard", "who": "Accepting"},
                 {"effect": "LoseLife", "player": "Declining", "amount": 3}
               ]
             }
@@ -6928,7 +6921,7 @@
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
           "program": [
-            {"effect": "Discard", "what": {"Players": "You"}},
+            {"effect": "Discard"},
             {"effect": "CreateToken", "token": "token.treasure", "count": 1}
           ]
         }
@@ -6956,8 +6949,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -7011,8 +7004,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}]

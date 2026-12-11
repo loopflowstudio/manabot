@@ -388,6 +388,7 @@ fn felidar_retreat_grants_vigilance_without_counters_but_not_to_a_late_creature(
     s.game_mut().state[source]
         .replacement_effects
         .push(ReplacementEffect::ModifyCounters {
+            controlled_by: managym::state::ability::Actor::You,
             effects_only: true,
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: CardPredicate {
@@ -493,7 +494,8 @@ fn gnarlid_colony_copies_its_kicker_on_the_stack_but_not_on_the_battlefield() {
         what: ObjectSelector::target(TargetSpec::spell()),
         exceptions: vec![],
         targets: CopyTargets::MayChooseNew,
-    }];
+    }]
+    .into();
     cast_card(&mut s, colony);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     spend_colorless(&mut s);

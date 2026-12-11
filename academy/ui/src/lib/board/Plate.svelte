@@ -39,15 +39,16 @@
 
   let { drop = false, player, name, definitionNames, caption, offers, live, damage = 0, stopLifeDelta = 0, choosing = false, handToggle = null, pointed = false, compact = false, side, onactivate, onzone, ondeck, deckOpen = false }: Props = $props();
 
-  const hand = $derived(player.zone_counts.HAND ?? player.hand.length + (player.hand_hidden_count ?? 0));
   // The hand's cards are on the board's edge ribbon; the plate counts them.
-  type ZoneRow = { key: 'Hand' | 'Library'; count: number; cards: null } | { key: ListedZone; count: number; cards: CardState[] };
+  type ZoneRow = { count: number | undefined } & (
+    { key: 'Hand' | 'Library'; cards: null } | { key: ListedZone; cards: CardState[] }
+  );
   const zones = $derived<ZoneRow[]>([
-    { key: 'Hand', count: hand, cards: null },
-    { key: 'Library', count: player.library_count, cards: null },
-    { key: 'Graveyard', count: Math.max(player.zone_counts.GRAVEYARD ?? 0, player.graveyard.length), cards: zoneCards(player, 'Graveyard') },
+    { key: 'Hand', count: player.zone_counts.HAND, cards: null },
+    { key: 'Library', count: player.zone_counts.LIBRARY, cards: null },
+    { key: 'Graveyard', count: player.zone_counts.GRAVEYARD, cards: zoneCards(player, 'Graveyard') },
     ...(player.command?.length ? [{ key: 'Emblems' as const, count: player.command.length, cards: zoneCards(player, 'Emblems') }] : []),
-    { key: 'Exile', count: Math.max(player.zone_counts.EXILE ?? 0, player.exile.length), cards: zoneCards(player, 'Exile') },
+    { key: 'Exile', count: player.zone_counts.EXILE, cards: zoneCards(player, 'Exile') },
   ]);
   const knownHand = $derived(Object.entries(player.known_hand ?? {}).flatMap(([id, count]) =>
     definitionNames?.[id] && count > 0 ? [`${count} × ${definitionNames[id]}`] : []));
@@ -72,6 +73,11 @@
   const statuses = $derived(Object.entries(effectStatuses)
     .filter(([modification]) => player.effects?.some(effect => effect.modification === modification))
     .map(([, status]) => status));
+  /** A player's protection is a granted static, described as "You: protection from …". */
+  const protections = $derived([...new Set((player.effects ?? []).flatMap(effect => {
+    const quality = effect.modification === 'GrantStatic' && effect.description?.match(/^You: (protection from .*)/)?.[1];
+    return quality ? [quality.charAt(0).toUpperCase() + quality.slice(1)] : [];
+  }))]);
   /** Stacked grants (two Don & Raph triggers) share one line with a count. */
   const grantStatuses = $derived.by(() => {
     const counts = new Map<string, number>();
@@ -82,7 +88,7 @@
     }
     return [...counts].map(([status, count]) => (count > 1 ? `${status} ×${count}` : status));
   });
-  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...grantStatuses]
+  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...protections, ...grantStatuses]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -107,26 +113,27 @@
     {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
     {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
-    {#each [...statuses, ...grantStatuses] as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each [...statuses, ...protections, ...grantStatuses] as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
   </button>
   <ul class="zones">
     {#each zones as zone (zone.key)}
+      {@const zoneLabel = zone.count == null ? zone.key : `${zone.key}: ${zone.count}`}
       <li data-graveyard-side={zone.key === 'Graveyard' ? side : undefined}>
         {#if zone.cards && zone.cards.length}
           {@const key = zone.key}
           <button type="button" class="zone-open" onclick={event => onzone(key, event.currentTarget)}
-            aria-label={`${zone.key}: ${zone.count}. Show cards`}>
+            aria-label={`${zoneLabel}. Show cards`}>
             <span>{zone.key}</span><b>{zone.count}</b>
           </button>
         {:else if zone.key === 'Hand' && handToggle}
           <button type="button" class="zone-open" aria-pressed={handToggle.out} onclick={handToggle.ontoggle}
-            data-testid="hand-toggle" aria-label={`Hand: ${zone.count}. ${handToggle.out ? 'Tuck hand' : 'Show hand'}`}>
+            data-testid="hand-toggle" aria-label={`${zoneLabel}. ${handToggle.out ? 'Tuck hand' : 'Show hand'}`}>
             <span>{handToggle.out ? 'Tuck hand' : 'Show hand'}</span><b>{zone.count}</b>
           </button>
         {:else if zone.key === 'Library' && ondeck}
           <button type="button" class="zone-open" aria-pressed={deckOpen} onclick={ondeck}
             data-testid={`plate-deck-toggle-${side}`}
-            aria-label={`${zone.key}: ${zone.count}. Toggle deck tracker`}>
+            aria-label={`${zoneLabel}. Toggle deck tracker`}>
             <span>{zone.key}</span><b>{zone.count}</b>
           </button>
         {:else}

@@ -487,7 +487,7 @@ mod tests {
             .unwrap()
             .into_id();
         let Some(Target::StackSpell(copy)) =
-            game.copy_stack_object(Target::StackSpell(spell), copier)
+            game.copy_stack_object(Target::StackSpell(spell), copier, &[], None)
         else {
             panic!("expected a spell copy");
         };
@@ -649,7 +649,7 @@ mod tests {
         let moves_before = game.card_capture.as_ref().unwrap().moves.len();
         for id in [trigger.id, activation.id] {
             let original = Target::StackAbility(id);
-            let copy = game.copy_stack_object(original, copier).unwrap();
+            let copy = game.copy_stack_object(original, copier, &[], None).unwrap();
             assert!(matches!(copy, Target::StackAbility(_)));
             assert_ne!(copy, original);
             assert_eq!(game.state.stack_objects.last().unwrap().as_target(), copy);

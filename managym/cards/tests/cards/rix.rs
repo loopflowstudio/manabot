@@ -18,7 +18,7 @@ fn fanatical_firebrand_taps_and_sacrifices_itself_for_one_damage() {
     s.game_mut().state.permanents[firebrand]
         .as_mut()
         .unwrap()
-        .summoning_sick = true;
+        .without_continuous_control = true;
     let firebrand_card = card_of(&s, firebrand);
     activate(&mut s, firebrand, 0);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
@@ -187,7 +187,7 @@ fn etali_casts_exiled_spells_in_either_order_or_stops() {
         s.game_mut().state.permanents[etali]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         let dragon = pin_top(&mut s, &["Twinmaw Stormbrood"])[0];
         let ogre = library_card(&s, 1, "Gray Ogre");
         s.game_mut()

@@ -77,12 +77,13 @@ export function perspectiveLabel(seat: 0 | 1, name: string, deck: string | null,
   return deck ? `${base} · ${deck}` : base;
 }
 
-/** The address's `near` value, or the recording's natural seat: chooser when swapped, else the person, else Seat 1. */
-export function perspectiveOf(near: string | null, index: Pick<RecordingIndex, 'players' | 'seat_swaps'>): Perspective {
+/** The address's `near` value, or the recording's natural seat. */
+export function perspectiveOf(near: string | null, index: Pick<RecordingIndex, 'players' | 'seat_swaps' | 'starting_human_seat'>): Perspective {
   if (near === '0' || near === '1') return Number(near) as 0 | 1;
   if (near === 'chooser') return 'chooser';
   if (index.seat_swaps?.length) return 'chooser';
-  return index.players.find(player => player.kind === 'human')?.seat === 1 ? 1 : 0;
+  const seat = index.starting_human_seat ?? index.players.find(player => player.kind === 'human')?.seat;
+  return seat === 1 ? 1 : 0;
 }
 
 /** The seat drawn at the bottom at `selected`: a chooser stays at the bottom through its consequences. */

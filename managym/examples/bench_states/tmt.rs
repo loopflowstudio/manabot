@@ -130,7 +130,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             ("tmt-weirdness-combat", BEAR) => {
                 p.change_counters(CounterKind::PlusOnePlusOne, 3 * index as i32 + 1);
             }
-            ("tmt-weirdness-combat", BFF | WEIRDNESS) => p.summoning_sick = true,
+            ("tmt-weirdness-combat", BFF | WEIRDNESS) => p.without_continuous_control = true,
             // Pet powers 1,3,5,…; Bear powers 3,5,7,…: Bear j blocks Pet i only when j < i.
             ("tmt-prehistoric-pet-skulk", "Prehistoric Pet") => {
                 p.change_counters(CounterKind::PlusOnePlusOne, 2 * index as i32);

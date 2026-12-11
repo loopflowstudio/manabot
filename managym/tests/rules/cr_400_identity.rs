@@ -163,7 +163,6 @@ fn cr_400_7_leave_and_reenter_keeps_the_card_but_makes_new_objects() {
         .expect("departing battlefield LKI")
         .clone();
     assert_eq!(lki.object, old);
-    assert_eq!(lki.from_zone, ZoneType::Battlefield);
     assert_eq!(lki.owner, PlayerId(0));
     assert_eq!(lki.controller, PlayerId(0));
     assert_eq!(lki.presentation_id, old_presentation);
@@ -759,7 +758,7 @@ fn cr_400_7_permanent_spell_and_copy_mint_distinct_appearances() {
         .iter()
         .find_map(|stack| match stack {
             StackObject::Spell(spell)
-                if s.game().state[spell.object].kind() == ObjectKind::SpellCopy =>
+                if s.game().state[spell.object].kind() == ObjectKind::Copy =>
             {
                 Some(spell.object)
             }

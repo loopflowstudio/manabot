@@ -1168,11 +1168,15 @@ fn observed_predicate_atoms(
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
         discarded_this_turn,
+        warped,
         subtypes_any,
         colors_any,
+        min_colors,
         has_mana_symbol,
+        has_x_in_mana_cost,
         no_abilities,
-        has_flashback,
+        play_keyword,
+        cast_with,
         even_mana_value,
         supertype,
         any_of: _,
@@ -1194,18 +1198,23 @@ fn observed_predicate_atoms(
         max_power,
         min_mana_value,
         max_mana_value,
+        max_power_plus_toughness,
     } = rule;
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
         || *modified
+        || max_power_plus_toughness.is_some()
         || *attacking_alone
         || source_relation.is_some()
         || subtype.is_some()
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
+        || min_colors.is_some()
         || has_mana_symbol.is_some()
+        || *has_x_in_mana_cost
         || *no_abilities
-        || *has_flashback
+        || play_keyword.is_some()
+        || cast_with.is_some()
         || !counters.is_unconstrained()
         || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);
@@ -1236,6 +1245,7 @@ fn observed_predicate_atoms(
             && !entered_this_turn
             && !from_battlefield_this_turn
             && !put_into_graveyard_this_turn
+            && !warped
             && supertype.is_none()
             && min_power.is_none()
             && max_power.is_none()
@@ -1258,7 +1268,7 @@ fn observed_predicate_atoms(
     if !min_power.is_none_or(|n| p.power >= n)
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
-        || !max_toughness.is_none_or(|n| p.toughness <= n)
+        || !max_toughness.is_none_or(|n| p.toughness <= i32::from(n))
         || (*toughness_greater_than_power && p.toughness <= p.power)
         || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)
@@ -1271,6 +1281,7 @@ fn observed_predicate_atoms(
         || *from_battlefield_this_turn
         || *put_into_graveyard_this_turn
         || *discarded_this_turn
+        || *warped
         || !rule.accepts_name(&p.characteristics.name)
     {
         return Some(false);

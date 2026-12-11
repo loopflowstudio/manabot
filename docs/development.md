@@ -528,21 +528,34 @@ or set pastes the guard's per-`(set, mechanic)` count table
 (`total / tested / ignored / needs / out-of-scope`) and lists any divergences
 fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
 
-**Limited collation closure.** Complete these steps on the closing PR.
+**Limited closure.** Complete these steps on the closing PR.
 
 1. Generate `managym/cards/src/collation/<set>.json` with
    `scripts/cards/refresh_collation.py` and register it in `SOURCES` in
-   `managym/cards/src/collation.rs`.
+   `managym/cards/src/collation.rs`. A set MTGJSON gives no Arena booster
+   follows the [paper-booster fallback](../managym/cards/tests/cards/README.md#booster-collation).
 2. Remove the host's `SHEETS` entries and split sheet TSVs. Run
    `uv run python scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>`
    to generate its booster worklist and
    `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`
    to remove the host from uncollated booster membership in the printing records.
-3. Run `uv run python scripts/cards/coverage.py report --set <set> --close <set>`.
-   An exit code of 0 clears the collation gates. Add the set to
-   `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and `CLOSED_COLLATIONS`
-   in `managym/cards/tests/cards/scryfall.rs` to enforce them on future runs.
-4. Compare the set against 17Lands unopened packs with
+3. Freeze and publish the set's 17Lands PremierDraft trophy-deck and pool corpus
+   with `doppler run -p manabot -c prd -- uv run --extra artifacts python scripts/cards/refresh_trophy_corpus.py --set <set>`
+   (pass `--no-publish` for an offline check, or `--cards-only` to regenerate
+   the distinct pool card list for an already-frozen corpus). Commit both
+   `experiments/data.manifest.json` and
+   `tests/fixtures/trophy_pool_cards/<set>.json`, and record the trophy,
+   eligible, and playable/total pool counts in the PR.
+   [Trophy corpora](../managym/cards/tests/cards/README.md#trophy-corpora)
+4. Run `uv run python scripts/cards/coverage.py report --set <set> --close <set>`.
+   An exit code of 0 clears the collation gate and the offline trophy-corpus
+   gate (manifest presence, `pools_sha256` match, and 100% playability of every
+   card in `tests/fixtures/trophy_pool_cards/<set>.json`). Add the set to
+   `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and
+   `CLOSED_COLLATIONS` in `managym/cards/tests/cards/scryfall.rs`.
+   `tests/infra/test_card_coverage_audit.py` enforces this gate offline in CI
+   for every closed set.
+5. Compare the set against 17Lands unopened packs with
    `uv run python -m scripts.cards.validate_collation --table --set <set>`
    and paste the table in the PR. `tests/training/test_pack_collation.py`
    checks the comparison against the accepted tolerances.
@@ -690,8 +703,8 @@ neither skipped nor succeeded.
 | `scripts/play`, `scripts/play.py`, `tests/academy/test_play_launcher.py`, `scripts/verify-clean-machine` | Python unit, protocol, clean-machine |
 | `tests/academy/test_clean_machine_verifier.py` | Python unit, clean-machine |
 | `manabot/env/`, world and flat-search/structured-action modules | Integration, Academy integration, protocol, UI |
-| `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
-| `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
+| `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, other `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
+| `manabot/infra/`, `tests/infra/test_external_consumer.py`, `tests/fixtures/trophy_pool_cards/`, `experiments/data.manifest.json` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
 | `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml`, `macos-nightly.yml`, `baseline.yml` | Python unit |
 | `manabot-integration.yml` | Python unit, integration |
@@ -862,8 +875,11 @@ their own and compares a change with the reference commit named in
   even when the winner and simulation count stay the same.
 - `managym/examples/bench_steps.rs`: headless steps per second, 512 seeded
   games of the same matchup with both seats uniformly random over the legal
-  actions and native trivial-decision skipping. Budget lines: steps per
-  second, step count and the digest over every decision.
+  actions and native trivial-decision skipping. One untimed warmup game runs
+  first, keeping process-wide cache initialization out of the timer, the
+  `--features benchmark` counters and `--tail-samples`; whole-process counters
+  such as `/usr/bin/time -l` still include it. Budget lines: steps per second,
+  step count and the digest over every decision.
 
 GitHub-hosted `ubuntu-24.04` runners land on different CPU generations, and
 the same engine measured 6.8k steps/s on an AMD EPYC 7763 and 10.3k on an
@@ -1648,9 +1664,9 @@ Keep the default `bench_steps` (512 curated games) and `bench_search` (seeds
 runs the overlapping-anthem fixture on its own. Search receipts retain every
 reply sample, legal-action count, simulation/cap count and the full BLAKE3 score
 digest beside the budget's historical 64-bit digest. `bench_steps --tail-samples`
-and the dependency fixture retain the first 128 step durations in execution
-order: sample maxima, not population percentiles. The default Engine Budget path
-is unchanged.
+and the dependency fixture retain the first 128 timed step durations in
+execution order: sample maxima, not population percentiles. The default Engine
+Budget path is unchanged.
 
 **Dependency fixture.** For a genuine same-layer dependency:
 

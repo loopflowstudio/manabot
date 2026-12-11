@@ -5,7 +5,7 @@ use super::history_reads::PlayerHistoryFact;
 use crate::state::permanent::Designation;
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
+use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::{
     agent::action::AgentError,
     cards::content_pack::default_content_pack,
@@ -18,25 +18,28 @@ use crate::{
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, PendingEvent,
-            ProposedEvent, ZoneEntry,
+            ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, LayerBoard},
-        trigger::{DelayedTrigger, DelayedTriggerEvent, ExileLink},
+        trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        ability::{DayNight, LibraryEnd},
+        ability::{
+            CastFrom, CastWindow, DayNight, Effect, LibraryEnd, ObjectSelector, PaymentCost,
+        },
         card::{
             CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             TransformAction,
         },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
-            CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
-            TransformingFaces,
+            AbilitySource, CardId, Object, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId,
+            Target, TransformingFaces,
         },
+        mana::ManaCost,
         payment::{How, Toward},
         permanent::CounterKind,
-        permanent::EntryChoice,
+        permanent::ValueChoice,
         permanent::{Permanent, SpellEntry},
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::{CopiableSpell, Departed, SpellLki, SpellOnStack, StackObject},
@@ -73,14 +76,14 @@ impl ZoneEntry {
         object: &Object,
         controller: PlayerId,
         entry_turn: u32,
-        summoning_sick: bool,
+        without_continuous_control: bool,
     ) -> Permanent {
         let mut permanent = Permanent::new(id, object_id, object);
         permanent.chosen = self.chosen.map(std::sync::Arc::new);
-        permanent.manifested = self.face == EntryFace::Manifested;
+        permanent.entered_face_down = self.face == EntryFace::Manifested;
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
-        permanent.summoning_sick = summoning_sick;
+        permanent.without_continuous_control = without_continuous_control;
         permanent.spell_entry = self.spell;
         permanent.tapped = self.tapped;
         permanent.counters = self.counters;
@@ -235,14 +238,18 @@ impl Game {
             .filter(move |object| *object != source && self.state[*object].owner == player)
     }
 
-    pub(crate) fn sacrifice_candidates<'a>(
+    /// Permanents `player` controls that a cost taking them `how` (sacrificed,
+    /// returned or tapped) may pick.
+    pub(crate) fn cost_candidates<'a>(
         &'a self,
         player: PlayerId,
+        how: How,
         predicate: &'a CardPredicate,
         asker: Asker<'a>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         self.iter_battlefield_permanents(player)
             .filter(move |&id| self.permanent_matches_predicate(id, predicate, asker))
+            .filter(move |&id| how != How::Sacrificed || self.can_be_sacrificed(id))
     }
 
     /// Zone inspection never reveals a library's order. All consumers use
@@ -525,10 +532,68 @@ impl Game {
     /// the turn-based draw (CR 504.1) and draws outside a resolution.
     pub(super) fn run_draws(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
         let mut frame = EffectFrame::new(player, Vec::new());
-        let start = self.cards_drawn_by_seat();
-        frame.batch = Some(self.draw_batch(&frame, vec![player; amount].into(), start, draw_step));
+        frame.batch = Some(self.draw_instruction(&frame, [(player, amount)], draw_step));
         frame.completion = FrameCompletion::Continue;
         self.run_frame(frame);
+    }
+
+    /// CR 702.94a: as `player` draws `card`, the first card they've drawn
+    /// this turn, each miracle it has lets them reveal it. The reveal's linked
+    /// trigger then offers the cast at that miracle's cost. The returned frame
+    /// asks before any further draw.
+    pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<EffectFrame> {
+        if !self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle) {
+            return None;
+        }
+        let mut reveals = Vec::new();
+        self.for_each_functioning_static(Some(player), |source, ability| {
+            if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
+                if self.object_matches_predicate(card, predicate, Asker::Source(source.object)) {
+                    let cast = CastWindow {
+                        cost: PlayCost::Miracle(cost.clone()),
+                        ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
+                    };
+                    reveals.push(Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::default()),
+                        if_paid: vec![
+                            Effect::Reveal {
+                                what: ObjectSelector::This,
+                            },
+                            Effect::WhenYouDo {
+                                x: None,
+                                program: vec![Effect::MayCast(cast)].into(),
+                            },
+                        ],
+                        if_declined: Vec::new(),
+                    });
+                }
+            }
+        });
+        if reveals.is_empty() {
+            return None;
+        }
+        let mut frame = EffectFrame::new(player, reveals);
+        frame.source_identity = Some(AbilitySource::exact(card));
+        Some(frame)
+    }
+
+    /// CR 101.2, 121.3: whether `player` can draw at all.
+    pub(crate) fn can_draw_cards(&self, player: PlayerId) -> bool {
+        !self.player_has(player, &Modification::CantDraw)
+    }
+
+    /// An instruction for each player to draw some number of cards, replaced
+    /// as a whole before its first draw is proposed (CR 121.2a).
+    pub(super) fn draw_instruction(
+        &self,
+        frame: &EffectFrame,
+        instruction: impl IntoIterator<Item = (PlayerId, usize)>,
+        draw_step: bool,
+    ) -> EventBatch {
+        let already = frame.applied_replacements.as_deref().map_or(&[][..], |a| a);
+        let (owed, applied) = self.instructed_draws(instruction, already);
+        let start = self.cards_drawn_by_seat();
+        self.draw_batch(frame, owed, start, applied, draw_step)
     }
 
     /// The next of `owed` draws, one proposal per batch so each draw sees the
@@ -539,14 +604,42 @@ impl Game {
     pub(crate) fn draw_batch(
         &self,
         frame: &EffectFrame,
-        mut owed: VecDeque<PlayerId>,
+        mut owed: VecDeque<(PlayerId, usize)>,
         start: [u32; 2],
+        applied: Vec<(PlayerId, ReplacementId)>,
         draw_step: bool,
     ) -> EventBatch {
-        let next = owed
-            .pop_front()
-            .map(|player| ProposedEvent::Draw { player, draw_step });
-        self.event_with_inherited_replacements(frame, EventBinding::Draw { owed, start }, next)
+        let next = loop {
+            let Some((player, count)) = owed.pop_front() else {
+                break None;
+            };
+            // CR 121.3, 614.17c: a prohibited draw is never proposed, so it
+            // can't be replaced or lose the game from an empty library.
+            if count == 0 || !self.can_draw_cards(player) {
+                continue;
+            }
+            if count > 1 {
+                owed.push_front((player, count - 1));
+            }
+            break Some(ProposedEvent::Draw { player, draw_step });
+        };
+        let instructed: Vec<_> = applied
+            .iter()
+            .filter(|(drawer, _)| {
+                matches!(&next, Some(ProposedEvent::Draw { player, .. }) if player == drawer)
+            })
+            .map(|(_, identity)| *identity)
+            .collect();
+        let binding = EventBinding::Draw {
+            owed,
+            start,
+            applied,
+        };
+        let mut batch = self.event_with_inherited_replacements(frame, binding, next);
+        if let Some(event) = batch.events.first_mut() {
+            event.applied.extend(instructed);
+        }
+        batch
     }
 
     /// Each seat's cards drawn this turn, where a draw instruction starts
@@ -859,7 +952,7 @@ impl Game {
         let (source, controller) = (permanent.object, permanent.controller);
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         let record = |modification| ContinuousEffect {
             timestamp,
             source: None,
@@ -1112,6 +1205,8 @@ impl Game {
             kicked: cast.kicked,
             x: cast.x,
             replicate: cast.replicate,
+            casualty: Vec::new(),
+            conspire: cast.conspire,
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,
@@ -1434,18 +1529,18 @@ impl Game {
         controller: PlayerId,
         entry: ZoneEntry,
         entry_turn: u32,
-        summoning_sick: bool,
+        without_continuous_control: bool,
     ) -> PermanentId {
         let id = PermanentId(self.state.permanents.len());
         let target = entry.attack_target;
-        let timestamp = self.state.id_gen_mut().next_id();
+        let public_id = self.state.id_gen_mut().next_id();
         let permanent = entry.permanent(
-            timestamp,
+            public_id,
             object,
             &self.state[object],
             controller,
             entry_turn,
-            summoning_sick,
+            without_continuous_control,
         );
         self.state.permanents.push(Some(permanent));
         self.state.object_to_permanent[object.slot()] = Some(id);
@@ -1473,7 +1568,7 @@ impl Game {
         to_zone: ZoneType,
         mut entry: ZoneEntry,
         shown_printing: Option<CardDefId>,
-        departing_lki: Option<ObjectLki>,
+        departing_lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> Option<Transition> {
         let prior_object = prior.id();
@@ -1488,6 +1583,7 @@ impl Game {
         let object = self.state.entry_object(prior_object);
         let owner = object.owner;
         let definition = object.definition_id;
+        let is_card = object.is_card();
         let public_source = old_zone.is_some_and(|zone| {
             zone.is_public()
                 && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
@@ -1501,6 +1597,26 @@ impl Game {
                     .cards_from_library_to_graveyard,
                 1,
             );
+        }
+        if is_card && old_zone.is_some_and(|zone| zone != to_zone) {
+            if old_zone == Some(ZoneType::Graveyard) {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::CardsLeftGraveyard)
+                        .cards_left_graveyard,
+                    1,
+                );
+            }
+            if to_zone == ZoneType::Exile {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::CardsPutIntoExile)
+                        .cards_put_into_exile,
+                    1,
+                );
+            }
         }
         let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
         let holder = match (to_zone, entry.controller) {
@@ -1647,13 +1763,18 @@ impl Game {
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
             let entry_modifications = entry.entry_modifications.take();
-            // CR 400.7a: keywords an effect gave a permanent spell stay on
+            // CR 400.7a: abilities an effect gave a permanent spell stay on
             // the permanent it becomes.
             let carried: Vec<ContinuousEffect> = if old_zone == Some(ZoneType::Stack) {
                 self.state
                     .effects
                     .on(prior_object)
-                    .filter(|record| matches!(record.modification, Modification::AddKeywords(_)))
+                    .filter(|record| {
+                        matches!(
+                            record.modification,
+                            Modification::AddKeywords(_) | Modification::GrantTriggered(_)
+                        )
+                    })
                     .map(|record| ContinuousEffect {
                         affected: Affected::Object(object_id),
                         ..record.clone()
@@ -1679,12 +1800,8 @@ impl Game {
             for exiled_object in linked_exiles {
                 if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
                     let ability_set = self.linked_to_printed(object_id).set;
-                    self.state.exile_links_mut().push(ExileLink {
-                        source: object_id,
-                        ability_set,
-                        exiled_object,
-                        return_to: None,
-                    });
+                    self.state
+                        .link_exile(object_id, ability_set, exiled_object, None);
                 }
             }
             self.push_effects(carried);
@@ -1748,7 +1865,7 @@ impl Game {
         if let Some(departed) = departed {
             if old_zone == Some(ZoneType::Battlefield) {
                 self.handle_leaves_battlefield(departed, to_zone, followups);
-            } else if old_zone == Some(ZoneType::Stack)
+            } else if matches!(old_zone, Some(ZoneType::Stack | ZoneType::Graveyard))
                 && self.state.effects.on(departed.id()).next().is_some()
             {
                 self.end_effects_on(departed.id());
@@ -1895,7 +2012,7 @@ impl Game {
                     self.create_emblem(&emblem, controller);
                 }
                 TransformAction::ChooseOpponent => {
-                    let opponent = EntryChoice::Opponent(self.next_player(controller));
+                    let opponent = ValueChoice::Opponent(self.next_player(controller));
                     if let Some(permanent) = self.state.permanents[id].as_mut() {
                         permanent.chosen = Some(Arc::new(opponent));
                     }
@@ -1912,7 +2029,7 @@ impl Game {
         };
         let mut chosen = match permanent.chosen.as_deref() {
             None => Vec::new(),
-            Some(EntryChoice::Objects(chosen)) => chosen.clone(),
+            Some(ValueChoice::Objects(chosen)) => chosen.clone(),
             Some(_) => return,
         };
         let before = chosen.len();
@@ -1923,7 +2040,7 @@ impl Game {
         }
         if chosen.len() > before {
             if let Some(permanent) = self.state.permanents[id].as_mut() {
-                permanent.chosen = Some(Arc::new(EntryChoice::Objects(chosen)));
+                permanent.chosen = Some(Arc::new(ValueChoice::Objects(chosen)));
             }
         }
     }
@@ -1937,7 +2054,7 @@ impl Game {
             .and_then(|id| self.state.permanents[id].as_ref())
             .and_then(|permanent| permanent.chosen.as_deref())
         {
-            Some(EntryChoice::Objects(chosen)) => chosen,
+            Some(ValueChoice::Objects(chosen)) => chosen,
             _ => &[],
         }
     }
@@ -1972,7 +2089,7 @@ impl Game {
         permanent.control_differs_from_entry = controller != permanent.entry_controller();
         let from = permanent.controller;
         permanent.controller = controller;
-        permanent.summoning_sick = true;
+        permanent.without_continuous_control = true;
         state.place_object(object_id, controller, ZoneType::Battlefield);
         for record in &mut state.cast_permissions.face_down {
             if let Some(FaceDownViewer::Source { source, viewers }) = &mut record.viewer {
@@ -2010,7 +2127,7 @@ impl Game {
     /// Retire the battlefield row while preserving its exact identity for
     /// abilities that still refer to it. Return the other component of a meld
     /// so the caller can place both physical cards.
-    pub(super) fn retire_permanent(&mut self, mut lki: ObjectLki) -> Option<LatestAppearance> {
+    pub(super) fn retire_permanent(&mut self, mut lki: PermanentLki) -> Option<LatestAppearance> {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
         self.state.object_to_permanent[lki.object.slot()] = None;
@@ -2184,6 +2301,7 @@ impl Game {
             controller: spell.controller,
             profile: spell.profile,
             mana_value: object.mana_value_with_x(spell.x),
+            x: spell.x,
             cast_from: spell.cast_from,
             spent: spell.spent.clone(),
             colors: object.colors(),

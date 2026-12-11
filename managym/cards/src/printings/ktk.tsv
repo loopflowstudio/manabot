@@ -9,3 +9,6 @@ ktk.swiftwater_cliffs	2f4ad084-2062-44c0-9975-15f100204531	40k blb c15 c16 c17 c
 ktk.thornwood_falls	ec96cde2-f1e6-495c-94e2-3e8ae79e556c	40k c15 c16 c18 c19 cmr dft dsc eld ema fdn frf iko ltc m20 m21 m3c mom neo plst tdm	dft ema frf iko ktk m20 m21 mom neo tdm
 ktk.tranquil_cove	5d641bf6-0f93-4189-8dc1-ec7ea446dade	40k c18 c19 ddq dft ema fdn frf iko khc ltc m20 m21 mom neo scd tdm	dft ema frf iko ktk m20 m21 mom neo tdm
 ktk.wind_scarred_crag	b0af0c54-2a59-4075-8543-d41ff20c4c87	c15 c17 c19 cm2 cmr dft eld ema fdn frf iko ltc m20 m21 mom neo tdm	dft ema frf iko ktk m20 m21 mom neo tdm
+ktk.frontier_bivouac	e4cf6c2f-0f1e-4980-9ef9-e4eabcae42a9	40k c16 c17 c20 cmm dmc drc ecc moc plst tdm who	ktk tdm
+ktk.opulent_palace	f9e7e855-1e3b-42d3-91b0-64ba8b5b8982	c16 c17 c19 c20 cm2 cmm dmc ecc otc pip plst tdm	ktk tdm
+ktk.sandsteppe_citadel	544dbabd-cbfc-40da-a5ba-2fea9cddb453	c16 c17 c20 cm2 cmm cp3 dmc ecc ltc onc plst prm tdm	ktk tdm

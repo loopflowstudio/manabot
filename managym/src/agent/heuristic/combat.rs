@@ -98,14 +98,17 @@ impl<'a> Fighter<'a> {
             .iter()
             .filter_map(|name| SourceQuality::from_wire_name(name))
             .any(|quality| {
-                matches_source_quality(quality, source.colors, has_type, |name| {
-                    has_subtype(body, name)
-                })
+                // Every fight weighed here is between opposing creatures.
+                quality == SourceQuality::Opponents
+                    || matches_source_quality(quality, source.colors, has_type, |name| {
+                        has_subtype(body, name)
+                    })
             })
     }
 
     fn can_block(self, attacker: Self) -> bool {
-        !attacker.body.cant_be_blocked_this_turn
+        !self.keyword(Keyword::Decayed)
+            && !attacker.body.cant_be_blocked_this_turn
             && !attacker.protected_from(self)
             && (!attacker.body.keywords.has(Keyword::Flying)
                 || self.body.keywords.has(Keyword::Flying)

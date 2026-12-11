@@ -16,14 +16,10 @@ fn predicate(event: &DelayedTriggerEvent) -> Result<Program, SceneReadError> {
             return Ok(vec![EventWord::DiesOrIsExiled.word()]);
         }
         DelayedTriggerEvent::Leaves { .. } => DelayedEvent::Dies,
-        DelayedTriggerEvent::CreatureDies => DelayedEvent::CreatureDies,
-        DelayedTriggerEvent::EndStep { your_turn } => DelayedEvent::EndStep {
-            your_turn: *your_turn,
-        },
-        DelayedTriggerEvent::Upkeep => DelayedEvent::Upkeep,
-        DelayedTriggerEvent::YouCastSpell(filter) => DelayedEvent::YouCastSpell(filter.clone()),
-        DelayedTriggerEvent::TappedForMana(filter) => DelayedEvent::TappedForMana(filter.clone()),
         DelayedTriggerEvent::Whenever(condition) => DelayedEvent::Whenever(condition.clone()),
+        DelayedTriggerEvent::OnTurn { condition, .. } => {
+            DelayedEvent::OnYourNextTurn(condition.clone())
+        }
     };
     program(&printed)
 }

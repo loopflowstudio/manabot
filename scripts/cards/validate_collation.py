@@ -26,8 +26,10 @@ import sys
 
 if __package__:
     from .limited_sheets import bonus_cards, collated_sets, load_collation
+    from .seventeen_lands import CARD_NAMES
 else:
     from limited_sheets import bonus_cards, collated_sets, load_collation
+    from seventeen_lands import CARD_NAMES
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/17lands"
@@ -52,10 +54,6 @@ FILTERS = {
 DEFAULT_FILTER = {"pack_numbers": [0], "pick_number": 0}
 
 
-# 17Lands writes non-ASCII card names with `?`.
-SOURCE_NAMES = {"Bespoke B?": "Bespoke Bō"}
-
-
 def pack_filter(code: str) -> dict:
     return FILTERS.get(code, DEFAULT_FILTER)
 
@@ -67,7 +65,7 @@ def source_url(code: str) -> str:
 
 def canonical_names(collation: dict) -> dict[str, str]:
     """17Lands column name to collation card name, where they differ."""
-    return SOURCE_NAMES | {
+    return CARD_NAMES | {
         card["arena_name"]: card["name"]
         for card in collation["cards"]
         if "arena_name" in card
@@ -87,11 +85,17 @@ def mythic_rate_counts(summary: dict) -> tuple[int, int]:
 
 
 def proportion_z(k_a: int, n_a: int, k_b: int, n_b: int) -> float:
+    """Two-sample z for copies per pack.
+
+    Above one copy per pack (a guaranteed bonus slot) the whole copies are
+    certain, so only the fractional part varies.
+    """
     if not n_a or not n_b:
         return 0.0
     p_a, p_b = k_a / n_a, k_b / n_b
     pooled = (k_a + k_b) / (n_a + n_b)
-    se = math.sqrt(pooled * (1 - pooled) * (1 / n_a + 1 / n_b))
+    spread = (pooled % 1) * (1 - pooled % 1)
+    se = math.sqrt(spread * (1 / n_a + 1 / n_b))
     return (p_a - p_b) / se if se else 0.0
 
 
@@ -199,7 +203,7 @@ def read_unopened_packs(code: str, limit: int = PACKS) -> list[dict[str, int]]:
 
 
 def refresh(codes: list[str] | None = None) -> None:
-    """Rewrite the fixture's samples for `codes`, or for every set."""
+    """Rewrite the fixture; ``codes`` replaces only those sets' samples."""
     sets = json.loads(FIXTURE.read_text(encoding="utf-8"))["sets"] if codes else {}
     for code in codes or SETS:
         collation = load_collation(code)
@@ -210,6 +214,7 @@ def refresh(codes: list[str] | None = None) -> None:
             **summarize(packs, cards_by_name(collation)),
         }
         print(f"{code}: {len(packs)} packs", file=sys.stderr)
+    sets = dict(sorted(sets.items()))
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
     FIXTURE.write_text(
         json.dumps(

@@ -1,5 +1,172 @@
 [
   {
+    "key": "tdm.adorned_crocodile",
+    "scryfall_id": "bb13a34b-6ac8-47cb-9e91-47106a585fc1",
+    "name": "Adorned Crocodile",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Crocodile"],
+    "power": 5,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.zombie_druid_2_2_b", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature dies, create a 2/2 black Zombie Druid creature token.\nRenew — {B}, Exile this card from your graveyard: Put a +1/+1 counter on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.agent_of_kotis",
+    "scryfall_id": "812d0462-0158-467f-951d-a7a121188a10",
+    "name": "Agent of Kotis",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{3}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "text_box": "Renew — {3}{U}, Exile this card from your graveyard: Put two +1/+1 counters on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.alchemists_assistant",
+    "scryfall_id": "4d305609-64f8-4f3f-bf67-cd5257f0d01e",
+    "name": "Alchemist's Assistant",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Monkey"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{1}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "lifelink",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "Lifelink\nRenew — {1}{B}, Exile this card from your graveyard: Put a lifelink counter on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.anafenza_unyielding_lineage",
+    "scryfall_id": "29957f49-9a6b-42f6-b2fb-b48f653ab725",
+    "name": "Anafenza, Unyielding Lineage",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash", "first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 2, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFirst strike\nWhenever another nontoken creature you control dies, Anafenza endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.avenger_of_the_fallen",
+    "scryfall_id": "bae9ca3b-cc32-410f-82e9-85cb9c4fa447",
+    "name": "Avenger of the Fallen",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nMobilize X, where X is the number of creature cards in your graveyard. (Whenever this creature attacks, create X tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)"
+  },
+  {
     "key": "tdm.bloomvine_regent",
     "scryfall_id": "10e0a9a3-f63a-4f92-a083-9d181580e498",
     "notes": ["It is a Dragon itself: \"this creature or another Dragon\"."],
@@ -57,6 +224,290 @@
     "text_box": "Flying\nWhenever this creature or another Dragon you control enters, you gain 3 life."
   },
   {
+    "key": "tdm.bone_cairn_butcher",
+    "scryfall_id": "78bf36bc-6702-4c5d-b52d-ab7217cc8787",
+    "name": "Bone-Cairn Butcher",
+    "mana_cost": "{1}{W}{B}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 2,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"token": true, "attacking": true}
+          }
+        },
+        "keywords": ["deathtouch"]
+      }
+    ],
+    "text_box": "Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)\nAttacking tokens you control have deathtouch."
+  },
+  {
+    "key": "tdm.caustic_exhale",
+    "scryfall_id": "488152ce-2048-4ccb-b2d6-b9628958286f",
+    "name": "Caustic Exhale",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1},
+            {"Mana": "{1}"}
+          ]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": -3, "toughness": -3}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold a Dragon or pay {1}. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nTarget creature gets -3/-3 until end of turn."
+  },
+  {
+    "key": "tdm.champion_of_dusan",
+    "scryfall_id": "c51dcdab-38ee-4804-8859-09adc353c182",
+    "name": "Champion of Dusan",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["trample"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{1}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "trample", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Trample\nRenew — {1}{G}, Exile this card from your graveyard: Put a +1/+1 counter and a trample counter on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.channeled_dragonfire",
+    "scryfall_id": "24204881-690c-4043-8771-20cb93385072",
+    "name": "Channeled Dragonfire",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{R}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Channeled Dragonfire deals 2 damage to any target.\nHarmonize {5}{R}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.constrictor_sage",
+    "scryfall_id": "b2f160d7-c832-4b83-8f2e-aaeb190add3f",
+    "name": "Constrictor Sage",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            },
+            {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "card_type": "Creature"
+            }
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nRenew — {2}{U}, Exile this card from your graveyard: Tap target creature an opponent controls and put a stun counter on it. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.cori_mountain_stalwart",
+    "scryfall_id": "b6cbf54e-f30e-4e7b-b17c-217fa424971c",
+    "name": "Cori Mountain Stalwart",
+    "mana_cost": "{1}{W}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flurry — Whenever you cast your second spell each turn, this creature deals 2 damage to each opponent and you gain 2 life."
+  },
+  {
+    "key": "tdm.dalkovan_packbeasts",
+    "scryfall_id": "4df7b253-6107-47d6-b650-cb4d3e0aec6b",
+    "name": "Dalkovan Packbeasts",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Ox"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 3,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nMobilize 3 (Whenever this creature attacks, create three tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)"
+  },
+  {
+    "key": "tdm.descendant_of_storms",
+    "scryfall_id": "f632be90-9e7f-41f8-a52e-a2952354d730",
+    "name": "Descendant of Storms",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}{W}"},
+              "if_paid": [
+                {"effect": "Endure", "what": "This", "count": 1, "token": "token.spirit_x_w"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, you may pay {1}{W}. If you do, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.devoted_duelist",
+    "scryfall_id": "bbf9c673-37b4-48ed-a9ea-13f8e3e6c47b",
+    "name": "Devoted Duelist",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Monk"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Haste\nFlurry — Whenever you cast your second spell each turn, this creature deals 1 damage to each opponent."
+  },
+  {
     "key": "tdm.dirgur_island_dragon",
     "scryfall_id": "b1d21a9a-6b0c-4fbc-a427-81be885d326b",
     "name": "Dirgur Island Dragon",
@@ -85,6 +536,31 @@
       }
     },
     "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
+  },
+  {
+    "key": "tdm.dispelling_exhale",
+    "scryfall_id": "1c9af3f1-711e-42ae-803a-1100eba3fb13",
+    "name": "Dispelling Exhale",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {"Optional": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": "Kicked",
+        "then": [
+          {
+            "effect": "CounterUnlessPays",
+            "what": {"select": "Target", "zones": ["Stack"]},
+            "cost": {"Mana": "{4}"}
+          }
+        ],
+        "otherwise": [{"effect": "CounterUnlessPays", "what": "Target", "cost": {"Mana": "{2}"}}]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may behold a Dragon. (You may choose a Dragon you control or reveal a Dragon card from your hand.)\nCounter target spell unless its controller pays {2}. If a Dragon was beheld, counter that spell unless its controller pays {4} instead."
   },
   {
     "key": "tdm.disruptive_stormbrood",
@@ -136,6 +612,103 @@
     "text_box": "Flying\nWhen this creature enters, destroy up to one target artifact or enchantment."
   },
   {
+    "key": "tdm.dragonback_lancer",
+    "scryfall_id": "0200a8c5-3293-48d0-a523-ba148680f588",
+    "name": "Dragonback Lancer",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nMobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)"
+  },
+  {
+    "key": "tdm.dusyut_earthcarver",
+    "scryfall_id": "b98ecc96-f557-479a-8685-2b5487d5b407",
+    "name": "Dusyut Earthcarver",
+    "mana_cost": "{5}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elephant", "Druid"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 3, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, it endures 3. (Put three +1/+1 counters on it or create a 3/3 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.equilibrium_adept",
+    "scryfall_id": "a4ba6d74-c6be-4a5e-8859-b791bb6b8f51",
+    "name": "Equilibrium Adept",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dog", "Monk"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["double_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card.\nFlurry — Whenever you cast your second spell each turn, this creature gains double strike until end of turn."
+  },
+  {
     "key": "tdm.feral_deathgorger",
     "scryfall_id": "a147b94f-dfcf-44ce-8a73-b2fe6c4efc0e",
     "name": "Feral Deathgorger",
@@ -185,6 +758,330 @@
     "text_box": "Flying, deathtouch\nWhen this creature enters, exile up to two target cards from a single graveyard."
   },
   {
+    "key": "tdm.fortress_kin_guard",
+    "scryfall_id": "b647a018-1d70-43a1-a265-928bcd863689",
+    "name": "Fortress Kin-Guard",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dog", "Soldier"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 1, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.glacial_dragonhunt",
+    "scryfall_id": "95994c88-e404-4a4f-8be6-b99d703d4609",
+    "name": "Glacial Dragonhunt",
+    "mana_cost": "{U}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 1},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "max": 1,
+        "effects": [
+          {"effect": "DiscardCards", "what": "Selected"},
+          {
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch", "none_of": [{"card_type": "Land"}]},
+            "then": [
+              {
+                "effect": "WhenYouDo",
+                "program": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": 3,
+                    "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{U}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Draw a card, then you may discard a card. When you discard a nonland card this way, Glacial Dragonhunt deals 3 damage to target creature.\nHarmonize {4}{U}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.inspirited_vanguard",
+    "scryfall_id": "c642d6ac-f0f0-4b4c-a7ee-50631531f6d1",
+    "name": "Inspirited Vanguard",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 2, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature enters or attacks, it endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.jeskai_devotee",
+    "scryfall_id": "27f31f9c-7149-4608-9b18-b3530a2efd4a",
+    "name": "Jeskai Devotee",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Orc", "Monk"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flurry — Whenever you cast your second spell each turn, this creature gets +1/+1 until end of turn.\n{1}: Add {U}, {R}, or {W}. Activate only once each turn."
+  },
+  {
+    "key": "tdm.kheru_goldkeeper",
+    "scryfall_id": "8d11183a-57f5-4ddb-8a6e-15fff704b114",
+    "name": "Kheru Goldkeeper",
+    "mana_cost": "{1}{U}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "YourTurn",
+            "condition": {"when": "LeavesGraveyard", "whose": "You", "per": "Batch"}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{U}{B}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "flying", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhenever one or more cards leave your graveyard during your turn, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nRenew — {2}{B}{G}{U}, Exile this card from your graveyard: Put two +1/+1 counters and a flying counter on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.kin_tree_nurturer",
+    "scryfall_id": "2177ef64-28bf-4acf-b1f1-c1408f03c411",
+    "name": "Kin-Tree Nurturer",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 1, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhen this creature enters, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.krumar_initiate",
+    "scryfall_id": "bc66680f-24ab-433a-8197-feac3a174075",
+    "name": "Krumar Initiate",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"LifeValue": "X"}],
+        "mana_cost": "{X}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Endure", "what": "This", "count": "X", "token": "token.spirit_x_w"}
+        ]
+      }
+    ],
+    "text_box": "{X}{B}, {T}, Pay X life: This creature endures X. Activate only as a sorcery. (Put X +1/+1 counters on it or create an X/X white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.lasyd_prowler",
+    "scryfall_id": "2683ba05-13aa-44ca-8465-d9fa19ae610d",
+    "name": "Lasyd Prowler",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Ranger"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+                "op": "Ge",
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  }
+                }
+              },
+              "then": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "MillCards",
+                        "count": {
+                          "value": "Objects",
+                          "of": {
+                            "select": "Each",
+                            "clause": {
+                              "zones": ["Battlefield"],
+                              "whose": {"controlled_by": "You"},
+                              "card_type": "Land"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    []
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{1}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you may mill cards equal to the number of lands you control.\nRenew — {1}{G}, Exile this card from your graveyard: Put X +1/+1 counters on target creature, where X is the number of land cards in your graveyard. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.mammoth_bellow",
+    "scryfall_id": "468b17b4-79ce-4dfa-8873-a9cfc347e38f",
+    "name": "Mammoth Bellow",
+    "mana_cost": "{2}{U}{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.elephant_5_5_g", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{U}{R}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create a 5/5 green Elephant creature token.\nHarmonize {5}{G}{U}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
     "key": "tdm.marang_river_regent",
     "scryfall_id": "f890bdc7-32e6-4492-bac7-7cabf54a8bfd",
     "name": "Marang River Regent",
@@ -218,14 +1115,241 @@
         "mana_cost": "{3}{U}",
         "types": ["Instant"],
         "subtypes": ["Omen"],
-        "spell_effects": [
-          {"effect": "DrawCards", "count": 3},
-          {"effect": "Discard", "what": {"Players": "You"}}
-        ],
+        "spell_effects": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard"}],
         "text_box": "Draw three cards, then discard a card. (Then shuffle this card into its owner's library.)"
       }
     },
     "text_box": "Flying\nWhen this creature enters, return up to two other target nonland permanents to their owners' hands."
+  },
+  {
+    "key": "tdm.molten_exhale",
+    "scryfall_id": "0ab95aab-a4bf-4131-83a0-2c138b6f20c3",
+    "name": "Molten Exhale",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {"FlashSurcharge": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "You may cast this spell as though it had flash if you behold a Dragon as an additional cost to cast it. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nMolten Exhale deals 4 damage to target creature or planeswalker."
+  },
+  {
+    "key": "tdm.naga_fleshcrafter",
+    "scryfall_id": "5df17423-9fdd-4432-8660-1d267c685595",
+    "name": "Naga Fleshcrafter",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "none_of": [{"supertype": "legendary"}],
+              "card_type": "Creature"
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          },
+          {
+            "effect": "BecomeCopy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "except": "Target"
+            },
+            "of": "Target",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of any creature on the battlefield.\nRenew — {2}{U}, Exile this card from your graveyard: Put a +1/+1 counter on target nonlegendary creature you control. Each other creature you control becomes a copy of that creature until end of turn. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.natures_rhythm",
+    "scryfall_id": "1397d904-c51d-451e-8505-7f3118acc1f6",
+    "name": "Nature's Rhythm",
+    "mana_cost": "{X}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max_mana_value": "X",
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{X}{G}{G}{G}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle.\nHarmonize {X}{G}{G}{G}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by an amount of generic mana equal to its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.nightblade_brigade",
+    "scryfall_id": "648debd9-d4cf-4788-8882-f1601a3d87f5",
+    "name": "Nightblade Brigade",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Soldier"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nMobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nWhen this creature enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "tdm.osseous_exhale",
+    "scryfall_id": "2300da2f-2297-4c2f-90c1-11ce2b42d91f",
+    "name": "Osseous Exhale",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {"Optional": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "in_combat": true,
+          "card_type": "Creature"
+        }
+      },
+      {"effect": "If", "condition": "Kicked", "then": [{"effect": "GainLife", "amount": 2}]}
+    ],
+    "text_box": "As an additional cost to cast this spell, you may behold a Dragon. (You may choose a Dragon you control or reveal a Dragon card from your hand.)\nOsseous Exhale deals 5 damage to target attacking or blocking creature. If a Dragon was beheld, you gain 2 life."
+  },
+  {
+    "key": "tdm.piercing_exhale",
+    "scryfall_id": "b2a0deb9-5bc3-42d5-9e1e-5f463d176aef",
+    "name": "Piercing Exhale",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {"Optional": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      },
+      {"effect": "If", "condition": "Kicked", "then": [{"effect": "Surveil", "count": 2}]}
+    ],
+    "text_box": "As an additional cost to cast this spell, you may behold a Dragon. (You may choose a Dragon you control or reveal a Dragon card from your hand.)\nTarget creature you control deals damage equal to its power to target creature or planeswalker. If a Dragon was beheld, surveil 2."
+  },
+  {
+    "key": "tdm.poised_practitioner",
+    "scryfall_id": "bb25366d-a647-4c5e-bcc7-7e54659aacbd",
+    "name": "Poised Practitioner",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "Scry", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flurry — Whenever you cast your second spell each turn, put a +1/+1 counter on this creature. Scry 1."
   },
   {
     "key": "tdm.purging_stormbrood",
@@ -291,6 +1415,99 @@
     "text_box": "Flying\nWard—Pay 2 life.\nWhen this creature enters, remove all counters from up to one target creature."
   },
   {
+    "key": "tdm.qarsi_revenant",
+    "scryfall_id": "03f54ff0-e10a-4f22-ada8-43b61d46ee75",
+    "name": "Qarsi Revenant",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "deathtouch", "lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "flying",
+            "amount": 1
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "deathtouch", "amount": 1},
+          {"effect": "PutCounters", "on": "Target", "kind": "lifelink", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Flying, deathtouch, lifelink\nRenew — {2}{B}, Exile this card from your graveyard: Put a flying counter, a deathtouch counter, and a lifelink counter on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.reigning_victor",
+    "scryfall_id": "a394112a-032b-4047-887a-6522cf7b83d5",
+    "name": "Reigning Victor",
+    "mana_cost": "{2/R}{2/W}{2/B}",
+    "types": ["Creature"],
+    "subtypes": ["Orc", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["indestructible"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Mobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nWhen this creature enters, target creature gets +1/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
     "key": "tdm.riling_dawnbreaker",
     "scryfall_id": "312f7072-3bf8-449f-bfb7-93727ef26c66",
     "name": "Riling Dawnbreaker",
@@ -343,6 +1560,71 @@
     "text_box": "Flying, vigilance\nAt the beginning of combat on your turn, another target creature you control gets +1/+0 until end of turn."
   },
   {
+    "key": "tdm.roamers_routine",
+    "scryfall_id": "fb8c2d5c-ba0c-4d50-8898-5c6574b1e974",
+    "name": "Roamer's Routine",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nHarmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.rot_curse_rakshasa",
+    "scryfall_id": "31276460-fa9d-47da-85c5-c4baa8074d0d",
+    "name": "Rot-Curse Rakshasa",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["trample", "decayed"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{X}{B}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "max_x": true
+            }
+          },
+          {
+            "effect": "ForEachTarget",
+            "effects": [{"effect": "PutCounters", "on": "Target", "kind": "decayed", "amount": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nDecayed (This creature can't block. When it attacks, sacrifice it at end of combat.)\nRenew — {X}{B}{B}, Exile this card from your graveyard: Put a decayed counter on each of X target creatures. Activate only as a sorcery."
+  },
+  {
     "key": "tdm.runescale_stormbrood",
     "scryfall_id": "317744d1-ed78-4b53-a4d8-8c7ecfd9c4ae",
     "name": "Runescale Stormbrood",
@@ -391,6 +1673,87 @@
     "text_box": "Flying\nWhenever you cast a noncreature spell or a Dragon spell, this creature gets +2/+0 until end of turn."
   },
   {
+    "key": "tdm.sage_of_the_fang",
+    "scryfall_id": "1ebf4a9d-d90c-4017-9f00-fca89899f301",
+    "name": "Sage of the Fang",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{3}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          },
+          {
+            "effect": "PutCounters",
+            "on": "Target",
+            "kind": "plus_one_plus_one",
+            "amount": {
+              "value": "Property",
+              "of": "Target",
+              "property": {"Counters": "plus_one_plus_one"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, put a +1/+1 counter on target creature.\nRenew — {3}{G}, Exile this card from your graveyard: Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on that creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.sagu_pummeler",
+    "scryfall_id": "def9cb5b-4062-481e-b682-3a30443c2e56",
+    "name": "Sagu Pummeler",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{4}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "reach", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Reach\nRenew — {4}{G}, Exile this card from your graveyard: Put two +1/+1 counters and a reach counter on target creature. Activate only as a sorcery."
+  },
+  {
     "key": "tdm.sagu_wildling",
     "scryfall_id": "d8b43b00-f4d1-436c-bf3f-6d414cd4ce38",
     "name": "Sagu Wildling",
@@ -428,6 +1791,79 @@
       }
     },
     "text_box": "Flying\nWhen this creature enters, you gain 3 life."
+  },
+  {
+    "key": "tdm.sandskitter_outrider",
+    "scryfall_id": "1c4bfebe-f10f-44bd-9368-33e273ba5a55",
+    "name": "Sandskitter Outrider",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 2, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, it endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.sarkhan_dragon_ascendant",
+    "scryfall_id": "57c03255-e3dc-44c2-982b-7efa188280df",
+    "name": "Sarkhan, Dragon Ascendant",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1},
+              "if_paid": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dragon"}}
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddSubtypes": ["Dragon"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["flying"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Sarkhan enters, you may behold a Dragon. If you do, create a Treasure token. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nWhenever a Dragon you control enters, put a +1/+1 counter on Sarkhan. Until end of turn, Sarkhan becomes a Dragon in addition to his other types and gains flying."
   },
   {
     "key": "tdm.scavenger_regent",
@@ -472,6 +1908,164 @@
     "text_box": "Flying\nWard—Discard a card."
   },
   {
+    "key": "tdm.shock_brigade",
+    "scryfall_id": "66940466-8e9d-4a85-bfb0-e92189b7a121",
+    "name": "Shock Brigade",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Soldier"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nMobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)"
+  },
+  {
+    "key": "tdm.sinkhole_surveyor",
+    "scryfall_id": "37cb5599-7d2c-48e9-978b-902a01a74bde",
+    "name": "Sinkhole Surveyor",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Scout"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "LoseLife", "player": "You", "amount": 1},
+            {"effect": "Endure", "what": "This", "count": 1, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature attacks, you lose 1 life and this creature endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.songcrafter_mage",
+    "scryfall_id": "9523bc07-49e5-409c-ae6b-b28e305eef36",
+    "name": "Songcrafter Mage",
+    "mana_cost": "{U}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Bard"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GrantPlay",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "until": "ThisTurn",
+              "terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"},
+              "keyword": "Harmonize"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, target instant or sorcery card in your graveyard gains harmonize until end of turn. Its harmonize cost is equal to its mana cost. (You may cast that card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile the spell.)"
+  },
+  {
+    "key": "tdm.stadium_headliner",
+    "scryfall_id": "37d4ab2a-a06a-4768-b5e1-e1def957d7f4",
+    "name": "Stadium Headliner",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}{R}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "DealDamage",
+                "amount": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  }
+                },
+                "what": "Target"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Mobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\n{1}{R}, Sacrifice this creature: It deals damage equal to the number of creatures you control to target creature."
+  },
+  {
     "key": "tdm.stormshriek_feral",
     "scryfall_id": "0ec92c44-7cf0-48a5-a3ca-bc633496d887",
     "name": "Stormshriek Feral",
@@ -501,7 +2095,7 @@
         "types": ["Sorcery"],
         "subtypes": ["Omen"],
         "spell_effects": [
-          {"effect": "Discard", "what": {"Players": "You"}},
+          {"effect": "Discard"},
           {
             "effect": "If",
             "condition": {"if": "CardsThisWayMatch"},
@@ -512,6 +2106,58 @@
       }
     },
     "text_box": "Flying, haste\n{1}{R}: This creature gets +1/+0 until end of turn."
+  },
+  {
+    "key": "tdm.synchronized_charge",
+    "scryfall_id": "1f721f8d-fd2f-480b-8645-4bf6ce38dde9",
+    "name": "Synchronized Charge",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 2,
+          "division": 2
+        }
+      },
+      {
+        "effect": "PutCounters",
+        "on": "Targets",
+        "kind": "plus_one_plus_one",
+        "amount": "TargetDivision"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "counters": "Present",
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["vigilance", "trample"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Distribute two +1/+1 counters among one or two target creatures you control. Creatures you control with counters on them gain vigilance and trample until end of turn.\nHarmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
   },
   {
     "key": "tdm.teval_arbiter_of_virtue",
@@ -583,6 +2229,242 @@
     "text_box": "Flying\nWhen this creature enters, you gain 5 life."
   },
   {
+    "key": "tdm.unending_whisper",
+    "scryfall_id": "fc48180a-ccac-469f-938d-c050821d0160",
+    "name": "Unending Whisper",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Draw a card.\nHarmonize {5}{U} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.urenis_rebuff",
+    "scryfall_id": "722716df-9cea-40a7-924b-c28497e227e6",
+    "name": "Ureni's Rebuff",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Hand"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Return target creature to its owner's hand.\nHarmonize {5}{U} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.venerated_stormsinger",
+    "scryfall_id": "a4a4e985-facd-47e6-b680-3023c82c2957",
+    "name": "Venerated Stormsinger",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Orc", "Cleric"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Mobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nWhenever this creature or another creature you control dies, each opponent loses 1 life and you gain 1 life."
+  },
+  {
+    "key": "tdm.voice_of_victory",
+    "scryfall_id": "73f24785-c7b3-46ab-833e-666af3d86c63",
+    "name": "Voice of Victory",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Bard"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 2,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "who": "Opponent",
+        "modification": {"CantCast": {}},
+        "condition": "YourTurn"
+      }
+    ],
+    "text_box": "Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)\nYour opponents can't cast spells during your turn."
+  },
+  {
+    "key": "tdm.warden_of_the_grove",
+    "scryfall_id": "2414db96-0e2b-4f7c-9b97-41f8e310b752",
+    "name": "Warden of the Grove",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Hydra"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "Endure",
+              "what": "Triggering",
+              "count": {"value": "Property", "of": "This", "property": "TotalCounters"},
+              "token": "token.spirit_x_w"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, put a +1/+1 counter on this creature.\nWhenever another nontoken creature you control enters, it endures X, where X is the number of counters on this creature. (Put X +1/+1 counters on the creature that entered or create an X/X white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.wayspeaker_bodyguard",
+    "scryfall_id": "5e5b2324-69fe-4105-b6f8-14dfbe359d59",
+    "name": "Wayspeaker Bodyguard",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Orc", "Monk"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "none_of": [{"card_type": "Land"}],
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ],
+                "max_mana_value": 2
+              },
+              "to": "Hand"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return target nonland permanent card with mana value 2 or less from your graveyard to your hand.\nFlurry — Whenever you cast your second spell each turn, tap target creature an opponent controls."
+  },
+  {
     "key": "tdm.whirlwing_stormbrood",
     "scryfall_id": "56a25eb1-bdb8-4f86-8d9a-3055ad1b2a13",
     "name": "Whirlwing Stormbrood",
@@ -621,5 +2503,198 @@
       }
     },
     "text_box": "Flash\nFlying\nYou may cast sorcery spells and Dragon spells as though they had flash."
+  },
+  {
+    "key": "tdm.wild_ride",
+    "scryfall_id": "abc8c6f5-6135-428e-8476-1751f82623f9",
+    "name": "Wild Ride",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Target creature gets +3/+0 and gains haste until end of turn.\nHarmonize {4}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.wingblade_disciple",
+    "scryfall_id": "71de7dca-0231-4407-86a0-c7fc95f5aaa0",
+    "name": "Wingblade Disciple",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [{"effect": "CreateToken", "token": "token.bird_1_1_w_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nFlurry — Whenever you cast your second spell each turn, create a 1/1 white Bird creature token with flying."
+  },
+  {
+    "key": "tdm.winternight_stories",
+    "scryfall_id": "64d9367c-f50c-4568-aa63-6760c44ecaeb",
+    "name": "Winternight Stories",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 3},
+      {
+        "effect": "OptionalPayment",
+        "cost": {"cost": "DiscardMatching", "card_type": "Creature"},
+        "if_declined": [{"effect": "Discard", "count": 2}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Draw three cards. Then discard two cards unless you discard a creature card.\nHarmonize {4}{U} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.zurgo_thunders_decree",
+    "scryfall_id": "bd93fb95-4268-45dc-8f0d-590c481a526d",
+    "name": "Zurgo, Thunder's Decree",
+    "mana_cost": "{W}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Orc", "Warrior"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 2,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"token": true, "subtype": "Warrior"}
+          }
+        },
+        "condition": {"AllOf": ["YourTurn", "DuringEndStep"]},
+        "modifications": [
+          {"GrantStatic": {"static": "Restriction", "scope": "This", "kind": "CantBeSacrificed"}}
+        ]
+      }
+    ],
+    "text_box": "Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)\nDuring your end step, Warrior tokens you control have \"This token can't be sacrificed.\""
+  },
+  {
+    "key": "tdm.zurgos_vanguard",
+    "scryfall_id": "a1aa3501-5738-4063-a7f4-51d2600b0041",
+    "name": "Zurgo's Vanguard",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dog", "Soldier"],
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.warrior_1_1_r",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Mobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nZurgo's Vanguard's power is equal to the number of creatures you control."
   }
 ]

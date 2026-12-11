@@ -1,0 +1,224 @@
+//! Tarkir: Dragonstorm clan mechanics: harmonize beside mana creatures,
+//! mobilize under Zurgo, mass copy and endure fan-out, and X-target renew.
+use super::{
+    actions, advance_to, before_resolution, msh::choose, msh_connive::cast, settle, until, Action,
+    ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, State, ZoneType,
+};
+use managym::flow::turn::StepKind;
+use managym::state::mana::Mana;
+
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "harmonize-mana-creatures",
+        "Three harmonize spells in graveyard beside Songcrafter Mage and N Llanowar Elves; the harmonize tap competes with mana",
+    ),
+    State::new(
+        "harmonize-graveyard-scan",
+        "N harmonize spells in graveyard beside N untapped creatures and tight mana (colored pips met, generic short)",
+    ),
+    State::new(
+        "mobilize-zurgo",
+        "N mobilize creatures attack under Zurgo, Thunder's Decree into a planeswalker; per-token defenders and end-step sacrifices",
+    ),
+    State::new(
+        "mobilize-zurgo-end-step",
+        "N mobilize creatures attack under Zurgo, Thunder's Decree and reach the end step with CantBeSacrificed delayed triggers",
+    ),
+    State::new(
+        "naga-mass-copy",
+        "Naga Fleshcrafter renews from the graveyard onto N creatures beside Warden of the Grove",
+    ),
+    State::new(
+        "endure-fan-out",
+        "Day of Judgment destroys Anafenza and N other creatures; each is a separate endure",
+    ),
+    State::new(
+        "rakshasa-renew-x",
+        "Rot-Curse Rakshasa renews decayed counters onto up to N opposing creatures",
+    ),
+];
+
+fn mana(name: &str, size: usize) -> String {
+    match name {
+        "harmonize-mana-creatures" => "GGGGUR".into(),
+        "harmonize-graveyard-scan" => "U".into(),
+        "naga-mass-copy" => "UUU".into(),
+        "endure-fan-out" => "WWWW".into(),
+        "rakshasa-renew-x" => "B".repeat(size + 2),
+        _ => String::new(),
+    }
+}
+
+pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
+    let [seat, opponent] = seats;
+    match name {
+        "harmonize-mana-creatures" => {
+            seat.add("Songcrafter Mage", 1);
+            seat.add("Llanowar Elves", n);
+            seat.graveyard.extend(
+                ["Nature's Rhythm", "Channeled Dragonfire", "Winternight Stories"]
+                    .map(String::from),
+            );
+        }
+        "harmonize-graveyard-scan" => {
+            seat.add("Llanowar Elves", 1);
+            seat.cycle(&["Gray Ogre", "Savannah Lions"], n);
+            let spells = ["Unending Whisper", "Ureni's Rebuff"];
+            for index in 0..n {
+                seat.graveyard.push(spells[index % spells.len()].into());
+            }
+        }
+        "mobilize-zurgo" | "mobilize-zurgo-end-step" => {
+            seat.add("Zurgo, Thunder's Decree", 1);
+            seat.cycle(
+                &[
+                    "Dalkovan Packbeasts",
+                    "Voice of Victory",
+                    "Venerated Stormsinger",
+                    "Bone-Cairn Butcher",
+                ],
+                n,
+            );
+            opponent.add("Chandra, Torch of Defiance", 1);
+        }
+        "naga-mass-copy" => {
+            seat.add("Warden of the Grove", 1);
+            seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+            seat.graveyard.push("Naga Fleshcrafter".into());
+        }
+        "endure-fan-out" => {
+            seat.add("Anafenza, Unyielding Lineage", 1);
+            seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+            seat.hand.push("Day of Judgment".into());
+        }
+        "rakshasa-renew-x" => {
+            seat.graveyard.push("Rot-Curse Rakshasa".into());
+            opponent.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+        }
+        _ => unreachable!(),
+    }
+    for player in seats {
+        player.add("Mountain", 1);
+        player.hand.push("Lightning Bolt".into());
+    }
+}
+
+pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
+    let mana = mana(&recipe.state, recipe.size);
+    if !mana.is_empty() {
+        env.fixture_game_mut().state.players[0]
+            .mana_pool
+            .add(&Mana::parse(&mana), None);
+    }
+    if recipe.state == "mobilize-zurgo-end-step" {
+        // Keep opponent alive through wide combat so the end-step Zurgo triggers fire.
+        env.fixture_game_mut().state.players[1].life = 200;
+    }
+}
+
+/// Activate the one renew card in the graveyard.
+fn renew(env: &mut Env) {
+    choose(env, |a| matches!(a, Action::ActivateCardAbility { .. }));
+}
+
+pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    let mut points = vec![("priority".into(), root.fork().unwrap())];
+    let mut env = root.fork().unwrap();
+    match recipe.state.as_str() {
+        "harmonize-mana-creatures" => {
+            let rhythm = {
+                let game = env.fixture_game_mut();
+                *game
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                    .iter()
+                    .find(|&&id| game.state[id].name == "Nature's Rhythm")
+                    .unwrap()
+            };
+            choose(
+                &mut env,
+                |a| matches!(a, Action::CastSpell { object, .. } if *object == rhythm),
+            );
+            points.push(("announce-x".into(), env.fork().unwrap()));
+            // Choose X = N + 3 so tapping a Llanowar Elf for harmonize genuinely
+            // competes with tapping Elves for mana, while keeping all options open.
+            let coupled_x = recipe.size + 3;
+            choose(
+                &mut env,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == coupled_x),
+            );
+            points.push(("harmonize-tap".into(), env));
+        }
+        "harmonize-graveyard-scan" => {}
+        "mobilize-zurgo" | "mobilize-zurgo-end-step" => {
+            env = advance_to(env, ActionSpaceKind::DeclareAttacker);
+            points.push(("declare".into(), env.fork().unwrap()));
+            while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                let attack = actions(&mut env)
+                    .iter()
+                    .position(|a| {
+                        matches!(
+                            a,
+                            Action::DeclareAttacker {
+                                attack: Some(_),
+                                ..
+                            }
+                        )
+                    })
+                    .unwrap_or(0);
+                env.step(attack as i64).unwrap();
+            }
+            if recipe.state == "mobilize-zurgo" {
+                points.push(("triggers".into(), env));
+            } else {
+                points.push(("triggers".into(), env.fork().unwrap()));
+                env = until(env, "zurgo end-step triggers", |env| {
+                    env.fixture_game_mut().state.turn.current_step_kind() == StepKind::End
+                        && env.action_space_kind() == Some(ActionSpaceKind::OrderTriggers)
+                });
+                points.push(("end-step".into(), env));
+            }
+        }
+        "naga-mass-copy" => {
+            renew(&mut env);
+            if env.action_space_kind() == Some(ActionSpaceKind::ChooseTarget) {
+                points.push(("target".into(), env.fork().unwrap()));
+                choose(&mut env, |a| matches!(a, Action::ChooseTarget { .. }));
+            }
+            env = before_resolution(env, false);
+            points.push(("resolution".into(), env.fork().unwrap()));
+            env = settle(env);
+            let creatures = {
+                let game = env.fixture_game_mut();
+                game.state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|p| p.counter_count(CounterKind::PlusOnePlusOne) > 0)
+                    .count()
+            };
+            assert!(creatures > 0, "renew put its counter");
+            points.push(("copied".into(), env));
+        }
+        "endure-fan-out" => {
+            cast(&mut env, "Day of Judgment");
+            env = before_resolution(env, false);
+            let pass = actions(&mut env)
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .expect("pass priority to resolve Day of Judgment");
+            env.step(pass as i64).unwrap();
+            points.push(("triggers".into(), env));
+        }
+        "rakshasa-renew-x" => {
+            renew(&mut env);
+            points.push(("announce-x".into(), env.fork().unwrap()));
+            let most = actions(&mut env).len() - 1;
+            env.step(most as i64).unwrap();
+            points.push(("targets".into(), env));
+        }
+        _ => unreachable!(),
+    }
+    points
+}

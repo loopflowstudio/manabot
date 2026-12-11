@@ -119,7 +119,7 @@ impl CostModification {
 fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
     match value {
         EffectValue::Fixed(_) => false,
-        EffectValue::PermanentsEnteredThisTurn(_) => false,
+        EffectValue::PermanentsEnteredThisTurn { .. } | EffectValue::AttackedThisTurn(_) => false,
         EffectValue::DistinctPermanentNames(predicate) => {
             predicate.source_relation.is_some() || zones.contains(&ZoneType::Battlefield)
         }
@@ -162,7 +162,6 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             PlayerQuantity::LifeTotal
             | PlayerQuantity::StartingLife
             | PlayerQuantity::TurnsTaken
-            | PlayerQuantity::CreaturesAttackedThisTurn
             | PlayerQuantity::Speed => false,
         },
         _ => true,
@@ -427,7 +426,6 @@ mod tests {
             PlayerQuantity::LifeTotal,
             PlayerQuantity::StartingLife,
             PlayerQuantity::TurnsTaken,
-            PlayerQuantity::CreaturesAttackedThisTurn,
         ] {
             assert!(
                 !player(quantity).reads_cast_move(ZoneType::Hand),

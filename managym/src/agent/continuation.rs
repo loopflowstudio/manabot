@@ -26,16 +26,19 @@ use crate::{
         payment::{CostComponent, Operation},
         selection_sampling::VisibleObjects,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
+        turn::PhaseKind,
     },
     state::{
         ability::{
-            single_mode, DelayedExpiry, DelayedFrequency, Effect, TriggerCondition, TriggerEvent,
-            TriggerProgram, TriggerRuleBody,
+            single_mode, Actor, DamageRecipientFilter, DelayedExpiry, DelayedFrequency, Effect,
+            Per, Program, SpellTargetFilter, TriggerCarrier, TriggerCondition, TriggerRuleBody,
+            TriggerSubject, TurnStep,
         },
         card::CardDefId,
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
+        predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -84,7 +87,7 @@ pub(crate) mod obligation {
     pub(crate) const PROLIFERATE: u8 = 42;
     pub(crate) const EACH_PLAYER_MAY: u8 = 43;
     pub(crate) const ATTACH_ON_ENTRY: u8 = 44;
-    /// A turn in an "each player chooses" walk (`SelectCards` with a walk):
+    /// A turn in an "each player chooses" walk (`SelectObjects` with a walk):
     /// what the chosen objects suffer (exile, sacrifice, keep) is the
     /// resolving effect's, not the code's.
     pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
@@ -202,7 +205,7 @@ pub struct ContinuationFrame {
     /// 4 announcement, 5 resolution, 6 obligation, 7 waiting trigger,
     /// 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
     /// delayed trigger (CR 603.7; `decision` names its event, see
-    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat (decision: 1 when an extra main follows),
+    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat (decision: 1 when an extra main follows, 2 for consecutive combats after a main),
     /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
@@ -278,13 +281,14 @@ pub struct UnfundedMana {
     pub phyrexian_any: u8,
 }
 
-pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
+pub const MAX_DELAYED_EVENT_CODE: u8 = 10;
 
 /// A waiting delayed trigger's event as its frame's `decision`: 1 the watched
 /// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end
 /// step, 5 its controller casts a matching spell, 6 upkeep,
 /// 7 its controller's end step, 8 a `TriggerCondition` watcher, 9 its controller
-/// taps a matching permanent for mana. Frequency is projected separately.
+/// taps a matching permanent for mana, 10 its controller's end step on their
+/// next turn. Frequency is projected separately.
 pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
     match event {
         DelayedTriggerEvent::Leaves {
@@ -293,17 +297,53 @@ pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
         DelayedTriggerEvent::Leaves {
             or_exiled: true, ..
         } => 2,
-        DelayedTriggerEvent::CreatureDies => 3,
-        DelayedTriggerEvent::EndStep {
-            your_turn: false, ..
-        } => 4,
-        DelayedTriggerEvent::EndStep {
-            your_turn: true, ..
-        } => 7,
-        DelayedTriggerEvent::YouCastSpell(_) => 5,
-        DelayedTriggerEvent::Upkeep => 6,
-        DelayedTriggerEvent::Whenever(_) => 8,
-        DelayedTriggerEvent::TappedForMana(_) => 9,
+        DelayedTriggerEvent::Whenever(condition) => whenever_event_code(condition),
+        DelayedTriggerEvent::OnTurn { condition, .. } => match whenever_event_code(condition) {
+            7 => 10,
+            code => code,
+        },
+    }
+}
+
+/// Frozen v11 policy inputs distinguish the watchers that cards print most.
+fn whenever_event_code(condition: &TriggerCondition) -> u8 {
+    if condition.mana_tap().is_some() {
+        return 9;
+    }
+    match condition {
+        TriggerCondition::Dies {
+            subject:
+                TriggerSubject::Matching {
+                    whose,
+                    predicate,
+                    another: false,
+                },
+            per: Per::Object,
+        } if whose.is_any() && **predicate == CardPredicate::creature() => 3,
+        TriggerCondition::BeginningOf {
+            step: TurnStep::End,
+            whose,
+            attached_controller: false,
+        } => match whose {
+            Actor::You => 7,
+            _ => 4,
+        },
+        TriggerCondition::BeginningOf {
+            step: TurnStep::Upkeep,
+            whose: Actor::AnyPlayer,
+            attached_controller: false,
+        } => 6,
+        TriggerCondition::Casts {
+            who: Actor::You,
+            nth: None,
+            targets: SpellTargetFilter::Any,
+            owner: Actor::AnyPlayer,
+            cast_from: None,
+            cast_outside_hand: false,
+            not_owned_by_caster: false,
+            ..
+        } => 5,
+        _ => 8,
     }
 }
 
@@ -333,7 +373,7 @@ impl ProgramProjection {
         }
     }
     pub(crate) fn of_trigger(body: &TriggerRuleBody) -> Self {
-        if let (None, TriggerProgram::Effects(effects)) = (&body.intervening_if, &body.program) {
+        if let (None, Program::Effects(effects)) = (&body.intervening_if, &body.program) {
             return Self::of(effects);
         }
         Self {
@@ -421,12 +461,18 @@ impl ContinuationFrame {
 
 /// The damage that fired a "whenever this deals damage" trigger, or zero for
 /// any other trigger.
-fn trigger_damage(event: TriggerEvent<&TriggerCondition>, amount: i32) -> i32 {
+fn trigger_damage(event: TriggerCarrier<&TriggerCondition>, amount: i32) -> i32 {
     match event {
-        TriggerEvent::Condition(condition)
+        TriggerCarrier::Condition(condition)
             if matches!(
                 condition.leaf(),
-                TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage
+                TriggerCondition::DealsDamage {
+                    source: TriggerSubject::This,
+                    to: DamageRecipientFilter::Any,
+                    per: Per::Batch,
+                    min_amount: None,
+                    ..
+                }
             ) =>
         {
             amount
@@ -740,11 +786,20 @@ impl Game {
                 ..Default::default()
             });
         }
-        if self.state.turn.combat_attackers.is_some() || self.state.turn.combat_followed_by_main {
+        // Consecutive combats after a main phase resume the turn elsewhere
+        // than the next main phase (bit 2).
+        let consecutive = self.state.turn.current_phase_kind() == PhaseKind::Combat
+            && !self.state.turn.combat_followed_by_main
+            && self.state.turn.extra_main_resume.is_some();
+        if self.state.turn.combat_attackers.is_some()
+            || self.state.turn.combat_followed_by_main
+            || consecutive
+        {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
-                decision: u8::from(self.state.turn.combat_followed_by_main).into(),
+                decision: u8::from(self.state.turn.combat_followed_by_main)
+                    | u8::from(consecutive) << 1,
                 mode: Some(0),
                 attackers: self.state.turn.combat_attackers.as_ref().map(|attackers| {
                     super::ability_description::predicate_description(attackers, "creatures")
@@ -756,7 +811,7 @@ impl Game {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
-                decision: u8::from(combat.followed_by_main).into(),
+                decision: u8::from(combat.followed_by_main) | u8::from(combat.after_main) << 1,
                 mode: Some(index + 1),
                 attackers: combat.attackers.as_ref().map(|predicate| {
                     super::ability_description::predicate_description(predicate, "creatures")
@@ -820,12 +875,7 @@ impl Game {
             DelayedTriggerEvent::Leaves { watched, .. } => {
                 Some(self.visible_reference(*watched, viewer))
             }
-            DelayedTriggerEvent::EndStep { .. }
-            | DelayedTriggerEvent::CreatureDies
-            | DelayedTriggerEvent::YouCastSpell(_)
-            | DelayedTriggerEvent::Upkeep
-            | DelayedTriggerEvent::TappedForMana(_)
-            | DelayedTriggerEvent::Whenever(_) => None,
+            DelayedTriggerEvent::Whenever(_) | DelayedTriggerEvent::OnTurn { .. } => None,
         };
         let mut frame = ContinuationFrame {
             remembered: self.remembered_references(&trigger.remembered, viewer),
@@ -846,9 +896,9 @@ impl Game {
         let program = trigger.effects.projection();
         frame.program = program.tokens.clone();
         frame.program_description = program.description.clone();
-        if let DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event {
+        if let Some((_, predicate)) = trigger.is_mana_trigger() {
             let mut predicate_program = crate::cards::tokens::rules_tokens(
-                predicate.as_ref(),
+                predicate,
                 crate::cards::content_pack::default_content_pack(),
             )
             .expect("delayed mana trigger predicate");
@@ -1161,7 +1211,7 @@ impl Game {
                             frame.mode = Some(usize::from(*remaining));
                         }
                     }
-                    CostComponent::Blight(_) => {}
+                    CostComponent::Blight(_) | CostComponent::Choose(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
@@ -1236,6 +1286,7 @@ impl Game {
                 }
             }
             PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::HarmonizeTap { object, cast, .. }
             | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
@@ -1306,7 +1357,7 @@ impl Game {
             ability: effect
                 .inherited_from
                 .and(effect.ability_key)
-                .map(|key| key.index),
+                .map(|key| key.slot.index()),
             inherited_from: effect.inherited_from.map(|id| VisibleReference {
                 definition: Some(id.0),
                 ..Default::default()
@@ -1434,7 +1485,7 @@ impl Game {
                 // The order's first `next` choices have been committed.
                 frame.mode = Some(*next);
             }
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 selected,
                 min,
                 max,
@@ -1520,10 +1571,10 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ManaChoice { .. } => 3,
         Decision::ManaSpend { .. } => 31,
         Decision::ChooseObject { .. } => obligation::CHOOSE_OBJECT,
-        Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
-        Decision::SelectCards { .. } => 28,
+        Decision::SelectObjects { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
+        Decision::SelectObjects { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
-        Decision::Modal { .. } | Decision::NameCard { .. } => 10,
+        Decision::ChooseOption { .. } | Decision::NameCard { .. } => 10,
         Decision::Learn { .. } => 11,
         Decision::Discard { .. } => 12,
         Decision::LegendRule { .. } => 13,
@@ -1752,6 +1803,7 @@ fn relation_rows(
 mod tests {
     use super::*;
     use crate::flow::decision::SpendCompletion;
+    use crate::state::permission::PlayCost;
     use std::collections::HashMap;
 
     #[test]
@@ -1853,6 +1905,7 @@ mod tests {
             production: ManaProduction::Output {
                 source: None,
                 tapped: None,
+                then: vec![],
             },
             resume: Some(Box::new(Decision::Payment(PaymentProgress::new(
                 actor,
@@ -1894,7 +1947,7 @@ mod tests {
         // new variant fail to compile until it has a code; add it here too.
         let question = crate::flow::proposed_event::EntryQuestion {
             object: game.state.zones.latest().next(),
-            kind: crate::state::card::EntryChoiceKind::Color,
+            kind: crate::state::card::ValueChoiceKind::Color,
         };
         let decisions = [
             Decision::Behold(PaymentProgress::new(player, vec![], vec![], vec![])),
@@ -1923,7 +1976,7 @@ mod tests {
                 scope: crate::cards::names::NameScope {
                     start: 0,
                     end: 5,
-                    filter: crate::cards::names::NameFilter::Any,
+                    filter: crate::state::card::NameFilter::Any,
                 },
                 bid: None,
             },
@@ -1999,6 +2052,7 @@ mod tests {
                 production: ManaProduction::Output {
                     source: None,
                     tapped: None,
+                    then: vec![],
                 },
                 resume: None,
             },
@@ -2018,7 +2072,7 @@ mod tests {
                 kind: CounterKind::PlusOnePlusOne,
                 remaining: 1,
             },
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
@@ -2036,7 +2090,7 @@ mod tests {
                 if_declined: vec![],
                 walk: None,
             },
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
@@ -2055,6 +2109,7 @@ mod tests {
                 walk: Some(Box::new(crate::flow::decision::SelectionWalk {
                     from: crate::state::ability::ObjectSelector::Selected,
                     own: true,
+                    by_you: false,
                     min: 0.into(),
                     max: None,
                     max_total_power: None,
@@ -2131,7 +2186,7 @@ mod tests {
                 player,
                 offer: CastOffer {
                     predicate: predicate.clone(),
-                    free: true,
+                    cost: PlayCost::WithoutPayingManaCost,
                     ..CastOffer::new(OfferedCards::Zone(ZoneType::Hand))
                 },
                 spends: None,
@@ -2152,9 +2207,9 @@ mod tests {
                 grantee: player,
                 source: None,
             },
-            Decision::Modal {
+            Decision::ChooseOption {
                 player,
-                modes: vec![],
+                options: vec![],
             },
             Decision::Learn { player },
             Decision::Discard {

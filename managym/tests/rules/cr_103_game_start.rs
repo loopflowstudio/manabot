@@ -155,7 +155,6 @@ fn cr_103_kept_player_waits_while_opponent_mulligans_to_zero() {
 /// CR 103.8a, 500.11 — the player who plays first proceeds past their first
 /// draw step as though it didn't exist: no priority, no step triggers.
 #[test]
-#[ignore = "3c1d61: CR 103.8a skip still runs the draw step and its priority"]
 fn cr_103_8a_starting_player_skips_the_whole_first_draw_step() {
     use crate::support::inspect::card_of;
     use managym::{

@@ -50,6 +50,10 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
   const balance = progress && progress.floating !== '{0}'
     ? `${progress.remaining} left · ${progress.floating} floating`
     : null;
+  // Declining the tap does not decline the spell, so say what is being asked.
+  if (context?.instruction.startsWith('Choose a creature to tap for harmonize')) {
+    return `Tap a creature to cheapen ${source ?? 'this spell'}, or none`;
+  }
   switch (frame.action_space) {
     case 'PRIORITY':
       if (top) return `${capitalized(top)} is on the stack. Respond, or ${keys ? 'Space to ' : ''}pass priority`;
@@ -57,7 +61,10 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       return `${yourMain(frame) ? 'Play a land or cast a spell' : 'Cast or activate now'}, or ${keys ? 'Space to ' : ''}pass`;
     case 'PAY_OR_NOT':
     case 'WATERBEND':
+      // CR 702.94a: the reveal costs nothing now; the price is paid on a later cast.
+      if (context?.stage === 'miracle') return `Reveal ${source ?? 'the drawn card'} for miracle?`;
       if (balance) return `${source ? `Pay for ${source} · ` : ''}${balance}`;
+      if (context?.life_cost != null) return `Pay ${context.life_cost} life${source ? ` for ${source}` : ''}, or decline`;
       return context?.mana_cost
         ? `Pay ${context.mana_cost}${source ? ` for ${source}` : ''}`
         : `Pay the cost${source ? ` of ${source}` : ''}, or decline`;
@@ -85,7 +92,10 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
     case 'LOOK_AND_SELECT':
       // One family serves private looks, costs and public choices: say which.
       if (context?.stage === 'private_inspection') return `Choose from the cards you looked at${source ? ` (${source})` : ''}`;
+      if (context?.stage === 'resolution_cast' || context?.stage === 'free_cast') return `Cast a spell now, or decline${source ? ` (${source})` : ''}`;
       if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;
+      if (context?.stage === 'as_enters_exile') return `Choose cards to exile as ${source ?? 'the permanent'} enters`;
+      if (context?.stage === 'as_enters_sacrifice') return `Choose permanents to sacrifice as ${source ?? 'the permanent'} enters`;
       return `Choose from the offered cards${source ? ` (${source})` : ''}`;
     case 'MODAL':
       // Mid-payment, a modal choice is what a tap pays, not a mode of the spell.
@@ -95,7 +105,12 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       if (context?.stage === 'mana_color') return 'Choose the mana to add';
       if (context?.stage === 'assign_combat_damage') return 'Assign combat damage';
       if (context?.stage === 'choose_creature_type') return 'Choose a creature type';
-      if (context?.stage === 'order_replacement') return 'Choose which replacement applies next';
+      if (context?.stage === 'name_card') return `Name a card${source ? ` for ${source}` : ''}`;
+      if (context?.stage === 'order_replacement') {
+        // A lone "may" replacement has nothing to order.
+        const optional = frame.offers.length === 2 && frame.offers.some(offer => offer.action_type === 'DECLINE_CHOICE');
+        return optional ? "Apply this replacement, or don't" : 'Choose which replacement applies next';
+      }
       if (context?.stage === 'divide') return `Divide among targets${source ? ` for ${source}` : ''}`;
       if (context?.stage === 'entry_choice') return `Choose as ${source ?? 'the permanent'} enters`;
       if (context?.stage === 'order_entry_choices') return 'Choose which entering permanent to decide next';

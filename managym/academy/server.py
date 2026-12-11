@@ -33,7 +33,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, NonNegativeInt, TypeAdapter, ValidationError
 from starlette.websockets import WebSocketState
 
 import managym
@@ -69,7 +69,7 @@ from managym.experience import (
 from managym.experience_projection import (
     decision_surface_view,
     enum_name,
-    label_target_offers,
+    label_offers_in_context,
     offer_verb,
     redact_observation,
     serialize_observation,
@@ -99,6 +99,7 @@ from .analysis import (
 from .append_json import encode_value
 from .attempts import (
     CLOSED_DECK,
+    HUMAN_PLAYER_ID,
     AttemptStore,
     RecordedPlayer,
     RetainedAttempt,
@@ -1168,7 +1169,10 @@ class GameSession:
         metadata = store.metadata(game)
         if not metadata:
             raise ValueError("game_not_found: That game is not saved here.")
-        if not any(player["kind"] == "human" for player in metadata["players"]):
+        if not any(
+            player["kind"] == "human" and player["player_id"] == HUMAN_PLAYER_ID
+            for player in metadata["players"]
+        ):
             raise ValueError("game_is_watch: A watched game has no seat of yours.")
         if metadata["status"] == "completed":
             raise ValueError("game_finished: That game is over.")
@@ -2444,7 +2448,7 @@ class GameSession:
         projection = decision_surface_view(self.env, viewer)
         context = projection.get("decision_context")
         if context is not None and prompt is not None:
-            label_target_offers(offers, context)
+            label_offers_in_context(offers, context)
             prompt = {
                 **prompt,
                 "instruction": context["instruction"],
@@ -3400,7 +3404,10 @@ def card_art_credits(
 ) -> Response:
     """Credits for art shown: `names` as seen on objects, `cards` as deck entries."""
     art = card_art()
-    found = art.credits(names[:1024], "object") | art.credits(cards[:1024], "card")
+    catalog = trace_store.TRACES_DIR / "play.sqlite"
+    found = art.credits(names[:1024], "object", catalog=catalog) | art.credits(
+        cards[:1024], "card", catalog=catalog
+    )
     return JSONResponse(found, headers={"Cache-Control": "no-store"})
 
 
@@ -3431,7 +3438,7 @@ def get_card_faces(
 ) -> dict[str, CardFace]:
     """Printed cost, type line and keywords for names the viewer already sees,
     as deck entries (`of=card`) or as objects on the table (`of=object`)."""
-    return card_faces(names[:1024], of)
+    return card_faces(names[:1024], of, catalog=trace_store.TRACES_DIR / "play.sqlite")
 
 
 @app.get("/api/card-art/back.jpg")
@@ -3446,7 +3453,10 @@ def card_image(
     slug: str,
     of: NameRequest = "object",
 ) -> Response:
-    return _art_response(card_art().image(slug, kind, of), REVALIDATE, request)
+    path = card_art().image(
+        slug, kind, of, catalog=trace_store.TRACES_DIR / "play.sqlite"
+    )
+    return _art_response(path, REVALIDATE, request)
 
 
 @app.get("/api/opponents")
@@ -3745,7 +3755,7 @@ def get_recording_index(
         "played_from": _played_from_index(payload),
         "source_kind": "play"
         if recording.completed_mirror
-        else opponent.get("source_kind"),
+        else payload.get("source_kind", opponent.get("source_kind")),
         "opponent": payload["config"].get("opponent"),
         "opponent_checkpoint": provenance,
         "watch": recording.watch,
@@ -3991,6 +4001,44 @@ def import_game_watch(payload: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, f"Game file rejected: {exc}") from exc
     except (KeyError, TypeError) as exc:
         raise HTTPException(400, "Game file rejected: invalid game fields.") from exc
+
+
+class ArenaLogImport(BaseModel):
+    log: str
+    cards: str | None = None
+    game: NonNegativeInt | None = None
+
+
+class ArenaLogGames(TypedDict):
+    games: list[tuple[str, str]]
+
+
+class ImportedArenaLog(TypedDict):
+    id: str
+
+
+@app.post("/api/watch/import/arena-log")
+def import_arena_log_watch(payload: ArenaLogImport) -> ArenaLogGames | ImportedArenaLog:
+    from managym.arena_card_table import read_card_table
+    from managym.arena_log_reader import read_arena_games
+
+    from .arena_watch import persist_game
+
+    try:
+        games = read_arena_games(payload.log)
+        if payload.game is None and len(games) > 1:
+            return {"games": [game.players for game in games]}
+        index = 0 if payload.game is None else payload.game
+        if index >= len(games):
+            raise ValueError("Select a game listed in the log.")
+        game = games[index]
+        cards = read_card_table(payload.cards) if payload.cards is not None else None
+        store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
+        return {"id": persist_game(store, game, cards=cards)}
+    except ValueError as exc:
+        raise HTTPException(400, f"MTG Arena log rejected: {exc}") from exc
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise HTTPException(400, "MTG Arena log rejected: invalid GRE fields.") from exc
 
 
 @app.post("/api/decklists/validate")

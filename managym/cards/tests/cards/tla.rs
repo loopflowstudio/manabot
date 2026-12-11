@@ -32,6 +32,7 @@ use crate::support::{
     },
 };
 use managym::flow::zones::TransformCause;
+use managym::state::ability::DamageKind;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -3590,7 +3591,7 @@ fn cat_owl_attack_untaps_artifacts_or_creatures_in_either_control() {
         s.game_mut().state.permanents[owl]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         let target = s.force_permanent_on_battlefield(
             if artifact { 1 } else { 0 },
             if artifact {
@@ -3949,7 +3950,7 @@ fn dai_li_targets_same_land_twice_then_drains_for_creatures_with_counters() {
     s.game_mut().state.permanents[agents]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     s.pass_priority();
     s.pass_priority();
@@ -4093,7 +4094,7 @@ fn disciple_targets_another_small_creature_pays_tap_and_survives_source_departur
     s.game_mut().state.permanents[disciple]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.game_mut().scenario_refresh_priority().unwrap();
     let index = s
         .action_space()
@@ -4125,7 +4126,7 @@ fn disciple_rechecks_power_and_its_effect_expires() {
         s.game_mut().state.permanents[disciple]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         activate(&mut s, disciple, 0);
         assert!(!s.choose_target(Target::Permanent(disciple)));
         assert!(s.choose_target(Target::Permanent(target)));
@@ -4157,7 +4158,7 @@ fn dragon_and_soldier_tokens_firebend_their_printed_amount() {
         s.game_mut().state.permanents[token]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         choose(
             &mut s,
@@ -4830,7 +4831,7 @@ fn cadets_keep_announced_firebending_after_last_lesson_leaves() {
     s.game_mut().state.permanents[cadets]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     choose(
         &mut s,
@@ -4874,7 +4875,7 @@ fn fire_sages_counter_cost_and_firebending_mana_lifetime() {
     s.game_mut().state.permanents[sages]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     choose(
         &mut s,
@@ -5236,7 +5237,7 @@ fn glider_kids_flies_over_ground_blockers() {
     s.game_mut().state.permanents[kids]
         .as_mut()
         .expect("permanent should exist")
-        .summoning_sick = false;
+        .without_continuous_control = false;
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     s.declare_attack();
@@ -5300,7 +5301,7 @@ fn gran_gran_taps_to_loot_mandatorily_and_can_discard_the_drawn_card() {
     s.game_mut().state.permanents[gran]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     let top = *s
         .game()
@@ -7448,7 +7449,7 @@ fn fated_firepower_enters_with_x_fire_counters_and_adds_them_to_damage() {
     s.game_mut().state.permanents[rats]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
 
     s.set_player_mana_pool(0, "RRR2");
     cast(&mut s, "Fated Firepower");
@@ -8502,7 +8503,7 @@ fn honest_work_replaces_a_printed_mana_ability_until_it_leaves() {
 fn set_sick(s: &mut Scenario, id: PermanentId, sick: bool) {
     let permanent = s.game_mut().state.permanents[id].as_mut().unwrap();
     permanent.tapped = false;
-    permanent.summoning_sick = sick;
+    permanent.without_continuous_control = sick;
 }
 
 #[test]
@@ -8674,7 +8675,7 @@ fn secret_tunnel_cannot_be_blocked_once_animated() {
     s.game_mut().state.permanents[tunnel]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     add_counters(&mut s, tunnel, CounterKind::PlusOnePlusOne, 2);
 
     declare_attackers(&mut s, &[tunnel]);
@@ -9811,7 +9812,8 @@ fn joo_dee_declined_surveil_keeps_the_card_and_a_token_copies_itself() {
         object.copy(),
         Some(&CopyEffect {
             of: printed,
-            exceptions: vec![]
+            exceptions: vec![],
+            linked_sets: vec![],
         }),
         "a copy of a copy records the printed definition at the chain's root"
     );
@@ -9909,7 +9911,7 @@ fn june_is_unblockable_after_two_draws() {
         s.game_mut().state.permanents[june]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         s.game_mut().draw_cards(PlayerId(0), draws);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
         s.declare_attack();
@@ -9985,7 +9987,7 @@ fn master_piandao_reveals_a_selected_ally_and_bottoms_the_rest() {
     s.game_mut().state.permanents[master]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let top = pin_top(
         &mut s,
         &[
@@ -10036,7 +10038,7 @@ fn piandao_can_take_a_lesson_or_equipment_or_decline_without_revealing_remainder
         s.game_mut().state.permanents[master]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         let top = pin_top(
             &mut s,
             &["Abandon Attachments", "Prophetic Prism", "Forest", "Island"],
@@ -10148,7 +10150,7 @@ fn spirit_keeper_counts_only_draws_triggers_once_and_waits_for_the_spell() {
     s.game_mut().state.permanents[master]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let top = pin_top(
         &mut s,
         &["Abandon Attachments", "Forest", "Island", "Swamp"],
@@ -10580,6 +10582,7 @@ fn phoenix_fleet_airship_copies_itself_at_your_end_step_only_after_a_sacrifice()
         Some(&CopyEffect {
             of: s.game().state[card_of(&s, airship)].definition_id,
             exceptions: vec![],
+            linked_sets: vec![],
         })
     );
     assert!(
@@ -10752,6 +10755,7 @@ fn ran_and_shaw_copy_records_its_copy_effect_and_exception() {
         Some(&CopyEffect {
             of: objects[source].definition_id,
             exceptions: vec![CopyException::Nonlegendary],
+            linked_sets: vec![],
         })
     );
     assert_eq!(objects[copy].registry_key, objects[source].registry_key);
@@ -11172,7 +11176,7 @@ fn spirit_tokens_cannot_block_or_be_blocked_by_nonspirits() {
             s.game_mut().state.permanents[id]
                 .as_mut()
                 .unwrap()
-                .summoning_sick = false;
+                .without_continuous_control = false;
         }
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
         s.pass_priority();
@@ -11370,13 +11374,13 @@ fn tiger_dillo_needs_another_four_power_creature_to_be_an_attacker() {
         s.game_mut().state.permanents[tiger]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         if enabled {
             let other = s.force_permanent_on_battlefield(0, "Gnarled Professor");
             s.game_mut().state.permanents[other]
                 .as_mut()
                 .unwrap()
-                .summoning_sick = false;
+                .without_continuous_control = false;
         }
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
         s.pass_priority();
@@ -11410,7 +11414,7 @@ fn tiger_dillo_blocking_needs_another_four_power_creature() {
         s.game_mut().state.permanents[attacker]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         s.declare_attack();
         s.advance_to_active_step(0, StepKind::DeclareBlockers);
@@ -11631,7 +11635,7 @@ fn uncle_iroh_firebending_survives_steps_and_expires_after_combat() {
     s.game_mut().state.permanents[iroh]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     choose(
         &mut s,
@@ -11812,7 +11816,7 @@ fn wandering_musicians_pump_all_own_creatures_for_the_turn() {
     s.game_mut().state.permanents[band]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     choose(
         &mut s,
@@ -11892,7 +11896,7 @@ fn wartime_granted_haste_enables_tap_cost_without_erasing_summoning_sickness() {
         s.game().state.permanents[disciple]
             .as_ref()
             .unwrap()
-            .summoning_sick
+            .without_continuous_control
     );
     s.advance_to_active_step(1, StepKind::Main);
     // Model an untap after the grant expires; age has not changed on an
@@ -13365,7 +13369,7 @@ fn qualified_fliers_evade_ground_and_vigilant_attackers_remain_untapped() {
         s.game_mut().state.permanents[attacker]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         s.declare_attack();
         assert_eq!(tapped(&s, attacker), !vigilant, "{name}");
@@ -13388,7 +13392,7 @@ fn printed_trample_first_strike_lifelink_and_menace_affect_combat() {
         s.game_mut().state.permanents[attacker]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         if name == "Earth King's Lieutenant" {
             set_counters(&mut s, attacker, CounterKind::PlusOnePlusOne, 3);
         }
@@ -14280,7 +14284,7 @@ fn sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_this_turn()
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
-    assert!(permanent(&s, wurm).damage_history.taken_this_turn());
+    assert!(permanent(&s, wurm).history.taken_this_turn());
     cast(&mut s, "Sold Out");
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
@@ -14298,10 +14302,10 @@ fn a_permanent_dealt_damage_this_turn_keeps_the_fact_until_cleanup() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
-    assert!(permanent(&s, wurm).damage_history.taken_this_turn());
-    assert!(!permanent(&s, ogre).damage_history.taken_this_turn());
+    assert!(permanent(&s, wurm).history.taken_this_turn());
+    assert!(!permanent(&s, ogre).history.taken_this_turn());
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(!permanent(&s, wurm).damage_history.taken_this_turn());
+    assert!(!permanent(&s, wurm).history.taken_this_turn());
 }
 
 #[test]
@@ -15207,7 +15211,7 @@ fn planetarium_casts_the_top_card_free_after_a_scry_once_each_turn() {
     planetarium_scry(&mut s, planetarium);
     settle(&mut s);
     assert_eq!(library_top(&s, 0), top[0], "a land is not cast");
-    let used = &s.game().state.turn.ability_triggers_this_turn;
+    let used = &s.game().state.turn.ability_uses_this_turn;
     assert!(used.is_empty(), "nothing spent");
 }
 
@@ -17100,7 +17104,10 @@ fn boiling_rock_rioter_exiles_with_itself_and_casts_your_exiled_allies() {
         .unwrap();
     let ty_lee = plant_in_graveyard(&mut s, 0, "Ty Lee, Chi Blocker");
     let theirs = plant_in_graveyard(&mut s, 1, "Ty Lee, Chi Blocker");
-    assert!(permanent(&s, ally).summoning_sick && permanent(&s, rioter).summoning_sick);
+    assert!(
+        permanent(&s, ally).without_continuous_control
+            && permanent(&s, rioter).without_continuous_control
+    );
     for (object_id, payer) in [(ty_lee, ally), (theirs, rioter)] {
         let object = now(&s, object_id);
         activate(&mut s, rioter, 0);
@@ -18396,7 +18403,7 @@ fn fire_lord_azula_copies_spells_cast_while_she_attacks() {
         .game()
         .state
         .latest_objects()
-        .filter(|(_, object)| object.kind() == ObjectKind::SpellCopy)
+        .filter(|(_, object)| object.kind() == ObjectKind::Copy)
         .map(|(id, _)| id)
         .collect();
     assert_eq!(
@@ -18999,11 +19006,11 @@ fn koh_the_face_stealer_spends_earth_kingdom_generals_allowance_per_grant() {
     assert!(s.take_action_by_type(ActionType::PayCost));
     settle(&mut s);
     s.assert_life(0, life + 1); // Paid one life to re-choose, gained one life.
-    let used = &s.game().state.turn.ability_triggers_this_turn;
+    let used = &s.game().state.turn.ability_uses_this_turn;
     assert_eq!(used.len(), 2);
     assert!(used
         .keys()
-        .all(|key| matches!(key.set, AbilitySet::Acquired(_)) && key.index == 1));
+        .all(|key| matches!(key.set, AbilitySet::Acquired(_)) && key.slot.index() == 1));
 }
 
 fn assert_koh_stacked_mode(s: &Scenario, mode: usize) {
@@ -20665,6 +20672,7 @@ fn secret_of_bloodbending_control_does_not_extend_into_an_extra_combat() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(1, StepKind::EndOfCombat);
     s.advance_to_active_step(1, StepKind::BeginningOfCombat);
@@ -21237,13 +21245,13 @@ fn replacement_order_separates_prevented_combat_damage_from_prohibited_lifelink(
             ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                combat: None,
+                kind: DamageKind::Any,
                 transform: DamageTransform::Prevent(2),
             },
             ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                combat: None,
+                kind: DamageKind::Any,
                 transform: DamageTransform::Double,
             },
         ];
@@ -21614,7 +21622,7 @@ fn canyon_crawler_food_is_an_artifact_and_can_only_be_sacrificed_once() {
 // Release notes: tla/food #3 (CR 608.2b)
 #[test]
 fn canyon_crawler_food_trigger_fails_if_its_fixture_target_leaves() {
-    use managym::state::ability::{Ability, TargetSpec, TriggerProgram};
+    use managym::state::ability::{Ability, Program, TargetSpec};
     for remove_target in [false, true] {
         let mut s = five_color_setup(&["Canyon Crawler", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -21623,7 +21631,7 @@ fn canyon_crawler_food_trigger_fails_if_its_fixture_target_leaves() {
         // TLA's printed Food-making abilities don't target. Put the real
         // trigger's Food instruction behind a required target for this case.
         let Ability::Triggered { program, .. } = &mut s.game_mut().state[crawler].abilities[0];
-        let TriggerProgram::Effects(effects) = program else {
+        let Program::Effects(effects) = program else {
             panic!("nonmodal trigger")
         };
         effects.insert(
@@ -22484,7 +22492,7 @@ fn oracle_spell_copy_triggers_and_copies_resolve_before_or_without_the_original(
             resolve_top(&mut s);
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             let copy = top_spell(&s).object;
-            assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+            assert_eq!(s.game().state[copy].kind(), ObjectKind::Copy);
             assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
             resolve_top(&mut s);
             assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));

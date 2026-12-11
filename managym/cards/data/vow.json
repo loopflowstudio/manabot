@@ -6,9 +6,8 @@
     "name": "Aim for the Head",
     "mana_cost": "{2}{B}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -34,7 +33,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Exile target Zombie.\n• Target opponent exiles two cards from their hand."
   },
   {
@@ -51,12 +50,12 @@
           {
             "effect": "ApplyContinuous",
             "affected": {"Players": "You"},
-            "modification": "DamageCantBePrevented",
+            "modification": {"DamageCantBePrevented": "Any"},
             "duration": "EndOfTurn"
           },
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {"your_turn": true}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
             "frequency": "Once",
             "expiry": "ThisTurn",
             "program": ["LoseGame"]
@@ -78,7 +77,7 @@
               {
                 "effect": "ApplyContinuous",
                 "affected": {"Players": "You"},
-                "modification": "DamageCantBePrevented",
+                "modification": {"DamageCantBePrevented": "Any"},
                 "duration": "EndOfTurn"
               }
             ]
@@ -268,7 +267,7 @@
     "toughness": 4,
     "statics": [
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": {
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
         },
@@ -430,8 +429,11 @@
               "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
               "if_declined": [
                 {
-                  "effect": "Modal",
-                  "modes": [[{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}], []]
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}],
+                    []
+                  ]
                 }
               ]
             }
@@ -832,7 +834,7 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"EndStep": {}},
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
               "frequency": "Once",
               "expiry": "Never",
               "remember": "This",
@@ -1932,7 +1934,13 @@
           {
             "GrantTriggered": {
               "Triggered": {
-                "condition": "SourceDealsCombatDamage",
+                "condition": {
+                  "when": "DealsDamage",
+                  "kind": "Combat",
+                  "source": "This",
+                  "to": "Any",
+                  "per": "Batch"
+                },
                 "program": [{"effect": "CreateToken", "token": "token.blood", "count": 1}]
               }
             }
@@ -2393,7 +2401,9 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-          "program": [{"effect": "Modal", "modes": [[{"effect": "MillCards", "count": 2}], []]}]
+          "program": [
+            {"effect": "ChooseOne", "options": [[{"effect": "MillCards", "count": 2}], []]}
+          ]
         }
       },
       {
@@ -2401,8 +2411,8 @@
           "condition": {
             "when": "OnceEachTurn",
             "condition": {
-              "when": "ActiveIf",
-              "active_if": "YourTurn",
+              "when": "While",
+              "holds": "YourTurn",
               "condition": {
                 "when": "PutIntoGraveyard",
                 "whose": "You",
@@ -2706,8 +2716,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -3436,8 +3446,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -3822,7 +3832,7 @@
     ],
     "statics": [
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": "This",
         "rule": "AttacksDespiteDefender",
         "condition": {
@@ -4144,7 +4154,7 @@
           {"effect": "Move", "what": "This", "to": "Exile"},
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
             "frequency": "Once",
             "expiry": "Never",
             "remember": "Moved",
@@ -4226,8 +4236,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -4253,8 +4263,8 @@
             "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
             "program": [
               {
-                "effect": "Modal",
-                "modes": [
+                "effect": "ChooseOne",
+                "options": [
                   [{"effect": "AddMana", "mana": "{W}"}],
                   [{"effect": "AddMana", "mana": "{U}"}],
                   [{"effect": "AddMana", "mana": "{B}"}],
@@ -5215,8 +5225,8 @@
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -5309,8 +5319,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -5639,7 +5649,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+          "condition": {"when": "IsDealtDamage", "subject": "This"},
           "program": [
             {
               "effect": "DealDamage",
@@ -5696,8 +5706,7 @@
                     ]
                   }
                 }
-              },
-              "kind": "Any"
+              }
             },
             "program": [
               {
@@ -6037,7 +6046,7 @@
       "statics": [
         {
           "static": "PlayPermission",
-          "from": "ExiledWithSource",
+          "from": {"scope": "ExiledWithSource"},
           "who": "You",
           "limit": "OnceEachTurn",
           "terms": {"play_lands": true, "own_turn_only": true, "cost": "WithoutPayingManaCost"}
@@ -6692,7 +6701,7 @@
             },
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"EndStep": {}},
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
               "frequency": "Once",
               "expiry": "Never",
               "remember": "CreatedThisWay",
@@ -6742,9 +6751,8 @@
     "name": "Markov Retribution",
     "mana_cost": "{2}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -6862,7 +6870,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one or both —\n• Creatures you control get +1/+0 until end of turn.\n• Target Vampire you control deals damage equal to its power to another target creature."
   },
   {
@@ -7337,7 +7345,7 @@
     "power": 3,
     "toughness": 3,
     "keywords": ["daybound"],
-    "additional_costs": [{"FlashSurcharge": "{2}"}],
+    "additional_costs": [{"FlashSurcharge": {"Mana": "{2}"}}],
     "text_box": "You may cast this spell as though it had flash if you pay {2} more to cast it.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
     "back_face": {
       "name": "Moonlit Ambusher",
@@ -7564,7 +7572,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": "SourceDealsDamage",
+          "condition": {"when": "DealsDamage", "source": "This", "to": "Any", "per": "Batch"},
           "program": [
             {"effect": "CreateToken", "token": "token.blood", "count": "TriggeringAmount"}
           ]
@@ -8186,8 +8194,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -8729,8 +8737,8 @@
           },
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "ApplyContinuous",
@@ -8994,8 +9002,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -9441,10 +9449,7 @@
       "activated_abilities": [
         {
           "mana_cost": "{3}{U}",
-          "effects": [
-            {"effect": "DrawCards", "count": 2},
-            {"effect": "Discard", "what": {"Players": "You"}}
-          ]
+          "effects": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
         }
       ],
       "statics": [
@@ -9596,7 +9601,7 @@
               "affected": "This",
               "modification": {
                 "GrantStatic": {
-                  "static": "CombatRule",
+                  "static": "CreatureRule",
                   "scope": "This",
                   "rule": "AttacksDespiteDefender"
                 }
@@ -9738,8 +9743,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -9802,8 +9807,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]
@@ -9933,7 +9938,7 @@
       {
         "effect": "OptionalPayment",
         "cost": {"cost": "DiscardMatching", "supertype": "basic", "card_type": "Land"},
-        "if_declined": [{"effect": "Discard", "what": {"Players": "You"}, "count": 2}]
+        "if_declined": [{"effect": "Discard", "count": 2}]
       }
     ],
     "text_box": "Draw three cards. Then discard two cards unless you discard a basic land card."
@@ -10344,7 +10349,6 @@
         "Triggered": {
           "condition": {
             "when": "DealsDamage",
-            "kind": "Any",
             "source": "This",
             "to": {"Permanent": {"Matching": {"predicate": {"subtype": "Vampire"}}}}
           },
@@ -10756,8 +10760,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "AddMana",
@@ -11015,8 +11019,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -11062,7 +11066,7 @@
               "effect": "If",
               "condition": {
                 "if": "Compare",
-                "left": {"value": "Player", "who": "You", "quantity": "CreaturesAttackedThisTurn"},
+                "left": {"value": "AttackedThisTurn"},
                 "op": "Ge",
                 "right": 2
               },
@@ -11491,8 +11495,8 @@
           "condition": {"when": "Dies", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",

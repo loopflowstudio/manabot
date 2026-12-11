@@ -40,11 +40,9 @@
         }
       }
     ],
-    "statics": [
-      {"SkipStep": "Draw"},
-      {"static": "PlayerHas", "modification": {"MaxHandSize": {"Set": 5}}}
-    ],
+    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": {"Set": 5}}}],
     "replacement_effects": [
+      {"replace": "Skip", "who": "You", "what": {"Step": "Draw"}},
       {
         "replace": "GraveyardInstead",
         "what": {"Matching": {"whose": {"owned_by": "You"}, "include_tokens": true}},

@@ -762,6 +762,10 @@ A play permission linked to a Saga (Summon: Brynhildr) keeps answering after
 the Saga leaves. Its `put_lore_counter_on_source` term says whether the
 permitted player put a lore counter on that exact source this turn.
 
+A play permission's `cost` excludes `cost_increase`, the extra mana a spell
+cast with it costs. `lands_enter_tapped` covers a land played with it, and
+`warped` marks a card exiled by warp.
+
 Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
 `TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
 trigger or frame's own donor definition (never from `source_lki`, so a source's
@@ -773,7 +777,7 @@ slots on that permanent's face, while
 `AbilityKey` (printed face or acquired grant plus slot) and `0` for delayed or
 reflexive triggers. When waiting, placing, stacked, delayed or Scene trigger
 nodes emit an explicit program, they project `TriggerRuleBody`
-(`intervening_if` alongside `TriggerProgram`; condition-free non-modal bodies
+(`intervening_if` alongside `Program`; condition-free non-modal bodies
 serialize as a bare effect sequence), while resolving `RESOLUTION` frames emit
 flat effect lists because modes and intervening "if" have settled.
 

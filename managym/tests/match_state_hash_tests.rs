@@ -14,7 +14,7 @@ use managym::{
         card::{
             CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
         },
-        game_object::{PlayerId, PublicId},
+        game_object::{PlayerId, PublicId, Timestamp},
         permanent::{CounterKind, Counters},
         predicate::GraveyardArrival,
         stack_object::{SpellOnStack, StackObject},
@@ -257,6 +257,7 @@ fn meaningful_mutable_facts_change_the_hash() {
         object,
         profile: SpellProfile::Front,
         outside_hand: false,
+        ordinal: 0,
     });
     assert_ne!(
         without_previous_cast,
@@ -335,11 +336,11 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
     shifted_state.players[0].known_hand.remove(&shifted_id);
     original_state
         .turn
-        .ability_triggers_this_turn
+        .ability_uses_this_turn
         .insert(AbilityKey::printed(object, original_id, 0), 1);
     shifted_state
         .turn
-        .ability_triggers_this_turn
+        .ability_uses_this_turn
         .insert(AbilityKey::printed(object, shifted_id, 0), 1);
     let trigger_hash = original_state.deterministic_hash_over(&original);
     assert_eq!(
@@ -382,6 +383,8 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         kicked: false,
         x: 0,
         replicate: 0,
+        casualty: Vec::new(),
+        conspire: 0,
         spent: Default::default(),
         extra_entry_counters: None,
         chosen_modes: Vec::new(),
@@ -451,6 +454,7 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     assert_ne!(combat.state.deterministic_hash(), hash);
     combat.state.turn.additional_combats.make_mut()[0].attackers =
@@ -500,6 +504,26 @@ fn match_state_hash_distinguishes_graveyard_arrival_origins() {
 }
 
 #[test]
+fn retained_links_are_outside_serialized_copy_effects() {
+    use managym::state::{ability::AbilitySet, effect::CopyEffect};
+
+    let plain = CopyEffect {
+        of: CardDefId(7),
+        exceptions: Vec::new(),
+        linked_sets: Vec::new(),
+    };
+    let linked = CopyEffect {
+        linked_sets: vec![(0, AbilitySet::Printed(CardDefId(7)))],
+        ..plain.clone()
+    };
+    assert_ne!(plain, linked);
+    assert_eq!(
+        serde_json::to_value(&plain).unwrap(),
+        serde_json::to_value(&linked).unwrap()
+    );
+}
+
+#[test]
 fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     use managym::{
         flow::trigger::{PendingTrigger, TriggerId},
@@ -515,7 +539,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     };
 
     let object = make_game(23).state.zones.latest().nth(3).unwrap();
-    let key = GrantKey::new(Some(PermanentId(2)), PublicId(9), Some(1));
+    let key = GrantKey::new(Some(PermanentId(2)), Timestamp(9), Some(1));
 
     let mut activated = ActivatedAbilityOnStack {
         effects: Vec::new(),
@@ -534,6 +558,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         target_divisions: Vec::new(),
         attached: None,
         x: 0,
+        linked_set: None,
         loyalty_change: None,
         acquired: None,
         paid: Default::default(),

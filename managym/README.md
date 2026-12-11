@@ -261,7 +261,7 @@ its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
 `Emblem`) and `fixture` flag. Read the row with `row(id)` or iterate `rows()`.
 Pool admission, state edits and Python consumers use this classification.
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
-`SpellCopy`): a token is never
+`Copy`): a token is never
 a card, every zone change makes a new object with a new `ObjectId` while a
 `CardId` follows the physical card, and
 each zone holds only the objects the Comprehensive Rules allow it
@@ -366,16 +366,19 @@ across suspended decisions (CR 608.2b). All target selectors (`Target`,
 `Targets`, `ClauseTarget`, `AllTargets`) read those retained legal slots without
 falling back to the source, triggering context, or another clause; live
 presence checks separately prevent following departed objects (CR 400.7).
-A trigger's controller chooses modes from its `TriggerProgram` before
-choosing targets during placement (CR 700.2b). The stack shows the chosen
-modes. An intervening "if" must hold when the ability fires and again when
-it starts resolving (CR 603.4). Observations project the condition and
-program together as a `TriggerRuleBody`. A suspended resolution shows its
-selected effects, and the trigger stays on the stack until it finishes.
+Spells and triggered abilities both hold a `Program` (`Program::Effects` or
+`Program::Modes`), so a spell or trigger's controller chooses CR 700.2 modes
+from `Program::Modes` before choosing targets during casting or placement
+(CR 601.2b, 700.2b). The stack shows the chosen modes. An intervening "if"
+must hold when the ability fires and again when it starts resolving (CR 603.4).
+Observations project the condition and program together as a `TriggerRuleBody`.
+A suspended resolution shows its selected effects, and the trigger stays on the
+stack until it finishes.
 
 An inherited trigger keeps its source, donor definition and ability slot
-through placement, copying and resolution. Per-turn counts use the source
-incarnation, printed face or acquired grant, and slot. See the
+through placement, copying and resolution. Per-turn counts for both triggered
+and activated abilities share one ledger keyed by source incarnation, printed
+face or acquired grant, and ability slot. See the
 [resolution contracts](../docs/engine.md#resolution-contracts) for event
 descriptions, once-each-turn uses and departed spell copies.
 
@@ -406,9 +409,12 @@ carry an exact `ObjectId`, so continuations cannot follow a physical card into
 the object it later becomes. Mutate permanents at their event authority;
 source-relative effects require the original battlefield object.
 
-For a per-creature combat damage trigger or a life-loss trigger,
+For a damage trigger (including `DealsDamage { per: Batch }` totals), a
+life-gain or life-loss trigger, or a counter-placement trigger,
 `EffectValue::TriggeringAmount` reads the amount of the event that fired it:
-the damage dealt by that hit, or the life actually lost. The player ordering
+the damage dealt, the life gained or lost, or the counters placed — leaving
+`EffectValue::X` strictly for CR 107.3 X and explicit delayed-trigger `x`
+captures. The player ordering
 simultaneous triggers sees each amount in its offer, and both players see it
 on the stack. Quilled Greatwurm counts all combat damage each creature dealt
 in that step, including trample damage split across recipients. Drake Hatcher
@@ -436,13 +442,16 @@ viewers can see whether a creature died this turn, including a token or a
 land copying a creature. Exile does not count. The fact resets each turn.
 
 Delayed abilities compose event matching, frequency, expiry, captured subjects
-and a `TriggerProgram`. `CreateDelayedTrigger.event` only matches the event;
-`DelayedFrequency::Once` consumes its watcher on the first match, even if the
-occurrence is countered or later does nothing. `EachMatch` keeps waiting until
-`DelayedExpiry::ThisTurn` removes the watcher at cleanup, or `Never` supplies no
-stated expiry. Exact-object death watchers retire when the watched appearance
-leaves, regardless of frequency. Expiry removes waiting watchers, never queued
-or stacked occurrences. No printed trigger vocabulary is migrated.
+and a `Program`. `CreateDelayedTrigger.event` is either `DelayedEvent::Dies`
+(an exact-object death watcher on the captured appearance) or
+`DelayedEvent::Whenever(TriggerCondition)` (reusing `TriggerCondition` for
+step, cast, death, and mana-tap triggers while preserving v11 relation codes
+`1..=9`). `DelayedFrequency::Once` consumes its watcher on the first match,
+even if the occurrence is countered or later does nothing. `EachMatch` keeps
+waiting until `DelayedExpiry::ThisTurn` removes the watcher at cleanup, or
+`Never` supplies no stated expiry. Exact-object death watchers retire when the
+watched appearance leaves, regardless of frequency. Expiry removes waiting
+watchers, never queued or stacked occurrences.
 `CreateDelayedTrigger.remember` resolves an ordinary `ObjectSelector` when the
 ability is created. Its exact appearances travel through placement, stack and
 suspended resolution; `ObjectSelector::Remembered` never follows a departed
@@ -502,7 +511,7 @@ catalog and Oracle text checks.
 
 `Env.state_digest()`, `GameSnapshot.state_digest`, and
 `VectorEnv.state_digests()` all emit canonical match state hashes
-(`MATCH_STATE_HASH_VERSION = 55`), which serialize stable card keys and bind
+(`MATCH_STATE_HASH_VERSION = 59`), which serialize stable card keys and bind
 only the definitions referenced by the state (including runtime-created
 tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
 recordings, new Academy played games, Academy fixtures, conformance receipts,
@@ -1359,6 +1368,8 @@ creature" is `Sacrifice`, "exile a blue card from your hand" is
 `ExileFromHand` (excluding the spell being cast), "discard a
 card" is `Discard` (every card in hand but the spell being cast), "waterbend
 {X}" is `Waterbend { x: 1, .. }` with its {X} announced with the spell's,
+"pay X life" is `LifeValue(Box::new(EffectValue::X))`, owed and announced
+even under a mana waiver and sharing one budget with life spent on mana,
 optional waterbend is `PaymentCost::waterbend(n)`, teamwork is
 `PaymentCost::teamwork(power)`, and an "or" ("sacrifice a creature or pay {3}",
 "pay 5 life or pay {2}", "forage or pay {B}") is an `AnyOf` whose way of paying
@@ -1824,7 +1835,7 @@ filters evaluate `CardPredicate` through `object_matches_predicate` with an
 rules operation. Printed-only matching belongs to structural definition
 checks and private layer stages. [Predicates](../docs/engine.md#predicates)
 
-“Look at the top N cards” uses `SelectCards` from `LibraryTop`. Its effects
+“Look at the top N cards” uses `Effect::SelectObjects` (card JSON `"SelectCards"`) from `LibraryTop`. Its effects
 move `Selected` and `Unselected` cards to their printed destinations.
 `Effect::look_at_top` covers cards such as Cartographer’s Survey that put
 the remainder back in the library. Scattered Thoughts puts it in the graveyard.
@@ -1914,7 +1925,7 @@ An effect on the enchanted or equipped permanent uses `ObjectSelector::Attached`
 It reads the attachment at resolution. If the source left in response, its last
 known attachment identifies the exact permanent it last enchanted or equipped.
 
-`SelectCards` snapshots eligible exact objects from its selector, retains min/max
+`Effect::SelectObjects` (card JSON `"SelectCards"`) snapshots eligible exact objects from its selector, retains min/max
 cardinality across choices, and runs the chosen effects in a child scope with
 `ObjectSelector::Selected`. `CardsThisWay` names the scope's latest mill/discard
 result independently of a later `Move`. A mill instruction tracks only the
@@ -1922,7 +1933,7 @@ cards that arrive in public zones (CR 701.17c). Sphinx's Tutelage repeats with
 the same opponent target when two nonland arrivals share a color, including
 cards redirected to exile. The caller keeps its instruction results while
 selection effects run. Mill, optional discard/draw and basic/tutor searches use
-ordinary `MillCards`, `If`, `SelectCards`, `Move` and `ShuffleLibrary` composition.
+ordinary `MillCards`, `If`, `SelectObjects` (`"SelectCards"`), `Move` and `ShuffleLibrary` composition.
 An unrestricted `Effect::search_for_card` requires a choice while the library
 contains cards. Rune-Scarred Demon uses an unrevealed move into hand. Micromancer
 reveals the chosen card, which gives both viewers knowledge of it in hand.
@@ -2033,8 +2044,8 @@ Two objects in the same zone (or outside-game sideboard entries for
   decklist, every gated history fact counts as read so folded action spaces
   never depend on hidden rosters; a `hypothesize_decklist` branch uses the same
   closed-decklist gate throughout its continuation. Always-active legality
-  fields (such as `activated_this_turn`, `loyalty_activated_this_turn`, `spent_abilities`,
-  `control_differs_from_entry`, `casts`, and per-turn ability trigger or
+  fields (such as `loyalty_activated_this_turn`, `spent_abilities`,
+  `control_differs_from_entry`, `casts`, and per-turn ability use or
   resolution counts) remain unconditionally compared.
 - **No live rules reference.** Neither object is named anywhere in live rules
   state outside its own zone slot, its own record, or the current decision's
@@ -2045,9 +2056,10 @@ Two objects in the same zone (or outside-game sideboard entries for
   that only copies the spell keeps its targets and choices and allows
   equivalent lands to share a payment offer.
 - **No layer-ordering timestamp or hidden identity.** Face-down objects never
-  fold in any zone. Battlefield permanents with any layered static ability
-  (printed or granted) or any keyword counter never fold; equal ordinary
-  counters (such as three tokens each carrying one `+1/+1` counter) still fold.
+  fold in any zone. Battlefield permanents with any keyword counter, or with
+  a layered static ability (printed or granted) that does more than grant
+  their own triggered ability, never fold; equal ordinary counters (such as
+  three tokens each carrying one `+1/+1` counter) still fold.
   Hand and graveyard order and card `incarnation` are not distinguishing.
 - **Eligible decision.** Folding applies to `PlayLand`, `CastSpell`,
   `ActivateCardAbility`, `Foretell`, `ActivateAbility`, `TapForMana`,
@@ -2542,6 +2554,12 @@ Supported `Decision` kinds and grouped activation thresholds:
 
 ### Resolution choices
 
+Resolution-time pick-one choices (CR 608.2d, such as choosing a zone to search
+or optional "you may" branches) and choice-of-output mana abilities (CR 605.3b)
+use `Effect::ChooseOne` and suspend on `Decision::ChooseOption` (distinct from
+announced CR 700.2 modes on `Program::Modes`, while keeping the wire action
+`Action::ChooseMode` / `ActionSpaceKind::Modal`).
+
 Proliferate offers each permanent and player with counters and a finish action.
 Finishing puts one counter of each existing kind on every chosen recipient as
 one batch. Repeated proliferations open separate choices. When an Aura would
@@ -2615,8 +2633,9 @@ Unconditional static "can't block" rules (`StaticAbility::restriction(..., Restr
 and duration-limited `Modification::Restriction(Restriction::CantBlock)` effects
 exclude the creature from eligible blockers and report
 `PermanentRestriction::CantBlock` once per source in permanent details;
-attacker-specific `BlockRestriction::CantBlock(predicate)` requires a nonempty
-predicate and filters only matching attacker–blocker pairs.
+filtered `BlockRestriction` rules (`CantBlock` and `CantBeBlockedBy`, in either
+`StaticAbility::BlockRestriction` or `Modification::BlockRestriction`) require
+a nonempty predicate and share one attacker–blocker pair check.
 [Blocking restrictions (CR 509.1b)](../docs/engine.md#blocking-restrictions)
 
 ### Reading creature types and counted bonuses
@@ -2707,7 +2726,10 @@ player's entire discard. Titanbones, Towering Heart can trigger when exile
 replaces its discard destination. Jiang Yanggu counts every committed
 discard by its controller that turn, including payments and replaced moves.
 
-`Effect::Discard` prompts a single player with cards in hand directly.
+`Effect::Discard` selects its discarding player(s) with `who: PlayerSelector`
+(defaulting to `You`) and prompts a single player with cards in hand directly;
+discarding already-selected cards uses `Effect::DiscardCards { what }`, keeping
+only objects currently in a hand (CR 701.9a).
 When both players discard, as in Chapter II of The Death of Gwen Stacy,
 they choose privately in active-player order. A player with at most the
 requested count chooses their entire hand automatically. The cards move

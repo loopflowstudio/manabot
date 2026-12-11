@@ -102,10 +102,7 @@ def test_keystone_demo_changes_belief_tokens_and_hides_actual_truth() -> None:
         evidence["bolt_count_tokens"]["library"]["has"]
         != evidence["bolt_count_tokens"]["library"]["lacks"]
     )
-    deltas = np.asarray(
-        list(evidence["policy_delta_has_minus_lacks"].values()), dtype=np.float64
-    )
-    assert np.max(np.abs(deltas)) > 0.0
+    assert evidence["value_delta_has_minus_lacks"] != 0.0
     assert set(evidence["receipts"]) == {
         "belief_update",
         "belief_encoding",
