@@ -781,7 +781,7 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
 
 /// Cast-time / activation-time choice pipeline. Casting a spell walks
 /// AnnounceX? -> optional costs -> hybrid symbols -> SpellMode? -> ChooseTargets -> Pay; activating an
-/// ability walks ActivationX? -> ActivatedTarget? -> Pay.
+/// ability walks ActivationX? -> ActivationHybrid? -> ActivatedTarget? -> Pay.
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum PendingChoice {
     /// Paying the announced cost: the step is `payment.owed[0]`
@@ -848,6 +848,20 @@ pub enum PendingChoice {
         #[serde(skip_serializing_if = "Option::is_none")]
         copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     },
+    /// Announcing how to pay monocolored hybrid symbols (`{2/C}`) for an
+    /// activated ability (CR 602.2b, 601.2b), before pricing and targets.
+    ActivationHybrid {
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        #[serde(serialize_with = "serialize_announced_ability")]
+        ability: Box<EffectiveActivation>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: i32,
+        hybrid: HybridAnnouncement,
+    },
     SpellMode {
         player: PlayerId,
         #[serde(rename = "card")]
@@ -890,6 +904,7 @@ impl PendingChoice {
             | Self::AdditionalCost { player, .. }
             | Self::HarmonizeTap { player, .. }
             | Self::ActivationX { player, .. }
+            | Self::ActivationHybrid { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmount { player, .. } => *player,
             Self::ActivatedTarget(targeting) => targeting.player,

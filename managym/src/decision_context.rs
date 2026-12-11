@@ -914,9 +914,9 @@ impl Game {
                 "divide",
                 "Assign this target's share; each target receives at least 1, and the last target receives the remainder.",
             ),
-            Some(PendingChoice::AnnounceHybrid { .. }) => {
-                ("mode", "Choose how to pay the hybrid mana symbol.")
-            }
+            Some(
+                PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. },
+            ) => ("mode", "Choose how to pay the hybrid mana symbol."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationX { .. }) => (
                 "announcement",
