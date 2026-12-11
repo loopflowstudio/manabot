@@ -82,10 +82,7 @@ With a fresh `MANABOT_CACHE_DIR` and `ACADEMY_HOSTED_POLICIES=1`, run (first wit
 
 ## Passes
 
-### Pass 1: Publish the Scene checkpoint blob and a staged index (production `index.json` untouched)
-- Download `jobs/tla_scene_big_screen/swiglu-w256l12-p6@40903/out/policies/00001500-ema.safetensors` from `loopflow/prd` R2 to a temporary directory and verify `size_bytes == 76535328` and `sha256 == 2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8`.
-- Upload the verified file to `manabot/prd` `s3://manabot-policies/sha256/2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8.safetensors` with immutable cache headers, then verify `curl -sSf https://policies.manabot.gg/sha256/2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8.safetensors | shasum -a 256` matches bit-for-bit.
-- Fetch current `index.json`, construct the updated `index.json` promoting `w256l12-p6.2026-12-10@u1500-ema` to `default_policy` while keeping `tla-trophies-tau-x2-1000` and `tla-trophies-v2`, validate JSON structure, save the current production document as `index.prev.json`, upload the new one to `manabot/prd` `s3://manabot-policies/staging/index.json`, and verify `curl -sSf https://policies.manabot.gg/staging/index.json` returns it while `https://policies.manabot.gg/index.json` is byte-identical to `index.prev.json`.
+- **Pass 1 complete (R2 only, 2026-12-11 UTC).** Public checkpoint GET matched all 76,535,328 bytes, SHA-256 `2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8`, and the immutable cache header. Public `staging/index.json` matches `.lf/scratch/scene-policy/index.staged.json` with `no-store`, retains the prior policy and deck pool verbatim, and points to Scene as its default. Production GET before and after staging matched `.lf/scratch/scene-policy/index.prev.json` byte-for-byte (SHA-256 `1eda8ffa68cd6e854c608f1bf9fc9048e7e4eb5e3a2854d2eb6b64ef89470c1b`).
 
 ### Pass 2: Verify against staging on MLX and Torch and on released wheels, then promote production `index.json`
 - Sync the checkout environment with MLX + Academy + dev extras and build the native `managym` extension (`uv run python scripts/build_managym_extension.py`).
