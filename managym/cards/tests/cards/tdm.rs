@@ -7545,6 +7545,50 @@ fn taigam_master_opportunist_copies_suspends_and_recasts_with_haste() {
     encodes(&s);
 }
 
+/// Phase #1502, CR 702.62a: each suspended card ticks down on the same upkeep.
+#[test]
+fn two_suspended_cards_each_lose_a_time_counter_on_one_upkeep() {
+    let (mut s, first) = taigam_flurry("Gray Ogre");
+    settle(&mut s);
+    let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let second = move_card(&mut s, second, ZoneType::Exile);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Object(second)],
+        Modification::AddKeywords(managym::state::card::Keywords::of(&[Keyword::Suspend])),
+        EffectDuration::Indefinite,
+    );
+    let counters = s.game().state.object_counters[&now(&s, first)].clone();
+    s.game_mut().state.object_counters.insert(second, counters);
+    set_time_counters(&mut s, second, 2);
+    advance_suspend(&mut s, first, 3);
+    assert_eq!(time_counters(&s, first), 3);
+    assert_eq!(time_counters(&s, second), 1);
+}
+
+/// XMage: the haste from a suspend cast ends when the permanent leaves, so a
+/// bounced and recast creature is not hasty (CR 702.62a, 400.7).
+#[test]
+fn suspend_haste_is_lost_when_the_creature_is_bounced_and_recast() {
+    let (mut s, card) = taigam_flurry("Gray Ogre");
+    settle(&mut s);
+    set_time_counters(&mut s, card, 1);
+    advance_suspend(&mut s, card, -1);
+    let spell = now(&s, card);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == spell),
+    );
+    settle(&mut s);
+    assert!(keywords(&s, permanent_of(&s, card).unwrap()).has(Keyword::Haste));
+    let hand_card = move_card(&mut s, card, ZoneType::Hand);
+    assert!(s.game().state.effects.on(hand_card).next().is_none());
+    let back = move_card(&mut s, hand_card, ZoneType::Battlefield);
+    assert!(s.game().state.effects.on(back).next().is_none());
+    assert!(!keywords(&s, permanent_of(&s, back).unwrap()).has(Keyword::Haste));
+}
+
 /// Both viewers' policy rows encode: effects granted to an exiled card end
 /// when it leaves exile (CR 400.7).
 fn encodes(s: &Scenario) {
