@@ -1047,8 +1047,8 @@ and [the calibration command](../docs/experiments.md#freeze-step-targets).
 
 ## Shared effect inputs
 
-The policy input encodes each resolved effect once, before per-holder fact
-expansion. The `effects` (18 columns), `effect_details` (3 columns) and
+The policy input encodes each active continuous effect once (resolved records
+plus functioning static player protection), before per-holder fact expansion. The `effects` (18 columns), `effect_details` (3 columns) and
 `effect_members` (2 columns) tables take their row capacities from
 [`ObservationConfig`](../docs/observation-and-model.md#observation-limits-and-compatibility)
 (`max_effects`, `max_effect_details`, `max_effect_members`; defaults 128, 4,096

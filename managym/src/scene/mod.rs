@@ -614,14 +614,14 @@ impl Projection<'_> {
                     .programs
                     .push(fact(TextTerm::CastWith, program(&keyword)?));
             }
-            // CR 122.6: kinds its controller put on this appearance this turn.
-            for kind in game
-                .state
-                .turn
-                .counters_put_by(perm.object, perm.controller)
-            {
+            // CR 122.6: kinds put on this appearance this turn; `false` marks
+            // those its controller did not put there.
+            for (by, kind) in game.state.turn.counters_put_entries(perm.object) {
                 let mut put = vec![TextTerm::CounterPutThisTurn.word()];
                 put.extend(program(&kind)?);
+                if by != perm.controller {
+                    put.extend(program(&false)?);
+                }
                 self.nodes[node].programs.push(put);
             }
             if perm.entered_this_turn(game.state.turn.turn_number) {

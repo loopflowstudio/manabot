@@ -879,6 +879,7 @@ mod tests {
                     total: 0,
                     by: player,
                     trained: false,
+                    first_this_turn: false,
                 },
                 "non-positive CountersPut",
             ),

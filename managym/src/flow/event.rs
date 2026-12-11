@@ -296,6 +296,9 @@ pub enum GameEvent {
         /// that creature trained (CR 702.149c).
         #[serde(skip)]
         trained: bool,
+        /// The first counters put on this permanent this turn (CR 122.6).
+        #[serde(skip)]
+        first_this_turn: bool,
     },
     /// `by` put `count` (> 0) `kind` counters on a player (CR 122.6).
     PlayerCountersPut {

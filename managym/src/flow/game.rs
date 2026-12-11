@@ -1705,6 +1705,17 @@ impl TrackedState {
         }
     }
 
+    /// This incarnation has now dealt damage (CR 120.2). Written only for
+    /// matches whose cards read it.
+    pub(crate) fn record_damage_ever_dealt(&mut self, permanent: PermanentId) {
+        self.note_turn_or_stack_write();
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            if permanent.history.record_dealt_ever() {
+                self.log_history(HistoryWrite::object(HistoryReads::SOURCE_DAMAGE));
+            }
+        }
+    }
+
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {

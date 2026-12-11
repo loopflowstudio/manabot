@@ -644,9 +644,9 @@ impl StackObjectData {
     }
 }
 
-/// One continuous-effect record (`state::effect`) affecting a player or
-/// permanent, as its holder's `effects` list shows it. Every record from a
-/// resolved spell or ability is public.
+/// One continuous effect affecting a player or permanent, as its holder's
+/// `effects` list shows it: a `state::effect` record from a resolved spell or
+/// ability, or a player's protection from a functioning static. All are public.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContinuousEffectData {
@@ -1041,9 +1041,10 @@ impl ContinuousEffectData {
         data
     }
 
-    /// The records affecting `affected`, in timestamp order.
+    /// The effects on `affected`, in timestamp order.
     fn list(game: &Game, affected: Option<Affected>) -> Vec<Self> {
-        game.state
+        let mut list: Vec<Self> = game
+            .state
             .effects
             .iter()
             .filter(|effect| {
@@ -1052,7 +1053,15 @@ impl ContinuousEffectData {
                 (Affected::NextSpell(caster), Some(Affected::Player(player))) if caster == player)
             })
             .map(Self::new)
-            .collect()
+            .collect();
+        if let Some(Affected::Player(player)) = affected {
+            let statics = game.static_player_protections(player);
+            if !statics.is_empty() {
+                list.extend(statics.iter().map(Self::new));
+                list.sort_by_key(|effect| effect.timestamp);
+            }
+        }
+        list
     }
 }
 

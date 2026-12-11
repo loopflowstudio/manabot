@@ -2999,13 +2999,39 @@ Any `SourceQuality` tested against targeting sources (`Everything`, `Opponents`,
 `Color`, `CardType`, or `Subtype`) blocks matching targeting, enchanting, and
 damage to the protected player.
 
-Observations and Experience v1 use the inner rule's name as the record's
+Functioning static player protection from a battlefield permanent or
+command-zone emblem (`StaticAbility::PlayerHas` with
+`Modification::GrantStatic(StaticAbility::Protection(_))`) projects into the
+affected player's `effects` list (in timestamp order) and `shared_effects`
+alongside resolved continuous-effect records. Because a static ability's effect
+has no duration of its own (CR 611.3a), the projected entry carries
+`duration: "Indefinite"` and the source permanent's or emblem's timestamp
+(CR 613.7a). While you control Absolute Virtue (`P1`, definition `D1`),
+`player.effects` holds `"GrantStatic"` with
+`"You: protection from each opponent"`, Academy shows
+`Protection from each opponent` on your player plate (and its accessible label),
+and both seats' text observations list it under `SHARED CONTINUOUS EFFECTS` with
+no duration prefix:
+
+```text
+Effect 1: protection from each opponent (from D1); timestamp rank 1; controller You; exact source P1 (Absolute Virtue); affects You (record 1).
+```
+
+The opponent's view prints the same line with `controller Opponent` and
+`affects Opponent (record 1).`. Losing abilities (such as Witness Protection),
+phasing out, or leaving the battlefield removes the entry; changing control
+moves it to the new controller; a copy projects with the copied definition and
+the copy permanent as its exact source. Other `StaticAbility::PlayerHas` statics
+remain off the continuous-effects list.
+
+Observations and Experience v1 use the inner rule's name as the entry's
 `modification` key for `Modification::Restriction` and `Modification::Replacement`
 (for example, `CantBeBlocked` or `ModifyDamage`). `Modification::GrantStatic`
-records keep `"GrantStatic"` as their `modification` key and carry the granted
-static's tokens in `effect.program`, so player and permanent protection share
-one token sequence while `description` supplies the plain-text label for LLM
-observations and Academy (for example, `"You: protection from everything"` or
+entries (both resolved records and static player protection) keep `"GrantStatic"`
+as their `modification` key and carry the granted static's tokens in
+`effect.program`, so player and permanent protection share one token sequence
+while `description` supplies the plain-text label for LLM observations and
+Academy (for example, `"You: protection from everything"` or
 `"You: protection from each opponent"`). The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)

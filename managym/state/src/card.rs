@@ -2592,11 +2592,14 @@ impl ActivatedAbilityDefinition {
         self.pays_with(&ObjectSelector::This, How::Discarded)
     }
 
-    /// "Discard a card": a chosen card from hand.
+    /// "Discard a card" or "discard your hand": cards from hand.
     pub fn discards_card(&self) -> bool {
-        self.costs
-            .iter()
-            .any(|cost| matches!(cost, PaymentCost::Discard | PaymentCost::DiscardMatching(_)))
+        self.costs.iter().any(|cost| {
+            matches!(
+                cost,
+                PaymentCost::Discard | PaymentCost::DiscardMatching(_) | PaymentCost::DiscardHand
+            )
+        })
     }
 
     /// Whether paying the cost removes the source permanent from the

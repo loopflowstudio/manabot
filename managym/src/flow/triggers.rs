@@ -1094,9 +1094,9 @@ impl Game {
         // Moves outside a snapshotted batch have no watcher to look back to.
         if departure_sources.is_empty() {
             let sources = self.indexed_sources(kind);
-            self.check_triggers_for_event(&event, &sources, None);
+            self.check_triggers_for_event(&event, &sources, None, &[]);
         } else {
-            self.check_triggers_for_event(&event, departure_sources, None);
+            self.check_triggers_for_event(&event, departure_sources, None, &[]);
         }
     }
 
@@ -1149,6 +1149,7 @@ impl Game {
                             },
                             departure_sources,
                             None,
+                            &[],
                         );
                     }
                 }
@@ -1162,52 +1163,70 @@ impl Game {
                     }
                 }
             }
-            for event in &events {
-                let waiting = self.state.pending_triggers.len();
-                match (event, before) {
-                    (
+            for commit in events.split_inclusive(|event| matches!(event, GameEvent::BatchBreak)) {
+                let arrivals: Vec<ObjectId> = commit
+                    .iter()
+                    .filter_map(|event| match event {
                         GameEvent::CardMoved {
-                            from: Some(ZoneType::Battlefield),
+                            object_id,
+                            to: ZoneType::Graveyard,
                             ..
-                        },
-                        Some(before),
-                    ) => {
-                        let after = self.indexed_sources(EventKinds::of(event.kind()));
-                        self.check_triggers_for_event(event, &after, Some(before));
+                        } => Some(*object_id),
+                        _ => None,
+                    })
+                    .collect();
+                for event in commit {
+                    let waiting = self.state.pending_triggers.len();
+                    match (event, before) {
+                        (
+                            GameEvent::CardMoved {
+                                from: Some(ZoneType::Battlefield),
+                                ..
+                            },
+                            Some(before),
+                        ) => {
+                            let after = self.indexed_sources(EventKinds::of(event.kind()));
+                            self.check_triggers_for_event(event, &after, Some(before), &arrivals);
+                        }
+                        (
+                            GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
+                            Some(before),
+                        ) => {
+                            self.check_triggers_for_event(event, before, None, &arrivals);
+                        }
+                        (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
+                            // CR 603.10d: abilities that trigger when a player loses control of
+                            // a permanent look back to the board immediately before the change.
+                            let after = self.trigger_ability_sources(event);
+                            let before_control: Vec<_> = after
+                                .iter()
+                                .cloned()
+                                .map(|mut source| {
+                                    if let Some(&(_, prior)) = prior_controllers
+                                        .iter()
+                                        .find(|&&(object, _)| object == source.object)
+                                    {
+                                        source.controller = prior;
+                                    }
+                                    source
+                                })
+                                .collect();
+                            self.check_triggers_for_event(
+                                event,
+                                &after,
+                                Some(&before_control),
+                                &arrivals,
+                            );
+                        }
+                        _ => {
+                            let sources = self.trigger_ability_sources(event);
+                            self.check_triggers_for_event(event, &sources, None, &arrivals);
+                        }
                     }
-                    (
-                        GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
-                        Some(before),
-                    ) => {
-                        self.check_triggers_for_event(event, before, None);
-                    }
-                    (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
-                        // CR 603.10d: abilities that trigger when a player loses control of
-                        // a permanent look back to the board immediately before the change.
-                        let after = self.trigger_ability_sources(event);
-                        let before_control: Vec<_> = after
-                            .iter()
-                            .cloned()
-                            .map(|mut source| {
-                                if let Some(&(_, prior)) = prior_controllers
-                                    .iter()
-                                    .find(|&&(object, _)| object == source.object)
-                                {
-                                    source.controller = prior;
-                                }
-                                source
-                            })
-                            .collect();
-                        self.check_triggers_for_event(event, &after, Some(&before_control));
-                    }
-                    _ => {
-                        let sources = self.trigger_ability_sources(event);
-                        self.check_triggers_for_event(event, &sources, None);
-                    }
+                    self.speed_triggers(event);
+                    self.decayed_triggers(event);
+                    self.presentation_triggers(event, waiting);
                 }
-                self.speed_triggers(event);
-                self.decayed_triggers(event);
-                self.presentation_triggers(event, waiting);
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
             let sources = self.indexed_sources(EventKinds::of(EventKind::Simultaneous));
@@ -1239,7 +1258,7 @@ impl Game {
                     events: commit.to_vec(),
                 };
                 let waiting = self.state.pending_triggers.len();
-                self.check_triggers_for_event(&batch, &sources, None);
+                self.check_triggers_for_event(&batch, &sources, None, &[]);
                 self.presentation_triggers(&batch, waiting);
             }
         }
@@ -1295,7 +1314,7 @@ impl Game {
                 amount,
                 combat,
             };
-            self.check_triggers_for_event(&event, &sources, None);
+            self.check_triggers_for_event(&event, &sources, None, &[]);
         }
     }
 
@@ -1470,6 +1489,7 @@ impl Game {
         event: &GameEvent,
         sources: &[TriggerSourceSnapshot],
         before_move: Option<&[TriggerSourceSnapshot]>,
+        graveyard_arrivals: &[ObjectId],
     ) {
         if self.entry_triggers_suppressed(event) {
             return;
@@ -1477,7 +1497,7 @@ impl Game {
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.trigger_sources += sources.len() as u64);
         let mut training_attackers = None;
-        self.card_zone_triggers(event, &mut training_attackers);
+        self.card_zone_triggers(event, graveyard_arrivals, &mut training_attackers);
         self.cast_triggers(event);
         self.delayed_triggers_for_event(event, &mut training_attackers);
         let fired = if let Some(before_move) = before_move {
@@ -2299,6 +2319,8 @@ impl Game {
             GameEvent::PermanentDealtDamage { object, .. } => {
                 self.permanent_or_lki(*object).map(Target::Permanent)
             }
+            // "That creature" / "that permanent" of a counter trigger.
+            GameEvent::CountersPut { permanent, .. } => Some(Target::Permanent(*permanent)),
             GameEvent::CardMoved {
                 object_id,
                 to: ZoneType::Battlefield,
@@ -3159,9 +3181,15 @@ impl Game {
     /// Abilities that function from their owner's graveyard or from face up
     /// in exile (CR 113.6k): that exact object is the source, and its owner
     /// controls it.
+    ///
+    /// `arrivals` are the cards put into a graveyard by this commit. Deaths,
+    /// departures and sacrifices look back to before it, where their ability
+    /// did not yet function (CR 603.10a); "put into a graveyard from
+    /// anywhere" does not look back (CR 603.6c).
     fn card_zone_triggers(
         &mut self,
         event: &GameEvent,
+        arrivals: &[ObjectId],
         training_attackers: &mut Option<BTreeSet<PermanentId>>,
     ) {
         if self.state.card_zone_triggers_absent() {
@@ -3192,6 +3220,9 @@ impl Game {
                     else {
                         continue;
                     };
+                    if leaf.departure_subject().is_some() && arrivals.contains(&object) {
+                        continue;
+                    }
                     let key = AbilityKey::printed(
                         object,
                         self.state[object].definition_id,
@@ -4087,16 +4118,22 @@ impl Game {
             }
             (
                 TriggerCondition::PutsCountersOn {
-                    who, kind, subject, ..
+                    who,
+                    kind,
+                    subject,
+                    first_this_turn: only_first,
+                    ..
                 },
                 GameEvent::CountersPut {
                     permanent,
                     kind: put,
                     by,
+                    first_this_turn,
                     ..
                 },
             ) => {
-                kind.is_none_or(|kind| kind == *put)
+                (*first_this_turn || !only_first)
+                    && kind.is_none_or(|kind| kind == *put)
                     && who.includes(source_controller, *by)
                     && self.state.permanents[*permanent].is_some()
                     && self.subject_matches_permanent(

@@ -3601,6 +3601,8 @@ fn connive_counts_nonland_discard_replaced_with_exile() {
         .push(ReplacementEffect::DiscardedInstead {
             by: Actor::AnyPlayer,
             to: ZoneType::Exile,
+            yours: false,
+            optional: false,
         });
     let recruit = enter_and_settle(&mut s, "Red Room Recruit");
     let recruit = permanent_of(&s, recruit).unwrap();

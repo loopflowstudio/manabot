@@ -56,6 +56,7 @@ it("shows a player's granted protection", () => {
     },
   });
   expect(body).toContain('>Protection from everything</span>');
+  expect(body).toMatch(/aria-label="[^"]*Protection from everything/);
 });
 
 it('shows a player speed and omits it at no speed', () => {

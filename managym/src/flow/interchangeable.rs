@@ -986,6 +986,7 @@ impl<'a> ReferenceCensus<'a> {
             DelayedTriggerEvent::Leaves {
                 watched,
                 or_exiled: _,
+                controller: _,
             } => self.mark_object(*watched),
             DelayedTriggerEvent::Whenever(_) | DelayedTriggerEvent::OnTurn { .. } => {}
         }
@@ -1368,6 +1369,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
+            | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
@@ -1454,6 +1456,7 @@ impl<'a> ReferenceCensus<'a> {
             excess_damage: _,
             chosen_value: _,
             accepting: _,
+            damaged_players: _,
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,
@@ -1468,6 +1471,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_from: _,
             moved,
             moved_from,
+            departed_pt,
             selected_revealed: _,
             selected_library_top: _,
             heads: _,
@@ -1536,6 +1540,9 @@ impl<'a> ReferenceCensus<'a> {
         }
         for departure in moved_from.iter() {
             self.mark_object(departure.object);
+        }
+        for departed in departed_pt.iter() {
+            self.mark_object(departed.object);
         }
         self.mark_opt_object(*chosen);
         for &object in created {
