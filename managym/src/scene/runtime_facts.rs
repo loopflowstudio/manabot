@@ -275,6 +275,7 @@ fn player_history(
     count!(CardsLeftGraveyard);
     count!(CardsPutIntoExile);
     count!(TokensCreated);
+    count!(DilemmasFaced);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [

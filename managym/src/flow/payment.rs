@@ -33,7 +33,9 @@ use crate::{
             CastWindow, Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector,
             PaymentCost, Program, PropertyValue,
         },
-        card::{ActivatedAbilityDefinition, EffectiveActivation, SacrificeCost, TapCost},
+        card::{
+            ActivatedAbilityDefinition, EffectiveActivation, Restriction, SacrificeCost, TapCost,
+        },
         game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
@@ -1414,11 +1416,12 @@ impl Game {
         receipt: &PaymentReceipt,
     ) -> Vec<ObjectId> {
         match component {
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
+            CostComponent::Sacrifice(cost, toward) | CostComponent::ReturnToHand(cost, toward) => {
                 let sneak = self.is_sneak_return(component, source);
                 let how = component.object_cost_how();
                 self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
+                    .filter(|&id| self.can_pay_toward(id, *toward))
                     .filter_map(|id| self.permanent_object(id))
                     .filter(|&object| {
                         !(cost.another && Some(object) == source)
@@ -1978,6 +1981,7 @@ impl Game {
         payment: &'a Payment<A>,
         how: How,
         cost: &'a SacrificeCost,
+        toward: Toward,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let chosen: Vec<PermanentId> = payment
@@ -2002,6 +2006,13 @@ impl Game {
             .filter(move |&id| selected.is_none_or(|selected| id == selected))
             .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
             .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
+            .filter(move |&id| self.can_pay_toward(id, toward))
+    }
+
+    /// CR 702.196b: a permanent that can't be beamed up can't be returned to
+    /// pay a beam me up cost. Every other payment accepts it.
+    pub(super) fn can_pay_toward(&self, permanent: PermanentId, toward: Toward) -> bool {
+        toward != Toward::BeamMeUp || !self.has_restriction(permanent, Restriction::CantBeBeamedUp)
     }
 
     fn is_sneak_return(&self, component: &CostComponent, source: Option<ObjectId>) -> bool {
@@ -2070,6 +2081,7 @@ impl Game {
                     payment,
                     How::Sacrificed,
                     &forage_food_cost(),
+                    Toward::Forage,
                     None,
                 )
                 .filter_map(|id| self.permanent_object(id)),
@@ -2917,14 +2929,20 @@ impl Game {
             | CostComponent::Choose(_)
             | CostComponent::Reveal(_)) => {
                 let payable = match &component {
-                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
-                        permanent.is_some_and(|id| {
-                            let how = component.object_cost_how();
-                            self.sacrifice_payment_choices(player, &payment, how, cost, Some(id))
-                                .next()
-                                .is_some()
-                        })
-                    }
+                    CostComponent::Sacrifice(cost, toward)
+                    | CostComponent::ReturnToHand(cost, toward) => permanent.is_some_and(|id| {
+                        let how = component.object_cost_how();
+                        self.sacrifice_payment_choices(
+                            player,
+                            &payment,
+                            how,
+                            cost,
+                            *toward,
+                            Some(id),
+                        )
+                        .next()
+                        .is_some()
+                    }),
                     _ => self
                         .announced_cost_objects(player, &payment, &component)
                         .contains(&object),
@@ -3730,10 +3748,18 @@ impl Game {
         payment: &Payment,
         component: &CostComponent,
     ) -> Vec<ObjectId> {
-        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = component
+        if let CostComponent::Sacrifice(cost, toward) | CostComponent::ReturnToHand(cost, toward) =
+            component
         {
             return self
-                .sacrifice_payment_choices(player, payment, component.object_cost_how(), cost, None)
+                .sacrifice_payment_choices(
+                    player,
+                    payment,
+                    component.object_cost_how(),
+                    cost,
+                    *toward,
+                    None,
+                )
                 .filter_map(|permanent| self.permanent_object(permanent))
                 .collect();
         }

@@ -159,6 +159,11 @@ def midgames(request: pytest.FixtureRequest) -> tuple[SceneRows, SceneRows, Scen
     choose(env, "Sorcerous Spyglass")
     resolve(env)
     wide = SceneRows.from_scene(_scene(env, card_frames=card_frames), 64)
+    if wide.scenes[0].action_count < 32:
+        # Just past a power of 64 card names, the root naming prompt is a few
+        # groups; the group below it is wide again.
+        env.step(0)
+        wide = SceneRows.from_scene(_scene(env, card_frames=card_frames), 64)
     assert wide.scenes[0].action_count >= 32
     return midgame_rows("tla", card_frames), midgame_rows("fdn", card_frames), wide
 

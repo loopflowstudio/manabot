@@ -1067,6 +1067,7 @@ describe('stack provenance', () => {
     expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
+    expect(stackProvenance({ ...spell, cast_with: 'BeamMeUp' })).toEqual(['beam me up']);
     expect(stackProvenance({ ...spell, cast_with: 'Harmonize' })).toEqual(['harmonize']);
   });
 

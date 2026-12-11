@@ -448,6 +448,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     cards_left_graveyard: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     cards_put_into_exile: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     tokens_created: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    dilemmas_faced: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -563,6 +564,7 @@ class PermanentRestriction(str, Enum):
     MIN_BLOCKERS = "min_blockers"
     CANT_HAVE_COUNTERS_PUT_ON_IT = "cant_have_counters_put_on_it"
     CANT_BE_SACRIFICED = "cant_be_sacrificed"
+    CANT_BE_BEAMED_UP = "cant_be_beamed_up"
 
 
 class RestrictionView(ProtocolModel):

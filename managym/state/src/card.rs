@@ -785,6 +785,9 @@ pub enum Restriction {
     /// "Can't be sacrificed" (CR 101.2, 701.21a): no cost can sacrifice it,
     /// and an instruction to sacrifice it does nothing.
     CantBeSacrificed,
+    /// "Can't be beamed up" (CR 702.196b): it can't be returned to pay a
+    /// beam me up cost. It can still be returned any other way.
+    CantBeBeamedUp,
 }
 
 impl Restriction {
@@ -810,6 +813,7 @@ impl Restriction {
         Self::CantBeAttacked,
         Self::CantHaveCountersPutOnIt,
         Self::CantBeSacrificed,
+        Self::CantBeBeamedUp,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -2757,6 +2761,11 @@ pub struct ActivatedAbilityDefinition {
     /// attach their source are not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equip: bool,
+    /// This row is one bullet of a modal activated ability (CR 700.2a): its
+    /// mode is chosen by announcing it (CR 602.2b), so activating it faces a
+    /// dilemma (CR 700.17). The sibling rows share its costs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub modal: bool,
     pub mana_cost: ManaCost,
     /// Waterbend cost (CR-style alternative payment): the generic part of
     /// `mana_cost` may be paid by tapping untapped artifacts/creatures the
@@ -3750,15 +3759,16 @@ impl AlternativeCost {
                 another: false,
                 attached_to_source: false,
             })),
-            Self::Sneak(_) => Some(Self::sneak_return()),
+            Self::Sneak(_) => Some(Self::creature_return()),
             Self::Pay { cost, .. } if cost.mana().is_none() => Some(cost.clone()),
             _ => None,
         }
     }
 
-    /// Sneak's return of a creature (CR 702.190a); the payer may choose only
-    /// an unblocked attacker.
-    pub fn sneak_return() -> PaymentCost {
+    /// The return of one creature you control that sneak (CR 702.190a) and
+    /// beam me up (CR 702.196a) pay. Which creatures may be chosen depends on
+    /// the keyword.
+    pub fn creature_return() -> PaymentCost {
         PaymentCost::ReturnToHand(SacrificeCost {
             count: 1,
             predicate: crate::predicate::CardPredicate::creature(),
