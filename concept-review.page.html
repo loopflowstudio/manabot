@@ -1,0 +1,120 @@
+<h1>Concept review: the hosted policy catalog and the 0.3.4 cut</h1>
+
+<p><strong>Area:</strong> <code>policies.manabot.gg</code> (one R2 bucket, one <code>index.json</code>) as read by every installed <code>manabot</code>/<code>managym</code> 0.3.x on a player's laptop, plus the release that closes 0.3.x. This is a plan review: no code exists yet on the branch, so the fixes below are already applied to <code>.lf/scratch/plan.md</code>.</p>
+
+<p><strong>Short answer:</strong> the plan's objects are right (content-addressed blob, then the index). Its <em>order</em> is wrong, and it rests on one unproven claim. The plan flips the production default first and verifies afterwards, and it treats "0.3.x compatibility" as "the old entry stays listed" when the real compatibility question is which installed releases can load the new default at all.</p>
+
+<h2>Domain vs code concepts</h2>
+
+<table>
+  <thead><tr><th>Domain concept</th><th>Code / storage</th><th>Aligned?</th></tr></thead>
+  <tbody>
+    <tr><td>A published checkpoint</td><td><code>sha256/&lt;digest&gt;.safetensors</code>, immutable; <code>HostedPolicy.entry</code></td><td>Yes. Identity is the digest; publishing a second one never disturbs the first.</td></tr>
+    <tr><td>The catalog</td><td><code>index.json</code>, mutable, 300 s client TTL</td><td>Yes as a list. It is read by two independent fetchers (<code>manabot/sim/policy_provider.py</code> for policies, <code>managym/academy/deck_pools.py</code> for deck pools) with separate caches; both honor <code>ACADEMY_POLICIES_URL</code>, so a staged index exercises both.</td></tr>
+    <tr><td>"The default opponent"</td><td>One string, <code>default_policy</code>, in the one index</td><td><strong>No.</strong> The default is really "the best checkpoint <em>this client</em> can run". The index has one pointer for every release ever shipped.</td></tr>
+    <tr><td>"Can this client run it?"</td><td><code>inspect_checkpoint(cached)</code> inside <code>HostedPolicy.describe()</code></td><td><strong>Only after download.</strong> Before the blob is cached the entry reports compatible and search-capable unconditionally.</td></tr>
+    <tr><td>Policy input family</td><td><code>policy_input: "scene"</code> (new entry) vs <code>policy_input_version: 11</code> (old entry)</td><td>Mirrors the checkpoint headers, which is the right source. No client reads either key from the index — they are provenance, like <code>experiment</code> and <code>run</code>.</td></tr>
+    <tr><td>Search against the default</td><td><code>--opponent manabot --search '{…}'</code> vs <code>--opponent search-64</code></td><td>Plan already separates these correctly: <code>search-64</code> is checkpoint-free <code>FlatSearchPolicy</code> and downloads nothing. The Task text conflates them; the plan does not.</td></tr>
+  </tbody>
+</table>
+
+<h2>Biggest mismatch: one default pointer, four installed releases</h2>
+
+<p>Evidence from the tags (<code>git grep</code> at each tag):</p>
+
+<table>
+  <thead><tr><th>Release</th><th>Reads <code>default_policy</code></th><th>Scene checkpoints</th><th><code>rmsnorm_swiglu</code> / <code>rope_qk_norm</code></th><th>Expected on the new default</th></tr></thead>
+  <tbody>
+    <tr><td>0.3.0, 0.3.1</td><td>yes</td><td>no <code>manabot/scene/</code> at all</td><td>no</td><td>cannot load</td></tr>
+    <tr><td>0.3.2</td><td>yes</td><td>early Scene</td><td>neither string present</td><td>cannot load</td></tr>
+    <tr><td>0.3.3</td><td>yes</td><td>yes</td><td>present in <code>manabot/scene/config.py</code> and <code>checkpoint.py</code></td><td>should load — inferred from source, never run</td></tr>
+    <tr><td>0.3.4 (this cut)</td><td>yes</td><td>yes</td><td>yes</td><td>loads</td></tr>
+  </tbody>
+</table>
+
+<p>What a 0.3.0–0.3.2 player sees after the flip, traced through the code below: <code>managym play</code> picks <code>manabot</code> as before (the cold entry claims compatibility), downloads 73 MiB instead of 5.4 MiB, and the game fails at admission. On the next launch the cached blob is inspected, the entry is refused, and the default silently becomes <code>heuristic</code>. The v11 policy still works, but only if they know to pass <code>--opponent tla-trophies-tau-x2-1000</code>.</p>
+
+<lf-file path="manabot/sim/policy_provider.py" lines="544-555"></lf-file>
+<lf-file path="managym/academy/opponent.py" lines="150-163"></lf-file>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Plan as written</h4>
+    <ol>
+      <li>Upload blob.</li>
+      <li><strong>Overwrite production <code>index.json</code></strong> — every installed 0.3.x sees the Scene default within 5 minutes.</li>
+      <li>Verify MLX and Torch from the checkout at <code>main</code>; fix any <code>HostedPolicy</code>/<code>SceneSession</code> bug found.</li>
+      <li>Release 0.3.4.</li>
+    </ol>
+    <p>A bug found in step 3 is already live for 0.3.3 users. 0.3.3 itself is never run. 0.3.0–0.3.2 are not mentioned.</p>
+  </div>
+  <div slot="after">
+    <h4>Plan as revised</h4>
+    <ol>
+      <li>Upload blob (inert: nothing references it).</li>
+      <li>Upload the candidate index to <code>staging/index.json</code>; point clients at it with <code>ACADEMY_POLICIES_URL</code>.</li>
+      <li>Verify the checkout on MLX and Torch against staging.</li>
+      <li><strong>Run the PyPI 0.3.3 wheel against staging.</strong> Observe 0.3.1 and 0.3.2 too and record what they do.</li>
+      <li>Only then overwrite production <code>index.json</code>; re-check live; delete the staging object.</li>
+      <li>Release 0.3.4, with notes that say which releases get the new default and how older ones reach the v11 policy.</li>
+    </ol>
+  </div>
+</lf-component>
+
+<p>The promotion is the only step with an audience, so it moves behind every check that could change it. The index stays reversible (re-upload the previous document, kept locally as <code>index.prev.json</code>); the PyPI release does not, which is why the release notes must describe the observed behavior rather than the assumed one.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="Verify against a staged index before touching production index.json" recommendation="Fix here">
+  <p><em>This work — applied to plan.md.</em> Pass 1 now ends at the blob plus <code>staging/index.json</code>; the production overwrite moved to the end of Pass 2. Cost: one extra object and one environment variable on commands the plan already runs.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Run released 0.3.3 against the new default; it is the release the promotion order depends on" recommendation="Fix here">
+  <p><em>This work — applied to plan.md as a review target.</em> The plan asserts 0.3.3 compatibility from reading <code>nodes.rs</code> and <code>bind_rows()</code>. A clean <code>uv run --no-project --with 'manabot[academy,mlx]==0.3.3'</code> play session against staging settles it in minutes. If 0.3.3 cannot play it, production flips only after 0.3.4 is on PyPI.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="0.3.0–0.3.2 lose their neural default; say so instead of implying compatibility" recommendation="Fix here">
+  <p><em>This work — best guess is to accept it, and a person should confirm before the tag.</em> Pre-1.0, with three patch releases superseded within weeks, a one-time failed game followed by a heuristic default is a tolerable cost for giving 0.3.3+ the stronger opponent. What is not tolerable is leaving it undocumented: the plan now requires observing 0.3.1 and 0.3.2 against staging and writing the result and the <code>--opponent tla-trophies-tau-x2-1000</code> escape hatch into <code>release/v0.3.4/NOTES.md</code>. Recorded as question 6 in <code>questions.md</code>.</p>
+  <p>The alternative — freeze <code>index.json</code> on the v11 default forever and have 0.3.4 read a new URL — would keep old releases whole but denies 0.3.3 the new default and contradicts the Task outcome ("promote it to <code>default_policy</code>"). Not recommended for this cut.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="The catalog has no way to say which clients an entry is for" recommendation="File Task">
+  <p><em>Separate outcome, about 50 lines plus a test; decide before 0.4.0 since that is when the next incompatible default is likely.</em> Every future input-format change repeats finding 3 for whichever releases are installed then. Two shapes: an entry-level requirement the client checks before download (new clients only; cannot protect releases already shipped), or a catalog URL keyed by what the client reads. Either is a wire decision that outlives the release that introduces it — a person chooses. Not needed to ship 0.3.4.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Cold-cache supports_search: true proves nothing" recommendation="Fix here">
+  <p><em>This work — applied to plan.md.</em> <code>describe()</code> defaults to compatible and search-capable until the blob is cached. The acceptance demo asserted <code>supports_search: true</code> from a fresh cache. It now reads <code>managym opponents --json</code> a second time after the first play session, when the value comes from <code>inspect_checkpoint</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="Entry name repeats the id" recommendation="Drop">
+  <p><em>Note.</em> <code>"Manabot · w256l12-p6.2026-12-10@u1500-ema"</code> next to the same id is redundant, but <code>_opponent_name</code> deduplicates aliases against name parts, so the picker shows it once. It is editable in the index at any time. Leave as assumed in question 1.</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="Two buckets named manabot-policies in two accounts" recommendation="File Task">
+  <p><em>Separate outcome, minutes of work but a deletion — a person decides.</em> The stale <code>loopflow/prd</code> bucket is a second owner of the same name and already cost the plan a probe to tell them apart. The plan correctly leaves it untouched.</p>
+</lf-component>
+
+<lf-component name="decision" id="f8" title="Publishing is hand-built JSON with no code owner" recommendation="Drop">
+  <p><em>Note.</em> Two publishes in three weeks does not yet justify a script. If finding 4 lands, the publisher belongs with it.</p>
+</lf-component>
+
+<h2>Notes</h2>
+<ul>
+  <li>The blob is 13× larger than the previous default. <code>_ensure_hosted_artifact</code> reads it in one <code>resp.read()</code> under a 60 s per-socket-operation timeout and re-hashes the cached file on every <code>admit</code> and <code>load</code>. Fine at 73 MiB on a laptop; watch the first-game start time during verification and record it.</li>
+  <li><code>managym/academy/deck_pools.py</code> pins <code>_POOLS_V2_SHA256</code> for its cache lookup while also reading <code>default_deck_pool</code> from the index. The pool is unchanged here, so nothing to do.</li>
+  <li>No <code>## Review targets</code> existed before this pass.</li>
+</ul>
+
+<h2>Open questions</h2>
+
+<div data-choice="q1" data-label="Old releases after the flip">
+  <p>1. 0.3.0–0.3.2 cannot load the Scene default. After the flip they fail one game, then default to the heuristic.</p>
+  <button data-value="accept">a. Accept and document in the 0.3.4 notes (recommended)</button>
+  <button data-value="freeze">b. Keep index.json on the v11 default; 0.3.4 reads a new URL</button>
+</div>
+
+<div data-choice="q2" data-label="Catalog compatibility field">
+  <p>2. Give the catalog a way to say which clients an entry is for, before 0.4.0?</p>
+  <button data-value="task">a. File a Task (recommended)</button>
+  <button data-value="no">b. Not yet</button>
+</div>
