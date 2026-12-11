@@ -507,11 +507,24 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
         &mut s, "1RR", bolt
     ));
 
+    let observation = managym::agent::observation::Observation::new(s.game(), []);
+    let hand_card = observation
+        .agent_cards
+        .iter()
+        .find(|card| card.zone == ZoneType::Hand)
+        .expect("Rolling Thunder in hand");
+    assert_eq!(
+        hand_card.colors.as_deref(),
+        Some(["Blue".to_string(), "Red".to_string()].as_slice())
+    );
+
     let object = card_of(&s, servant);
     s.game_mut().move_object(object, ZoneType::Graveyard);
     assert!(crate::support::play::castable_with_pool(
         &mut s, "1RR", bolt
     ));
+    let observation = managym::agent::observation::Observation::new(s.game(), []);
+    assert!(observation.agent_cards.iter().all(|card| card.colors.is_none()));
     let _ = castable;
 }
 

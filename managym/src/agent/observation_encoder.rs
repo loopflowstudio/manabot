@@ -890,6 +890,7 @@ pub(super) struct CardFacts<'a> {
     grants: &'a [CastPermissionData],
     counters: &'a BTreeMap<String, i32>,
     chosen_creature_type: Option<&'a str>,
+    colors: Option<&'a [String]>,
 }
 
 pub(super) trait EncodingCard {
@@ -903,6 +904,7 @@ pub(super) struct ProjectedCard {
     grants: Vec<CastPermissionData>,
     counters: BTreeMap<String, i32>,
     chosen_creature_type: Option<String>,
+    colors: Option<Vec<String>>,
 }
 
 impl ProjectedCard {
@@ -943,6 +945,7 @@ impl ProjectedCard {
             grants: card.cast_permissions,
             counters: card.counters,
             chosen_creature_type: card.chosen_creature_type,
+            colors: card.colors,
         }
     }
 }
@@ -955,6 +958,7 @@ impl EncodingCard for ProjectedCard {
             grants: &self.grants,
             counters: &self.counters,
             chosen_creature_type: self.chosen_creature_type.as_deref(),
+            colors: self.colors.as_deref(),
         }
     }
 
@@ -971,6 +975,7 @@ impl EncodingCard for CardData {
             grants: &self.cast_permissions,
             counters: &self.counters,
             chosen_creature_type: self.chosen_creature_type.as_deref(),
+            colors: self.colors.as_deref(),
         }
     }
 
@@ -1309,11 +1314,19 @@ fn facts<'a>(
             let value = name_value(name);
             push(item.stack_object_id, FactKind::ChosenSubtype, value, 1);
         }
+        for color in item.colors.iter().flatten() {
+            let value = name_value_fmt(format_args!("Color::{color}"));
+            push(item.stack_object_id, FactKind::EffectiveColor, value, 1);
+        }
     }
     // Counters and open keywords on a visible card off the battlefield.
     for card in cards.clone() {
         if let Some(name) = card.chosen_creature_type {
             push(card.id, FactKind::ChosenSubtype, name_value(name), 1);
+        }
+        for color in card.colors.into_iter().flatten() {
+            let value = name_value_fmt(format_args!("Color::{color}"));
+            push(card.id, FactKind::EffectiveColor, value, 1);
         }
         for name in card.keywords.open_keywords() {
             push(card.id, FactKind::Keyword, name_value(name), 1);

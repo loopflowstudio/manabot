@@ -178,6 +178,7 @@ coverage!(CARD, CardData {
     discarded_this_turn => Term(TextTerm::DiscardedThisTurn),
     counters => Program,
     chosen_creature_type => Program,
+    colors => Term(TextTerm::EffectiveColors),
 });
 
 coverage!(STACK_OBJECT, StackObjectData {
@@ -203,6 +204,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     from_prepared => Column("from_prepared"),
     flashback => Program,
     chosen_creature_type => Program,
+    colors => Term(TextTerm::EffectiveColors),
     spell => Derived("SpellData coverage below for stacked Object nodes"),
 });
 

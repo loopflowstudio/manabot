@@ -436,6 +436,9 @@ pub struct CardData {
     pub counters: BTreeMap<String, i32>,
     /// The creature type an emblem was created with (CR 114.1).
     pub chosen_creature_type: Option<String>,
+    /// Effective colors when a global effect adds one (Painter's Servant,
+    /// CR 613.1e); the printed colors stand otherwise.
+    pub colors: Option<Vec<String>>,
 }
 
 /// A visible outside-game copy, owned by the viewer or revealed for a choice.
@@ -610,6 +613,9 @@ pub struct StackObjectData {
     /// Reunion's "choose a creature type and behold".
     #[serde(default)]
     pub chosen_creature_type: Option<String>,
+    /// Effective colors when a global effect adds one (CR 613.1e).
+    #[serde(default)]
+    pub colors: Option<Vec<String>>,
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
@@ -2274,6 +2280,11 @@ impl Observation {
         }
     }
 
+    fn color_names(game: &Game, id: ObjectId) -> Option<Vec<String>> {
+        game.globally_added_colors_of(id)
+            .map(|colors| colors.iter().map(|c| format!("{c:?}")).collect())
+    }
+
     fn card_data(game: &Game, id: ObjectId, zone: ZoneType, card: VisibleCard) -> CardData {
         let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
         (characteristics.power, characteristics.toughness) = card.power_toughness;
@@ -2295,6 +2306,7 @@ impl Observation {
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             counters: card.counters,
             chosen_creature_type: card.chosen_creature_type,
+            colors: card.colors,
         }
     }
 
@@ -2494,6 +2506,10 @@ impl Observation {
                 if spell.leave_stack == LeaveStack::Exile && !harmonizing),
             chosen_creature_type: match stack_object {
                 StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
+                _ => None,
+            },
+            colors: match stack_object {
+                StackObject::Spell(spell) => Self::color_names(game, spell.object),
                 _ => None,
             },
             spell: match stack_object {
@@ -3724,12 +3740,14 @@ pub(super) struct VisibleCard {
     pub arrival: Option<GraveyardArrival>,
     pub counters: BTreeMap<String, i32>,
     pub chosen_creature_type: Option<String>,
+    pub colors: Option<Vec<String>>,
 }
 
 impl VisibleCard {
     fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
         let object = &game.state[object_id];
         Self {
+            colors: Observation::color_names(game, object_id),
             chosen_creature_type: match object.emblem_choice() {
                 Some(crate::state::permanent::ValueChoice::CreatureType(name)) => {
                     Some(name.clone())

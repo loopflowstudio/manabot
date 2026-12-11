@@ -341,6 +341,9 @@ pub struct LegacyCardView {
     /// The creature type an emblem was created with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,
+    /// Effective colors when a global effect adds one (CR 613.1e).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Vec<String>>,
     /// Public continuous effects on the card off the battlefield (CR 611.2c), such as
     /// the haste a suspended creature will have.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -947,6 +950,9 @@ pub struct StackEntryView {
     /// The creature type chosen as the spell was cast.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,
+    /// Effective colors when a global effect adds one (CR 613.1e).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Vec<String>>,
     /// The defender a sneaked creature spell will enter attacking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<SubjectRef>,

@@ -4563,6 +4563,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         discarded_this_turn => [Excluded("v11 policy inputs are frozen")],
         counters => [FactOccurrence(FactKind::Counter)],
         chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
+        colors => [FactOccurrence(FactKind::EffectiveColor)],
     }));
     fields.extend(encoding!(CastPermissionData {
         player_id => [Columns(Card, card::PERMISSION, 2)],
@@ -4788,6 +4789,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         from_prepared => [column(Stack, stack::FROM_PREPARED)],
         flashback => [column(Stack, stack::FLASHBACK)],
         chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
+        colors => [FactOccurrence(FactKind::EffectiveColor)],
         spell => [Identity, Rows("SpellData below")],
     }));
     fields.extend(encoding!(SpellData {

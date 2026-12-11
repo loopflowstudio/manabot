@@ -1378,6 +1378,26 @@ impl Game {
         self.layer_board().global_added_colors
     }
 
+    /// A card or spell's colors when Painter's Servant adds one it lacks;
+    /// `None` when its printed colors already stand.
+    pub(crate) fn globally_added_colors_of(
+        &self,
+        id: ObjectId,
+    ) -> Option<Vec<crate::state::mana::Color>> {
+        let object = &self.state[id];
+        if !object.is_card() && object.kind() != crate::state::game_object::ObjectKind::Copy {
+            return None;
+        }
+        let added = self.global_added_colors();
+        let printed = object.color_bits();
+        (added & !printed != 0).then(|| {
+            crate::state::mana::Color::COLORS
+                .into_iter()
+                .filter(|color| (added | printed) & color.bit() != 0)
+                .collect()
+        })
+    }
+
     pub(super) fn layer_board(&self) -> Arc<LayerBoard> {
         let revisions = self.state.revisions();
         #[cfg(debug_assertions)]

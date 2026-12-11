@@ -895,6 +895,11 @@ impl Projection<'_> {
                 if let Some(name) = s.spent.creature_type() {
                     self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
                 }
+                if let Some(colors) = self.game.globally_added_colors_of(s.object) {
+                    self.nodes[node]
+                        .programs
+                        .push(fact(TextTerm::EffectiveColors, program(&colors)?));
+                }
                 if let Some(keywords) = granted {
                     self.nodes[node].programs.push(fact(
                         TextTerm::EffectiveCharacteristics,
