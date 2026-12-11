@@ -843,6 +843,31 @@ pub struct CopyEffect {
     /// Exceptions in the order they applied, a copied copy's first: a copy
     /// of a copy inherits them (CR 707.9b).
     pub exceptions: Vec<CopyException>,
+    /// CR 607.5: the linked set each retained ability keeps, by the index in
+    /// `exceptions` of the `GrantActivated` that gives it.
+    #[serde(skip)]
+    pub linked_sets: Vec<(usize, crate::ability::AbilitySet)>,
+}
+
+impl CopyEffect {
+    /// The retained links by ability slot, for a face this copy shows with
+    /// `activated_len` activated abilities. Each shown face has every
+    /// `GrantActivated` exception appended, in order, after its own.
+    pub fn retained_links(
+        &self,
+        activated_len: usize,
+    ) -> impl Iterator<Item = (usize, crate::ability::AbilitySet)> + '_ {
+        let granted = |exceptions: &[CopyException]| {
+            exceptions
+                .iter()
+                .filter(|exception| matches!(exception, CopyException::GrantActivated(_)))
+                .count()
+        };
+        self.linked_sets.iter().map(move |&(index, set)| {
+            let following = granted(&self.exceptions[index..]);
+            (activated_len - following, set)
+        })
+    }
 }
 
 /// How long a continuous effect lasts.

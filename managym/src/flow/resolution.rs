@@ -4496,8 +4496,15 @@ impl Game {
                 let copied = self.select_one_or_lki(of, frame)?;
                 let values = self.copiable_values_or_lki(copied)?;
                 let mut exceptions = self.resolve_copy_exceptions(exceptions, frame);
+                // CR 607.5: a retained activated ability stays linked to what
+                // it exiled, which the copied printed abilities do not share.
+                let mut retained_link = None;
                 if *retain_ability {
-                    exceptions.push(frame.copiable_ability.as_deref()?.clone());
+                    let retained = frame.copiable_ability.as_deref()?.clone();
+                    if matches!(retained, CopyException::GrantActivated(_)) {
+                        retained_link = self.linked_ability_source(frame).map(|source| source.set);
+                    }
+                    exceptions.push(retained);
                 }
                 let content = default_content_pack();
                 let copies = std::iter::repeat_n(values, affected.len());
@@ -4506,6 +4513,9 @@ impl Game {
                     if let Some(duration) = duration {
                         let mut copy = self.state[object].clone();
                         copy.become_copy_of_values(values, faces, &exceptions);
+                        if let Some(set) = retained_link {
+                            copy.link_retained_activation(set);
+                        }
                         self.apply_continuous_in_frame(
                             frame,
                             vec![Affected::Object(object)],
@@ -4515,6 +4525,9 @@ impl Game {
                     } else {
                         self.supersede_copy_effects(object);
                         self.state[object].become_copy_of_values(values, faces, &exceptions);
+                        if let Some(set) = retained_link {
+                            self.state[object].link_retained_activation(set);
+                        }
                     }
                 }
                 self.refresh_control();

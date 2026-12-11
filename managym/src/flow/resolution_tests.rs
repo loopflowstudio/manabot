@@ -31,7 +31,10 @@ use crate::{
             EffectValue, ExileStop, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty,
             ObjectSelector, Program, TargetRequirement, TargetSpec, TriggerCarrier, ValueNeeds,
         },
-        card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
+        card::{
+            ActivatedAbilityDefinition, CardType, EffectiveActivation, EntryScope, Keyword,
+            Keywords,
+        },
         effect::{CopyException, EffectDuration, Modification},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         permanent::CounterKind,
@@ -3851,10 +3854,13 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             owner,
             source.state.card_of(spell).unwrap(),
             0,
-            ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                ..Default::default()
-            },
+            EffectiveActivation::printed(
+                0,
+                ActivatedAbilityDefinition {
+                    zone: ActivationZone::Hand,
+                    ..Default::default()
+                },
+            ),
             &Default::default(),
             0,
         )

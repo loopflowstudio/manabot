@@ -12,11 +12,12 @@
 // this card from your graveyard").
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::ability::{AbilityKey, AbilitySet};
+use crate::state::ability::AbilityKey;
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
+use crate::cards::tokens::public_activation;
 use crate::{
     agent::action::{Action, AgentError},
     flow::{
@@ -43,7 +44,7 @@ use crate::{
         ability::{Effect, EffectValue, Modes, PaymentCost, TargetRequirement, TurnOccurrence},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, AlternativeCost, CardType,
-            Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
+            EffectiveActivation, Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
         },
         effect::{CopyException, Modification},
         game_object::{
@@ -160,24 +161,12 @@ fn find_payable_hybrid(
 }
 
 /// CR 707.9b acquires the ability as written. Its new source supplies the
-/// grant identity and spending context when the copy is activated.
-/// CR 607.5: it stays linked to what it exiled where it was (`source_set`),
-/// which the copied printed abilities do not share.
-fn copiable_activation(
-    ability: &ActivatedAbilityDefinition,
-    source_set: AbilitySet,
-) -> Arc<CopyException> {
-    let mut retained = ability.clone();
-    retained.linked_set = ability.linked_set.or_else(|| {
-        Some(
-            ability
-                .acquired
-                .map_or(source_set, |grant| AbilitySet::Acquired(grant.key)),
-        )
-    });
-    retained.acquired = None;
-    retained.mana_cost.purpose = SpendingContext::Resolving;
-    Arc::new(CopyException::GrantActivated(Box::new(retained)))
+/// grant identity and spending context when the copy is activated, and the
+/// copying effect records the set it stays linked to (CR 607.5).
+fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyException> {
+    Arc::new(CopyException::GrantActivated(Box::new(public_activation(
+        ability,
+    ))))
 }
 
 impl SpellTargeting {
@@ -3446,10 +3435,7 @@ impl Game {
                 // Payment can change the board. Bind the unpriced layer view
                 // alongside the finalized ability at announcement.
                 let raw = self.layer_view(permanent_id);
-                copiable_activation(
-                    &raw.activated_abilities[ability_index],
-                    self.printed_ability_set(self.live_permanent(permanent_id).object),
-                )
+                copiable_activation(&raw.activated_abilities[ability_index])
             });
         self.announce(Announcement::Ability, |game| {
             if ability.announces_x() {
@@ -3509,7 +3495,7 @@ impl Game {
     pub(crate) fn activation_used(
         &self,
         permanent: &Permanent,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
         limits: ActivationLimits,
     ) -> bool {
         let key = self.activation_key(permanent, ability);
@@ -3520,7 +3506,7 @@ impl Game {
     pub(crate) fn activation_key(
         &self,
         permanent: &Permanent,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
     ) -> AbilityKey {
         let face = self.state[permanent.object].definition_id;
         AbilityKey::for_activation(permanent.object, face, ability)
@@ -3531,7 +3517,7 @@ impl Game {
     pub(crate) fn record_activation(
         &mut self,
         permanent_id: PermanentId,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
     ) {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return;
@@ -3594,7 +3580,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
     ) -> RangeInclusive<i32> {
         let permanent = match source {
             ActivationSource::Permanent(permanent) => permanent,
@@ -3666,9 +3652,9 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &'a ActivatedAbilityDefinition,
+        ability: &'a EffectiveActivation,
         candidates: RangeInclusive<i32>,
-    ) -> impl Iterator<Item = (i32, Cow<'a, ActivatedAbilityDefinition>)> + 'a {
+    ) -> impl Iterator<Item = (i32, Cow<'a, EffectiveActivation>)> + 'a {
         let bounds = self.activation_x_bounds(player, source, ability_index, ability);
         let first = (*bounds.start()).max(*candidates.start());
         let last = (*bounds.end()).min(*candidates.end());
@@ -3735,7 +3721,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &'a ActivatedAbilityDefinition,
+        ability: &'a EffectiveActivation,
     ) -> impl Iterator<Item = i32> + 'a {
         self.legal_activation_announcements(player, source, ability_index, ability, 0..=i32::MAX)
             .map(|(x, _)| x)
@@ -3795,6 +3781,8 @@ impl Game {
         let ability = self
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
+        // Off the battlefield the printed slot is the list position.
+        let ability = &EffectiveActivation::printed(ability_index, ability.clone());
         self.check_activation_terms(player, object, ability)?;
         if !self.activation_costs_payable(player, object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
@@ -3803,7 +3791,7 @@ impl Game {
             .effects
             .iter()
             .any(Effect::retains_copy_ability)
-            .then(|| copiable_activation(ability, self.printed_ability_set(object)));
+            .then(|| copiable_activation(ability));
         if ability.announces_x() {
             let source = ActivationSource::Card(card);
             let ability = ability.clone();
@@ -3971,7 +3959,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: Box<ActivatedAbilityDefinition>,
+        ability: Box<EffectiveActivation>,
         copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
@@ -4024,7 +4012,7 @@ impl Game {
         player: PlayerId,
         permanent_id: PermanentId,
         ability_index: usize,
-        ability: ActivatedAbilityDefinition,
+        ability: EffectiveActivation,
         x: i32,
         tap: bool,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -4076,7 +4064,7 @@ impl Game {
             target_divisions: Vec::new(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            effects: ability.effects,
+            effects: ability.ability.effects,
             program,
             source_transforms,
             inherited_from,
@@ -4105,7 +4093,7 @@ impl Game {
         player: PlayerId,
         card: CardId,
         ability_index: usize,
-        ability: ActivatedAbilityDefinition,
+        ability: EffectiveActivation,
         receipt: &PaymentReceipt,
         x: i32,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -4132,7 +4120,7 @@ impl Game {
             target_divisions: Vec::new(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            effects: ability.effects,
+            effects: ability.ability.effects,
             program: false,
             source_transforms: 0,
             inherited_from: None,
