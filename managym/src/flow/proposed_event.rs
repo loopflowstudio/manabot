@@ -6176,6 +6176,7 @@ mod tests {
                 on: EntryCopyScope::matching(whose, CardPredicate::default()),
                 exceptions: vec![],
                 additional_counters: None,
+                copied_counters: false,
                 then: Vec::new(),
             },
         ] {

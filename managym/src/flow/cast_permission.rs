@@ -960,7 +960,7 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None,
+                            None | Some(PlayKeyword::BeamMeUp),
                             PlayLimit::Unlimited,
                         ) if play.terms.leave_stack == LeaveStack::Exile => 5,
                         (
