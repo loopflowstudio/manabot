@@ -4,15 +4,14 @@ use crate::state::ability::Program;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
-    agent::ability_description::{cost_description, printed_cost_description},
+    agent::ability_description::ward_description,
     experience::{
         AbilityGrantView, KeywordAbilityView, PermanentDetails, PermanentRestriction,
         RestrictionView,
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Effect, EffectValue, PaymentCost, Per, TriggerCondition,
-            TriggerSubject,
+            Ability, AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
         },
         card::{Keywords, Restriction},
         game_object::PlayerId,
@@ -69,10 +68,7 @@ fn keyword_label(ability: &Ability) -> Option<String> {
             }
         ) =>
         {
-            Some(match cost {
-                PaymentCost::Mana(cost) => format!("Ward {}", cost_description(cost)),
-                other => format!("Ward—{}", printed_cost_description(other)),
-            })
+            Some(ward_description(cost))
         }
         _ => None,
     }
@@ -214,6 +210,7 @@ mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
     use crate::state::{
+        ability::PaymentCost,
         card::{SacrificeCost, StaticAbility, StaticContinuous, StaticScope},
         effect::Modification,
         predicate::CardPredicate,

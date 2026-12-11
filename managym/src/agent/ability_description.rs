@@ -20,9 +20,9 @@ use crate::state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, BlockRestriction,
-        CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords,
-        ReplacementEffect, ReplacementZone, Restriction, Skipped, SourceQuality, StaticAbility,
-        StaticRestriction, StaticScope,
+        CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, NameFilter,
+        ReplacementEffect, ReplacementZone, Restriction, Skipped, SourceQuality, StateBasedAction,
+        StaticAbility, StaticRestriction, StaticScope, ValueChoiceKind,
     },
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
@@ -33,6 +33,11 @@ use crate::state::{
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
+};
+
+mod static_ability;
+pub(crate) use static_ability::{
+    play_terms_description, static_ability_description, ward_description,
 };
 
 /// Bindings available when describing a particular occurrence of a trigger.
@@ -498,7 +503,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             let paying = match toward {
                 None => String::new(),
                 Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
-                Some(other) => format!(" to pay a {} cost", format!("{other:?}").to_lowercase()),
+                Some(other) => format!(" to pay a {} cost", toward_words(*other)),
             };
             let paying = if *first_this_turn {
                 format!("{paying} for the first time each turn")
@@ -1399,13 +1404,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "it was cast using an alternative cost's payment".into()
         }
         Condition::PaidToward(toward) => {
-            format!("it paid a {} cost", format!("{toward:?}").to_lowercase())
+            format!("it paid a {} cost", toward_words(*toward))
         }
         Condition::CastWithKeyword(keyword) => {
-            format!(
-                "its {} cost was paid",
-                format!("{keyword:?}").to_lowercase()
-            )
+            format!("its {} cost was paid", play_keyword_words(*keyword))
         }
         Condition::AllTargetsLegal => "all targets are still legal".into(),
         Condition::TargetMatches {
@@ -1505,7 +1507,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     }
 }
 
-fn card_type(t: CardType) -> &'static str {
+pub(crate) fn card_type(t: CardType) -> &'static str {
     match t {
         CardType::Creature => "creature",
         CardType::Instant => "instant",
@@ -1519,7 +1521,7 @@ fn card_type(t: CardType) -> &'static str {
     }
 }
 
-fn color_word(color: Color) -> &'static str {
+pub(crate) fn color_word(color: Color) -> &'static str {
     match color {
         Color::White => "white",
         Color::Blue => "blue",
@@ -1758,12 +1760,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         terms.push("with no abilities".into());
     }
     if let Some(keyword) = play_keyword {
-        terms.push(format!("with {}", format!("{keyword:?}").to_lowercase()));
+        terms.push(format!("with {}", play_keyword_words(*keyword)));
     }
     if let Some(keyword) = cast_with {
         terms.push(format!(
             "that was cast for its {} cost",
-            format!("{keyword:?}").to_lowercase()
+            play_keyword_words(*keyword)
         ));
     }
     if *even_mana_value {
@@ -2099,6 +2101,18 @@ fn describe_play_origin(
         subject.push_str(zone_phrase(zone));
     }
     subject
+}
+
+pub(crate) fn zone_word(zone: ZoneType) -> &'static str {
+    match zone {
+        ZoneType::Library => "library",
+        ZoneType::Hand => "hand",
+        ZoneType::Battlefield => "battlefield",
+        ZoneType::Graveyard => "graveyard",
+        ZoneType::Exile => "exile",
+        ZoneType::Stack => "stack",
+        ZoneType::Command => "command zone",
+    }
 }
 
 fn zone_phrase(zone: ZoneType) -> &'static str {
@@ -3359,7 +3373,7 @@ pub(crate) fn spend_effect_description(effect: &SpendEffect) -> String {
     }
 }
 
-fn keywords_description(k: &Keywords) -> String {
+pub(crate) fn keywords_description(k: &Keywords) -> String {
     k.iter()
         .map(Keyword::printed)
         .collect::<Vec<_>>()
@@ -3730,9 +3744,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 }
             )
         }),
-        ChooseValue { kind: crate::state::card::ValueChoiceKind::Number { min, max }, effects } => format!("Choose a number from {min} to {max}. {}", effects_description_in(triggering, effects)),
         ChooseValue { kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
-        ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
+        ChooseValue { kind, effects } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
         PayLifeBid { token } => format!("Starting with you, each player may pay any amount of life. Repeat until all players in a row pay 0. Each player creates a {token} token for each 1 life they paid"),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
@@ -4162,6 +4175,21 @@ fn copy_exceptions_description(
     text
 }
 
+/// A selector outside any trigger.
+pub(crate) fn object_selector_description(selector: &ObjectSelector) -> String {
+    selector_description(TriggerText::symbolic("permanent"), selector)
+}
+
+/// "Except it … and it …" for retained copy exceptions.
+pub(crate) fn copy_exceptions_text(exceptions: &[CopyException]) -> String {
+    let exceptions: Vec<CopyException<EffectValue>> = exceptions
+        .iter()
+        .map(|exception| exception.map(|amount| EffectValue::Fixed(*amount)))
+        .collect();
+    let text = copy_exceptions_description(TriggerText::symbolic("permanent"), &exceptions);
+    capitalized(text.trim_start_matches(", ").to_owned())
+}
+
 /// "create 2 token copies of Cadet, except it …": a proposed copy creation
 /// whose count and exceptions are already resolved. The copied name is the
 /// copiable value a viewer sees on the original (CR 707.2); a nameless one
@@ -4287,7 +4315,7 @@ fn cost_change_description(change: &CostChange, costs: &str, purpose: &str, verb
             "can be {verb} for {} instead of the mana cost",
             cost_description(cost)
         ),
-        CostChange::Loyalty(_) => format!("{costs} a different amount{purpose}"),
+        CostChange::Loyalty(change) => format!("{costs} {change:+} loyalty{purpose}"),
     }
 }
 
@@ -4433,16 +4461,26 @@ fn continuous_description_in(
     duration: EffectDuration,
 ) -> String {
     let subject = selector_subject(triggering, affected);
+    modification_sentence(triggering, &subject, affected, modification, duration)
+}
 
+/// [`continuous_description_in`] for a subject already put in words: a static's
+/// scope has no selector of its own.
+fn modification_sentence(
+    triggering: TriggerText,
+    subject: &str,
+    affected: &ObjectSelector,
+    modification: &Modification<EffectValue>,
+    duration: EffectDuration,
+) -> String {
     let until = duration_text(duration);
     let amount = |value: &EffectValue| match value {
         EffectValue::Fixed(n) => format!("{n:+}"),
         other => format!("+({})", value_description(triggering, other)),
     };
-    let base = |value: &Option<EffectValue>| match value {
-        Some(EffectValue::Fixed(n)) => n.to_string(),
-        Some(other) => value_description(triggering, other),
-        None => "unchanged".to_string(),
+    let base = |value: &EffectValue| match value {
+        EffectValue::Fixed(n) => n.to_string(),
+        other => value_description(triggering, other),
     };
     match modification {
         Modification::Copy(values) => format!(
@@ -4450,7 +4488,15 @@ fn continuous_description_in(
             values.definition.name
         ),
         Modification::StateBasedActionDoesntApply(action) => {
-            format!("{action:?} does not apply to permanents {subject} controls{until}")
+            let permanents = match affected {
+                ObjectSelector::This => "this permanent".to_owned(),
+                ObjectSelector::Players(PlayerSelector::You) => "permanents you control".to_owned(),
+                _ => format!("permanents {subject} controls"),
+            };
+            format!(
+                "{} doesn't apply to {permanents}{until}",
+                state_based_action_description(*action)
+            )
         }
         Modification::SetName(name) => format!("{subject} is named {name}{until}"),
         Modification::SetCreatureTypes(types) => {
@@ -4501,24 +4547,10 @@ fn continuous_description_in(
                 activated_ability_description(ability)
             )
         }
-        Modification::GrantTriggered(ability) => {
-            let Ability::Triggered {
-                condition,
-                intervening_if,
-                program,
-            } = ability.as_ref();
-            // The granted ability names its own triggering object.
-            let triggering = TriggerText::symbolic(triggering_noun(condition));
-            let intervening = intervening_if
-                .as_ref()
-                .map(|c| format!(", if {}", condition_text_in(triggering, c)))
-                .unwrap_or_default();
-            format!(
-                "{subject} gains ‘{}{intervening}, {}’{until}",
-                condition_description(condition, "attached creature"),
-                trigger_program_description_in(triggering, program)
-            )
-        }
+        Modification::GrantTriggered(ability) => format!(
+            "{subject} gains ‘{}’{until}",
+            triggered_ability_description(ability, "attached creature")
+        ),
         Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered => {
             format!("{subject} can't be countered{until}")
         }
@@ -4535,14 +4567,18 @@ fn continuous_description_in(
             format!("{subject} can't block{until}")
         }
         Modification::GrantStatic(ability) => match ability.as_ref() {
-            StaticAbility::Protection(quality) => {
-                let quality = match quality {
-                    SourceQuality::Opponents => "each opponent",
-                    quality => quality.wire_name(),
-                };
-                format!("{subject}: protection from {quality}{until}")
+            // `text_observation` strips "You: " from this form for player plates.
+            StaticAbility::Protection(quality) => format!(
+                "{subject}: protection from {}{until}",
+                static_ability::protection_quality(*quality)
+            ),
+            ability => {
+                let gains = if subject == "You" { "gain" } else { "gains" };
+                format!(
+                    "{subject} {gains} ‘{}’{until}",
+                    static_ability_description(ability)
+                )
             }
-            _ => format!("{subject} gains a static ability: {ability:?}{until}"),
         },
         Modification::SwitchPt => format!("Switch {subject}'s power and toughness{until}"),
         Modification::AddSubtypes(subtypes) => format!(
@@ -4563,11 +4599,25 @@ fn continuous_description_in(
         }
         Modification::LoseAllAbilities => format!("{subject} loses all abilities{until}"),
         Modification::Firebending(n) => format!("{subject} gains firebending {n}{until}"),
-        Modification::SetBasePt { power, toughness } => format!(
-            "{subject} has base power and toughness {}/{}{until}",
-            base(power),
-            base(toughness)
-        ),
+        Modification::SetBasePt { power, toughness } => {
+            let stats = match (power, toughness) {
+                (Some(EffectValue::Fixed(p)), Some(EffectValue::Fixed(t))) => {
+                    format!("base power and toughness {p}/{t}")
+                }
+                (Some(p), Some(t)) if base(p) == base(t) => {
+                    format!("base power and toughness each equal to {}", base(p))
+                }
+                (Some(p), Some(t)) => format!(
+                    "base power equal to {} and base toughness equal to {}",
+                    base(p),
+                    base(t)
+                ),
+                (Some(p), None) => format!("base power equal to {}", base(p)),
+                (None, Some(t)) => format!("base toughness equal to {}", base(t)),
+                (None, None) => "unchanged base power and toughness".to_owned(),
+            };
+            format!("{subject} has {stats}{until}")
+        }
         Modification::ModifyPt { power, toughness } => {
             format!(
                 "{subject} gets {}/{}{until}",
@@ -4631,7 +4681,7 @@ fn continuous_description_in(
             format!("{subject} loses {}{until}", keywords_description(keywords))
         }
         Modification::Replacement(replacement) => {
-            continuous_replacement_description(triggering, affected, replacement, &subject, until)
+            continuous_replacement_description(triggering, affected, replacement, subject, until)
         }
         Modification::KeepUnspentMana(color) => format!(
             "{subject} don't lose unspent {} mana as steps and phases end{until}",
@@ -4647,10 +4697,10 @@ fn continuous_description_in(
         }
         Modification::AdditionalLandPlay => format!("{subject} may play an additional land{until}"),
         Modification::SpellCost(modifier) => {
-            spell_cost_description(&subject, modifier, false, until)
+            spell_cost_description(subject, modifier, false, until)
         }
         Modification::NextSpellCost(modifier) => {
-            spell_cost_description(&subject, modifier, true, until)
+            spell_cost_description(subject, modifier, true, until)
         }
         Modification::NextSpellFree(predicate) => {
             let spells = predicate_description(predicate, "spell");
@@ -4659,15 +4709,15 @@ fn continuous_description_in(
             )
         }
         Modification::CreatureRule(rule) => {
-            format!("{subject} {}{until}", creature_rule_description(*rule))
+            format!("{subject} {}{until}", creature_rule_description(*rule, false))
         }
         Modification::BlockRestriction(restriction) => match restriction.as_ref() {
             BlockRestriction::CantBeBlockedBy(predicate) => {
-                let blockers = predicate_description(predicate, "creature");
+                let blockers = predicate_description(predicate, "creatures");
                 format!("{subject} can't be blocked by {blockers}{until}")
             }
             BlockRestriction::CantBlock(predicate) => {
-                let attackers = predicate_description(predicate, "creature");
+                let attackers = predicate_description(predicate, "creatures");
                 format!("{subject} can't block {attackers}{until}")
             }
         },
@@ -4725,7 +4775,10 @@ fn continuous_description_in(
             "{subject} can't cast {}{until}",
             predicate_description(spells, "spells")
         ),
-        Modification::Hexproof => format!("{subject} has hexproof{until}"),
+        Modification::Hexproof => {
+            let has = if subject == "You" { "have" } else { "has" };
+            format!("{subject} {has} hexproof{until}")
+        }
         Modification::Control => {
             format!("You control {}{until}", subject.to_lowercase())
         }
@@ -4853,6 +4906,106 @@ fn continuous_replacement_description(
             }
         }
         _ => format!("{subject} has {}{until}", replacement.name()),
+    }
+}
+
+/// A triggered ability as printed, naming `attached` where its subject is an
+/// attachment's host.
+pub(crate) fn triggered_ability_description(ability: &Ability, attached: &str) -> String {
+    let Ability::Triggered {
+        condition,
+        intervening_if,
+        program,
+    } = ability;
+    // The ability names its own triggering object.
+    let triggering = TriggerText::symbolic(triggering_noun(condition));
+    let intervening = intervening_if
+        .as_ref()
+        .map(|c| format!(", if {}", condition_text_in(triggering, c)))
+        .unwrap_or_default();
+    format!(
+        "{}{intervening}, {}",
+        condition_description(condition, attached),
+        trigger_program_description_in(triggering, program)
+    )
+}
+
+pub(crate) fn state_based_action_description(action: StateBasedAction) -> &'static str {
+    match action {
+        StateBasedAction::LegendRule => "The legend rule",
+        StateBasedAction::ZeroLoyalty => "The zero-loyalty rule",
+    }
+}
+
+/// "Choose a creature type": the entry or resolution choice a program asks for.
+pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
+    match kind {
+        ValueChoiceKind::Color => "Choose a color".into(),
+        ValueChoiceKind::CreatureType => "Choose a creature type".into(),
+        ValueChoiceKind::LorwynCreatureType => "Choose a Lorwyn creature type".into(),
+        ValueChoiceKind::CardName { filter } => match filter {
+            NameFilter::Any => "Choose a card name".into(),
+            NameFilter::ArtifactOnly => "Choose an artifact card name".into(),
+            NameFilter::Nonland => "Choose a nonland card name".into(),
+            NameFilter::Land => "Choose a land card name".into(),
+        },
+        ValueChoiceKind::NoncreatureCardType => "Choose a noncreature card type".into(),
+        ValueChoiceKind::BasicLandType => "Choose a basic land type".into(),
+        ValueChoiceKind::Opponent => "Choose an opponent".into(),
+        ValueChoiceKind::Number { min, max } => format!("Choose a number from {min} to {max}"),
+        ValueChoiceKind::LifeToPay => "Choose an amount of life to pay".into(),
+        ValueChoiceKind::Parity => "Choose odd or even".into(),
+        ValueChoiceKind::Riot => "Choose a +1/+1 counter or haste".into(),
+        ValueChoiceKind::AnchorWord(words) => match words.as_slice() {
+            [] => "Choose an anchor word".into(),
+            [only] => format!("Choose {only}"),
+            [first, second] => format!("Choose {first} or {second}"),
+            many => format!(
+                "Choose {}, or {}",
+                many[..many.len() - 1].join(", "),
+                many[many.len() - 1]
+            ),
+        },
+    }
+}
+
+pub(crate) fn toward_words(toward: Toward) -> &'static str {
+    match toward {
+        Toward::Printed => "printed",
+        Toward::Waterbend => "waterbend",
+        Toward::Crew => "crew",
+        Toward::Saddle => "saddle",
+        Toward::Alternative => "alternative",
+        Toward::Convoke => "convoke",
+        Toward::Improvise => "improvise",
+        Toward::Delve => "delve",
+        Toward::Bargain => "bargain",
+        Toward::Forage => "forage",
+        Toward::Station => "station",
+        Toward::GraveyardExile => "graveyard exile",
+        Toward::Teamwork => "teamwork",
+        Toward::LinkedExile => "linked exile",
+        Toward::Casualty => "casualty",
+        Toward::Conspire => "conspire",
+        Toward::Harmonize => "harmonize",
+        Toward::BeamMeUp => "beam me up",
+    }
+}
+
+pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
+    match keyword {
+        PlayKeyword::Flashback => "flashback",
+        PlayKeyword::Disturb => "disturb",
+        PlayKeyword::Foretold => "foretold",
+        PlayKeyword::Adventure => "adventure",
+        PlayKeyword::Prepared => "prepared",
+        PlayKeyword::Mayhem => "mayhem",
+        PlayKeyword::Sneak => "sneak",
+        PlayKeyword::Escape => "escape",
+        PlayKeyword::Warp => "warp",
+        PlayKeyword::Evoke => "evoke",
+        PlayKeyword::Harmonize => "harmonize",
+        PlayKeyword::BeamMeUp => "beam me up",
     }
 }
 
@@ -5941,27 +6094,36 @@ mod tests {
     }
 }
 
-fn creature_rule_description(rule: crate::state::card::CreatureRule) -> String {
+fn creature_rule_description(rule: crate::state::card::CreatureRule, singular: bool) -> String {
+    use crate::state::card::CreatureRule;
+    let verb = |one, many| if singular { one } else { many };
     match rule {
-        crate::state::card::CreatureRule::AttacksDespiteDefender => {
-            "can attack as though they didn't have defender".into()
-        }
-        crate::state::card::CreatureRule::AssignDamageWithToughnessWhenGreater => {
-            "assign combat damage equal to toughness rather than power when toughness is greater"
-                .into()
-        }
-        crate::state::card::CreatureRule::AssignDamageWithAbsolutePower => {
-            "assign combat damage equal to the absolute value of negative power".into()
-        }
-        crate::state::card::CreatureRule::StationWithToughnessWhenGreater => {
-            "station with toughness when it is greater".into()
-        }
-        crate::state::card::CreatureRule::CrewSaddleWithToughness => {
-            "saddle Mounts and crew Vehicles using toughness rather than power".into()
-        }
-        crate::state::card::CreatureRule::CrewSaddlePowerBonus(bonus) => {
-            format!("saddle Mounts and crew Vehicles as though power were {bonus} greater")
-        }
+        CreatureRule::AttacksDespiteDefender => format!(
+            "can attack as though {} didn't have defender",
+            verb("it", "they")
+        ),
+        CreatureRule::AssignDamageWithToughnessWhenGreater => format!(
+            "{} combat damage equal to toughness rather than power when toughness is greater",
+            verb("assigns", "assign")
+        ),
+        CreatureRule::AssignDamageWithAbsolutePower => format!(
+            "{} combat damage equal to the absolute value of negative power",
+            verb("assigns", "assign")
+        ),
+        CreatureRule::StationWithToughnessWhenGreater => format!(
+            "{} with toughness when it is greater",
+            verb("stations", "station")
+        ),
+        CreatureRule::CrewSaddleWithToughness => format!(
+            "{} Mounts and {} Vehicles using toughness rather than power",
+            verb("saddles", "saddle"),
+            verb("crews", "crew")
+        ),
+        CreatureRule::CrewSaddlePowerBonus(bonus) => format!(
+            "{} Mounts and {} Vehicles as though power were {bonus} greater",
+            verb("saddles", "saddle"),
+            verb("crews", "crew")
+        ),
     }
 }
 
