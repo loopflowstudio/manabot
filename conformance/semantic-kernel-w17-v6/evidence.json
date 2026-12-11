@@ -43,32 +43,32 @@
       "orientation": "elemental_left_vs_right",
       "commands": 297,
       "outcome": "terminal",
-      "final_state_hash": "v60:8d5dbda9c8a9b5928c0d2c49d8e9db0637580f844cc08ff329c874ea390abe5a",
-      "trace_sha256": "4f0f70fc5dd4e0ed93289eb5945d8fdfbf3826a0c86a6c57cf639f79b2db6b60"
+      "final_state_hash": "v60:43fb643c840e63ff9783723e892c8648a7384d11b983277098ce649618e7f516",
+      "trace_sha256": "ba72f7278c81b9ae52397ef59fbe76212985bbf75149eace34d7dafdf4223173"
     },
     {
       "case_id": "elemental-162",
       "orientation": "elemental_right_vs_left",
       "commands": 114,
       "outcome": "terminal",
-      "final_state_hash": "v60:a545c0aa15868af785cde1507d16923146975ed28d1c2a76396cc5420767fe6d",
-      "trace_sha256": "73d37dc0f67c25b68d083363a5f696e35a58c9da5f57c31417ec1bc8d233a929"
+      "final_state_hash": "v60:9f7496881fc8bf19f5af2964053efaa576df87ddb9908252998780403e5cff77",
+      "trace_sha256": "1a7967dd8d8caedc9f9d4a6bc3356c772953f8adcac06ccb4a6e1c89e1aadafb"
     },
     {
       "case_id": "elemental-163",
       "orientation": "elemental_left_vs_right",
       "commands": 223,
       "outcome": "terminal",
-      "final_state_hash": "v60:a1737576edc8f842cc0c0be6895825383036e89e8fb2a2998dd21394a75ce0a3",
-      "trace_sha256": "1363b1a08f1b2c7c2f6d5c31ea1b5ccabddb88a17b85bc75587867e695a62b23"
+      "final_state_hash": "v60:18cd62c8e232a6fc5d25c3afcd190010c5ea3231a2d0129fd2f9f8f1758aa0d0",
+      "trace_sha256": "e4e12f805748f540889183dce83078962fe85fd270aa7cda9a4255aefe8d58f4"
     },
     {
       "case_id": "elemental-164",
       "orientation": "elemental_right_vs_left",
       "commands": 293,
       "outcome": "terminal",
-      "final_state_hash": "v60:b96d918684d6904a4a58419581760d40725508acad2a6a0791fbfa1124e138ef",
-      "trace_sha256": "ae506af98a94f2c20411031bdee984988a0ac8030bd658e427beba1e26149e33"
+      "final_state_hash": "v60:fe5a1eb128b9f04b24933784acbc489720d89648f613184084363ef9a6849d0c",
+      "trace_sha256": "20ca60cf7b656dee677131f0af74c578315a544526e96a30b9c02b120a38f5e2"
     },
     {
       "case_id": "sacrifice-162",
