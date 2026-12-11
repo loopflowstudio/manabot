@@ -24,14 +24,15 @@ use crate::{
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
         proposed_event::{
             CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
+            ZoneEntry,
         },
         statics::Asker,
     },
     state::subtype::{canonical_subtype, creature_type_names},
     state::{
         ability::{
-            CastWindow, Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector,
-            PaymentCost, Program, PropertyValue,
+            CastWindow, Effect, EffectValue, LibraryEnd, ObjectClause, ObjectProperty,
+            ObjectSelector, PaymentCost, Program, PropertyValue,
         },
         card::{
             ActivatedAbilityDefinition, EffectiveActivation, Restriction, SacrificeCost, TapCost,
@@ -2550,6 +2551,7 @@ impl Game {
                     How::Exiled,
                     How::Returned,
                     How::Discarded,
+                    How::LibraryBottom,
                 ] {
                     if ability.pays_with(&ObjectSelector::This, how) {
                         owed.push(CostComponent::Source(how));
@@ -3592,6 +3594,14 @@ impl Game {
                                     source_object,
                                     ZoneType::Hand,
                                     Default::default(),
+                                ),
+                                How::LibraryBottom => self.zone_move_proposal(
+                                    source_object,
+                                    ZoneType::Library,
+                                    ZoneEntry {
+                                        library_end: Some(LibraryEnd::Bottom),
+                                        ..Default::default()
+                                    },
                                 ),
                             }
                         }

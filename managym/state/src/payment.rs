@@ -66,6 +66,8 @@ pub enum How {
     Exerted,
     /// An object a cost only has its payer choose.
     Chosen,
+    /// A card put on the bottom of its owner's library as a cost (CR 118.1).
+    LibraryBottom,
 }
 
 /// The part of the cost an object paid.

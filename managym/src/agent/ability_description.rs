@@ -2904,6 +2904,22 @@ fn player_value_description(
     }
 }
 
+/// Whether a modal effect only picks which color of one mana to add.
+fn any_color_choice(options: &[Vec<Effect>]) -> bool {
+    let choices: Option<Vec<Mana>> = options
+        .iter()
+        .map(|option| match option.as_slice() {
+            [Effect::AddMana {
+                mana,
+                amount: EffectValue::Fixed(1),
+                until_end_of_combat: false,
+            }] => Some(mana.clone()),
+            _ => None,
+        })
+        .collect();
+    choices.is_some_and(|choices| mana_choices_description(&choices) == "any color")
+}
+
 pub(crate) fn mana_description(mana: &Mana) -> String {
     let mut text = mana_symbols(mana);
     describe_mana_classes(mana, &mut text);
@@ -3337,6 +3353,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Chosen => "Choose",
         How::Blighted => "Blight",
         How::Exerted => "Exert",
+        How::LibraryBottom => "Put on the bottom of your library",
     }
 }
 
@@ -3858,6 +3875,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::Owner => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
+        ChooseOne { options } if any_color_choice(options) => "Add one mana of any color".into(),
         ChooseOne { options } => format!(
             "Choose one — {}",
             options
@@ -4405,7 +4423,7 @@ fn ability_cost_modification_description(modifier: &CostModification) -> String 
 /// An activated ability as printed: "[cost]: [effects]. [riders]" (CR 602.1).
 /// Both structs are destructured in full so a new field fails to compile until
 /// it is described.
-fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String {
+pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String {
     let ActivatedAbilityDefinition {
         costs,
         cost_modifications,
@@ -4898,6 +4916,13 @@ fn continuous_replacement_description(
     } else {
         ("that player", "they control")
     };
+    // "Until end of turn, if ..." or, without a duration, "If ...".
+    let during = |rule: String| {
+        capitalized(match until.trim_start() {
+            "" => rule,
+            until => format!("{until}, {rule}"),
+        })
+    };
     match replacement {
         ReplacementEffect::Regenerate => format!("Regenerate {}", subject.to_lowercase()),
         ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, source: DamageSource::This, .. } => format!(
@@ -4955,6 +4980,18 @@ fn continuous_replacement_description(
             what: Skipped::Turn,
             ..
         } => format!("{subject}: skip the next turn"),
+        ReplacementEffect::ModifyCounters {
+            controlled_by: Actor::You,
+            effects_only: false,
+            kind: None,
+            predicate,
+            multiplier: 1,
+            additional,
+            who: Actor::AnyPlayer,
+        } => during(format!(
+            "if one or more counters would be put on {} {control}, each gets that many plus {additional} of each of those kinds of counters instead",
+            predicate_description(predicate, "permanents")
+        )),
         ReplacementEffect::MultiplyTokens { multiplier } => {
             let times = match multiplier {
                 2 => "twice".to_string(),
@@ -4964,11 +5001,7 @@ fn continuous_replacement_description(
                 ObjectSelector::Players(PlayerSelector::You) => "your".to_string(),
                 _ => format!("{subject}'s"),
             };
-            let rule = format!("one or more tokens would be created under {whose} control, {times} that many of those tokens are created instead");
-            match until.trim_start().split_at_checked(1) {
-                Some((first, rest)) => format!("{}{rest}, if {rule}", first.to_uppercase()),
-                None => format!("If {rule}"),
-            }
+            during(format!("if one or more tokens would be created under {whose} control, {times} that many of those tokens are created instead"))
         }
         _ => format!("{subject} has {}{until}", replacement.name()),
     }
@@ -4999,6 +5032,7 @@ pub(crate) fn state_based_action_description(action: StateBasedAction) -> &'stat
     match action {
         StateBasedAction::LegendRule => "The legend rule",
         StateBasedAction::ZeroLoyalty => "The zero-loyalty rule",
+        StateBasedAction::ZeroLife => "The zero-life rule",
     }
 }
 
@@ -5191,6 +5225,25 @@ mod tests {
         assert_eq!(
             printed("Hopeful Initiate"),
             "Remove 2 +1/+1 counters from among creatures you control"
+        );
+    }
+
+    #[test]
+    fn a_five_color_mana_choice_reads_as_any_color() {
+        let describe = |effect| {
+            activated_ability_description(&ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![effect],
+                ..Default::default()
+            })
+        };
+        assert_eq!(
+            describe(Effect::any_color_mana()),
+            "{T}: Add one mana of any color"
+        );
+        assert_eq!(
+            describe(Effect::mana_choice(["W", "U"].map(Mana::parse))),
+            "{T}: Choose one — Add {W}; or Add {U}"
         );
     }
 

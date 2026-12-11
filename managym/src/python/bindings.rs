@@ -2196,6 +2196,14 @@ impl PyPermanent {
         self.data.protection_from.clone()
     }
     #[getter]
+    fn remaining_activated_abilities(&self) -> Vec<String> {
+        self.data.remaining_activated_abilities.clone()
+    }
+    #[setter]
+    fn set_remaining_activated_abilities(&mut self, value: Vec<String>) {
+        self.data.remaining_activated_abilities = value;
+    }
+    #[getter]
     fn abilities_lost(&self) -> bool {
         self.data.abilities_lost
     }

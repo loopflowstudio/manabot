@@ -1477,7 +1477,14 @@ class _Renderer:
                 )
                 parts.append(f"{ability} from {label}")
         if permanent.abilities_lost:
-            parts.append("has lost all abilities")
+            if remaining := permanent.remaining_activated_abilities:
+                noun = "ability" if len(remaining) == 1 else "abilities"
+                parts.append(
+                    "has lost base abilities; "
+                    f"remaining activated {noun} {' | '.join(remaining)}"
+                )
+            else:
+                parts.append("has lost all abilities")
         if permanent.back_face_up is not None:
             face = "back" if permanent.back_face_up else "front"
             parts.append(f"double-faced with {face} face up")

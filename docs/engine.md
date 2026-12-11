@@ -2307,6 +2307,10 @@ wrapper, and counted follow-ups read `CardsThisWay`:
 {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
 ```
 
+`Selected` is bound only inside the selecting effect's `effects`; a later sibling
+reads nothing. For "do X; if you can't, do Y", branch on the candidates first
+(`If` over a `Matching` selector, selecting in `otherwise`), as Borg Cube does.
+
 When `Effect::Move` puts an object onto the battlefield under a specific
 player's control, set `"under"` to an `EntersUnder` value (CR 108.3, 110.2):
 omit `"under"` for the resolving controller (catalog checks reject

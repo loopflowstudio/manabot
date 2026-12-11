@@ -1838,6 +1838,13 @@
             "type": "string"
           }
         },
+        "remaining_activated_abilities": {
+          "description": "Activated abilities still had after losing abilities (CR 613.1f);\nabsent while the printed ones apply or nothing survives.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeywordAbilityView"
+          }
+        },
         "restrictions": {
           "type": "array",
           "items": {

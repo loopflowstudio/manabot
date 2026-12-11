@@ -489,6 +489,7 @@ fn how_words(how: How) -> &'static str {
         How::Chosen => "choose",
         How::Blighted => "blight",
         How::Exerted => "exert",
+        How::LibraryBottom => "put on the bottom of your library",
     }
 }
 
