@@ -876,6 +876,20 @@ impl Game {
             .filter(move |object| {
                 marked_play && self.state.zones.zone_of(*object) == Some(ZoneType::Exile)
             });
+        // "You may cast this card from exile": the card's own static works
+        // while it lies face up there (CR 113.6b, 406.3).
+        let own = self
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, player)
+            .iter()
+            .copied()
+            .filter(move |object| {
+                !self.is_face_down_in_exile(*object)
+                    && self.state[*object]
+                        .play_permissions()
+                        .any(|play| play.from == PlayScope::ThisCard(ZoneType::Exile))
+            });
         self.state
             .cast_permissions
             .grants
@@ -888,6 +902,7 @@ impl Game {
             .chain(marked)
             .chain(linked)
             .chain(exile)
+            .chain(own)
             .filter(move |object| seen.insert(*object))
     }
 }
@@ -939,6 +954,14 @@ mod tests {
                             | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
+                        (
+                            PlayScope::Zone {
+                                zone: ZoneType::Graveyard,
+                                ..
+                            },
+                            None,
+                            PlayLimit::OnceEachTurn,
+                        ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
@@ -950,6 +973,7 @@ mod tests {
                             ),
                             PlayLimit::Unlimited,
                         ) => 9,
+                        (PlayScope::ThisCard(ZoneType::Exile), None, PlayLimit::Unlimited) => 9,
                         (
                             PlayScope::ThisCard(ZoneType::Hand | ZoneType::Graveyard),
                             Some(PlayKeyword::Warp),

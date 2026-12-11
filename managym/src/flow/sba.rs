@@ -127,7 +127,11 @@ impl Game {
         let losses = std::array::from_fn(|seat| {
             let player = &self.state.players[seat];
             let causes = LossCauses {
-                life_total: player.life <= 0,
+                life_total: player.life <= 0
+                    && !self.player_has(
+                        PlayerId(seat),
+                        &Modification::StateBasedActionDoesntApply(StateBasedAction::ZeroLife),
+                    ),
                 poison: player.counters.get(CounterKind::Poison) >= 10,
                 deck_empty: player.drew_when_empty,
                 ..Default::default()
