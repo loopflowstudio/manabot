@@ -56,3 +56,17 @@ tdm.windcrag_siege
 tdm.worthy_cost
 tdm.zurgo_thunders_decree
 tdm.zurgos_vanguard
+tdm.aegis_sculptor
+tdm.dragonbroods_relic
+tdm.duty_beyond_death
+tdm.hardened_tactician
+tdm.jeskai_monument
+tdm.kin_tree_severance
+tdm.mardu_monument
+tdm.rainveil_rejuvenator
+tdm.rakshasa_s_bargain
+tdm.rally_the_monastery
+tdm.spectral_denial
+tdm.static_snare
+tdm.sultai_monument
+tdm.temur_monument
