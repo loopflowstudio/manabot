@@ -83,3 +83,4 @@ trk.vger_the_intruder
 trk.hologram_stalker
 trk.vash_freelance_archaeologist
 trk.zero_incorporeal_sensate
+trk.first_contact
