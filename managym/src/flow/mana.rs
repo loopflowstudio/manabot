@@ -4627,14 +4627,11 @@ impl Game {
             let multiplier = LazyCell::new(|| {
                 self.matching_tap_multiplier(permanent, &board, multipliers.iter().copied())
             });
+            let bonuses = LazyCell::new(|| self.tap_bonuses(&triggers, player, permanent));
             let characteristics = self.finalized_view(&board, player, permanent, raw);
             let (fixed, fixed_choice) =
                 if !characteristics.mana_abilities.is_empty() && *can_tap && !*prohibited {
-                    Self::fixed_tap_payment(
-                        &characteristics,
-                        *multiplier,
-                        &self.tap_bonuses(&triggers, player, permanent),
-                    )
+                    Self::fixed_tap_payment(&characteristics, *multiplier, &bonuses)
                 } else {
                     (None, None)
                 };
@@ -4659,7 +4656,6 @@ impl Game {
                 };
                 let mut automatic = false;
                 if tap_source {
-                    let bonuses = self.tap_bonuses(&triggers, player, permanent);
                     automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
                     scale_mana_choices(&mut outputs, *multiplier);
                     outputs = production_alternatives(outputs, &bonuses);
