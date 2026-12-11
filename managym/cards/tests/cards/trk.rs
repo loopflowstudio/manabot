@@ -9038,3 +9038,75 @@ fn the_inner_light_gains_life_for_the_greatest_power_and_makes_a_treasure() {
     assert_eq!(s.game().state.players[0].life, life + 3);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+/// Advance to the next precombat main and take the lore chapter that
+/// follows, exiling `card` from hand when the chapter asks for one.
+fn chapter_exiling(s: &mut Scenario, card: Option<ObjectId>) {
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    if let Some(card) = card {
+        select_card(s, card);
+    }
+    settle(s);
+}
+
+/// Chapters I–III draw two cards, then exile a chosen card from hand.
+#[test]
+fn all_good_things_draws_two_then_exiles_a_chosen_card_from_hand() {
+    let mut s = five_color_setup(&["All Good Things...", "Forest", "Hill Giant"]);
+    let saga = s.force_permanent_on_battlefield(0, "All Good Things...");
+    set_counters(&mut s, saga, CounterKind::Lore, 0);
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    chapter_exiling(&mut s, Some(forest));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    // The turn's draw and the chapter's two, less the exiled card.
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+}
+
+/// Chapter IV gains 10 life when the cards exiled with the Saga share a
+/// card type (CR 205.2), even if only one was ever exiled.
+#[test]
+fn all_good_things_gains_ten_when_the_exiled_cards_share_a_type() {
+    let mut s = five_color_setup(&["All Good Things...", "Forest", "Hill Giant"]);
+    let saga = s.force_permanent_on_battlefield(0, "All Good Things...");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    chapter_exiling(&mut s, Some(forest));
+    set_counters(&mut s, saga, CounterKind::Lore, 3);
+    let life = s.game().state.players[0].life;
+    chapter_exiling(&mut s, None);
+    assert_eq!(s.game().state.players[0].life, life + 10);
+}
+
+/// A land and a creature share no card type, so chapter IV gains nothing.
+#[test]
+fn all_good_things_gains_nothing_when_the_exiled_cards_differ_in_type() {
+    let mut s = five_color_setup(&["All Good Things...", "Forest", "Hill Giant"]);
+    let saga = s.force_permanent_on_battlefield(0, "All Good Things...");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    chapter_exiling(&mut s, Some(forest));
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    chapter_exiling(&mut s, Some(giant));
+    let life = s.game().state.players[0].life;
+    chapter_exiling(&mut s, None);
+    assert_eq!(s.game().state.players[0].life, life);
+}
+
+/// With nothing exiled, "all share a card type" holds vacuously.
+#[test]
+fn all_good_things_gains_ten_when_nothing_was_exiled() {
+    let mut s = five_color_setup(&["All Good Things..."]);
+    let saga = s.force_permanent_on_battlefield(0, "All Good Things...");
+    set_counters(&mut s, saga, CounterKind::Lore, 3);
+    let life = s.game().state.players[0].life;
+    chapter_exiling(&mut s, None);
+    assert_eq!(s.game().state.players[0].life, life + 10);
+}

@@ -135,6 +135,80 @@
     "text_box": "Create a 3/3 colorless Illusion artifact creature token.\nBeam me up {3}{G} (You may cast this card from your graveyard for {3}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.all_good_things",
+    "scryfall_id": "fe5dda31-159c-49c7-962e-a04b771256ea",
+    "name": "All Good Things...",
+    "mana_cost": "{3}{U}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 4},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {"if": "ObjectsShareCardType", "of": "ExiledWithSource"},
+              "then": [{"effect": "GainLife", "amount": 10}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III — Draw two cards, then exile a card from your hand.\nIV — If all cards exiled with this Saga share a card type, you gain 10 life."
+  },
+  {
     "key": "trk.amok_time",
     "scryfall_id": "d31447b6-484f-4dda-b6af-ab068a84f896",
     "name": "Amok Time",

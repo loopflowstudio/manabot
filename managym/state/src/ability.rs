@@ -1210,6 +1210,12 @@ pub enum Condition {
     ObjectsShareColor {
         of: Box<ObjectSelector>,
     },
+    /// Resolution only: one card type (CR 205.2) is common to every object
+    /// selected by `of`; true of none or one ("all cards exiled with this
+    /// Saga share a card type").
+    ObjectsShareCardType {
+        of: Box<ObjectSelector>,
+    },
     /// At least one selected attachment is attached to a permanent allowed by
     /// `host` and matching `predicate`
     /// ("if it's attached to a creature you control").
@@ -1664,7 +1670,7 @@ impl Condition {
     pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
-            Self::ObjectsShareColor { of } => of.reads(read),
+            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => of.reads(read),
             Self::AttachedTo { attachment, .. } => {
                 (attachment.is_this() && read == ContextRead::SourceAttachment)
                     || attachment.reads(read)
@@ -1738,7 +1744,9 @@ impl Condition {
                 .map(Self::needs)
                 .fold(Needs::default(), Needs::union),
             Self::Not(condition) => condition.needs(),
-            Self::ObjectsShareColor { of } => Needs::FRAME.union(of.needs()),
+            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => {
+                Needs::FRAME.union(of.needs())
+            }
             Self::AttachedTo {
                 attachment,
                 predicate,

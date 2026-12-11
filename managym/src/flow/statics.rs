@@ -3147,6 +3147,19 @@ impl Game {
                     })
                 })
             }),
+            Condition::ObjectsShareCardType { of } => frame.is_some_and(|frame| {
+                let mut common = u16::MAX;
+                for object in self.select(of, frame) {
+                    let types = self.state.permanent_of(object).map_or_else(
+                        || self.state[object].types.types.clone(),
+                        |permanent| self.layer_view(permanent).types.types.clone(),
+                    );
+                    common &= types
+                        .iter()
+                        .fold(0u16, |mask, &card_type| mask | 1u16 << (card_type as u8));
+                }
+                common != 0
+            }),
             Condition::TriggeringSpellManaFrom(predicate) => {
                 let Some(Target::StackSpell(spell)) = triggering_target else {
                     return false;

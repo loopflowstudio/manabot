@@ -1301,6 +1301,12 @@ impl ReadSet {
                 }
                 self.fields |= COLORS;
             }
+            Condition::ObjectsShareCardType { of } => {
+                if self.selector(of) {
+                    self.state.graveyard.fields |= CARD_TYPES;
+                }
+                self.fields |= CARD_TYPES;
+            }
             Condition::DuringCombat | Condition::DuringMainPhase | Condition::DuringEndStep => {
                 self.state.step = true
             }
