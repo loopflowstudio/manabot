@@ -935,6 +935,7 @@ class _Renderer:
                     "waiting",
                     "bottoming",
                     "taking opening actions",
+                    "exiling a card for an opening action",
                 ),
                 relation.decision,
             )

@@ -24,7 +24,7 @@ use crate::state::{
     },
 };
 use crate::{
-    agent::ability_description::{condition_text, describe_value},
+    agent::ability_description::{condition_text, counter_description, describe_value},
     cards::content_pack::default_content_pack,
     flow::{event::GameEvent, game::Game},
     state::{
@@ -920,7 +920,7 @@ impl ReplacementCandidate {
         };
         match effect {
             ReplacementEffect::ExileOnResolve { counter } => {
-                format!("Exile with a {} counter", counter.name())
+                format!("Exile with a {} counter", counter_description(*counter))
             }
             ReplacementEffect::ExileInstead
             | ReplacementEffect::GraveyardInstead {
@@ -999,13 +999,16 @@ impl ReplacementCandidate {
                 DamageTransform::PreventAndAddCounters { kind } => {
                     format!(
                         "Prevent the damage and put {} counters on this",
-                        kind.name()
+                        counter_description(*kind)
                     )
                 }
                 DamageTransform::HealPriorDamage => "Heal the permanent first".into(),
                 DamageTransform::Add(_) => "Increase the damage".into(),
                 DamageTransform::PreventAndRemoveCounters { kind, .. } => {
-                    format!("Prevent the damage and remove {} counters", kind.name())
+                    format!(
+                        "Prevent the damage and remove {} counters",
+                        counter_description(*kind)
+                    )
                 }
             },
             ReplacementEffect::EntersTapped { .. } | ReplacementEffect::EntersTappedUnless(_) => {
@@ -1023,7 +1026,11 @@ impl ReplacementCandidate {
                 let tapped = tapped_if.as_deref().map_or_else(String::new, |condition| {
                     format!(" and enter tapped if {}", condition_text("it", condition))
                 });
-                format!("Enter with {count} {} counters{tapped}", kind.name())
+                let noun = if count == "1" { "counter" } else { "counters" };
+                format!(
+                    "Enter with {count} {} {noun}{tapped}",
+                    counter_description(*kind)
+                )
             }
             ReplacementEffect::UnspentManaBecomesRed => "Unspent mana becomes red".into(),
             ReplacementEffect::MultiplyTappedMana { multiplier, .. } => {
