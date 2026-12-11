@@ -8930,3 +8930,50 @@ fn gul_dukat_doubles_the_life_opponents_lost_and_gains_it() {
     assert_eq!(s.life(1), 14);
     assert_eq!(s.life(0), 23);
 }
+
+/// At the beginning of combat Riker reveals down to the second land, puts
+/// both onto the battlefield, and sacrifices them at the next end step; the
+/// nonlands go to the bottom.
+#[test]
+fn will_riker_puts_two_revealed_lands_onto_the_battlefield_until_the_end_step() {
+    let mut s = five_color_setup(&["Will Riker, First in the Field", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Will Riker, First in the Field");
+    let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Hill Giant", "Island", "Swamp"]);
+    let before = s.zone_size(0, ZoneType::Library);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, top[4]), Some(ZoneType::Library), "the third land is never revealed");
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    assert_eq!(s.zone_size(0, ZoneType::Library), before - 2);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Graveyard));
+}
+
+/// Tapping Erica (here by attacking) lets her controller drop a land from
+/// hand; a land goes back to hand at the next end step.
+#[test]
+fn erica_ortegas_puts_a_land_from_hand_and_returns_a_land_at_end_step() {
+    let mut s = five_color_setup(&["Erica Ortegas, Plucky Pilot"]);
+    let erica = s.force_permanent_on_battlefield(0, "Erica Ortegas, Plucky Pilot");
+    clear_summoning_sickness(&mut s, erica);
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    let lands = s.battlefield_permanents_named(0, "Forest").len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, erica);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+    assert!(s.battlefield_permanents_named(0, "Forest").len() > lands);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, forest);
+        settle(&mut s);
+    }
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+}

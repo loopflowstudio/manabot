@@ -3410,6 +3410,60 @@
     "text_box": "When Enterprise NX-01 enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying, vigilance"
   },
   {
+    "key": "trk.erica_ortegas_plucky_pilot",
+    "scryfall_id": "3667eb41-598e-4543-97ed-6da961f8b567",
+    "name": "Erica Ortegas, Plucky Pilot",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pilot"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "program": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Land"
+                        }
+                      },
+                      "min": 1,
+                      "max": 1,
+                      "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhenever Erica Ortegas becomes tapped, you may put a land card from your hand onto the battlefield. If you do, return a land you control to its owner's hand at the beginning of the next end step."
+  },
+  {
     "key": "trk.excalbian_gamemaster",
     "scryfall_id": "31b5780c-8c5f-4836-8848-1eea1d416a93",
     "name": "Excalbian Gamemaster",
@@ -10937,6 +10991,49 @@
       }
     ],
     "text_box": "Flash\nWhen Wesley Crusher enters, choose two —\n• Counter target noncreature spell unless its controller pays {2}.\n• Return target creature with mana value 2 or less to its owner's hand.\n• Target creature can't be blocked this turn.\n• Target player draws two cards, then discards two cards."
+  },
+  {
+    "key": "trk.will_riker_first_in_the_field",
+    "scryfall_id": "9422d025-9460-44b6-8071-d896f20b87ea",
+    "name": "Will Riker, First in the Field",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "RevealUntil",
+              "predicate": {"card_type": "Land"},
+              "count": 2,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield and the rest on the bottom of your library in a random order. Sacrifice those lands at the beginning of your next end step."
   },
   {
     "key": "trk.worf_honor_bound_warrior",
