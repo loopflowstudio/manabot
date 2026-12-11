@@ -1630,6 +1630,27 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
     for card_frames in [false, true] {
         check(&game, true, card_frames);
     }
+    // An ability granted after the loss survives it and reaches the scene.
+    let granted = crate::state::card::ActivatedAbilityDefinition {
+        effects: vec![Effect::untap(ObjectSelector::This)],
+        ..Default::default()
+    };
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(ogre_ref)],
+        Modification::GrantActivated(Box::new(granted.clone())),
+        EffectDuration::EndOfTurn,
+    );
+    let survivor = program(&crate::cards::tokens::public_activation(&granted)).unwrap();
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        assert!(scene
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(_)))
+            .any(|node| node.programs.contains(&survivor)));
+    }
 }
 
 #[test]

@@ -3396,6 +3396,9 @@
           "registry_key": {
             "kind": "attribute"
           },
+          "remaining_activated_abilities": {
+            "kind": "attribute"
+          },
           "tapped": {
             "kind": "attribute"
           },

@@ -1114,6 +1114,8 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub abilities_lost: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remaining_activated_abilities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hexproof_from: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protection_from: Vec<String>,
@@ -1314,6 +1316,7 @@ impl From<WirePermanentData> for PermanentData {
             blocking: w.blocking,
             attacked_permanent: w.attacked_permanent,
             abilities_lost: w.abilities_lost,
+            remaining_activated_abilities: w.remaining_activated_abilities,
             hexproof_from: w.hexproof_from,
             protection_from: w.protection_from,
             face_down: w.face_down,
@@ -1413,6 +1416,7 @@ impl Serialize for PermanentData {
             blocking: self.blocking,
             attacked_permanent: self.attacked_permanent,
             abilities_lost: self.abilities_lost,
+            remaining_activated_abilities: self.remaining_activated_abilities.clone(),
             hexproof_from: self.hexproof_from.clone(),
             protection_from: self.protection_from.clone(),
             face_down: self.face_down,

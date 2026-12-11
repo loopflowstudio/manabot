@@ -4,16 +4,18 @@ use crate::state::ability::Program;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
-    agent::ability_description::ward_description,
+    agent::ability_description::{activated_ability_description, ward_description},
+    cards::tokens::public_activation,
     experience::{
         AbilityGrantView, KeywordAbilityView, PermanentDetails, PermanentRestriction,
         RestrictionView,
     },
+    flow::statics::Characteristics,
     state::{
         ability::{
             Ability, AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
         },
-        card::{Keywords, Restriction},
+        card::{EffectiveActivation, Keywords, Restriction},
         game_object::PlayerId,
         mana::Color,
     },
@@ -75,6 +77,21 @@ fn keyword_label(ability: &Ability) -> Option<String> {
     }
 }
 
+/// The activated abilities a permanent that lost its abilities (CR 613.1f)
+/// still has: intrinsic land mana (CR 305.6) and later grants. Empty while
+/// the printed ones apply.
+pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActivation] {
+    if view.abilities_lost {
+        &view.activated_abilities
+    } else {
+        &[]
+    }
+}
+
+pub(crate) fn activation_label(ability: &EffectiveActivation) -> String {
+    activated_ability_description(&public_activation(&ability.ability))
+}
+
 impl Game {
     pub fn permanent_details(&self, viewer: PlayerId) -> BTreeMap<u32, PermanentDetails> {
         let sides = [viewer, PlayerId(1 - viewer.0)];
@@ -107,6 +124,15 @@ impl Game {
             },
             AbilityOrigin::Own => AbilityGrantView::default(),
         };
+        let ability_view = |label, origin| {
+            let provenance = grant(origin);
+            KeywordAbilityView {
+                label,
+                granted: origin != AbilityOrigin::Own,
+                effect_timestamp: provenance.effect_timestamp,
+                source: provenance.source,
+            }
+        };
         self.characteristics_many(ids)
             .map(|(id, view)| {
                 let permanent = self.state.permanents[id].as_ref().unwrap();
@@ -116,13 +142,24 @@ impl Game {
                     .iter()
                     .filter_map(|trigger| {
                         let label = keyword_label(&trigger.ability)?;
-                        let origin = grant(trigger.origin);
-                        Some(KeywordAbilityView {
-                            label,
-                            granted: trigger.origin != AbilityOrigin::Own,
-                            effect_timestamp: origin.effect_timestamp,
-                            source: origin.source,
-                        })
+                        Some(ability_view(label, trigger.origin))
+                    })
+                    .collect();
+                let remaining_activated_abilities = remaining_activations(&view)
+                    .iter()
+                    .map(|ability| {
+                        let origin = match ability.acquired {
+                            None => AbilityOrigin::Own,
+                            Some(acquired) => match acquired.key.grantor() {
+                                Some(grantor) if grantor == id => AbilityOrigin::Own,
+                                // A grantor that has left names no permanent.
+                                Some(grantor) if self.state.permanents[grantor].is_some() => {
+                                    AbilityOrigin::Permanent(grantor)
+                                }
+                                _ => AbilityOrigin::Effect(acquired.key.timestamp),
+                            },
+                        };
+                        ability_view(activation_label(ability), origin)
                     })
                     .collect();
                 let mut restrictions: Vec<_> = [
@@ -190,6 +227,7 @@ impl Game {
                         attacks_despite_defender: self
                             .attacks_despite_defender(id, &view, controller),
                         keyword_abilities,
+                        remaining_activated_abilities,
                         keyword_grants: (view.keywords != Keywords::default()).then(|| {
                             view.keyword_grants
                                 .iter()

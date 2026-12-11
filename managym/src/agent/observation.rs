@@ -4,6 +4,7 @@ use permanent::{Detail, ScalarDetail};
 
 use crate::cards::names::NameOption;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
+use crate::permanent_details::{activation_label, remaining_activations};
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::{LeaveStack, PlayKeyword};
@@ -2146,6 +2147,10 @@ impl Observation {
                 })
                 .collect(),
             abilities_lost: characteristics.abilities_lost,
+            remaining_activated_abilities: remaining_activations(&characteristics)
+                .iter()
+                .map(activation_label)
+                .collect(),
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,

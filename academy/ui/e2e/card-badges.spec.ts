@@ -201,6 +201,40 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
+test('a land stripped of its abilities keeps its mana ability, drawn as pips', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const frame = badgeFrame();
+  const { agent } = frame.projection;
+  const land: PermanentState = { ...agent.battlefield[3], id: 801, name: 'Dark Depths', power: null, toughness: null,
+    base_power: null, base_toughness: null,
+    types: { is_creature: false, is_land: true, is_spell: false, is_artifact: false, is_enchantment: false,
+      is_planeswalker: false, is_battle: false } };
+  agent.battlefield.push(land);
+  land.abilities_lost = true;
+  land.remaining_activated_abilities = [{ label: '{T}: Add {R}', granted: true, source: 'Magus of the Moon' }];
+  const publish = await show(page, frame);
+  const card = page.locator(`button.field[data-object-id="${land.id}"]`);
+  await expect(card).toHaveAccessibleName(/Lost base abilities.*\{T\}: Add \{R\} · Magus of the Moon/);
+  await card.focus();
+  const abilities = page.getByTestId('card-preview').locator('.keywords');
+  await expect(abilities).toContainText('Lost base abilities');
+  await expect(abilities).toContainText('Magus of the Moon');
+  await expect(abilities.locator('.pip-img[src="/mana/R.svg"]')).toHaveCount(1);
+  await expect(abilities.locator('.pip.tap')).toHaveCount(1);
+  expect(await abilities.innerText()).toContain('Add');
+  const chip = card.locator('.chip.granted');
+  await expect(chip).toHaveText(/\{T\}\s*: Add \{R\}/);
+  await expect(chip.locator('.pip-img[src="/mana/R.svg"]')).toHaveCount(1);
+  await wholeChips(page);
+  await page.screenshot({ path: testInfo.outputPath('stripped-land.png') });
+
+  delete land.remaining_activated_abilities;
+  publish();
+  await expect(card).toHaveAccessibleName(/No abilities/);
+  await expect(card.locator('.chip.granted')).toHaveCount(0);
+});
+
 test('recorded Watch badges leave the policy percentage visible', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
