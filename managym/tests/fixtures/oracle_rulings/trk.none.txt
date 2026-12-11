@@ -80,3 +80,6 @@ trk.the_naked_time
 trk.those_old_scientists
 trk.type_2_phaser
 trk.vger_the_intruder
+trk.hologram_stalker
+trk.vash_freelance_archaeologist
+trk.zero_incorporeal_sensate

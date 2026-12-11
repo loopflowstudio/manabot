@@ -4286,8 +4286,10 @@ impl Game {
                 move |source, you, effect| applies(source, you, effect),
             )
         });
-        self.matching_replacements(None, move |source, you, effect| printed(source, you, effect))
-            .chain(records.into_iter().flatten())
+        self.matching_replacements(None, move |source, you, effect| {
+            printed(source, you, effect)
+        })
+        .chain(records.into_iter().flatten())
     }
 
     /// Replacement and prevention effects for one damage event. While

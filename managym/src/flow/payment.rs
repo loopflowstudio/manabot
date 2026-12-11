@@ -23,15 +23,16 @@ use crate::{
         event::GameEvent,
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
         proposed_event::{
-            CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent, ZoneEntry,
+            CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
+            ZoneEntry,
         },
         statics::Asker,
     },
     state::subtype::{canonical_subtype, creature_type_names},
     state::{
         ability::{
-            CastWindow, Effect, EffectValue, LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector,
-            PaymentCost, Program, PropertyValue,
+            CastWindow, Effect, EffectValue, LibraryEnd, ObjectClause, ObjectProperty,
+            ObjectSelector, PaymentCost, Program, PropertyValue,
         },
         card::{
             ActivatedAbilityDefinition, EffectiveActivation, Restriction, SacrificeCost, TapCost,

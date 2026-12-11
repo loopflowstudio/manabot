@@ -2741,6 +2741,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         &[
             "Avenger of the Fallen",
             "Biolume Egg",
+            "Blastoneuron",
             "Bone-Cairn Butcher",
             "Charming Prince",
             "Chrome Dome",
@@ -2781,6 +2782,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Splinter Twin",
             "Stadium Headliner",
             "Systems Override",
+            "Tasha Yar, Out of Time",
             "Test of Priorities",
             "The Fire Crystal",
             "Unexpected Request",

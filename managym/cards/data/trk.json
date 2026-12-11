@@ -596,6 +596,67 @@
     "text_box": "First strike\nReckless Behavior — Whenever Beckett Mariner becomes tapped, put a promotion counter on her. Then if there are three or more promotion counters on her, remove those counters and she deals 2 damage to each opponent."
   },
   {
+    "key": "trk.blastoneuron",
+    "scryfall_id": "c1855a4c-c7d1-407c-b134-4c43968cbdd3",
+    "name": "Blastoneuron",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Jellyfish", "Leech"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature",
+                  "max_mana_value": 3
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {"effect": "CreateTokenCopy", "of": "Moved"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "CreatedThisWay",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "CreatedThisWay",
+                  "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesGraveyard", "whose": "You", "per": "Batch"},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, exile target creature card with mana value 3 or less from your graveyard. Create a token that's a copy of it. That token gains haste. Sacrifice it at the beginning of the next end step.\nWhenever one or more cards leave your graveyard, each opponent loses 1 life and you gain 1 life."
+  },
+  {
     "key": "trk.boarding_action",
     "scryfall_id": "3a0d33cd-f81c-4950-81ed-9536061eca8a",
     "name": "Boarding Action",
@@ -2809,6 +2870,45 @@
     "text_box": "Strange new worlds — When this creature enters, create X 1/1 red Officer creature tokens, where X is the number of differently named lands you control.\nWhenever this creature or another creature you control dies, put a +1/+1 counter on target creature you control."
   },
   {
+    "key": "trk.exploratory_mission",
+    "scryfall_id": "61bb2ec5-5f04-4c34-ba72-7fa226922c5c",
+    "name": "Exploratory Mission",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1},
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+              "effects": [{"effect": "GrantPlay", "what": "Selected", "until": "ThisTurn"}]
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "quest"}},
+                "op": "Ge",
+                "right": 5
+              },
+              "then": [{"effect": "AddMana", "mana": "{R}{R}"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, put a quest counter on this enchantment. Then exile cards from the top of your library until you exile a nonland card. You may play that card this turn. If this enchantment has five or more quest counters on it, add {R}{R}."
+  },
+  {
     "key": "trk.federation_field_medic",
     "scryfall_id": "b312dacd-b87f-44c1-a804-bee221e70f52",
     "name": "Federation Field Medic",
@@ -3578,6 +3678,55 @@
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, put a +1/+1 counter on target creature."
   },
   {
+    "key": "trk.hologram_stalker",
+    "scryfall_id": "6bd8a87b-ca7a-4a15-b96f-1a673ee44f3e",
+    "name": "Hologram Stalker",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Hirogen", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "LeavesGraveyard", "whose": "You", "per": "Batch"}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.illusion_3_3", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return target permanent card from your graveyard to your hand.\nWhenever a card leaves your graveyard, create a 3/3 colorless Illusion artifact creature token. This ability triggers only once each turn."
+  },
+  {
     "key": "trk.horta",
     "scryfall_id": "abf44662-62ad-47fb-9cfe-6bed47133de5",
     "name": "Horta",
@@ -4069,6 +4218,117 @@
       }
     ],
     "text_box": "Trample\nWhen Khan enters, he deals 1 damage to each opponent and each creature your opponents control."
+  },
+  {
+    "key": "trk.khan_vengeful_heart",
+    "scryfall_id": "a6f47b34-02fb-41d2-978a-a6d0a47ee8ba",
+    "name": "Khan, Vengeful Heart",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 5,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Creature", "Artifact"]
+                },
+                "except": "This"
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 2}]}
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayPermission", "from": {"ThisCard": "Exile"}, "who": "You"}],
+    "text_box": "When Khan enters, you may sacrifice another creature or artifact. If you do, draw two cards.\nYou may cast this card from exile."
+  },
+  {
+    "key": "trk.kirk_commanding_officer",
+    "scryfall_id": "245d0430-0967-44f1-8c59-985104a8db30",
+    "name": "Kirk, Commanding Officer",
+    "mana_cost": "{1}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Power"
+              },
+              "op": "Ge",
+              "right": 8
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              },
+              "per": "Batch",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Destroy", "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you attack while creatures you control have total power 8 or greater, exile the top card of your library. You may play that card this turn.\n{2}, Sacrifice Kirk: Destroy target artifact or enchantment."
   },
   {
     "key": "trk.laan_noonien_singh_security",
@@ -4731,6 +4991,30 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {G}."
+  },
+  {
+    "key": "trk.overflow_submatrix",
+    "scryfall_id": "7e5654a7-ce83-4801-8978-7294a39dbef8",
+    "name": "Overflow Submatrix",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 3,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "limit": "OnceEachTurn",
+        "terms": {
+          "predicate": {"card_type": "Creature", "card_types_any": ["Artifact"]},
+          "own_turn_only": true,
+          "enters_with": "finality"
+        }
+      }
+    ],
+    "text_box": "Once during each of your turns, you may cast an artifact creature spell from your graveyard. If you cast a spell this way, that artifact creature enters with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)"
   },
   {
     "key": "trk.pah_wraith",
@@ -5845,6 +6129,40 @@
     "text_box": "{T}: Add {R}.\n{3}, {T}: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "trk.sela_tal_shiar_paradox",
+    "scryfall_id": "cb680a44-3395-4c96-a73d-af1e0b7b8a9f",
+    "name": "Sela, Tal Shiar Paradox",
+    "mana_cost": "{3}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Romulan", "Human", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesGraveyard", "whose": "You", "per": "Batch"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.romulan", "count": 1, "tapped": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Sela attacks, exile up to one target card from a graveyard.\nWhenever one or more cards leave your graveyard, create a tapped 2/2 black Romulan creature token."
+  },
+  {
     "key": "trk.set_phasers_to",
     "scryfall_id": "54dbf416-973d-46c8-b9be-e863283d328b",
     "name": "Set Phasers to . . .",
@@ -6799,6 +7117,54 @@
       }
     ],
     "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nAt the beginning of your end step, if this creature attacked this turn, sacrifice a nonland permanent."
+  },
+  {
+    "key": "trk.tasha_yar_out_of_time",
+    "scryfall_id": "5f6cbe6c-5cd8-4eec-82b7-25d5bf5641c0",
+    "name": "Tasha Yar, Out of Time",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "CreateTokenCopy", "of": "This"},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "CreatedThisWay",
+            "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\nWhen Tasha Yar dies, exile the top card of your library. Until the end of your next turn, you may play that card.\n{2}{R}, Exile this card from your graveyard: Create a token that's a copy of this card. Sacrifice it at the beginning of the next end step. Activate only as a sorcery."
   },
   {
     "key": "trk.tea_earl_grey_hot",
@@ -8217,6 +8583,35 @@
     "text_box": "When U.S.S. Voyager enters, reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n8+ | Flying, vigilance"
   },
   {
+    "key": "trk.vash_freelance_archaeologist",
+    "scryfall_id": "d1f51765-f336-4ca2-a0f5-e42dc352c0fa",
+    "name": "Vash, Freelance Archaeologist",
+    "mana_cost": "{1}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue", "Scientist"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "LeavesGraveyard", "whose": "You", "per": "Batch"}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nWhenever a card leaves your graveyard, draw a card. This ability triggers only once each turn."
+  },
+  {
     "key": "trk.vengeance_mission",
     "scryfall_id": "059e3331-43bc-43a8-90e9-86fef37e032a",
     "name": "Vengeance Mission",
@@ -8374,6 +8769,49 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "trk.vulcan_mind_meld",
+    "scryfall_id": "dd6c0c12-01b8-4f68-9401-7430a7f94bf7",
+    "name": "Vulcan Mind-Meld",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "Move", "face_down": true, "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "ForPlayer",
+            "player": {"TargetClause": 0},
+            "effects": [
+              {"effect": "MayLookAtWhileExiled", "what": "Moved"},
+              {
+                "effect": "GrantPlay",
+                "what": "Moved",
+                "until": "WhileInZone",
+                "terms": {"play_lands": true, "spending": "AnyType"}
+              }
+            ]
+          },
+          {
+            "effect": "Move",
+            "face_down": true,
+            "what": {"select": "LibraryTopOf", "player": {"TargetClause": 0}, "count": 2},
+            "to": "Exile"
+          },
+          {"effect": "MayLookAtWhileExiled", "what": "Moved"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "WhileInZone",
+            "terms": {"play_lands": true, "spending": "AnyType"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent looks at the top card of your library, then exiles it face down. You look at the top two cards of their library, then exile them face down. For each card exiled this way, the player who exiled it may play it for as long as it remains exiled. Mana of any type can be spent to cast spells this way."
   },
   {
     "key": "trk.warp_core",
@@ -8643,5 +9081,49 @@
       }
     ],
     "text_box": "You may look at the top card of your library any time.\nOnce during each of your turns, you may cast an artifact spell from the top of your library.\nSpacecraft you control enter with two additional charge counters on them."
+  },
+  {
+    "key": "trk.zero_incorporeal_sensate",
+    "scryfall_id": "93f616fe-6906-4e5d-b9fe-b432cccdb0ec",
+    "name": "Zero, Incorporeal Sensate",
+    "mana_cost": "{1}{W/B}{W/B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Medusan", "Scientist"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+                  "predicate": {"none_of": [{"card_type": "Land"}]},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile"},
+                    {
+                      "effect": "GrantPlay",
+                      "what": "Moved",
+                      "until": "WhileInZone",
+                      "terms": {"play_lands": true, "cost_increase": "{2}"},
+                      "to_owner": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhen Zero enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast."
   }
 ]
