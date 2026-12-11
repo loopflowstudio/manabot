@@ -11,6 +11,20 @@
     "text_box": "Target player draws three cards."
   },
   {
+    "key": "lea.armageddon",
+    "scryfall_id": "5b6ddce7-b9c5-431d-a0b0-46d4aa93cbcb",
+    "name": "Armageddon",
+    "mana_cost": "{3}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}}
+      }
+    ],
+    "text_box": "Destroy all lands."
+  },
+  {
     "key": "lea.berserk",
     "scryfall_id": "e173c8ce-2352-405e-ad00-e3bb94ced1ad",
     "name": "Berserk",

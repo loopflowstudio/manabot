@@ -1455,3 +1455,19 @@ fn archmage_emeritus_draws_for_casting_a_card_copy_but_not_for_making_it() {
         assert_eq!(start - library(&s), usize::from(cast_the_copy));
     }
 }
+
+#[test]
+fn fracture_destroys_artifact_enchantment_or_planeswalker_but_not_a_creature() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Fracture", "Gray Ogre", "Sol Ring"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast(&mut s, "Fracture");
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    assert!(s.choose_target(offered[0].clone()));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}

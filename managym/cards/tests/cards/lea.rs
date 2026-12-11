@@ -1673,3 +1673,17 @@ fn berserk_destroys_the_attacker_even_after_it_stops_being_a_creature() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(s.game().permanent_object(ogre).is_none());
 }
+
+#[test]
+fn armageddon_destroys_every_land_on_both_sides() {
+    let mut s = five_color_setup(&["Armageddon", "Mountain", "Forest", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(1, "Forest");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Armageddon");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Mountain").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert!(permanent_of(&s, card_of(&s, ogre)).is_some());
+}

@@ -522,3 +522,40 @@ fn deflecting_palm_names_its_chosen_source_to_both_viewers() {
         "{shields:?}"
     );
 }
+
+#[test]
+fn disdainful_stroke_only_targets_spells_with_mana_value_four_or_more() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Lightning Bolt", "Disdainful Stroke", "Craw Wurm"]);
+    s.force_card_in_hand(1, "Disdainful Stroke");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    spend_colorless(&mut s);
+    s.pass_priority();
+    // The opponent holds Stroke, but Bolt has mana value one: no legal target.
+    assert!(!crate::support::inspect::can_cast(
+        &s,
+        crate::support::inspect::find_owned_card_off_battlefield(&s, 1, "Disdainful Stroke")
+    ));
+    let _ = bolt;
+}
+
+#[test]
+fn disdainful_stroke_counters_a_spell_with_mana_value_four() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Craw Wurm", "Disdainful Stroke"]);
+    let wurm = cast(&mut s, "Craw Wurm");
+    spend_colorless(&mut s);
+    s.force_card_in_hand(1, "Disdainful Stroke");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    crate::support::play::cast_only(&mut s);
+    assert!(s.choose_target(Target::StackSpell(wurm)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, wurm),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
+}

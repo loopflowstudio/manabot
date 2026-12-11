@@ -90,6 +90,15 @@
     "text_box": "As an additional cost to cast this spell, forage or pay {B}. (To forage, exile three cards from your graveyard or sacrifice a Food.)\nDestroy target creature or planeswalker."
   },
   {
+    "key": "blb.hop_to_it",
+    "scryfall_id": "684614e3-5454-4e68-87da-a2027b6af6d7",
+    "name": "Hop to It",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.rabbit", "count": 3}],
+    "text_box": "Create three 1/1 white Rabbit creature tokens."
+  },
+  {
     "key": "blb.lunar_convocation",
     "scryfall_id": "a9ee50d4-c878-457b-964d-29c039ce9852",
     "name": "Lunar Convocation",

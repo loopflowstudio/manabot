@@ -847,3 +847,12 @@ fn three_tree_mascot_applies_changeling_before_type_and_ability_changes() {
     assert!(changed.has_subtype("Frog"));
     assert!(changed.has_subtype("Brushwagg"));
 }
+
+#[test]
+fn hop_to_it_creates_three_rabbits_in_one_batch() {
+    let mut s = five_color_setup(&["Hop to It"]);
+    cast(&mut s, "Hop to It");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 3);
+}

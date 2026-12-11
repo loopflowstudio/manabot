@@ -297,6 +297,24 @@
     "text_box": "Search your library for a basic Forest card, put that card onto the battlefield tapped, then shuffle.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.fracture",
+    "scryfall_id": "4033ffe6-3e81-440f-bde7-0cf267a54b36",
+    "name": "Fracture",
+    "mana_cost": "{W}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Enchantment", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "Destroy target artifact, enchantment, or planeswalker."
+  },
+  {
     "key": "stx.gnarled_professor",
     "scryfall_id": "a32338e8-1f6a-49b9-bd93-26578adab6b3",
     "name": "Gnarled Professor",

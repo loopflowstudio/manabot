@@ -346,3 +346,24 @@ fn echoing_deeps_offers_nothing_without_a_land_card() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert!(!tapped(&s, deeps_entered(&s, deeps)));
 }
+
+#[test]
+fn helping_hand_returns_a_cheap_creature_tapped_and_ignores_expensive_ones() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Helping Hand", "Gray Ogre", "Craw Wurm"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    cast(&mut s, "Helping Hand");
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert_eq!(
+        offered,
+        vec![managym::state::game_object::Target::GraveyardCard(ogre)]
+    );
+    assert!(s.choose_target(managym::state::game_object::Target::GraveyardCard(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(back.len(), 1);
+    assert!(tapped(&s, back[0]));
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+}
