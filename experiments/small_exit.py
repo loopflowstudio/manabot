@@ -112,14 +112,16 @@ DEFAULT_ROLLOUT_MANA_PAYMENT: Literal["auto", "manual"] = "auto"
 
 # Stage 1 (anchor): 2 seeds packed on 1 colab-g4-s8 (80 GiB VRAM, 100 GiB RAM,
 # 16 vCPUs) or 1 colab-l4-4x-s2 fallback (21 GiB VRAM, 48 GiB RAM, 12 vCPUs).
-# Set explicit max_hours and max_attempts=6 for clean Colab exit-75 resumes.
+# Keep max_hours=11.9 on Colab G4 jobs so short probes/anchors never cut a scarce
+# G4 lease short; updates/max_training_seconds + max_usd are the real stops.
+COLAB_LEASE_HOURS = 11.9
 ANCHOR_RESOURCES = Resources(vram_gb=8, ram_gb=12, vcpus=6)
-ANCHOR_MAX_HOURS = 5.0
+ANCHOR_MAX_HOURS = COLAB_LEASE_HOURS
 ANCHOR_MAX_USD = Decimal("1.80")
 COLAB_MAX_ATTEMPTS = 6
 
-# Stage 2 (probe): exclusive Colab host timing probe (~15-25 min actual; 2h window).
-PROBE_MAX_HOURS = 2.0
+# Stage 2 (probe): exclusive Colab host timing probe (~15-25 min actual).
+PROBE_MAX_HOURS = COLAB_LEASE_HOURS
 PROBE_MAX_USD = Decimal("2.45")
 
 # Stage 3 (train): Colab-only placement (no RunPod).
@@ -127,7 +129,7 @@ PROBE_MAX_USD = Decimal("2.45")
 #   (80 GiB VRAM, 100 GiB RAM, 16 vCPUs -> 10 GiB VRAM, 14 GiB RAM, 2 vCPUs/arm).
 # - g4-3arm: 2 x colab-g4-s8 (3 arms/pod = 1 seed/pod, 5 vCPUs & 28 GiB RAM/arm).
 # - l4-3arm (fallback): 2 x colab-l4-4x-s2 (3 arms/pod = 1 seed/pod, 4 vCPUs & 14 GiB RAM/arm).
-TRAIN_MAX_HOURS = 8.0
+TRAIN_MAX_HOURS = COLAB_LEASE_HOURS
 TRAIN_RESOURCES_G4_6ARM = Resources(vram_gb=10, ram_gb=14, vcpus=2)
 TRAIN_MAX_USD_G4_6ARM = Decimal("1.50")
 TRAIN_RESOURCES_G4_3ARM = Resources(vram_gb=20, ram_gb=28, vcpus=5)

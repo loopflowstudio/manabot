@@ -93,6 +93,7 @@ doppler run -p manabot -c prd -- doppler run -p loopflow -c prd -- \
 ## Operational log
 
 - **2026-12-11:** Design approved with one operational hardware change (keeping the same scientific question, model, teacher, and equal-active-time matching): run all training stages on Colab only (`colab-g4-s8` preferred, `colab-l4-4x-s2` fallback; no RunPod). Added `max_hours` (`5.0` anchor / `2.0` probe / `8.0` train) and `max_attempts=6` for clean Colab `exit 75` resumes, and switched Stage 2–3 placements to `g4-6arm` / `g4-3arm` / `l4-3arm`.
+- **2026-12-11:** Launched Stage 1 warm `u400` anchors at commit `e45f91b3e3ec` on `colab-g4-s8`: `small_exit/anchor-u400@81001` (`9d5533537cf94e2db3134376ea96a3f8`) and `small_exit/anchor-u400@81002` (`41e4939de2a649eeb42718f42df3e5ab`).
 
 ## Results
 
