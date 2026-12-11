@@ -3134,6 +3134,17 @@ fn harmonize_may_tap_a_zero_power_creature() {
     assert_eq!(top_spell(&s).spent.total(), 7);
 }
 
+/// CR 601.2a, f: Enigma Drake's power counts instants and sorceries in the
+/// graveyard, which the harmonized card has left when the cost is totaled.
+#[test]
+fn harmonize_reads_power_after_the_spell_leaves_the_graveyard() {
+    let (mut s, card, _) = harmonize_board("Channeled Dragonfire", &["Enigma Drake"], "RRCCCC");
+    assert!(!can_cast(&s, card));
+    plant_in_graveyard(&mut s, 0, "Channeled Dragonfire");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, card));
+}
+
 /// Routes `player` is offered for the graveyard `card`.
 fn cast_routes(s: &Scenario, card: ObjectId) -> usize {
     s.action_space()
