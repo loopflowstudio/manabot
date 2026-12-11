@@ -467,12 +467,15 @@ pub enum PermanentHistoryFlag {
     DealtCombat = 2,
     DealtThisTurn = 4,
     TappedThisTurn = 8,
+    DealtDamage = 16,
+    CountersPutThisTurn = 32,
 }
 
 impl PermanentHistory {
     const THIS_TURN: u8 = PermanentHistoryFlag::TakenThisTurn as u8
         | PermanentHistoryFlag::DealtThisTurn as u8
-        | PermanentHistoryFlag::TappedThisTurn as u8;
+        | PermanentHistoryFlag::TappedThisTurn as u8
+        | PermanentHistoryFlag::CountersPutThisTurn as u8;
 
     /// The individual facts whose values differ between two permanents.
     pub fn differences(self, other: Self) -> impl Iterator<Item = PermanentHistoryFlag> {
@@ -517,6 +520,32 @@ impl PermanentHistory {
         first
     }
 
+    /// This battlefield incarnation has dealt positive damage of any kind
+    /// (CR 120.2, 400.7). Recorded only when the match's cards read it.
+    pub fn dealt_damage(self) -> bool {
+        self.0 & PermanentHistoryFlag::DealtDamage as u8 != 0
+    }
+
+    /// Return whether this is the first damage of this incarnation.
+    pub fn record_dealt_ever(&mut self) -> bool {
+        let first = !self.dealt_damage();
+        self.0 |= PermanentHistoryFlag::DealtDamage as u8;
+        first
+    }
+
+    /// Counters were put on this permanent this turn (CR 122.6). Recorded
+    /// only when the match's cards read it.
+    pub fn counters_put_this_turn(self) -> bool {
+        self.0 & PermanentHistoryFlag::CountersPutThisTurn as u8 != 0
+    }
+
+    /// Return whether this is the first time this turn.
+    pub fn record_counters_put(&mut self) -> bool {
+        let first = !self.counters_put_this_turn();
+        self.0 |= PermanentHistoryFlag::CountersPutThisTurn as u8;
+        first
+    }
+
     /// This permanent became tapped this turn (CR 701.26a); entering tapped is not that.
     pub fn tapped_this_turn(self) -> bool {
         self.0 & PermanentHistoryFlag::TappedThisTurn as u8 != 0
@@ -551,6 +580,12 @@ impl serde::Serialize for PermanentHistory {
         }
         if self.tapped_this_turn() {
             map.serialize_entry("tapped_this_turn", &true)?;
+        }
+        if self.dealt_damage() {
+            map.serialize_entry("dealt_damage", &true)?;
+        }
+        if self.counters_put_this_turn() {
+            map.serialize_entry("counters_put_this_turn", &true)?;
         }
         map.end()
     }

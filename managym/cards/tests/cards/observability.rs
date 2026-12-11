@@ -1763,6 +1763,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::This,
             per: managym_state::ability::Per::Object,
             players: false,
+            first_this_turn: false,
         },
         TriggerCondition::ActivatesAbility {
             who: Actor::You,
@@ -1916,6 +1917,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             per: managym_state::ability::Per::Object,
             players: false,
+            first_this_turn: false,
         },
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
@@ -2003,6 +2005,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
         Condition::SourceDealtCombatDamage => "Condition::SourceDealtCombatDamage",
+        Condition::SourceDealtDamage => "Condition::SourceDealtDamage",
         Condition::DealtCombatDamageBy { .. } => "Condition::DealtCombatDamageBy",
         Condition::AnyOf(_) => "Condition::AnyOf",
         Condition::CastFrom { .. } => "Condition::CastFrom",
@@ -2088,6 +2091,7 @@ fn condition_witnesses() -> Vec<Condition> {
             any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
         },
         Condition::SourceDealtCombatDamage,
+        Condition::SourceDealtDamage,
         Condition::PutCounterOnSourceThisTurn { kind: None },
         Condition::SourceClassLevel(2),
         Condition::SourceClassLevelAtLeast(2),
@@ -5831,10 +5835,12 @@ fn every_delayed_trigger_event_has_its_own_relation_code() {
             DelayedTriggerEvent::Leaves {
                 watched,
                 or_exiled: false,
+                controller: Actor::AnyPlayer,
             },
             DelayedTriggerEvent::Leaves {
                 watched,
                 or_exiled: true,
+                controller: Actor::AnyPlayer,
             },
             DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::dies(
                 TriggerSubject::matching(Actor::AnyPlayer, CardPredicate::creature(), false),

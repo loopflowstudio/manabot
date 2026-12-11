@@ -2290,6 +2290,8 @@ impl Game {
             GameEvent::PermanentDealtDamage { object, .. } => {
                 self.permanent_or_lki(*object).map(Target::Permanent)
             }
+            // "That creature" / "that permanent" of a counter trigger.
+            GameEvent::CountersPut { permanent, .. } => Some(Target::Permanent(*permanent)),
             GameEvent::CardMoved {
                 object_id,
                 to: ZoneType::Battlefield,
@@ -4076,16 +4078,22 @@ impl Game {
             }
             (
                 TriggerCondition::PutsCountersOn {
-                    who, kind, subject, ..
+                    who,
+                    kind,
+                    subject,
+                    first_this_turn: only_first,
+                    ..
                 },
                 GameEvent::CountersPut {
                     permanent,
                     kind: put,
                     by,
+                    first_this_turn,
                     ..
                 },
             ) => {
-                kind.is_none_or(|kind| kind == *put)
+                (*first_this_turn || !only_first)
+                    && kind.is_none_or(|kind| kind == *put)
                     && who.includes(source_controller, *by)
                     && self.state.permanents[*permanent].is_some()
                     && self.subject_matches_permanent(

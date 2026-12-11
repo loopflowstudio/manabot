@@ -37,6 +37,7 @@ tdm.salt_road_packbeast
 tdm.sarkhan_s_resolve
 tdm.sibsig_appraiser
 tdm.snowmelt_stag
+tdm.stalwart_successor
 tdm.sultai_devotee
 tdm.summit_intimidator
 tdm.teeming_dragonstorm

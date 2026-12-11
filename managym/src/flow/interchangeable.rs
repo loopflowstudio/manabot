@@ -984,6 +984,7 @@ impl<'a> ReferenceCensus<'a> {
             DelayedTriggerEvent::Leaves {
                 watched,
                 or_exiled: _,
+                controller: _,
             } => self.mark_object(*watched),
             DelayedTriggerEvent::Whenever(_) | DelayedTriggerEvent::OnTurn { .. } => {}
         }

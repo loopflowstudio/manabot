@@ -10,13 +10,14 @@ use crate::support::{
         resolve_genesis_wave_into,
     },
     game::{
-        clear_summoning_sickness, enter_battlefield, five_color_unfunded_setup,
+        clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
         force_new_card_in_hand, move_card, move_to_hand, pin_library_top, plant_in_graveyard,
         player_effect, response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         can_cast, can_play_land, card_of, counters_of, hand, keywords, library_card, library_top,
-        now, observed, offer_labels, offered_cards, offered_targets, tapped, top_spell, zone_of,
+        now, observed, offer_labels, offered_cards, offered_targets, permanent_of, tapped,
+        top_spell, zone_of,
     },
     play::{
         activate, activate_card, attack_with, bolt, cast_card, choose, choose_mode,
@@ -5214,4 +5215,187 @@ fn worthy_cost_needs_a_creature_to_sacrifice_and_exiles() {
     settle(&mut s);
     assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+fn into_hand_and_cast(s: &mut Scenario, name: &str, target: PermanentId) {
+    if s.game().state.players[0].mana_pool.total() == 0 {
+        s.set_player_mana_pool(0, "20");
+    }
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    assert!(s.choose_target(Target::Permanent(target)));
+}
+
+#[test]
+fn stalwart_successor_adds_a_counter_only_to_a_creatures_first_counters_of_the_turn() {
+    let mut s = five_color_setup(&[
+        "Stalwart Successor",
+        "Gray Ogre",
+        "Hill Giant",
+        "Snakeskin Veil",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    // Counters put before Stalwart Successor arrives still used up the turn's
+    // first time.
+    let earlier = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "GGGG");
+    into_hand_and_cast(&mut s, "Snakeskin Veil", earlier);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, earlier, CounterKind::PlusOnePlusOne), 1);
+
+    s.force_permanent_on_battlefield(0, "Stalwart Successor");
+    for (target, expected) in [(ogre, 2), (ogre, 3), (earlier, 2)] {
+        s.set_player_mana_pool(0, "G");
+        into_hand_and_cast(&mut s, "Snakeskin Veil", target);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, target, CounterKind::PlusOnePlusOne),
+            expected
+        );
+    }
+}
+
+#[test]
+fn karakyk_guardian_loses_hexproof_once_it_has_dealt_damage() {
+    let mut s = five_color_setup(&["Karakyk Guardian", "Gray Ogre", "Bite Down"]);
+    let guardian = s.force_permanent_on_battlefield(0, "Karakyk Guardian");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, guardian);
+    assert!(keywords(&s, guardian).has(Keyword::Hexproof));
+
+    // CR 120.8: a source with no power deals no damage.
+    let mut harmless = s.clone();
+    until_end_of_turn(
+        &mut harmless,
+        guardian,
+        Modification::ModifyPt {
+            power: -6,
+            toughness: 0,
+        },
+    );
+    harmless.set_player_mana_pool(0, "GG");
+    into_hand_and_cast(&mut harmless, "Bite Down", guardian);
+    assert!(harmless.choose_target(Target::Permanent(ogre)));
+    settle(&mut harmless);
+    assert!(keywords(&harmless, guardian).has(Keyword::Hexproof));
+
+    s.set_player_mana_pool(0, "GG");
+    into_hand_and_cast(&mut s, "Bite Down", guardian);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!keywords(&s, guardian).has(Keyword::Hexproof));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!keywords(&s, guardian).has(Keyword::Hexproof));
+}
+
+#[test]
+fn desperate_measures_draws_only_for_a_death_under_your_control() {
+    let mut s = five_color_setup(&[
+        "Desperate Measures",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Unsummon",
+        "Lightning Bolt",
+    ]);
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+
+    // 0 toughness: it dies as the spell finishes, and the watcher sees it.
+    let mut shrunk = s.clone();
+    let before = hand(&shrunk, 0).len();
+    shrunk.set_player_mana_pool(0, "B");
+    into_hand_and_cast(&mut shrunk, "Desperate Measures", lions);
+    settle(&mut shrunk);
+    assert_eq!(hand(&shrunk, 0).len(), before + 2);
+
+    for (target, drawn) in [(ogre, 2), (theirs, 0)] {
+        let mut branch = s.clone();
+        let before = hand(&branch, 0).len();
+        branch.set_player_mana_pool(0, "B");
+        into_hand_and_cast(&mut branch, "Desperate Measures", target);
+        settle(&mut branch);
+        assert_eq!(hand(&branch, 0).len(), before);
+        bolt(&mut branch, target);
+        settle(&mut branch);
+        assert_eq!(hand(&branch, 0).len(), before + drawn);
+    }
+
+    // Leaving without dying retires the watcher.
+    let mut bounced = s.clone();
+    bounced.set_player_mana_pool(0, "B");
+    into_hand_and_cast(&mut bounced, "Desperate Measures", ogre);
+    settle(&mut bounced);
+    bounced.set_player_mana_pool(0, "U");
+    into_hand_and_cast(&mut bounced, "Unsummon", ogre);
+    settle(&mut bounced);
+    assert!(bounced.game().state.delayed_triggers.is_empty());
+}
+
+/// Ruling 2025-04-04: a Guardian that returns is a new object (CR 400.7), and
+/// a trigger that fires as it first deals damage can already target it.
+#[test]
+fn karakyk_guardian_returns_hexproof_and_a_simultaneous_trigger_can_target_it() {
+    let mut s = five_color_setup(&["Karakyk Guardian", "Pyre Spawn", "Bite Down"]);
+    let guardian = s.force_permanent_on_battlefield(0, "Karakyk Guardian");
+    let spawn = s.force_permanent_on_battlefield(1, "Pyre Spawn");
+    s.set_player_mana_pool(0, "GG");
+    into_hand_and_cast(&mut s, "Bite Down", guardian);
+    assert!(s.choose_target(Target::Permanent(spawn)));
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(offered_targets(&s).contains(&Target::Permanent(guardian)));
+
+    let object = card_of(&s, guardian);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    settle(&mut s);
+    let returned = move_card(&mut s, object, ZoneType::Hand);
+    move_card(&mut s, returned, ZoneType::Battlefield);
+    let object = now(&s, returned);
+    let returned = permanent_of(&s, object).expect("returned");
+    assert!(keywords(&s, returned).has(Keyword::Hexproof));
+}
+
+/// Ruling 2025-04-04: the delayed trigger asks only who controlled the object
+/// as it died, creature or not.
+#[test]
+fn desperate_measures_follows_the_object_not_its_type_or_first_controller() {
+    let mut s = five_color_setup(&["Desperate Measures", "Gray Ogre", "Act of Treason"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+
+    let mut animated = s.clone();
+    let before = hand(&animated, 0).len();
+    animated.set_player_mana_pool(0, "B");
+    into_hand_and_cast(&mut animated, "Desperate Measures", ogre);
+    settle(&mut animated);
+    until_end_of_turn(
+        &mut animated,
+        ogre,
+        Modification::SetTypes {
+            types: [CardType::Artifact].into_iter().collect(),
+            subtypes: Vec::new(),
+        },
+    );
+    let object = card_of(&animated, ogre);
+    move_card(&mut animated, object, ZoneType::Graveyard);
+    animated.game_mut().scenario_refresh_priority().unwrap();
+    animated.pass_priority();
+    settle(&mut animated);
+    assert_eq!(hand(&animated, 0).len(), before + 2);
+
+    // Taken after the spell resolved, their creature dies under your control.
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "B");
+    into_hand_and_cast(&mut s, "Desperate Measures", theirs);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RRR");
+    into_hand_and_cast(&mut s, "Act of Treason", theirs);
+    settle(&mut s);
+    let object = card_of(&s, theirs);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
 }

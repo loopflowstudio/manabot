@@ -369,6 +369,8 @@ pub(super) fn permanent_programs(
                     PermanentHistoryFlag::DealtCombat => TextTerm::DealtCombatDamage,
                     PermanentHistoryFlag::DealtThisTurn => TextTerm::HasDealtDamageThisTurn,
                     PermanentHistoryFlag::TappedThisTurn => TextTerm::TappedThisTurn,
+                    PermanentHistoryFlag::DealtDamage => TextTerm::HasDealtDamage,
+                    PermanentHistoryFlag::CountersPutThisTurn => TextTerm::CountersPutOnThisTurn,
                 };
                 programs.push(vec![term.word()]);
             }

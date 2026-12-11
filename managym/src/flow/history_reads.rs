@@ -237,12 +237,16 @@ object_history_bits! {
     ENTERED_PERMANENTS = 12,
     DISCARDED = 13,
     MANA_SPENT = 14,
+    SOURCE_DAMAGE = 15,
+    FIRST_COUNTER = 16,
 }
 
 impl HistoryReads {
     pub(crate) const EMPTY: Self = Self([0; WORDS]);
     pub(crate) const ALL: Self = Self([u64::MAX; WORDS]);
-    const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE.union(Self::SOURCE_COUNTERS_PUT);
+    const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE
+        .union(Self::SOURCE_COUNTERS_PUT)
+        .union(Self::SOURCE_DAMAGE);
 
     const fn from_bit(bit: usize) -> Self {
         let mut words = [0; WORDS];
@@ -309,6 +313,8 @@ impl HistoryReads {
             PermanentHistoryFlag::DealtCombat => Self::SOURCE_COMBAT_DAMAGE,
             PermanentHistoryFlag::DealtThisTurn => Self::DAMAGE_DEALT,
             PermanentHistoryFlag::TappedThisTurn => Self::FIRST_TAP,
+            PermanentHistoryFlag::DealtDamage => Self::SOURCE_DAMAGE,
+            PermanentHistoryFlag::CountersPutThisTurn => Self::FIRST_COUNTER,
         })
     }
 
@@ -436,6 +442,10 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                     first_this_turn: true,
                     ..
                 } => HistoryReads::FIRST_TAP,
+                TriggerCondition::PutsCountersOn {
+                    first_this_turn: true,
+                    ..
+                } => HistoryReads::FIRST_COUNTER,
                 TriggerCondition::Attacks {
                     nth: Some(_),
                     attackers,
@@ -551,6 +561,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "CreatureDamagedByThis" => HistoryReads::DAMAGE_PAIRS,
             "DamagedBySourceInCombat" => HistoryReads::COMBAT_HITS,
             "SourceDealtCombatDamage" => HistoryReads::SOURCE_COMBAT_DAMAGE,
+            "SourceDealtDamage" => HistoryReads::SOURCE_DAMAGE,
             "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => HistoryReads::MANA_SPENT,
             "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
             "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),

@@ -1699,6 +1699,31 @@ impl TrackedState {
         }
     }
 
+    /// This incarnation has now dealt damage (CR 120.2). Written only for
+    /// matches whose cards read it.
+    pub(crate) fn record_damage_ever_dealt(&mut self, permanent: PermanentId) {
+        self.note_turn_or_stack_write();
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            if permanent.history.record_dealt_ever() {
+                self.log_history(HistoryWrite::object(HistoryReads::SOURCE_DAMAGE));
+            }
+        }
+    }
+
+    /// Record that counters were put on `permanent`; returns whether it was
+    /// the first time this turn (CR 122.6). Written only for matches whose
+    /// cards read it.
+    pub(crate) fn record_counters_put_on(&mut self, permanent: PermanentId) -> bool {
+        self.note_turn_or_stack_write();
+        let first = self
+            .permanent_untracked(permanent)
+            .is_some_and(|permanent| permanent.history.record_counters_put());
+        if first {
+            self.log_history(HistoryWrite::object(HistoryReads::FIRST_COUNTER));
+        }
+        first
+    }
+
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {

@@ -781,6 +781,10 @@ pub enum TriggerCondition {
         /// player"); the subject then matches only permanents.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         players: bool,
+        /// "...if it's the first time counters have been put on that
+        /// creature this turn" (CR 122.6).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
     /// only the Nth matching spell its caster cast this turn ("whenever
@@ -1097,6 +1101,9 @@ pub enum Condition {
     },
     /// Whether this exact battlefield incarnation has dealt combat damage.
     SourceDealtCombatDamage,
+    /// Whether this exact battlefield incarnation has dealt damage of any
+    /// kind (CR 120.2, 400.7).
+    SourceDealtDamage,
     /// "if an opponent was dealt combat damage by a legendary creature this
     /// turn": a matching player was dealt combat damage this turn by a source
     /// that matched [source] as it dealt that damage (CR 510.2), whatever it
@@ -1659,6 +1666,7 @@ impl Condition {
             Self::SourceTapped | Self::SourceMatches(_) => read == ContextRead::SourceLki,
             Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
+            | Self::SourceDealtDamage
             | Self::SourceAttackingAlone
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
@@ -1730,6 +1738,7 @@ impl Condition {
             | Self::SourceClassLevelAtLeast(_)
             | Self::SourceChosenAnchorWord(_)
             | Self::SourceDealtCombatDamage
+            | Self::SourceDealtDamage
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
             Self::CastAnotherThisTurn(predicate) => {
@@ -5330,6 +5339,10 @@ pub enum ExileStop {
 pub enum DelayedEvent {
     /// Watch each captured object's death during that exact battlefield stint.
     Dies,
+    /// [`Self::Dies`], matched only if the object's last controller is this
+    /// actor, relative to the watcher's controller ("when it dies under your
+    /// control", CR 603.7).
+    DiesUnderControl(Actor),
     /// A [`TriggerCondition`] matched only during the controller's next turn
     /// ("at the beginning of the end step on your next turn", CR 603.7): the
     /// current turn doesn't count, and a next turn without the event ends the

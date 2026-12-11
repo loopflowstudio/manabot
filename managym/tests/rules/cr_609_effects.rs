@@ -433,6 +433,7 @@ fn cr_122_5_and_609_3_move_counters() {
         .abilities
         .push(Ability::Triggered {
             condition: TriggerCondition::PutsCountersOn {
+                first_this_turn: false,
                 who: Actor::AnyPlayer,
                 kind: Some(CounterKind::PlusOnePlusOne),
                 subject: TriggerSubject::This,

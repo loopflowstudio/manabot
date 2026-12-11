@@ -5229,13 +5229,17 @@ impl Game {
                     .as_ref()
                     .map_or_else(Vec::new, |what| self.capture_bindings(what, frame));
                 let events = match event {
-                    DelayedEvent::Dies => remembered
+                    DelayedEvent::Dies | DelayedEvent::DiesUnderControl(_) => remembered
                         .iter()
                         .map(|binding| binding.object)
                         .filter(|object| self.lookup_current_permanent(*object).is_ok())
                         .map(|watched| DelayedTriggerEvent::Leaves {
                             watched,
                             or_exiled: false,
+                            controller: match event {
+                                DelayedEvent::DiesUnderControl(actor) => *actor,
+                                _ => Actor::AnyPlayer,
+                            },
                         })
                         .collect(),
                     DelayedEvent::OnYourNextTurn(condition) => {
@@ -5568,6 +5572,7 @@ impl Game {
                         event: DelayedTriggerEvent::Leaves {
                             watched,
                             or_exiled: true,
+                            controller: Actor::AnyPlayer,
                         },
                         controller,
                         source_identity: crate::state::game_object::AbilitySource::new(
