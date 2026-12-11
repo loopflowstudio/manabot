@@ -799,3 +799,14 @@ fn loran_cannot_activate_while_the_only_opponent_has_hexproof() {
         Action::ActivateAbility { permanent, .. } if *permanent == loran
     )));
 }
+
+#[test]
+fn awaken_the_woods_makes_x_summoning_sick_forest_dryad_land_creatures() {
+    use crate::support::play::{cast_owned, choose_mode, settle, spend_colorless};
+    let mut s = five_color_setup(&["Awaken the Woods"]);
+    cast_owned(&mut s, "Awaken the Woods");
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest Dryad Token").len(), 2);
+}

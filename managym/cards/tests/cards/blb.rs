@@ -3,7 +3,7 @@
 use crate::support::{
     game::five_color_setup,
     inspect::permanent_named,
-    play::{cast, settle, spend_colorless},
+    play::{cast, cast_owned, settle, spend_colorless},
 };
 use managym::state::card::ReplacementEffect;
 use managym::{agent::action::Action, state::game_object::Target};
@@ -855,4 +855,21 @@ fn hop_to_it_creates_three_rabbits_in_one_batch() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 3);
+}
+
+#[test]
+fn repel_calamity_destroys_a_creature_with_power_or_toughness_four_or_more() {
+    let mut s = five_color_setup(&["Repel Calamity", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast_owned(&mut s, "Repel Calamity");
+    assert_eq!(
+        crate::support::inspect::offered_targets(&s),
+        vec![Target::Permanent(wurm)]
+    );
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }

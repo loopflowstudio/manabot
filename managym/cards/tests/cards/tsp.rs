@@ -1230,3 +1230,26 @@ fn empty_the_warrens_storm_counts_both_players_spells() {
         .count();
     assert_eq!(goblins, 6);
 }
+
+#[test]
+fn smallpox_costs_each_player_a_life_card_creature_and_land() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    let mut s = five_color_setup(&["Smallpox", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for player in [0, 1] {
+        crate::support::game::force_new_card_in_hand(&mut s, player, "Craw Wurm");
+    }
+    cast_owned(&mut s, "Smallpox");
+    let hands = [
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        s.zone_size(1, managym::state::zone::ZoneType::Hand),
+    ];
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (19, 19));
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hands[0] - 1);
+    assert_eq!(s.zone_size(1, managym::state::zone::ZoneType::Hand), hands[1] - 1);
+}
