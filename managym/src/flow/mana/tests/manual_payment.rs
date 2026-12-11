@@ -2348,7 +2348,7 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
                 ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
                     .count(),
                 1,
-            )),
+            ).into()),
             ..Default::default()
         },
         costs: vec![PaymentCost::source(How::Tapped)],

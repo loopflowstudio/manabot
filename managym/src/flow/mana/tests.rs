@@ -3038,7 +3038,7 @@ fn sacrifice_couples_only_when_a_mana_ability_reads_the_departing_permanent() {
                         ))
                         .count(),
                         1,
-                    )),
+                    ).into()),
                     ..Default::default()
                 },
                 costs: vec![PaymentCost::source(How::Tapped)],

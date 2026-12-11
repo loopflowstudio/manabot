@@ -881,7 +881,7 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
                     })
                     .count(),
                     1,
-                )),
+                ).into()),
                 ..Default::default()
             },
             effects: vec![Effect::add_mana(Mana::parse("CC"))],
@@ -2501,7 +2501,7 @@ fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
                     })
                     .count(),
                     1,
-                )),
+                ).into()),
                 ..Default::default()
             },
             effects: vec![Effect::add_mana(Mana::parse("C"))],
