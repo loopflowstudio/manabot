@@ -346,6 +346,7 @@ impl HistoryFold {
             GameEvent::Surveilled { player } => history[player.0].surveilled = true,
             GameEvent::LibrarySearched { player } => history[player.0].searched_library = true,
             GameEvent::Proliferated { player } => history[player.0].proliferated = true,
+            GameEvent::FacedDilemma { player } => history[player.0].dilemmas_faced += 1,
             GameEvent::CoinFlipped { player, .. } => history[player.0].flipped_coin = true,
             _ => {}
         }
@@ -528,6 +529,7 @@ impl TurnHistory {
                 cards_left_graveyard: _,
                 cards_put_into_exile: _,
                 tokens_created: _,
+                dilemmas_faced: _,
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,

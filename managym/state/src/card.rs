@@ -2697,6 +2697,11 @@ pub struct ActivatedAbilityDefinition {
     /// attach their source are not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equip: bool,
+    /// This row is one bullet of a modal activated ability (CR 700.2a): its
+    /// mode is chosen by announcing it (CR 602.2b), so activating it faces a
+    /// dilemma (CR 700.17a). The sibling rows share its costs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub modal: bool,
     pub mana_cost: ManaCost,
     /// Waterbend cost (CR-style alternative payment): the generic part of
     /// `mana_cost` may be paid by tapping untapped artifacts/creatures the

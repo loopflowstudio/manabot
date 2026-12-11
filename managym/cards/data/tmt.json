@@ -7712,9 +7712,10 @@
               }
             }
           },
-          "program": {
-            "Modes": {
-              "modes": [
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "ApplyContinuous",
@@ -7741,7 +7742,7 @@
                 ]
               ]
             }
-          }
+          ]
         }
       },
       {

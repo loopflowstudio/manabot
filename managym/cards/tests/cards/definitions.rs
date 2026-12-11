@@ -551,6 +551,28 @@ fn every_multi_target_instruction_reads_all_its_targets() {
 /// The rules read CR 605.1a (`is_mana_ability`); the payment engine reads what
 /// it can run inline (`pays_inline`). A card that separates them needs the
 /// engine to resolve that mana ability off the stack first (CR 605.3b).
+/// A `modal` activation is one bullet of a modal ability (CR 700.2a) written
+/// as its own row, so it needs a sibling bullet at the same cost, and no use
+/// limit: each row would count its own.
+#[test]
+fn modal_activations_are_sibling_rows_without_use_limits() {
+    for card in authored_definitions() {
+        let rows = &card.activated_abilities;
+        for row in rows.iter().filter(|row| row.modal) {
+            let siblings = rows.iter().filter(|other| {
+                other.modal && other.costs == row.costs && other.mana_cost == row.mana_cost
+            });
+            assert!(siblings.count() > 1, "{}: lone modal row", card.name);
+            let limits = &row.restrictions;
+            assert!(
+                !limits.once_each_turn && !limits.once_per_object(),
+                "{}: a use limit would apply to each bullet separately",
+                card.name
+            );
+        }
+    }
+}
+
 #[test]
 fn every_authored_mana_ability_pays_inline() {
     struct Abilities<'a> {

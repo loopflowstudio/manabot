@@ -447,6 +447,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     cards_left_graveyard: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     cards_put_into_exile: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     tokens_created: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    dilemmas_faced: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value

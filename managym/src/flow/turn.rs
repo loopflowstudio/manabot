@@ -312,6 +312,10 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub tokens_created: u16,
+    /// Dilemmas this player faced (CR 700.17a).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub dilemmas_faced: u16,
 }
 
 impl PlayerTurnHistory {
@@ -338,6 +342,7 @@ impl PlayerTurnHistory {
             TurnCount::CardsLeftGraveyard => u32::from(self.cards_left_graveyard),
             TurnCount::CardsPutIntoExile => u32::from(self.cards_put_into_exile),
             TurnCount::TokensCreated => u32::from(self.tokens_created),
+            TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
         })
     }
 
@@ -350,6 +355,7 @@ impl PlayerTurnHistory {
             KeywordAction::Connive => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
+            KeywordAction::FaceDilemma => self.dilemmas_faced > 0,
             KeywordAction::Waterbend => self.bent & Bending::Water as u8 != 0,
             KeywordAction::Earthbend => self.bent & Bending::Earth as u8 != 0,
             KeywordAction::Firebend => self.bent & Bending::Fire as u8 != 0,

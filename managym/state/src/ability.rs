@@ -2027,6 +2027,9 @@ pub enum TurnCount {
     CardsPutIntoExile,
     /// Tokens created under the player's control (CR 111.2).
     TokensCreated,
+    /// Dilemmas the player faced: choices of one or more modes for a spell
+    /// or ability (CR 700.17a).
+    DilemmasFaced,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2098,6 +2101,8 @@ pub enum KeywordAction {
     /// owner's graveyard from their hand.
     Discard,
     Proliferate,
+    /// "Whenever you face a dilemma" (CR 700.17a).
+    FaceDilemma,
 }
 
 impl KeywordAction {

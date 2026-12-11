@@ -429,6 +429,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Surveil => EventKind::Surveilled,
         KeywordAction::Connive => EventKind::Connived,
         KeywordAction::Proliferate => EventKind::Proliferated,
+        KeywordAction::FaceDilemma => EventKind::FacedDilemma,
         KeywordAction::Waterbend
         | KeywordAction::Earthbend
         | KeywordAction::Firebend
@@ -445,6 +446,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
         GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
         GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
+        GameEvent::FacedDilemma { player } => Some((*player, KeywordAction::FaceDilemma)),
         GameEvent::Bent { player, kind } => Some((
             *player,
             match kind {
@@ -687,9 +689,17 @@ impl Game {
             // CR 700.2b: a modal trigger's mode is chosen first; with no
             // mode that has legal targets it is removed (CR 700.2a).
             if let Some(rule) = self.pending_mode_rule(&trigger) {
+                let when_kicked = rule.when_kicked;
                 match self.trigger_mode_selection(&trigger, rule) {
                     ModeSelection::Impossible => continue,
-                    ModeSelection::Complete => trigger.modes_chosen = true,
+                    ModeSelection::Complete => {
+                        trigger.modes_chosen = true;
+                        self.finish_mode_choice(
+                            trigger.controller,
+                            when_kicked,
+                            trigger.chosen_modes.len(),
+                        );
+                    }
                     ModeSelection::Choose(actions) => {
                         let controller = trigger.controller;
                         self.state.trigger_placement_mut().as_mut().unwrap().placing =
@@ -791,9 +801,11 @@ impl Game {
             {
                 return Err(AgentError("trigger cannot decline mode".into()));
             }
-            self.placing_trigger_mut()
-                .expect("validated trigger")
-                .modes_chosen = true;
+            let when_kicked = rule.when_kicked;
+            let placing = self.placing_trigger_mut().expect("validated trigger");
+            placing.modes_chosen = true;
+            let chosen = placing.chosen_modes.len();
+            self.finish_mode_choice(player, when_kicked, chosen);
             return Ok(());
         }
         self.trigger_target_action(player, None)

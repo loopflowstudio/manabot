@@ -2669,6 +2669,7 @@ impl Observation {
             | GameEvent::ClassLevelGained { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::FacedDilemma { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }

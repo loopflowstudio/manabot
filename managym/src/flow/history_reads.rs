@@ -67,6 +67,7 @@ player_history_facts! {
     CardsLeftGraveyard,
     CardsPutIntoExile,
     TokensCreated,
+    DilemmasFaced,
 }
 
 impl PlayerHistoryFact {
@@ -118,6 +119,7 @@ impl PlayerHistoryFact {
             TurnCount::CardsLeftGraveyard => Self::CardsLeftGraveyard,
             TurnCount::CardsPutIntoExile => Self::CardsPutIntoExile,
             TurnCount::TokensCreated => Self::TokensCreated,
+            TurnCount::DilemmasFaced => Self::DilemmasFaced,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -137,6 +139,7 @@ impl PlayerHistoryFact {
                     KeywordAction::Search => Self::SearchedLibrary,
                     KeywordAction::Proliferate => Self::Proliferated,
                     KeywordAction::Discard => Self::CardsDiscarded,
+                    KeywordAction::FaceDilemma => Self::DilemmasFaced,
                     KeywordAction::Waterbend
                     | KeywordAction::Earthbend
                     | KeywordAction::Firebend

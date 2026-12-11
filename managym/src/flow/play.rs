@@ -2908,6 +2908,8 @@ impl Game {
             } else {
                 match self.spell_mode_selection(player, object, cast, &chosen_modes) {
                     ModeSelection::Complete => {
+                        let when_kicked = rule.and_then(|rule| rule.when_kicked);
+                        self.finish_mode_choice(player, when_kicked, chosen_modes.len());
                         return self.advance_target_selection(SpellTargeting::new(
                             player,
                             object,
@@ -3105,6 +3107,11 @@ impl Game {
             };
             self.advance_spell_modes(player, object, cast, chosen_modes)
         } else {
+            let when_kicked = cast
+                .spell(&self.state[object])
+                .spell_modes()
+                .and_then(|rule| rule.when_kicked);
+            self.finish_mode_choice(player, when_kicked, chosen_modes.len());
             self.advance_target_selection(SpellTargeting::new(player, object, cast, chosen_modes))
         }
     }
@@ -3535,8 +3542,21 @@ impl Game {
         }
     }
 
-    /// CR 702.177b checks the start of the announcement, before paying any costs.
+    /// What announcing an activation does before any cost is paid: it chooses
+    /// a modal ability's mode (CR 602.2b) and spends an exhaust start.
     pub(super) fn record_activation_start(
+        &mut self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+    ) {
+        self.record_exhaust_start(player, ability);
+        if ability.modal {
+            self.finish_mode_choice(player, None, 1);
+        }
+    }
+
+    /// CR 702.177b checks the start of the announcement, before paying any costs.
+    pub(super) fn record_exhaust_start(
         &mut self,
         player: PlayerId,
         ability: &ActivatedAbilityDefinition,

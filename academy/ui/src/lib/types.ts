@@ -283,6 +283,7 @@ export interface PlayerTurnHistory {
   cards_left_graveyard?: number;
   cards_put_into_exile?: number;
   tokens_created?: number;
+  dilemmas_faced?: number;
   plus_one_counters_put_on_creatures?: number;
   counters_put_on_creatures?: number;
   searched_library?: boolean;

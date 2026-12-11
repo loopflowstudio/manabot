@@ -1,0 +1,626 @@
+[
+  {
+    "key": "trk.command_decision",
+    "scryfall_id": "9f1f789b-5c08-4a4d-b3a3-4d51ad9f1a4d",
+    "name": "Command Decision",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "min_power": 4,
+                "card_type": "Creature"
+              }
+            }
+          ],
+          [{"effect": "DrawCards", "count": 1}]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy target creature with power 4 or greater.\n• Draw a card."
+  },
+  {
+    "key": "trk.commander_raffi_musiker",
+    "scryfall_id": "7e60bd56-3da1-4211-b790-320471eef242",
+    "name": "Commander Raffi Musiker",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+                    "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+                  },
+                  {"effect": "GainLife", "amount": 2}
+                ],
+                [
+                  {"effect": "CreateToken", "token": "token.clue", "count": 1},
+                  {"effect": "LoseLife", "player": "You", "amount": 2}
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "When Commander Musiker enters, choose one —\n• Exile up to one target card from a graveyard. You gain 2 life.\n• Investigate. You lose 2 life. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "trk.dathon_and_picard_at_el_adrel",
+    "scryfall_id": "94e9d400-f2bb-46e7-8d41-6038ebdc6c8b",
+    "name": "Dathon and Picard at El-Adrel",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Target",
+              "modification": {"AddKeywords": ["trample"]},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"token": true}],
+                  "card_types_any": ["Artifact", "Enchantment"]
+                }
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Temba, His Arms Wide — Target creature gets +3/+3 and gains trample until end of turn.\n• Shaka, When the Walls Fell — Each opponent sacrifices a nontoken artifact or enchantment of their choice."
+  },
+  {
+    "key": "trk.dominion_assault_force",
+    "scryfall_id": "28a55f63-1cbd-4362-a192-e42a06f44686",
+    "name": "Dominion Assault Force",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Jem'Hadar", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "Move",
+                    "what": {"select": "Target", "zones": ["Graveyard"]},
+                    "to": "Exile"
+                  }
+                ],
+                [{"effect": "Surveil", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, choose one —\n• Exile target card from a graveyard.\n• Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "trk.elim_garak_simple_tailor",
+    "scryfall_id": "113bd51a-dfbb-4106-adf3-e567057fcd06",
+    "name": "Elim Garak, Simple Tailor",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cardassian", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["FaceDilemma"]},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 2},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever you face a dilemma, each opponent loses 2 life and you gain 2 life. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.federation_probe",
+    "scryfall_id": "f988ba84-fc78-41a2-b2f2-eebf78cee591",
+    "name": "Federation Probe",
+    "mana_cost": "{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {
+                      "select": "Target",
+                      "zones": ["Battlefield"],
+                      "card_type": "Creature"
+                    },
+                    "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+                    "duration": "EndOfTurn"
+                  }
+                ],
+                [{"effect": "Surveil", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, choose one —\n• Target creature gets +1/+1 until end of turn.\n• Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "trk.gabriel_lorca_mirror_menace",
+    "scryfall_id": "a98d0f01-8e5e-4ff1-88e5-684b8f4c015c",
+    "name": "Gabriel Lorca, Mirror Menace",
+    "mana_cost": "{4}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue", "Officer"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "Performs", "who": "You", "any_of": ["FaceDilemma"]}
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{B}"},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever you face a dilemma, you may pay {B}. If you do, return this card from your graveyard to your hand. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.jett_reno_problem_solver",
+    "scryfall_id": "6dc34d44-397a-4dda-a8e3-0c2ff7da110f",
+    "name": "Jett Reno, Problem Solver",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {"if": "SourceMatches", "min_power": 4},
+              "then": [{"effect": "DrawCards", "count": 1}],
+              "otherwise": [{"effect": "Surveil", "count": 1}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["FaceDilemma"]},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Jett Reno becomes tapped, surveil 1. If her power is 4 or greater, instead draw a card.\nWhenever you face a dilemma, put a +1/+1 counter on Jett Reno. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.make_it_so",
+    "scryfall_id": "7149df19-4833-47ca-8add-b897f55b930c",
+    "name": "Make It So",
+    "mana_cost": "{3}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Untap", "what": "Target"}]
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DrawCards", "who": "Target", "count": 2}]
+            }
+          ],
+          [
+            {"effect": "CreateToken", "token": "token.officer", "count": 1},
+            {"effect": "DrawCards", "count": 2}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Untap target permanent you control. Target player draws two cards.\n• Create a 1/1 red Officer creature token and draw two cards."
+  },
+  {
+    "key": "trk.melkotian_adjudicator",
+    "scryfall_id": "873c9933-7939-4376-873c-6a5b3bbc98d4",
+    "name": "Melkotian Adjudicator",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Melkotian", "Advisor"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["FaceDilemma"]},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nWhenever you face a dilemma, put a +1/+1 counter on this creature. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.obsidian_order_operative",
+    "scryfall_id": "17a7b0a8-baaf-4e6a-8536-f511c796a713",
+    "name": "Obsidian Order Operative",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Cardassian", "Officer", "Spy"],
+    "power": 2,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["FaceDilemma"]},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you face a dilemma, each opponent loses 1 life and you gain 1 life. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.perils_of_the_past",
+    "scryfall_id": "3df10e9a-efb6-4945-9b1b-29200688702a",
+    "name": "Perils of the Past",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "modification": {"ModifyPt": {"power": 3, "toughness": 2}},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Use the Relic — Target creature gets +3/+2 until end of turn.\n• Destroy the Relic — Destroy target artifact."
+  },
+  {
+    "key": "trk.set_phasers_to",
+    "scryfall_id": "54dbf416-973d-46c8-b9be-e863283d328b",
+    "name": "Set Phasers to . . .",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Tap",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+          ],
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "attacking": true,
+                "card_type": "Creature"
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Stun — Tap target creature and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\n• Kill — This spell deals 3 damage to target attacking creature."
+  },
+  {
+    "key": "trk.seven_of_nine",
+    "scryfall_id": "6204cfdb-6fb4-4030-96b6-9306c8266bcf",
+    "name": "Seven of Nine",
+    "mana_cost": "{2}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Scientist"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["FaceDilemma"]},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you face a dilemma, draw a card. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.subcommander_t_pol",
+    "scryfall_id": "7d90016d-c2cb-457b-9d97-c3b9411c46e3",
+    "name": "Subcommander T'Pol",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vulcan", "Scientist"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "Counter", "what": {"select": "Target", "abilities": {}}}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Artifact", "Creature"]
+                      },
+                      "max": 1
+                    },
+                    "effects": [
+                      {"effect": "Tap", "what": "Targets"},
+                      {"effect": "PutCounters", "on": "Targets", "kind": "stun", "amount": 1}
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Subcommander T'Pol enters, choose one —\n• Counter target activated or triggered ability.\n• Tap up to one target artifact or creature. Put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
+    "key": "trk.tal_shiar_operative",
+    "scryfall_id": "ebe9c7bd-5528-41fd-9c51-2306086c7887",
+    "name": "Tal Shiar Operative",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Romulan", "Officer", "Spy"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {
+                      "select": "Target",
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    },
+                    "modification": {"AddKeywords": ["deathtouch"]},
+                    "duration": "EndOfTurn"
+                  }
+                ],
+                [{"effect": "Surveil", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, choose one —\n• Target creature you control gains deathtouch until end of turn.\n• Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "trk.tea_earl_grey_hot",
+    "scryfall_id": "289e8ebe-ab0f-466b-a4e6-d5cf8411e724",
+    "name": "Tea, Earl Grey, Hot",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Food"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "modal": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {"select": "Target", "players": "Opponent"}
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "modal": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      }
+    ],
+    "text_box": "When this artifact enters, draw a card.\n{2}, {T}, Sacrifice this artifact: Choose one —\n• This artifact deals 2 damage to target opponent.\n• You gain 3 life."
+  },
+  {
+    "key": "trk.test_of_conviction",
+    "scryfall_id": "837d7cec-f3f8-4555-86f2-c5ea1849d7d1",
+    "name": "Test of Conviction",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ],
+          [
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [{"effect": "DrawCards", "count": 1}]
+            },
+            {"effect": "DrawCards", "count": 2}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Battle Stations — Put a +1/+1 counter on each creature you control.\n• Begin Negotiations — Target opponent draws a card. You draw two cards."
+  },
+  {
+    "key": "trk.the_caretaker",
+    "scryfall_id": "ec6a1967-78fc-4ef4-9816-6d9a9dde61fb",
+    "name": "The Caretaker",
+    "mana_cost": "{5}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "DilemmasFaced"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": {"Target": {"players": "Opponent"}},
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+              "effects": [{"effect": "MayCast", "from": {"Objects": "Selected"}, "free": true}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Vigilance, ward {2}\nAt the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  }
+]

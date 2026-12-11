@@ -996,6 +996,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Firebend => ("firebend", "firebends"),
         KeywordAction::Airbend => ("airbend", "airbends"),
         KeywordAction::Discard => ("discard a card", "discards a card"),
+        KeywordAction::FaceDilemma => ("face a dilemma", "faces a dilemma"),
     };
     agree(who, plain, third_person).into()
 }
@@ -1119,6 +1120,9 @@ fn turn_history_at_least_text(
             )
         ),
         TurnCount::TokensCreated => format!("{subject} created {}", amount("a token", "tokens")),
+        TurnCount::DilemmasFaced => {
+            format!("{subject} faced {}", amount("a dilemma", "dilemmas"))
+        }
         TurnCount::EquipActivations => format!(
             "{subject} activated {}",
             amount("an equip ability", "equip abilities")
@@ -1264,6 +1268,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             KeywordAction::Airbend => "airbent".into(),
                             KeywordAction::Discard => "discarded a card".into(),
                             KeywordAction::Proliferate => "proliferated".into(),
+                            KeywordAction::FaceDilemma => "faced a dilemma".into(),
                         }
                     })
                     .collect::<Vec<_>>()
@@ -2804,6 +2809,7 @@ fn turn_history_description(
             by_player("lands played and spells cast from anywhere other than a hand")
         }
         TurnCount::TokensCreated => by_player("the number of tokens created"),
+        TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
         TurnCount::CardsLeftGraveyard => by_player("the number of cards that left the graveyard"),
         TurnCount::CardsPutIntoExile => by_player("the number of cards put into exile"),

@@ -6311,7 +6311,7 @@ impl Game {
         // Price the payment after announcement has closed exhaust reuse.
         if ability.restrictions.exhaust && self.exhaust_reuse_available(player) {
             let mut branch = self.fork_unobserved();
-            branch.record_activation_start(player, ability);
+            branch.record_exhaust_start(player, ability);
             return branch.activation_operation_payable(player, source, ability_index, ability, x);
         }
         self.activation_operation_payable(player, source, ability_index, ability, x)
