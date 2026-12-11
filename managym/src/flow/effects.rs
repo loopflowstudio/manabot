@@ -524,6 +524,46 @@ impl Game {
                 .any(|rule| protects(&rule.modification) && rule.applies(self))
     }
 
+    /// The protection functioning statics give `player` now, as the effects
+    /// an observation lists beside the records on that player. A static's
+    /// effect has no duration of its own (CR 611.3a), so each is `Indefinite`
+    /// with its source's timestamp (CR 613.7a).
+    ///
+    /// Only protection projects. Other player rules are observed as flags or
+    /// not at all, and listing them would add shared-effect policy inputs for
+    /// cards in current training decks.
+    pub(crate) fn static_player_protections(&self, player: PlayerId) -> Vec<ContinuousEffect> {
+        let is_protection = |modification: &Modification| {
+            matches!(modification, Modification::GrantStatic(ability)
+                if matches!(**ability, StaticAbility::Protection(_)))
+        };
+        if !self.with_layer_board(|board| {
+            board.player_modifications[player.0]
+                .iter()
+                .any(|rule| is_protection(&rule.modification))
+        }) {
+            return Vec::new();
+        }
+        // A condition can read the board again while counting other permanents.
+        let board = self.layer_board();
+        board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| is_protection(&rule.modification) && rule.applies(self))
+            .map(|rule| ContinuousEffect {
+                timestamp: match self.lookup_current_permanent(rule.source) {
+                    Ok(id) => self.live_permanent(id).timestamp,
+                    Err(_) => Timestamp::entered_at(self.state[rule.source].id),
+                },
+                source: self.observed_source_definition(rule.source),
+                controller: rule.controller,
+                affected: Affected::Player(player),
+                modification: rule.modification.clone(),
+                duration: EffectDuration::Indefinite,
+                source_object: Some(rule.source),
+            })
+            .collect()
+    }
+
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
         self.player_effects(player)
             .any(|effect| &effect.modification == modification)
