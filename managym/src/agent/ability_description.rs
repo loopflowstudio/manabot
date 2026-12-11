@@ -4666,7 +4666,7 @@ fn modification_sentence(
             )
         }
         Modification::CreatureRule(rule) => {
-            format!("{subject} {}{until}", creature_rule_description(*rule))
+            format!("{subject} {}{until}", creature_rule_description(*rule, false))
         }
         Modification::BlockRestriction(restriction) => match restriction.as_ref() {
             BlockRestriction::CantBeBlockedBy(predicate) => {
@@ -6024,27 +6024,36 @@ mod tests {
     }
 }
 
-fn creature_rule_description(rule: crate::state::card::CreatureRule) -> String {
+fn creature_rule_description(rule: crate::state::card::CreatureRule, singular: bool) -> String {
+    use crate::state::card::CreatureRule;
+    let verb = |one, many| if singular { one } else { many };
     match rule {
-        crate::state::card::CreatureRule::AttacksDespiteDefender => {
-            "can attack as though they didn't have defender".into()
-        }
-        crate::state::card::CreatureRule::AssignDamageWithToughnessWhenGreater => {
-            "assign combat damage equal to toughness rather than power when toughness is greater"
-                .into()
-        }
-        crate::state::card::CreatureRule::AssignDamageWithAbsolutePower => {
-            "assign combat damage equal to the absolute value of negative power".into()
-        }
-        crate::state::card::CreatureRule::StationWithToughnessWhenGreater => {
-            "station with toughness when it is greater".into()
-        }
-        crate::state::card::CreatureRule::CrewSaddleWithToughness => {
-            "saddle Mounts and crew Vehicles using toughness rather than power".into()
-        }
-        crate::state::card::CreatureRule::CrewSaddlePowerBonus(bonus) => {
-            format!("saddle Mounts and crew Vehicles as though power were {bonus} greater")
-        }
+        CreatureRule::AttacksDespiteDefender => format!(
+            "can attack as though {} didn't have defender",
+            verb("it", "they")
+        ),
+        CreatureRule::AssignDamageWithToughnessWhenGreater => format!(
+            "{} combat damage equal to toughness rather than power when toughness is greater",
+            verb("assigns", "assign")
+        ),
+        CreatureRule::AssignDamageWithAbsolutePower => format!(
+            "{} combat damage equal to the absolute value of negative power",
+            verb("assigns", "assign")
+        ),
+        CreatureRule::StationWithToughnessWhenGreater => format!(
+            "{} with toughness when it is greater",
+            verb("stations", "station")
+        ),
+        CreatureRule::CrewSaddleWithToughness => format!(
+            "{} Mounts and {} Vehicles using toughness rather than power",
+            verb("saddles", "saddle"),
+            verb("crews", "crew")
+        ),
+        CreatureRule::CrewSaddlePowerBonus(bonus) => format!(
+            "{} Mounts and {} Vehicles as though power were {bonus} greater",
+            verb("saddles", "saddle"),
+            verb("crews", "crew")
+        ),
     }
 }
 

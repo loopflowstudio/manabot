@@ -212,9 +212,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         } => while_condition(
             condition.as_ref(),
             format!(
-                "{}: {}",
+                "{} {}",
                 capitalized(scope_subject(scope).0),
-                creature_rule_description(*rule)
+                creature_rule_description(*rule, true)
             ),
         ),
         StaticAbility::AttackTax { cost, condition } => while_condition(
