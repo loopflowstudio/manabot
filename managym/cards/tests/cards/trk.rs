@@ -1963,6 +1963,8 @@ fn guidance_failure_is_cheaper_against_an_attacker() {
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, ogre);
     assert!(castable(&mut s, spell));
+    // The discount leaves the mana value alone (CR 202.3).
+    assert_eq!(mana_value(&s, now(&s, spell)), 4);
 }
 
 #[test]
@@ -2225,9 +2227,17 @@ fn test_of_loyalty_draws_only_if_the_card_is_still_there() {
 
 #[test]
 fn test_of_priorities_returns_a_card_to_its_owner_at_the_next_end_step() {
-    let mut s = five_color_setup(&["Test of Priorities", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Test of Priorities", "Gray Ogre", "Pacifism"]);
     // The opponent owns it; player 0 controls it.
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let host = card_of(&s, theirs);
+    let aura = s.force_permanent_on_battlefield(0, "Pacifism");
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    let aura = card_of(&s, aura);
+    set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 1);
     until_end_of_turn(&mut s, theirs, Modification::Control);
     let card = card_of(&s, theirs);
     play_out(
@@ -2237,9 +2247,12 @@ fn test_of_priorities_returns_a_card_to_its_owner_at_the_next_end_step() {
         &[Target::Permanent(theirs)],
     );
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    // CR 704.5m: the Aura falls off, and the counter is gone for good.
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    let back = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 0);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
 
@@ -2962,10 +2975,10 @@ fn tal_shiar_analyst_untaps_before_a_noncreature_spell_even_if_countered() {
         .state
         .zones
         .zone_objects(ZoneType::Stack, PlayerId(0))[0];
-    resolve_top(&mut s);
-    assert!(!tapped(&s, analyst));
-    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    // The spell leaves the stack first; the trigger resolves all the same.
     s.game_mut().move_object(spell, ZoneType::Graveyard);
+    assert!(tapped(&s, analyst));
+    resolve_top(&mut s);
     assert!(!tapped(&s, analyst));
 }
 
