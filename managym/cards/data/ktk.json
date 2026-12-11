@@ -62,6 +62,55 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {W}."
   },
   {
+    "key": "ktk.deflecting_palm",
+    "scryfall_id": "32374918-1bcb-4516-96af-f27da752517e",
+    "name": "Deflecting Palm",
+    "mana_cost": "{W}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChooseDamageSource",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "Replacement": {
+                "replace": "ModifyDamage",
+                "source": "Selected",
+                "recipient": {"Matching": {"players": "You"}},
+                "transform": {
+                  "PreventNext": {
+                    "then": [
+                      {
+                        "effect": "DealDamage",
+                        "amount": "TriggeringAmount",
+                        "what": {"Players": "TriggeringPlayer"}
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "The next time a source of your choice would deal damage to you this turn, prevent that damage. If damage is prevented this way, Deflecting Palm deals that much damage to that source's controller."
+  },
+  {
+    "key": "ktk.disdainful_stroke",
+    "scryfall_id": "180425c9-1898-48d4-9932-ddfb1a28e6b0",
+    "name": "Disdainful Stroke",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"], "min_mana_value": 4}}
+    ],
+    "text_box": "Counter target spell with mana value 4 or greater."
+  },
+  {
     "key": "ktk.dismal_backwater",
     "scryfall_id": "63742780-47ee-4a66-993a-69e06c14967d",
     "name": "Dismal Backwater",
@@ -115,6 +164,35 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\n{T}: Add {G}, {U}, or {R}."
+  },
+  {
+    "key": "ktk.grim_haruspex",
+    "scryfall_id": "cf1fe2bf-1640-4781-87b4-09a1f7d35831",
+    "name": "Grim Haruspex",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"Morph": "{B}"}],
+    "text_box": "Morph {B}\nWhenever another nontoken creature you control dies, draw a card."
   },
   {
     "key": "ktk.jungle_hollow",

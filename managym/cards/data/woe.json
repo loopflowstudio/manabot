@@ -52,6 +52,36 @@
     "text_box": "Flying\nInstant and sorcery spells you cast cost {1} less to cast."
   },
   {
+    "key": "woe.monstrous_rage",
+    "scryfall_id": "eef5a0ae-5907-42c9-a097-3f973737e392",
+    "name": "Monstrous Rage",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.monster_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 0}}
+      }
+    ],
+    "text_box": "Target creature gets +2/+0 until end of turn. Create a Monster Role token attached to it. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has trample.)"
+  },
+  {
     "key": "woe.quick_study",
     "scryfall_id": "b78e2bca-bc93-464a-8911-8361abff2ac6",
     "name": "Quick Study",
@@ -59,6 +89,40 @@
     "types": ["Instant"],
     "spell_effects": [{"effect": "DrawCards", "count": 2}],
     "text_box": "Draw two cards."
+  },
+  {
+    "key": "woe.royal_treatment",
+    "scryfall_id": "b6516b8f-ecfb-401e-ba8e-bf561aa2be64",
+    "name": "Royal Treatment",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.royal_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 0}}
+      }
+    ],
+    "text_box": "Target creature you control gains hexproof until end of turn. Create a Royal Role token attached to that creature. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has ward {1}.)"
   },
   {
     "key": "woe.ruby_daring_tracker",

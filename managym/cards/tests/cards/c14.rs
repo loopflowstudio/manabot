@@ -42,3 +42,19 @@ fn jazal_goldmane_pumps_only_attackers_by_the_attacker_count_until_end_of_turn()
         assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     }
 }
+
+#[test]
+fn dualcaster_mage_copies_a_spell_on_the_stack() {
+    use crate::support::play::{cast, cast_only, settle, spend_colorless};
+    let mut s = crate::support::game::five_color_setup(&["Deduce", "Dualcaster Mage"]);
+    cast(&mut s, "Deduce");
+    spend_colorless(&mut s);
+    s.force_card_in_hand(1, "Dualcaster Mage");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    cast_only(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
+}

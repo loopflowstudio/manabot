@@ -1,11 +1,17 @@
 //! Tests for cards filed in `src/mh1.rs`, in card order.
 
+use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
 use crate::support::inspect::now;
 use crate::support::{
     game::five_color_setup,
     inspect::{find_owned_card, has_action, offered_cards, offered_targets, zone_of},
     play::{activate, cast, choose, choose_mode, settle, target_opponent},
 };
+use crate::support::{
+    inspect::{library, tapped},
+    play::cast_profile,
+};
+use managym::state::card::{SpellProfile, TextSwap};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
@@ -644,4 +650,60 @@ fn goatnap_checks_for_a_goat_only_as_it_resolves() {
         managym::state::effect::Modification::AllCreatureTypes,
     );
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+}
+
+/// Each creature exiled this way lets its controller search for one basic
+/// land, which enters tapped (CR 702.96a for the overloaded text).
+#[test]
+fn winds_of_abandon_overload_trades_each_creature_for_a_land() {
+    for (profile, exiled) in [
+        (SpellProfile::Front, 1),
+        (SpellProfile::Swapped(TextSwap::Overload), 2),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Winds of Abandon", "Bear Cub", "Forest"]);
+        let first = s.force_permanent_on_battlefield(1, "Bear Cub");
+        s.force_permanent_on_battlefield(1, "Bear Cub");
+        let own = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let winds = force_new_card_in_hand(&mut s, 0, "Winds of Abandon");
+        s.set_player_mana_pool(0, "4WW");
+        cast_profile(&mut s, winds, profile);
+        if profile.is_front() {
+            assert!(s.choose_target(Target::Permanent(first)));
+        }
+        // Pass priority, and take a land at every search offer.
+        for _ in 0..20 {
+            if s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Bear Cub").len(),
+            2 - exiled
+        );
+        assert!(s.game().state.permanents[own].is_some());
+        let lands = s.battlefield_permanents_named(1, "Forest");
+        assert_eq!(lands.len(), exiled);
+        assert!(lands.iter().all(|&land| tapped(&s, land)));
+    }
+}
+
+/// With no creature exiled, no one searches or shuffles.
+#[test]
+fn winds_of_abandon_overload_with_no_creatures_searches_nothing() {
+    let mut s = five_color_unfunded_setup(&["Winds of Abandon", "Forest"]);
+    let winds = force_new_card_in_hand(&mut s, 0, "Winds of Abandon");
+    s.set_player_mana_pool(0, "4WW");
+    let library = library(&s, 1);
+    cast_profile(&mut s, winds, SpellProfile::Swapped(TextSwap::Overload));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert_eq!(self::library(&s, 1), library);
 }

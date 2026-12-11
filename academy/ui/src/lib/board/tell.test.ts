@@ -140,6 +140,7 @@ describe('tell', () => {
       ['zero_defense', 'defense 0'],
       ['legend_rule', 'legend rule'],
       ['unattached_aura', 'Aura had nothing to enchant'],
+      ['role_rule', 'Replaced by a newer Role'],
       ['cleanup', 'cleanup'],
       ['zero_life', '0 life'],
       ['empty_library', 'drew from an empty library'],

@@ -192,3 +192,37 @@ fn flamewake_phoenix_is_not_forced_to_attack_when_tapped_or_taxed() {
         s.assert_life(1, if taxed { 20 } else { 18 });
     }
 }
+
+#[test]
+fn shamanic_revelation_draws_per_creature_and_gains_four_per_ferocious_creature() {
+    use crate::support::play::{cast_owned, settle, spend_colorless};
+    let mut s = five_color_setup(&["Shamanic Revelation", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_owned(&mut s, "Shamanic Revelation");
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand + 2
+    );
+    assert_eq!(s.life(0), 24);
+}
+
+#[test]
+fn shamanic_revelation_draw_triggers_wait_until_the_life_is_gained() {
+    use crate::support::play::{cast_owned, settle, spend_colorless};
+    let mut s = five_color_setup(&["Shamanic Revelation", "Clinquant Skymage", "Craw Wurm"]);
+    let skymage = s.force_permanent_on_battlefield(0, "Clinquant Skymage");
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_owned(&mut s, "Shamanic Revelation");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    // The spell is done and its life is gained; each draw's trigger is only now on the stack.
+    assert_eq!(s.life(0), 24);
+    assert_eq!(s.game().characteristics(skymage).pt(), (1, 1));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(skymage).pt(), (3, 3));
+}

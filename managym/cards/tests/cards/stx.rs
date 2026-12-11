@@ -1202,3 +1202,333 @@ fn teach_by_example_copies_a_targetless_spell() {
     resolve_top(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 4);
 }
+
+#[test]
+fn codie_forbids_permanent_spells_and_cascades_from_the_next_cast() {
+    use crate::support::game::{
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, pin_top,
+    };
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, castable, settle, spend_colorless, tap_for_mana};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[
+        "Codie, Vociferous Codex",
+        "Gray Ogre",
+        "Think Twice",
+        "Lightning Bolt",
+        "Craw Wurm",
+    ]);
+    let codie = s.force_permanent_on_battlefield(0, "Codie, Vociferous Codex");
+    clear_summoning_sickness(&mut s, codie);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(!castable(&mut s, ogre));
+    // Top down: a creature, an instant with equal mana value, then a cheaper one.
+    let pinned = pin_top(&mut s, &["Craw Wurm", "Think Twice", "Lightning Bolt"]);
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, codie);
+    spend_colorless(&mut s);
+    // The mana ability has one way to produce its mana.
+    s.step_action(0);
+    spend_colorless(&mut s);
+    cast(&mut s, "Think Twice");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    // Mana value 3 finds only the Bolt; the others go to the bottom.
+    assert_eq!(zone_of(&s, pinned[2]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, pinned[1]), Some(ZoneType::Library));
+    let bolt = crate::support::inspect::now(&s, pinned[2]);
+    crate::support::play::cast_card(&mut s, bolt);
+    s.choose_target(Target::Player(PlayerId(1)));
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Codie ready on an empty hand, its mana ability already activated unless
+/// `activate` is false.
+fn codie_table(
+    extra: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::game::{clear_hand, clear_summoning_sickness, five_color_setup};
+    let mut names = vec!["Codie, Vociferous Codex"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    clear_hand(&mut s, 0);
+    let codie = s.force_permanent_on_battlefield(0, "Codie, Vociferous Codex");
+    clear_summoning_sickness(&mut s, codie);
+    s.allow_priority_floats();
+    (s, codie)
+}
+
+fn activate_codie(
+    s: &mut crate::support::game::Scenario,
+    codie: managym::state::game_object::PermanentId,
+) {
+    use crate::support::play::{spend_colorless, tap_for_mana};
+    tap_for_mana(s, codie);
+    spend_colorless(s);
+    s.step_action(0);
+    spend_colorless(s);
+}
+
+#[test]
+fn codie_forbids_every_permanent_spell_but_not_lands_or_instants() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::can_play_land;
+    use crate::support::play::castable;
+
+    let (mut s, _) = codie_table(&[
+        "Gray Ogre",
+        "Sol Ring",
+        "Pacifism",
+        "Lightning Bolt",
+        "Forest",
+    ]);
+    for permanent in ["Gray Ogre", "Sol Ring", "Pacifism"] {
+        let card = force_new_card_in_hand(&mut s, 0, permanent);
+        assert!(!castable(&mut s, card), "{permanent}");
+    }
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, bolt));
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, forest));
+}
+
+#[test]
+fn codie_mana_ability_uses_no_stack_and_its_trigger_resolves_before_the_spell() {
+    use crate::support::game::pin_top;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let (mut s, codie) = codie_table(&["Think Twice", "Lightning Bolt"]);
+    let pinned = pin_top(&mut s, &["Lightning Bolt"]);
+    activate_codie(&mut s, codie);
+    assert!(s.game().state.stack_objects.is_empty());
+    cast(&mut s, "Think Twice");
+    spend_colorless(&mut s);
+    // The spell and Codie's trigger above it.
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn codie_reads_the_mana_cost_not_the_cost_paid() {
+    use crate::support::game::pin_top;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let (mut s, codie) = codie_table(&[
+        "Think Twice",
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    activate_codie(&mut s, codie);
+    let pinned = pin_top(&mut s, &["Think Twice", "Lightning Bolt"]);
+    // Four mana is paid for a spell whose mana value is three.
+    cast(&mut s, "Think Twice");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_ne!(zone_of(&s, pinned[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, pinned[1]), Some(ZoneType::Exile));
+}
+
+#[test]
+fn codie_finding_nothing_leaves_the_whole_library() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::zone::ZoneType;
+
+    let (mut s, codie) = codie_table(&["Lightning Bolt"]);
+    activate_codie(&mut s, codie);
+    let before = s.game().state.zones.size(ZoneType::Library, PlayerId(0));
+    cast(&mut s, "Lightning Bolt");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    // The cast took the only Bolt out of the library.
+    let after_cast = s.game().state.zones.size(ZoneType::Library, PlayerId(0));
+    settle(&mut s);
+    assert!(after_cast <= before);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Library, PlayerId(0)),
+        after_cast
+    );
+    assert_eq!(s.game().state.zones.size(ZoneType::Exile, PlayerId(0)), 0);
+}
+
+#[test]
+fn codie_found_card_left_uncast_stays_in_exile() {
+    use crate::support::game::pin_top;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+
+    let (mut s, codie) = codie_table(&["Think Twice", "Lightning Bolt"]);
+    activate_codie(&mut s, codie);
+    let pinned = pin_top(&mut s, &["Lightning Bolt"]);
+    cast(&mut s, "Think Twice");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Exile));
+}
+
+#[test]
+fn archmage_emeritus_draws_for_a_cast_and_for_each_storm_copy() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Archmage Emeritus", "Brain Freeze", "Dark Ritual"]);
+    s.force_permanent_on_battlefield(0, "Archmage Emeritus");
+    let hand =
+        |s: &crate::support::game::Scenario| s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    let start = hand(&s);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    // The cast card came into the hand and left it; magecraft drew one.
+    assert_eq!(hand(&s), start + 1);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    assert_eq!(hand(&s), start + 2);
+    cast(&mut s, "Brain Freeze");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    // One for casting Brain Freeze and one for each of its two storm copies.
+    assert_eq!(hand(&s), start + 5);
+}
+
+#[test]
+fn archmage_emeritus_draws_for_casting_a_card_copy_but_not_for_making_it() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, spend_colorless};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+
+    for cast_the_copy in [false, true] {
+        let mut s = five_color_setup(&["Archmage Emeritus", "Uldaros Theorix", "Dark Ritual"]);
+        s.force_permanent_on_battlefield(0, "Archmage Emeritus");
+        crate::support::game::plant_in_graveyard(&mut s, 0, "Dark Ritual");
+        let uldaros = force_new_card_in_hand(&mut s, 0, "Uldaros Theorix");
+        let library = |s: &crate::support::game::Scenario| {
+            s.game().state.zones.size(ZoneType::Library, PlayerId(0))
+        };
+        let start = library(&s);
+        cast_card(&mut s, uldaros);
+        spend_colorless(&mut s);
+        for _ in 0..40 {
+            let actions = &s.action_space().actions;
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let cast = actions
+                .iter()
+                .position(|a| matches!(a, Action::CastSpell { .. }));
+            let decline = actions
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. }));
+            let choice = match s.action_space().kind {
+                ActionSpaceKind::Priority => actions.len() - 1,
+                _ if cast_the_copy => cast.unwrap_or(0),
+                _ => decline.unwrap_or(0),
+            };
+            s.step_action(choice);
+        }
+        assert_eq!(start - library(&s), usize::from(cast_the_copy));
+    }
+}
+
+#[test]
+fn fracture_destroys_artifact_enchantment_or_planeswalker_but_not_a_creature() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Fracture", "Gray Ogre", "Sol Ring"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast(&mut s, "Fracture");
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    assert!(s.choose_target(offered[0].clone()));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn culling_ritual_destroys_cheap_nonland_permanents_only() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    let mut s = five_color_setup(&["Culling Ritual", "Llanowar Elves", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let lands = s.zone_size(1, managym::state::zone::ZoneType::Battlefield);
+    cast_owned(&mut s, "Culling Ritual");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(
+        s.zone_size(1, managym::state::zone::ZoneType::Battlefield),
+        lands - 1
+    );
+}
+
+#[test]
+fn expressive_iteration_keeps_one_bottoms_one_and_exiles_one_playable() {
+    use crate::support::{
+        game::pin_top,
+        play::{cast_owned, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Expressive Iteration",
+        "Craw Wurm",
+        "Gray Ogre",
+        "Llanowar Elves",
+    ]);
+    let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Llanowar Elves"]);
+    cast_owned(&mut s, "Expressive Iteration");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, top[0]);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Exile));
+}
+
+#[test]
+fn crackle_with_power_deals_five_times_x_to_each_chosen_target() {
+    use crate::support::play::{cast_owned, choose_mode, spend_colorless};
+    let mut s = five_color_setup(&["Crackle with Power"]);
+    s.set_player_mana_pool(0, "RRRRR");
+    cast_owned(&mut s, "Crackle with Power");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+}

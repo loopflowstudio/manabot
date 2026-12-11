@@ -616,7 +616,8 @@ pub struct StackObjectData {
 }
 
 /// The observed code of a printed spell profile: 0 the front face, 1 an
-/// Adventure, 2 an Omen, 3 a modal back face, 4 a cleaved spell. Offers and announcement frames share it, and its
+/// Adventure, 2 an Omen, 3 a modal back face, 4 a cleaved or overloaded spell, 5 a face-down
+/// spell. Offers and announcement frames share it, and its
 /// category columns read it, so a new profile appends a code.
 pub fn spell_profile_code(profile: SpellProfile) -> u8 {
     match profile {
@@ -624,7 +625,8 @@ pub fn spell_profile_code(profile: SpellProfile) -> u8 {
         SpellProfile::Adventure => 1,
         SpellProfile::Omen => 2,
         SpellProfile::BackFace => 3,
-        SpellProfile::Cleaved => 4,
+        SpellProfile::Swapped(_) => 4,
+        SpellProfile::FaceDown => 5,
     }
 }
 
@@ -733,7 +735,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 92] = [
+pub const MODIFICATION_NAMES: [&str; 93] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -826,6 +828,7 @@ pub const MODIFICATION_NAMES: [&str; 92] = [
     "Regenerate",
     "CantCastMoreThan",
     "ModifyCounters",
+    "DamageLifeFloor",
 ];
 
 impl ContinuousEffectData {
@@ -1050,6 +1053,7 @@ impl ContinuousEffectData {
             | Modification::ExtraPowerUpActivation
             | Modification::SeesOpponentsHands
             | Modification::CantLoseAndOpponentsCantWin
+            | Modification::DamageLifeFloor
             | Modification::CantActivatePowerUp
             | Modification::Hexproof
             | Modification::Control
@@ -1936,14 +1940,23 @@ impl Observation {
     }
 
     /// A spell owns characteristics and identity; a copy is never a card.
-    fn spell_data(game: &Game, spell: &crate::state::stack_object::SpellOnStack) -> SpellData {
+    fn spell_data(
+        game: &Game,
+        spell: &crate::state::stack_object::SpellOnStack,
+        viewer: Option<PlayerId>,
+    ) -> SpellData {
         let object = &game.state[spell.object];
+        // CR 708.5: only its controller may look at a face-down spell.
+        let looked_at = viewer
+            .filter(|&viewer| game.shares_information(viewer, spell.controller))
+            .filter(|_| object.is_face_down())
+            .and_then(|_| object.retained_base().0.catalog_id());
         let has_x = object.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
             || object.replicate().is_some();
         SpellData {
-            object_id: object.id.0 as i32,
+            object_id: game.observed_object_id(spell.object).0 as i32,
             owner_id: game.state.players[object.owner.0].id.0 as i32,
-            registry_key: object.registry_key.0 as i32,
+            registry_key: looked_at.map_or(object.registry_key.0, |id| id.0) as i32,
             is_copy: !object.is_card(),
             has_announced_x: has_x,
             cast_from_graveyard: object.is_card() && spell.cast_from == ZoneType::Graveyard,
@@ -2434,6 +2447,14 @@ impl Observation {
                                 &spell.answers.divisions,
                             ));
                         }
+                        // A face-down spell shows no name to label it by.
+                        if card.is_face_down() {
+                            return Some(if game.shares_information(viewer, spell.controller) {
+                                format!("{} (face down)", card.retained_base().1.name)
+                            } else {
+                                "Face-down spell".to_string()
+                            });
+                        }
                         (!details.is_empty())
                             .then(|| format!("{} — {}", card.name, details.join("; ")))
                     }
@@ -2538,7 +2559,7 @@ impl Observation {
                 _ => None,
             },
             spell: match stack_object {
-                StackObject::Spell(spell) => Some(Self::spell_data(game, spell)),
+                StackObject::Spell(spell) => Some(Self::spell_data(game, spell, viewer)),
                 _ => None,
             },
             targets: stack_object
@@ -2679,6 +2700,8 @@ impl Observation {
                 *object_id,
                 PlayerId(0),
             )],
+            // A copy shows as its own stack entry; it was not cast.
+            GameEvent::SpellCopied { .. } => Vec::new(),
             GameEvent::SpellResolved { object_id } => vec![Self::card_event_data(
                 EventType::SpellResolved,
                 *object_id,
@@ -3029,6 +3052,7 @@ impl Observation {
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
             | Action::Foretell { object, .. }
+            | Action::Suspend { object, .. }
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }
             | Action::LearnDiscard { object, .. } => smallvec![game.observed_object_id(*object)],

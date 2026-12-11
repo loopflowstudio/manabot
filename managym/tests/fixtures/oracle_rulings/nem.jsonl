@@ -1,2 +1,3 @@
+{"card":"nem.daze","published_at":"2026-03-20","ruling_hash":"65c4054043d6","status":"needs","summary":"Total cost applies increases then reductions to the alternative cost.","needs":["alternative-cost-total-order"]}
 {"card":"nem.terrain_generator","published_at":"2004-10-04","ruling_hash":"2def458510dc","status":"tested","test":"cards::nem::terrain_generator_puts_a_basic_land_without_using_the_land_play","summary":"The land Terrain Generator puts down does not use the turn's land play."}
 {"card":"nem.terrain_generator","published_at":"2007-05-01","ruling_hash":"4dc86fc3fded","status":"tested","test":"cards::nem::terrain_generator_puts_a_basic_land_without_using_the_land_play","summary":"Putting a basic land with Terrain Generator is optional."}

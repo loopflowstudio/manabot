@@ -1,0 +1,1 @@
+{"card":"ltr.reprieve","published_at":"2025-09-19","ruling_hash":"ff784504fada","status":"tested","summary":"A spell returned to its owner's hand leaves the stack and does not resolve, even if it can't be countered.","test":"cards::ltr::reprieve_returns_the_spell_to_its_owners_hand_and_draws"}

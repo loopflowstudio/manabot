@@ -778,3 +778,44 @@ fn mystifying_maze_exiles_a_planeswalkers_attacker() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
+
+#[test]
+fn preordain_scries_two_then_draws_one() {
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Preordain"]);
+    cast(&mut s, "Preordain");
+    crate::support::play::spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Scry);
+    let before = s.zone_size(0, ZoneType::Hand);
+    let mut scried = 0;
+    while s.action_space().kind == ActionSpaceKind::Scry {
+        crate::support::play::choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ScryCard {
+                    to_bottom: false,
+                    ..
+                }
+            )
+        });
+        scried += 1;
+    }
+    assert_eq!(scried, 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+}
+
+#[test]
+fn pyretic_ritual_adds_three_red_as_it_resolves() {
+    let mut s = five_color_unfunded_setup_for_ritual();
+    cast(&mut s, "Pyretic Ritual");
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+}
+
+fn five_color_unfunded_setup_for_ritual() -> Scenario {
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Pyretic Ritual"]);
+    s.set_player_mana_pool(0, "1R");
+    s
+}

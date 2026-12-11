@@ -112,7 +112,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
-        | StaticAbility::Foretell(_) => FunctionZones::InZone(ZoneType::Hand),
+        | StaticAbility::Foretell(_)
+        | StaticAbility::Morph(_)
+        | StaticAbility::Suspend { .. } => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
             if matches!(
                 modifier.subject,
@@ -210,6 +212,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Casts { .. }
+        | TriggerCondition::CopiesSpell { .. }
         | TriggerCondition::Draws { .. }
         | TriggerCondition::GainsLife { .. }
         | TriggerCondition::LosesLife { .. }
@@ -237,7 +240,10 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             what: GraveyardMover::This,
             ..
         } => FunctionZones::AllZones,
-        ReplacementEffect::DiscardedInstead { .. } => FunctionZones::InZone(ZoneType::Hand),
+        ReplacementEffect::DiscardedInstead { yours: false, .. } => {
+            FunctionZones::InZone(ZoneType::Hand)
+        }
+        ReplacementEffect::DiscardedInstead { yours: true, .. } => FunctionZones::Default,
         ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
             FunctionZones::Default
         }

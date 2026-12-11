@@ -524,7 +524,8 @@ impl<'a> ReferenceCensus<'a> {
             casts,
             history: _,
             graveyard_arrivals: _, // gated in `same_object_pair_cheap`
-            entered_this_turn: _,  // gated in `same_permanent_state_cheap`
+            drawn_this_turn,
+            entered_this_turn: _, // gated in `same_permanent_state_cheap`
             damage_pairs,
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
@@ -564,6 +565,11 @@ impl<'a> ReferenceCensus<'a> {
             }
         }
         let reads = self.game.history_reads();
+        if !drawn_this_turn.is_empty() && self.game.drawn_this_turn_matters() {
+            for &object in drawn_this_turn {
+                self.mark_object(object);
+            }
+        }
         if reads.reads(HistoryReads::DAMAGE_PAIRS) {
             damage_pairs.visit_objects(|obj| self.mark_object(obj));
         }
@@ -708,7 +714,7 @@ impl<'a> ReferenceCensus<'a> {
             conspire: _,
             harmonize,
             additional_cost: _,
-            tiered_mode: _,
+            priced_modes: _,
             hybrid: _,
             spending: _,
             resolving: _,
@@ -1100,6 +1106,10 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             GameEvent::SpellResolved { object_id } => self.mark_object(*object_id),
+            GameEvent::SpellCopied {
+                object_id,
+                controller: _,
+            } => self.mark_object(*object_id),
             GameEvent::SpellCountered { object_id, by } => {
                 self.mark_object(*object_id);
                 self.mark_opt_object(*by);
@@ -1485,6 +1495,8 @@ impl<'a> ReferenceCensus<'a> {
             countered: _,
             applied_replacements,
             this_way,
+            // A subset of `this_way`, marked with it.
+            hidden_this_way: _,
             damaged,
             selected,
             unselected,
@@ -1801,7 +1813,7 @@ impl<'a> ReferenceCensus<'a> {
             EntryFace::Front
             | EntryFace::Transformed
             | EntryFace::ModalBack
-            | EntryFace::Manifested => {}
+            | EntryFace::FaceDown => {}
             EntryFace::Melded { partner, result: _ } => self.mark_card(*partner),
         }
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
@@ -1947,7 +1959,9 @@ impl<'a> ReferenceCensus<'a> {
                     SpendCompletion::Announced(payment) => self.walk_payment(payment),
                     SpendCompletion::Upfront(inner) => self.walk_decision(inner, false),
                     SpendCompletion::Resolution(progress) => self.walk_payment_progress(progress),
-                    SpendCompletion::Foretell(card) => self.mark_card(*card),
+                    SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
+                        self.mark_card(*card)
+                    }
                 }
             }
             Decision::ManaUpfront {
@@ -2666,6 +2680,9 @@ enum ActionShell {
     Foretell {
         player: PlayerId,
     },
+    Suspend {
+        player: PlayerId,
+    },
     ChooseTargetPermanent {
         player: PlayerId,
     },
@@ -2760,6 +2777,10 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
                 ability_index,
             },
             FoldSubject::ZoneCard(object, None),
+        )),
+        Action::Suspend { player, object } => Some((
+            ActionShell::Suspend { player },
+            FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
         )),
         Action::Foretell { player, object } => Some((
             ActionShell::Foretell { player },
@@ -3064,6 +3085,32 @@ impl Game {
             }
         }
         self.same_combat_role(left_id, right_id)
+    }
+
+    /// Whether a drawn card is currently unlike its twins: a permanent or a
+    /// stacked ability asks for "cards drawn this turn". Closed decklists read
+    /// every history fact, so gating on the pool would split every draw.
+    fn drawn_this_turn_matters(&self) -> bool {
+        let reads = |facts: HistoryReads| facts.reads(HistoryReads::DRAWN);
+        self.history_reads().reads(HistoryReads::DRAWN)
+            && (self
+                .state
+                .permanents
+                .iter()
+                .enumerate()
+                .any(|(index, slot)| {
+                    slot.is_some()
+                        && reads(
+                            self.characteristics(PermanentId(index))
+                                .source_history_reads,
+                        )
+                })
+                || self.state.stack_objects.iter().any(|object| {
+                    object.ability_kind().is_some()
+                        && object
+                            .source_definition_id()
+                            .is_some_and(|id| reads(HistoryReads::definition(id)))
+                }))
     }
 
     pub(crate) fn history_reads(&self) -> HistoryReads {

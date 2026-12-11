@@ -31,6 +31,7 @@ pub(crate) enum Announcement {
     Mana,
     Land,
     Foretell,
+    Suspend,
     TurnFaceUp,
 }
 

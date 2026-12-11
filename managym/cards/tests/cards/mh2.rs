@@ -537,3 +537,23 @@ fn modular_moves_each_deaths_counters_to_an_animated_nexus() {
         }
     }
 }
+
+#[test]
+fn prismatic_ending_exiles_a_permanent_up_to_the_colors_spent() {
+    use crate::support::play::{cast_owned, choose_mode, settle, spend_colorless};
+    let mut s = crate::support::game::five_color_setup(&[
+        "Prismatic Ending",
+        "Llanowar Elves",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.set_player_mana_pool(0, "W");
+    cast_owned(&mut s, "Prismatic Ending");
+    choose_mode(&mut s, 0);
+    s.choose_target_named("Llanowar Elves");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+}

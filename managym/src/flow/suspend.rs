@@ -18,9 +18,11 @@ use crate::{
 };
 
 impl Game {
-    /// Whether `object` has suspend, printed or gained in exile.
+    /// Whether `object` has suspend: the keyword, the printed static, or one
+    /// gained in exile.
     fn has_suspend(&self, object: ObjectId) -> bool {
         self.state[object].keywords.has(Keyword::Suspend)
+            || self.state[object].suspend().is_some()
             || self.state.effects.on(object).any(|record| {
                 matches!(&record.modification, Modification::AddKeywords(keywords)
                     if keywords.has(Keyword::Suspend))

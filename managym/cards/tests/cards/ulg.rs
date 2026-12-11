@@ -190,3 +190,25 @@ fn treetop_village_reanimation_overwrites_base_size_but_keeps_modifiers() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(village).pt(), (4, 4));
 }
+
+#[test]
+fn crop_rotation_sacrifices_a_land_to_fetch_any_land() {
+    use crate::support::play::{cast_owned, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = crate::support::game::five_color_setup(&["Crop Rotation", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    cast_owned(&mut s, "Crop Rotation");
+    spend_colorless(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        s.step_action(0);
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), 0);
+    while s.action_space().kind == ActionSpaceKind::Priority {
+        s.pass_priority();
+    }
+    let library = s.zone_size(0, ZoneType::Library);
+    s.step_action(0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+}

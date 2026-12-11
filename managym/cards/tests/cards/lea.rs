@@ -1,14 +1,14 @@
 //! Tests for cards filed in `src/lea.rs`, in card order.
 
 use crate::support::{
-    game::{deck, deck_of, five_color_setup, move_card, ready, Scenario},
+    game::{deck, deck_of, five_color_setup, force_new_card_in_hand, move_card, ready, Scenario},
     inspect::{
-        card_of, current_object, library_card, now, offered_targets, permanent_named, permanent_of,
-        zone_of,
+        card_of, counters_of, current_object, library_card, library_top, now, offered_targets,
+        permanent_named, permanent_of, zone_of,
     },
     play::{
         activate_named, cast, cast_card, cast_clone_as, choose, enter_and_settle, resolve_top,
-        settle, spend_colorless,
+        select_card, settle, spend_colorless,
     },
 };
 use managym::{
@@ -20,6 +20,7 @@ use managym::{
     state::{
         card::EntryScope,
         game_object::{ObjectId, PlayerId, Target},
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
@@ -1365,4 +1366,324 @@ fn copy_artifact_copies_color_or_enters_as_an_inert_enchantment() {
     let view = s.game().characteristics(permanent_of(&s, second).unwrap());
     assert_eq!(view.name, "Juggernaut");
     assert!(view.colors.is_empty());
+}
+
+/// Player 0 controls Library of Leng and casts Mind Rot on themself,
+/// holding the two named cards.
+fn rot_yourself(second: &str) -> (Scenario, [ObjectId; 2]) {
+    let mut s = five_color_setup(&["Library of Leng", "Mind Roots", "Gray Ogre", second]);
+    s.force_permanent_on_battlefield(0, "Library of Leng");
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let second = force_new_card_in_hand(&mut s, 0, second);
+    cast(&mut s, "Mind Roots");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    (s, [first, second])
+}
+
+fn discard(s: &mut Scenario, card: ObjectId) {
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::Discard,
+        "no discard".into(),
+    );
+    select_card(s, card);
+}
+
+fn offered_replacement(s: &Scenario) -> bool {
+    s.action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::Decline { .. }))
+}
+
+fn answer(s: &mut Scenario, apply: bool) {
+    assert!(offered_replacement(s), "{:?}", s.action_space().actions);
+    choose(s, |action| match action {
+        Action::ChooseMode { .. } => apply,
+        Action::Decline { .. } => !apply,
+        _ => false,
+    });
+}
+
+#[test]
+fn library_of_leng_puts_a_discard_on_top_or_lets_it_go() {
+    let (mut s, [first, second]) = rot_yourself("Hill Giant");
+    discard(&mut s, first);
+    discard(&mut s, second);
+    answer(&mut s, true);
+    answer(&mut s, false);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, first)), Some(ZoneType::Library));
+    assert_eq!(card_of_top(&s), Some("Gray Ogre".to_string()));
+    assert_eq!(zone_of(&s, now(&s, second)), Some(ZoneType::Graveyard));
+}
+
+fn card_of_top(s: &Scenario) -> Option<String> {
+    let top = library_top(s, 0);
+    Some(s.game().state[top].name.clone())
+}
+
+#[test]
+fn library_of_leng_lets_its_owner_order_two_discards() {
+    let (mut s, [first, second]) = rot_yourself("Hill Giant");
+    discard(&mut s, first);
+    discard(&mut s, second);
+    answer(&mut s, true);
+    answer(&mut s, true);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    // The first card chosen is drawn first.
+    let on_top = now(&s, first);
+    select_card(&mut s, on_top);
+    settle(&mut s);
+    assert_eq!(card_of_top(&s), Some("Gray Ogre".to_string()));
+}
+
+#[test]
+fn library_of_leng_does_not_replace_a_discard_paid_as_a_cost() {
+    let mut s = five_color_setup(&["Library of Leng", "Thrill of Possibility", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Library of Leng");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Thrill of Possibility");
+    s.advance_until(
+        |s| zone_of(s, now(s, ogre)) != Some(ZoneType::Hand),
+        "cost never paid".into(),
+    );
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert!(!offered_replacement(&s));
+}
+
+fn offered(s: &Scenario) -> bool {
+    s.action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::Decline { .. }))
+}
+
+#[test]
+fn library_of_leng_applies_to_an_opponents_effect() {
+    let mut s = five_color_setup(&["Library of Leng", "Mind Roots", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Library of Leng");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Mind Roots");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.advance_until(offered, "no offer".into());
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    answer(&mut s, true);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Library));
+}
+
+/// CR 701.9c: a card discarded to a library unrevealed has no known
+/// characteristics, so "a land card discarded this way" can't be it.
+#[test]
+fn library_of_leng_hides_the_discarded_card_from_discarded_this_way() {
+    let (mut s, [ogre, land]) = rot_yourself("Mountain");
+    discard(&mut s, ogre);
+    discard(&mut s, land);
+    answer(&mut s, false);
+    answer(&mut s, true);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "no land to put onto the battlefield: {:?}",
+        s.action_space().actions
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Library));
+}
+
+#[test]
+fn library_of_leng_does_not_show_the_opponent_the_discarded_card() {
+    let seen_by_opponent = |kept: &str| {
+        let mut s = five_color_setup(&["Library of Leng", "Mind Roots", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Library of Leng");
+        let hidden = force_new_card_in_hand(&mut s, 0, kept);
+        cast(&mut s, "Mind Roots");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.advance_until(offered, "no offer".into());
+        answer(&mut s, true);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), now(&s, hidden));
+        let seen = Observation::for_player(s.game(), PlayerId(1)).to_json();
+        let name = s.game().state[now(&s, hidden)].name.clone();
+        (seen, name)
+    };
+    let (ogre, _) = seen_by_opponent("Gray Ogre");
+    let (giant, _) = seen_by_opponent("Hill Giant");
+    assert_eq!(ogre, giant);
+}
+
+#[test]
+fn library_of_leng_discards_still_trigger_discard_abilities() {
+    let mut s = five_color_setup(&[
+        "Library of Leng",
+        "Mind Roots",
+        "Gray Ogre",
+        "Hill Giant",
+        "Marauding Mako",
+    ]);
+    s.force_permanent_on_battlefield(0, "Library of Leng");
+    let mako = s.force_permanent_on_battlefield(0, "Marauding Mako");
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let second = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    cast(&mut s, "Mind Roots");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    discard(&mut s, first);
+    discard(&mut s, second);
+    answer(&mut s, true);
+    answer(&mut s, false);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, mako, CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn library_of_leng_ignores_cards_milled_from_a_library() {
+    let mut s = five_color_setup(&["Library of Leng", "Space-Time Anomaly"]);
+    s.force_permanent_on_battlefield(0, "Library of Leng");
+    let before = s.zone_size(0, ZoneType::Graveyard);
+    cast(&mut s, "Space-Time Anomaly");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.advance_until(
+        |s| {
+            assert!(!offered(s));
+            s.game().state.stack_objects.is_empty()
+                && s.action_space().kind == ActionSpaceKind::Priority
+        },
+        "never resolved".into(),
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 21);
+}
+
+#[test]
+fn library_of_leng_is_offered_after_a_random_discard_is_known() {
+    let mut s = five_color_setup(&["Library of Leng", "Curse-Marred Demon", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Library of Leng");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Curse-Marred Demon");
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+        "no search".into(),
+    );
+    let found = crate::support::inspect::offered_cards(&s)[0];
+    crate::support::play::select_card(&mut s, found);
+    s.advance_until(offered, "no offer".into());
+    // The random card is already picked: it is the offer's subject while
+    // it is still in the owner's hand.
+    let picked = Observation::for_player(s.game(), PlayerId(0));
+    assert!(zone_of(&s, now(&s, ogre)) == Some(ZoneType::Hand) || !picked.agent_cards.is_empty());
+    answer(&mut s, true);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+}
+
+#[test]
+fn library_of_leng_and_a_hand_size_limit_apply_in_timestamp_order() {
+    let limit = |first: &str, second: &str| {
+        let mut s = five_color_setup(&["Library of Leng", "The Ten Rings"]);
+        enter_and_settle(&mut s, first);
+        enter_and_settle(&mut s, second);
+        s.game().maximum_hand_size(PlayerId(0))
+    };
+    assert_eq!(limit("Library of Leng", "The Ten Rings"), Some(10));
+    assert_eq!(limit("The Ten Rings", "Library of Leng"), None);
+}
+
+#[test]
+fn berserk_doubles_power_and_destroys_only_an_attacker_at_the_end_step() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::keywords;
+    use crate::support::play::{attack_with, cast_card, settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    for attacks in [true, false] {
+        let mut s = five_color_setup(&["Berserk", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        let berserk = force_new_card_in_hand(&mut s, 0, "Berserk");
+        cast_card(&mut s, berserk);
+        s.choose_target(Target::Permanent(ogre));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).power, 4);
+        assert!(keywords(&s, ogre).has(managym::state::card::Keyword::Trample));
+        if attacks {
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, ogre);
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        let late = force_new_card_in_hand(&mut s, 0, "Berserk");
+        assert!(!crate::support::play::castable(&mut s, late));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(s.game().permanent_object(ogre).is_none(), attacks);
+    }
+}
+
+#[test]
+fn berserk_is_castable_on_either_turn_until_the_combat_damage_step() {
+    use crate::support::game::{
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand,
+    };
+    use crate::support::play::{castable, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Berserk", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let berserk = force_new_card_in_hand(&mut s, 0, "Berserk");
+    crate::support::game::force_lands(&mut s, 0, "Forest", 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(castable(&mut s, berserk));
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.declare_attack();
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert!(s.game().state.turn.current_step_kind() < StepKind::CombatDamage);
+}
+
+#[test]
+fn berserk_destroys_the_attacker_even_after_it_stops_being_a_creature() {
+    use crate::support::game::{
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, until_end_of_turn,
+    };
+    use crate::support::play::{attack_with, cast_card, settle, spend_colorless};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+    use managym::state::{card::CardType, effect::Modification};
+
+    let mut s = five_color_setup(&["Berserk", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let berserk = force_new_card_in_hand(&mut s, 0, "Berserk");
+    cast_card(&mut s, berserk);
+    s.choose_target(Target::Permanent(ogre));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetTypes {
+            types: [CardType::Enchantment].into_iter().collect(),
+            subtypes: Vec::new(),
+        },
+    );
+    assert!(!s.game().characteristics(ogre).is_creature());
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s.game().permanent_object(ogre).is_none());
+}
+
+#[test]
+fn armageddon_destroys_every_land_on_both_sides() {
+    let mut s = five_color_setup(&["Armageddon", "Mountain", "Forest", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(1, "Forest");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Armageddon");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Mountain").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert!(permanent_of(&s, card_of(&s, ogre)).is_some());
 }

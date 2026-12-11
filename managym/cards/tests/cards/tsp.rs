@@ -11,6 +11,7 @@ use managym::agent::action::Action;
 use managym::flow::turn::StepKind;
 use managym::state::{
     ability::{Actor, TurnStep},
+    card::SpellProfile,
     card::{ReplacementEffect, Skipped},
     effect::{EffectDuration, Modification},
     game_object::{PlayerId, Target},
@@ -821,4 +822,444 @@ fn paradox_haze_copied_adds_two_upkeeps() {
     s.advance_to_active_step(1, StepKind::Main);
     let (steps, _) = haze_upkeeps(&mut s, 0);
     assert_eq!(steps, 3);
+}
+
+// Suspend (CR 702.62) through Living End.
+use crate::support::{game::move_to_hand, play::spend_colorless};
+use managym::{
+    agent::action::ActionSpaceKind,
+    state::{game_object::ObjectId, mana::Color},
+};
+
+const LIVING_END: &str = "Living End";
+
+fn offered(s: &Scenario, wanted: fn(&Action) -> bool) -> Option<usize> {
+    s.action_space().actions.iter().position(wanted)
+}
+
+fn suspend_offer(s: &Scenario) -> Option<usize> {
+    offered(s, |a| matches!(a, Action::Suspend { .. }))
+}
+
+fn cast_offer(s: &Scenario) -> Option<usize> {
+    offered(s, |a| matches!(a, Action::CastSpell { .. }))
+}
+
+/// The "you may cast it" choice of the last-counter trigger.
+fn free_cast_offer(s: &Scenario) -> Option<usize> {
+    offered(s, |a| matches!(a, Action::SelectCard { .. }))
+}
+
+fn time_counters(s: &Scenario, card: ObjectId) -> i32 {
+    s.game()
+        .state
+        .object_counters
+        .get(&now(s, card))
+        .map_or(0, |counters| counters.get(CounterKind::Time))
+}
+
+/// Living End alone in hand with exactly its suspend cost floating.
+fn ready(names: &[&str]) -> (Scenario, ObjectId) {
+    let mut s = five_color_setup(names);
+    let card = move_to_hand(&mut s, LIVING_END);
+    s.set_player_mana_pool(0, "2BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, card)
+}
+
+fn suspend(s: &mut Scenario) {
+    let index = suspend_offer(s).expect("suspend offered");
+    s.step_action(index);
+    spend_colorless(s);
+}
+
+/// Pass until the cast of the last counter is offered.
+fn reach_the_free_cast(s: &mut Scenario) {
+    s.advance_until(
+        |s| free_cast_offer(s).is_some(),
+        "free cast never offered".into(),
+    );
+}
+
+#[test]
+fn living_end_is_black_by_its_color_indicator_and_cannot_be_cast_from_hand() {
+    let (s, card) = ready(&[LIVING_END]);
+    assert_eq!(
+        s.game().state[now(&s, card)].colors(),
+        [Color::Black].into_iter().collect()
+    );
+    assert_eq!(cast_offer(&s), None);
+    assert!(suspend_offer(&s).is_some());
+}
+
+#[test]
+fn suspend_exiles_the_card_face_up_without_using_the_stack() {
+    let (mut s, card) = ready(&["Living End"]);
+    suspend(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(time_counters(&s, card), 3);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.pass_priority();
+    let theirs = managym::agent::observation::Observation::new(s.game(), &[]);
+    assert!(theirs.to_json().contains(LIVING_END));
+}
+
+#[test]
+fn suspend_needs_the_timing_the_card_could_be_cast_with() {
+    let (mut s, _) = ready(&[LIVING_END]);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "2BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(suspend_offer(&s), None);
+}
+
+#[test]
+fn suspend_counts_down_on_its_owners_upkeeps_then_living_end_swaps_creatures() {
+    let (mut s, card) = ready(&[LIVING_END, "Gray Ogre", "Llanowar Elves"]);
+    suspend(&mut s);
+    let mine = crate::support::game::move_to_hand(&mut s, "Gray Ogre");
+    let mine = crate::support::game::move_card(&mut s, mine, ZoneType::Graveyard);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+
+    let mut seen = vec![3];
+    s.advance_until(
+        |s| {
+            let left = time_counters(s, card);
+            if seen.last() != Some(&left) {
+                assert_eq!(s.active_player(), 0, "ticked on the opponent's turn");
+                seen.push(left);
+            }
+            left == 0
+        },
+        "counters never ran out".into(),
+    );
+    assert_eq!(seen, [3, 2, 1, 0]);
+    reach_the_free_cast(&mut s);
+    let cast = free_cast_offer(&s).unwrap();
+    s.step_action(cast);
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
+    let battlefield = |player: usize| {
+        let zones = &s.game().state.zones;
+        let mut names: Vec<String> = zones
+            .zone_objects(ZoneType::Battlefield, PlayerId(player))
+            .iter()
+            .map(|&object| s.game().state[object].name.clone())
+            .filter(|name| name != "Mountain")
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(battlefield(0), ["Gray Ogre"]);
+    assert!(battlefield(1).is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn a_declined_suspend_cast_leaves_the_card_exiled_and_no_longer_suspended() {
+    let (mut s, card) = ready(&[LIVING_END]);
+    suspend(&mut s);
+    reach_the_free_cast(&mut s);
+    let decline = offered(&s, |a| matches!(a, Action::Decline { .. })).expect("may");
+    s.step_action(decline);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(time_counters(&s, card), 0);
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| {
+            assert_eq!(free_cast_offer(s), None, "offered again");
+            s.game().state.turn.turn_number >= turn + 3
+        },
+        "game stalled".into(),
+    );
+}
+
+fn top_ability(s: &Scenario) -> Target {
+    Target::StackAbility(s.game().state.stack_objects.last().unwrap().id())
+}
+
+fn stifle(s: &mut Scenario) {
+    let ability = top_ability(s);
+    let card = crate::support::game::force_new_card_in_hand(s, 0, "Stifle");
+    s.set_player_mana_pool(0, "U");
+    cast_card(s, card);
+    assert!(s.choose_target(ability));
+    // Resolve Stifle itself.
+    s.pass_priority();
+    s.pass_priority();
+}
+
+fn reach_a_trigger(s: &mut Scenario) {
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "no suspend trigger".into(),
+    );
+}
+
+#[test]
+fn suspend_is_not_offered_while_casting_is_forbidden() {
+    let (mut s, _) = ready(&[LIVING_END]);
+    player_effect(
+        &mut s,
+        0,
+        Modification::CantCastOrActivateNonmana,
+        EffectDuration::EndOfTurn,
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(suspend_offer(&s), None);
+}
+
+#[test]
+fn a_countered_suspend_trigger_removes_no_counter_or_ends_the_chance_to_cast() {
+    let (mut s, card) = ready(&[LIVING_END, "Stifle"]);
+    suspend(&mut s);
+    reach_a_trigger(&mut s);
+    stifle(&mut s);
+    assert_eq!(time_counters(&s, card), 3, "countered upkeep trigger");
+
+    // The last counter's trigger is countered instead of resolving.
+    s.advance_until(
+        |s| {
+            time_counters(s, card) == 0
+                && !s.game().state.stack_objects.is_empty()
+                && s.action_space().kind == ActionSpaceKind::Priority
+        },
+        "last counter never removed".into(),
+    );
+    stifle(&mut s);
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| {
+            assert_eq!(free_cast_offer(s), None);
+            s.game().state.turn.turn_number >= turn + 3
+        },
+        "game stalled".into(),
+    );
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn two_suspended_cards_each_tick() {
+    let (mut s, first) = ready(&[LIVING_END]);
+    suspend(&mut s);
+    let second = move_to_hand(&mut s, LIVING_END);
+    s.set_player_mana_pool(0, "2BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    suspend(&mut s);
+    s.advance_until(
+        |s| time_counters(s, first) == 2 && time_counters(s, second) == 2,
+        "both never ticked".into(),
+    );
+}
+
+#[test]
+fn living_end_does_not_return_a_creature_exiled_as_it_is_sacrificed() {
+    let (mut s, _) = ready(&[LIVING_END, "Gray Ogre"]);
+    suspend(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Finality, 1);
+    let card = crate::support::inspect::card_of(&s, ogre);
+    reach_the_free_cast(&mut s);
+    let cast = free_cast_offer(&s).unwrap();
+    s.step_action(cast);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// The graveyard exile, the sacrifices and the returns each happen all at
+/// once: Grim Haruspex sees the creature sacrificed beside it die, and
+/// neither sacrificed creature is returned.
+#[test]
+fn living_end_sacrifices_every_creature_at_once() {
+    let (mut s, _) = ready(&[LIVING_END, "Grim Haruspex", "Gray Ogre", "Llanowar Elves"]);
+    suspend(&mut s);
+    let haruspex = s.force_permanent_on_battlefield(0, "Grim Haruspex");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let haruspex = crate::support::inspect::card_of(&s, haruspex);
+    let ogre = crate::support::inspect::card_of(&s, ogre);
+    let elves = move_to_hand(&mut s, "Llanowar Elves");
+    let elves = crate::support::game::move_card(&mut s, elves, ZoneType::Graveyard);
+    reach_the_free_cast(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let cast = free_cast_offer(&s).unwrap();
+    s.step_action(cast);
+    let spell = crate::support::inspect::top_spell(&s).object;
+    assert_eq!(s.game().state[spell].mana_value_with_x(0), 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(zone_of(&s, haruspex), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Battlefield));
+}
+
+/// CR 118.6a: a flashback cost equal to a missing mana cost can't be paid.
+#[test]
+fn living_end_cannot_be_flashed_back_for_its_missing_mana_cost() {
+    let mut s = five_color_setup(&[LIVING_END, "Iroh, Grand Lotus"]);
+    s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+    let card = move_to_hand(&mut s, LIVING_END);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "6BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(cast_offer(&s), None);
+}
+
+fn graced(names: &[&str], life: i32) -> Scenario {
+    let mut s = five_color_setup(names);
+    s.game_mut().scenario_set_life(PlayerId(0), life);
+    crate::support::play::cast(&mut s, "Angel's Grace");
+    settle(&mut s);
+    s
+}
+
+fn bolt_yourself(s: &mut Scenario) {
+    crate::support::play::cast(s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(s);
+}
+
+#[test]
+fn angels_grace_stops_damage_at_one_each_time() {
+    let mut s = graced(&["Angel's Grace", "Lightning Bolt"], 2);
+    bolt_yourself(&mut s);
+    s.assert_life(0, 1);
+    bolt_yourself(&mut s);
+    s.assert_life(0, 1);
+}
+
+#[test]
+fn angels_grace_leaves_life_loss_alone_and_damage_below_one_still_counts() {
+    let mut s = graced(
+        &["Angel's Grace", "Lightning Bolt", "Shredder's Revenge"],
+        1,
+    );
+    crate::support::play::cast(&mut s, "Shredder's Revenge");
+    crate::support::play::choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, -1);
+    bolt_yourself(&mut s);
+    s.assert_life(0, -4);
+    assert!(!s.game().is_game_over(), "can't lose this turn");
+    // CR 104.3b: once the effect ends, the player loses.
+    s.advance_until(|s| s.game().is_game_over(), "never lost".into());
+    s.assert_winner(1);
+}
+
+#[test]
+fn angels_grace_does_not_shrink_the_damage_lifelink_sees() {
+    let mut s = five_color_setup(&["Angel's Grace", "Vampire Nighthawk"]);
+    s.game_mut().scenario_set_life(PlayerId(0), 1);
+    let hawk = s.force_permanent_on_battlefield(1, "Vampire Nighthawk");
+    s.advance_until(
+        |s| s.active_player() == 1 && s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+        "never attacked".into(),
+    );
+    crate::support::play::attack_with(&mut s, hawk);
+    s.advance_until(
+        |s| {
+            s.action_space().kind == ActionSpaceKind::Priority
+                && s.action_space().player == Some(PlayerId(0))
+        },
+        "no response window".into(),
+    );
+    let grace = crate::support::game::force_new_card_in_hand(&mut s, 0, "Angel's Grace");
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, grace);
+    settle(&mut s);
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(0, 1);
+    s.assert_life(1, 22);
+}
+
+#[test]
+fn angels_grace_has_split_second() {
+    let mut s = five_color_setup(&["Angel's Grace", "Lightning Bolt"]);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    crate::support::play::cast(&mut s, "Angel's Grace");
+    assert!(!crate::support::inspect::can_cast(&s, bolt));
+    settle(&mut s);
+    assert!(crate::support::inspect::can_cast(&s, bolt));
+}
+
+#[test]
+fn angels_grace_lets_a_face_down_creature_turn_face_up() {
+    let mut s = five_color_setup(&["Angel's Grace", "Grim Haruspex"]);
+    let haruspex = move_to_hand(&mut s, "Grim Haruspex");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_profile(&mut s, haruspex, SpellProfile::FaceDown);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "WB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast(&mut s, "Angel's Grace");
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::TurnFaceUp { .. })));
+}
+
+#[test]
+fn empty_the_warrens_storm_counts_both_players_spells() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Empty the Warrens", "Dark Ritual"]);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    cast(&mut s, "Empty the Warrens");
+    settle(&mut s);
+    let goblins = s
+        .game()
+        .state
+        .zones
+        .zone_objects(
+            ZoneType::Battlefield,
+            managym::state::game_object::PlayerId(0),
+        )
+        .iter()
+        .filter(|&&object| s.game().state[object].name == "Goblin Token")
+        .count();
+    assert_eq!(goblins, 6);
+}
+
+#[test]
+fn smallpox_costs_each_player_a_life_card_creature_and_land() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    let mut s = five_color_setup(&["Smallpox", "Gray Ogre", "Craw Wurm", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(1, "Forest");
+    for player in [0, 1] {
+        crate::support::game::force_new_card_in_hand(&mut s, player, "Craw Wurm");
+    }
+    cast_owned(&mut s, "Smallpox");
+    let hands = [
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        s.zone_size(1, managym::state::zone::ZoneType::Hand),
+    ];
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (19, 19));
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hands[0] - 1
+    );
+    assert_eq!(
+        s.zone_size(1, managym::state::zone::ZoneType::Hand),
+        hands[1] - 1
+    );
 }

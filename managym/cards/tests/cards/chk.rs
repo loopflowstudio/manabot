@@ -579,3 +579,19 @@ fn heartbeat_of_spring_does_not_copy_mana_spending_restrictions() {
     expected.add(&Mana::parse("G"));
     assert_eq!(pool(&s, 0), &expected);
 }
+
+#[test]
+fn glimpse_of_nature_draws_for_each_creature_spell_cast_this_turn() {
+    let mut s = five_color_setup(&["Glimpse of Nature", "Gray Ogre"]);
+    crate::support::play::cast_owned(&mut s, "Glimpse of Nature");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand + 1
+    );
+}

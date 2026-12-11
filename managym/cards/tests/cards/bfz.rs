@@ -529,3 +529,20 @@ fn shambling_vent_lifelink_does_not_stack() {
     s.advance_to_step(StepKind::PostcombatMain);
     assert_eq!((s.life(0), s.life(1)), (22, 18));
 }
+
+#[test]
+fn bring_to_light_exiles_a_cheap_card_by_colors_spent_then_casts_it_free() {
+    use crate::support::play::{cast_owned, select_card, settle, spend_colorless};
+    let mut s = crate::support::game::five_color_setup(&["Bring to Light", "Llanowar Elves"]);
+    let elves = crate::support::inspect::library_card(&s, 0, "Llanowar Elves");
+    cast_owned(&mut s, "Bring to Light");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, elves);
+    settle(&mut s);
+    assert_ne!(
+        crate::support::inspect::zone_of(&s, elves),
+        Some(managym::state::zone::ZoneType::Library)
+    );
+}

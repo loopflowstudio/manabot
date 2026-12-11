@@ -25,6 +25,7 @@ use crate::support::{
 use managym::state::ability::DamageKind;
 use managym::state::ability::Program;
 use managym::state::card::SourceQuality;
+use managym::state::card::TextSwap;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
@@ -10693,7 +10694,7 @@ fn lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile() {
     s.set_player_mana_pool(0, "4RW");
     assert_eq!(
         cast_profiles(&mut s, flare),
-        [SpellProfile::Front, SpellProfile::Cleaved]
+        [SpellProfile::Front, SpellProfile::Swapped(TextSwap::Cleave)]
     );
     let labels = inspect::offer_labels(&s);
     assert!(
@@ -10701,7 +10702,7 @@ fn lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile() {
             == "Cast Lantern Flare for its cleave cost {X}{W}{R} using Reckless Impulse"),
         "{labels:?}"
     );
-    play::cast_profile(&mut s, flare, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, flare, SpellProfile::Swapped(TextSwap::Cleave));
     choose_mode(&mut s, 4);
     assert!(s.choose_target(Target::Permanent(angel)));
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
@@ -10727,10 +10728,10 @@ fn wash_away_counters_a_hand_cast_spell_only_when_cleaved() {
     s.set_player_mana_pool(0, "1UU");
     assert_eq!(
         cast_profiles(&mut s, wash),
-        [SpellProfile::Cleaved],
+        [SpellProfile::Swapped(TextSwap::Cleave)],
         "no spell on the stack was cast from somewhere other than its owner's hand"
     );
-    play::cast_profile(&mut s, wash, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, wash, SpellProfile::Swapped(TextSwap::Cleave));
     assert_eq!(offered_targets(&s), [Target::StackSpell(ogre)]);
     s.step_action(0);
     resolve_top_and_settle(&mut s);
@@ -10792,7 +10793,7 @@ fn a_free_cast_is_never_cleaved() {
     let omni = card_of(&s, omni);
     let idea = force_new_card_in_hand(&mut s, 0, "Inspired Idea");
     s.set_player_mana_pool(0, "4UU");
-    assert!(cast_profiles(&mut s, idea).contains(&SpellProfile::Cleaved));
+    assert!(cast_profiles(&mut s, idea).contains(&SpellProfile::Swapped(TextSwap::Cleave)));
     let free: Vec<_> = s
         .action_space()
         .actions
@@ -10838,10 +10839,10 @@ fn cleave_is_available_with_normal_cost_and_exile_on_departure() {
         [
             SpellProfile::Front,
             SpellProfile::Front,
-            SpellProfile::Cleaved
+            SpellProfile::Swapped(TextSwap::Cleave)
         ],
     );
-    play::cast_profile(&mut s, idea, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, idea, SpellProfile::Swapped(TextSwap::Cleave));
     resolve_top_and_settle(&mut s);
     assert_eq!(zone_of(&s, idea), Some(ZoneType::Exile));
 }
@@ -10900,10 +10901,10 @@ fn cleave_removes_each_bracketed_targeting_restriction() {
         s.set_player_mana_pool(0, &format!("{mana}{cleave_mana}"));
         assert_eq!(
             cast_profiles(&mut s, spell),
-            [SpellProfile::Cleaved],
+            [SpellProfile::Swapped(TextSwap::Cleave)],
             "{card}"
         );
-        play::cast_profile(&mut s, spell, SpellProfile::Cleaved);
+        play::cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Cleave));
         assert!(
             offered_targets(&s).contains(&Target::Permanent(ogre)),
             "{card}"
@@ -10931,7 +10932,7 @@ fn cleave_removes_each_bracketed_targeting_restriction() {
 fn path_of_peril_destroys_small_creatures_unless_cleaved() {
     for (profile, mana, survivors) in [
         (SpellProfile::Front, "1BB", 1),
-        (SpellProfile::Cleaved, "4WB", 0),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4WB", 0),
     ] {
         let mut s = five_color_setup(&["Path of Peril", "Llanowar Elves", "Gray Ogre"]);
         s.force_permanent_on_battlefield(1, "Llanowar Elves");
@@ -10955,7 +10956,7 @@ fn path_of_peril_destroys_small_creatures_unless_cleaved() {
 fn winged_portent_counts_fliers_unless_cleaved() {
     for (profile, mana, drawn) in [
         (SpellProfile::Front, "1UU", 1),
-        (SpellProfile::Cleaved, "4GU", 2),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4GU", 2),
     ] {
         let mut s = five_color_setup(&["Winged Portent", "Serra Angel", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Serra Angel");
@@ -10975,7 +10976,7 @@ fn winged_portent_counts_fliers_unless_cleaved() {
 fn dread_fugue_takes_any_nonland_card_only_when_cleaved() {
     for (profile, mana, choices) in [
         (SpellProfile::Front, "B", 1),
-        (SpellProfile::Cleaved, "2B", 2),
+        (SpellProfile::Swapped(TextSwap::Cleave), "2B", 2),
     ] {
         let mut s = five_color_setup(&["Dread Fugue", "Serra Angel", "Llanowar Elves"]);
         game::clear_hand(&mut s, 1);
@@ -11000,7 +11001,7 @@ fn dread_fugue_takes_any_nonland_card_only_when_cleaved() {
 fn dig_up_finds_any_card_only_when_cleaved() {
     for (profile, mana, any) in [
         (SpellProfile::Front, "G", false),
-        (SpellProfile::Cleaved, "1BBG", true),
+        (SpellProfile::Swapped(TextSwap::Cleave), "1BBG", true),
     ] {
         let mut s = five_color_setup(&["Dig Up", "Gray Ogre"]);
         let dig = force_new_card_in_hand(&mut s, 0, "Dig Up");
@@ -11570,7 +11571,7 @@ fn advance_to_next_turn_step(s: &mut Scenario, step: StepKind) {
 fn alchemists_gambit_extra_turn_prevents_no_damage_and_loses_unless_cleaved() {
     for (profile, mana) in [
         (SpellProfile::Front, "1RR"),
-        (SpellProfile::Cleaved, "4UUR"),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4UUR"),
     ] {
         let mut s = five_color_setup(&[
             "Alchemist's Gambit",
@@ -11624,7 +11625,7 @@ fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
     let mut s = five_color_setup(&["Alchemist's Gambit"]);
     for (profile, mana) in [
         (SpellProfile::Front, "1RR"),
-        (SpellProfile::Cleaved, "4UUR"),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4UUR"),
     ] {
         let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
         s.set_player_mana_pool(0, mana);
@@ -11651,7 +11652,7 @@ fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
 fn alchemists_gambit_end_step_loss_expires_if_its_end_step_is_skipped() {
     for (profile, mana) in [
         (SpellProfile::Front, "1RR"),
-        (SpellProfile::Cleaved, "4UUR"),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4UUR"),
     ] {
         let mut s = five_color_setup(&["Alchemist's Gambit", "Sundial of the Infinite"]);
         let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
@@ -11713,7 +11714,7 @@ fn alchemists_gambit_goes_to_graveyard_if_countered() {
 fn inspired_idea_lowers_maximum_hand_size_unless_cleaved() {
     for (profile, mana, maximum) in [
         (SpellProfile::Front, "2U", 1),
-        (SpellProfile::Cleaved, "3UU", 7),
+        (SpellProfile::Swapped(TextSwap::Cleave), "3UU", 7),
     ] {
         let mut s = five_color_setup(&["Inspired Idea", "Gray Ogre"]);
         for _ in 0..2 {
@@ -12595,7 +12596,7 @@ fn thalia_taxes_cleave_and_manaform_hellkite_counts_the_tax() {
         "{{5}}{{W}} plus {{1}}"
     );
     s.set_player_mana_pool(0, "6W");
-    play::cast_profile(&mut s, spell, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Cleave));
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));

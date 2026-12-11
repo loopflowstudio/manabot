@@ -175,7 +175,7 @@ None
 - **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
   `missing_collation`, `collation_missing_cards`, and
   `collation_target_mismatch` fail in `## Problems` (exit status 1) only for
-  sets in `CLOSED_LIMITED_SETS` (`eoe`, `fdn`, `fra`, `hob`, `tdm`, `tla`, `tmt`, `vow`) or
+  sets in `CLOSED_LIMITED_SETS` (`eoe`, `fdn`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tmt`, `vow`) or
   sets explicitly claiming closure with `--close <set>`. Sets still in progress
   (such as `fin`, `msh`, or `spm`) report the same lines under
   `## Collation status (informational)` and exit 0:

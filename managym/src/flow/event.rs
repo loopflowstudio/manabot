@@ -152,6 +152,13 @@ pub enum GameEvent {
         spend_before: u32,
         spend_after: u32,
     },
+    /// A copy of a spell was put onto the stack without being cast
+    /// (CR 707.10).
+    SpellCopied {
+        #[serde(rename = "card")]
+        object_id: ObjectId,
+        controller: PlayerId,
+    },
     SpellResolved {
         #[serde(rename = "card")]
         object_id: ObjectId,
@@ -483,6 +490,7 @@ pub enum EventKind {
     LifeChanged,
     SpellCast,
     SpellResolved,
+    SpellCopied,
     SpellCountered,
     AbilityCountered,
     AbilityTriggered,
@@ -557,6 +565,7 @@ impl GameEvent {
             GameEvent::LifeChanged { .. } => EventKind::LifeChanged,
             GameEvent::SpellCast { .. } => EventKind::SpellCast,
             GameEvent::SpellResolved { .. } => EventKind::SpellResolved,
+            GameEvent::SpellCopied { .. } => EventKind::SpellCopied,
             GameEvent::SpellCountered { .. } => EventKind::SpellCountered,
             GameEvent::AbilityCountered { .. } => EventKind::AbilityCountered,
             GameEvent::AbilityTriggered { .. } => EventKind::AbilityTriggered,

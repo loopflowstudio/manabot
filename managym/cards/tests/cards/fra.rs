@@ -3,6 +3,7 @@ use crate::{
     support::game::{protection, Scenario},
 };
 use managym::state::card::SourceQuality;
+use managym::state::card::TextSwap;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permanent::Designation;
 use managym::state::permission::LeaveStack;
@@ -5501,13 +5502,13 @@ fn omnipresence_excludes_other_alternative_costs_but_keeps_additional_costs() {
     let offers = &s.action_space().actions;
     assert!(offers.iter().any(|a| free(a, path)));
     assert!(offers.iter().any(|a| matches!(a, Action::CastSpell {
-        object, profile: SpellProfile::Cleaved, route: None, ..
+        object, profile: SpellProfile::Swapped(TextSwap::Cleave), route: None, ..
     } if *object == path)));
     assert!(!offers.iter().any(|a| free(a, path)
         && matches!(
             a,
             Action::CastSpell {
-                profile: SpellProfile::Cleaved,
+                profile: SpellProfile::Swapped(TextSwap::Cleave),
                 ..
             }
         )));

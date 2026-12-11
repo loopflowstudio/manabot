@@ -36,6 +36,8 @@ mod emn;
 mod eoe;
 #[path = "cards/eve.rs"]
 mod eve;
+#[path = "cards/exo.rs"]
+mod exo;
 #[path = "cards/frf.rs"]
 mod frf;
 #[path = "cards/fut.rs"]

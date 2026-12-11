@@ -11,6 +11,65 @@
     "text_box": "Target player draws three cards."
   },
   {
+    "key": "lea.armageddon",
+    "scryfall_id": "5b6ddce7-b9c5-431d-a0b0-46d4aa93cbcb",
+    "name": "Armageddon",
+    "mana_cost": "{3}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}}
+      }
+    ],
+    "text_box": "Destroy all lands."
+  },
+  {
+    "key": "lea.berserk",
+    "scryfall_id": "e173c8ce-2352-405e-ad00-e3bb94ced1ad",
+    "name": "Berserk",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "ModifyPt": {
+            "power": {"value": "Property", "of": "Target", "property": "Power"},
+            "toughness": 0
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+        "frequency": "Once",
+        "expiry": "Never",
+        "remember": "Target",
+        "program": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Matching",
+              "of": "Remembered",
+              "predicate": {"attacked_this_turn": true}
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [{"CastOnlyIf": "BeforeCombatDamage"}],
+    "text_box": "Cast this spell only before the combat damage step.\nTarget creature gains trample and gets +X/+0 until end of turn, where X is its power. At the beginning of the next end step, destroy that creature if it attacked this turn."
+  },
+  {
     "key": "lea.clone",
     "scryfall_id": "f00d33dd-4eb2-4446-9813-1923d8e2d2f3",
     "name": "Clone",
@@ -219,6 +278,18 @@
       {"BlockRestriction": {"CantBeBlockedBy": {"subtype": "Wall"}}}
     ],
     "text_box": "This creature attacks each combat if able.\nThis creature can't be blocked by Walls."
+  },
+  {
+    "key": "lea.library_of_leng",
+    "scryfall_id": "2340edcb-8cd5-4ccd-99e2-b9a29f72c495",
+    "name": "Library of Leng",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+    "replacement_effects": [
+      {"replace": "DiscardedInstead", "to": "Library", "yours": true, "optional": true}
+    ],
+    "text_box": "You have no maximum hand size.\nIf an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard."
   },
   {
     "key": "lea.lightning_bolt",
