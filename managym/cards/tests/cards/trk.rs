@@ -4957,6 +4957,37 @@ fn dr_crusher_doubles_a_gain_that_arrives_with_her_death() {
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
 }
 
+/// A "one or more" damage trigger is not caused by the lifelink gain that
+/// shares its batch (CR 603.2d).
+#[test]
+fn dr_crusher_does_not_double_a_damage_batch_that_includes_a_gain() {
+    for with_crusher in [false, true] {
+        let mut s = five_color_setup(&[
+            "Dr. Beverly Crusher",
+            "Olivia's Attendants",
+            "Healer's Hawk",
+        ]);
+        if with_crusher {
+            s.force_permanent_on_battlefield(0, "Dr. Beverly Crusher");
+        }
+        let attendants = s.force_permanent_on_battlefield(0, "Olivia's Attendants");
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        for id in [attendants, hawk] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[attendants, hawk]);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(0, 21);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Blood Token").len(),
+            6,
+            "with Crusher: {with_crusher}"
+        );
+    }
+}
+
 #[test]
 fn borg_cube_may_decline_and_never_assimilates_a_noncreature() {
     let mut s = five_color_setup(&["Borg Cube", "Sol Ring"]);

@@ -245,9 +245,6 @@ fn is_life_gain_by(event: &GameEvent, player: PlayerId) -> bool {
             gain_ordinal,
             ..
         } => *gain_ordinal > 0 && *gainer == player,
-        GameEvent::Simultaneous { events } => {
-            events.iter().any(|inner| is_life_gain_by(inner, player))
-        }
         _ => false,
     }
 }
