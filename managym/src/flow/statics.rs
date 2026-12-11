@@ -492,13 +492,15 @@ pub(super) struct PlayerRule {
     pub modification: Modification,
     pub source: ObjectId,
     pub slot: usize,
-    when: Option<(Condition, PlayerId)>,
+    /// The source's controller, for whom the condition is asked.
+    pub controller: PlayerId,
+    when: Option<Condition>,
 }
 
 impl PlayerRule {
     pub(super) fn applies(&self, game: &Game) -> bool {
-        self.when.as_ref().is_none_or(|(condition, controller)| {
-            game.check_source_condition(condition, *controller, self.source)
+        self.when.as_ref().is_none_or(|condition| {
+            game.check_source_condition(condition, self.controller, self.source)
         })
     }
 }
@@ -954,7 +956,6 @@ impl Game {
                             if !who.includes(controller, PlayerId(seat)) {
                                 continue;
                             }
-                            let when = condition.clone().map(|condition| (condition, controller));
                             match modification.cast_prohibition() {
                                 Some((spells, each_turn)) => {
                                     rules.cast_prohibitions.push(CastProhibition {
@@ -962,14 +963,17 @@ impl Game {
                                         spells: spells.clone(),
                                         each_turn,
                                         player: PlayerId(seat),
-                                        when,
+                                        when: condition
+                                            .clone()
+                                            .map(|condition| (condition, controller)),
                                     });
                                 }
                                 None => player_modifications[seat].push(PlayerRule {
                                     modification: modification.as_ref().clone(),
                                     source: object_id,
                                     slot,
-                                    when,
+                                    controller,
+                                    when: condition.clone(),
                                 }),
                             }
                         }
