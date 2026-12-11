@@ -110,7 +110,7 @@ def test_player_rule_effect_text_without_native_description(
 
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan Copy
+    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan Copy
     EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm GrantStatic
     GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens Regenerate SetChosenColor SetColors SetName
@@ -1933,6 +1933,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "warped": "warped",
     },
     managym.Card: {
+        "colors": "colors",
         "characteristics": "name, P/T, types, keywords, cost, ward, kicker and Rules",
         "id": "the card's alias",
         "registry_key": "[definition]",
@@ -1949,6 +1950,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "chosen_creature_type": "chosen creature type",
     },
     managym.StackObject: {
+        "colors": "colors",
         "cast_from_graveyard": "cast from graveyard",
         "cast_with": "cast with <keyword>",
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
