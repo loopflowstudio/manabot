@@ -10927,6 +10927,60 @@
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, double Worf's power until end of turn.\nTap two untapped artifacts and/or creatures you control: Put a +1/+1 counter on Worf. Activate only as a sorcery."
   },
   {
+    "key": "trk.worf_intelligence_contractor",
+    "scryfall_id": "7df6c8c1-1f85-4c5d-a4f6-9ffcdad1b12e",
+    "name": "Worf, Intelligence Contractor",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Warrior", "Spy"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature",
+                  "max_mana_value": 3
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "Untap", "what": "Target"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddSubtypes": ["Warrior"]},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Worf enters, for each opponent, gain control of up to one target creature that player controls with mana value 3 or less until end of turn. Untap those creatures. Until end of turn, they become Warriors in addition to their other types and gain haste."
+  },
+  {
     "key": "trk.xenobotanist",
     "scryfall_id": "20a97cda-42b2-44f1-8e77-f64dd1c98f6f",
     "name": "Xenobotanist",

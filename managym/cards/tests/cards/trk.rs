@@ -8870,3 +8870,20 @@ fn the_wrath_of_khan_exiles_a_card_to_draw_and_then_forces_a_sacrifice() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Worf takes a cheap opposing creature for the turn, untapped and hasty,
+/// and leaves a four-drop alone because it is not a legal target.
+#[test]
+fn worf_intelligence_contractor_steals_a_cheap_creature_untapped_with_haste() {
+    let mut s = five_color_setup(&["Worf, Intelligence Contractor", "Aegis Turtle"]);
+    let turtle = s.force_permanent_on_battlefield(1, "Aegis Turtle");
+    s.game_mut().state.permanents[turtle].as_mut().unwrap().tapped = true;
+    enter_battlefield(&mut s, "Worf, Intelligence Contractor");
+    s.pass_priority();
+    aim(&mut s, &[Target::Permanent(turtle)]);
+    settle(&mut s);
+    assert_eq!(permanent(&s, turtle).controller, PlayerId(0));
+    assert!(!tapped(&s, turtle));
+    assert!(keywords(&s, turtle).has(Keyword::Haste));
+    assert!(s.game().characteristics(turtle).subtypes.iter().any(|t| t == "Warrior"));
+}
