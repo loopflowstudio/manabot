@@ -4321,9 +4321,7 @@ fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String
         cant_be_copied,
         restrictions,
         effects,
-        // One bullet reads as its own ability; the "Choose one" header is
-        // the card's (CR 700.2a).
-        modal: _,
+        modal,
     } = ability;
     let ActivationRestrictions {
         sorcery_timing,
@@ -4359,8 +4357,10 @@ fn activated_ability_description(ability: &ActivatedAbilityDefinition) -> String
     if paid.is_empty() {
         paid.push("{0}".into());
     }
+    // A modal row is one bullet of its printed ability (CR 700.2a).
+    let choice = if *modal { "Choose one — • " } else { "" };
     let mut text = format!(
-        "{prefix}{}: {}",
+        "{prefix}{}: {choice}{}",
         paid.join(", "),
         effects_description(effects)
     );

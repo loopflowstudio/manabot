@@ -143,7 +143,7 @@ fn granted_vanishing_triggers_are_distinct_abilities_of_the_grant() {
         .triggered_abilities
         .iter()
         .filter(|trigger| trigger.acquired.is_some())
-        .map(|trigger| trigger.ability_index)
+        .map(|trigger| trigger.slot)
         .collect();
     assert_eq!(indices, vec![0, 1]);
 }
