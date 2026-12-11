@@ -1,9 +1,10 @@
 //! Tarkir: Dragonstorm clan mechanics: harmonize beside mana creatures,
 //! mobilize under Zurgo, mass copy and endure fan-out, and X-target renew.
 use super::{
-    actions, advance_to, before_resolution, msh::choose, msh_connive::cast, settle, Action,
+    actions, advance_to, before_resolution, msh::choose, msh_connive::cast, settle, until, Action,
     ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, State, ZoneType,
 };
+use managym::flow::turn::StepKind;
 use managym::state::mana::Mana;
 
 pub(super) const STATES: &[State] = &[
@@ -12,8 +13,16 @@ pub(super) const STATES: &[State] = &[
         "Three harmonize spells in graveyard beside Songcrafter Mage and N Llanowar Elves; the harmonize tap competes with mana",
     ),
     State::new(
+        "harmonize-graveyard-scan",
+        "N harmonize spells in graveyard beside N untapped creatures and tight mana (colored pips met, generic short)",
+    ),
+    State::new(
         "mobilize-zurgo",
         "N mobilize creatures attack under Zurgo, Thunder's Decree into a planeswalker; per-token defenders and end-step sacrifices",
+    ),
+    State::new(
+        "mobilize-zurgo-end-step",
+        "N mobilize creatures attack under Zurgo, Thunder's Decree and reach the end step with CantBeSacrificed delayed triggers",
     ),
     State::new(
         "naga-mass-copy",
@@ -32,6 +41,7 @@ pub(super) const STATES: &[State] = &[
 fn mana(name: &str, size: usize) -> String {
     match name {
         "harmonize-mana-creatures" => "GGGGUR".into(),
+        "harmonize-graveyard-scan" => "U".into(),
         "naga-mass-copy" => "UUU".into(),
         "endure-fan-out" => "WWWW".into(),
         "rakshasa-renew-x" => "B".repeat(size + 2),
@@ -50,7 +60,15 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
                     .map(String::from),
             );
         }
-        "mobilize-zurgo" => {
+        "harmonize-graveyard-scan" => {
+            seat.add("Llanowar Elves", 1);
+            seat.cycle(&["Gray Ogre", "Savannah Lions"], n);
+            let spells = ["Unending Whisper", "Ureni's Rebuff"];
+            for index in 0..n {
+                seat.graveyard.push(spells[index % spells.len()].into());
+            }
+        }
+        "mobilize-zurgo" | "mobilize-zurgo-end-step" => {
             seat.add("Zurgo, Thunder's Decree", 1);
             seat.cycle(
                 &[
@@ -92,6 +110,10 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             .mana_pool
             .add(&Mana::parse(&mana), None);
     }
+    if recipe.state == "mobilize-zurgo-end-step" {
+        // Keep opponent alive through wide combat so the end-step Zurgo triggers fire.
+        env.fixture_game_mut().state.players[1].life = 200;
+    }
 }
 
 /// Activate the one renew card in the graveyard.
@@ -119,10 +141,17 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 |a| matches!(a, Action::CastSpell { object, .. } if *object == rhythm),
             );
             points.push(("announce-x".into(), env.fork().unwrap()));
-            choose(&mut env, |a| matches!(a, Action::ChooseMode { .. }));
+            // Choose X = N + 3 so tapping a Llanowar Elf for harmonize genuinely
+            // competes with tapping Elves for mana, while keeping all options open.
+            let coupled_x = recipe.size + 3;
+            choose(
+                &mut env,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == coupled_x),
+            );
             points.push(("harmonize-tap".into(), env));
         }
-        "mobilize-zurgo" => {
+        "harmonize-graveyard-scan" => {}
+        "mobilize-zurgo" | "mobilize-zurgo-end-step" => {
             env = advance_to(env, ActionSpaceKind::DeclareAttacker);
             points.push(("declare".into(), env.fork().unwrap()));
             while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
@@ -140,7 +169,16 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                     .unwrap_or(0);
                 env.step(attack as i64).unwrap();
             }
-            points.push(("triggers".into(), env));
+            if recipe.state == "mobilize-zurgo" {
+                points.push(("triggers".into(), env));
+            } else {
+                points.push(("triggers".into(), env.fork().unwrap()));
+                env = until(env, "zurgo end-step triggers", |env| {
+                    env.fixture_game_mut().state.turn.current_step_kind() == StepKind::End
+                        && env.action_space_kind() == Some(ActionSpaceKind::OrderTriggers)
+                });
+                points.push(("end-step".into(), env));
+            }
         }
         "naga-mass-copy" => {
             renew(&mut env);
