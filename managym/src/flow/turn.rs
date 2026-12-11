@@ -635,6 +635,11 @@ pub struct TurnState {
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact::<[_], _>")]
     pub graveyard_arrivals: EcoVec<(ObjectId, GraveyardArrival)>,
+    /// The hand appearance of each card drawn this turn (CR 121.1), kept only
+    /// while a card in the game asks which they are.
+    #[serde(skip_serializing_if = "EcoVec::is_empty")]
+    #[serde(serialize_with = "crate::state::game_object::exact::<[_], _>")]
+    pub drawn_this_turn: EcoVec<ObjectId>,
     /// Each permanent that entered the battlefield this turn, as the exact
     /// appearance and the controller it entered under (CR 400.7). Its
     /// characteristics are read through the live object or its LKI
@@ -968,6 +973,7 @@ impl TurnState {
             combat_hit_sources: EcoVec::new(),
             history: Default::default(),
             graveyard_arrivals: EcoVec::new(),
+            drawn_this_turn: EcoVec::new(),
             entered_this_turn: EcoVec::new(),
             ability_resolutions_this_turn: TurnAbilityCounts::default(),
             ability_uses_this_turn: TurnAbilityCounts::default(),
@@ -1305,6 +1311,7 @@ impl TurnState {
         self.counters_put_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
+        self.drawn_this_turn.clear();
         self.entered_this_turn.clear();
         let active_player = self.active_player;
         let casts = self.casts_mut();

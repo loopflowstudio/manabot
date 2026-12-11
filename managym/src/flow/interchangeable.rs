@@ -498,6 +498,7 @@ impl<'a> ReferenceCensus<'a> {
             casts,
             history: _,
             graveyard_arrivals: _, // gated in `same_object_pair_cheap`
+            drawn_this_turn,
             entered_this_turn: _,  // gated in `same_permanent_state_cheap`
             damage_pairs,
             combat_hit_sources,
@@ -538,6 +539,11 @@ impl<'a> ReferenceCensus<'a> {
             }
         }
         let reads = self.game.history_reads();
+        if reads.reads(HistoryReads::DRAWN) {
+            for &object in drawn_this_turn {
+                self.mark_object(object);
+            }
+        }
         if reads.reads(HistoryReads::DAMAGE_PAIRS) {
             damage_pairs.visit_objects(|obj| self.mark_object(obj));
         }

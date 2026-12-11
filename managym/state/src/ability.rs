@@ -3679,6 +3679,8 @@ pub enum ObjectSelector {
     /// to, as they still exist ("a creature dealt damage this way");
     /// prevented damage deals none.
     DamagedThisWay,
+    /// The cards in your hand that you drew this turn (CR 121.1).
+    DrawnThisTurn,
     /// Exact objects chosen by the enclosing SelectObjects operation.
     Selected,
     /// Exact objects from the enclosing `SelectObjects`' `from` domain that
@@ -4042,6 +4044,7 @@ impl ObjectSelector {
             | Self::OutsideGame
             | Self::Selected
             | Self::Unselected
+            | Self::DrawnThisTurn
             | Self::LibraryTop(_)
             | Self::Paid(_)
             | Self::Zone(_)
@@ -6411,6 +6414,7 @@ impl ObjectSelector {
             | Self::CardsThisWay
             | Self::Selected
             | Self::Unselected
+            | Self::DrawnThisTurn
             | Self::Paid(_)
             | Self::OutsideGame
             | Self::DamagedThisWay
@@ -6469,6 +6473,7 @@ impl ObjectSelector {
             | Self::CardsThisWay
             | Self::DamagedThisWay
             | Self::Unselected
+            | Self::DrawnThisTurn
             | Self::Zone(_)
             | Self::OutsideGame
             | Self::NextSpellYouCast

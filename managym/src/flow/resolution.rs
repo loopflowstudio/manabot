@@ -6343,6 +6343,16 @@ impl Game {
                         && self.outside_game_card(frame.controller, *object).is_some())
             })
             .collect(),
+            // A drawn card that has since left the hand is a new object
+            // there or elsewhere (CR 400.7), so it no longer matches.
+            ObjectSelector::DrawnThisTurn => self
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, frame.controller)
+                .iter()
+                .copied()
+                .filter(|object| self.state.turn.drawn_this_turn.contains(object))
+                .collect(),
             ObjectSelector::LibraryTop(count) => {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.library_top_objects(frame.controller, count)

@@ -2272,6 +2272,7 @@ fn describe_selector(
         ObjectSelector::DamagedThisWay => "each permanent dealt damage this way".into(),
         ObjectSelector::Selected => "the selected cards".into(),
         ObjectSelector::Unselected => "the unselected cards".into(),
+        ObjectSelector::DrawnThisTurn => "cards in your hand drawn this turn".into(),
         ObjectSelector::LibraryTop(count) => {
             format!(
                 "the top {} cards of your library",

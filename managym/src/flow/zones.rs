@@ -660,6 +660,12 @@ impl Game {
         self.capture_drawing = None;
         let drawn = drawn?;
         let nth_this_turn = self.state.record_draw(player);
+        if self
+            .history_reads()
+            .reads(super::history_reads::HistoryReads::DRAWN)
+        {
+            self.state.record_drawn_card(drawn.arrival.id());
+        }
         self.emit(GameEvent::CardDrawn {
             player,
             nth_this_turn,

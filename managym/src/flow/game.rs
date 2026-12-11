@@ -1919,6 +1919,13 @@ impl TrackedState {
         self.state.turn.record_graveyard_arrival(object, origin);
     }
 
+    /// The hand appearance of a card just drawn.
+    pub(crate) fn record_drawn_card(&mut self, object: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::DRAWN));
+        self.state.turn.drawn_this_turn.push(object);
+    }
+
     /// `by` put a counter of `kind` on `object` this turn.
     pub(crate) fn record_counter_put(
         &mut self,

@@ -238,6 +238,7 @@ object_history_bits! {
     DISCARDED = 13,
     MANA_SPENT = 14,
     SOURCE_DAMAGE = 15,
+    DRAWN = 16,
 }
 
 impl HistoryReads {
@@ -560,6 +561,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "DamagedBySourceInCombat" => HistoryReads::COMBAT_HITS,
             "SourceDealtCombatDamage" => HistoryReads::SOURCE_COMBAT_DAMAGE,
             "SourceDealtDamage" => HistoryReads::SOURCE_DAMAGE,
+            "DrawnThisTurn" => HistoryReads::DRAWN,
             "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => HistoryReads::MANA_SPENT,
             "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
             "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
@@ -621,6 +623,7 @@ mod tests {
             (HistoryReads::COUNTERS_PUT, "msh.kid_loki"),
             (HistoryReads::COUNTERS_PUT, "tdm.stalwart_successor"),
             (HistoryReads::SOURCE_DAMAGE, "tdm.karakyk_guardian"),
+            (HistoryReads::DRAWN, "leg.sylvan_library"),
             (HistoryReads::ATTACKS, "khm.varragoth_bloodsky_sire"),
             (HistoryReads::ENTRY, "fra.gallia_the_merrymaker"),
             (HistoryReads::DAMAGE_PAIRS, "dka.predator_ooze"),
