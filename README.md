@@ -107,7 +107,7 @@ Scored evaluations run crossed 4-leg paired deals (swapping seats and decks on i
 | **Comprehensive Rules ledger** | `278` worked examples from the 2026-11-06 CR ([`cr_examples.jsonl`](managym/tests/fixtures/cr_examples.jsonl)): `138` tested, `84` needing mechanics, `56` out of scope |
 | **Standing anchor (`tla-v1`, `w160l8`)** | `2,000` updates (~514k games, `95.5M` decisions, `$7.76` on 2-slot L4): **`65.6%`** vs. `native-v4` (`4.4 µs`), **`89.0%`** vs. `native-v3` |
 | **Aligned `bf16` (`tla-v2`, `w160l8`)** | Beat `tla-v1` `54.69% ± 3.23` at `u400` in `1.38` fewer active L4 hours (`8.85 h` vs. `10.23 h`) |
-| **Standing recipe (`tla-v3`, `w384l8`)** | ~25.3M params (`QK-RMSNorm`, z-loss `1e-4`, `bf16`, 1 epoch); direct equal-time check vs. `tla-v2` pending ([promotion ledger](manabot/recipes/tla_trophy.md)) |
+| **Standing recipe (`tla-v4`, Scene `W384L12_P6`)** | Scene Transformer (`width=384`, `heads=6`, `depth=12`, `program_depth=6`, RMSNorm + SwiGLU, `bf16`, 1 epoch, EMA checkpoints); direct equal-time check vs. `tla-v2` pending ([promotion ledger](manabot/recipes/tla_trophy.md)) |
 
 ### Built with Loopflow & Etude
 

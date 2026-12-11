@@ -13,6 +13,7 @@ pub mod conformance;
 pub mod decision;
 pub mod decision_capture;
 mod decision_context;
+pub mod decision_view;
 #[cfg(feature = "python")]
 #[path = "python/deck_bindings.rs"]
 pub mod deck_bindings;

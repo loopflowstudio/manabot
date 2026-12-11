@@ -58,6 +58,10 @@ pub enum SourceRelation {
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
     PowerGreaterThanSource,
+    /// Power less than the asking source's current power ("Creatures with
+    /// power less than this creature's power can't block it", CR 509.1b).
+    /// Read like `PowerGreaterThanSource`.
+    PowerLessThanSource,
     /// Mana value equal to the asking source's current power (Jackal,
     /// Genius Geneticist); a spell's X counts on the stack (CR 202.3e).
     ManaValueEqualsSourcePower,
@@ -133,6 +137,9 @@ impl SourceRelation {
             Self::PowerGreaterThanSource => source
                 .power
                 .is_some_and(|source_power| power() > source_power),
+            Self::PowerLessThanSource => source
+                .power
+                .is_some_and(|source_power| power() < source_power),
             Self::ManaValueEqualsSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) == source_power),
@@ -348,6 +355,9 @@ pub struct CardPredicate {
     /// Card's toughness must be this value or less.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_toughness: Option<u8>,
+    /// "Total power and toughness N or less" (CR 208.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_power_plus_toughness: Option<u8>,
     /// "with toughness greater than its power" (CR 208.1), compared on
     /// effective power and toughness on the battlefield.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -415,17 +425,18 @@ impl CardPredicate {
             && self.subtypes_any.is_empty()
             && self.any_of.is_empty()
             && self.none_of.is_empty()
+            && self.colors_any.is_empty()
             && self.type_fields_only()
     }
 
-    /// Whether card types and subtypes suffice, including all alternatives and exclusions.
-    pub fn only_types_and_subtypes(&self) -> bool {
+    /// Whether card types, subtypes and colors suffice, including all alternatives and exclusions.
+    pub fn only_types_subtypes_and_colors(&self) -> bool {
         self.type_fields_only()
             && self
                 .any_of
                 .iter()
                 .chain(&self.none_of)
-                .all(Self::only_types_and_subtypes)
+                .all(Self::only_types_subtypes_and_colors)
     }
 
     /// Return the subtype of the canonical subtype-only predicate.
@@ -436,6 +447,7 @@ impl CardPredicate {
                 && self.subtypes_any.is_empty()
                 && self.any_of.is_empty()
                 && self.none_of.is_empty()
+                && self.colors_any.is_empty()
                 && self.type_fields_only()
         })
     }
@@ -460,7 +472,7 @@ impl CardPredicate {
                 discarded_this_turn: false,
                 warped: false,
                 subtypes_any: _,
-                colors_any,
+                colors_any: _,
                 min_colors: None,
                 has_mana_symbol: None,
                 has_x_in_mana_cost: false,
@@ -474,6 +486,7 @@ impl CardPredicate {
                 min_power: None,
                 min_toughness: None,
                 max_toughness: None,
+                max_power_plus_toughness: None,
                 toughness_greater_than_power: false,
                 card_type: _,
                 card_types_any: _,
@@ -488,7 +501,7 @@ impl CardPredicate {
                 modified: false,
                 min_mana_value: None,
                 max_mana_value: None,
-            } if colors_any.is_empty()
+            }
         )
     }
 
@@ -681,14 +694,21 @@ impl CardPredicate {
             || self.any_child(Self::reads_source)
     }
 
-    /// Whether matching compares power, here or in a nested predicate.
+    /// Whether matching compares power or toughness, here or in a nested
+    /// predicate.
     #[inline]
-    pub fn reads_power(&self) -> bool {
+    pub fn reads_pt(&self) -> bool {
         self.min_power.is_some()
+            || self.min_toughness.is_some()
+            || self.max_toughness.is_some()
             || self.max_power.is_some()
             || self.toughness_greater_than_power
-            || self.source_relation == Some(SourceRelation::PowerGreaterThanSource)
-            || self.any_child(Self::reads_power)
+            || self.max_power_plus_toughness.is_some()
+            || matches!(
+                self.source_relation,
+                Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource)
+            )
+            || self.any_child(Self::reads_pt)
     }
 
     #[inline]
@@ -810,7 +830,7 @@ impl CardPredicate {
             spell,
             kind,
             spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
-            spell.power.unwrap_or(0),
+            (spell.power.unwrap_or(0), spell.toughness.unwrap_or(0)),
             None,
             false,
             source,
@@ -818,13 +838,14 @@ impl CardPredicate {
     }
 
     /// Match an off-battlefield appearance or retained printing, using
-    /// contextual power and graveyard history when the caller has them.
+    /// contextual power, toughness (CR 604.3) and graveyard history when the
+    /// caller has them.
     pub fn matches_printing_with_source(
         &self,
         object: &PrintedCharacteristics,
         kind: ObjectKind,
         mana_value: u8,
-        power: i32,
+        (power, toughness): (i32, i32),
         arrival: Option<GraveyardArrival>,
         warped: bool,
         source: Option<&PredicateSource<'_>>,
@@ -855,10 +876,12 @@ impl CardPredicate {
                 && (!p.even_mana_value || mana_value.is_multiple_of(2))
                 && p.keyword.is_none_or(|k| object.keywords.has(k))
                 && p.min_toughness
-                    .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
+                    .is_none_or(|min| toughness >= i32::from(min))
                 && p.max_toughness
-                    .is_none_or(|max| object.toughness.unwrap_or(0) <= i32::from(max))
-                && (!p.toughness_greater_than_power || object.toughness.unwrap_or(0) > power)
+                    .is_none_or(|max| toughness <= i32::from(max))
+                && (!p.toughness_greater_than_power || toughness > power)
+                && p.max_power_plus_toughness
+                    .is_none_or(|max| power + toughness <= i32::from(max))
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)
                 && p.matches_subtypes(|s| object.has_subtype(s))
@@ -913,7 +936,7 @@ mod tests {
             has_mana_symbol: Some(Color::Blue),
             ..Default::default()
         };
-        assert!(!predicate.only_types_and_subtypes());
+        assert!(!predicate.only_types_subtypes_and_colors());
         for (mana_cost, color_override, expected) in [
             (Some("{1}{U}"), Some(Default::default()), true),
             (Some("{R}"), Some([Color::Blue].into()), false),
@@ -1005,7 +1028,7 @@ mod tests {
                 &printing,
                 ObjectKind::Card,
                 0,
-                0,
+                (0, 0),
                 arrival,
                 false,
                 None,

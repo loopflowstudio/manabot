@@ -34,6 +34,8 @@ ALLOCATION_COUNTING: bool
 ManaPayment = Literal["auto", "manual"]
 ManaFloats = Literal["off", "usable", "all"]
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 class ObservationValueLayout(TypedDict):
     kind: Literal[
         "id",
@@ -53,9 +55,13 @@ class ObservationValueLayout(TypedDict):
     encoding: str
     range: str
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 class ObservationColumnLayout(ObservationValueLayout):
     index: int
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 class ObservationArrayLayout(TypedDict):
     axes: list[str]
     shape: list[int | None]
@@ -67,6 +73,8 @@ class ObservationArrayLayout(TypedDict):
     program_token_kinds: NotRequired[dict[int, int]]
     element: NotRequired[ObservationValueLayout]
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 class ObservationLimits:
     def __init__(
         self,
@@ -77,7 +85,7 @@ class ObservationLimits:
         actions: int = 512,
         events: int = 32,
         facts: int = 2048,
-        relations: int = 256,
+        relations: int = 1024,
         effects: int = 128,
         effect_details: int = 4096,
         effect_members: int = 2048,
@@ -116,6 +124,8 @@ class ObservationLimits:
     def decision_members(self) -> int: ...
     def as_dict(self) -> dict[str, int]: ...
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 class ObservationLayout:
     def __init__(
         self,
@@ -159,6 +169,8 @@ class ObservationLayout:
     @property
     def dtypes(self) -> dict[str, str]: ...
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 def observation_layout(
     *,
     policy_history: bool = False,
@@ -238,6 +250,8 @@ def catalog_tokens() -> CatalogTokens:
 def runtime_tokens() -> list[tuple[int, str, int]]:
     """Runtime program symbols as (kind, name, value), including record aliases."""
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 def decision_memory_names() -> list[tuple[str, int]]:
     """Decision-memory names and their stable hashes in the token namespace."""
 
@@ -254,6 +268,8 @@ def catalog_token_renames() -> tuple[
 ]:
     """Historical catalog tokens and record names with their optional successors."""
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 def record_vocabulary() -> list[tuple[str, str, int, int | None, int | None]]:
     """Names hashed by fact and shared-effect encoders, as
     `(namespace, name, value, token_kind, token_value)`.
@@ -452,6 +468,7 @@ class Env:
     def public_schedule_json(self) -> str: ...
     def permanent_details_json(self, viewer: int) -> str: ...
     def decision_context_json(self, viewer: int) -> str: ...
+    def _decision_board(self, viewer: int) -> Observation: ...
     def decision_offer_subjects_json(self, viewer: int) -> str: ...
     def enable_presentation(self) -> None: ...
     def presentation_facts_json(self, viewer: int) -> str: ...
@@ -595,6 +612,8 @@ class HandSnapshot:
     @property
     def cards(self) -> dict[str, int]: ...
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 class ObservationRead:
     """Identity of a viewer-safe encoded row at one native seat's read boundary."""
 
@@ -620,16 +639,24 @@ class RolloutPool:
     def hero_index(self) -> int: ...
     def acting_players(self) -> list[int]: ...
     def root_actions(self) -> list[int]: ...
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    # Deprecated: v11 flat policy input, removed in 0.4.0.
     def set_observation_layout(
         self, layout: ObservationLayout, action_overflow: str = "error"
     ) -> None: ...
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    # Deprecated: v11 flat policy input, removed in 0.4.0.
     def encode_active_batch(self) -> tuple[list[int], ObservationBatch]: ...
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    # Deprecated: v11 flat policy input, removed in 0.4.0.
     def step_active_batch(
         self, actions: Sequence[int]
     ) -> tuple[list[int], ObservationBatch]: ...
     def finish_random(self) -> int: ...
     def scores(self) -> tuple[list[float], int, int]: ...
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 class ObservationBatch:
     """Immutable v11 values and native-endian int32 offsets, grouped by observation."""
     @property
@@ -708,19 +735,27 @@ class VectorEnv:
     def step(
         self, actions: List[int]
     ) -> List[Tuple[Observation, float, bool, bool, Dict[str, Any]]]: ...
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    # Deprecated: v11 flat policy input, removed in 0.4.0.
     def step_observation_batch(
         self,
         actions: Sequence[int],
         layout: ObservationLayout,
         action_overflow: str = "error",
     ) -> tuple[ObservationBatch, list[float], list[bool], list[bool]]: ...
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    # Deprecated: v11 flat policy input, removed in 0.4.0.
     def set_observation_layout(
         self,
         state: dict[str, np.ndarray],
         layout: ObservationLayout,
         action_overflow: str = "error",
     ) -> None: ...
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    # Deprecated: v11 flat policy input, removed in 0.4.0.
     def observation_rows(self) -> list[tuple[ObservationBatch, int]]: ...
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    # Deprecated: v11 flat policy input, removed in 0.4.0.
     def observations_for_players(
         self, players: Sequence[int | None]
     ) -> tuple[list[ObservationRead], ObservationBatch]: ...
@@ -761,10 +796,14 @@ class VectorEnv:
     ) -> list[SlotLoadResult]: ...
     def current_player_policies(self) -> list[tuple[str, str]]: ...
     def current_game_seeds(self) -> list[int]: ...
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    # Deprecated: v11 flat policy input, removed in 0.4.0.
     def decision_memory_cursors(self) -> list[list[list[int]]]:
         """Per-viewer record/detail/reference/member counts and tail revision."""
         ...
 
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    # Deprecated: v11 flat policy input, removed in 0.4.0.
     def decision_memory_counts(self) -> list[list[list[int]]]:
         """Per-stream, per-viewer counts; generations authorize prefix reuse."""
         ...
@@ -1143,6 +1182,8 @@ class Player:
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
+    # Additional upkeep steps still to come this turn (active player only).
+    additional_upkeep_steps: int
     # Additional end steps still to come this turn (active player only).
     additional_end_steps: int
     combat_mana: int
@@ -1188,6 +1229,7 @@ class PlayerTurnHistory:
     cards_left_graveyard: int
     cards_put_into_exile: int
     tokens_created: int
+    dilemmas_faced: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
     searched_library: bool
@@ -1230,6 +1272,7 @@ class CastPermission:
     foretold: bool
     flashback: bool
     follows_source_controller: bool
+    harmonize: bool
     on_adventure: bool
     prepared: bool
     face_down: bool
@@ -1295,6 +1338,7 @@ class Card:
     discarded_this_turn: bool
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
+    chosen_creature_type: Optional[str]
 
 class SideboardCard:
     candidate_id: int
@@ -1403,6 +1447,7 @@ class Permanent:
     hexproof_from: list[str]
     protection_from: list[str]
     abilities_lost: bool
+    remaining_activated_abilities: list[str]
     # Face down (CR 708.2); a face-up copy of a manifest is nameless, not face down.
     face_down: bool
     combat_damage_to_players: list[int]
@@ -1515,6 +1560,9 @@ class StackObject:
     # A spell cast with flashback (exiled as it leaves the stack).
     @property
     def flashback(self) -> bool: ...
+    # The creature type chosen as the spell was cast.
+    @property
+    def chosen_creature_type(self) -> Optional[str]: ...
 
 class EventData:
     event_type: EventTypeEnum
@@ -1658,11 +1706,15 @@ def policy_action_count(
     """
     ...
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 def encode_observation_batch(
     envs: Sequence[Env | Observation],
     layout: ObservationLayout,
     action_overflow: str = "error",
 ) -> ObservationBatch: ...
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+# Deprecated: v11 flat policy input, removed in 0.4.0.
 def unrepresentable_state(obs: Observation) -> str | None:
     """State in `obs` that no policy input version can represent, if any."""
     ...

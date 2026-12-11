@@ -1,4 +1,8 @@
-use crate::{cast_prepared_insets, support::game::Scenario};
+use crate::{
+    cast_prepared_insets,
+    support::game::{protection, Scenario},
+};
+use managym::state::card::SourceQuality;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permanent::Designation;
 use managym::state::permission::LeaveStack;
@@ -640,14 +644,12 @@ fn minus_x_loyalty_survives_target_selection_payment_and_resolution() {
                 .collect(),
                 effects: vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                        requirement: Box::new(TargetRequirement::up_to(1, TargetSpec::creature())),
                         effects: vec![Effect::return_to_hand(ObjectSelector::target(
                             TargetSpec::creature(),
                         ))],
                     },
-                    Effect::GainLife {
-                        amount: EffectValue::X,
-                    },
+                    Effect::gain_life(EffectValue::X),
                 ],
                 ..Default::default()
             });
@@ -1988,9 +1990,9 @@ fn cryomancer_copy_keeps_x_and_division_with_none_some_or_all_targets_changed() 
         assert_eq!(branch.action_space().kind, ActionSpaceKind::Priority);
         assert_eq!(branch.game().state.stack_objects.len(), 2);
         let copy = top_spell(&branch);
-        assert_eq!(copy.targets, targets);
+        assert_eq!(copy.answers.chosen, targets);
         assert_eq!(copy.x, 3);
-        assert_eq!(copy.target_divisions, [2, 1]);
+        assert_eq!(copy.answers.divisions, [2, 1]);
         resolve_top(&mut branch);
         assert_eq!((branch.life(0), branch.life(1)), life);
         assert_eq!(
@@ -2001,7 +2003,7 @@ fn cryomancer_copy_keeps_x_and_division_with_none_some_or_all_targets_changed() 
             damage
         );
 
-        assert_eq!(top_spell(&branch).targets, [opponent, creature]);
+        assert_eq!(top_spell(&branch).answers.chosen, [opponent, creature]);
         resolve_top(&mut branch);
         assert_eq!((branch.life(0), branch.life(1)), (life.0, life.1 - 2));
         assert_eq!(
@@ -2040,7 +2042,7 @@ fn cryomancer_copy_keeps_an_illegal_target_when_there_is_no_legal_replacement() 
 
     resolve_top(&mut s);
     assert_eq!(s.game().state.stack_objects.len(), 2);
-    assert_eq!(top_spell(&s).targets, [target]);
+    assert_eq!(top_spell(&s).answers.chosen, [target]);
     resolve_top(&mut s);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     resolve_top(&mut s);
@@ -5452,7 +5454,7 @@ fn omnipresence_returns_priority_to_the_active_player_and_keeps_spell_timing() {
     s.pass_priority();
     assert!(castable(&mut s, removal));
     cast_card(&mut s, removal);
-    assert_eq!(top_spell(&s).targets, [Target::Permanent(presence)]);
+    assert_eq!(top_spell(&s).answers.chosen, [Target::Permanent(presence)]);
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, presence_card), Some(ZoneType::Graveyard));
     s.assert_life(1, 20);
@@ -6214,7 +6216,7 @@ fn samut_allows_a_trigger_to_choose_targets_and_resolve_over_split_second() {
     assert!(s.choose_target(Target::Permanent(bear)));
     assert!(matches!(s.game().state.stack_objects.as_slice(),
         [StackObject::Spell(_), StackObject::TriggeredAbility(trigger)]
-        if trigger.targets == [Target::Permanent(bear)]));
+        if trigger.answers.chosen == [Target::Permanent(bear)]));
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert!(
@@ -9876,10 +9878,7 @@ fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage()
         },
         flow::turn::StepKind,
         state::{
-            effect::{EffectDuration, Modification},
-            game_object::PlayerId,
-            permanent::CounterKind,
-            zone::ZoneType,
+            effect::EffectDuration, game_object::PlayerId, permanent::CounterKind, zone::ZoneType,
         },
     };
 
@@ -9912,7 +9911,7 @@ fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage()
     player_effect(
         &mut prevented,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     activate(&mut prevented, warden, 0);
@@ -9993,12 +9992,7 @@ fn ruric_thar_magecrusher_loses_hexproof_only_after_committed_combat_damage() {
     };
     use managym::{
         flow::turn::StepKind,
-        state::{
-            card::Keyword,
-            effect::{EffectDuration, Modification},
-            target::Target,
-            zone::ZoneType,
-        },
+        state::{card::Keyword, effect::EffectDuration, target::Target, zone::ZoneType},
     };
 
     let name = "Ruric Thar, Magecrusher";
@@ -10018,7 +10012,7 @@ fn ruric_thar_magecrusher_loses_hexproof_only_after_committed_combat_damage() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_step(StepKind::DeclareAttackers);

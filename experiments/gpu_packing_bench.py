@@ -530,7 +530,7 @@ def _slot_worker(
             threads=threads,
             rows=arm.rows,
         )
-        sp = tla_trophy.settings(cfg)
+        sp = tla_trophy.settings(cfg, scene=None)
         sp = sp.model_copy(
             update={
                 "transitions": arm.transitions,
@@ -860,7 +860,7 @@ def run_suite(
         "provider": provider,
         "label": label or f"{provider}-{suite}",
         "suite": suite,
-        "recipe": tla_trophy.RECIPE_VERSION,
+        "recipe": "tla-v3",
         "hardware": hw,
         "arms": results,
     }

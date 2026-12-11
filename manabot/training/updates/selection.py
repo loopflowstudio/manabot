@@ -351,6 +351,7 @@ def value_scale(
 class UpdateDiagnostics(TypedDict, total=False):
     """Per-iteration measurements, logged once as the update's Etude metrics."""
 
+    cohort: dict[str, dict[str, float | int]]
     decision_memory: dict[str, float]
     adaptive: AdaptiveDiagnostics
 

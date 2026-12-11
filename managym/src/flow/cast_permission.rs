@@ -186,7 +186,10 @@ impl PlayPermission<'_> {
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
-            PlayCost::Mana(cost) | PlayCost::Sneak(Some(cost)) => Some(cost.clone()),
+            PlayCost::Mana(cost)
+            | PlayCost::Miracle(cost)
+            | PlayCost::Sneak(Some(cost))
+            | PlayCost::BeamMeUp(cost) => Some(cost.clone()),
             PlayCost::Sneak(None) => spell.sneak_cost().cloned(),
             PlayCost::WaterbendManaValue => {
                 if let Self::Grant(grant) = self {
@@ -239,7 +242,7 @@ fn static_play_code(play: &StaticPlay) -> u8 {
             }
         }
         PlayScope::ExiledWithCounter { .. } => 8,
-        PlayScope::ExiledWithSource | PlayScope::Zone { .. } => 12,
+        PlayScope::ExiledWithSource { .. } | PlayScope::Zone { .. } => 12,
     }
 }
 
@@ -823,8 +826,25 @@ impl Game {
         let linked = rules
             .play_permissions
             .iter()
-            .filter(|entry| entry.ability.from == PlayScope::ExiledWithSource)
-            .flat_map(|entry| self.state.exiled_with(self.linked_to_printed(entry.source)));
+            .filter_map(|entry| match entry.ability.from {
+                PlayScope::ExiledWithSource { owner, this_turn } => Some((entry, owner, this_turn)),
+                _ => None,
+            })
+            .flat_map(move |(entry, owner, this_turn)| {
+                let source = self.linked_to_printed(entry.source);
+                let turn = self.state.turn.turn_number;
+                self.state
+                    .exile_links
+                    .iter()
+                    .filter(move |link| {
+                        link.linked_source() == source
+                            && (!this_turn || link.turn == turn)
+                            && self.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
+                            && owner
+                                .includes(entry.controller, self.state[link.exiled_object].owner)
+                    })
+                    .map(|link| link.exiled_object)
+            });
         let marked_play = rules
             .play_permissions
             .iter()
@@ -856,6 +876,20 @@ impl Game {
             .filter(move |object| {
                 marked_play && self.state.zones.zone_of(*object) == Some(ZoneType::Exile)
             });
+        // "You may cast this card from exile": the card's own static works
+        // while it lies face up there (CR 113.6b, 406.3).
+        let own = self
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, player)
+            .iter()
+            .copied()
+            .filter(move |object| {
+                !self.is_face_down_in_exile(*object)
+                    && self.state[*object]
+                        .play_permissions()
+                        .any(|play| play.from == PlayScope::ThisCard(ZoneType::Exile))
+            });
         self.state
             .cast_permissions
             .grants
@@ -868,6 +902,7 @@ impl Game {
             .chain(marked)
             .chain(linked)
             .chain(exile)
+            .chain(own)
             .filter(move |object| seen.insert(*object))
     }
 }
@@ -919,12 +954,26 @@ mod tests {
                             | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
+                        (
+                            PlayScope::Zone {
+                                zone: ZoneType::Graveyard,
+                                ..
+                            },
+                            None,
+                            PlayLimit::OnceEachTurn,
+                        ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
-                            None | Some(PlayKeyword::Mayhem),
+                            None
+                            | Some(
+                                PlayKeyword::Mayhem
+                                | PlayKeyword::Harmonize
+                                | PlayKeyword::BeamMeUp,
+                            ),
                             PlayLimit::Unlimited,
                         ) => 9,
+                        (PlayScope::ThisCard(ZoneType::Exile), None, PlayLimit::Unlimited) => 9,
                         (
                             PlayScope::ThisCard(ZoneType::Hand | ZoneType::Graveyard),
                             Some(PlayKeyword::Warp),
@@ -936,7 +985,7 @@ mod tests {
                             _,
                         ) => 10,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::OnceEachTurn) => 11,
-                        (PlayScope::ExiledWithSource, None, PlayLimit::OnceEachTurn) => 12,
+                        (PlayScope::ExiledWithSource { .. }, None, _) => 12,
                         shape => panic!("unclassified play permission on {}: {shape:?}", face.name),
                     };
                     assert_eq!(code, expected, "{}", face.name);

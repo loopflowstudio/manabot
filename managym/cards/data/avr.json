@@ -1,5 +1,77 @@
 [
   {
+    "key": "avr.craterhoof_behemoth",
+    "scryfall_id": "a249be17-73ed-4108-89c0-f7e87939beb8",
+    "name": "Craterhoof Behemoth",
+    "mana_cost": "{5}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["trample"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control."
+  },
+  {
     "key": "avr.driver_of_the_dead",
     "scryfall_id": "56113cde-4210-46be-bd53-8966c36ef2a3",
     "name": "Driver of the Dead",

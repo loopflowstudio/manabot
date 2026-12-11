@@ -37,7 +37,7 @@ pub(crate) use card_keys::CardKeys;
 /// Increment this when changing the encoding of existing state values or the
 /// digest algorithm. Adding or removing state can keep the version when the
 /// encoding is byte-identical for states that do not use that state.
-pub const MATCH_STATE_HASH_VERSION: u32 = 59;
+pub const MATCH_STATE_HASH_VERSION: u32 = 60;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -147,6 +147,10 @@ struct CanonicalTurn<'a> {
     additional_combats: &'a [crate::flow::turn::AdditionalCombat],
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     additional_end_steps: u32,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    additional_upkeep_steps: u32,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    in_additional_upkeep: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -207,6 +211,8 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             resume_with: turn.resume_with,
             additional_combats: &turn.additional_combats,
             additional_end_steps: turn.additional_end_steps,
+            additional_upkeep_steps: turn.additional_upkeep_steps,
+            in_additional_upkeep: turn.in_additional_upkeep,
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
             combat_followed_by_main: turn.combat_followed_by_main,
             extra_main_resume: turn.extra_main_resume,

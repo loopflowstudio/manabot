@@ -1,6 +1,7 @@
 /** The effective facts on one permanent. The board fits their short labels;
  * Inspect and the card's accessible name keep every fact and its provenance. */
-import type { CardFace } from '$lib/card-faces.svelte';
+import { costSymbols, type CardFace } from '$lib/card-faces.svelte';
+import { manaRuns } from '$lib/mana';
 import type { PermanentRestriction, PermanentState } from '$lib/types';
 import { counterTerm, effectLabel, labelText, sourceQuality } from './inspect';
 
@@ -29,6 +30,8 @@ const restrictions: Record<Exclude<PermanentRestriction, 'min_blockers'>, string
   cant_attack: "Can't attack",
   cant_become_untapped: "Can't become untapped",
   cant_have_counters_put_on_it: "Can't have counters put on it",
+  cant_be_sacrificed: "Can't be sacrificed",
+  cant_be_beamed_up: "Can't be beamed up",
 };
 
 const shortStatuses: Record<string, string> = {
@@ -37,6 +40,7 @@ const shortStatuses: Record<string, string> = {
   [restrictions.doesnt_untap]: 'No untap',
   [restrictions.cant_become_untapped]: 'No untap',
   [restrictions.cant_have_counters_put_on_it]: 'No counters',
+  [restrictions.cant_be_sacrificed]: 'No sacrifice',
 };
 
 const recordStatuses: Record<string, string> = {
@@ -45,11 +49,14 @@ const recordStatuses: Record<string, string> = {
   DoesntUntap: restrictions.doesnt_untap,
   CantBecomeUntapped: restrictions.cant_become_untapped,
   CantHaveCountersPutOnIt: restrictions.cant_have_counters_put_on_it,
+  CantBeSacrificed: restrictions.cant_be_sacrificed,
+  CantBeBeamedUp: restrictions.cant_be_beamed_up,
   Saddled: 'Saddled',
   Harnessed: 'Harnessed',
   Suspected: 'Suspected',
   CantActivateAbilities: "Can't activate abilities",
   MustBeBlockedByAllAble: 'Must be blocked by all able',
+  // Recorded by engines before player protection became a granted static.
   ProtectionFromEverything: 'Protection from everything',
   ProtectionFromOpponents: 'Protection from opponents',
   DoubleDamageReceived: 'Double damage received',
@@ -98,11 +105,12 @@ function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
     : []);
   // Prowess instances stack. Combine only instances with the same provenance.
   const prowess = new Map<string | undefined, { badge: Badge; count: number }>();
-  for (const trigger of triggers) {
+  for (const trigger of [...triggers, ...(p.remaining_activated_abilities ?? [])]) {
     const source = trigger.granted ? trigger.source ?? fromRecord(trigger.effect_timestamp) : undefined;
     const badge: Badge = { label: trigger.label, kind: 'ability', source, granted: trigger.granted, printed: !trigger.granted };
     if (badge.label.startsWith('Firebending ')) badge.shortLabel = badge.label.replace('Firebending', 'Firebend');
     if (badge.label.startsWith('Ward—')) badge.shortLabel = 'Ward';
+    if (badge.label.startsWith('{T}: Add ')) badge.shortLabel = badge.label.slice('{T}: '.length);
     if (trigger.label === 'Prowess') {
       const group = prowess.get(source);
       if (group) {
@@ -279,6 +287,9 @@ let canvas: CanvasRenderingContext2D | null = null;
 export function chipWidth(text: string, font: string): number {
   if (typeof CanvasRenderingContext2D !== 'undefined') canvas ??= document.createElement('canvas').getContext('2d');
   if (canvas) canvas.font = font;
-  const ink = canvas ? canvas.measureText(text).width : text.length * 10;
+  // Braced symbols draw as 11px pips, 1.32px apart (BoardCard, Pips).
+  const ink = manaRuns(text).reduce((total, run) => total + (run.mana
+    ? costSymbols(run.text).length * 12.32 - 1.32
+    : canvas ? canvas.measureText(run.text).width : run.text.length * 10), 0);
   return Math.ceil(ink) + 10; // 4px padding on each side plus 2px of slack
 }

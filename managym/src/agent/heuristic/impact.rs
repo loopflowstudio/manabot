@@ -10,9 +10,9 @@ use super::{
 use crate::{
     agent::{
         action::ActionType as Action,
-        continuation::ContinuationFrame,
         observation::{CharacteristicsData, PermanentData, StackObjectData, StackObjectKindData},
     },
+    decision_view::DecisionProgram,
     flow::turn::StepKind,
     state::{
         ability::{
@@ -140,7 +140,7 @@ impl EffectContext<'_, '_> {
 
     fn damage(&self, damage: &Damage) -> i32 {
         damage.amount(
-            self.board.raw.agent.graveyard_lessons,
+            self.board.agent.graveyard_lessons,
             if damage.creatures != 0 {
                 self.board.creatures(true).count() as i32
             } else {
@@ -156,13 +156,13 @@ impl EffectContext<'_, '_> {
     }
 
     fn lethal(&self, effects: &Effects) -> bool {
-        effects.parts().map(|e| self.face_damage(e)).sum::<i32>() >= self.board.raw.opponent.life
+        effects.parts().map(|e| self.face_damage(e)).sum::<i32>() >= self.board.opponent.life
     }
 
     fn face_damage(&self, effects: &Effects) -> i32 {
         self.damage(&effects.burn)
             + if effects.target(0).is_some_and(TargetSpec::accepts_players)
-                && !self.board.raw.opponent.hexproof
+                && !self.board.opponent.hexproof
             {
                 self.damage(&effects.damage)
             } else {
@@ -172,7 +172,7 @@ impl EffectContext<'_, '_> {
 
     pub(super) fn playable_now(&self, effects: &Effects) -> bool {
         self.board.main_phase()
-            || self.board.raw.turn.step == StepKind::End
+            || self.board.turn.step == StepKind::End
             || self.lethal(effects)
             || self.board.in_combat() && self.combat_play(effects)
     }
@@ -182,7 +182,7 @@ impl EffectContext<'_, '_> {
             e.polarity == Polarity::Harmful
                 || e.self_pump
                 || e.pump.present()
-                || e.tokens > 0.0 && self.board.raw.turn.step == StepKind::DeclareAttackers
+                || e.tokens > 0.0 && self.board.turn.step == StepKind::DeclareAttackers
         }) || effects.modes.iter().any(|mode| self.combat_play(mode))
     }
 
@@ -201,13 +201,12 @@ impl EffectContext<'_, '_> {
     }
 
     fn response_part(&self, effects: &Effects, stack: &StackObjectData) -> f32 {
-        if effects.counter && stack.controller_id != self.board.raw.agent.id {
+        if effects.counter && stack.controller_id != self.board.agent.id {
             return self
                 .stack_target(effects, effects.target(0), stack)
                 .max(0.0);
         }
-        if stack.controller_id == self.board.raw.agent.id
-            || !(effects.pump.present() || effects.untap)
+        if stack.controller_id == self.board.agent.id || !(effects.pump.present() || effects.untap)
         {
             return 0.0;
         }
@@ -219,7 +218,7 @@ impl EffectContext<'_, '_> {
             .filter(|p| {
                 effects
                     .target(0)
-                    .is_none_or(|spec| accepts(spec, p, self.board.raw.agent.id))
+                    .is_none_or(|spec| accepts(spec, p, self.board.agent.id))
             })
             .map(|p| self.rescue(effects, p, stack))
             .fold(0.0, f32::max)
@@ -237,12 +236,11 @@ impl EffectContext<'_, '_> {
         // Otherwise the boost must actually keep the creature alive.
         let definition = if stack.kind == StackObjectKindData::TriggeredAbility {
             self.board
-                .raw
                 .stack_objects
                 .iter()
-                .zip(&self.board.raw.continuation)
+                .zip(&self.board.pending.stack)
                 .find(|(entry, _)| entry.stack_object_id == stack.stack_object_id)
-                .and_then(|(_, frame)| frame.ability_definition())
+                .and_then(|(_, program)| program.ability_definition())
                 .unwrap_or(stack.source_card_registry_key)
         } else {
             stack.source_card_registry_key
@@ -273,7 +271,7 @@ impl EffectContext<'_, '_> {
                         return false;
                     }
                     let damage = e.damage.amount(
-                        self.board.raw.opponent.graveyard_lessons,
+                        self.board.opponent.graveyard_lessons,
                         self.board.creatures(false).count() as i32,
                         self.board
                             .permanents(false)
@@ -335,7 +333,7 @@ impl EffectContext<'_, '_> {
         } else {
             0.0
         };
-        let face_value = value::life_loss(board.raw.opponent.life, face);
+        let face_value = value::life_loss(board.opponent.life, face);
         let base = setup
             + filter_payoff
             + face_value
@@ -346,15 +344,9 @@ impl EffectContext<'_, '_> {
                     1.30
                 }
             + (effects.tokens + effects.tokens_per_x * self.x as f32) * 1.85
-            + (effects.life
-                * if board.raw.agent.life <= 6 {
-                    0.40
-                } else {
-                    0.12
-                });
+            + (effects.life * if board.agent.life <= 6 { 0.40 } else { 0.12 });
         if effects.counter {
             return board
-                .raw
                 .stack_objects
                 .iter()
                 .map(|stack| self.stack_target(effects, effects.target(0), stack))
@@ -429,10 +421,10 @@ impl EffectContext<'_, '_> {
                 .permanents(beneficial)
                 .iter()
                 .filter(|p| {
-                    accepts(spec, p, board.raw.agent.id)
+                    accepts(spec, p, board.agent.id)
                         && (beneficial
                             || (!p.keywords.has(Keyword::Hexproof)
-                                && p.ward_life < board.raw.agent.life))
+                                && p.ward_life < board.agent.life))
                 })
                 .map(|p| {
                     if beneficial {
@@ -443,11 +435,11 @@ impl EffectContext<'_, '_> {
                 })
                 .fold(f32::NEG_INFINITY, f32::max);
             let graveyard = if spec.accepts_zone(ZoneType::Graveyard) {
-                let you = PlayerId(board.raw.agent.id as usize);
+                let you = PlayerId(board.agent.id as usize);
                 let cards = if spec.graveyard_predicates(you, you).next().is_some() {
-                    &board.raw.agent_cards
+                    &board.agent_cards
                 } else {
-                    &board.raw.opponent_cards
+                    &board.opponent_cards
                 };
                 cards
                     .iter()
@@ -482,7 +474,7 @@ impl EffectContext<'_, '_> {
         let harmful = effects.polarity == Polarity::Harmful
             || effects.damage.present()
             || effects.removal.is_some();
-        let you = PlayerId(board.raw.agent.id as usize);
+        let you = PlayerId(board.agent.id as usize);
         [true, false]
             .into_iter()
             .filter(|&own| match sweep.controller {
@@ -522,10 +514,10 @@ impl EffectContext<'_, '_> {
         let a = activation.printed;
         let effects = &activation.effects;
         let board = self.board;
-        if let Some(s) = board.raw.stack_objects.first() {
+        if let Some(s) = board.stack_objects.first() {
             let response = self.response(effects, s);
             let source_threatened = self.source.is_some_and(|p| {
-                s.controller_id != board.raw.agent.id
+                s.controller_id != board.agent.id
                     && s.targets
                         .iter()
                         .any(|target| target.permanent_id == Some(p.id))
@@ -539,7 +531,7 @@ impl EffectContext<'_, '_> {
         let mut impact = self.impact(effects);
         if effects.parts().any(|e| e.fetch)
             && self.source.is_some_and(|p| p.card_types.is_land)
-            && matches!(board.raw.turn.step, StepKind::Main | StepKind::End)
+            && matches!(board.turn.step, StepKind::Main | StepKind::End)
         {
             return 6.0;
         }
@@ -557,10 +549,10 @@ impl EffectContext<'_, '_> {
             };
             let taking_turn = board.own_turn();
             if taking_turn
-                && (board.raw.turn.step != StepKind::BeginningOfCombat
+                && (board.turn.step != StepKind::BeginningOfCombat
                     || vehicle.entered_this_turn && !vehicle.keywords.has(Keyword::Haste))
                 || !taking_turn
-                    && (board.raw.turn.step != StepKind::DeclareAttackers
+                    && (board.turn.step != StepKind::DeclareAttackers
                         || !board.creatures(false).any(|p| p.attacking))
             {
                 return 0.0;
@@ -625,7 +617,7 @@ impl EffectContext<'_, '_> {
             impact -= 1.25;
         }
         if a.life_cost() > 0 {
-            impact -= value::life_loss(board.raw.agent.life, a.life_cost() as i32);
+            impact -= value::life_loss(board.agent.life, a.life_cost() as i32);
         }
         if !self.playable_now(effects) {
             return 0.0;
@@ -662,7 +654,7 @@ impl EffectContext<'_, '_> {
                 && !p.keywords.has(Keyword::Indestructible)
             || matches!(effects.removal, Some(Removal::Exile));
         let live = matches!(
-            board.raw.turn.step,
+            board.turn.step,
             StepKind::DeclareAttackers
                 | StepKind::DeclareBlockers
                 | StepKind::FirstStrikeCombatDamage
@@ -726,7 +718,7 @@ impl EffectContext<'_, '_> {
         let tempo = if clears_lane
             && board.own_turn()
             && matches!(
-                board.raw.turn.step,
+                board.turn.step,
                 StepKind::Main | StepKind::BeginningOfCombat
             ) {
             combat::blocker_relief(board, p)
@@ -735,7 +727,7 @@ impl EffectContext<'_, '_> {
         };
         // The option is worth keeping when it removes only a small body.
         let scarcity =
-            if kills && p.power < 3 && board.raw.agent.life > 7 && tempo <= 0.0 && combat <= 0.0 {
+            if kills && p.power < 3 && board.agent.life > 7 && tempo <= 0.0 && combat <= 0.0 {
                 1.5
             } else {
                 0.0
@@ -760,7 +752,7 @@ impl EffectContext<'_, '_> {
         }
         let lasting = effects.lasting || effects.attach;
         let live = matches!(
-            board.raw.turn.step,
+            board.turn.step,
             StepKind::DeclareBlockers | StepKind::FirstStrikeCombatDamage
         );
         let mut gain = if live {
@@ -773,7 +765,7 @@ impl EffectContext<'_, '_> {
             if !p.tapped
                 && !p.is_summoning_sick
                 && board.own_turn()
-                && board.raw.turn.step == StepKind::Main
+                && board.turn.step == StepKind::Main
             {
                 gain += 0.65;
             }
@@ -782,17 +774,16 @@ impl EffectContext<'_, '_> {
             && p.tapped
             && !board.own_turn()
             && matches!(
-                board.raw.turn.step,
+                board.turn.step,
                 StepKind::BeginningOfCombat | StepKind::DeclareAttackers
             )
         {
             gain += 0.45 * value::permanent(p);
         }
         if let Some(top) = board
-            .raw
             .stack_objects
             .first()
-            .filter(|s| s.controller_id != board.raw.agent.id)
+            .filter(|s| s.controller_id != board.agent.id)
         {
             gain += self.rescue(effects, p, top);
         }
@@ -810,7 +801,7 @@ impl EffectContext<'_, '_> {
                     if clause.sole_zone_owner_predicate(ZoneType::Graveyard)
                         .is_some_and(|(owner, predicate)| owner == Actor::You && predicate.is_default())) =>
             {
-                self.board.raw.agent.zone_counts[ZoneType::Graveyard as usize]
+                self.board.agent.zone_counts[ZoneType::Graveyard as usize]
             }
             _ => self.x,
         }
@@ -822,8 +813,8 @@ impl EffectContext<'_, '_> {
         spec: Option<&TargetSpec>,
         stack: &StackObjectData,
     ) -> f32 {
-        if stack.controller_id == self.board.raw.agent.id
-            || !accepts_stack(spec, stack, self.board.raw.agent.id)
+        if stack.controller_id == self.board.agent.id
+            || !accepts_stack(spec, stack, self.board.agent.id)
             || effects
                 .counter_tax(self.counter_tax_x(effects))
                 .is_some_and(|tax| Mana::visible(self.board, false).total >= tax)
@@ -840,16 +831,16 @@ impl EffectContext<'_, '_> {
         &self,
         effects: &Effects,
         id: i32,
-        frame: Option<&ContinuationFrame>,
+        frame: Option<&DecisionProgram>,
     ) -> f32 {
         let board = self.board;
         let active = frame.and_then(|f| f.active_clause).unwrap_or(0);
         // For a multi-mode spell, the announced target clauses are the
         // concatenation of the chosen bullets' clauses in printed order.
         let selected = frame
-            .filter(|f| !effects.modes.is_empty() && !f.effect_execution.is_empty())
+            .filter(|_| !effects.modes.is_empty())
             .into_iter()
-            .flat_map(crate::agent::effect_execution::chosen_spell_modes)
+            .flat_map(|f| f.chosen_modes.iter().copied())
             .filter_map(|index| effects.modes.get(index))
             .flat_map(|mode| &mode.clauses)
             .nth(active);
@@ -864,15 +855,15 @@ impl EffectContext<'_, '_> {
         };
         let permanent = board.permanent(id);
         let object = board.object(id);
-        let player = if id == board.raw.agent.id {
+        let player = if id == board.agent.id {
             Some(true)
-        } else if id == board.raw.opponent.id {
+        } else if id == board.opponent.id {
             Some(false)
         } else {
             None
         };
         if spec.is_some_and(|spec| {
-            let you = PlayerId(board.raw.agent.id as usize);
+            let you = PlayerId(board.agent.id as usize);
             if let Some(p) = permanent {
                 p.keywords.has(Keyword::Shroud)
                     || spec.permanent_clause().is_none_or(|clause| {
@@ -899,7 +890,6 @@ impl EffectContext<'_, '_> {
         }
         if effects.counter {
             return board
-                .raw
                 .stack_objects
                 .iter()
                 .find(|s| s.stack_object_id == id)
@@ -960,8 +950,8 @@ impl EffectContext<'_, '_> {
                 && matches!(effects.removal, Some(Removal::Airbend))
             {
                 // Own cards can be worth recasting to escape removal or reuse an ETB.
-                let threatened = board.raw.stack_objects.iter().any(|s| {
-                    s.controller_id != board.raw.agent.id
+                let threatened = board.stack_objects.iter().any(|s| {
+                    s.controller_id != board.agent.id
                         && s.targets.iter().any(|t| t.permanent_id == Some(p.id))
                 });
                 return if p.is_token {
@@ -983,7 +973,7 @@ impl EffectContext<'_, '_> {
             };
         }
         if let Some(c) = object {
-            let own = c.owner_id == board.raw.agent.id;
+            let own = c.owner_id == board.agent.id;
             return match (polarity, own) {
                 (Polarity::Beneficial, true) | (Polarity::Harmful, false) => {
                     value::card(c.characteristics, c.registry_key)
@@ -992,19 +982,14 @@ impl EffectContext<'_, '_> {
                 _ => -10.0,
             };
         }
-        if let Some(s) = board
-            .raw
-            .stack_objects
-            .iter()
-            .find(|s| s.stack_object_id == id)
-        {
+        if let Some(s) = board.stack_objects.iter().find(|s| s.stack_object_id == id) {
             return self.stack_target(effects, spec, s);
         }
         if let Some(own) = player {
             match (polarity, own) {
                 (Polarity::Beneficial, true) => return 1.0,
                 (Polarity::Harmful, false) => {
-                    return value::life_loss(board.raw.opponent.life, self.damage(&effects.damage))
+                    return value::life_loss(board.opponent.life, self.damage(&effects.damage))
                 }
                 (Polarity::Beneficial, false) | (Polarity::Harmful, true) => return -10.0,
                 _ => (),
@@ -1069,18 +1054,17 @@ pub(super) fn uncertain_target(board: &Board<'_>, id: i32, known_side: bool) -> 
         return 1.0;
     }
     if let Some(c) = board.object(id) {
-        return if c.owner_id == board.raw.agent.id {
+        return if c.owner_id == board.agent.id {
             -1.0
         } else {
             1.0
         };
     }
-    if id == board.raw.opponent.id
+    if id == board.opponent.id
         || board
-            .raw
             .stack_objects
             .iter()
-            .any(|s| s.stack_object_id == id && s.controller_id != board.raw.agent.id)
+            .any(|s| s.stack_object_id == id && s.controller_id != board.agent.id)
     {
         1.0
     } else {
@@ -1198,10 +1182,12 @@ fn observed_predicate_atoms(
         max_power,
         min_mana_value,
         max_mana_value,
+        max_power_plus_toughness,
     } = rule;
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
         || *modified
+        || max_power_plus_toughness.is_some()
         || *attacking_alone
         || source_relation.is_some()
         || subtype.is_some()

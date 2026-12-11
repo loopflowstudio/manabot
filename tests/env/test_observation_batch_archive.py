@@ -38,6 +38,8 @@ def batch() -> managym.ObservationBatch:
             decision_references=128,
             decision_reference_details=2048,
             decision_members=512,
+            # Schema identities include capacities; historical writers had 256.
+            relations=256,
         ),
     )
     return managym.encode_observation_batch(

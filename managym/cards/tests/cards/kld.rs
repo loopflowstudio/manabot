@@ -1495,3 +1495,60 @@ fn gearseeker_serpent_locks_its_cost_before_paying_and_cannot_unblock() {
         player: PlayerId(0),
     };
 }
+
+/// 2016-09-20 rulings: the upkeep trigger checks for three artifacts when it
+/// would trigger and again as it resolves.
+#[test]
+fn inventors_fair_checks_artifacts_twice_for_life() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::card_of,
+        play::settle,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    for (artifacts, removed, life) in [(2, false, 20), (3, false, 21), (3, true, 20)] {
+        let mut s = five_color_setup(&["Inventors' Fair", "Sol Ring"]);
+        s.force_permanent_on_battlefield(1, "Inventors' Fair");
+        let rings: Vec<_> = (0..artifacts)
+            .map(|_| s.force_permanent_on_battlefield(1, "Sol Ring"))
+            .collect();
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(!s.game().state.stack_objects.is_empty(), artifacts == 3);
+        if removed {
+            let ring = card_of(&s, rings[0]);
+            move_card(&mut s, ring, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        s.assert_life(1, life);
+    }
+}
+
+/// 2016-09-20 ruling: the search ability counts artifacts only as it is
+/// activated.
+#[test]
+fn inventors_fair_searches_even_if_artifacts_leave() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, library_card, now, zone_of},
+        play::{activate, offers_ability, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Inventors' Fair", "Sol Ring"]);
+    let fair = s.force_permanent_on_battlefield(0, "Inventors' Fair");
+    let rings = [0, 1, 2].map(|_| s.force_permanent_on_battlefield(0, "Sol Ring"));
+    let found = library_card(&s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "4");
+    assert!(offers_ability(&mut s, fair, 0));
+    activate(&mut s, fair, 0);
+    spend_colorless(&mut s);
+    for ring in rings {
+        let ring = card_of(&s, ring);
+        move_card(&mut s, ring, ZoneType::Graveyard);
+    }
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, found)), Some(ZoneType::Hand));
+}

@@ -186,7 +186,8 @@ def _inspect_cached(
 def checkpoint_search_incompatibility(checkpoint: Mapping[str, object]) -> str | None:
     """Explain baseline search admission from the same declared capabilities."""
     if checkpoint.get("policy_input") == "scene":
-        return "Search does not support Scene checkpoints."
+        # The Scene reader refuses belief inputs and other critics outright.
+        return None
     hypers = checkpoint.get("hypers")
     agent = hypers.get("agent_hypers") if isinstance(hypers, Mapping) else None
     if not isinstance(agent, Mapping):

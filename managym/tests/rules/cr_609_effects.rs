@@ -97,7 +97,7 @@ fn player_counter_placements_bind_results_and_skip_empty_instructions() {
     let mut s = five_color_setup(&["Day of Judgment"]);
     let spell = move_to_hand(&mut s, "Day of Judgment");
     let gain_if_counters_put = |amount| Effect::If {
-        condition: Condition::CountersPut,
+        condition: Box::new(Condition::CountersPut),
         then: vec![Effect::gain_life(amount)],
         otherwise: vec![],
     };
@@ -193,7 +193,7 @@ fn players_selector_for_opponent_restricts_controls_and_discards() {
             Effect::until_end_of_turn(opponent.clone(), Modification::CantGainLife),
             Effect::ForPlayer {
                 player: PlayerSelector::EachPlayer,
-                effects: vec![Effect::GainLife { amount: 1.into() }],
+                effects: vec![Effect::gain_life(1)],
             },
             Effect::ControlPlayer {
                 player: PlayerSelector::EachOpponent,
@@ -240,7 +240,7 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
                 who: PlayerSelector::TriggeringPlayer,
                 count: 1.into(),
             },
-            Effect::GainLife { amount: 1.into() },
+            Effect::gain_life(1),
         ],
     );
     assert_eq!((s.life(0), s.life(1)), (21, 20));
@@ -265,7 +265,7 @@ fn single_player_verbs_do_nothing_unless_the_selector_names_one_player() {
                 },
                 Effect::RevealHandDiscardChosen {
                     player,
-                    predicate: CardPredicate::nonland(),
+                    predicate: Box::new(CardPredicate::nonland()),
                     optional: false,
                 },
             ],
@@ -286,11 +286,12 @@ fn each_player_chooses_over_no_players_does_nothing() {
             own: true,
             starting_with_you: false,
             chooser: PlayerSelector::TriggeringPlayer,
+            by_you: false,
             per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: None,
-            effects: vec![Effect::GainLife { amount: 5.into() }],
+            effects: vec![Effect::gain_life(5)],
         }],
     );
     assert_eq!((s.life(0), s.life(1)), (20, 20));
@@ -326,6 +327,7 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
                 own: true,
                 starting_with_you: false,
                 chooser: PlayerSelector::EachPlayer,
+                by_you: false,
                 per_chooser: false,
                 min: 2.into(),
                 max: Some(2.into()),
@@ -340,9 +342,7 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
             spell,
             vec![
                 discard,
-                Effect::GainLife {
-                    amount: ObjectSelector::CardsThisWay.count(),
-                },
+                Effect::gain_life(ObjectSelector::CardsThisWay.count()),
             ],
         );
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
@@ -425,12 +425,13 @@ fn cr_122_5_and_609_3_move_counters() {
                 kind: CounterKind::PlusOnePlusOne,
             },
             intervening_if: None,
-            program: vec![Effect::GainLife { amount: 5.into() }].into(),
+            program: vec![Effect::gain_life(5)].into(),
         });
     s.game_mut().state[dest_obj]
         .abilities
         .push(Ability::Triggered {
             condition: TriggerCondition::PutsCountersOn {
+                first_this_turn: false,
                 who: Actor::AnyPlayer,
                 kind: Some(CounterKind::PlusOnePlusOne),
                 subject: TriggerSubject::This,
@@ -438,7 +439,7 @@ fn cr_122_5_and_609_3_move_counters() {
                 per: managym::state::ability::Per::Object,
             },
             intervening_if: None,
-            program: vec![Effect::GainLife { amount: 3.into() }].into(),
+            program: vec![Effect::gain_life(3)].into(),
         });
     s.game_mut().state.permanents[source]
         .as_mut()
@@ -452,7 +453,7 @@ fn cr_122_5_and_609_3_move_counters() {
     same.game_mut().state[spell].spell_effects = vec![Effect::MoveCounters {
         from: ObjectSelector::target(TargetSpec::creature()),
         to: ObjectSelector::target(TargetSpec::creature()),
-        kind: CounterKind::PlusOnePlusOne,
+        kind: Some(CounterKind::PlusOnePlusOne),
         count: 2.into(),
     }]
     .into();
@@ -487,7 +488,7 @@ fn cr_122_5_and_609_3_move_counters() {
     clamped.game_mut().state[spell].spell_effects = vec![Effect::MoveCounters {
         from: ObjectSelector::each_you_control(CardPredicate::subtype("Ogre")),
         to: ObjectSelector::each_you_control(CardPredicate::subtype("Bear")),
-        kind: CounterKind::PlusOnePlusOne,
+        kind: Some(CounterKind::PlusOnePlusOne),
         count: 5.into(),
     }]
     .into();
@@ -525,7 +526,7 @@ fn cr_122_5_and_609_3_move_counters() {
     empty.game_mut().state[spell].spell_effects = vec![Effect::MoveCounters {
         from: ObjectSelector::each_you_control(CardPredicate::subtype("Ogre")),
         to: ObjectSelector::each_you_control(CardPredicate::subtype("Bear")),
-        kind: CounterKind::PlusOnePlusOne,
+        kind: Some(CounterKind::PlusOnePlusOne),
         count: 2.into(),
     }]
     .into();

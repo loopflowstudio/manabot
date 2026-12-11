@@ -3,9 +3,10 @@
 
 use super::history_reads::PlayerHistoryFact;
 use crate::state::permanent::Designation;
+use crate::state::stack_object::TargetAnswers;
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
+use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::{
     agent::action::AgentError,
     cards::content_pack::default_content_pack,
@@ -21,19 +22,22 @@ use crate::{
             ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, LayerBoard},
-        trigger::{DelayedTrigger, DelayedTriggerEvent, ExileLink},
+        trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        ability::{DayNight, LibraryEnd},
+        ability::{
+            CastFrom, CastWindow, DayNight, Effect, LibraryEnd, ObjectSelector, PaymentCost,
+        },
         card::{
             CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             TransformAction,
         },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
-            CardId, Object, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId, Target,
-            TransformingFaces,
+            AbilitySource, CardId, Object, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId,
+            Target, TransformingFaces,
         },
+        mana::ManaCost,
         payment::{How, Toward},
         permanent::CounterKind,
         permanent::ValueChoice,
@@ -235,14 +239,18 @@ impl Game {
             .filter(move |object| *object != source && self.state[*object].owner == player)
     }
 
-    pub(crate) fn sacrifice_candidates<'a>(
+    /// Permanents `player` controls that a cost taking them `how` (sacrificed,
+    /// returned or tapped) may pick.
+    pub(crate) fn cost_candidates<'a>(
         &'a self,
         player: PlayerId,
+        how: How,
         predicate: &'a CardPredicate,
         asker: Asker<'a>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         self.iter_battlefield_permanents(player)
             .filter(move |&id| self.permanent_matches_predicate(id, predicate, asker))
+            .filter(move |&id| how != How::Sacrificed || self.can_be_sacrificed(id))
     }
 
     /// Zone inspection never reveals a library's order. All consumers use
@@ -528,6 +536,46 @@ impl Game {
         frame.batch = Some(self.draw_instruction(&frame, [(player, amount)], draw_step));
         frame.completion = FrameCompletion::Continue;
         self.run_frame(frame);
+    }
+
+    /// CR 702.94a: as `player` draws `card`, the first card they've drawn
+    /// this turn, each miracle it has lets them reveal it. The reveal's linked
+    /// trigger then offers the cast at that miracle's cost. The returned frame
+    /// asks before any further draw.
+    pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<EffectFrame> {
+        if !self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle) {
+            return None;
+        }
+        let mut reveals = Vec::new();
+        self.for_each_functioning_static(Some(player), |source, ability| {
+            if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
+                if self.object_matches_predicate(card, predicate, Asker::Source(source.object)) {
+                    let cast = CastWindow {
+                        cost: PlayCost::Miracle(cost.clone()),
+                        ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
+                    };
+                    reveals.push(Effect::OptionalPayment {
+                        cost: Box::new(PaymentCost::Mana(ManaCost::default())),
+                        if_paid: vec![
+                            Effect::Reveal {
+                                what: ObjectSelector::This,
+                            },
+                            Effect::WhenYouDo {
+                                x: None,
+                                program: vec![Effect::MayCast(Box::new(cast))].into(),
+                            },
+                        ],
+                        if_declined: Vec::new(),
+                    });
+                }
+            }
+        });
+        if reveals.is_empty() {
+            return None;
+        }
+        let mut frame = EffectFrame::new(player, reveals);
+        frame.source_identity = Some(AbilitySource::exact(card));
+        Some(frame)
     }
 
     /// CR 101.2, 121.3: whether `player` can draw at all.
@@ -1076,6 +1124,15 @@ impl Game {
                     .record_player(*player, PlayerHistoryFact::Proliferated)
                     .proliferated = true;
             }
+            GameEvent::FacedDilemma { player } => {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(*player, PlayerHistoryFact::DilemmasFaced)
+                        .dilemmas_faced,
+                    1,
+                );
+            }
             GameEvent::LibrarySearched { player } => {
                 self.state
                     .record_player(*player, PlayerHistoryFact::SearchedLibrary)
@@ -1118,8 +1175,7 @@ impl Game {
         &mut self,
         appearance: LatestAppearance,
         controller: PlayerId,
-        targets: Vec<Target>,
-        target_req_indices: Vec<usize>,
+        answers: TargetAnswers,
         cast: CastChoices,
     ) -> Option<LatestAppearance> {
         let prior = appearance.id();
@@ -1152,13 +1208,12 @@ impl Game {
             profile: cast.profile,
             leave_stack: cast.leave_stack,
             source_definition_id,
-            targets,
-            target_req_indices,
-            target_divisions: Vec::new(),
+            answers,
             kicked: cast.kicked,
             x: cast.x,
             replicate: cast.replicate,
             casualty: Vec::new(),
+            conspire: cast.conspire,
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,
@@ -1715,6 +1770,11 @@ impl Game {
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
             let entry_modifications = entry.entry_modifications.take();
+            if old_zone == Some(ZoneType::Stack) {
+                self.state
+                    .effects
+                    .retarget_damage_source(prior_object, object_id);
+            }
             // CR 400.7a: abilities an effect gave a permanent spell stay on
             // the permanent it becomes.
             let carried: Vec<ContinuousEffect> = if old_zone == Some(ZoneType::Stack) {
@@ -1744,6 +1804,11 @@ impl Game {
                         .collect()
                 })
                 .unwrap_or_default();
+            // CR 702.62a: copies aren't cast, and only a creature spell gains haste.
+            let suspend_cast = self.state[object_id].types.is_creature()
+                && cast.as_ref().is_some_and(|cast| {
+                    cast.payment.is_some() && cast.cast_keyword == Some(PlayKeyword::Suspend)
+                });
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
@@ -1752,15 +1817,14 @@ impl Game {
             for exiled_object in linked_exiles {
                 if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
                     let ability_set = self.linked_to_printed(object_id).set;
-                    self.state.exile_links_mut().push(ExileLink {
-                        source: object_id,
-                        ability_set,
-                        exiled_object,
-                        return_to: None,
-                    });
+                    self.state
+                        .link_exile(object_id, ability_set, exiled_object, None);
                 }
             }
             self.push_effects(carried);
+            if suspend_cast {
+                self.grant_suspend_haste(object_id, holder);
+            }
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
                 .as_ref()
@@ -1821,8 +1885,10 @@ impl Game {
         if let Some(departed) = departed {
             if old_zone == Some(ZoneType::Battlefield) {
                 self.handle_leaves_battlefield(departed, to_zone, followups);
-            } else if matches!(old_zone, Some(ZoneType::Stack | ZoneType::Graveyard))
-                && self.state.effects.on(departed.id()).next().is_some()
+            } else if matches!(
+                old_zone,
+                Some(ZoneType::Stack | ZoneType::Graveyard | ZoneType::Exile)
+            ) && self.state.effects.on(departed.id()).next().is_some()
             {
                 self.end_effects_on(departed.id());
             }
@@ -2119,10 +2185,19 @@ impl Game {
             let departed = lki.map(|lki| Target::Permanent(lki.permanent));
             let player = lki.map(|lki| lki.controller);
             for trigger in watching {
-                let DelayedTriggerEvent::Leaves { or_exiled, .. } = trigger.event else {
+                let DelayedTriggerEvent::Leaves {
+                    or_exiled,
+                    controller,
+                    ..
+                } = trigger.event
+                else {
                     continue;
                 };
-                if to_zone == ZoneType::Graveyard || (or_exiled && to_zone == ZoneType::Exile) {
+                let under = controller.is_any()
+                    || player.is_some_and(|player| controller.includes(trigger.controller, player));
+                if under
+                    && (to_zone == ZoneType::Graveyard || (or_exiled && to_zone == ZoneType::Exile))
+                {
                     let pending = self.fire_delayed_trigger(&trigger, departed, player);
                     pending.follows_departure = trigger.source_ref() == Some(departing_object);
                 }
@@ -2261,7 +2336,7 @@ impl Game {
             cast_from: spell.cast_from,
             spent: spell.spent.clone(),
             colors: object.colors(),
-            targets: spell.targets.clone(),
+            targets: spell.answers.chosen.clone(),
         }
     }
 

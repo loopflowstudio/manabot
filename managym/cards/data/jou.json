@@ -49,6 +49,31 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nAt the beginning of each player's draw step, that player draws an additional card."
   },
   {
+    "key": "jou.mana_confluence",
+    "scryfall_id": "504a69eb-3c2d-4bb1-b117-252b15acf0c2",
+    "name": "Mana Confluence",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life: Add one mana of any color."
+  },
+  {
     "key": "jou.temple_of_epiphany",
     "scryfall_id": "b882c6bf-b795-49fe-8242-a928aadb6f13",
     "name": "Temple of Epiphany",

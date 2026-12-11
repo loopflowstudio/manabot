@@ -2,6 +2,7 @@
 //! Writes live rows through a `RowWriter` (`PackedRows` for policies,
 //! `InputRows` for engine tests).
 
+use super::continuation::ContinuationFrame;
 use super::observation::permanent::{Detail, PermanentData as ObservedPermanent};
 use super::observation_layout::{
     action, card, decklist, event, fact, name, permanent, player, relation, stack, turn_state,
@@ -643,13 +644,17 @@ pub(super) fn encode_board_rows(
         out,
     )?;
 
+    check_capacity(
+        "turn history relations",
+        relation_count(&obs.continuation, permanents.into_iter().flatten()),
+        limits.relations,
+    )?;
     let mut next = continuation_rows;
     for source in permanents.into_iter().flatten() {
         let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
             .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)))
             .chain(source.chosen_permanents.iter().map(|&chosen| (13, chosen)));
         for (kind, target) in pairs {
-            check_capacity("turn history relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
             // A standalone pair owns its pooling group, separate from pending work.
             row[relation::FRAME] =
@@ -672,6 +677,22 @@ pub(super) fn encode_board_rows(
         encode_events(&obs.recent_events, limits.events, out)?;
     }
     Ok(())
+}
+
+/// Rows the relations table needs: pending work, then turn history.
+pub fn relation_count<'a, D: Detail + 'a>(
+    frames: &[ContinuationFrame],
+    permanents: impl IntoIterator<Item = &'a ObservedPermanent<D>>,
+) -> usize {
+    let history: usize = permanents
+        .into_iter()
+        .map(|permanent| {
+            permanent.damaged_permanents.len()
+                + permanent.crewed_vehicles.len()
+                + permanent.chosen_permanents.len()
+        })
+        .sum();
+    super::continuation::relation_count(frames) + history
 }
 
 pub(super) fn check_capacity(
@@ -868,6 +889,7 @@ pub(super) struct CardFacts<'a> {
     keywords: KeywordData,
     grants: &'a [CastPermissionData],
     counters: &'a BTreeMap<String, i32>,
+    chosen_creature_type: Option<&'a str>,
 }
 
 pub(super) trait EncodingCard {
@@ -880,6 +902,7 @@ pub(super) struct ProjectedCard {
     columns: CardColumns,
     grants: Vec<CastPermissionData>,
     counters: BTreeMap<String, i32>,
+    chosen_creature_type: Option<String>,
 }
 
 impl ProjectedCard {
@@ -919,6 +942,7 @@ impl ProjectedCard {
             columns,
             grants: card.cast_permissions,
             counters: card.counters,
+            chosen_creature_type: card.chosen_creature_type,
         }
     }
 }
@@ -930,6 +954,7 @@ impl EncodingCard for ProjectedCard {
             keywords: self.columns.keywords,
             grants: &self.grants,
             counters: &self.counters,
+            chosen_creature_type: self.chosen_creature_type.as_deref(),
         }
     }
 
@@ -945,6 +970,7 @@ impl EncodingCard for CardData {
             keywords: self.keywords,
             grants: &self.cast_permissions,
             counters: &self.counters,
+            chosen_creature_type: self.chosen_creature_type.as_deref(),
         }
     }
 
@@ -1279,9 +1305,16 @@ fn facts<'a>(
         for name in names {
             push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
         }
+        if let Some(name) = &item.chosen_creature_type {
+            let value = name_value(name);
+            push(item.stack_object_id, FactKind::ChosenSubtype, value, 1);
+        }
     }
     // Counters and open keywords on a visible card off the battlefield.
     for card in cards.clone() {
+        if let Some(name) = card.chosen_creature_type {
+            push(card.id, FactKind::ChosenSubtype, name_value(name), 1);
+        }
         for name in card.keywords.open_keywords() {
             push(card.id, FactKind::Keyword, name_value(name), 1);
         }
@@ -1374,7 +1407,10 @@ fn facts<'a>(
                 // A number is chosen only while an instruction resolves
                 // (`Effect::ChooseValue`); no permanent records one. Chosen
                 // objects are relation rows (`chosen_permanents`).
-                ValueChoice::Number(_) | ValueChoice::Objects(_) => None,
+                // The frozen layout has no anchor-word fact.
+                ValueChoice::AnchorWord(_) | ValueChoice::Number(_) | ValueChoice::Objects(_) => {
+                    None
+                }
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);
@@ -2087,6 +2123,7 @@ mod tests {
         let token = game.prepare_token("token.food", player, None).unwrap();
         game.state.entry_object_mut(token).replacement_effects =
             vec![ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
@@ -2239,6 +2276,7 @@ mod tests {
             decklists_closed: false,
             shared_effects: Some(Vec::new()),
             continuation: Vec::new(),
+            decision: None,
             game_over: false,
             won: false,
             turn: TurnData {
@@ -2341,6 +2379,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_upkeep_steps: 0,
                 additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
@@ -2388,6 +2427,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_upkeep_steps: 0,
                 additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
@@ -2506,6 +2546,7 @@ mod tests {
         mana_value: u8,
     ) -> CardData {
         CardData {
+            chosen_creature_type: None,
             characteristics: crate::agent::observation::CharacteristicsData {
                 name: format!("Card {id}"),
                 printed_loyalty: None,
@@ -2713,6 +2754,7 @@ mod tests {
                 sneak_defender: None,
                 from_prepared: true,
                 flashback: false,
+                chosen_creature_type: None,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
                     spell, 0,
                 )),
@@ -2739,6 +2781,7 @@ mod tests {
                 sneak_defender: None,
                 from_prepared: false,
                 flashback: false,
+                chosen_creature_type: None,
                 spell: None,
             },
         ];

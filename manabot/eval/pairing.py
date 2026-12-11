@@ -151,8 +151,6 @@ def admit_pairing(
         if blank and scene:
             raise ValueError("Scene does not support decision-memory ablation")
         if "local_update" in player.config:
-            if scene:
-                raise ValueError("Search does not support Scene checkpoints.")
             if blank:
                 raise ValueError("local-update seats cannot blank decision memory")
             search = LocalSearchConfig.model_validate(player.config["local_update"])

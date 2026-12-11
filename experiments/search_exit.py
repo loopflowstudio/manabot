@@ -200,7 +200,7 @@ def settings(config: Config) -> SelfPlay:
         )
         learning = DampedPolicyLearning(gradient="damped_policy", minibatch_rows=4)
     else:
-        base = tla_trophy.settings(config)
+        base = tla_trophy.settings(config, scene=None)
         learning = base.learning
         assert isinstance(learning, DampedPolicyLearning)
     return base.model_copy(

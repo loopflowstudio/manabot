@@ -9,6 +9,28 @@
     "text_box": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."
   },
   {
+    "key": "akh.cascading_cataracts",
+    "scryfall_id": "778739db-4431-4e58-91de-d2619aeef3ce",
+    "name": "Cascading Cataracts",
+    "types": ["Land"],
+    "keywords": ["indestructible"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{5}",
+        "effects": [
+          {
+            "effect": "AddManaCombination",
+            "amount": 5,
+            "colors": ["White", "Blue", "Black", "Red", "Green"]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "Indestructible\n{T}: Add {C}.\n{5}, {T}: Add five mana in any combination of colors."
+  },
+  {
     "key": "akh.dispossess",
     "scryfall_id": "4eb88be3-f790-45d7-a6d1-c78f6ba00208",
     "name": "Dispossess",

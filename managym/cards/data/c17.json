@@ -56,7 +56,7 @@
       {
         "effect": "ApplyContinuous",
         "affected": {"Players": "You"},
-        "modification": "ProtectionFromEverything",
+        "modification": {"GrantStatic": {"Protection": "Everything"}},
         "duration": "UntilYourNextTurn"
       },
       {

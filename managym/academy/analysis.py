@@ -252,7 +252,7 @@ def offer_estimates(
         # only where it reveals nothing (the seat chooses next, or the game ends).
         dealt = False
     estimates: list[float | None] = [None] * count
-    observations: list[managym.Observation] = []
+    branches: list[tuple[managym.Env, managym.Observation]] = []
     offers: list[tuple[int, int]] = []
     for offer in range(count):
         world = base.clone_env()
@@ -263,10 +263,16 @@ def offer_estimates(
             continue
         chooser = world.current_agent_index()
         if chooser is not None and (chooser == seat or dealt):
-            observations.append(observation)
+            branches.append((world, observation))
             offers.append((offer, chooser))
-    if observations:
-        batch = encode_policy_observations(observations, session.observation_layout())
+    if branches:
+        layout = session.observation_layout()
+        if isinstance(layout, managym.ObservationLayout):
+            batch = encode_policy_observations(
+                [observation for _, observation in branches], layout
+            )
+        else:
+            batch = layout.concatenate([layout.encode(world) for world, _ in branches])
         _, values = session.evaluate(batch)
         for (offer, chooser), value in zip(offers, values, strict=True):
             if (

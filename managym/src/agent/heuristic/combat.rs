@@ -107,7 +107,8 @@ impl<'a> Fighter<'a> {
     }
 
     fn can_block(self, attacker: Self) -> bool {
-        !attacker.body.cant_be_blocked_this_turn
+        !self.keyword(Keyword::Decayed)
+            && !attacker.body.cant_be_blocked_this_turn
             && !attacker.protected_from(self)
             && (!attacker.body.keywords.has(Keyword::Flying)
                 || self.body.keywords.has(Keyword::Flying)
@@ -260,11 +261,7 @@ pub(super) fn assign_damage(
     };
     let attacker = Fighter::new(board.permanent(*attacker_id)?);
     let blocker = Fighter::new(board.permanent(*blocker_id)?);
-    let key = (
-        board.raw.turn.turn_number,
-        board.raw.turn.step,
-        *attacker_id,
-    );
+    let key = (board.turn.turn_number, board.turn.step, *attacker_id);
     if plan.as_ref().is_none_or(|plan| {
         plan.key != key
             || plan.assigned.contains(blocker_id)
@@ -306,7 +303,7 @@ pub(super) fn assign_damage(
         })
         .map(Fighter::new)
         .filter(|b| {
-            board.raw.turn.step == StepKind::FirstStrikeCombatDamage
+            board.turn.step == StepKind::FirstStrikeCombatDamage
                 || b.damage < b.toughness
                 || b.body.keywords.has(Keyword::Indestructible)
         });
@@ -347,7 +344,7 @@ pub(super) fn assign_damage(
                 let damage = if attacker.body.attacked_permanent.is_some() {
                     0.7 * through as f32
                 } else {
-                    value::life_loss(board.raw.opponent.life, through)
+                    value::life_loss(board.opponent.life, through)
                 };
                 score = score.max(trample_kills + damage);
             }
@@ -669,8 +666,8 @@ impl Plan {
             })
             .collect();
         Self {
-            turn: board.raw.turn.turn_number,
-            step: board.raw.turn.step,
+            turn: board.turn.turn_number,
+            step: board.turn.step,
             declaration,
             slots,
             equivalents,
@@ -679,7 +676,7 @@ impl Plan {
     }
 
     fn applies(&self, board: &Board<'_>, declaration: Declaration) -> bool {
-        self.turn == board.raw.turn.turn_number && self.step == board.raw.turn.step
+        self.turn == board.turn.turn_number && self.step == board.turn.step
             && self.declaration == declaration
             // In an extra combat the same step can recur without an intervening
             // prompt to this seat. Earlier declarations have then cleared.
@@ -890,9 +887,9 @@ fn blocks(board: &Board<'_>) -> Plan {
         .map(Fighter::new)
         .collect();
     let defense = Defense {
-        life: board.raw.agent.life,
-        attacker_life: board.raw.opponent.life,
-        permanents: &board.raw.agent_permanents,
+        life: board.agent.life,
+        attacker_life: board.opponent.life,
+        permanents: board.agent_permanents,
         tricks: board.opponent_tricks(),
     };
     let prompted = board.actions.iter().find_map(|a| a.focus.first()).copied();
@@ -970,15 +967,15 @@ fn attacks(board: &Board<'_>) -> Plan {
             .map(Lane::Permanent),
     );
     let defense = Defense {
-        life: board.raw.opponent.life,
-        attacker_life: board.raw.agent.life,
-        permanents: &board.raw.opponent_permanents,
+        life: board.opponent.life,
+        attacker_life: board.agent.life,
+        permanents: board.opponent_permanents,
         tricks: false,
     };
     let reply_defense = Defense {
-        life: board.raw.agent.life,
-        attacker_life: board.raw.opponent.life,
-        permanents: &board.raw.agent_permanents,
+        life: board.agent.life,
+        attacker_life: board.opponent.life,
+        permanents: board.agent_permanents,
         tricks: board.opponent_tricks(),
     };
     let n = candidates.len();
@@ -1138,9 +1135,9 @@ pub(super) fn live_gain(board: &Board<'_>, target: &PermanentData, change: Chang
     };
     let own = board.own(attacker);
     let (attack_life, defend_life) = if own {
-        (board.raw.agent.life, board.raw.opponent.life)
+        (board.agent.life, board.opponent.life)
     } else {
-        (board.raw.opponent.life, board.raw.agent.life)
+        (board.opponent.life, board.agent.life)
     };
     let defense = Defense {
         life: defend_life,

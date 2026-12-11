@@ -167,8 +167,10 @@ diff. The common Rust routes appear below.
 
 Paths without a focused route follow the CI selector. Rust Tests adds
 representative rules, conformance and vector checks. Python Unit Tests or
-Integration adds four representative Python files. If the diff selects only
-CI jobs, the runner prints them and leaves the receipt absent.
+Integration adds representative Python checks (including module hygiene and the
+public API contract); Academy Integration or Protocol v1 Conformance adds module
+hygiene without building the extension. If the diff selects only CI jobs, the
+runner prints them and leaves the receipt absent.
 
 **Rust checks** run serially from `managym/` with two Cargo build jobs and two
 nextest test threads. Card targets share one invocation. The verifier and CI
@@ -875,8 +877,11 @@ their own and compares a change with the reference commit named in
   even when the winner and simulation count stay the same.
 - `managym/examples/bench_steps.rs`: headless steps per second, 512 seeded
   games of the same matchup with both seats uniformly random over the legal
-  actions and native trivial-decision skipping. Budget lines: steps per
-  second, step count and the digest over every decision.
+  actions and native trivial-decision skipping. One untimed warmup game runs
+  first, keeping process-wide cache initialization out of the timer, the
+  `--features benchmark` counters and `--tail-samples`; whole-process counters
+  such as `/usr/bin/time -l` still include it. Budget lines: steps per second,
+  step count and the digest over every decision.
 
 GitHub-hosted `ubuntu-24.04` runners land on different CPU generations, and
 the same engine measured 6.8k steps/s on an AMD EPYC 7763 and 10.3k on an
@@ -1661,9 +1666,9 @@ Keep the default `bench_steps` (512 curated games) and `bench_search` (seeds
 runs the overlapping-anthem fixture on its own. Search receipts retain every
 reply sample, legal-action count, simulation/cap count and the full BLAKE3 score
 digest beside the budget's historical 64-bit digest. `bench_steps --tail-samples`
-and the dependency fixture retain the first 128 step durations in execution
-order: sample maxima, not population percentiles. The default Engine Budget path
-is unchanged.
+and the dependency fixture retain the first 128 timed step durations in
+execution order: sample maxima, not population percentiles. The default Engine
+Budget path is unchanged.
 
 **Dependency fixture.** For a genuine same-layer dependency:
 

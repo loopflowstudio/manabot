@@ -33,3 +33,21 @@ fn feldons_cane_is_exiled_as_a_cost_and_shuffles_the_graveyard_into_the_library(
     s.assert_zone_size(0, ZoneType::Library, library + 2);
     assert_eq!(zone_of(&s, cane_card), Some(ZoneType::Exile));
 }
+
+#[test]
+fn strip_mine_destroys_any_land() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Strip Mine"]);
+    let mine = s.force_permanent_on_battlefield(0, "Strip Mine");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    activate(&mut s, mine, 0);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Strip Mine").is_empty());
+}

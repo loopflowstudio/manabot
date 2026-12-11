@@ -262,7 +262,7 @@ impl Game {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
                             "Choose the remaining targets before previewing this target-dependent cost."));
                     }
-                    let mut targets = targeting.targets.chosen.clone();
+                    let mut targets = targeting.targets.answers.chosen.clone();
                     targets.push(*target);
                     self.effective_spell_cost(
                         player,
@@ -291,8 +291,16 @@ impl Game {
                         ability.clone(),
                         targeting.x,
                     );
-                    if let Operation::Activation { targets, .. } = &mut operation {
-                        targets.extend(targeting.targets.chosen.iter().copied().chain([*target]));
+                    if let Operation::Activation { answers, .. } = &mut operation {
+                        answers.chosen.extend(
+                            targeting
+                                .targets
+                                .answers
+                                .chosen
+                                .iter()
+                                .copied()
+                                .chain([*target]),
+                        );
                     }
                     let owed = self.cost_components(player, &operation)?;
                     if will_owe_a_choice(&owed) {
@@ -381,7 +389,10 @@ impl Game {
                 let operation =
                     Operation::activation(source, *ability_index, Box::new(ability.clone()), 0);
                 let owed = self.cost_components(player, &operation)?;
-                if ability.mana_cost.x > 0 || will_owe_a_choice(&owed) {
+                if ability.mana_cost.x > 0
+                    || !ability.mana_cost.monocolored_hybrid().is_empty()
+                    || will_owe_a_choice(&owed)
+                {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose the activation's additional costs before previewing payment.",
@@ -790,7 +801,9 @@ mod tests {
         game.run_frame(EffectFrame::new(
             PlayerId(0),
             vec![Effect::OptionalPayment {
-                cost: crate::state::ability::PaymentCost::Mana(ManaCost::parse("1")),
+                cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::parse(
+                    "1",
+                ))),
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],
@@ -821,7 +834,7 @@ mod tests {
         game.run_frame(EffectFrame::new(
             PlayerId(0),
             vec![Effect::OptionalPayment {
-                cost: crate::state::ability::PaymentCost::Mana(ManaCost::default()),
+                cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::default())),
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],

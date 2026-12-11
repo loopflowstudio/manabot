@@ -67,7 +67,7 @@ fn cr_602_prices_targeted_activation_after_announcing_x() {
         mana_cost: ManaCost::parse("{X}"),
         cost_modifications: vec![CostModification::reduce(CostSubject::This, 2)],
         effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement::one(TargetSpec::creature()),
+            requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
             effects: vec![Effect::gain_life(EffectValue::X)],
         }],
         ..Default::default()
@@ -378,11 +378,11 @@ fn activation_needs_as_many_legal_targets_as_its_clause_minimum() {
     let object = card_of(&s, ogre);
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement {
+            requirement: Box::new(TargetRequirement {
                 min: 2,
                 max: 2,
                 ..TargetRequirement::one(TargetSpec::creature_you_control())
-            },
+            }),
             effects: Vec::new(),
         }],
         ..Default::default()
@@ -422,7 +422,7 @@ fn second_activation_clause_excludes_the_creature_chosen_first() {
         ]
         .into_iter()
         .map(|requirement| Effect::TargetClause {
-            requirement,
+            requirement: Box::new(requirement),
             effects: vec![],
         })
         .collect(),
@@ -565,7 +565,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     let mut cast = s.clone();
     cast_card(&mut cast, sorcery);
     spend_colorless(&mut cast);
-    assert!(top_spell(&cast).targets.is_empty());
+    assert!(top_spell(&cast).answers.chosen.is_empty());
 
     activate_card(&mut s, sorcery, 0);
     spend_colorless(&mut s);

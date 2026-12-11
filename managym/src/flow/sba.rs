@@ -8,6 +8,7 @@ use crate::{
         event::GameEvent,
         game::{Game, GameOutcome, GameProcedure, LossCauses},
         proposed_event::{EventBinding, EventCause, ProposedEvent},
+        resolution::TargetingSource,
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
@@ -126,7 +127,11 @@ impl Game {
         let losses = std::array::from_fn(|seat| {
             let player = &self.state.players[seat];
             let causes = LossCauses {
-                life_total: player.life <= 0,
+                life_total: player.life <= 0
+                    && !self.player_has(
+                        PlayerId(seat),
+                        &Modification::StateBasedActionDoesntApply(StateBasedAction::ZeroLife),
+                    ),
                 poison: player.counters.get(CounterKind::Poison) >= 10,
                 deck_empty: player.drew_when_empty,
                 ..Default::default()
@@ -539,17 +544,16 @@ impl Game {
         })
     }
 
-    /// Whether an Aura with `enchant`, controlled by `controller`, can
-    /// enchant `player` (CR 303.4, 702.5d); protection from everything
-    /// forbids it (CR 702.16j).
+    /// Whether the Aura `source` with `enchant` can enchant `player`
+    /// (CR 303.4, 702.5d); protection from it forbids that (CR 702.16c).
     pub(crate) fn can_enchant_player(
         &self,
         player: PlayerId,
         enchant: &TargetSpec,
-        controller: PlayerId,
+        source: &TargetingSource,
     ) -> bool {
-        !self.player_protected_from(player, Some(controller))
-            && enchant.matches_player(controller, player)
+        !self.player_protected_from(player, source)
+            && enchant.matches_player(source.controller, player)
     }
 
     /// Whether something that is an Aura now (its layered `view`) is
@@ -575,7 +579,8 @@ impl Game {
             return true;
         };
         if let Some(player) = permanent.attached_player() {
-            return !self.can_enchant_player(player, enchant, permanent.controller);
+            let source = TargetingSource::layered(permanent.controller, view);
+            return !self.can_enchant_player(player, enchant, &source);
         }
         !self.attached_permanent(aura).is_some_and(|object| {
             object != aura

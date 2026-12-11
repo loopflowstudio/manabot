@@ -54,6 +54,9 @@ describe('promptLine', () => {
     expect(line('private_inspection')).toMatch(/^Choose from the cards you looked at/);
     expect(line('additional_cost')).toMatch(/^Choose what to pay/);
     expect(line('select_cards')).toMatch(/^Choose from the offered cards/);
+    base.projection.decision_context!.instruction = 'Exile a card from your hand.';
+    expect(line('opening_exile')).toBe('Exile a card from your hand');
+    expect(line('resolution_cast')).toMatch(/^Cast a spell now, or decline/);
     for (const stage of ['private_inspection', 'additional_cost', 'select_cards']) expect(line(stage)).not.toMatch(/reveal/i);
   });
 
@@ -63,6 +66,12 @@ describe('promptLine', () => {
     const view = boardView(pay!, PLAYERS);
     expect(promptLine(pay!, view)).toMatch(/^Pay \{[^.]*$/);
     expect(promptHint(pay!, view)).toMatch(/^Space pays automatically/);
+  });
+
+  it('asks for a miracle reveal as a reveal, not a payment', () => {
+    const pay = structuredClone(frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!);
+    pay.projection.decision_context!.stage = 'miracle';
+    expect(promptLine(pay, boardView(pay, PLAYERS))).toMatch(/^Reveal .+ for miracle\?$/);
   });
 
   it('keeps committed costs out of the payment prompt', () => {
@@ -95,6 +104,7 @@ describe('promptLine', () => {
     expect(line(modal('mana_color'))).toBe('Choose the mana to add');
     expect(line(modal('assign_combat_damage'))).toBe('Assign combat damage');
     expect(line(modal('choose_creature_type'))).toBe('Choose a creature type');
+    expect(line(modal('name_card'))).toBe('Name a card for Appeal to Eirdu');
     expect(line(modal('order_replacement'))).toBe('Choose which replacement applies next');
     const may = modal('order_replacement');
     may.offers = [may.offers[0], { ...may.offers[0], action_type: 'DECLINE_CHOICE' }];

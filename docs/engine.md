@@ -104,8 +104,20 @@ The opponent's hand and both library orders are absent, not masked later.
   produce byte-identical observations. Changing unseen names can change a
   revealed card's `PublicId` and slot for a particular seed. Across seeds,
   their distribution is independent of the unseen names in a closed list.
-- The same observation feeds the policy tensor, the LLM text and Academy. A
-  mechanic that reaches one reaches all three in the same change
+- Native `DecisionView` (`Game::try_decision_view`) is the viewer-safe
+  structured authority built directly from `Game`: the visible board, typed
+  current decision holder (`DecisionHolder`), public pending programs
+  (stack-entry answers, delayed triggers, and scheduled turns/phases), and
+  legal `ActionOption` offers, without allocating v11 continuation frames or
+  history buffers. The built-in heuristic and Academy's decision context and
+  surface projection read it; `Observation` wraps that same board and offers
+  with v11 continuation and history buffers for `0.3.x` policy inputs, LLM
+  decision text and published APIs. An out-of-bounds viewer fails
+  closed with an error, a non-acting viewer sees public board state with
+  `DecisionHolder::Waiting`, empty offers, and no private continuation details,
+  and a terminal game sees `DecisionHolder::GameOver` with empty offers.
+- A mechanic that reaches the engine's viewer projection reaches policy inputs,
+  LLM text, and Academy in the same change
   ([observations and the policy network](observation-and-model.md)).
 
 Consumers read the encoded arrays by name; see
@@ -819,11 +831,17 @@ selector.reset()  # clear step-local declaration plans before the next game
 `select_action` returns an index into the live observation's legal offers and
 rejects an empty action space. A positive `max_actions=N` restricts the
 selector to the first N offers, as does `"heuristic:<N>"` for a built-in seat.
+Built-in `"heuristic"` seats step directly from native `DecisionView` without
+allocating v11 `Observation` or `ContinuationFrame` buffers. `select_action(obs)`
+remains available on `0.3.x` for live `Observation` values returned by `Env`
+(which carry their live typed decision holder); passing an observation
+reconstructed through `Observation.from_json(...)` raises `ValueError`.
 Use `--opponent heuristic` to evaluate a compatible checkpoint.
 [Local evaluation](evaluation.md#quick-local-evaluation)
 
-**What the chooser sees.** The selector reads the live viewer observation,
-including offer focus, continuation, battlefield, stack and turn state.
+**What the chooser sees.** The selector reads the chooser's native
+`DecisionView` — offer focus, typed decision holder, pending programs,
+battlefield, stack and turn state.
 Closed decklists and control effects follow the chooser's native visibility.
 Opponent hand counts and open mana inform combat risk. Public card definitions
 supply profiles for the front, Adventure, Omen and back-face casts. Face-down
@@ -1194,7 +1212,11 @@ except managym.ObservationCapacity as error:
 ```
 
 With `action_overflow="first-legal"`, the encoder keeps the first legal offers up
-to the configured action limit. The `events` limit sets the size of the
+to the configured action limit. Live policy serving
+(`managym.policy.encode_policy_observations`) encodes the complete offer —
+every legal action and the continuation relations those actions join — widening
+`actions` and `relations` on demand while keeping every other limit strict. The
+`events` limit sets the size of the
 recent-event window, which retains the newest available events. A vector
 environment's step raises `managym.AgentError` with the same message for an
 unrecovered failure (its retained evidence names that class) and records
@@ -1224,7 +1246,7 @@ print(limits.as_dict()["effects"])
 | `actions` | 512 | `actions`, `action_focus`, `name_candidates` | row limit |
 | `events` | 32 | `events` | row limit |
 | `facts` | 2048 | `facts` | row limit |
-| `relations` | 256 | `relations` | row limit |
+| `relations` | 1024 | `relations` | row limit |
 | `effects` | 128 | `effects` | row limit |
 | `effect_details` | 4096 | `effect_details` | row limit |
 | `effect_members` | 2048 | `effect_members` | row limit |
@@ -1540,6 +1562,12 @@ a strict JSON serialization of `managym-state`'s types:
   - `Effect::Move.under` accepts `"Owner"` (`EntersUnder::Owner`) or
     `{"Player": <PlayerSelector>}` (`EntersUnder::Player`) and rejects
     `EntersUnder::Player(You)` (omit `"under"` for the resolving controller).
+  - Hand-to-graveyard discards must use `Effect::DiscardCards` (inside
+    `SelectCards` or `EachPlayerChooses` from `Hand`) or `Effect::DiscardHand`
+    (for whole hands), never `Effect::Move` to `Graveyard`. Inside a `Hand`
+    selection's `effects`, `Condition::Moved` and `ObjectSelector::Moved` are
+    rejected after `DiscardCards` unless an intervening `Effect::Move` writes
+    `Moved`.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -1817,10 +1845,15 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   library or graveyard during resolution, or optional "you may" instructions
   modeled as two options with an empty second branch) and choice-of-output mana
   abilities (CR 605.3b) use `Effect::ChooseOne { options }` instead of
-  `Program::Modes`. At resolution, `Effect::ChooseOne` suspends on
+  `Program::Modes`. At resolution, `Effect::ChooseOne` drops any option the
+  chooser cannot legally choose — in particular, an option starting with
+  `Effect::MillCards` when any selected player has fewer cards in their library
+  than the mill count (CR 701.17b) — before suspending on
   `Decision::ChooseOption` (`AskTerm::ChooseOne` in Scene, while keeping the
-  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`); an empty
-  `options` list is a no-op:
+  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`). If no remaining
+  option has any effect (an empty list or only empty decline branches), no
+  decision is offered and resolution continues. An optional mill therefore needs
+  no library-size `If` guard:
 
   ```jsonc
   // A dual-color mana ability: picks the color when activated/resolved (CR 605.3b).
@@ -1933,10 +1966,25 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     last known information after departure.
   - **Player and event reads.** `{"value": "Player", "who": ..., "quantity": ...}`
     (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
-    `StartingLife`, `CardsInHand` or `CreaturesAttackedThisTurn`) over the
-    selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
-    (such as cards drawn, life gained, noncombat damage taken, or creatures
-    that died) over the selected players in the current or preceding turn.
+    `StartingLife`, `CardsInHand`, `CardsInLibrary`, `CardsInGraveyard`,
+    `TurnsTaken`, or `Speed`) over the selected players.
+    `EffectValue::TurnHistory` aggregates a `TurnCount` (such as cards drawn,
+    life gained, noncombat damage taken, or creatures that died) over the
+    selected players in the current or preceding turn. Two controller
+    turn-history counts read object records directly:
+    - `{"value": "AttackedThisTurn"}` (`EffectValue::AttackedThisTurn`, adding
+      `CardPredicate` fields such as `"subtype": "Merfolk"` to filter) counts
+      distinct creatures you declared as attackers this turn (CR 508.1a, 508.4),
+      including attackers that later left the battlefield or phased out. Omit
+      predicate fields for every declared attacker (as on Search Party Captain's
+      cost reduction and Wedding Announcement's end-step `Compare` check).
+    - `{"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Creature"}}`
+      (`EffectValue::PermanentsEnteredThisTurn`, with optional `"another": true`
+      to exclude the source appearance) counts matching permanents that entered
+      under your control this turn, including ones that later left. Pair it with
+      `Condition::Compare` (`"op": "Ge"`) for thresholds such as Spider-UK's
+      end-step trigger.
+
     Resolution-frame reads
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
@@ -2239,20 +2287,52 @@ Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.r
 
 Player-only verbs select their player(s) directly through a `PlayerSelector`
 rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer`,
-`Discard`, `DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`,
-`MillCards`, `NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`.
-Targeted selectors infer their `TargetRequirement` automatically, so cards need
-no `Effect::TargetClause` wrapper for a single plain player target. Omit `"who"`
-on `Effect::Discard` when you discard (`"You"` is the default) and omit
-`"count"` for a single card (`1` is the default). To discard already-selected
-cards (such as after `SelectCards` on a revealed hand), use
-`Effect::DiscardCards { what }` — resolution keeps only objects currently in a
-hand (CR 701.9a) and ignores any non-hand objects:
+`Discard`, `DiscardHand`, `DrawCards`, `EachPlayerChooses`, `ExileLinked`,
+`LoseLife`, `MillCards`, `NameAndExileFromTargetPlayer`, and
+`RevealHandDiscardChosen`. Targeted selectors infer their `TargetRequirement`
+automatically, so cards need no `Effect::TargetClause` wrapper for a single
+plain player target.
+
+Three discard verbs cover hand-to-graveyard discards:
+
+- `Effect::Discard { who, count }` prompts for plain discards (omit `"who"` for
+  `"You"` and `"count"` for `1`).
+- `Effect::DiscardCards { what }` discards already-selected cards inside
+  `SelectCards` or `EachPlayerChooses` from a hand — optional, filtered,
+  up-to-N, random, or revealed-hand choices. Resolution keeps only objects
+  currently in a hand (CR 701.9a) and ignores non-hand objects.
+- `Effect::DiscardHand { who }` discards every selected player's hand together
+  in one simultaneous event.
+
+All three bind their committed discards to `ObjectSelector::CardsThisWay`
+(including cards redirected by a graveyard replacement) and never write `Moved`.
+Because `SelectCards` skips `effects` when nothing is selected, optional
+follow-ups sit directly after `DiscardCards` without an `If(Condition::Moved)`
+wrapper, and counted follow-ups read `CardsThisWay`:
 
 ```jsonc
-// Oildeep Gearhulk: discards the card selected from the target player's hand.
-{"effect": "DiscardCards", "what": "Selected"}
+// Greasewrench Goblin: discard up to two cards, then draw that many cards.
+{
+  "effect": "SelectCards",
+  "from": {"Zone": "Hand"},
+  "max": 2,
+  "effects": [
+    {"effect": "DiscardCards", "what": "Selected"},
+    {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
+  ]
+}
 ```
+
+```jsonc
+// Dragon Mage: each player discards their hand in one simultaneous event,
+// then draws seven cards.
+{"effect": "DiscardHand", "who": "EachPlayer"}
+{"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+```
+
+`Selected` is bound only inside the selecting effect's `effects`; a later sibling
+reads nothing. For "do X; if you can't, do Y", branch on the candidates first
+(`If` over a `Matching` selector, selecting in `otherwise`), as Borg Cube does.
 
 When `Effect::Move` puts an object onto the battlefield under a specific
 player's control, set `"under"` to an `EntersUnder` value (CR 108.3, 110.2):
@@ -2334,9 +2414,9 @@ maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames
 | --- | --- |
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Set `"attachment": "This"` when the source itself is the attachment. |
 | `Compare` over `EffectValue::TurnHistory` | Compare a `TurnHistory` value against a threshold (`"op": "Ge"`) for player totals such as `NoncombatDamageTaken` (omitting `"turn"` for `ThisTurn` and `"aggregate"` for `Sum`). `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
-| `PermanentEnteredThisTurn(predicate)` | The land-only predicate checks whether a permanent entered as a land. Other predicates use its current characteristics or its last known information after departure. |
+| `PermanentEnteredThisTurn(predicate)` | Checks whether at least one matching permanent entered under your control this turn. The land-only predicate checks whether it entered as a land; other predicates use its current characteristics or last known information after departure. For a count threshold (such as two or more creatures), use `Condition::Compare` over `EffectValue::PermanentsEnteredThisTurn`. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
-| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Write `{"if": "AttackedThisTurn"}` (omitting default predicate fields) for unrestricted raid. |
+| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Write `{"if": "AttackedThisTurn"}` (omitting default predicate fields) for unrestricted raid. For a count threshold (such as two or more attackers), use `Condition::Compare` over `EffectValue::AttackedThisTurn`. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
@@ -2904,6 +2984,7 @@ the player affected by the damage-doubling or skip record.
 | Player rule | `{"static": "PlayerHas", "who": ..., "modification": ..., "condition": ...}` (omit `"who"` for `"You"`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
+| Protection (permanent or player, CR 702.16) | `{"Protection": <quality>}` on a permanent, or `PlayerHas` with `{"GrantStatic": {"Protection": <quality>}}` | `{"GrantStatic": {"Protection": <quality>}}` (`Modification::GrantStatic`) on a permanent or player |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
@@ -2924,11 +3005,63 @@ A temporary grant uses the same modification with `Effect::ApplyContinuous` on
 a player. Use `StaticAbility::Continuous` for modifications applied
 in a layer. [Drannith Magistrate](../managym/cards/data/iko.json) · [Yuriko](../managym/cards/data/fra.json) · [Avatar's Wrath](../managym/cards/data/tla.json) · [Herald of Eternal Dawn](../managym/cards/data/fdn.json)
 
-Observations and Experience v1 use the inner rule's name as the record's
-`modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
-uses the optional `description` for display. The enum contract guards name
+Player protection reuses `StaticAbility::Protection(SourceQuality)` through
+`Modification::GrantStatic` — the same modification that grants protection to a
+permanent (CR 702.16b, 702.16e, 702.16j–k):
+
+```jsonc
+// Absolute Virtue: "You have protection from each of your opponents."
+{"static": "PlayerHas", "modification": {"GrantStatic": {"Protection": "Opponents"}}}
+
+// Teferi's Protection: "Until your next turn, ... you gain protection from everything."
+{
+  "effect": "ApplyContinuous",
+  "affected": {"Players": "You"},
+  "modification": {"GrantStatic": {"Protection": "Everything"}},
+  "duration": "UntilYourNextTurn"
+}
+```
+
+Any `SourceQuality` tested against targeting sources (`Everything`, `Opponents`,
+`Color`, `CardType`, or `Subtype`) blocks matching targeting, enchanting, and
+damage to the protected player.
+
+Functioning static player protection from a battlefield permanent or
+command-zone emblem (`StaticAbility::PlayerHas` with
+`Modification::GrantStatic(StaticAbility::Protection(_))`) projects into the
+affected player's `effects` list (in timestamp order) and `shared_effects`
+alongside resolved continuous-effect records. Because a static ability's effect
+has no duration of its own (CR 611.3a), the projected entry carries
+`duration: "Indefinite"` and the source permanent's or emblem's timestamp
+(CR 613.7a). While you control Absolute Virtue (`P1`, definition `D1`),
+`player.effects` holds `"GrantStatic"` with
+`"You: protection from each opponent"`, Academy shows
+`Protection from each opponent` on your player plate (and its accessible label),
+and both seats' text observations list it under `SHARED CONTINUOUS EFFECTS` with
+no duration prefix:
+
+```text
+Effect 1: protection from each opponent (from D1); timestamp rank 1; controller You; exact source P1 (Absolute Virtue); affects You (record 1).
+```
+
+The opponent's view prints the same line with `controller Opponent` and
+`affects Opponent (record 1).`. Losing abilities (such as Witness Protection),
+phasing out, or leaving the battlefield removes the entry; changing control
+moves it to the new controller; a copy projects with the copied definition and
+the copy permanent as its exact source. Other `StaticAbility::PlayerHas` statics
+remain off the continuous-effects list.
+
+Observations and Experience v1 use the inner rule's name as the entry's
+`modification` key for `Modification::Restriction` and `Modification::Replacement`
+(for example, `CantBeBlocked` or `ModifyDamage`). `Modification::GrantStatic`
+entries (both resolved records and static player protection) keep `"GrantStatic"`
+as their `modification` key and carry the granted static's tokens in
+`effect.program`, so player and permanent protection share one token sequence
+while `description` supplies the plain-text label for LLM observations and
+Academy (for example, `"You: protection from everything"` or
+`"You: protection from each opponent"`). The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
-[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs)
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
 ### Play permissions
 
@@ -3035,6 +3168,11 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   as row validation does not enforce keyword-specific terms. [Twinned Vision](../managym/cards/data/fra.json) ·
   [Drogskol Infantry](../managym/cards/data/vow.json) ·
   [Spider-Islanders and Oscorp Industries](../managym/cards/data/spm.json)
+- **Beam me up** (CR 702.196) has the same shape: `"keyword": "BeamMeUp"` with
+  `"face": "FrontOnly"`, `"cost": {"BeamMeUp": ...}` and `"leave_stack": "Exile"`.
+  The cost includes returning a creature you control, which
+  `Restriction::CantBeBeamedUp` forbids for that payment only.
+  [Marooned and Boarding Action](../managym/cards/data/trk.json)
 - **Granted flashback.** Set
   `"terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"}`
   on `Effect::GrantPlay` to grant flashback at the spell's mana cost. The
@@ -3210,7 +3348,7 @@ and `{0}` with three or more.
       "target": {
         "Matching": {
           "predicate": {"card_type": "Creature"},
-          "per_counter": "plus_one_plus_one"
+          "per": {"Counters": "plus_one_plus_one"}
         }
       },
       "change": {"Reduce": {"amount": {"Generic": 1}}}
@@ -3291,8 +3429,10 @@ and `{0}` with three or more.
   reduction.
   `CostTarget::This` matches abilities targeting the static's own permanent
   (Dwarven Mauler's `{2}` equip discount). `CostTarget::Matching { predicate,
-  per_counter }` matches a chosen target of the spell or ability, scaling by
-  that counter kind when present. Without counter scaling, it also matches
+  per }`
+  matches a chosen target of the spell or ability, earning the change once per
+  unit of that object property when present ("each color of the creature it
+  targets"). Without it, it also matches
   spells on the stack and card targets in graveyards or exile. Before targets
   are announced, cost previews report that a choice is required and
   castability checks affordability against legal targets. Once targets lock,
@@ -4756,12 +4896,26 @@ the `AbilityResolved` count.
 
 **Coverage.** The inventory checks every field of `TurnData`, `PlayerData`,
 `PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData` and
-`SpellData`. Five fields are deliberately omitted. Scene shows live zones, the
-unseen pool and the remaining sideboard, so it omits initial main and sideboard
-counts. Permanent and keyword counter timestamps are inputs to layer evaluation.
-The legacy `CardData.x` field is empty on non-stack cards. Tests check the admitted
-vocabulary for every object history bit and project each player history bit
-in isolation for both the current and previous turn.
+`SpellData`. Five per-record fields are deliberately omitted: Scene shows live
+zones, the unseen pool and the remaining sideboard, so it omits initial main
+and sideboard counts; permanent and keyword counter timestamps are inputs to
+layer evaluation; and the legacy `CardData.x` field is empty on non-stack
+cards.
+
+Scene also intentionally omits v11's flat `recent_events` buffer
+(`policy_history`) and legacy `decision_memory`, leaving both the 20-column
+(`card_frames=False`) and 47-column (`card_frames=True`) layouts unchanged.
+Rules-relevant turn and card history is already carried by `HistoryReads`-gated
+Scene node programs and `Answers` edges. Cross-turn opponent inference belongs
+to Track 2's viewer-safe public fact log (`public_facts`) and hand-belief
+models ([belief and memory](belief-and-memory.md)), avoiding the v11
+`recent_events` restriction on exact-quota two-seat batch cuts
+([batch boundaries](learning.md)) and legacy `decision_memory`'s
+dispatch-dependent pass visibility. That omission rests on the v11
+`recent_events=False` null (no Scene event-suffix run has been measured; adding
+event nodes later would change Scene checkpoint layouts). Tests check the
+admitted vocabulary for every object history bit and project each player
+history bit in isolation for both the current and previous turn.
 [Scene field inventory](../managym/src/scene/coverage.rs)
 
 When a 0.3.x checkpoint rebinds, a new one-token flag such as
@@ -4896,8 +5050,11 @@ zone movement are submitted as a typed `ProposedEvent` before any state mutates.
 State-based destruction for lethal damage or damage from a source with
 deathtouch (CR 704.5g–h) submits `ProposedEvent::Destroy` with
 `EventCause::StateBasedAction`, sharing the single `Keyword::Indestructible`
-check with spell and ability destruction while keeping shield counters
-(`CounterKind::Shield`, CR 122.1c) scoped to `EventCause::Effect`.
+check with spell and ability destruction. A destruction stays a proposed
+`Destroy` while something can replace it: a regeneration shield (an
+until-end-of-turn `ReplacementEffect::Regenerate` record, CR 701.19a) or a
+shield counter (CR 122.1c, `EventCause::Effect` only). Otherwise it becomes the
+graveyard move, which has replacements of its own.
 The affected player or object's controller chooses among competing applicable
 replacements (CR 616.1). The engine retains the batch and its caller through
 each choice, rechecks applicability, then commits the results together. When
@@ -4990,8 +5147,8 @@ commits. Then the chosen lands go to the graveyard and the unchosen lands
 enter tapped.
 
 When Yuyan Archers enters, Scene shows that the chooser is selecting from
-their own hand. Each offered card carries the discard and conditional draw
-instructions. Declining leaves their hand and library as they were.
+their own hand. Each offered card carries the discard and draw instructions.
+Declining leaves their hand and library as they were.
 
 When Dai Li Indoctrination resolves its reveal mode, Scene links the discard
 prompt to the opponent and shows the nonland permanent filter. The reveal
@@ -5350,6 +5507,7 @@ shuffles.
 | --- | --- |
 | Turn, priority, stack, combat | [`managym/src/flow/`](../managym/src/flow/) |
 | Decisions and forced play | `Game::tick`, `publish_action_space` in [`flow/tick.rs`](../managym/src/flow/tick.rs) |
+| Decision view | `Game::try_decision_view` in [`decision_view.rs`](../managym/src/decision_view.rs) |
 | Observations | `Observation::for_player` in [`agent/observation.rs`](../managym/src/agent/observation.rs) |
 | Env, fork, determinize | [`agent/env.rs`](../managym/src/agent/env.rs), [`flow/search.rs`](../managym/src/flow/search.rs) |
 | Batched games | [`agent/vector_env.rs`](../managym/src/agent/vector_env.rs), [`manabot/env/failures.py`](../manabot/env/failures.py) |

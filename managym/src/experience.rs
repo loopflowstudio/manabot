@@ -338,6 +338,13 @@ pub struct LegacyCardView {
     /// Counters on the card off the battlefield ("with a stash counter on it").
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i32>,
+    /// The creature type an emblem was created with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_creature_type: Option<String>,
+    /// Public continuous effects on the card off the battlefield (CR 611.2c), such as
+    /// the haste a suspended creature will have.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<ContinuousEffectView>,
 }
 
 /// A public permission to play a card in its current zone. Only set terms are present.
@@ -373,6 +380,8 @@ pub struct LegacyCastPermissionView {
     pub follows_source_controller: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harmonize: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_adventure: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -489,6 +498,8 @@ pub enum PermanentRestriction {
     CantBecomeUntapped,
     MinBlockers,
     CantHaveCountersPutOnIt,
+    CantBeSacrificed,
+    CantBeBeamedUp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -507,6 +518,10 @@ pub struct PermanentDetails {
     pub keyword_grants: Option<std::collections::BTreeMap<String, AbilityGrantView>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keyword_abilities: Vec<KeywordAbilityView>,
+    /// Activated abilities still had after losing abilities (CR 613.1f);
+    /// absent while the printed ones apply or nothing survives.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remaining_activated_abilities: Vec<KeywordAbilityView>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacks_despite_defender: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -783,6 +798,9 @@ pub struct LegacyPlayerView {
     /// Additional combat phases still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
+    /// Additional upkeep steps still to come this turn.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_upkeep_steps: u32,
     /// Additional end steps still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_end_steps: u32,
@@ -923,6 +941,12 @@ pub struct StackEntryView {
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
+    /// The keyword whose alternative cost paid for the spell, such as `Harmonize`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<String>,
+    /// The creature type chosen as the spell was cast.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_creature_type: Option<String>,
     /// The defender a sneaked creature spell will enter attacking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<SubjectRef>,
@@ -1058,7 +1082,10 @@ pub struct ScheduleView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_combat: Option<CombatView>,
     pub additional_combats: Vec<CombatView>,
-    /// Additional end steps to follow the current one (CR 500.8).
+    /// Additional upkeep steps to follow the current one (CR 500.9).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_upkeep_steps: u32,
+    /// Additional end steps to follow the current one (CR 500.9).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_end_steps: u32,
 }

@@ -29,9 +29,11 @@ export function playerIdentity(player: {
   runtime?: PolicyRuntimeIdentity;
 }): PlayerIdentity {
   const digest = player.digest ?? null;
-  const parts = player.name.split('/');
+  // A searching policy is `<name> + search <budget>`; only the name is a path.
+  const [name, ...search] = player.name.split(' + search ');
+  const parts = name.split('/');
   const compact = player.kind === 'bot' && parts.length >= 3
-    ? `${parts[0]}/…/${parts.at(-1)}` : player.name;
+    ? [`${parts[0]}/…/${parts.at(-1)}`, ...search].join(' + search ') : player.name;
   return { compact, full: player.name, digest,
     text: compact + (digest ? ` · ${shortHash(digest)}` : ''),
     description: player.name + (digest ? ` · ${digest}` : ''),

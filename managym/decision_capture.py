@@ -34,7 +34,7 @@ class ManaCost(CaptureModel):
     cost: list[int]
     mana_value: int
     hybrid: list[list[int | str]] = []
-    monocolored_hybrid: list[int] = []
+    monocolored_hybrid: list[int | str] = []
     phyrexian: list[UInt8] = Field(
         default_factory=lambda: [0] * 5, min_length=5, max_length=5
     )

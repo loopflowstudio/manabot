@@ -83,6 +83,7 @@ RESOLVING_STAGES = frozenset(
         "each_player_chooses",
         "each_player_may",
         "behold",
+        "miracle",
         "proliferate",
         "attach_on_entry",
         "linked_exile",
@@ -451,7 +452,7 @@ class Recording:
         self.has_recorded_tracks = tracks is not None
         if tracks is None:
             tracks = {
-                "0": [
+                str(self.starting_human_seat): [
                     beat for event in events for beat in event.get("presentation", [])
                 ]
             }
@@ -464,7 +465,13 @@ class Recording:
             for viewer, track in self.tracks.items()
         }
 
+        decisionless = (
+            not self.has_recorded_tracks
+            and payload.get("source_kind") == "mtg_arena_log"
+        )
         self.positions: list[Position] = []
+        if decisionless:
+            self.positions.append(Position("start", "state", 0))
         self.revisions: dict[int, int] = {}
         for i, event in enumerate(events):
             row = event.get("decision")
@@ -484,14 +491,15 @@ class Recording:
                     or (not self.seat_swaps and viewer == self.human_seat)
                 ):
                     self.positions.append(Position(f"choice:{i}", "choice", i))
-            elif not self.has_recorded_tracks:
+            elif not self.has_recorded_tracks and not decisionless:
                 self.positions.append(Position(f"legacy-choice:{i}", "choice", i))
             self.positions.append(Position(f"after:{i}", "consequences", i))
             if "revision" in event:
                 self.revisions[i] = event["revision"]
             elif event.get("presentation"):
                 self.revisions[i] = event["presentation"][0]["from_revision"]
-        self.positions.append(Position("latest", "state", len(events)))
+        if not decisionless:
+            self.positions.append(Position("latest", "state", len(events)))
         self.by_key = {position.key: position for position in self.positions}
         self.revision_indices = list(self.revisions)
 
@@ -587,7 +595,7 @@ class Recording:
                 return row["presentation_cursor"]
         track = self.tracks.get(viewer, [])
         if position.kind == "state":
-            return len(track)
+            return 0 if position.key == "start" else len(track)
         revision = self.revisions.get(position.event_index)
         if revision is None:
             if self.has_recorded_tracks:
@@ -667,6 +675,8 @@ class Recording:
         if position.kind != "consequences":
             return None
         source = self.payload["events"][position.event_index]
+        if source.get("action") is None:
+            return source.get("action_description")
         if source.get("auto"):
             return f"Auto: {source.get('action_description')}"
         return self._narration(position.event_index)
@@ -953,7 +963,12 @@ def with_both_hands(
         player = board[side]
         hand = hands.get(player.get("player_index"))
         if hand is not None:
-            revealed[side] = {**player, "hand": hand, "hand_hidden_count": 0}
+            count = (player.get("zone_counts") or {}).get("HAND", len(hand))
+            revealed[side] = {
+                **player,
+                "hand": hand,
+                "hand_hidden_count": max(0, count - len(hand)),
+            }
     return revealed
 
 

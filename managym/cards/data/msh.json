@@ -1184,7 +1184,7 @@
           {
             "effect": "MayCast",
             "from": {"CopiesOf": {"Paid": "Exiled"}},
-            "free": true,
+            "cost": "WithoutPayingManaCost",
             "max_casts": 3
           }
         ]
@@ -2349,7 +2349,7 @@
                   "right": 0
                 }
               },
-              "free": true
+              "cost": "WithoutPayingManaCost"
             }
           ]
         }
@@ -2991,7 +2991,7 @@
                         {
                           "effect": "MayCast",
                           "from": {"Objects": "Remembered"},
-                          "free": true,
+                          "cost": "WithoutPayingManaCost",
                           "max_casts": 2
                         }
                       ]
@@ -3717,7 +3717,7 @@
                           "to": "Battlefield",
                           "tapped": true,
                           "attacking": true,
-                          "with_counter": {"kind": "finality"}
+                          "with_counters": [{"kind": "finality"}]
                         }
                       ]
                     }
@@ -3989,7 +3989,7 @@
               "what": "This",
               "to": "Battlefield",
               "under": "Owner",
-              "with_counter": {"kind": "plus_one_plus_one"}
+              "with_counters": [{"kind": "plus_one_plus_one"}]
             },
             {
               "effect": "ApplyContinuous",
@@ -10176,7 +10176,7 @@
               "what": "Triggering",
               "to": "Battlefield",
               "under": "Owner",
-              "with_counter": {"kind": "finality"},
+              "with_counters": [{"kind": "finality"}],
               "entry_modifications": [{"AddSubtypes": ["Hero"]}]
             }
           ]
@@ -10952,7 +10952,7 @@
                   "effect": "Move",
                   "what": "Selected",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "plus_one_plus_one", "count": "X"}
+                  "with_counters": [{"kind": "plus_one_plus_one", "count": "X"}]
                 },
                 {
                   "effect": "If",
@@ -10981,7 +10981,7 @@
                   "effect": "Move",
                   "what": "Selected",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "plus_one_plus_one", "count": "X"}
+                  "with_counters": [{"kind": "plus_one_plus_one", "count": "X"}]
                 },
                 {
                   "effect": "If",
@@ -11009,7 +11009,7 @@
                       "effect": "Move",
                       "what": "Selected",
                       "to": "Battlefield",
-                      "with_counter": {"kind": "plus_one_plus_one", "count": "X"}
+                      "with_counters": [{"kind": "plus_one_plus_one", "count": "X"}]
                     },
                     {
                       "effect": "If",
@@ -11514,7 +11514,7 @@
             "effect": "Move",
             "what": "This",
             "to": "Battlefield",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           },
           {
             "effect": "Attach",

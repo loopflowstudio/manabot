@@ -192,6 +192,10 @@ pub type Colors = BTreeSet<Color>;
 pub enum CreatureManaPurpose {
     Cast,
     Activate,
+    /// "Cast a spell of the chosen type" (CR 106.6), creature or not.
+    CastSpell,
+    /// "Activate an ability of a source of the chosen type", creature or not.
+    ActivateSource,
 }
 
 /// One purpose mana may be spent on (CR 106.6), as a restriction names it.
@@ -218,18 +222,23 @@ pub enum SpendPredicate {
         source: CardPredicate,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         equip: bool,
+        /// The source is named as a permanent ("abilities of artifacts",
+        /// CR 109.2), not as a "source" that may be in any zone (CR 109.2c).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        permanent: bool,
     },
 }
 
 impl SpendPredicate {
     pub fn activated(source: CardPredicate) -> Self {
         assert!(
-            source.only_types_and_subtypes(),
-            "activation spending predicates can only read card types and subtypes"
+            source.only_types_subtypes_and_colors(),
+            "activation spending predicates can only read card types, subtypes and colors"
         );
         Self::Activated {
             source,
             equip: false,
+            permanent: false,
         }
     }
 
@@ -237,6 +246,7 @@ impl SpendPredicate {
         Self::Activated {
             source: CardPredicate::default(),
             equip: true,
+            permanent: false,
         }
     }
 
@@ -246,13 +256,21 @@ impl SpendPredicate {
                 spell.matches(predicate, *x)
             }
             (
-                Self::Activated { source, equip },
+                Self::Activated {
+                    source,
+                    equip,
+                    permanent,
+                },
                 SpendingContext::Activate {
+                    zone,
                     source: object,
                     equip: is_equip,
-                    ..
                 },
-            ) => (!equip || *is_equip) && object.matches_predicate(source),
+            ) => {
+                (!equip || *is_equip)
+                    && (!permanent || *zone == ZoneType::Battlefield)
+                    && object.matches_predicate(source)
+            }
             _ => false,
         }
     }
@@ -441,6 +459,7 @@ impl ManaRestriction {
             SpendPredicate::Activated {
                 source,
                 equip: false,
+                permanent: false,
             } => source.sole_subtype(),
             _ => None,
         })
@@ -481,19 +500,33 @@ impl ManaRestriction {
         if !sources.is_empty() {
             parts.push(format!("abilities of {} sources", sources.join(" or ")));
         }
-        let subject = |predicate: &CardPredicate| match (predicate.card_type, &predicate.subtype) {
-            (Some(kind), Some(subtype)) => {
-                let kind = format!("{kind:?}").to_lowercase();
-                format!("{subtype} {kind}")
+        // The noun a restriction names, with its adjectives; `plural` is for
+        // permanents named without "sources" ("abilities of artifacts").
+        let subject = |predicate: &CardPredicate, plural: bool| {
+            let mut words = Vec::new();
+            if predicate.none_of == CardPredicate::colorless().none_of {
+                words.push("colorless".to_string());
             }
-            (Some(kind), None) => format!("{kind:?}").to_lowercase(),
-            _ if !predicate.card_types_any.is_empty() => predicate
-                .card_types_any
+            if let Some(supertype) = &predicate.supertype {
+                words.push(supertype.to_string());
+            }
+            words.extend(predicate.subtype.clone());
+            let mut kinds: Vec<_> = predicate
+                .card_type
                 .iter()
+                .chain(&predicate.card_types_any)
                 .map(|kind| format!("{kind:?}").to_lowercase())
-                .collect::<Vec<_>>()
-                .join(" or "),
-            _ => "matching".into(),
+                .collect();
+            if plural {
+                kinds.iter_mut().for_each(|kind| kind.push('s'));
+            }
+            if !kinds.is_empty() {
+                words.push(kinds.join(" or "));
+            }
+            if words.is_empty() {
+                words.push("matching".into());
+            }
+            words.join(" ")
         };
         for purpose in self.predicates() {
             let part = match purpose {
@@ -501,27 +534,38 @@ impl ManaRestriction {
                     "noncreature spells".into()
                 }
                 SpendPredicate::Spell(predicate) if predicate.sole_subtype().is_none() => {
-                    format!("{} spells", subject(predicate))
+                    format!("{} spells", subject(predicate, false))
                 }
                 SpendPredicate::Activated {
                     source,
                     equip: true,
+                    ..
                 } if source.is_default() => "equip abilities".into(),
                 SpendPredicate::Activated {
                     source,
                     equip: true,
+                    ..
                 } => {
-                    format!("equip abilities of {} sources", subject(source))
+                    format!("equip abilities of {} sources", subject(source, false))
                 }
                 SpendPredicate::Activated {
                     source,
                     equip: false,
+                    permanent: true,
+                } => {
+                    format!("abilities of {}", subject(source, true))
+                }
+                SpendPredicate::Activated {
+                    source,
+                    equip: false,
+                    ..
                 } if source.is_default() => "activated abilities".into(),
                 SpendPredicate::Activated {
                     source,
                     equip: false,
+                    ..
                 } if source.sole_subtype().is_none() => {
-                    format!("abilities of {} sources", subject(source))
+                    format!("abilities of {} sources", subject(source, false))
                 }
                 _ => continue,
             };
@@ -735,7 +779,11 @@ pub struct SpendingObject {
     /// It has all creature types (CR 205.3m) beyond those listed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub all_creature_types: bool,
-    /// A hash of the types and subtypes, computed once: payment search hashes costs in
+    /// Its colors as [`Color::bit`]s. Like a [`SpellSnapshot`], the
+    /// serialized form names only types.
+    #[serde(skip)]
+    pub colors: u8,
+    /// A hash of the characteristics, computed once: payment search hashes costs in
     /// every visited state.
     #[serde(skip)]
     digest: u64,
@@ -746,6 +794,7 @@ impl PartialEq for SpendingObject {
         self.digest == other.digest
             && self.types == other.types
             && self.all_creature_types == other.all_creature_types
+            && self.colors == other.colors
             && self.subtypes == other.subtypes
     }
 }
@@ -763,6 +812,7 @@ impl SpendingObject {
         subtypes: impl IntoIterator<Item = &'a str>,
         all_creature_types: bool,
         types: &CardTypes,
+        colors: u8,
     ) -> Arc<Self> {
         use std::hash::{Hash, Hasher};
         let mut subtypes = subtypes.into_iter().map(String::from).collect::<Vec<_>>();
@@ -772,10 +822,12 @@ impl SpendingObject {
         subtypes.hash(&mut hasher);
         all_creature_types.hash(&mut hasher);
         types.types.hash(&mut hasher);
+        colors.hash(&mut hasher);
         Arc::new(Self {
             types: types.clone(),
             subtypes,
             all_creature_types,
+            colors,
             digest: hasher.finish(),
         })
     }
@@ -791,6 +843,10 @@ impl SpendingObject {
         predicate.matches(None, |p| {
             p.matches_card_types(|kind| self.types.types.contains(&kind))
                 && p.matches_subtypes(|subtype| self.has_subtype(subtype))
+                && (p.colors_any.is_empty()
+                    || p.colors_any
+                        .iter()
+                        .any(|color| self.colors & color.bit() != 0))
         })
     }
 
@@ -801,6 +857,7 @@ impl SpendingObject {
         subtypes: &[String],
         all_creature_types: bool,
         types: &CardTypes,
+        colors: u8,
     ) -> bool {
         let distinct = subtypes
             .iter()
@@ -809,6 +866,7 @@ impl SpendingObject {
             .count();
         *types == self.types
             && all_creature_types == self.all_creature_types
+            && colors == self.colors
             && distinct == self.subtypes.len()
             && subtypes
                 .iter()
@@ -844,7 +902,7 @@ impl SpellSnapshot {
                 .mana_cost
                 .as_ref()
                 .map_or(0, |cost| cost.mana_value_at(x)),
-            spell.power.unwrap_or(0),
+            (spell.power.unwrap_or(0), spell.toughness.unwrap_or(0)),
             None,
             false,
             None,
@@ -918,7 +976,7 @@ impl SpendingContext {
     pub fn ability<'a>(subtypes: impl IntoIterator<Item = &'a str>) -> Self {
         Self::Activate {
             zone: ZoneType::Battlefield,
-            source: SpendingObject::new(subtypes, false, &CardTypes::default()),
+            source: SpendingObject::new(subtypes, false, &CardTypes::default(), 0),
             equip: false,
         }
     }
@@ -1314,6 +1372,10 @@ impl ManaCost {
     /// Remove the next owed pip (colored/colorless, then hybrid, then generic),
     /// returning the 6-bit mask of mana types that can pay it and the remainder.
     pub fn pop_next_pip(&self) -> Option<(ManaTypeSet, ManaCost)> {
+        debug_assert!(
+            self.monocolored_hybrid().is_empty(),
+            "monocolored hybrid pips must be announced before payment"
+        );
         let mut remaining = self.clone();
         let allowed = if let Some(pip) = remaining.cost[..6].iter().position(|n| *n > 0) {
             remaining.cost[pip] -= 1;
@@ -1618,7 +1680,7 @@ impl Mana {
             .unwrap_or(0)
     }
 
-    fn amounts_by_class(&self) -> impl Iterator<Item = (Option<&ManaClass>, &[u8; 6])> {
+    pub fn amounts_by_class(&self) -> impl Iterator<Item = (Option<&ManaClass>, &[u8; 6])> {
         std::iter::once((None, &self.mana)).chain(
             self.classes()
                 .iter()
@@ -1797,6 +1859,10 @@ impl Mana {
     /// colored pip takes its own color first, which never costs a unit a
     /// hybrid or generic pip could have used instead.
     pub fn spendable_units(&self, cost: &ManaCost) -> u16 {
+        debug_assert!(
+            cost.monocolored_hybrid().is_empty(),
+            "monocolored hybrid pips must be announced before payment"
+        );
         fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> u16 {
             let Some((pip, rest)) = pips.split_first() else {
                 return available
@@ -1839,6 +1905,10 @@ impl Mana {
 
     /// Color feasibility only; this never chooses which class is spent.
     pub fn can_pay(&self, cost: &ManaCost) -> bool {
+        debug_assert!(
+            cost.monocolored_hybrid().is_empty(),
+            "monocolored hybrid pips must be announced before payment"
+        );
         fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> bool {
             let Some((pip, rest)) = pips.split_first() else {
                 return available.iter().map(|n| u16::from(*n)).sum::<u16>() >= generic;
@@ -2425,6 +2495,7 @@ mod tests {
                 [],
                 true,
                 &crate::card::CardTypes::new([CardType::Creature]),
+                0,
             ),
             equip: false,
         };
@@ -2442,7 +2513,8 @@ mod tests {
             source: SpendingObject::new(
                 ["Equipment"],
                 false,
-                &crate::card::CardTypes::new([CardType::Artifact])
+                &crate::card::CardTypes::new([CardType::Artifact]),
+                0,
             ),
             equip: true,
         }));
@@ -2450,7 +2522,7 @@ mod tests {
 
     #[test]
     #[should_panic(
-        expected = "activation spending predicates can only read card types and subtypes"
+        expected = "activation spending predicates can only read card types, subtypes and colors"
     )]
     fn spending_activation_rejects_predicates_that_read_beyond_the_snapshot() {
         SpendPredicate::activated(
@@ -2962,6 +3034,7 @@ mod tests {
                 SpendPredicate::Activated {
                     source: CardPredicate::default(),
                     equip: false,
+                    permanent: false,
                 },
             ]
             .into(),

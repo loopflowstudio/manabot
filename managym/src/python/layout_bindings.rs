@@ -40,6 +40,8 @@ fn observation_layout(
     policy_history: bool,
     decision_memory: bool,
 ) -> PyResult<PyObject> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "observation_layout")?;
     let mut arrays = native_layout::observation_layout(policy_history);
     if decision_memory {
         arrays.extend(native_layout::decision_memory_layout());
@@ -228,6 +230,8 @@ impl ObservationLayout {
                 1,
             )?;
         }
+        // compatibility: remove in 0.4.0 (retire-v11-flat)
+        crate::agent::observation_limits::warn_retire_v11(py, "ObservationLayout")?;
         for (field, value) in overrides {
             if let Some(value) = value {
                 *field = value;

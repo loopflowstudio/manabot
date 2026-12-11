@@ -21,6 +21,64 @@ pub const NAME: &str = if cfg!(feature = "mimalloc") {
 /// Whether the library installed the counting wrapper, even outside a measurement.
 pub const COUNTING: bool = cfg!(feature = "benchmark");
 
+/// Runs `f`, keeping what it allocates on this thread apart from ordinary objects.
+///
+/// Wrap the initializer of a process-wide table in this. mimalloc keeps an
+/// emptied page for reuse only while it is the sole page of its size class, so
+/// one partly filled page of immortal objects in the ordinary heap makes a hot
+/// size class allocate and free a page on every step. Which classes suffer
+/// depends on the table's exact size.
+pub(crate) fn immortal<T>(f: impl FnOnce() -> T) -> T {
+    #[cfg(feature = "mimalloc")]
+    let _scope = immortal::Scope::enter();
+    f()
+}
+
+#[cfg(feature = "mimalloc")]
+mod immortal {
+    use std::ffi::c_void;
+
+    // A mimalloc 3 heap holds one `theap` per thread, and each thread allocates
+    // from its default theap. `mi_free` and `mi_realloc` accept pointers from any
+    // heap. The setter is mimalloc's own but not in its public header.
+    extern "C" {
+        fn mi_heap_new() -> *mut c_void;
+        fn mi_heap_theap(heap: *mut c_void) -> *mut c_void;
+        fn mi_theap_get_default() -> *mut c_void;
+        fn _mi_theap_default_set(theap: *mut c_void);
+        #[cfg(test)]
+        pub(super) fn mi_heap_of(ptr: *const c_void) -> *mut c_void;
+    }
+
+    /// Points this thread's allocations at a new, never-destroyed heap until
+    /// dropped.
+    pub(super) struct Scope {
+        outer: *mut c_void,
+    }
+
+    impl Scope {
+        pub(super) fn enter() -> Self {
+            // SAFETY: the heap is never destroyed, both theaps belong to this
+            // thread, and the raw pointer keeps the scope from leaving it.
+            unsafe {
+                let outer = mi_theap_get_default();
+                let heap = mi_heap_new();
+                if !heap.is_null() {
+                    _mi_theap_default_set(mi_heap_theap(heap));
+                }
+                Self { outer }
+            }
+        }
+    }
+
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            // SAFETY: `outer` was this thread's default when the scope opened.
+            unsafe { _mi_theap_default_set(self.outer) }
+        }
+    }
+}
+
 /// Counts allocation requests passed to the selected backing allocator.
 ///
 /// Each instance owns its counters, so a binary that installs its own counting
@@ -116,4 +174,36 @@ pub fn stop() -> (u64, u64) {
 #[cfg(feature = "benchmark")]
 pub fn snapshot() -> (u64, u64) {
     ALLOCATOR.snapshot()
+}
+
+#[cfg(all(test, feature = "mimalloc"))]
+mod tests {
+    use super::immortal;
+
+    fn heap(value: &u64) -> usize {
+        unsafe { super::immortal::mi_heap_of(std::ptr::from_ref(value).cast()) as usize }
+    }
+
+    fn current_heap() -> usize {
+        heap(&Box::new(0))
+    }
+
+    #[test]
+    fn only_allocations_inside_the_scope_are_immortal() {
+        let ordinary = current_heap();
+        let kept = immortal(|| {
+            let outer = Box::new(1);
+            assert_ne!(immortal(current_heap), ordinary);
+            assert_eq!(current_heap(), heap(&outer), "still inside the outer scope");
+            let other_thread = std::thread::spawn(current_heap).join().unwrap();
+            assert_eq!(other_thread, ordinary);
+            outer
+        });
+        assert_ne!(heap(&kept), ordinary);
+        assert_eq!(current_heap(), ordinary);
+
+        let panicked = std::panic::catch_unwind(|| immortal(|| panic!("initializer failed")));
+        assert!(panicked.is_err());
+        assert_eq!(current_heap(), ordinary);
+    }
 }

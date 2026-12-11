@@ -1,10 +1,11 @@
 //! Tests for cards filed in `src/emn.rs`, in card order.
 
 use crate::support::{
-    game::{clear_summoning_sickness, five_color_setup},
+    game::{clear_summoning_sickness, five_color_setup, protection},
     inspect::observed,
     play::{cast, settle, target_opponent},
 };
+use managym::state::card::SourceQuality;
 use managym::state::{card::CardType, game_object::Target};
 
 #[test]
@@ -28,6 +29,16 @@ fn imprisoned_in_the_moon_makes_a_colorless_land_that_taps_for_colorless() {
         "its creature types are gone"
     );
     assert!(row.temp_subtypes.is_empty());
+    assert_eq!(row.remaining_activated_abilities, ["{T}: Add {C}"]);
+    let public = s.game().state.permanents[agent].as_ref().unwrap().id.0;
+    let details = s
+        .game()
+        .permanent_details(managym::state::game_object::PlayerId(0));
+    let [listed] = details[&public].remaining_activated_abilities.as_slice() else {
+        panic!("one listed ability: {details:?}");
+    };
+    assert!(listed.granted);
+    assert_eq!(listed.source.as_deref(), Some("Imprisoned in the Moon"));
     let [ability] = view.activated_abilities.as_slice() else {
         panic!("one granted ability: {:?}", view.activated_abilities);
     };
@@ -475,7 +486,7 @@ fn harmless_offering_requires_both_targets_to_remain_legal() {
         play::spend_colorless,
     };
     use managym::state::{
-        effect::{Affected, EffectDuration, Modification},
+        effect::{Affected, EffectDuration},
         game_object::PlayerId,
         zone::ZoneType,
     };
@@ -503,7 +514,7 @@ fn harmless_offering_requires_both_targets_to_remain_legal() {
         None,
         PlayerId(1),
         [Affected::Player(PlayerId(1))],
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     settle(&mut protected);

@@ -1,14 +1,13 @@
 use super::{knowledge::profile, *};
 use crate::state::card::Keyword;
 use crate::{
-    agent::{
-        action::ActionSpaceKind as Space,
-        continuation::{kind, obligation, opening, ContinuationFrame},
-        env::Env,
-        observation::CharacteristicsData,
-    },
+    agent::{action::ActionSpaceKind as Space, env::Env, observation::CharacteristicsData},
     cards::content_pack::default_content_pack,
-    flow::decision::Decision,
+    decision_view::{
+        ClauseTarget, DecisionHolder, DecisionProgram, HolderStep, OpeningStep, ProgramHolder,
+        SuspendedDecision, VisibleReference,
+    },
+    flow::decision::{Decision, DecisionKind},
     state::{
         ability::{Effect, ObjectSelector},
         game_object::PlayerId,
@@ -36,10 +35,58 @@ fn board(kind: Space) -> Observation {
     obs.agent_cards.clear();
     obs.opponent_cards.clear();
     obs.recent_events.clear();
-    obs.continuation.clear();
+    obs.decision = Some(Box::default());
     obs.action_space.action_space_type = kind;
     obs.action_space.actions.clear();
     obs
+}
+fn holder(obs: &mut Observation) -> &mut DecisionHolder {
+    &mut obs.decision.as_mut().expect("live holder").0
+}
+fn program(obs: &mut Observation) -> &mut DecisionProgram {
+    holder(obs).programs.last_mut().expect("deciding program")
+}
+fn announce(obs: &mut Observation, source: VisibleReference) {
+    let mut announcement =
+        DecisionProgram::new(ProgramHolder::Announcement, PlayerId(0), PlayerId(0));
+    announcement.source = source;
+    holder(obs).step = HolderStep::Announcement;
+    holder(obs).programs = vec![announcement];
+}
+fn obliged(obs: &mut Observation, kind: DecisionKind) {
+    holder(obs).step = HolderStep::Obligation;
+    holder(obs).suspended = vec![suspended(kind)];
+}
+fn suspended(kind: DecisionKind) -> SuspendedDecision {
+    SuspendedDecision {
+        player: PlayerId(0),
+        kind,
+        chosen_object_action: None,
+        kept_on_top: Vec::new(),
+        each_player: false,
+        ordered_end: None,
+        source: VisibleReference::default(),
+        ability: None,
+        context: None,
+        can_decline: false,
+        count: None,
+        cost: None,
+        waterbend: false,
+        paying_object: None,
+        mana_outputs: Vec::new(),
+    }
+}
+fn defined(name: &str) -> VisibleReference {
+    VisibleReference {
+        definition: Some(definition(name) as u32),
+        ..Default::default()
+    }
+}
+fn seen(object: i32) -> VisibleReference {
+    VisibleReference {
+        object: Some(object),
+        ..Default::default()
+    }
 }
 fn offer(kind: Action, focus: &[i32], declared: Option<bool>) -> ActionOption {
     ActionOption {
@@ -113,7 +160,7 @@ fn heuristic_tla_removal_targets_the_opponent_even_with_a_better_friendly_creatu
         "Airbending Lesson",
     ] {
         let mut obs = spell_prompt(Space::ChooseTarget, name);
-        obs.continuation[0].kicked = name == "Jet's Brainwashing";
+        program(&mut obs).kicked = name == "Jet's Brainwashing";
         obs.agent_permanents.push(creature(101, 10, 6, 6));
         let mut victim = creature(102, 20, 3, 2);
         victim.tapped = true;
@@ -176,12 +223,7 @@ fn heuristic_scries_and_surveils_for_land_drops() {
         offer(Action::DeclineChoice, &[], None),
         offer(Action::SelectCard, &[30], None),
     ];
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::OBLIGATION,
-        decision: obligation::SURVEIL,
-        controller: obs.agent.player_index as usize,
-        ..Default::default()
-    });
+    obliged(&mut obs, DecisionKind::Surveil);
     assert_eq!(choose(&obs), 1);
     obs.agent_cards.truncate(1);
     assert_eq!(choose(&obs), 0);
@@ -210,12 +252,7 @@ fn heuristic_assigns_lethal_damage_to_both_blockers_and_tramples() {
         blocker.blocking = Some(101);
         obs.opponent_permanents.push(blocker);
     }
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::OBLIGATION,
-        decision: obligation::ASSIGN_COMBAT_DAMAGE,
-        controller: obs.agent.player_index as usize,
-        ..Default::default()
-    });
+    obliged(&mut obs, DecisionKind::AssignCombatDamage);
     let mut heuristic = Heuristic::default();
     obs.action_space.actions = modes(5, &[101, 102], false);
     assert_eq!(heuristic.select_action(&obs, None).unwrap(), 2);
@@ -237,15 +274,7 @@ fn heuristic_announces_x_for_tokens_and_limits_a_sweeper_to_its_victims() {
     obs.opponent_permanents.push(enemy);
     obs.agent_permanents.push(friend);
     for (name, expected) in [("Day of Black Sun", 3), ("United Front", 6)] {
-        obs.continuation = vec![ContinuationFrame {
-            kind: kind::ANNOUNCEMENT,
-            controller: obs.agent.player_index as usize,
-            source: crate::agent::continuation::VisibleReference {
-                definition: Some(definition(name) as u32),
-                ..Default::default()
-            },
-            ..Default::default()
-        }];
+        announce(&mut obs, defined(name));
         assert_eq!(choose(&obs), expected, "{name}");
     }
 }
@@ -292,15 +321,7 @@ fn heuristic_kicks_only_when_the_extra_damage_changes_the_kill() {
     let mut obs = board(Space::PayOrNot);
     obs.agent_cards.push(card(30, "Firebending Lesson", 1));
     obs.action_space.focus = vec![30];
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::ANNOUNCEMENT,
-        controller: obs.agent.player_index as usize,
-        source: crate::agent::continuation::VisibleReference {
-            object: Some(30),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    announce(&mut obs, seen(30));
     obs.action_space.actions = vec![
         offer(Action::PayCost, &[30], None),
         offer(Action::DeclineChoice, &[30], None),
@@ -482,12 +503,7 @@ fn heuristic_opening_mulligans_starts_and_bottoms_by_hand_quality() {
     let mut mulligan = keep.clone();
     mulligan.mode_index = Some(1);
     obs.action_space.actions = vec![keep, mulligan];
-    obs.continuation = vec![ContinuationFrame {
-        kind: kind::OPENING,
-        decision: opening::KEEP_OR_MULLIGAN,
-        mode: Some(0),
-        ..Default::default()
-    }];
+    holder(&mut obs).step = HolderStep::Opening(OpeningStep::KeepOrMulligan { mulligans: 0 });
     assert_eq!(choose(&obs), 1);
     for i in 4..8 {
         let mut forest = card(i, "Forest", 0);
@@ -495,8 +511,7 @@ fn heuristic_opening_mulligans_starts_and_bottoms_by_hand_quality() {
         obs.agent_cards.push(forest);
     }
     assert_eq!(choose(&obs), 0);
-    obs.continuation[0].decision = opening::BOTTOM;
-    obs.continuation[0].active_clause = Some(1);
+    holder(&mut obs).step = HolderStep::Opening(OpeningStep::Bottom { remaining: 1 });
     obs.action_space.action_space_type = Space::LookAndSelect;
     obs.action_space.actions = [2, 1, 4]
         .map(|id| offer(Action::SelectCard, &[id], None))
@@ -755,22 +770,13 @@ fn heuristic_combines_two_creatures_to_kill_with_allies_at_last() {
     priority_offers(&mut obs, &[1]);
     assert_eq!(choose(&obs), 1);
     obs.action_space.action_space_type = Space::ChooseTarget;
-    let reference = |id| crate::agent::continuation::VisibleReference {
-        object: Some(id),
-        ..Default::default()
-    };
-    obs.continuation = vec![ContinuationFrame {
-        kind: kind::ANNOUNCEMENT,
-        controller: obs.agent.player_index as usize,
-        source: reference(1),
-        active_clause: Some(0),
-        targets: vec![crate::agent::continuation::ClauseTarget {
-            reference: reference(101),
-            clause: 0,
-            legal_at_resolution_start: None,
-            division: 0,
-        }],
-        ..Default::default()
+    announce(&mut obs, seen(1));
+    program(&mut obs).active_clause = Some(0);
+    program(&mut obs).targets = vec![ClauseTarget {
+        reference: seen(101),
+        clause: 0,
+        legal_at_resolution_start: None,
+        division: 0,
     }];
     obs.action_space.actions = vec![
         offer(Action::DeclineChoice, &[], None),
@@ -793,11 +799,7 @@ fn heuristic_sacrifices_the_cheaper_permanent_in_a_cast_cost() {
             ..Default::default()
         },
     ];
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::ANNOUNCEMENT,
-        controller: obs.agent.player_index as usize,
-        ..Default::default()
-    });
+    announce(&mut obs, VisibleReference::default());
     obs.action_space.actions = vec![
         offer(Action::SelectCard, &[31], None),
         offer(Action::SelectCard, &[32], None),
@@ -859,15 +861,9 @@ fn heuristic_modal_uses_the_mode_that_can_kill_the_current_attacker() {
     obs.agent_cards = vec![card(1, "Airbender's Reversal", 2)];
     obs.opponent_permanents = vec![creature(3, 20, 4, 4)];
     obs.opponent_permanents[0].attacking = true;
-    obs.continuation = vec![ContinuationFrame {
-        kind: kind::ANNOUNCEMENT,
-        source: crate::agent::continuation::VisibleReference {
-            object: Some(1),
-            definition: Some(definition("Airbender's Reversal") as u32),
-            ..Default::default()
-        },
-        ..Default::default()
-    }];
+    let mut reversal = defined("Airbender's Reversal");
+    reversal.object = Some(1);
+    announce(&mut obs, reversal);
     obs.action_space.actions = [1, 0]
         .map(|i| {
             let mut action = offer(Action::ChooseMode, &[], None);
@@ -880,14 +876,7 @@ fn heuristic_modal_uses_the_mode_that_can_kill_the_current_attacker() {
 
 fn spell_prompt(space: Space, name: &str) -> Observation {
     let mut obs = board(space);
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::ANNOUNCEMENT,
-        source: crate::agent::continuation::VisibleReference {
-            definition: Some(definition(name) as u32),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    announce(&mut obs, defined(name));
     obs
 }
 
@@ -908,16 +897,10 @@ fn heuristic_target_clauses_value_both_azula_modes_together() {
     obs.action_space.actions = [101, 102]
         .map(|id| offer(Action::ChooseTarget, &[id], None))
         .to_vec();
-    let game = crate::Game::new(players(), 609, false);
-    crate::agent::effect_execution::project_target_modes(
-        &game,
-        PlayerId(0),
-        &mut obs.continuation[0],
-        &[0, 1],
-    );
-    obs.continuation[0].active_clause = Some(0);
+    program(&mut obs).chosen_modes = vec![0, 1];
+    program(&mut obs).active_clause = Some(0);
     assert_eq!(choose(&obs), 1);
-    obs.continuation[0].active_clause = Some(1);
+    program(&mut obs).active_clause = Some(1);
     assert_eq!(choose(&obs), 0);
 }
 
@@ -926,7 +909,7 @@ fn heuristic_target_clauses_riot_buffs_the_agents_creatures() {
     let mut obs = spell_prompt(Space::ChooseTarget, "How to Start a Riot");
     obs.agent_permanents.push(creature(101, 10, 3, 3));
     obs.opponent_permanents.push(creature(102, 20, 3, 3));
-    obs.continuation[0].active_clause = Some(1);
+    program(&mut obs).active_clause = Some(1);
     obs.action_space.actions = [obs.opponent.id, obs.agent.id]
         .map(|id| offer(Action::ChooseTarget, &[id], None))
         .to_vec();
@@ -951,7 +934,7 @@ fn heuristic_target_clauses_haiku_untaps_a_friendly_land() {
             obs.opponent_permanents.push(land);
         }
     }
-    obs.continuation[0].active_clause = Some(1);
+    program(&mut obs).active_clause = Some(1);
     obs.action_space.actions = [103, 101, 102]
         .map(|id| offer(Action::ChooseTarget, &[id], None))
         .to_vec();
@@ -976,12 +959,7 @@ fn heuristic_prefix_and_empty_errors() {
 #[test]
 fn heuristic_resolution_payment_uses_the_cheapest_mana_source() {
     let mut obs = board(Space::PayOrNot);
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::OBLIGATION,
-        decision: obligation::PAYMENT,
-        can_decline: true,
-        ..Default::default()
-    });
+    obliged(&mut obs, DecisionKind::Payment);
     let mut elf = creature(101, 10, 1, 1);
     elf.registry_key = definition("Llanowar Elves");
     let mut land = PermanentData {
@@ -1011,12 +989,7 @@ fn heuristic_resolution_payment_uses_the_cheapest_mana_source() {
 #[test]
 fn heuristic_mana_upfront_taps_the_cheapest_creature() {
     let mut obs = board(Space::LookAndSelect);
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::OBLIGATION,
-        decision: obligation::MANA_UPFRONT,
-        mode: Some(1),
-        ..Default::default()
-    });
+    obliged(&mut obs, DecisionKind::ManaUpfront);
     let mut small = creature(101, 10, 1, 1);
     small.object_id = Some(30);
     let mut big = creature(102, 10, 5, 5);
@@ -1069,7 +1042,7 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
             optional: false,
             effect: Box::new(effect),
         });
-        obs.continuation = game.continuation_frames(player);
+        obs.decision = Some(Box::new(game.try_decision_holder(player).unwrap()));
         assert_eq!(choose(&obs), expected);
     }
 }
@@ -1086,14 +1059,7 @@ fn heuristic_uncertain_targeting_spares_friendly_permanents() {
     ];
     assert_eq!(choose(&obs), 1);
     // The catalog source is known, but does not explain this target.
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::ANNOUNCEMENT,
-        source: crate::agent::continuation::VisibleReference {
-            definition: Some(definition("Forest") as u32),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    announce(&mut obs, defined("Forest"));
     assert_eq!(choose(&obs), 1);
     obs.action_space.actions.remove(1);
     assert_eq!(choose(&obs), 1);
@@ -1123,11 +1089,7 @@ fn heuristic_combat_damage_plan_uses_only_the_capped_amounts() {
         p.blocking = Some(101);
         obs.opponent_permanents.push(p);
     }
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::OBLIGATION,
-        decision: obligation::ASSIGN_COMBAT_DAMAGE,
-        ..Default::default()
-    });
+    obliged(&mut obs, DecisionKind::AssignCombatDamage);
     obs.action_space.actions = modes(5, &[101, 102], false);
     assert_eq!(choose(&obs), 2);
     assert_eq!(
@@ -1163,13 +1125,11 @@ fn heuristic_manual_mana_tap_shares_autotapper_followup_and_reluctance() {
     obs.agent_cards.push(bolt);
 
     let generic_one = ManaCost::parse("{1}");
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::OBLIGATION,
-        decision: obligation::PAYMENT,
-        controller: 0,
-        cost: Some(generic_one.cost),
-        ..Default::default()
-    });
+    obliged(&mut obs, DecisionKind::Payment);
+    holder(&mut obs).suspended = vec![SuspendedDecision {
+        cost: Some(generic_one),
+        ..suspended(DecisionKind::Payment)
+    }];
     for id in [101, 102, 103] {
         let mut opt = offer(Action::TapForCost, &[id], None);
         opt.is_mana_ability = true;
@@ -1187,4 +1147,12 @@ fn heuristic_manual_mana_tap_shares_autotapper_followup_and_reluctance() {
         obs.action_space.actions.push(opt);
     }
     assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_refuses_an_observation_that_lost_its_holder() {
+    let obs = initial_observation();
+    let rebuilt: Observation = serde_json::from_str(&obs.to_json()).unwrap();
+    assert!(Heuristic::default().select_action(&obs, None).is_ok());
+    assert!(Heuristic::default().select_action(&rebuilt, None).is_err());
 }

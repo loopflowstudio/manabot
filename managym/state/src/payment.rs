@@ -66,6 +66,8 @@ pub enum How {
     Exerted,
     /// An object a cost only has its payer choose.
     Chosen,
+    /// A card put on the bottom of its owner's library as a cost (CR 118.1).
+    LibraryBottom,
 }
 
 /// The part of the cost an object paid.
@@ -114,6 +116,24 @@ pub enum Toward {
     LinkedExile,
     /// The creature sacrificed to casualty (CR 702.153a).
     Casualty,
+    /// A creature tapped to conspire (CR 702.78a).
+    Conspire,
+    /// The creature tapped to harmonize (CR 702.180a-b).
+    Harmonize,
+    /// The creature returned to beam up a spell (CR 702.196a), which a
+    /// creature that can't be beamed up can't pay (CR 702.196b).
+    BeamMeUp,
+}
+
+impl Toward {
+    /// A tap chosen as one of a counted set and made as the payment
+    /// completes.
+    pub fn is_counted_tap(self) -> bool {
+        matches!(
+            self,
+            Self::Printed | Self::Station | Self::Conspire | Self::Harmonize
+        )
+    }
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`
@@ -150,6 +170,9 @@ struct Paid {
     /// The play permission whose keyword cost paid for the cast (mayhem).
     #[serde(skip_serializing_if = "Option::is_none")]
     cast_with: Option<crate::permission::PlayKeyword>,
+    /// The creature type chosen while paying (CR 601.2b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    creature_type: Option<String>,
 }
 
 static NOTHING: Paid = Paid {
@@ -157,6 +180,7 @@ static NOTHING: Paid = Paid {
     contributions: Vec::new(),
     life: 0,
     cast_with: None,
+    creature_type: None,
 };
 
 /// What one payment spent: one entry per unit of mana in spend order, the
@@ -197,6 +221,7 @@ impl PaymentReceipt {
             contributions,
             life: _,
             cast_with: _,
+            creature_type: _,
         } = paid;
         for SpentMana {
             color: _,
@@ -238,18 +263,33 @@ impl PaymentReceipt {
     /// neither the original's mana nor its web-slinging payment.
     pub fn without_mana(&self) -> Self {
         let mut receipt = Self::default();
-        for paid in self
-            .contributions()
-            .iter()
-            .filter(|paid| !matches!(paid.toward, Toward::Alternative | Toward::LinkedExile))
-        {
+        for paid in self.contributions().iter().filter(|paid| {
+            !matches!(
+                paid.toward,
+                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile
+            )
+        }) {
             receipt.contribute(paid.object, paid.how, paid.toward);
         }
         receipt.pay_life(self.life());
         if let Some(keyword) = self.paid().cast_with {
             receipt.cast_with(keyword);
         }
+        if let Some(name) = self.creature_type() {
+            receipt.choose_creature_type(name);
+        }
         receipt
+    }
+
+    /// Record the creature type chosen as a cost was paid.
+    pub fn choose_creature_type(&mut self, name: &str) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).creature_type =
+            Some(name.to_owned());
+    }
+
+    /// The creature type chosen while paying, if any.
+    pub fn creature_type(&self) -> Option<&str> {
+        self.paid().creature_type.as_deref()
     }
 
     /// Record that the cast was paid with `keyword`'s cost (CR 118.9).

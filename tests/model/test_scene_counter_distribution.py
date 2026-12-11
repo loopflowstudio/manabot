@@ -47,6 +47,7 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
 
     names = definition_names(env)
     stun = (TOKEN_KINDS["variant"], managym.catalog_token_value("CounterKind::stun"))
+    put_this_turn = word("field", "counter_put_this_turn")
     integer = TOKEN_KINDS["integer"]
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
@@ -83,13 +84,18 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
             assert columns(scene, focus)["tapped"] == 1
             assert columns(scene, focus)["viewer_controls"] == 0
             counter_words = [
-                words for words in scene.nodes[focus].programs if stun in words
+                words
+                for words in scene.nodes[focus].programs
+                if stun in words and words[0] != put_this_turn
             ]
+            placed_fact = [put_this_turn, stun, (TOKEN_KINDS["boolean"], 0)]
             if count := picks[:placed].count(name):
                 (counter,) = counter_words
                 assert (integer, count) in counter
+                assert placed_fact in scene.nodes[focus].programs
             else:
                 assert not counter_words
+                assert placed_fact not in scene.nodes[focus].programs
             native = raw.action_space.actions[action]
             assert native.action_type == managym.ActionEnum.SELECT_CARD
             assert native.focus == [opposing[name].object_id]

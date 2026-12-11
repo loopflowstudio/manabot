@@ -9,6 +9,7 @@ import numpy as np
 from manabot.policy.spans import batch_layout
 import managym
 from managym.search import (
+    DecisionFormat,
     Evaluate,
     FloatArray,
     PhysicalSearchWorld,
@@ -89,7 +90,7 @@ def flat_mirror(
     prior: FloatArray,
     draw_worlds: Callable[[int], Sequence[PhysicalSearchWorld]],
     evaluate: Evaluate,
-    layout: managym.ObservationLayout,
+    layout: managym.ObservationLayout | DecisionFormat,
     *,
     gate: Literal["floor", "confidence", "none"],
     root_floor: float,
@@ -132,7 +133,10 @@ def flat_mirror(
         threads=threads,
         action_overflow=action_overflow,
         check=check,
-        _read_turns=turn_reader(layout),
+        # A `DecisionFormat`'s rows carry their own turns.
+        _read_turns=turn_reader(layout)
+        if isinstance(layout, managym.ObservationLayout)
+        else None,
         _turn_limits=None if turn_limit is None else [turn_limit],
         _rollout_mana_payment=rollout_mana_payment,
     )

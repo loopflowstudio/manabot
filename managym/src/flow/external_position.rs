@@ -608,6 +608,12 @@ impl Game {
                 }
                 if card.dealt_combat_damage_this_turn {
                     permanent.history.record_dealt_combat();
+                    if game
+                        .pool_history_reads
+                        .reads(super::history_reads::HistoryReads::SOURCE_DAMAGE)
+                    {
+                        permanent.history.record_dealt_ever();
+                    }
                 }
                 if card.attacked_this_turn {
                     game.state.turn.record_attack(object);
@@ -835,15 +841,12 @@ impl Game {
             first => first,
         };
         let effect = match (confirmation.mana.as_deref(), first) {
-            (
-                Some(mana),
-                Some(
-                    effect @ Effect::OptionalPayment {
-                        cost: PaymentCost::Mana(cost),
-                        ..
-                    },
-                ),
-            ) if ability_match::mana_matches(mana, cost) => effect,
+            (Some(mana), Some(effect @ Effect::OptionalPayment { cost, .. }))
+                if matches!(&**cost, PaymentCost::Mana(cost)
+                    if ability_match::mana_matches(mana, cost)) =>
+            {
+                effect
+            }
             (None, Some(effect @ Effect::ChooseOne { options }))
                 if matches!(
                     options.as_slice(),
@@ -1301,13 +1304,16 @@ impl Game {
                         object: source,
                         controller,
                         source_definition_id,
-                        target_req_indices,
-                        targets,
-                        target_divisions: Vec::new(),
+                        answers: managym_state::stack_object::TargetAnswers {
+                            chosen: targets,
+                            clauses: target_req_indices,
+                            divisions: Vec::new(),
+                        },
                         kicked: announced.kicked,
                         x,
                         replicate: 0,
                         casualty: Vec::new(),
+                        conspire: 0,
                         chosen_modes: announced.modes.clone(),
                         spent: Default::default(),
                         extra_entry_counters: None,
@@ -1328,9 +1334,11 @@ impl Game {
                         source_definition_id,
                         source_object: source,
                         ability_index: resolved.map_or(0, |(_, index)| index),
-                        targets,
-                        target_req_indices,
-                        target_divisions: Vec::new(),
+                        answers: managym_state::stack_object::TargetAnswers {
+                            chosen: targets,
+                            clauses: target_req_indices,
+                            divisions: Vec::new(),
+                        },
                         attached: None,
                         x: i32::from(x),
                         linked_set: None,
@@ -1361,9 +1369,11 @@ impl Game {
                         source_lki: None,
                         source_definition_id: Some(source_definition_id),
                         ability_index: index.unwrap_or_default(),
-                        targets,
-                        target_req_indices,
-                        target_divisions: Vec::new(),
+                        answers: managym_state::stack_object::TargetAnswers {
+                            chosen: targets,
+                            clauses: target_req_indices,
+                            divisions: Vec::new(),
+                        },
                         context: None,
                         departed: None,
                         player: None,

@@ -27,7 +27,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from time import perf_counter
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -66,6 +66,7 @@ from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.belief.deck_hypothesis import DeckBeliefTraining
 from manabot.belief.hand_prediction import HandBeliefTraining
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, policy_input_mismatch
@@ -90,6 +91,7 @@ from manabot.scene.checkpoint import (
 )
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.combat_probe import combat_probe
 from manabot.training.corpus import (
     log_corpus_outcomes,
@@ -99,6 +101,7 @@ from manabot.training.deck_schedule import (
     DeckSchedule,
     active_group_weights,
     active_stage,
+    classify_cohort_rows,
 )
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -107,6 +110,11 @@ from manabot.training.learning import (
     Learning,
     Precision,
     ema_decay,
+)
+from manabot.training.progress_probe import (
+    baseline_update,
+    probe_stage,
+    run_progress_probe,
 )
 from manabot.training.rollout.collection import (
     Collector,
@@ -118,6 +126,7 @@ from manabot.training.rollout.collection import (
     no_operation,
     open_weighted_collector,
     set_group_weights,
+    take_batch_deck_groups,
     take_deck_exposure,
 )
 from manabot.training.rollout.matchups import Curriculum, elemental_roster
@@ -139,6 +148,7 @@ from manabot.training.state.continuation import (
     export_continuation,
     restore_continuation,
     restore_host_rng,
+    resume_decisions,
     resume_observation,
 )
 from manabot.training.state.game_errors import (
@@ -181,6 +191,8 @@ from manabot.training.state.training_setup import (
     setup_payload,
 )
 from manabot.training.update_metrics import (
+    PROGRESS_PROBE_TABLE,
+    MetricRow,
     complete_game_rates,
     metric_row,
     phase_seconds,
@@ -226,8 +238,20 @@ class SelfPlay(BaseModel):
     match: MatchConfig | None = None
     deck_source: UniformDecks | None = None
     deck_schedule: DeckSchedule | None = None
-    observation: ObservationConfig = ObservationConfig()
     scene: SceneConfig | None = None
+    # v11 runs record `observation`; Scene runs record `decisions`.
+    observation: ObservationConfig | None = Field(
+        default_factory=lambda data: (
+            ObservationConfig() if data.get("scene") is None else None
+        ),
+        exclude_if=lambda value: value is None,
+    )
+    decisions: DecisionSettings | None = Field(
+        default_factory=lambda data: (
+            None if data.get("scene") is None else DecisionSettings()
+        ),
+        exclude_if=lambda value: value is None,
+    )
     model: ModelConfig | None = Field(
         default_factory=lambda data: ModelConfig() if data["scene"] is None else None,
     )
@@ -285,6 +309,24 @@ class SelfPlay(BaseModel):
                 if key not in ("bucketed_shapes", "live_tokens")
             }
         return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def scene_decisions(cls, data: Any) -> Any:
+        # compatibility: remove in 0.4.0 (retire-v11-flat)
+        # Scene runs were given, and recorded, their decisions as `observation`.
+        if (
+            not isinstance(data, dict)
+            or data.get("scene") is None
+            or data.get("observation") is None
+        ):
+            return data
+        if data.get("decisions") is not None:
+            raise ValueError("Scene takes decisions, not observation")
+        return data | {
+            "decisions": DecisionSettings.for_scene(data["observation"]),
+            "observation": None,
+        }
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
@@ -365,29 +407,36 @@ class SelfPlay(BaseModel):
                 raise ValueError(
                     "a deck source requires the complete world policy vocabulary"
                 )
-        if (
-            model is not None
-            and model.recent_events
-            and (model.world is None or not 1 <= self.observation.max_events <= 32)
-        ):
-            raise ValueError("recent events require a world and 1..32 event rows")
-        memory = (
-            self.observation.max_decision_records,
-            self.observation.max_decision_reference_details,
-            self.observation.max_decision_references,
-            self.observation.max_decision_members,
-        )
-        if model is not None and model.decision_memory != "none" and not all(memory):
-            raise ValueError("decision memory requires all four decision capacities")
-        if memory[0] and None in (
-            self.collection_rows,
-            self.bootstrap_rows,
-            self.learner_rows,
-        ):
-            raise ValueError(
-                "decision-memory collection requires explicit collection_rows, "
-                "bootstrap_rows and learner_rows"
+        if model is None:
+            if self.observation is not None or self.decisions is None:
+                raise ValueError("Scene takes decisions, not observation")
+        else:
+            observation = self.observation
+            if observation is None or self.decisions is not None:
+                raise ValueError("v11 takes observation, not decisions")
+            if model.recent_events and (
+                model.world is None or not 1 <= observation.max_events <= 32
+            ):
+                raise ValueError("recent events require a world and 1..32 event rows")
+            memory = (
+                observation.max_decision_records,
+                observation.max_decision_reference_details,
+                observation.max_decision_references,
+                observation.max_decision_members,
             )
+            if model.decision_memory != "none" and not all(memory):
+                raise ValueError(
+                    "decision memory requires all four decision capacities"
+                )
+            if memory[0] and None in (
+                self.collection_rows,
+                self.bootstrap_rows,
+                self.learner_rows,
+            ):
+                raise ValueError(
+                    "decision-memory collection requires explicit collection_rows, "
+                    "bootstrap_rows and learner_rows"
+                )
         if self.learner_transitions is not None and (
             not isinstance(self.learning, DampedPolicyLearning)
             or self.learning.decision_schedule is None
@@ -431,12 +480,11 @@ class SelfPlay(BaseModel):
         if self.scene is not None:
             if self.deck_belief is not None or self.hand_belief is not None:
                 raise ValueError("Scene training has no belief co-training")
-            SceneSpace.from_config(self.observation, card_frames=self.scene.card_frames)
         else:
             assert model is not None
             if self.hand_belief is not None:
                 self.hand_belief.encoder_config(model)
-            self.observation = self.observation.model_copy(
+            self.observation = self.v11_observation.model_copy(
                 update={"policy_history_version": int(model.recent_events)}
             )
         return self
@@ -445,6 +493,16 @@ class SelfPlay(BaseModel):
     def v11_model(self) -> ModelConfig:
         assert self.model is not None
         return self.model
+
+    @property
+    def v11_observation(self) -> ObservationConfig:
+        assert self.observation is not None
+        return self.observation
+
+    @property
+    def scene_space(self) -> SceneSpace:
+        assert self.scene is not None and self.decisions is not None
+        return SceneSpace(self.decisions, self.scene.card_frames)
 
 
 def root_match(settings: SelfPlay) -> MatchConfig:
@@ -529,11 +587,9 @@ def self_play_collector(
         snapshot_bank = SnapshotBank(settings.snapshot, scorer=snapshot_scorer)
     schedule = settings.deck_schedule
     collector = open_weighted_collector(
-        SceneSpace.from_config(
-            settings.observation, card_frames=settings.scene.card_frames
-        )
+        settings.scene_space
         if settings.scene is not None
-        else ObservationSpace(settings.observation),
+        else ObservationSpace(settings.v11_observation),
         Match(root_match(settings)),
         Reward(RewardConfig()),
         num_envs=settings.streams,
@@ -751,9 +807,7 @@ def create(
     agent: ActorCritic | ScenePolicy
     source = fork.checkpoint if fork is not None else settings.pretrained
     if settings.scene is not None:
-        space = SceneSpace.from_config(
-            settings.observation, card_frames=settings.scene.card_frames
-        )
+        space = settings.scene_space
         seed_torch(seed)
         try:
             if isinstance(source, Path):
@@ -772,7 +826,7 @@ def create(
                 raise
             raise learner_fork_error(fork.source, error) from error
     else:
-        space = ObservationSpace(settings.observation)
+        space = ObservationSpace(settings.v11_observation)
         assert source is None or isinstance(source, (Path, PolicyCheckpoint))
         published = (
             load_published_policy(settings, space, role="pretrained", source=source)
@@ -950,6 +1004,104 @@ def publish(
 
 
 # ---------------------------------------------------------------------------
+# Observe-only progress probe
+
+
+def probe_weights(
+    settings: SelfPlay,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
+) -> tuple[Literal["raw", "ema"], ActorCritic | ScenePolicy]:
+    """The checkpoint weights the probe scores, raw until an EMA exists."""
+    if settings.checkpoint_weights == "ema" and ema is not None:
+        return "ema", ema
+    return "raw", learner.agent
+
+
+def save_probe_baseline(
+    settings: SelfPlay,
+    run: RunLocation,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
+    counts: Counts,
+) -> Path:
+    """Write the weights the probe scores as an unregistered policy milestone."""
+    weights, model = probe_weights(settings, learner, ema)
+    path = run.out / policy_path(counts.updates, weights)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return write_policy(model, settings, counts, path, weights, seed=run.seed)
+
+
+@dataclass(frozen=True)
+class ProbeBaseline:
+    """A stage's baseline policy, held so its compiled forward is reused."""
+
+    update: int
+    policy: ActorCritic | ScenePolicy
+
+
+def probe_progress(
+    settings: SelfPlay,
+    run: RunLocation,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
+    counts: Counts,
+    held: ProbeBaseline | None,
+) -> tuple[MetricRow, list[dict[str, str | int | float]], ProbeBaseline]:
+    """Play the current weights against the stage's first and the native heuristic.
+
+    Returns the update row's scalars, the probe table's rows and the baseline to
+    pass to the next probe. Training's generators, weights and `training_seconds`
+    are left as they were.
+    """
+    started = perf_counter()
+    weights, candidate = probe_weights(settings, learner, ema)
+    stage, start = probe_stage(settings.deck_schedule, counts.updates)
+    found = baseline_update(run.out, weights, start, counts.updates)
+    if found is None:
+        # Enabled mid-stage: this probe's weights become the stage baseline.
+        save_probe_baseline(settings, run, learner, ema, counts)
+        found = counts.updates
+    with runtime.preserve_rng(settings.device):
+        if held is None or held.update != found:
+            policy, _ = load_policy(run.out / policy_path(found, weights))
+            held = ProbeBaseline(found, policy.to(settings.device).eval())
+        table = run_progress_probe(
+            candidate,
+            held.policy,
+            CollectionSession(
+                device=settings.device,
+                seed=run.seed,
+                precision=settings.precision,
+                layout=collection_layout(settings),
+            ),
+            schedule=settings.deck_schedule,
+            source=settings.deck_source,
+            match=settings.match,
+            update=counts.updates,
+            deals=settings.run_settings.progress_probe_deals,
+            slots=settings.streams,
+            workers=settings.workers,
+            execution_rows=settings.collection_rows,
+        )
+    runtime.synchronize(settings.device)
+    # Keep the probe out of the next update's peak.
+    runtime.reset_peak_memory(settings.device)
+    position = {"stage": stage, "stage_start_update": found + 1}
+    row: MetricRow = {f"progress_probe/{key}": value for key, value in position.items()}
+    for cell in table:
+        prefix = f"progress_probe/{cell['cohort']}/{cell['opponent']}"
+        row |= {
+            f"{prefix}/{key}": value
+            for key, value in cell.items()
+            if key not in ("cohort", "opponent")
+        }
+    row["time/progress_probe"] = perf_counter() - started
+    versions = {"heuristic_version": HEURISTIC_VERSION}
+    return row, [cell | position | versions for cell in table], held
+
+
+# ---------------------------------------------------------------------------
 # One update
 
 
@@ -963,6 +1115,7 @@ def learn(
     *,
     targets: BatchTargets | None = None,
     teacher: ActorCritic | None = None,
+    row_cohorts: np.ndarray | None = None,
 ) -> UpdateDiagnostics:
     """Learn from one batch in place: the update its learning record selects, then EMA.
 
@@ -980,6 +1133,7 @@ def learn(
             teacher=teacher,
             targets=targets,
             learner_transitions=counts.learner_transitions,
+            row_cohorts=row_cohorts,
         )
     else:
         assert settings.learning.horizon is not None
@@ -992,9 +1146,12 @@ def learn(
             iteration=counts.updates + 1,
             bootstrap_agent=behavior(settings, learner, ema),
             targets=targets,
+            row_cohorts=row_cohorts,
         )
     if ema is not None and metrics.get("skipped") != "zero sample weight":
-        update_ema(ema, learner.agent, ema_decay(settings.learning, counts.ema_updates()))
+        update_ema(
+            ema, learner.agent, ema_decay(settings.learning, counts.ema_updates())
+        )
     return metrics
 
 
@@ -1042,6 +1199,13 @@ def step(
                 )
                 collection.progress(stats.micro_steps - decisions)
             runtime.synchronize(device)
+            row_cohorts = None
+            if settings.deck_schedule is not None:
+                deck_groups = take_batch_deck_groups(collector)
+                assert deck_groups is not None
+                row_cohorts = classify_cohort_rows(
+                    settings.deck_schedule, counts.updates + 1, deck_groups.ravel()
+                )
             with collector.operation("learning"), learner.profiler.track("Learning"):
                 targets = None
                 if plan is not None:
@@ -1061,6 +1225,7 @@ def step(
                     batch,
                     rng,
                     targets=targets,
+                    row_cohorts=row_cohorts,
                     **({"teacher": teacher} if teacher is not None else {}),
                 )
                 if (
@@ -1102,7 +1267,8 @@ def step(
     counts.optimizer_exposures += metrics.get("optimizer_exposures", 0)
     probe: dict[str, float | int] = {}
     every = settings.run_settings.combat_probe_every
-    if every and counts.updates % every == 0:
+    # The probe edits v11 observation columns.
+    if settings.scene is None and every and counts.updates % every == 0:
         with collector.operation("combat_probe"), learner.forward_precision():
             started = perf_counter()
             probe = combat_probe(
@@ -1402,10 +1568,13 @@ def resume_training(
             resume_model(
                 ModelConfig.from_checkpoint(admitted["model"]), settings.v11_model
             )
-        resume_observation(
-            ObservationConfig.from_checkpoint(admitted["observation"]),
-            settings.observation,
-        )
+        if settings.decisions is None:
+            resume_observation(
+                ObservationConfig.from_checkpoint(admitted["observation"]),
+                settings.v11_observation,
+            )
+        else:
+            resume_decisions(admitted, settings.decisions)
         resume_learning(admitted["learning"], learning)
         resume_setup(
             admission.inputs,
@@ -1788,7 +1957,15 @@ def run_training(
                 if max_training_seconds is not None or search_exit is not None
                 else {}
             )
+            probe_every = settings.run_settings.progress_probe_every
+            probe_baseline: ProbeBaseline | None = None
             for update in run.steps("updates", to=updates, **save_options):
+                if (
+                    probe_every
+                    and probe_stage(settings.deck_schedule, update)[1] == update
+                ):
+                    # The stage's baseline is the weights it starts from.
+                    save_probe_baseline(settings, run, learner, ema, counts)
                 search_update = search_exit is not None and (
                     (update - 1) % (1 + search_exit.hybrid_rl_steps) == 0
                 )
@@ -1798,8 +1975,8 @@ def run_training(
 
                     metrics, errors = search_exit_step(
                         search_exit,
-                        cast(Learner[ActorCritic], learner),
-                        cast(ActorCritic | None, ema),
+                        learner,
+                        ema,
                         counts,
                         rng,
                         seed=run.seed + COLLECTION_SEED + update - 1,
@@ -1839,8 +2016,18 @@ def run_training(
                     row["run/kind"] = kind
                 if recipe is not None:
                     row["run/recipe"] = recipe
+                probe_table: list[dict[str, str | int | float]] = []
+                if probe_every and not search_update and update % probe_every == 0:
+                    assert collector is not None
+                    with collector.operation("progress_probe"):
+                        scalars, probe_table, probe_baseline = probe_progress(
+                            settings, run, learner, ema, counts, probe_baseline
+                        )
+                    row |= scalars
                 row["coordinates/wall_seconds"] = 3600 * run.at(RUNNING_HOURS)
                 run.log(row, **clocks(counts))
+                if probe_table:
+                    run.log_table(PROGRESS_PROBE_TABLE, probe_table, **clocks(counts))
                 if collector is not None and not search_update:
                     log_corpus_outcomes(run, collector, **clocks(counts))
                 if (schedule := settings.deck_schedule) is not None:

@@ -183,6 +183,9 @@ pub struct PermanentData<D: Detail> {
     /// It has lost all abilities (CR 613.1f), until end of turn or while an
     /// Aura sets its characteristics.
     pub abilities_lost: bool,
+    /// Labels of the activated abilities still had after losing abilities
+    /// (CR 613.1f); empty while the printed ones apply or nothing survives.
+    pub remaining_activated_abilities: Vec<String>,
     pub hexproof_from: Vec<String>,
     pub protection_from: Vec<String>,
     /// Face down (CR 708.2): a manifest, even one an effect names. A face-up

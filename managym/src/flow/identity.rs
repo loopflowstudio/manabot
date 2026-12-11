@@ -340,6 +340,7 @@ impl Game {
                 entry_turn: permanent.entry_turn,
                 entered_face_down: permanent.entered_face_down,
                 face_down: definition.is_face_down(),
+                chosen: permanent.chosen.clone(),
             }),
             attached_to: permanent.attached_to,
             attachments: (!attachments.is_empty()).then(|| Box::new(attachments)),

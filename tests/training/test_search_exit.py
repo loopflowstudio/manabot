@@ -1,8 +1,9 @@
 """Exercise closed-deck search targets through real native games and Adam."""
 
+from copy import deepcopy
 from math import ceil
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from etude.stopping import Stopped
 from etude.train.state import read_state
@@ -14,11 +15,15 @@ from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import read_safetensors
 from manabot.recipes.builders import gray_ogre_self_play
+from manabot.scene.config import Encoder, SceneConfig
+from manabot.scene.rows import SceneReadFailure, SceneRow, SceneSpace
 from manabot.sim.search.decision_bucket import classify_decision
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops import search_exit as exit_loop
@@ -36,6 +41,7 @@ from manabot.training.state.game_errors import (
     GameAttempt,
     GameErrorPolicy,
     GameErrorState,
+    UnreadableAttempt,
     settle,
 )
 from manabot.training.state.training_setup import admitted_setup
@@ -83,6 +89,24 @@ def settings(*, warmup_updates: int = 0) -> exit_loop.SearchExit:
     )
 
 
+def with_scene(
+    ex: exit_loop.SearchExit,
+    *,
+    card_frames: bool = False,
+    encoder: Encoder = "transformer",
+) -> exit_loop.SearchExit:
+    scene = SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames)
+    base = ex.self_play.model_copy(
+        update={
+            "model": None,
+            "observation": None,
+            "scene": scene,
+            "decisions": DecisionSettings.from_config(ex.self_play.v11_observation),
+        }
+    )
+    return ex.model_copy(update={"self_play": base})
+
+
 def assert_closed(batch: managym.ObservationBatch) -> None:
     seat_axis, offsets, _ = batch.tables()["decklists"]
     spans = np.frombuffer(offsets, dtype=np.int32)
@@ -122,7 +146,7 @@ def test_mana_payment_is_gated_before_snapshotting() -> None:
     assert classify_decision(payment).decision_kind == "mana_payment"
     assert len(payment.action_space.actions) >= 2
 
-    space = ObservationSpace(base.observation)
+    space = ObservationSpace(base.v11_observation)
     vector = managym.VectorEnv(2, threads=1)
     vector.set_observation_layout(
         {
@@ -131,7 +155,7 @@ def test_mana_payment_is_gated_before_snapshotting() -> None:
             "truncated": np.zeros(2, dtype=np.uint8),
         },
         space.layout,
-        base.observation.action_overflow,
+        base.v11_observation.action_overflow,
     )
     vector.reset_all_into_buffers(setup)
     vector.load_slots_into_buffers(
@@ -246,26 +270,31 @@ def test_search_exit_blends_ema_on_the_forked_ema_clock(
             1
         ],
     )
-    checks = 0
+    error_policy = ex.self_play.game_errors
+    assert error_policy is not None
 
-    def bounded() -> None:
-        nonlocal checks
-        checks += 1
-        assert checks < 2000, "fixture should finish its quota and drain"
+    def record_attempt(state: GameErrorState, attempt: GameAttempt) -> GameErrorState:
+        next_state = settle(state, attempt, error_policy)
+        assert next_state.attempted <= ex.search_streams, (
+            "fixture should finish its quota and drain"
+        )
+        return next_state
 
     counts = Counts(ema_update_offset=1000)
     with device_settings(ex.self_play):
         learner, ema = create(ex.self_play, seed=17)
-        exit_loop.search_exit_step(
+        row, _ = exit_loop.search_exit_step(
             ex,
             learner,
             ema,
             counts,
             np.random.default_rng(79101),
             seed=4,
-            check=bounded,
+            check=lambda: None,
             game_errors=GameErrorState(),
+            record_attempt=record_attempt,
         )
+    assert row["exit/games"] == ex.search_streams
     assert decays == [0.99]
     assert counts.updates == 1 and counts.ema_updates() == 1001
 
@@ -281,19 +310,16 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
     sample_root = exit_loop.search_root
     calls: list[int] = []
     attempted = 0
-    checks = 0
     attempts: list[GameAttempt] = []
     error_policy = base.game_errors
     assert error_policy is not None
 
     def record_attempt(state: GameErrorState, attempt: GameAttempt) -> GameErrorState:
         attempts.append(attempt)
+        assert len(attempts) <= ex.search_streams, (
+            "fixture should finish its quota and drain"
+        )
         return settle(state, attempt, error_policy)
-
-    def bounded() -> None:
-        nonlocal checks
-        checks += 1
-        assert checks < 2000, "fixture should finish its quota and drain"
 
     def sometimes_unavailable(*args, **kwargs):
         nonlocal attempted
@@ -321,7 +347,12 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         learner, ema = create(base, seed=17)
         assert isinstance(learner.agent, ActorCritic)
         collection = exit_loop.collect_search_targets(
-            ex, learner, rng, seed=4, check=bounded, record_attempt=record_attempt
+            ex,
+            learner,
+            rng,
+            seed=4,
+            check=lambda: None,
+            record_attempt=record_attempt,
         )
         assert max(calls) == 2
         assert collection.fallbacks == 1
@@ -414,6 +445,147 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
             setup=admitted_setup(base, agent, None),
         )
         load_policy(path)
+
+
+@pytest.mark.parametrize(
+    ("card_frames", "encoder"), [(False, "transformer"), (True, "gru")]
+)
+def test_scene_rollouts_distill_under_graph_budgets(
+    tmp_path: Path, card_frames: bool, encoder: Encoder
+) -> None:
+    ex = with_scene(settings(), card_frames=card_frames, encoder=encoder)
+    ex = ex.model_copy(
+        update={
+            "teacher": exit_loop.SearchTeacher(
+                rollouts=4, depth=4, turn_horizon=1, gate="no_mana_payment"
+            )
+        }
+    )
+    base = ex.self_play
+    with device_settings(base):
+        learner, ema = create(base, seed=17)
+        assert isinstance(learner.agent, ScenePolicy)
+        collection = exit_loop.collect_search_targets(
+            ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
+        )
+        targets = collection.targets
+        assert targets and collection.searched == len(targets)
+        assert collection.game_errors.completed == collection.games == 2
+        for target in targets:
+            row = target.observation
+            assert isinstance(row, SceneRow)
+            assert row.viewer == target.viewer
+            assert row.card_frames == card_frames
+            assert row.action_count == len(target.prior)
+            assert target.outcome in (-1, 0, 1)
+
+        initial = deepcopy(learner.agent.state_dict())
+
+        def update() -> tuple[dict[str, float | int], dict[str, torch.Tensor], int]:
+            learner.agent.load_state_dict(initial)
+            learner.optimizer.state.clear()
+            accumulate = Mock(wraps=learner.accumulate)
+            with patch.object(learner, "accumulate", accumulate):
+                metrics = update_search_target_iteration(
+                    learner,
+                    targets,
+                    ex.target_learning,
+                    np.random.default_rng(3),
+                    alpha=ex.teacher.alpha,
+                    learning_rate=5e-5,
+                    max_grad_norm=0.267,
+                    minibatch_rows=4,
+                    layout=None,
+                )
+            gradients = {
+                name: param.grad.clone()
+                for name, param in learner.agent.named_parameters()
+                if param.grad is not None
+            }
+            return metrics, gradients, accumulate.call_count
+
+        whole, whole_grads, accumulated = update()
+        assert accumulated == 0
+        # A one-node budget runs every row alone and accumulates one step.
+        learner.execution_nodes = 1
+        split, split_grads, accumulated = update()
+        # A trailing one-row minibatch fits the budget and steps directly.
+        assert accumulated == len(targets) - (len(targets) % 4 == 1)
+        for name in ("loss", "policy_ce", "value_mse"):
+            assert split[name] == pytest.approx(whole[name], rel=1e-5)
+        assert split["optimizer_steps"] == ceil(len(targets) / 4)
+        torch.testing.assert_close(split_grads, whole_grads, rtol=1e-3, atol=1e-5)
+        # Card rules and the board both receive gradients.
+        for prefix in ("words", "blocks", "score", "value"):
+            assert any(
+                name.startswith(prefix) and grad.any()
+                for name, grad in split_grads.items()
+            ), prefix
+
+        path = write_milestone(
+            base,
+            FreshRun(tmp_path, 17),
+            learner,
+            ema,
+            Counts(updates=1),
+            setup=admitted_setup(base, learner.agent, None),
+        )
+        load_policy(path)
+
+
+def test_scene_unreadable_decision_settles_its_game(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ex = with_scene(settings())
+    base = ex.self_play.model_copy(
+        update={
+            "game_errors": GameErrorPolicy(
+                recover_capacity=True, unreadable_threshold=0.5
+            )
+        }
+    )
+    ex = ex.model_copy(update={"self_play": base})
+    read_slots = SceneSpace.read_slots
+    refused = False
+
+    def refuse_first(self, vector, live, action_overflow):
+        nonlocal refused
+        rows, failures = read_slots(self, vector, live, action_overflow)
+        if refused:
+            return rows, failures
+        refused = True
+        return rows.select(slice(1, None)), {
+            0: SceneReadFailure("fixture", "unreadable fixture")
+        }
+
+    monkeypatch.setattr(SceneSpace, "read_slots", refuse_first)
+    attempts: list[GameAttempt] = []
+
+    def record_attempt(state: GameErrorState, attempt: GameAttempt) -> GameErrorState:
+        attempts.append(attempt)
+        assert base.game_errors is not None
+        return settle(state, attempt, base.game_errors)
+
+    with device_settings(base):
+        learner, _ = create(base, seed=17)
+        collection = exit_loop.collect_search_targets(
+            ex,
+            learner,
+            np.random.default_rng(79101),
+            seed=4,
+            check=lambda: None,
+            record_attempt=record_attempt,
+        )
+    failed, *completed = attempts
+    assert isinstance(failed, UnreadableAttempt)
+    assert (failed.stream, failed.outcome, failed.unreadable_site) == (
+        0,
+        "unreadable",
+        "fixture",
+    )
+    assert failed.scene_settings is not None and failed.observation is None
+    assert [attempt.outcome for attempt in completed] == ["completed"]
+    assert collection.games == 1 and collection.targets
 
 
 def test_label_quality_pairs_worlds_and_requires_both_halves_to_confirm() -> None:
@@ -583,10 +755,13 @@ def test_canonical_rl_stops_and_publishes_on_active_time(
     assert saved is not None and saved.record.at["updates"] == 1
 
 
+@pytest.mark.parametrize("scene", [False, True], ids=["v11", "scene"])
 def test_hybrid_resume_replays_rl_and_search_with_one_adam(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: bool
 ) -> None:
     ex = settings(warmup_updates=5).model_copy(update={"hybrid_rl_steps": 1})
+    if scene:
+        ex = with_scene(ex)
     rate = 5e-5
     exit_step = exit_loop.search_exit_step
     seen = []
@@ -669,9 +844,11 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
     assert len(list((tmp_path / "resumed" / "game-attempts").glob("*.jsonl"))) == 2
 
 
+@pytest.mark.parametrize("scene", [False, True], ids=["v11", "scene"])
 def test_stop_during_search_keeps_previous_completed_save(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: bool
 ) -> None:
+    ex = with_scene(settings()) if scene else settings()
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     stop = tmp_path / "stop"
     monkeypatch.setenv("ETUDE_STOP_FILE", str(stop))
@@ -697,12 +874,12 @@ def test_stop_during_search_keeps_previous_completed_save(
             strict=True,
         ) as run,
     ):
-        exit_loop.search_exit(settings(), run, updates=3)
+        exit_loop.search_exit(ex, run, updates=3)
     assert calls == 2
     assert not (tmp_path / "out/policies/00000002-raw.safetensors").exists()
     saved = read_state(tmp_path / "out/state")
     assert saved is not None and saved.record.at["updates"] == 1
-    roots = settings().batch_roots
+    roots = ex.batch_roots
     assert roots is not None
     assert saved.record.at["learner_transitions"] >= roots
     stop.unlink()
@@ -715,7 +892,7 @@ def test_stop_during_search_keeps_previous_completed_save(
         resume=True,
         strict=True,
     ) as run:
-        path = exit_loop.search_exit(settings(), run, updates=2)
+        path = exit_loop.search_exit(ex, run, updates=2)
         assert run.at("updates") == 2
         assert (
             run.at("learner_transitions")

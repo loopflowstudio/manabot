@@ -311,11 +311,12 @@ transitions, exposures or dollars.
 
 ## The standing TLA recipe
 
-The standing TLA trophy recipe, `tla-v3`, trains a `w384l8` model with 6×64
-attention heads, FFN width 1,536, QK-RMSNorm, policy logit z-loss `1e-4`,
-one epoch with 256-row packed minibatches, and a 4,000-update learning
-schedule. Training uses `bf16` on CUDA, and `float32`
-on CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
+The standing TLA trophy recipe, `tla-v4`, trains the Scene `W384L12_P6` policy
+(`W256L12_P6` is the smaller preset) and exports EMA weights, with one epoch of
+256-row packed minibatches and a 4,000-update learning schedule. Training uses
+`bf16` on CUDA, and `float32` on CPU and MPS. Passing `scene=None` selects the
+deprecated v11 recipe, which reproduces recorded `0.3.x` experiments.
+[Recipe](../manabot/recipes/tla_trophy.py)
 
 The cohort module defines the presets, frozen controls and anchors. The
 recipe promotion history links each recipe to its evidence and comparison
@@ -392,16 +393,23 @@ variables, corpus input, machine setup and extras. It checks that
 `config.updates` and `config.checkpoint_every` match the preset. Override
 `seeds` only for multi-seed release-candidate verification.
 
-| Standing builder | VRAM (GiB) | Host RAM (GiB) | vCPUs |
+| Standing builder / helper | VRAM (GiB) | Host RAM (GiB) | vCPUs |
 |---|---:|---:|---:|
-| `tla_trophy.training_job` | 10 | 9 | 2 |
+| `tla_trophy.training_resources(W384L12_P6)` | 16 | 9 | 2 |
+| `tla_trophy.training_resources(W256L12_P6)` / `DEFAULT_TRAINING_RESOURCES` (`scene=None`) | 10 | 9 | 2 |
 | `control_evaluations` | 6 | 6 | 6 |
 
-On a 16-vCPU RTX PRO 6000, the training share fits six runs with 64 GiB of
-host RAM or eight with 128 GiB. A 48 GiB L40S fits four. The evaluation share
-allows up to two CUDA workers. Both builders accept `resources=Resources(...)`
-to change placement independently of the run config and resume identity.
-Use `resources=None` to reserve a whole machine for an isolated timing probe.
+Pass `resources=tla_trophy.training_resources(scene)` so GPU reservations match
+the chosen Scene width (under the default execution caps, `w384l12` peaks at
+14.4 GiB allocated CUDA memory and `w256l12` at 8.5 GiB;
+[execution budgets](training-loop.md#execution-budgets-and-micro-batching)).
+At 16 GiB VRAM (`W384L12_P6`), a 96 GiB RTX PRO 6000 fits up to six runs and a
+48 GiB L40S fits three; at 10 GiB (`W256L12_P6` or v11), a 16-vCPU RTX PRO
+6000 fits six runs with 64 GiB of host RAM or eight with 128 GiB, and an L40S
+fits four. The evaluation share allows up to two CUDA workers. Both builders
+accept `resources=Resources(...)` to change placement independently of the run
+config and resume identity. Use `resources=None` to reserve a whole machine for
+an isolated timing probe.
 
 ### Presets
 
@@ -462,7 +470,7 @@ its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    an anchor also serves as a control. Both frozen cohorts use the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
-The following endpoints apply to a completed `tla-v3` trial against `tla-v2`.
+The following endpoints apply to a completed `tla-v4` (or `tla-v3`) trial against `tla-v2`.
 The equal-time examples use the measured candidate paces on the named hosts.
 
 | Reading | Deals | `MEDIUM` (800 updates) | `LARGE` (4,000 updates) |
@@ -597,10 +605,11 @@ evaluation call takes checkpoints from one Etude job and policy role.
   - Combat-probe saturation averaged over the candidate's final 50 updates
     (`u751–800` for `MEDIUM`, `u3951–4000` for `LARGE`) no higher than the
     cohort's ceiling, read separately for `combat/attack/saturated` and
-    `combat/block/saturated`. Until a `tla-v3` control cohort sets full-horizon
-    baselines, both presets keep the worst `MEDIUM` control seed's `u351–400`
-    means as their ceiling (`tla-v1`: 15.1% attack and 11.1% block; `tla-v2`:
-    9.3% attack and 4.6% block).
+    `combat/block/saturated` (`tla-v4` Scene runs set `combat_probe_every=0` by
+    default, so this guard applies when combat probes are enabled). Until a
+    newer control cohort sets full-horizon baselines, both presets keep the
+    worst `MEDIUM` control seed's `u351–400` means as their ceiling (`tla-v1`:
+    15.1% attack and 11.1% block; `tla-v2`: 9.3% attack and 4.6% block).
   - Memory fits two concurrent processes on one Colab L4: per-process
     `coordinates/rss_bytes` at most 24 GiB and allocator-reserved peak VRAM
     (`coordinates/vram_peak_bytes`, excluding the per-process CUDA context)
@@ -729,9 +738,10 @@ confirm the new supplying run and that all four legs now score.
   and comparison row. [Recipe promotion history](../manabot/recipes/tla_trophy.md)
 - **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
   heads so its settings equal the pinned controls'. Any trial or promotion that
-  chooses a new architecture — including `tla-v2` (`5×32`) and `tla-v3`
-  (`6×64`) — passes its model through
-  `validate_training_model` ([training](training.md)).
+  chooses a new architecture validates head-width alignment — `validate_training_head_width`
+  for Scene (`tla-v4`: `W384L12_P6` `6×64`, `W256L12_P6` `4×64`), and
+  `validate_training_model` for v11 (`tla-v2` `5×32`, `tla-v3` `6×64`;
+  [training](training.md)).
 - **Freeze the trial.** Fix the comparison, preset, guards, tolerance, deal set,
   and `manabot/eval/tla_control.py` before a trial runs. Keep every seed and
   checkpoint after scoring. `SMALL` supports throughput and numerics checks.

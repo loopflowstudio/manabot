@@ -326,15 +326,9 @@
         "from": {"Zone": "Hand"},
         "max": 1,
         "effects": [
-          {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-          {
-            "effect": "If",
-            "condition": "Moved",
-            "then": [
-              {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}},
-              {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}
-            ]
-          }
+          {"effect": "DiscardCards", "what": "Selected"},
+          {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}},
+          {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
         ]
       }
     ],
@@ -7243,7 +7237,9 @@
           "program": [
             {
               "effect": "MayOnceEachTurn",
-              "effects": [{"effect": "MayCast", "from": "LibraryTop", "free": true}]
+              "effects": [
+                {"effect": "MayCast", "from": "LibraryTop", "cost": "WithoutPayingManaCost"}
+              ]
             }
           ]
         }
@@ -8297,12 +8293,8 @@
               "from": {"Zone": "Hand"},
               "max": 2,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
               ]
             }
           ]
@@ -8502,7 +8494,7 @@
             }
           }
         },
-        "free": true
+        "cost": "WithoutPayingManaCost"
       }
     ],
     "statics": [
@@ -10085,12 +10077,8 @@
                   "from": {"Zone": "Hand"},
                   "max": 1,
                   "effects": [
-                    {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                    {
-                      "effect": "If",
-                      "condition": "Moved",
-                      "then": [{"effect": "Move", "what": "Target", "to": "Hand"}]
-                    }
+                    {"effect": "DiscardCards", "what": "Selected"},
+                    {"effect": "Move", "what": "Target", "to": "Hand"}
                   ]
                 }
               ]
@@ -11360,7 +11348,7 @@
                   "effect": "Move",
                   "what": "This",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "finality"}
+                  "with_counters": [{"kind": "finality"}]
                 }
               ]
             }
@@ -11425,7 +11413,7 @@
             "effect": "MayCast",
             "from": "Hand",
             "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
-            "free": true
+            "cost": "WithoutPayingManaCost"
           }
         ]
       }
@@ -11452,12 +11440,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
               ]
             }
           ]

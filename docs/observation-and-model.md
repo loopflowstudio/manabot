@@ -498,7 +498,7 @@ can use an expanded card set on a later revision.
 | A token or record name the runtime emits was renamed, folded or removed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
 | A column was appended to an input array | Loads. The model reads the columns it was trained on; the rest are dropped before it sees the array. |
 | A column it reads was removed, renamed or moved | Refused, naming the column. |
-| A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Loads and runs under the run's limits. Omitted relation or effect limits in an older checkpoint take the runtime defaults (256/128/4096/2048); nothing in the file is rewritten. |
+| A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Loads and runs under the run's limits. Omitted relation or effect limits in an older checkpoint take the runtime defaults (1024/128/4096/2048); nothing in the file is rewritten. |
 | An object stride (`cards_per_player`, `permanents_per_player`, `stack_objects`), `max_focus_objects`, or decision-memory table presence changed | Refused, naming the buffer. |
 | A column's kind was corrected, or the rule from kind to reading changed | Loads and computes what it did. The model reads each column by the reading the checkpoint recorded (`input_readings`), never by the running rule. |
 | A category gained values | Loads at its recorded width (`one_hot:14`). A value above the recorded size lights the "above" flag; every value it trained on reads as before. |
@@ -621,6 +621,17 @@ that historical checkout, with its native extension built, run
 `PYTHONPATH="$PWD/manabot" uv run python /path/to/current/manabot/model/writer_catalog.py`.
 
 ## Policy inputs
+
+> **0.3.4 deprecation notice:** Policy input v11 and the published flat
+> observation, layout, decision-memory prefix, and model APIs
+> (`ObservationConfig`, `ModelConfig`, `UnsupportedPolicyInput`,
+> `POLICY_INPUT_VERSION`, `PolicyInputVersion`, `ObservationSpace`,
+> `encode_policy_batch`, `manabot.env.memory_store`, `ActorCritic`,
+> `PolicyInference`, `load_checkpoint`/`save_checkpoint`,
+> `evaluate_observation`, and the `managym` flat layout/batch bindings) emit
+> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`,
+> when the Scene API is published. Existing v11 code and checkpoints continue
+> to run on `0.3.x`.
 
 Main supports policy input v11 only (`ObservationConfig.policy_input_version == 11`,
 always serialized). A configuration, checkpoint, replay or saved regime bound to
@@ -802,7 +813,15 @@ Desert Were-Worm's first 12-power attack has already happened. The
 begun during that seat's turn; skipped ones never begin (CR 500.11). With the
 `additional_end_steps` player column beside `additional_combats`, they show
 whether Genji Glove's and Y'shtola Rhul's first-of-turn conditions still
-hold. The model appends each seat's
+hold. Pending additional upkeep steps (CR 500.9) have no column, since v11 is
+frozen; the observation, Scene and text projections carry them. Likewise, when
+a permanent has `abilities_lost` set (CR 613.1f),
+`Permanent.remaining_activated_abilities` lists the labels of any surviving
+effective activated abilities (`["{T}: Add {R}"]` on a nonbasic land under
+Magus of the Moon), omitted from JSON when empty and deserializing to `[]` on
+historical captures; Scene projects each surviving activation as an ability program beside
+`AbilitiesLost`, and frozen v11 policy inputs exclude the field. The model
+appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 
@@ -828,7 +847,7 @@ They can be gathered with live rows using the same layout.
 | `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 19, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
-| `relations` | 256 × 53 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
+| `relations` | 1024 × 53 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
@@ -861,9 +880,9 @@ every active field explicitly (including `max_facts`, `max_stack_objects`,
 `max_relations`, `max_effects`, `max_effect_details`, `max_effect_members`,
 `action_overflow`, `mana_payment`, `mana_floats`, and the decision-memory
 fields). To keep existing checkpoint receipts stable, `architecture_identity`
-projects out historical default omissions (including `max_stack_objects=32` and
-`max_relations=256`, `max_effects=128`, `max_effect_details=4096`,
-`max_effect_members=2048`), while `max_facts` remains part of
+excludes `max_relations`, `max_effects`, `max_effect_details`, and
+`max_effect_members` (at any value) and projects out historical default
+omissions (including `max_stack_objects=32`), while `max_facts` remains part of
 `architecture_identity`. Continuation resume compares saved observation headers
 semantically through `ObservationConfig.from_checkpoint`, so older saves that
 omitted default fields still resume cleanly.
@@ -876,8 +895,14 @@ belief models. A saved checkpoint may read a prefix of the columns. A live
 batch supplies the full runtime widths. [Checkpoint binding rules](#what-a-checkpoint-is-bound-to)
 
 Preparation, bucketing and decision-memory capture use the producing batch's
-row limits. Empty selections retain their producer layout and overflow mode through capture. When a decision has more offers than the supplied action capacity,
-`evaluate_observation` widens it to score every legal offer.
+row limits. Empty selections retain their producer layout and overflow mode
+through capture. Live serving (`managym.policy.encode_policy_observations`, used by
+`evaluate_observation`, Academy, and search) encodes the complete offer — every
+legal action and the continuation relations those actions join — widening
+`actions` and `relations` when a decision exceeds the checkpoint's layout while
+keeping object strides and all other row limits strict. Search rollouts reach
+decisions the root has not, in one fixed layout, so they read at least the
+default `actions` and `relations`.
 
 For self-play warm starts, kickstart teachers, shared vector evaluation,
 scalar evaluation games and `manabot sim`, checkpoints must also agree on policy history, decision-memory table presence,
@@ -1334,6 +1359,17 @@ shared object embeddings; an empty window gives exactly zero context.
 History-off keeps the historical `[E,7]` tensor and parameters. This is not
 complete decision history, and no training benefit has been measured.
 
+`recent_events` (`policy_history_version=1`) belongs to v11 policy inputs only.
+Scene intentionally omits it, keeping both its 20-column and 47-column layouts
+unchanged: rules-relevant turn and card history lives on `HistoryReads`-gated
+Scene node programs and `Answers` edges
+([Scene history gating and coverage](engine.md#runtime-facts-history-gating-and-coverage)),
+while cross-turn opponent inference belongs to Track 2's viewer-safe
+`public_facts` stream and hand-belief models
+([belief and memory](belief-and-memory.md)). This omission rests on the v11
+null (no Scene event-suffix run has been measured) and keeps exact-quota
+two-seat batch cuts valid ([batch boundaries](learning.md)).
+
 ## Whole-game decision memory
 
 **Unreleased.** Whole-game native logs, shared immutable prefixes, and Torch
@@ -1367,6 +1403,12 @@ capture even for a log-only control. Direct native callers opt in with
 `managym.Env(decision_memory=True)` or `managym.VectorEnv(decision_memory=True)`;
 `decision_memory_include_own=True` also enables it. Search clones retain existing
 facts and never append hypothetical decisions.
+
+Legacy `decision_memory` is v11-only; Scene intentionally omits it because
+recording only offered priority passes can disclose private action-space
+legality (`skip_trivial` / dispatch-dependent passes). Cross-turn opponent
+inference for Scene belongs to Track 2's viewer-safe `public_facts` stream
+([public history between decisions](belief-and-memory.md)).
 
 To let a policy use the opponent's earlier choices, select an encoder and
 one or four summaries in its model configuration:
@@ -1736,8 +1778,8 @@ it does not make hidden cards observable.
 | --- | --- | --- | --- |
 | Effective state | Current characteristics from `Game::characteristics`, zones, stack, suspended decisions, waiting triggers, hand minima, exact library positions, game-level disclosure | Object rows, library facts and the relation table (256 × 52 by default) | Raw effect bookkeeping a consumer must replay to learn the current value |
 | Shared records | Each active effect once: payload, duration, timestamp rank, controller, source definition, exact visible source and memberships | `effects`, `effect_details`, `effect_members`; local facts for copy exceptions and other per-object kinds | A recomputed layer result, or a merged record that loses a future difference |
-| Recent events | Chronological public events, explicitly bounded | At most 32 rows of arrival, damage, life, cast, resolved and countered; optional and off by default | Anything needed to know the current rules state. Effect creation is not an event kind, and an activation adds no row |
-| Decision memory | Whole-game viewer-safe decision records; optional own public signals | Unreleased: four decision tables and transformer/GRU summaries for board attention | Unavailable information, or a substitute for current native rules facts |
+| Recent events | Chronological public events, explicitly bounded (v11 only; omitted in Scene) | At most 32 rows of arrival, damage, life, cast, resolved and countered; optional and off by default | Anything needed to know the current rules state. Effect creation is not an event kind, and an activation adds no row |
+| Decision memory | Whole-game viewer-safe decision records; optional own public signals (v11 only; omitted in Scene) | Unreleased: four decision tables and transformer/GRU summaries for board attention | Unavailable information, or a substitute for current native rules facts |
 
 ### Counterexamples
 

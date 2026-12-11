@@ -3145,7 +3145,7 @@ fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneTyp
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     }
     let counterspell = top_spell(&s).object;
-    assert_eq!(top_spell(&s).targets, [target]);
+    assert_eq!(top_spell(&s).answers.chosen, [target]);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert_eq!(zone_of(&s, solstice), Some(destination));
     let events = s.game_mut().drain_events();
@@ -9812,7 +9812,8 @@ fn joo_dee_declined_surveil_keeps_the_card_and_a_token_copies_itself() {
         object.copy(),
         Some(&CopyEffect {
             of: printed,
-            exceptions: vec![]
+            exceptions: vec![],
+            linked_sets: vec![],
         }),
         "a copy of a copy records the printed definition at the chain's root"
     );
@@ -10581,6 +10582,7 @@ fn phoenix_fleet_airship_copies_itself_at_your_end_step_only_after_a_sacrifice()
         Some(&CopyEffect {
             of: s.game().state[card_of(&s, airship)].definition_id,
             exceptions: vec![],
+            linked_sets: vec![],
         })
     );
     assert!(
@@ -10753,6 +10755,7 @@ fn ran_and_shaw_copy_records_its_copy_effect_and_exception() {
         Some(&CopyEffect {
             of: objects[source].definition_id,
             exceptions: vec![CopyException::Nonlegendary],
+            linked_sets: vec![],
         })
     );
     assert_eq!(objects[copy].registry_key, objects[source].registry_key);
@@ -16750,7 +16753,10 @@ fn redirect_lightning_rechecks_legal_replacements_without_changing_an_unreplacea
             original
         };
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-        assert_eq!(top_spell(&s).targets, vec![Target::Permanent(expected)]);
+        assert_eq!(
+            top_spell(&s).answers.chosen,
+            vec![Target::Permanent(expected)]
+        );
         settle(&mut s);
         assert_eq!(
             s.game().state.permanents[replacement].is_none(),
@@ -17180,7 +17186,7 @@ fn boiling_rock_rioter_departed_graveyard_target() {
         assert!(s.choose_target(target));
         let payer = card_of(&s, payer);
         select_card(&mut s, payer);
-        assert_eq!(top_activation(&s).targets, [target]);
+        assert_eq!(top_activation(&s).answers.chosen, [target]);
     }
     let [bottom, top] = s.game().state.stack_objects.as_slice() else {
         panic!("both activations should be on the stack");
@@ -17230,7 +17236,7 @@ fn boiling_rock_rioter_departed_graveyard_target() {
     assert!(s.game().state.object(graveyard_object).is_err());
     assert_eq!(top_activation(&s).id, bottom);
     assert_eq!(
-        top_activation(&s).targets,
+        top_activation(&s).answers.chosen,
         [target],
         "rules retain the exact target"
     );

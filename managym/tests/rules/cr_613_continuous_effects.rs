@@ -916,7 +916,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             statics: vec![StaticAbility::SetsLandType(StaticLandType {
                 predicate: CardPredicate::nonbasic_land(),
                 subtype: "Mountain".into(),
-                condition: Condition::Always,
+                condition: Some(Condition::Always),
             })],
             ..Default::default()
         };
@@ -1358,7 +1358,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         vec![StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::nonbasic_land(),
             subtype: "Mountain".into(),
-            condition: Condition::Always,
+            condition: Some(Condition::Always),
         })],
     );
     moon.power = Some(2);
@@ -1724,7 +1724,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
         vec![StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::nonbasic_land(),
             subtype: "Mountain".into(),
-            condition: Condition::Always,
+            condition: Some(Condition::Always),
         })],
     );
     layer_fixture(&mut s, "Gray Ogre", moon);
@@ -2691,7 +2691,7 @@ fn cr_305_7_blood_moon_replaces_a_nonbasic_lands_abilities_until_it_leaves() {
             vec![StaticAbility::SetsLandType(StaticLandType {
                 predicate: CardPredicate::nonbasic_land(),
                 subtype: "Mountain".into(),
-                condition: Condition::Always,
+                condition: Some(Condition::Always),
             })],
         ),
     );

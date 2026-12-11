@@ -2118,7 +2118,7 @@ def test_four_set_curriculum_blends_and_consolidates(
         )
         schedule = four_set_curriculum.deck_schedule(config.arm, config.updates)
         resolved = tla_trophy.settings(
-            config, deck_source=source, deck_schedule=schedule
+            config, scene=None, deck_source=source, deck_schedule=schedule
         )
         assert resolved.deck_schedule is schedule
         assert resolved.game_errors.recover_capacity
@@ -2348,8 +2348,10 @@ def test_curriculum_2x2_training_and_smoke_use_matched_bounded_configs(
         assert job.smoke.workers == job.smoke.threads == 1
         assert job.smoke.updates == job.smoke.checkpoint_every == 1
         assert job.smoke.streams == 2
-        assert tla_trophy.settings(job.smoke, deck_source=source).precision == "float32"
-        assert tla_trophy.settings(job.config, deck_source=source).precision == "bf16"
+        smoke = tla_trophy.settings(job.smoke, scene=None, deck_source=source)
+        assert smoke.precision == "float32"
+        full = tla_trophy.settings(job.config, scene=None, deck_source=source)
+        assert full.precision == "bf16"
     run = _finished_run(tmp_path, (0, 1), job="expand-piecewise", seed=40901)
     jobs = curriculum_2x2.eval_jobs(ExperimentState(experiment="fixture", runs=(run,)))
     assert len(jobs) == 4

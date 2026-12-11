@@ -419,7 +419,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
             distinct_names: false,
             random: false,
             from: ObjectSelector::LibraryTop(Box::new(2.into())),
-            predicate: CardPredicate::default(),
+            predicate: Box::new(CardPredicate::default()),
             max_total_mana_value: None,
             exact_mana_value: None,
             slots: Vec::new(),
@@ -433,6 +433,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
                 Effect::ShuffleLibrary,
             ],
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     game.tick().unwrap();
@@ -785,7 +786,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             distinct_names: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Library),
-            predicate: CardPredicate::default(),
+            predicate: Box::new(CardPredicate::default()),
             max_total_mana_value: None,
             exact_mana_value: None,
             slots: Vec::new(),
@@ -794,6 +795,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             max: 1.into(),
             effects: Vec::new(),
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     game.tick().unwrap();
@@ -819,9 +821,9 @@ fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
     let old_top = game.library_from_top(OWNER).next().unwrap();
     game.run_frame(EffectFrame::new(
         OWNER,
-        vec![Effect::MayCast(
+        vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::LibraryTop).free(),
-        )],
+        ))],
     ));
     game.tick().unwrap();
     let known = game.known_decklist(VIEWER).unwrap();
@@ -858,9 +860,9 @@ fn hypothesize_decklist_rebinds_the_bottom_leftover_of_a_looked_library_cast() {
     let mut game = game(&[("Gray Ogre", 30)], &[]);
     game.run_frame(EffectFrame::new(
         OWNER,
-        vec![Effect::MayCast(
+        vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::LookLibraryTop(Box::new(3.into()))).free(),
-        )],
+        ))],
     ));
     game.tick().unwrap();
     let known = game.known_decklist(VIEWER).unwrap();

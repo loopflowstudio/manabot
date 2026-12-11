@@ -17,6 +17,7 @@ from pathlib import Path
 import subprocess
 import sys
 from typing import Literal, Never, Protocol
+import warnings
 
 import managym
 from managym.card_capture import CapturedCards, NativeCapture, captured_cards
@@ -619,9 +620,11 @@ def replay_failure_inputs(
     return results
 
 
-_HISTORY_EVENT_WIDTH = managym.observation_layout(policy_history=True)["events"][
-    "shape"
-][1]
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+with warnings.catch_warnings(action="ignore", category=DeprecationWarning):
+    _HISTORY_EVENT_WIDTH = managym.observation_layout(policy_history=True)["events"][
+        "shape"
+    ][1]
 
 
 def _search_layout(specs: Mapping[str, BufferSpec]) -> managym.ObservationLayout:

@@ -8,7 +8,7 @@ point; this module imports only the engine's public policy contract.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 from importlib.metadata import version
 import json
@@ -40,6 +40,7 @@ from manabot.policy.inference import (
     V11Policy,
 )
 from manabot.scene.config import SceneConfig
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.registration import EvalPrecision
 import managym
 from managym.policy import (
@@ -54,7 +55,7 @@ from managym.policy import (
     ValueEstimate,
     encode_policy_observations,
 )
-from managym.search import policy_probabilities
+from managym.search import DecisionRows, policy_probabilities
 
 if TYPE_CHECKING:
     from manabot.env.env import Env
@@ -286,25 +287,44 @@ class SceneSession:
     ) -> None:
         self.spec = spec
         self._evaluator: PolicyEvaluator[ScenePolicy] | None = evaluator
-        self._scene_card_frames = evaluator.policy.observation_space.card_frames
         self._rng = random.Random(seed)
+        self.runner_identity = runner_identity(
+            evaluator.execution.device, evaluator.execution.precision
+        )
 
     def observe(self, view: PolicyView) -> None:
         pass
 
     def choose(self, view: PolicyView) -> PolicyDecision:
-        evaluator = self._evaluator
-        if evaluator is None or view._scene is None:
+        if view._decision is None:
             raise ValueError("Scene policy requires a live decision.")
-        count = len(view.choices)
-        rows = evaluator.policy.observation_space.live_rows(view._scene, count)
-        logits, values = evaluator.forward(evaluator.prepare(rows))
-        (prior,) = policy_probabilities(logits, [count])
+        logits, values = self.evaluate(view._decision)
+        (prior,) = policy_probabilities(logits, [len(view.choices)])
         probabilities = tuple(float(p) for p in prior)
         estimate = ValueEstimate(float(values[0]), view.seat)
         return choose_checkpoint(self.spec, self._rng, view, probabilities, estimate)
 
+    def observation_layout(self) -> SceneSpace:
+        """Academy searches over every live offer, past the training limit."""
+        if self._evaluator is None:
+            raise ValueError("Policy session is closed.")
+        return replace(self._evaluator.policy.observation_space, complete_offers=True)
+
+    def evaluate(
+        self, batch: managym.ObservationBatch | DecisionRows
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if self._evaluator is None:
+            raise ValueError("Policy session is closed.")
+        return self._evaluator.forward(
+            self._evaluator.prepare(cast("SceneRows", batch))
+        )
+
     def close(self) -> None:
+        if self._evaluator is not None:
+            # MLX keeps encoded card rules on the policy.
+            clear_cache = getattr(self._evaluator.policy, "clear_cache", None)
+            if clear_cache is not None:
+                clear_cache()
         self._evaluator = None
 
 

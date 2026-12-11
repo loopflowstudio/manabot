@@ -367,7 +367,7 @@ fn turning_a_manifest_face_up_can_invalidate_a_spell_target() {
         &mut s,
         |action| matches!(action, Action::TurnFaceUp { object, .. } if *object == manifest),
     );
-    assert_eq!(top_spell(&s).targets, [target]);
+    assert_eq!(top_spell(&s).answers.chosen, [target]);
     assert_eq!(s.game().state[manifest].mana_value_with_x(0), 4);
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
@@ -481,7 +481,7 @@ fn both_samplers_deal_the_hidden_manifest_under_a_pending_bolt() {
             let Some(StackObject::Spell(bolt)) = game.state.stack_objects.last() else {
                 panic!("pending Bolt")
             };
-            assert_eq!(bolt.targets, [Target::Permanent(permanent)]);
+            assert_eq!(bolt.answers.chosen, [Target::Permanent(permanent)]);
             let library = game.state.zones.zone_objects(ZoneType::Library, controller);
             assert_eq!(library.len(), 1);
             let (printing, row) = game.state[object].retained_base();

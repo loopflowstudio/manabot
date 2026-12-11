@@ -1200,12 +1200,26 @@
             "$ref": "#/$defs/LegacyCastPermissionView"
           }
         },
+        "chosen_creature_type": {
+          "description": "The creature type an emblem was created with.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "counters": {
           "description": "Counters on the card off the battlefield (\"with a stash counter on it\").",
           "type": "object",
           "additionalProperties": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "effects": {
+          "description": "Public continuous effects on the card off the battlefield (CR 611.2c), such as\nthe haste a suspended creature will have.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContinuousEffectView"
           }
         },
         "face_down": {
@@ -1331,6 +1345,9 @@
           "type": "boolean"
         },
         "foretold": {
+          "type": "boolean"
+        },
+        "harmonize": {
           "type": "boolean"
         },
         "lands_enter_tapped": {
@@ -1828,6 +1845,13 @@
             "type": "string"
           }
         },
+        "remaining_activated_abilities": {
+          "description": "Activated abilities still had after losing abilities (CR 613.1f);\nabsent while the printed ones apply or nothing survives.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeywordAbilityView"
+          }
+        },
         "restrictions": {
           "type": "array",
           "items": {
@@ -1903,6 +1927,12 @@
         },
         "additional_end_steps": {
           "description": "Additional end steps still to come this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "additional_upkeep_steps": {
+          "description": "Additional upkeep steps still to come this turn.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2430,7 +2460,9 @@
         "cant_attack",
         "cant_become_untapped",
         "min_blockers",
-        "cant_have_counters_put_on_it"
+        "cant_have_counters_put_on_it",
+        "cant_be_sacrificed",
+        "cant_be_beamed_up"
       ]
     },
     "PlayerControlView": {
@@ -2531,6 +2563,12 @@
           "minimum": 0
         },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "dilemmas_faced": {
+          "description": "Dilemmas this player faced (CR 700.17).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3885,7 +3923,13 @@
           }
         },
         "additional_end_steps": {
-          "description": "Additional end steps to follow the current one (CR 500.8).",
+          "description": "Additional end steps to follow the current one (CR 500.9).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "additional_upkeep_steps": {
+          "description": "Additional upkeep steps to follow the current one (CR 500.9).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3971,6 +4015,20 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "cast_with": {
+          "description": "The keyword whose alternative cost paid for the spell, such as `Harmonize`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "chosen_creature_type": {
+          "description": "The creature type chosen as the spell was cast.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "chosen_mode": {
           "type": [

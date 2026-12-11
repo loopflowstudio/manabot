@@ -432,7 +432,7 @@ mod tests {
                 .pack_size()
         };
         assert_eq!((size("vow", false), size("vow", true)), (15, 14));
-        for set in ["fdn", "fin", "fra", "hob", "tla"] {
+        for set in ["fdn", "fin", "fra", "hob", "msh", "spm", "tla", "tmt"] {
             assert_eq!(size(set, true), 14, "{set}");
         }
     }
@@ -533,7 +533,7 @@ mod tests {
     fn sets_lists_only_sets_that_open() {
         assert_eq!(
             BoosterCollation::sets(),
-            ["fdn", "fra", "hob", "tla", "tmt", "vow"]
+            ["eoe", "fdn", "fra", "hob", "tdm", "tla", "tmt", "vow"]
         );
     }
 

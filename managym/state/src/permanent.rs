@@ -124,6 +124,15 @@ pub enum CounterKind {
     Ingenuity,
     /// No rules meaning of its own; Comforting Counsel counts it.
     Growth,
+    /// No rules meaning of its own; Goliath Daydreamer casts exiled cards
+    /// that have one.
+    Dream,
+    /// CR 122.1b keyword counter.
+    Decayed,
+    /// No rules meaning of its own; Gemstone Caverns reads it.
+    Luck,
+    /// No rules meaning of its own; Beckett Mariner counts and removes it.
+    Promotion,
 }
 
 impl CounterKind {
@@ -182,6 +191,10 @@ impl CounterKind {
             CounterKind::Hexproof => "hexproof",
             CounterKind::Ingenuity => "ingenuity",
             CounterKind::Growth => "growth",
+            CounterKind::Dream => "dream",
+            CounterKind::Decayed => "decayed",
+            CounterKind::Luck => "luck",
+            CounterKind::Promotion => "promotion",
         }
     }
 
@@ -196,6 +209,7 @@ impl CounterKind {
 
     pub fn keyword(self) -> Option<Keyword> {
         match self {
+            Self::Decayed => Some(Keyword::Decayed),
             Self::DoubleStrike => Some(Keyword::DoubleStrike),
             Self::Trample => Some(Keyword::Trample),
             Self::Indestructible => Some(Keyword::Indestructible),
@@ -219,7 +233,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 52] = [
+    pub const ALL: [CounterKind; 56] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -272,6 +286,10 @@ impl CounterKind {
         CounterKind::Hexproof,
         CounterKind::Ingenuity,
         CounterKind::Growth,
+        CounterKind::Dream,
+        CounterKind::Decayed,
+        CounterKind::Luck,
+        CounterKind::Promotion,
     ];
 }
 
@@ -411,6 +429,9 @@ pub enum ValueChoice {
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).
     Parity(Parity),
+    /// The anchor word chosen as the permanent entered; its other abilities
+    /// are linked to this answer (CR 607.2d).
+    AnchorWord(String),
     /// "Choose a creature ...": the exact appearances a later linked ability
     /// means by "the chosen creature" (CR 607.2). More than one only when the
     /// choosing ability happened more than once (CR 607.3). Observations
@@ -454,6 +475,7 @@ pub enum PermanentHistoryFlag {
     DealtCombat = 2,
     DealtThisTurn = 4,
     TappedThisTurn = 8,
+    DealtDamage = 16,
 }
 
 impl PermanentHistory {
@@ -504,6 +526,19 @@ impl PermanentHistory {
         first
     }
 
+    /// This battlefield incarnation has dealt positive damage of any kind
+    /// (CR 120.2, 400.7). Recorded only when the match's cards read it.
+    pub fn dealt_damage(self) -> bool {
+        self.0 & PermanentHistoryFlag::DealtDamage as u8 != 0
+    }
+
+    /// Return whether this is the first damage of this incarnation.
+    pub fn record_dealt_ever(&mut self) -> bool {
+        let first = !self.dealt_damage();
+        self.0 |= PermanentHistoryFlag::DealtDamage as u8;
+        first
+    }
+
     /// This permanent became tapped this turn (CR 701.26a); entering tapped is not that.
     pub fn tapped_this_turn(self) -> bool {
         self.0 & PermanentHistoryFlag::TappedThisTurn as u8 != 0
@@ -538,6 +573,9 @@ impl serde::Serialize for PermanentHistory {
         }
         if self.tapped_this_turn() {
             map.serialize_entry("tapped_this_turn", &true)?;
+        }
+        if self.dealt_damage() {
+            map.serialize_entry("dealt_damage", &true)?;
         }
         map.end()
     }

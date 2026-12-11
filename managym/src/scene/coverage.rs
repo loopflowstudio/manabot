@@ -2,7 +2,8 @@
 //! declarations force a decision on schema changes without building an Observation.
 use super::{EdgeKind, TextTerm};
 use crate::agent::observation::{
-    CardData, CharacteristicsData, PermanentData, PlayerData, SpellData, StackObjectData, TurnData,
+    CardData, CharacteristicsData, Observation, PermanentData, PlayerData, SpellData,
+    StackObjectData, TurnData,
 };
 
 #[derive(Clone, Copy)]
@@ -27,6 +28,16 @@ macro_rules! coverage {
         const $table: &[(&str, Coverage)] = &[$((stringify!($field), $projection)),+];
     };
 }
+
+// Scene omits these v11 buffers whole. Rules that read history reach it through
+// `HistoryReads`-gated programs and `Answers` edges, and inference about the
+// opponent belongs to the public fact log.
+const _: fn(Observation) = |Observation {
+                                recent_events: _,
+                                policy_history: _,
+                                decision_memory: _,
+                                ..
+                            }| {};
 
 coverage!(TURN, TurnData {
     creature_died_this_turn => Derived("either player has a current CreaturesDied history fact"),
@@ -73,6 +84,7 @@ coverage!(PLAYER, PlayerData {
     spells_cast_last_turn => Derived("previous-turn SpellsCast count"),
     extra_turns => Term(TextTerm::ExtraTurn),
     additional_combats => Term(TextTerm::AdditionalCombat),
+    additional_upkeep_steps => Term(TextTerm::AdditionalUpkeepSteps),
     additional_end_steps => Term(TextTerm::AdditionalEndSteps),
     effects => EffectNode,
 });
@@ -123,6 +135,7 @@ coverage!(PERMANENT, PermanentData {
     blocking => Edge(EdgeKind::Blocks),
     attacked_permanent => Edge(EdgeKind::Attacks),
     abilities_lost => Term(TextTerm::AbilitiesLost),
+    remaining_activated_abilities => Program,
     hexproof_from => Program,
     protection_from => Program,
     face_down => Column("face_down"),
@@ -175,6 +188,7 @@ coverage!(CARD, CardData {
     put_into_graveyard_this_turn => Term(TextTerm::PutIntoGraveyardThisTurn),
     discarded_this_turn => Term(TextTerm::DiscardedThisTurn),
     counters => Program,
+    chosen_creature_type => Program,
 });
 
 coverage!(STACK_OBJECT, StackObjectData {
@@ -199,6 +213,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     sneak_defender => Edge(EdgeKind::Attacks),
     from_prepared => Column("from_prepared"),
     flashback => Program,
+    chosen_creature_type => Program,
     spell => Derived("SpellData coverage below for stacked Object nodes"),
 });
 
@@ -311,6 +326,7 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
                 ]
             }
             HistoryReads::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
+            HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
             HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
             HistoryReads::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],
