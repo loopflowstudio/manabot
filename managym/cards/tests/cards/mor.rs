@@ -330,6 +330,30 @@ fn bitterblossom_costs_life_and_makes_a_faerie_rogue_each_upkeep() {
     );
 }
 
+/// Bitterblossom's life loss is mandatory and not a cost: at 1 life the
+/// controller still makes the token, then loses the game as a state-based
+/// action (CR 603.4, 704.5a).
+#[test]
+fn bitterblossom_loses_the_last_life_and_still_makes_its_token() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Bitterblossom"]);
+    s.force_permanent_on_battlefield(0, "Bitterblossom");
+    s.game_mut().state.players[0].life = 1;
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Faerie Rogue Token").len(),
+        1
+    );
+}
+
 /// Idyllic Tutor finds only an enchantment, reveals it to hand, and shuffles.
 #[test]
 fn idyllic_tutor_fetches_an_enchantment() {
