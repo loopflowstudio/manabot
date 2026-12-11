@@ -68,6 +68,9 @@ impl ExternalDecision {
                 Stage::Enter => {
                     return Err(invalid("opening battlefield entry has no Forge prompt"));
                 }
+                Stage::Exile => {
+                    return Err(invalid("opening exile has no Forge prompt"));
+                }
             }
         } else if let Some(resolution) = &game.state.suspended_decision {
             match &resolution.decision {

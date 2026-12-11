@@ -1,5 +1,22 @@
 [
   {
+    "key": "tmp.ancient_tomb",
+    "scryfall_id": "30e401e3-282b-4524-87e1-c6cd50cd6d00",
+    "name": "Ancient Tomb",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "AddMana", "mana": "{C}{C}"},
+          {"effect": "DealDamage", "amount": 2, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}{C}. This land deals 2 damage to you."
+  },
+  {
     "key": "tmp.goblin_bombardment",
     "scryfall_id": "179e954f-1d90-4ef4-b800-25845cc338e2",
     "name": "Goblin Bombardment",
@@ -89,6 +106,20 @@
       }
     ],
     "text_box": "Creatures you control get +3/+3 and gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)"
+  },
+  {
+    "key": "tmp.reflecting_pool",
+    "scryfall_id": "7b633ac2-bf98-42bd-8c26-8737a7d8edc7",
+    "name": "Reflecting Pool",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": {"CouldProduce": {"card_type": "Land"}}}]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any type that a land you control could produce."
   },
   {
     "key": "tmp.rolling_thunder",

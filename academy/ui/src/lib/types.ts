@@ -351,6 +351,8 @@ export interface PlayerState {
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
+  /** Additional upkeep steps still to come this turn. */
+  additional_upkeep_steps?: number;
   /** Additional end steps still to come this turn. */
   additional_end_steps?: number;
   /** Continuous effects on this player, in timestamp order. */
@@ -480,6 +482,7 @@ export interface ScheduleView {
   resume_with?: number;
   current_combat?: CombatView;
   additional_combats: CombatView[];
+  additional_upkeep_steps?: number;
   additional_end_steps?: number;
 }
 

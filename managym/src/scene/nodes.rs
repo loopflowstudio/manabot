@@ -49,7 +49,8 @@ words!(EventWord {
     Draw,
     EntersBlocking,
     Connive,
-    Mill
+    Mill,
+    Destroy
 });
 const FLAG: ValueKind = ValueKind::Flag;
 const NUMBER: ValueKind = ValueKind::Number { scale: 1 };

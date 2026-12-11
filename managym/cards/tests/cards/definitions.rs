@@ -10,7 +10,7 @@ use managym::state::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, ContextRead,
         DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
         ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation,
-        TargetRequirement, TargetSpec, TriggerCondition, TurnStep, ValueNeeds,
+        TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
@@ -689,6 +689,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
             ]
             .into(),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::This(clause(zone)),
                 exceptions: vec![],
                 additional_counters: None,
@@ -1120,7 +1121,7 @@ impl TargetAudit {
                 | Effect::Destroy { .. }
                 | Effect::Airbend { .. }
                 | Effect::AdditionalCombatPhase { .. }
-                | Effect::AdditionalEndStep
+                | Effect::AdditionalStep { .. }
                 | Effect::PayLifeBid { .. }
                 | Effect::NameAndExileFromTargetPlayer { .. }
                 | Effect::ExileNamed { .. }
@@ -1184,6 +1185,7 @@ impl TargetAudit {
                 | Effect::ShuffleIntoLibrary { .. }
                 | Effect::RemoveCounters { .. }
                 | Effect::AddManaPerColor { .. }
+                | Effect::AddManaOfType { .. }
                 | Effect::AddSpellEntryCounters { .. }
                 | Effect::MoveCounters { .. }
                 | Effect::DealDamage { .. } => {}
@@ -2621,6 +2623,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Meek Attack",
             "Mimic Vat",
             "Morningtide's Light",
+            "Mystifying Maze",
             "Nightblade Brigade",
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",

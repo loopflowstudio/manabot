@@ -12,6 +12,7 @@
 - Keep temporary databases, logs, and `ETUDE_HOME` under `.runs/`. Send `SIGINT` to the Python server PID (not an outer `uv` wrapper; `nohup` ignores `SIGINT`, so stop those with `SIGTERM`, and use a pty or direct child process when testing graceful shutdown).
 - After Rust edits, rebuild and atomically install `managym/_managym*.so` before starting the server (see `managym/AGENTS.md#rust-commands-and-bindings`).
 
+- Over the socket the person is on the play; `config.human_seat: 1` puts them on the draw (the setup screen's "Draw"), which Gemstone Caverns needs.
 - Priority passes through to your next turn, so an "until your next turn" effect shows on the board only if you hold your land drop and cast first.
 - A `passive` villain casts nothing, so give your own deck the targets; a 40-card deck runs out around turn 30, which ends a script with no offers.
 - Reach a deep decision with a `/ws/play` script (`new_game` with `{card: count}` decks and `villain_type: "passive"`, then `command` offers by label), then open `/?game=<id>` to click it.

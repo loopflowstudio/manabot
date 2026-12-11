@@ -1,3 +1,4 @@
 jou.dictate_of_kruphix
+jou.mana_confluence
 jou.temple_of_epiphany
 jou.temple_of_malady

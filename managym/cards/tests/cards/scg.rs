@@ -106,3 +106,39 @@ fn dragon_mage_checks_both_failed_draws_after_the_trigger_finishes() {
         }
     }
 }
+
+#[test]
+fn sliver_overlord_finds_slivers_and_keeps_stolen_ones() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, now, zone_of},
+        play::{activate, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Sliver Overlord", "Mutavault", "Taurean Mauler"]);
+    let overlord = s.force_permanent_on_battlefield(0, "Sliver Overlord");
+    let mauler = s.force_permanent_on_battlefield(1, "Taurean Mauler");
+    let found = library_card(&s, 0, "Taurean Mauler");
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, overlord, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, found)), Some(ZoneType::Hand));
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, overlord, 1);
+    assert!(s.choose_target(Target::Permanent(mauler)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Taurean Mauler"),
+        [mauler]
+    );
+}

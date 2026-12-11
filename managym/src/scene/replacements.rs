@@ -403,7 +403,13 @@ impl Projection<'_> {
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
-            ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
+            ProposedEvent::Destroy { target, cause } => (
+                EventWord::Destroy,
+                program(cause)?,
+                Some(self.card(*target)?),
+                frame.source(),
+            ),
+            ProposedEvent::Sacrifice { .. } => {
                 return Err(SceneReadError::projection("unnormalized replacement event"));
             }
         };

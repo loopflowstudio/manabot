@@ -514,7 +514,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, SpendPredicate;
         Spell(CardPredicate::subtype("Lesson")),
-        Activated { source: CardPredicate::subtype("Wizard"), equip: false },
+        Activated { source: CardPredicate::subtype("Wizard"), equip: false, permanent: false },
     );
     register_rules(out, &SpendPredicate::equip());
     let whose = Whose {
@@ -790,6 +790,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantStatic(static_ability()),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
+        CantCastMoreThan { spells: predicate(), each_turn: 1 },
         SpendAnyManaToCast(predicate()),
         SpellCost(CostModification::increase(CostSubject::spells(creature()), 1).into()),
         NextSpellCost(CostModification::reduce(CostSubject::spells(creature()), 1).into()),
@@ -871,6 +872,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer
         },
         MultiplyTokens { multiplier: 2 },
+        Regenerate,
+        ShieldDestruction,
         AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
         ReplaceTokenCreation {
             predicate: creature(),
@@ -878,6 +881,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             optional: false,
         },
         EntersAsCopy {
+            tapped: false,
             on: EntryCopyScope::This(ObjectClause::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             additional_counters: Some((counter, EffectValue::Fixed(1))),

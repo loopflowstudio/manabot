@@ -110,11 +110,11 @@ def test_player_rule_effect_text_without_native_description(
 
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenCreatureType AddColors AddTypes CantCast Copy EntersWithCounters
-    ExileOnResolve GrantActivated GrantEmbalm GrantStatic GrantTriggered
-    GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize ModifyDamage
-    MultiplyTokens SetChosenColor SetColors SetName SetTypes
-    StateBasedActionDoesntApply""".split()
+    """AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan Copy
+    EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm GrantStatic
+    GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
+    ModifyDamage MultiplyTokens Regenerate SetChosenColor SetColors SetName
+    SetTypes StateBasedActionDoesntApply""".split()
 )
 
 
@@ -687,6 +687,32 @@ def test_opening_capture_renders_bottom_order_and_pregame_entry() -> None:
     assert "taking opening actions" in entry.text
     assert "Begin with Leyline Axe on the battlefield" in entry.text
     assert "Finish opening-hand actions" in entry.text
+
+
+def test_opening_capture_renders_the_gemstone_caverns_exile() -> None:
+    env = managym.Env(seed=23)
+    env.reset(
+        [
+            managym.PlayerConfig(seat, {"Gemstone Caverns": 20, "Plains": 20})
+            for seat in ("a", "b")
+        ]
+    )
+    env.step(0)  # Both seats keep.
+    env.step(0)
+    env.step(0)  # The non-starting seat begins with a Caverns.
+    exile = capture_text_decision(env)
+    assert "exiling a card for an opening action" in exile.text
+    submit_response(env, exile, "A0")
+    assert "taking opening actions" in capture_text_decision(env).text
+
+
+def test_entry_replacement_choice_names_the_counter_as_printed() -> None:
+    env = managym.Env(seed=23)
+    env.reset([managym.PlayerConfig(seat, {"Power Depot": 40}) for seat in ("a", "b")])
+    env.step(0)  # Both seats keep.
+    env.step(0)
+    submit_response(env, capture_text_decision(env), "A0")  # Play the Depot.
+    assert "Enter with 1 +1/+1 counter" in capture_text_decision(env).text
 
 
 def test_complete_prompt_budgets_fail_without_truncation_or_execution() -> None:
@@ -1997,6 +2023,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
         "additional_combats": "additional combat phase",
+        "additional_upkeep_steps": "additional upkeep step",
         "additional_end_steps": "additional end step",
         "restricted_mana": "Restricted mana for",
         "pooled_mana_classes": "Of the mana above",

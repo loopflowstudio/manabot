@@ -172,6 +172,12 @@ pub(super) fn player_programs(
                 (combat.attackers.is_some() || combat.follows_main()).then_some(combat)
             }),
         )?;
+        if turn.additional_upkeep_steps > 0 {
+            programs.push(fact(
+                TextTerm::AdditionalUpkeepSteps,
+                number(turn.additional_upkeep_steps as i32),
+            ));
+        }
         if turn.additional_end_steps > 0 {
             programs.push(fact(
                 TextTerm::AdditionalEndSteps,

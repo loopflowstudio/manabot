@@ -67,6 +67,23 @@
     "text_box": "When this creature enters, choose one —\n• Scry 2.\n• You gain 3 life.\n• Exile another target creature you own. Return it to the battlefield under your control at the beginning of the next end step."
   },
   {
+    "key": "eld.deafening_silence",
+    "scryfall_id": "6072d9b0-d3c7-46f4-bd24-095bb13c4dea",
+    "name": "Deafening Silence",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "who": "AnyPlayer",
+        "modification": {
+          "CantCastMoreThan": {"spells": {"none_of": [{"card_type": "Creature"}]}, "each_turn": 1}
+        }
+      }
+    ],
+    "text_box": "Each player can't cast more than one noncreature spell each turn."
+  },
+  {
     "key": "eld.embercleave",
     "scryfall_id": "aaae15dd-11b6-4421-99e9-365c7fe4a5d6",
     "name": "Embercleave",

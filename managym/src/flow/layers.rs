@@ -18,8 +18,8 @@ use crate::{
     state::{
         ability::{
             Ability, AbilityOrigin, Actor, Aggregate, BoundController, Condition, Effect,
-            EffectValue, EffectiveTrigger, Except, GrantKey, ObjectProperty, ObjectSelector,
-            PlayerQuantity, PlayerSelector, PropertyValue, ValueNeeds, Whose,
+            EffectValue, EffectiveTrigger, Except, GrantKey, ManaTypeSource, ObjectProperty,
+            ObjectSelector, PlayerQuantity, PlayerSelector, PropertyValue, ValueNeeds, Whose,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
@@ -1267,6 +1267,9 @@ impl ReadSet {
                 self.condition_history(condition);
                 self.predicate(predicate);
             }
+            Condition::FirstOfTurn(crate::state::ability::TurnOccurrence::Upkeep) => {
+                self.state.step = true
+            }
             Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
@@ -1385,7 +1388,7 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             Effect::AddMana { amount, .. }
             | Effect::AddOneColorManaValue { amount, .. }
             | Effect::AddManaCombination { amount, .. }
-            | Effect::GainLife { amount }
+            | Effect::GainLife { amount, .. }
             | Effect::DrainLife { amount }
             | Effect::LoseLife { amount, .. }
             | Effect::PutCounters { amount, .. } => {
@@ -1403,8 +1406,19 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                     effect_reads(reads, effect);
                 }
             }
-            Effect::AddManaPerColor { predicate } => {
+            Effect::AddManaPerColor { predicate }
+            | Effect::AddManaOfType {
+                of: ManaTypeSource::ColorsAmong(predicate),
+            } => {
                 reads.fields |= COLORS;
+                reads.predicate(predicate);
+            }
+            Effect::AddManaOfType {
+                of: ManaTypeSource::CouldProduce(predicate),
+            } => {
+                // The other permanents' own mana abilities report the state
+                // their outputs branch on or count.
+                reads.fields |= ABILITIES | SUBTYPES | CARD_TYPES;
                 reads.predicate(predicate);
             }
             _ => {}
@@ -1766,6 +1780,10 @@ impl EvalNode {
         }
         (writes, grants_static)
     }
+}
+
+fn is_land_type(subtype: &str) -> bool {
+    subtype_category(subtype) == Some(crate::state::subtype::SubtypeCategory::Land)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2709,6 +2727,7 @@ fn finish_object(
                         &view.subtypes,
                         view.creature_types.is_all(),
                         &view.types,
+                        Color::bits(&view.colors),
                     ) =>
                     {
                         Some(source.clone())
@@ -2720,6 +2739,7 @@ fn finish_object(
                 view.subtypes.iter().map(String::as_str),
                 view.creature_types.is_all(),
                 &view.types,
+                Color::bits(&view.colors),
             )
         });
         let purpose = |equip: bool| SpendingContext::Activate {
@@ -2808,7 +2828,12 @@ fn assert_finished(view: &Characteristics, statics: &[StaticEntry], record: &Obj
             panic!("incremental finish_object diverged on activation spending context");
         };
         debug_assert!(
-            expected_source.describes(&view.subtypes, view.creature_types.is_all(), &view.types),
+            expected_source.describes(
+                &view.subtypes,
+                view.creature_types.is_all(),
+                &view.types,
+                Color::bits(&view.colors)
+            ),
             "incremental finish_object diverged on activation spending context"
         );
         debug_assert!(
@@ -4259,9 +4284,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 {
                     let details = self.view_mut(id).details_mut();
-                    details
-                        .subtypes
-                        .retain(|s| !BASIC_LANDS.iter().any(|(name, _)| s == name));
+                    // CR 305.7: it loses its old land types, basic or not.
+                    details.subtypes.retain(|s| !is_land_type(s));
+                    details.added_subtypes.retain(|s| !is_land_type(s));
                     details.subtypes.push(subtype.clone());
                     details.added_subtypes.push(subtype.clone());
                 }
@@ -4421,10 +4446,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.object_mut(id).dirty |= DIRTY_TYPES;
                 }
                 Modification::LoseLandTypes => {
-                    let is_land_type = |s: &String| {
-                        subtype_category(s) == Some(crate::state::subtype::SubtypeCategory::Land)
-                    };
-                    if self.view(id).subtypes.iter().any(is_land_type) {
+                    if self.view(id).subtypes.iter().any(|s| is_land_type(s)) {
                         let details = self.view_mut(id).details_mut();
                         details.subtypes.retain(|s| !is_land_type(s));
                         details.added_subtypes.retain(|s| !is_land_type(s));
@@ -4527,11 +4549,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::SetColors(colors) => {
                     if self.view(id).colors != *colors {
                         self.view_mut(id).details_mut().colors = colors.clone();
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
                 Modification::AddColors(colors) => {
                     if colors.iter().any(|c| !self.view(id).colors.contains(c)) {
                         self.view_mut(id).details_mut().colors.extend(colors);
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
                 Modification::AddKeywords(keywords) => {
@@ -4746,6 +4770,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType
         | StaticAbility::BeginOnBattlefield
+        | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::AnyNumberInDeck
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
@@ -4853,7 +4878,7 @@ fn build_source_plan(
         }
         StaticAbility::SetsLandType(set) => {
             plan.scope = StaticScope::all(set.predicate.clone());
-            plan.condition = Some(set.condition.clone());
+            plan.condition = set.condition.clone();
             plan.parts.push((
                 Layer::Type,
                 Operation::LandType {

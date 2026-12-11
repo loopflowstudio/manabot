@@ -13,10 +13,11 @@ use crate::state::{
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
         EffectValue, EntersUnder, EntryCounters, Except, ExileStop, ExileViewer, HistoryTurn,
-        KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectClause, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter,
-        SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether,
-        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
+        KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ManaTypeSource, ObjectClause,
+        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
+        SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec,
+        TargetsTogether, TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnOccurrence,
+        TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, BlockRestriction,
@@ -676,6 +677,8 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             attached_controller,
         } => {
             let whose = match whose {
+                // A player Aura's host already names the player.
+                _ if *attached_controller && attached.contains("player") => format!("{attached}'s"),
                 _ if *attached_controller => format!("{attached}'s controller's"),
                 Actor::You => "your".into(),
                 Actor::Opponent => "each opponent's".into(),
@@ -1205,6 +1208,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::DuringEndStep => "during an end step".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
+        }
+        Condition::FirstOfTurn(TurnOccurrence::Upkeep) => {
+            "it's the first upkeep of the turn".into()
         }
         Condition::FirstOfTurn(TurnOccurrence::EndStep) => {
             "it's the first end step of the turn".into()
@@ -3612,7 +3618,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Connive { what } => format!("{} connives", selector_description(triggering, what)),
         Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
-        MoveCounters { from, to, kind, count } => format!("Move {} {} counters from {} onto {}", value_description(triggering.targeting_only(), count), counter_description(*kind), selector_description(triggering, from), selector_description(triggering, to)),
+        MoveCounters { from, to, kind, count } => format!("Move {} {} from {} onto {}", value_description(triggering.targeting_only(), count), kind.map_or_else(|| "counters of a chosen kind".into(), |kind| format!("{} counters", counter_description(kind))), selector_description(triggering, from), selector_description(triggering, to)),
         Sacrifice { who, what, optional, exploit } => match who {
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(triggering, who), selector_description(triggering, what)),
@@ -3856,7 +3862,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 predicate_description(predicate, "creatures")
             ),
         },
-        AdditionalEndStep => "There is an additional end step after this step".into(),
+        AdditionalStep { step } => format!(
+            "There is an additional {} after this step",
+            match step {
+                crate::state::ability::AdditionalStep::Upkeep => "upkeep step",
+                crate::state::ability::AdditionalStep::End => "end step",
+            }
+        ),
         MayExileTriggeringWithSource => "You may exile it".into(),
         ChooseExiledWithSource { predicate } => format!("Choose a {} exiled with this", predicate_description(predicate, "card")),
         HaveAbilitiesOf { .. } => "This has all activated and triggered abilities of the chosen card".into(),
@@ -4032,8 +4044,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CreateToken { base_pt: Some(_), .. } => unreachable!("a sized creation makes one token"),
         CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped, base_pt: None } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
         CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering.targeting_only(), count)),
-        GainLife { amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
-        GainLife { amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
+        GainLife { who: PlayerSelector::You, amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
+        GainLife { who: PlayerSelector::You, amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
+        GainLife { who, amount } => format!("{} gains {} life", capitalized(player_description(triggering, who)), value_description(triggering, amount)),
         ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
         ChangeSpeed { player, delta, .. } => format!("Decrease {} speed by {}", possessive(&player_description(triggering, player)), -(*delta as i32)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
@@ -4087,6 +4100,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         },
         AddManaCombination { amount, colors, restriction } => format!("Add X mana in any combination of {}, where X is {}{}", colors.iter().map(|color| format!("{{{}}}", color.symbol())).collect::<Vec<_>>().join(" and/or "), value_description(triggering, amount), restriction.as_ref().map_or_else(String::new, |r| format!(". Spend this mana only on {}", r.describe()))),
         AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
+        AddManaOfType { of: ManaTypeSource::ColorsAmong(predicate) } => format!("Add one mana of any color among {} you control", predicate_description(predicate, "permanents")),
+        AddManaOfType { of: ManaTypeSource::CouldProduce(predicate) } => format!("Add one mana of any type that a {} you control could produce", predicate_description(predicate, "permanent")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         Attach { attachment, what, optional } => format!("{} {} to {}", if *optional { "You may attach" } else { "Attach" },if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
@@ -4756,6 +4771,10 @@ fn modification_sentence(
             };
             format!("{subject} can't lose the game and {possessive} opponents can't win the game{until}")
         }
+        Modification::CantCastMoreThan { spells, each_turn } => format!(
+            "{subject} can't cast more than {each_turn} of {} each turn{until}",
+            predicate_description(spells, "spells")
+        ),
         Modification::CantCast(spells) => format!(
             "{subject} can't cast {}{until}",
             predicate_description(spells, "spells")
@@ -4824,6 +4843,7 @@ fn continuous_replacement_description(
         ("that player", "they control")
     };
     match replacement {
+        ReplacementEffect::Regenerate => format!("Regenerate {}", subject.to_lowercase()),
         ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, source: DamageSource::This, .. } => format!(
             "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()

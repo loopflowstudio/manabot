@@ -507,6 +507,11 @@ def _serialize_player(
             else {}
         ),
         **(
+            {"additional_upkeep_steps": player.additional_upkeep_steps}
+            if player.additional_upkeep_steps
+            else {}
+        ),
+        **(
             {"additional_end_steps": player.additional_end_steps}
             if player.additional_end_steps
             else {}

@@ -110,9 +110,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Stack)
         }
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
-        StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => {
-            FunctionZones::InZone(ZoneType::Hand)
-        }
+        StaticAbility::BeginOnBattlefield
+        | StaticAbility::BeginOnBattlefieldWith { .. }
+        | StaticAbility::Foretell(_) => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
             if matches!(
                 modifier.subject,
@@ -239,6 +239,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         } => FunctionZones::AllZones,
         ReplacementEffect::DiscardedInstead { .. } => FunctionZones::InZone(ZoneType::Hand),
         ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
+            FunctionZones::Default
+        }
+        ReplacementEffect::Regenerate | ReplacementEffect::ShieldDestruction => {
             FunctionZones::Default
         }
         ReplacementEffect::EntersPrepared

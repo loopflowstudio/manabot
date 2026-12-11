@@ -101,7 +101,11 @@ pub(crate) mod opening {
     pub(crate) const WAITING: u8 = 3;
     pub(crate) const BOTTOM: u8 = 4;
     pub(crate) const ENTRY: u8 = 5;
+    pub(crate) const EXILE: u8 = 6;
 }
+
+/// Highest opening-hands code a capture may carry.
+pub const MAX_OPENING_CODE: u8 = opening::EXILE;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]

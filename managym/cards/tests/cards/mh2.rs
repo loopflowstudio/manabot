@@ -362,3 +362,178 @@ fn carth_modifiers_stack_and_the_combined_payment_is_replaced_once() {
         );
     }
 }
+
+#[test]
+fn power_depot_restricts_mana_and_moves_its_counters_as_a_land() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, set_counters},
+        inspect::{card_of, counters_of, permanent_named},
+        play::{activate, choose, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{permanent::CounterKind, target::Target},
+    };
+
+    let mut s = five_color_setup(&["Power Depot", "Arcbound Ravager"]);
+    move_to_hand(&mut s, "Power Depot");
+    choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+    settle(&mut s);
+    let depot = permanent_named(&s, "Power Depot");
+    assert_eq!(counters_of(&s, depot, CounterKind::PlusOnePlusOne), 1);
+    let view = s.game().characteristics(depot);
+    assert!(view.activated_abilities[1]
+        .mana_choices()
+        .unwrap()
+        .iter()
+        .all(|mana| {
+            let (class, _) = mana.amounts_by_class().nth(1).unwrap();
+            class.unwrap().restriction.as_ref().unwrap().describe()
+                == "artifact spells or abilities of artifacts"
+        }));
+    drop(view);
+    // The Depot dies as a noncreature land, and the counters moved are those
+    // it last had (CR 603.10a). The Ravager is the only artifact creature.
+    set_counters(&mut s, depot, CounterKind::PlusOnePlusOne, 3);
+    let ravager = s.force_permanent_on_battlefield(0, "Arcbound Ravager");
+    set_counters(&mut s, ravager, CounterKind::PlusOnePlusOne, 1);
+    let card = card_of(&s, depot);
+    activate(&mut s, ravager, 0);
+    select_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ravager)));
+    resolve_top(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    // One it had, three from the Depot, one for the sacrifice.
+    assert_eq!(counters_of(&s, ravager, CounterKind::PlusOnePlusOne), 5);
+}
+
+#[test]
+fn power_depot_is_only_ever_a_land_play() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{can_cast, can_play_land},
+    };
+
+    let mut s = five_color_setup(&["Power Depot"]);
+    let depot = move_to_hand(&mut s, "Power Depot");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, depot));
+    assert!(!can_cast(&s, depot));
+}
+
+#[test]
+fn power_depot_killed_by_minus_counters_passes_on_its_plus_counters() {
+    use crate::support::{
+        game::{animate, five_color_setup, set_counters},
+        inspect::counters_of,
+        play::{resolve_top, settle},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+
+    let mut s = five_color_setup(&["Power Depot", "Arcbound Ravager"]);
+    let ravager = s.force_permanent_on_battlefield(0, "Arcbound Ravager");
+    set_counters(&mut s, ravager, CounterKind::PlusOnePlusOne, 1);
+    let depot = s.force_permanent_on_battlefield(0, "Power Depot");
+    animate(&mut s, depot);
+    set_counters(&mut s, depot, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, depot, CounterKind::MinusOneMinusOne, 2);
+    // State-based actions: toughness 0 (CR 704.5f).
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert!(s.game().state.permanents[depot].is_none());
+    assert!(s.choose_target(Target::Permanent(ravager)));
+    resolve_top(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ravager, CounterKind::PlusOnePlusOne), 3);
+}
+
+/// CR 702.43a: moving the counters is a "may", chosen as the trigger resolves.
+#[test]
+fn modular_counters_may_be_left_behind() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::counters_of,
+        play::{bolt, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{permanent::CounterKind, target::Target},
+    };
+
+    let mut s = five_color_setup(&["Arcbound Ravager", "Lightning Bolt"]);
+    let dying = s.force_permanent_on_battlefield(0, "Arcbound Ravager");
+    set_counters(&mut s, dying, CounterKind::PlusOnePlusOne, 1);
+    let other = s.force_permanent_on_battlefield(0, "Arcbound Ravager");
+    set_counters(&mut s, other, CounterKind::PlusOnePlusOne, 1);
+    bolt(&mut s, dying);
+    assert!(s.choose_target(Target::Permanent(other)));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(counters_of(&s, other, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// CR 603.3d: with no artifact creature the trigger has no target and leaves
+/// the stack.
+#[test]
+fn modular_with_no_artifact_creature_does_nothing() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::counters_of,
+        play::{bolt, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Arcbound Ravager", "Gray Ogre", "Lightning Bolt"]);
+    let dying = s.force_permanent_on_battlefield(0, "Arcbound Ravager");
+    set_counters(&mut s, dying, CounterKind::PlusOnePlusOne, 1);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt(&mut s, dying);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// An animated Inkmoth Nexus is an artifact creature, and each death of a
+/// Depot moves the counters it had that time.
+#[test]
+fn modular_moves_each_deaths_counters_to_an_animated_nexus() {
+    use crate::support::{
+        game::{animate, five_color_setup, move_card, set_counters},
+        inspect::{card_of, counters_of, permanent_named},
+        play::{activate, bolt, choose, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{permanent::CounterKind, target::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Power Depot", "Inkmoth Nexus", "Lightning Bolt"]);
+    let nexus = s.force_permanent_on_battlefield(0, "Inkmoth Nexus");
+    // Its own ability: that is what makes it an artifact creature.
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, nexus, 0);
+    resolve_top(&mut s);
+    let mut depot = s.force_permanent_on_battlefield(0, "Power Depot");
+    let card = card_of(&s, depot);
+    for (counters, total) in [(2, 2), (3, 5)] {
+        animate(&mut s, depot);
+        set_counters(&mut s, depot, CounterKind::PlusOnePlusOne, counters);
+        bolt(&mut s, depot);
+        assert!(s.choose_target(Target::Permanent(nexus)));
+        resolve_top(&mut s);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, nexus, CounterKind::PlusOnePlusOne), total);
+        if counters == 2 {
+            // Back to hand and played again: a new object with its own counters.
+            move_card(&mut s, card, ZoneType::Hand);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+            settle(&mut s);
+            depot = permanent_named(&s, "Power Depot");
+        }
+    }
+}

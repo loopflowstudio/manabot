@@ -1,0 +1,38 @@
+[
+  {
+    "key": "afc.robe_of_stars",
+    "scryfall_id": "b2992175-5499-4a83-9ff2-03c7c34819c3",
+    "name": "Robe of Stars",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {"mana_cost": "{1}{W}", "effects": [{"effect": "PhaseOut", "what": "Attached"}]},
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 0, "toughness": 3}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +0/+3.\nAstral Projection — {1}{W}: Equipped creature phases out. (Treat it and anything attached to it as though they don't exist until its controller's next turn.)\nEquip {1}"
+  }
+]

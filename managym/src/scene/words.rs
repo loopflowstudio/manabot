@@ -123,6 +123,7 @@ scene_words!(TextTerm {
     AbilityTriggered => field("ability_triggered"),
     AdditionalCombat => field("additional_combat"),
     AdditionalEndSteps => field("additional_end_steps"),
+    AdditionalUpkeepSteps => field("additional_upkeep_steps"),
     AnswerTerm => field("answer_term"),
     AttackedThisTurn => field("attacked_this_turn"),
     CastFrom => field("cast_from"),

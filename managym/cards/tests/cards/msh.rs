@@ -711,7 +711,7 @@ fn teamwork_checks_the_land_type_after_tapping_the_creature() {
         .push(StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::card_type(CardType::Land),
             subtype: "Mountain".into(),
-            condition: Condition::SourceTapped,
+            condition: Some(Condition::SourceTapped),
         }));
     go_nuts_at_tap_choice(&mut s, ordinary);
     assert!(offers_tap(&s, card_of(&s, ordinary)));
@@ -12588,7 +12588,7 @@ fn repulsor_blast_teamwork_pays_with_a_pay_life_land_on_a_coupled_board() {
                 .push(StaticAbility::SetsLandType(StaticLandType {
                     predicate: CardPredicate::card_type(CardType::Land),
                     subtype: "Mountain".into(),
-                    condition: Condition::SourceTapped,
+                    condition: Some(Condition::SourceTapped),
                 }));
             vec![giant]
         },

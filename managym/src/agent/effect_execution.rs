@@ -146,10 +146,12 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "chosen to proliferate",
     "counters removed this way",
     "countered this way",
+    "destruction cause",
     "entering Aura",
     "legal attachment",
     "life bid passes",
     "life bid totals",
+    "pending destruction",
     "player counter placement",
     "players accepting",
     "revealed cards",
@@ -1577,9 +1579,18 @@ impl<'a> Projection<'a> {
                         });
                     }
                 }
-                ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
-                    unreachable!("normalized batch")
+                ProposedEvent::Destroy { target, cause } => {
+                    self.object("pending destruction", *target);
+                    self.field("destruction cause", cause);
+                    let visible = self.visible;
+                    self.summary(|| {
+                        format!(
+                            "Pending: {} would be destroyed.",
+                            Self::label(visible.reference(*target))
+                        )
+                    });
                 }
+                ProposedEvent::Sacrifice { .. } => unreachable!("normalized batch"),
             }
             if let Some((object_id, controller)) = pending.sacrifice {
                 self.object_id("sacrificed object", object_id);
@@ -2951,6 +2962,7 @@ mod tests {
                 excluded: Vec::new(),
                 optional: true,
                 effect: Box::new(Effect::GainLife {
+                    who: crate::state::ability::PlayerSelector::You,
                     amount: EffectValue::Fixed(1),
                 }),
             },
@@ -3515,10 +3527,9 @@ mod tests {
             .zone_objects(ZoneType::Hand, viewer)
             .last()
             .unwrap();
-        game.state[spell].spell_effects = vec![Effect::GainLife {
-            amount: ObjectSelector::Paid(How::Tapped)
-                .property(ObjectProperty::ManaValue, Aggregate::Sum),
-        }]
+        game.state[spell].spell_effects = vec![Effect::gain_life(
+            ObjectSelector::Paid(How::Tapped).property(ObjectProperty::ManaValue, Aggregate::Sum),
+        )]
         .into();
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
@@ -3817,10 +3828,10 @@ mod tests {
                 cost: cost.clone(),
                 help: Default::default(),
             }],
-            vec![Effect::GainLife {
-                amount: ObjectSelector::Paid(How::Tapped)
+            vec![Effect::gain_life(
+                ObjectSelector::Paid(How::Tapped)
                     .property(ObjectProperty::Toughness, Aggregate::Sum),
-            }],
+            )],
             Vec::new(),
         );
         payment

@@ -616,7 +616,7 @@ fn cr_614_12_simultaneous_land_type_effect_does_not_remove_entry_counters() {
         s.game_mut().state[source].statics = vec![StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::nonbasic_land(),
             subtype: "Mountain".into(),
-            condition: Condition::Always,
+            condition: Some(Condition::Always),
         })];
         let depths = plant_in_graveyard(&mut s, 0, "Dark Depths");
         if source_already_present {

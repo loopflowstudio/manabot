@@ -44,6 +44,60 @@
     "text_box": "At the beginning of combat on your turn, you may have target creature get +2/+0 until end of turn."
   },
   {
+    "key": "roe.eldrazi_temple",
+    "scryfall_id": "315924c9-77e3-405b-9bbf-852ed563c6e3",
+    "name": "Eldrazi Temple",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [
+                  {
+                    "restriction": {
+                      "Only": [
+                        {
+                          "Spell": {
+                            "none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}],
+                            "subtype": "Eldrazi"
+                          }
+                        },
+                        {
+                          "Activated": {
+                            "source": {
+                              "none_of": [
+                                {"colors_any": ["White", "Blue", "Black", "Red", "Green"]}
+                              ],
+                              "subtype": "Eldrazi"
+                            },
+                            "permanent": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "{C}{C}"
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{T}: Add {C}{C}. Spend this mana only to cast colorless Eldrazi spells or activate abilities of colorless Eldrazi."
+  },
+  {
     "key": "roe.evolving_wilds",
     "scryfall_id": "bc7e0407-fea1-43ef-8580-82271e440bb3",
     "name": "Evolving Wilds",
