@@ -409,6 +409,33 @@ fn devoted_druid_untaps_by_taking_a_minus_one_counter() {
     assert_eq!(counters_of(&s, druid, CounterKind::MinusOneMinusOne), 1);
 }
 
+/// The -1/-1 counter is a cost, so a Druid that already has one dies to 0
+/// toughness before the untap half resolves (it never untaps).
+#[test]
+fn devoted_druid_with_a_counter_dies_as_the_cost_is_paid() {
+    use crate::support::{
+        game::ready,
+        inspect::{tapped, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Devoted Druid"]);
+    let druid = s.force_permanent_on_battlefield(0, "Devoted Druid");
+    ready(&mut s, "Devoted Druid");
+    crate::support::game::set_counters(&mut s, druid, CounterKind::MinusOneMinusOne, 1);
+    s.game_mut().state.permanents[druid]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let object = crate::support::inspect::card_of(&s, druid);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, druid, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    let _ = tapped;
+}
+
 /// Manamorphose adds two mana of any colors and draws a card.
 #[test]
 fn manamorphose_draws_a_card() {
@@ -426,6 +453,36 @@ fn manamorphose_draws_a_card() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
 }
 
+/// The colors are chosen before the draw: while the first color choice is
+/// pending the card has not been drawn yet.
+#[test]
+fn manamorphose_chooses_colors_before_drawing() {
+    use crate::support::play::cast;
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Manamorphose"]);
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Manamorphose");
+    let mut choice_before_draw = false;
+    for _ in 0..100 {
+        if s.game().state.stack_objects.is_empty() && s.zone_size(0, ZoneType::Hand) > before {
+            break;
+        }
+        let picks_color = s.game().state.suspended_decision.is_some();
+        if picks_color && s.zone_size(0, ZoneType::Hand) == before {
+            choice_before_draw = true;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. } | Action::Decline { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert!(choice_before_draw, "a color choice precedes the draw");
+}
+
 /// Faerie Macabre is a flying creature whose discard ability works from hand.
 #[test]
 fn faerie_macabre_discards_itself_to_exile_graveyard_cards() {
@@ -438,6 +495,79 @@ fn faerie_macabre_discards_itself_to_exile_graveyard_cards() {
     let card = move_to_hand(&mut s, "Faerie Macabre");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate_card(&s, card));
+}
+
+/// The two targets may be cards in different graveyards.
+#[test]
+fn faerie_macabre_exiles_cards_from_two_graveyards() {
+    use crate::support::{
+        game::{move_from_library, move_to_hand},
+        inspect::{now, zone_of},
+        play::{activate_card, settle},
+    };
+    use managym::state::{target::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Faerie Macabre", "Gray Ogre"]);
+    let mine = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    let theirs = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    let card = move_to_hand(&mut s, "Faerie Macabre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, card, 0);
+    assert!(s.choose_target(Target::GraveyardCard(mine)));
+    assert!(s.choose_target(Target::GraveyardCard(theirs)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Exile));
+}
+
+/// A normally colorless permanent becomes only the new color, a token is
+/// colored, and a card keeps the color after changing zones (a new object
+/// the effect applies to from scratch).
+#[test]
+fn painters_servant_makes_colorless_things_only_the_new_color() {
+    use crate::support::{game::move_to_hand, inspect::card_of};
+    use managym::state::{mana::Color, permanent::ValueChoice, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Painter's Servant", "Rhys the Redeemed", "Gray Ogre"]);
+    let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    let land = s.force_permanent_on_battlefield(1, "Mountain");
+    let rhys = s.force_permanent_on_battlefield(0, "Rhys the Redeemed");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    clear_summoning_sickness(&mut s, rhys);
+    activate(&mut s, rhys, 0);
+    settle(&mut s);
+    s.game_mut().state.permanents[servant]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let colors = |s: &crate::support::game::Scenario, id| {
+        s.game()
+            .characteristics(id)
+            .colors
+            .iter()
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(colors(&s, land), vec![Color::Blue], "colorless land");
+    let token = s.battlefield_permanents_named(0, "Elf Warrior Token")[0];
+    assert!(colors(&s, token).contains(&Color::Blue), "token");
+
+    let hand_colors = |s: &crate::support::game::Scenario| {
+        managym::agent::observation::Observation::new(s.game(), [])
+            .agent_cards
+            .iter()
+            .find(|card| card.name == "Gray Ogre")
+            .map(|card| (card.zone, card.colors.clone()))
+    };
+    let expected = Some(vec!["Blue".to_string(), "Red".to_string()]);
+    assert_eq!(hand_colors(&s), Some((ZoneType::Hand, expected.clone())));
+    let ogre = crate::support::inspect::now(&s, ogre);
+    s.game_mut().move_object(ogre, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(hand_colors(&s), Some((ZoneType::Graveyard, expected)));
+    let _ = card_of;
 }
 
 /// Painter's Servant adds its chosen color to every permanent (keeping the

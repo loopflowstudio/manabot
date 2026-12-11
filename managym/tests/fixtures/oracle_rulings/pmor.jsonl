@@ -1,0 +1,2 @@
+{"card":"pmor.door_of_destinies","published_at":"2008-04-01","ruling_hash":"5a439da5d4ba","status":"tested","summary":"The counter arrives before the creature enters, boosting it.","test":"cards::pmor::door_of_destinies_counts_chosen_type_spells"}
+{"card":"pmor.door_of_destinies","published_at":"2013-07-01","ruling_hash":"20dc3fc8fb97","status":"tested","summary":"Any one of a creature's types counts.","test":"cards::pmor::door_of_destinies_counts_any_one_of_a_creatures_types"}

@@ -418,6 +418,41 @@ fn helix_pinnacle_wins_at_upkeep_with_a_hundred_tower_counters() {
     s.assert_winner(0);
 }
 
+/// The win checks the tower counters again as the trigger resolves (CR 603.4),
+/// and uses last-known information when Helix Pinnacle has left (CR 608.2h).
+#[test]
+fn helix_pinnacle_rechecks_counters_on_resolution_and_uses_last_known_counters() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::card_of,
+        play::resolve_top,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    let setup = || {
+        let mut s = five_color_setup(&["Helix Pinnacle"]);
+        let pinnacle = s.force_permanent_on_battlefield(0, "Helix Pinnacle");
+        set_counters(&mut s, pinnacle, CounterKind::Tower, 100);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        (s, pinnacle)
+    };
+
+    let (mut s, pinnacle) = setup();
+    set_counters(&mut s, pinnacle, CounterKind::Tower, 99);
+    resolve_top(&mut s);
+    assert!(!s.game().is_game_over(), "99 counters at resolution");
+
+    let (mut s, pinnacle) = setup();
+    let object = card_of(&s, pinnacle);
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    s.assert_winner(0);
+}
+
 /// Regal Force draws a card for each green creature its controller controls,
 /// itself included and enemy green creatures excluded.
 #[test]
