@@ -589,6 +589,15 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             },
             with_indefinite_article(&predicate_description(source, "permanent"))
         ),
+        TriggerCondition::CopiesSpell { who, predicate } => format!(
+            "Whenever {} {}",
+            match who {
+                Actor::You => "you copy",
+                Actor::Opponent => "an opponent copies",
+                Actor::AnyPlayer => "a player copies",
+            },
+            with_indefinite_article(&predicate_description(predicate, "spell"))
+        ),
         TriggerCondition::Casts {
             owner,
             who,
@@ -4060,7 +4069,14 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let emblem = pack.emblem_id(key).and_then(|id| pack.definition(id)).expect("registered emblem");
             format!("Get an emblem with “{}”", emblem.printed.text_box)
         },
-        CreateToken { token, count: EffectValue::Fixed(1), tapped_and_attacking, tapped, base_pt: Some(size) } => {
+        CreateToken { token, attach_to: Some(host), .. } => {
+            let host = match host {
+                AttachHost::Player(player) => player_description(triggering, player),
+                AttachHost::Permanent(host) => selector_description(triggering, host),
+            };
+            format!("{} attached to {host}", token_creation_description("a", false, token, false, false))
+        }
+        CreateToken { token, count: EffectValue::Fixed(1), tapped_and_attacking, tapped, base_pt: Some(size), attach_to: None } => {
             let (power, toughness) = &**size;
             let read = |value: &EffectValue, name: &str| match value {
                 EffectValue::Fixed(n) => (n.to_string(), None),
@@ -4073,8 +4089,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             if clauses.is_empty() { created } else { format!("{created}, where {}", clauses.join(" and ")) }
         }
         CreateToken { base_pt: Some(_), .. } => unreachable!("a sized creation makes one token"),
-        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped, base_pt: None } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
-        CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering.targeting_only(), count)),
+        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped, base_pt: None, attach_to: None } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
+        CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None, attach_to: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering.targeting_only(), count)),
         GainLife { who: PlayerSelector::You, amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { who: PlayerSelector::You, amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
         GainLife { who, amount } => format!("{} gains {} life", capitalized(player_description(triggering, who)), value_description(triggering, amount)),
@@ -5487,6 +5503,7 @@ mod tests {
                 tapped_and_attacking,
                 tapped,
                 base_pt: None,
+                attach_to: None,
             }])
         };
         let counted = || ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();

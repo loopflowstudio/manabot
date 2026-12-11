@@ -519,6 +519,12 @@ impl Game {
         let target = stacked.as_target();
         self.push_to_stack(stacked);
         self.emit_targeted(&targets, target, controller);
+        if let Target::StackSpell(object_id) = target {
+            self.emit(crate::flow::event::GameEvent::SpellCopied {
+                object_id,
+                controller,
+            });
+        }
         target
     }
 

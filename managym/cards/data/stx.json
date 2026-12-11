@@ -1,5 +1,37 @@
 [
   {
+    "key": "stx.archmage_emeritus",
+    "scryfall_id": "761df6cd-0928-4167-8902-58fdb50181a0",
+    "name": "Archmage Emeritus",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              {
+                "when": "CopiesSpell",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            ]
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, draw a card."
+  },
+  {
     "key": "stx.burrog_befuddler",
     "scryfall_id": "6040c573-cd8c-4593-8ade-d9922482035c",
     "name": "Burrog Befuddler",

@@ -2984,13 +2984,7 @@ impl Game {
                 // nothing to attach to once that target is no longer legal.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(AttachHost::Player(selector)) => Some(AttachmentTarget::of_player(
-                        self.selected_player(selector, frame)?,
-                    )),
-                    Some(AttachHost::Permanent(selector)) => {
-                        let host = *self.selected_permanents(selector, frame).first()?;
-                        Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
-                    }
+                    Some(host) => Some(self.attach_host(host, frame)?),
                 };
                 let mut counters = Counters::default();
                 if let Some(entry) = with_counter {
@@ -4918,8 +4912,15 @@ impl Game {
                 tapped_and_attacking,
                 tapped,
                 base_pt,
+                attach_to,
             } => {
                 let count = self.effect_value(count, frame).max(0);
+                // Nothing to attach to once the named object or player is
+                // gone, so the token isn't created (CR 303.4g).
+                let attached_to = match attach_to {
+                    None => None,
+                    Some(host) => Some(self.attach_host(host, frame)?),
+                };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
                     (
                         self.effect_value(power, frame),
@@ -4940,6 +4941,7 @@ impl Game {
                         added: None,
                         entry: ZoneEntry {
                             tapped: *tapped || *tapped_and_attacking,
+                            attached_to,
                             ..Default::default()
                         },
                     }],
@@ -4969,6 +4971,7 @@ impl Game {
                     tapped_and_attacking: false,
                     tapped: false,
                     base_pt: Some(Box::new((size.clone(), size.clone()))),
+                    attach_to: None,
                 }];
                 // "You" is the enduring permanent's controller (CR 701.63a).
                 frame
@@ -6570,6 +6573,19 @@ impl Game {
         frame
             .source_ref()
             .and_then(|source| self.lookup_current_permanent(source).ok())
+    }
+
+    /// What an "attached to" instruction names, while it is still there.
+    fn attach_host(&self, host: &AttachHost, frame: &EffectFrame) -> Option<AttachmentTarget> {
+        match host {
+            AttachHost::Player(selector) => Some(AttachmentTarget::of_player(
+                self.selected_player(selector, frame)?,
+            )),
+            AttachHost::Permanent(selector) => {
+                let host = *self.selected_permanents(selector, frame).first()?;
+                Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
+            }
+        }
     }
 
     pub(super) fn can_attach_to(&self, attachment: PermanentId, host: PermanentId) -> bool {

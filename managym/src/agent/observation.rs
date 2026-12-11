@@ -2607,6 +2607,8 @@ impl Observation {
                 *object_id,
                 PlayerId(0),
             )],
+            // A copy shows as its own stack entry; it was not cast.
+            GameEvent::SpellCopied { .. } => Vec::new(),
             GameEvent::SpellResolved { object_id } => vec![Self::card_event_data(
                 EventType::SpellResolved,
                 *object_id,

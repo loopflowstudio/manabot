@@ -70,6 +70,7 @@ const RULE_WORDS: Record<PresentationRule, string> = {
   zero_defense: 'defense 0',
   legend_rule: 'legend rule',
   unattached_aura: 'Aura had nothing to enchant',
+  role_rule: 'Replaced by a newer Role',
   zero_life: '0 life',
   empty_library: 'drew from an empty library',
   poison: '10 poison counters',

@@ -1385,3 +1385,28 @@ fn codie_found_card_left_uncast_stays_in_exile() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Exile));
 }
+
+#[test]
+fn archmage_emeritus_draws_for_a_cast_and_for_each_storm_copy() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Archmage Emeritus", "Brain Freeze", "Dark Ritual"]);
+    s.force_permanent_on_battlefield(0, "Archmage Emeritus");
+    let hand = |s: &crate::support::game::Scenario| {
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0))
+    };
+    let start = hand(&s);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    // The cast card came into the hand and left it; magecraft drew one.
+    assert_eq!(hand(&s), start + 1);
+    cast(&mut s, "Brain Freeze");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    // One for casting Brain Freeze and one for its storm copy.
+    assert_eq!(hand(&s), start + 3);
+}

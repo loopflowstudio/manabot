@@ -612,3 +612,98 @@ fn foundations_5e_quick_study() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 2);
 }
+
+fn roles_on(s: &crate::support::game::Scenario, seat: usize, host: managym::state::game_object::PermanentId) -> Vec<String> {
+    let mut names: Vec<_> = ["Monster", "Royal"]
+        .into_iter()
+        .flat_map(|name| {
+            s.battlefield_permanents_named(seat, name)
+                .into_iter()
+                .filter(|&role| {
+                    s.game().state.permanents[role].as_ref().and_then(|p| p.attached_to)
+                        == s.game().permanent_object(host).map(
+                            managym::state::game_object::AttachmentTarget::Permanent,
+                        )
+                })
+                .map(move |_| name.to_string())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+fn cast_at(
+    s: &mut crate::support::game::Scenario,
+    seat: usize,
+    name: &str,
+    host: managym::state::game_object::PermanentId,
+) {
+    let card = force_new_card_in_hand(s, seat, name);
+    cast_card(s, card);
+    assert!(s.choose_target(Target::Permanent(host)));
+    crate::support::play::spend_colorless(s);
+}
+
+#[test]
+fn monstrous_rage_and_royal_treatment_replace_the_same_players_role() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Monstrous Rage",
+        "Royal Treatment",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_at(&mut s, 0, "Monstrous Rage", ogre);
+    settle(&mut s);
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    // +2/+0 from the spell and +1/+1 with trample from the Role.
+    let ogre_now = s.game().characteristics(ogre);
+    assert_eq!((ogre_now.power, ogre_now.toughness), (5, 3));
+    assert!(ogre_now.keywords.has(Keyword::Trample));
+    cast_at(&mut s, 0, "Royal Treatment", ogre);
+    settle(&mut s);
+    assert_eq!(roles_on(&s, 0, ogre), ["Royal"]);
+    assert!(s.battlefield_permanents_named(0, "Monster").is_empty());
+    let ogre_now = s.game().characteristics(ogre);
+    assert_eq!((ogre_now.power, ogre_now.toughness), (5, 3));
+    assert!(!ogre_now.keywords.has(Keyword::Trample));
+    assert!(ogre_now.keywords.has(Keyword::Hexproof));
+}
+
+#[test]
+fn monstrous_rage_gives_each_player_their_own_role_on_one_creature() {
+    let mut s = crate::support::game::five_color_setup(&["Monstrous Rage", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_at(&mut s, 0, "Monstrous Rage", ogre);
+    settle(&mut s);
+    s.pass_priority();
+    cast_at(&mut s, 1, "Monstrous Rage", ogre);
+    settle(&mut s);
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    assert_eq!(roles_on(&s, 1, ogre), ["Monster"]);
+}
+
+#[test]
+fn royal_treatment_creates_no_role_when_its_target_left() {
+    let mut s = crate::support::game::five_color_setup(&["Royal Treatment", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_at(&mut s, 0, "Royal Treatment", ogre);
+    let card = card_of(&s, ogre);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Royal").is_empty());
+}
+
+#[test]
+fn monstrous_rage_doubled_by_a_token_doubler_leaves_one_role() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Monstrous Rage",
+        "Doubling Season",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_at(&mut s, 0, "Monstrous Rage", ogre);
+    settle(&mut s);
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    assert_eq!(s.battlefield_permanents_named(0, "Monster").len(), 1);
+}

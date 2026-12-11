@@ -853,6 +853,12 @@ pub enum TriggerCondition {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         not_owned_by_caster: bool,
     },
+    /// "Whenever [who] copies a [predicate] spell" (CR 707.10): once for
+    /// each copy put onto the stack. Casting a copy is `Casts`.
+    CopiesSpell {
+        who: Actor,
+        predicate: CardPredicate,
+    },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
     /// "that player".
@@ -5123,6 +5129,11 @@ pub enum Effect {
         /// part of the token's copiable values (CR 111.3, 707.2).
         #[serde(skip_serializing_if = "Option::is_none", default)]
         base_pt: Option<Box<(EffectValue, EffectValue)>>,
+        /// "Create a [Role] token attached to [what]" (CR 303.7): the Aura
+        /// token enters attached, and isn't created when it can't legally
+        /// enchant that object or player (CR 303.4g).
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        attach_to: Option<AttachHost>,
     },
     /// "[what] endures N" (CR 701.63a): its controller puts N +1/+1
     /// counters on it, or else creates an N/N white Spirit `token`. N is read
@@ -7360,6 +7371,10 @@ impl Effect {
             | Effect::MayLookAtWhileExiled { what: selector, .. }
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
+            Effect::CreateToken {
+                attach_to: Some(AttachHost::Permanent(host)),
+                ..
+            } => f(host),
             Effect::Move {
                 what, attach_to, ..
             } => f(what).or_else(|| match attach_to {
@@ -7474,6 +7489,10 @@ impl Effect {
             | Self::RevealHandDiscardChosen { player: who, .. }
             | Self::NameAndExileFromTargetPlayer { player: who, .. }
             | Self::ExileNamed { player: who, .. } => f(who),
+            Self::CreateToken {
+                attach_to: Some(AttachHost::Player(player)),
+                ..
+            } => f(player),
             Self::Move {
                 attacking_player,
                 under,
@@ -8313,6 +8332,7 @@ impl Effect {
             tapped_and_attacking: false,
             tapped: false,
             base_pt: None,
+            attach_to: None,
         }
     }
 
@@ -8328,6 +8348,7 @@ impl Effect {
             tapped_and_attacking: false,
             tapped: false,
             base_pt: Some(Box::new((power.into(), toughness.into()))),
+            attach_to: None,
         }
     }
 
@@ -9128,6 +9149,7 @@ impl TriggerCondition {
             | Self::LastCounterRemoved { .. }
             | Self::PutsCountersOn { .. }
             | Self::Casts { .. }
+            | Self::CopiesSpell { .. }
             | Self::Draws { .. }
             | Self::GainsLife { .. }
             | Self::LosesLife { .. }
@@ -9668,6 +9690,7 @@ mod tests {
             tapped_and_attacking: false,
             tapped: false,
             base_pt,
+            attach_to: None,
         };
         let copy = |count, exceptions| Effect::CreateTokenCopy {
             count,

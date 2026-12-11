@@ -213,6 +213,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Casts { .. }
+        | TriggerCondition::CopiesSpell { .. }
         | TriggerCondition::Draws { .. }
         | TriggerCondition::GainsLife { .. }
         | TriggerCondition::LosesLife { .. }

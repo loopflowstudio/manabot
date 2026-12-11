@@ -1079,6 +1079,10 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             GameEvent::SpellResolved { object_id } => self.mark_object(*object_id),
+            GameEvent::SpellCopied {
+                object_id,
+                controller: _,
+            } => self.mark_object(*object_id),
             GameEvent::SpellCountered { object_id, by } => {
                 self.mark_object(*object_id);
                 self.mark_opt_object(*by);

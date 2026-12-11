@@ -1381,6 +1381,7 @@ pub enum PresentationRule {
     ZeroDefense,
     LegendRule,
     UnattachedAura,
+    RoleRule,
     ZeroLife,
     EmptyLibrary,
     Poison,
