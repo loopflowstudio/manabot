@@ -7378,6 +7378,11 @@ fn scotty_beam_of_a_sorcery_waits_for_an_empty_stack_but_an_instant_does_not() {
 }
 
 fn infinite_diversity_total_damage(creatures: &[&str]) -> (i32, usize) {
+    infinite_diversity_declining(creatures, 0)
+}
+
+/// Resolve Infinite Diversity, declining the first `declines` offered copies.
+fn infinite_diversity_declining(creatures: &[&str], declines: usize) -> (i32, usize) {
     let mut names = vec!["Infinite Diversity", "Lightning Bolt"];
     names.extend_from_slice(creatures);
     let mut s = five_color_setup(&names);
@@ -7389,7 +7394,21 @@ fn infinite_diversity_total_damage(creatures: &[&str]) -> (i32, usize) {
     s.set_player_mana_pool(0, "RRRRRRRRR");
     let target = Target::GraveyardCard(now(&s, bolt));
     put_on_stack(&mut s, "Infinite Diversity", None, &[target]);
-    settle_taking(&mut s);
+    let mut declined = 0;
+    for _ in 0..100 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            if declined < declines {
+                declined += 1;
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            } else {
+                choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+            }
+        } else if s.game().state.stack_objects.is_empty() {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
     let lost = (20 - s.life(0)) + (20 - s.life(1));
     (lost, s.zone_size(0, ZoneType::Exile))
 }
@@ -7400,6 +7419,13 @@ fn infinite_diversity_copies_the_exiled_card_once_per_creature_type() {
     // Bolt and Infinite Diversity itself are exiled.
     let (lost, exiled) = infinite_diversity_total_damage(&["Gray Ogre", "Hill Giant"]);
     assert_eq!(lost, 6);
+    assert_eq!(exiled, 2);
+}
+
+#[test]
+fn infinite_diversity_may_decline_one_copy_and_cast_the_other() {
+    let (lost, exiled) = infinite_diversity_declining(&["Gray Ogre", "Hill Giant"], 1);
+    assert_eq!(lost, 3);
     assert_eq!(exiled, 2);
 }
 
@@ -7714,6 +7740,59 @@ fn dominion_saboteur_copies_an_artifact_with_its_counters() {
     let copy = cast_saboteur(&mut s, Some(rock));
     assert_eq!(s.game().characteristics(copy).name, "Meteorite");
     assert_eq!(counters_of(&s, copy, CounterKind::Charge), 2);
+}
+
+#[test]
+fn dominion_saboteur_copies_a_copy_as_what_it_copied() {
+    let mut s = five_color_setup(&["Dominion Saboteur", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let first = cast_saboteur(&mut s, Some(ogre));
+    let second = cast_saboteur(&mut s, Some(first));
+    assert_eq!(s.game().characteristics(first).name, "Gray Ogre");
+    assert_eq!(s.game().characteristics(second).name, "Gray Ogre");
+    assert_eq!(size(&s, second), (2, 2));
+}
+
+#[test]
+fn dominion_saboteur_copying_an_x_permanent_reads_x_as_zero_but_keeps_its_counters() {
+    let mut s = five_color_setup(&["Dominion Saboteur", "Wildwood Scourge"]);
+    let scourge = s.force_permanent_on_battlefield(0, "Wildwood Scourge");
+    set_counters(&mut s, scourge, CounterKind::PlusOnePlusOne, 2);
+    let copy = cast_saboteur(&mut s, Some(scourge));
+    assert_eq!(s.game().characteristics(copy).name, "Wildwood Scourge");
+    // Its own "enters with X counters" adds none; the carried two make it a 2/2.
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(size(&s, copy), (2, 2));
+}
+
+#[test]
+fn dominion_saboteur_copies_a_tokens_printed_characteristics_and_keeps_its_counters() {
+    let mut s = five_color_setup(&["Dominion Saboteur"]);
+    let token = s
+        .game_mut()
+        .create_token("token.human_0_1_w", PlayerId(0))
+        .expect("the token stays");
+    set_counters(&mut s, token, CounterKind::PlusOnePlusOne, 1);
+    let copy = cast_saboteur(&mut s, Some(token));
+    assert_eq!(s.game().characteristics(copy).name, "Human Token");
+    assert_eq!(size(&s, copy), (1, 2));
+}
+
+#[test]
+fn dominion_saboteur_entering_as_a_copy_runs_the_copied_enters_trigger() {
+    let mut s = five_color_setup(&["Dominion Saboteur", "Germinating Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Germinating Wurm");
+    cast_saboteur(&mut s, Some(wurm));
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn dominion_saboteur_does_not_copy_tapped_status() {
+    let mut s = five_color_setup(&["Dominion Saboteur", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let copy = cast_saboteur(&mut s, Some(ogre));
+    assert!(!permanent(&s, copy).tapped);
 }
 
 fn mccoy_board(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
