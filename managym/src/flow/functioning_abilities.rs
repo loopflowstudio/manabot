@@ -256,6 +256,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::EntersUntapped {
             on: EntryScope::This,
         }
+        | ReplacementEffect::EntersAttacking {
+            on: EntryScope::This,
+        }
         | ReplacementEffect::EntersTappedUnless(_)
         | ReplacementEffect::Riot {
             on: EntryScope::This,
@@ -274,6 +277,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         }
         | ReplacementEffect::EntersTapped {
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
+        }
+        | ReplacementEffect::EntersAttacking {
             on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
         }
         | ReplacementEffect::EntersUntapped {

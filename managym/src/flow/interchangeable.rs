@@ -1745,6 +1745,7 @@ impl<'a> ReferenceCensus<'a> {
             entry_copy: _,
             attached_to,
             attack_target,
+            enters_attacking: _,
             blocked_attacker,
             library_departure: _,
         } = entry;

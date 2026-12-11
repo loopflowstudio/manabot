@@ -2392,6 +2392,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                     matches!(
                         **effect,
                         ReplacementEffect::ModifyDamage { .. }
+                            | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
                             | ReplacementEffect::ReplaceTokenCreation { .. }

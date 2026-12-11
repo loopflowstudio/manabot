@@ -4726,6 +4726,71 @@
     "text_box": "When Khan enters, you may sacrifice another creature or artifact. If you do, draw two cards.\nYou may cast this card from exile."
   },
   {
+    "key": "trk.kira_nerys_firebrand",
+    "scryfall_id": "81ad6427-e730-47c9-8310-6d3ca4b10c82",
+    "name": "Kira Nerys, Firebrand",
+    "mana_cost": "{1}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bajoran", "Soldier"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "attacking": true,
+                "card_type": "Creature"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "effect": {
+          "replace": "EntersAttacking",
+          "on": {
+            "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+          }
+        }
+      }
+    ],
+    "text_box": "Trample\nIf a creature you control would enter while you control an attacking creature, instead it enters tapped and attacking.\nWhenever another creature you control enters, it gets +1/+1 until end of turn."
+  },
+  {
     "key": "trk.kirk_commanding_officer",
     "scryfall_id": "245d0430-0967-44f1-8c59-985104a8db30",
     "name": "Kirk, Commanding Officer",

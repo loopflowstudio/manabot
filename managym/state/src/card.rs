@@ -1574,6 +1574,13 @@ pub enum ReplacementEffect {
     EntersTapped {
         on: EntryScope,
     },
+    /// "Instead it enters tapped and attacking" (CR 614.1c, 508.4, 506.3): a
+    /// matching creature entering during its controller's combat enters
+    /// tapped, attacking a defender that controller chooses. It was never
+    /// declared as an attacker, so "attacks" abilities don't trigger.
+    EntersAttacking {
+        on: EntryScope,
+    },
     /// This object enters tapped unless its entering controller meets the
     /// stated exception (CR 614.1c, 614.12).
     EntersTappedUnless(EntryUnless),

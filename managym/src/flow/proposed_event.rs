@@ -113,6 +113,10 @@ pub(crate) struct ZoneEntry {
     /// Battlefield: enters attacking this defender (CR 508.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attack_target: Option<super::combat::AttackTarget>,
+    /// Battlefield: a replacement has it enter attacking; its controller still
+    /// chooses the defender (CR 508.4, 614.1c).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enters_attacking: bool,
     /// Battlefield: enters blocking this exact attacker (CR 400.7, 509.3d).
     #[serde(
         serialize_with = "crate::state::game_object::exact",
@@ -1021,6 +1025,7 @@ impl ReplacementCandidate {
             ReplacementEffect::EntersTapped { .. } | ReplacementEffect::EntersTappedUnless(_) => {
                 "Enter tapped".into()
             }
+            ReplacementEffect::EntersAttacking { .. } => "Enter tapped and attacking".into(),
             ReplacementEffect::EntersUntapped { .. } => "Enter untapped".into(),
             ReplacementEffect::Riot { .. } => "Riot: a +1/+1 counter or haste".into(),
             ReplacementEffect::EntersWithCounters {
@@ -3272,6 +3277,7 @@ impl Game {
         entering: &ProspectiveEntry<'_>,
     ) -> Option<(PlayerId, Vec<super::combat::AttackTarget>)> {
         let only = match binding {
+            _ if entering.entry.enters_attacking => None,
             EventBinding::Created { attacking: true } => None,
             EventBinding::Moved {
                 attacking: Some(AttackingDestination::AnyDefender),
@@ -4657,6 +4663,7 @@ impl Game {
                             && self.entry_condition(None, object, entry, controller, source);
                     }
                     ReplacementEffect::EntersTapped { on }
+                    | ReplacementEffect::EntersAttacking { on }
                     | ReplacementEffect::EntersUntapped { on }
                     | ReplacementEffect::Riot { on } => {
                         return self.entry_scope_matches(
@@ -5190,6 +5197,10 @@ impl Game {
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped { .. }) => {
                 entry.tapped = true;
+            }
+            (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersAttacking { .. }) => {
+                entry.tapped = true;
+                entry.enters_attacking = true;
             }
             (ProposedEvent::ZoneMove { .. }, ReplacementEffect::Riot { .. }) => {
                 pending.riot_owed += 1;

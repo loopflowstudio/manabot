@@ -413,6 +413,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }
+            | ReplacementEffect::EntersAttacking { .. }
             | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::Riot { .. }

@@ -7779,3 +7779,78 @@ fn dr_mccoy_replaces_lethal_damage_for_another_creature_but_not_for_himself() {
         }
     }
 }
+
+fn kira_attack() -> (Scenario, PermanentId, PermanentId) {
+    let mut s = five_color_setup(&["Kira Nerys, Firebrand", "Hill Giant", "Gray Ogre", "Craw Wurm"]);
+    let kira = s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    declare(&mut s, &at_opponent(&[ogre]));
+    (s, kira, ogre)
+}
+
+#[test]
+fn kira_makes_a_creature_that_enters_during_your_attack_tapped_attacking_and_bigger() {
+    let (mut s, _, ogre) = kira_attack();
+    assert!(permanent(&s, ogre).attacking);
+    let giant = enter_now(&mut s, "Hill Giant");
+    assert!(permanent(&s, giant).attacking);
+    assert!(tapped(&s, giant));
+    // Kira's own trigger: +1/+1 until end of turn.
+    settle(&mut s);
+    assert_eq!(size(&s, giant), (4, 4));
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20 - 4 - 2);
+}
+
+#[test]
+fn kira_does_nothing_without_an_attacking_creature_or_on_the_opponents_turn() {
+    let mut s = five_color_setup(&["Kira Nerys, Firebrand", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    s.advance_to_active_step(0, StepKind::Main);
+    let giant = enter_now(&mut s, "Hill Giant");
+    assert!(!permanent(&s, giant).attacking);
+    assert!(!tapped(&s, giant));
+    // No attacker of hers on the opponent's turn either.
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let giant2 = enter_now(&mut s, "Hill Giant");
+    assert!(!permanent(&s, giant2).attacking);
+}
+
+#[test]
+fn kira_does_not_apply_to_the_creature_she_is() {
+    let mut s = five_color_setup(&["Kira Nerys, Firebrand", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    declare(&mut s, &at_opponent(&[ogre]));
+    let kira = enter_now(&mut s, "Kira Nerys, Firebrand");
+    assert!(!permanent(&s, kira).attacking);
+    assert!(!tapped(&s, kira));
+}
+
+#[test]
+fn kira_lets_you_choose_a_planeswalker_as_the_defender_of_an_entering_creature() {
+    let mut s = five_color_setup(&["Kira Nerys, Firebrand", "Gray Ogre", "Dawn's Light Archer", "Ajani, Caller of the Pride"]);
+    s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    force_lands(&mut s, 0, "Forest", 3);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    declare(&mut s, &at_opponent(&[ogre]));
+    // A flash creature cast during combat enters through the stack.
+    cast(&mut s, "Dawn's Light Archer");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    let offers = crate::support::inspect::offered_targets(&s);
+    assert!(offers.contains(&Target::Permanent(walker)));
+    assert!(offers.contains(&Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(walker)));
+    let attacks = s.game().state.combat.as_ref().unwrap().attack_targets.clone();
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    assert!(attacks
+        .iter()
+        .any(|&(_, defender)| defender == Some(AttackTarget::Permanent(walker_object))));
+}
