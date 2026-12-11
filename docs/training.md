@@ -386,7 +386,7 @@ seed. Everything else is code in the function. This is the Elemental recipe
 (abridged: its optional CUDA numerics gate, `validate_numerics`, is left out).
 Subclassing `RunSettings` adds the instrumentation keys (`record_games`,
 `statistics`, `diagnostics`, `stall_seconds`, `combat_probe_every`,
-`combat_probe_rows`):
+`combat_probe_rows`, `progress_probe_every`, `progress_probe_deals`):
 
 ```python
 # manabot/recipes/elemental.py
@@ -709,20 +709,43 @@ DampedPolicyLearning(gradient="damped_policy", iteration_schedule=IterationSched
 DampedPolicyLearning(gradient="damped_policy", decision_schedule=LearnerDecisionSchedule(transitions=8_800_000))
 # Linear LR warmup for a weight-only warm start (update 1 at LR 0, full rate at update 21).
 DampedPolicyLearning(gradient="damped_policy", warmup_updates=20)
+# Warmup-Stable-Decay (WSD): 20-update warmup, plateau through update 500, cosine decay over 100 updates.
+DampedPolicyLearning(
+    gradient="damped_policy",
+    warmup_updates=20,
+    wsd_schedule=WsdSchedule(
+        peak_lr=1e-4,
+        final_lr=1e-5,
+        decay_start_update=501,
+        decay_updates=100,
+        decay_kind="cosine",
+    ),
+)
 ```
 
 To advance the learning rate and τ by one reference iteration per batch of B learner decisions, set `transitions = B × (reference_steps − 1)`.
 
-With `warmup_updates=N`, update `k` scales the clamped learning rate by
-`(k − 1) / N` for the first `N` updates. Update 1 fills Adam's moments at
-zero learning rate. Update `N + 1` uses the full scheduled rate. The default
-of zero skips warmup. τ follows its usual schedule, and a resumed run keeps
-its place.
+With `warmup_updates=N`, update `k` scales the scheduled learning rate (either
+the clamped power-law rate or `wsd_schedule.at(k)`) by `(k − 1) / N` for the
+first `N` updates. Update 1 fills Adam's moments at zero learning rate. Update
+`N + 1` uses the full scheduled rate. The default of zero skips warmup. τ
+follows its usual schedule, and a resumed run keeps its place.
+
+`WsdSchedule` (`manabot.training.learning.WsdSchedule`) replaces only the
+learning rate with a `peak_lr` plateau and an optional `"cosine"` (default) or
+`"linear"` decay to `final_lr` ([step sizes](learning.md#4-update)). Set
+`decay_start_update` and `decay_updates` together, after `warmup_updates`, or
+omit both for a plateau that never ends. The four `learning_rate_*` power-law
+fields are then unused, and τ keeps its schedule. Resume refuses changed
+learning settings, so move an open-ended plateau into decay by
+[forking from a learner milestone](#reuse-a-published-policy) with a new
+`WsdSchedule` (for example, `warmup_updates=0` and `decay_start_update=1`).
 
 | Learning record | What its rates read | Past the horizon |
 | --- | --- | --- |
 | `DampedPolicyLearning` | The absolute iteration, or that iteration mapped onto `iteration_schedule.steps` when a schedule is declared ([step sizes](learning.md#4-update)) | The mapped iteration stays at its last value |
 | `DampedPolicyLearning` with `decision_schedule` | Learner decisions completed before the update, as a fraction of `transitions`, so arms whose games differ in length follow one curve per decision | The rates stay at their final values |
+| `DampedPolicyLearning` with `wsd_schedule` | The one-based update clock for the learning rate; τ as above | The rate stays at `final_lr`, or `peak_lr` without decay |
 | `Learning` (PPO) | `update / horizon`, the fraction of the declared horizon completed | The rates stay at their final values |
 
 `Learning.horizon` is required for self-play: `SelfPlay` refuses a PPO record
@@ -802,6 +825,10 @@ and two seat starts under `deck_schedule/started/<group>`. Each nontrivial
 attempt counts toward the acting seat's `deck_schedule/decisions/<group>`,
 including recovered failures. Replay and snapshot branches are excluded.
 Group labels are URL-escaped.
+
+Updates under a deck schedule also report
+[losses split by old and new groups](experiment-metrics.md#cohort-stratified-training-telemetry),
+and the optional [progress probe](#progress-probe) scores each separately.
 
 The saved update clock determines the next weights. Saving deals any settled
 slots at the upcoming mix. Resume replays retained games with their original
@@ -1235,10 +1262,11 @@ uv run etude report experiments/elemental.py --open                           # 
 uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 ```
 
-Rows use flat names: `loss`, `numerical/...`, `combat/...`,
+Rows use flat names: `loss`, `numerical/...`, `combat/...`, `cohort/...`,
+`progress_probe/...`,
 `coordinates/learner_transitions`, phase seconds under `time/`
 (`time/collection`, `time/learning/minibatches/forward_and_loss`,
-`time/combat_probe`), CUDA per-update tensor peak
+`time/combat_probe`, `time/progress_probe`), CUDA per-update tensor peak
 (`memory/peak_allocated_cuda_bytes`), Torch MPS current tensor/driver
 allocations (`memory/allocated_mps_bytes`,
 `memory/driver_allocated_mps_bytes`), process RSS (`coordinates/rss_bytes`), per-update
@@ -1287,9 +1315,9 @@ The Perf panel's "Update time" series shows where an update goes:
 `environment_step_and_encoding`, which compares a run to retained ones, divides by
 the engine's own clock into `native_stepping` and `observation_encoding`, beside
 preparation, inference, `stream_bookkeeping`, assembly, learning and, on probed
-updates, `time/combat_probe`. `time/combat_probe` sits outside `time/collection`
-and `time/learning`, so `training_seconds` and transitions-per-second rates stay
-comparable with earlier runs.
+updates, `time/combat_probe` and `time/progress_probe`. Both probe timings sit
+outside `time/collection` and `time/learning`, so `training_seconds` and
+transitions-per-second rates stay comparable with earlier runs.
 Etude's attempt record names the machine each attempt got. With one producer
 (`workers` 1) training occupies one CPU thread, so host single-thread
 speed sets its pace, not vCPU count or GPU size; see
@@ -1353,6 +1381,27 @@ for declaring. Saturation counts the share of decisions with an absolute gap
 above 9.2. The four shifts measure how that preference changes when either
 player's creatures are edited. For the metric keys, sample counts, missing
 values and measured cost, see [Combat probe](experiment-metrics.md#combat-probe).
+
+#### Progress probe
+
+`self_play` includes an observe-only periodic Common Random Numbers (CRN)
+progress probe that is off by default (`progress_probe_every=0`). Turn it on
+through `RunSettings` to track in-stage learning and retention without waiting
+for separate evaluation jobs:
+
+```bash
+uv run etude train manabot/recipes/local.py --experiment progress-probe-demo \
+  --config '{"updates": 10, "progress_probe_every": 5, "progress_probe_deals": 16}'
+```
+
+Every `progress_probe_every` updates, the loop plays the configured checkpoint
+weights over fixed paired deals against the policy that started the active
+stage (`stage_start`) and the native `heuristic`. The `stage_start` policy is a
+file in `out/policies/` that Etude neither registers nor evaluates. Probing
+writes no replays and leaves learner weights, sampling state,
+`continuation.json` and `training_seconds` unchanged. Hybrid ExIt search updates
+run no probe. For deals, metric keys and invalid games, see
+[Progress probe](experiment-metrics.md#progress-probe).
 
 ### Checkpoint cadence
 
@@ -1735,7 +1784,9 @@ digests, parameter and Adam shapes/dtypes/finiteness, step bounds,
 learning defaults (such as `logit_z_loss`). Resume it from the revision that
 started the run. A save whose `Counts.learning` omits `warmup_updates` resumes
 when the current run keeps `warmup_updates=0` and is refused when
-`warmup_updates > 0`. Older portable saves can carry readings in `Counts` and
+`warmup_updates > 0`. Similarly, a save omitting `wsd_schedule` resumes when
+the current run keeps `wsd_schedule=None` and is refused when a `WsdSchedule`
+is configured. Older portable saves can carry readings in `Counts` and
 lookup-buffer digests in the learner header. The collector then replays and
 verifies the native game roots before the loop can commit the run record,
 publish a milestone or advance the saved update.
@@ -1967,7 +2018,8 @@ seed and stream, so it draws on no training randomness and the same run
 records the same games. An unselected game adds no native read; a selected one
 reads one state digest per decision. All shipped self-play recipe configs
 accept `record_games`, `statistics`, `diagnostics`, `stall_seconds`,
-`combat_probe_every` and `combat_probe_rows`; Python callers set
+`combat_probe_every`, `combat_probe_rows`, `progress_probe_every` and
+`progress_probe_deals`; Python callers set
 `SelfPlay.run_settings`, a `RunSettings` from `manabot.infra.run_settings`. `statistics: true` collects native counters for
 every game, written privately to `out/statistics/`, independently of recording.
 These are runtime options: outside the learner digest and checkpoint bindings.

@@ -8,6 +8,7 @@ This module can also be used independently of game, rollout and model code.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import math
 
 import torch
@@ -174,6 +175,7 @@ def minibatch_objective(
     logs: Tensor | None = None,
     log_partition: Tensor | None = None,
     check_numerics: bool = True,
+    observe_rows: Callable[[Tensor, Tensor], None] | None = None,
 ) -> tuple[Tensor, Tensor, Tensor]:
     """The damped rule's loss on one minibatch: (loss, policy loss, value loss).
 
@@ -183,34 +185,31 @@ def minibatch_objective(
     [B,3]), `behavior_logs` [B,A], `reference` probabilities [B,A] and the
     actor-selected rows [B]. Optional [B,2] coefficients include the actor
     and critic weights and their logical minibatch denominators. Gradients reach only
-    `logits` and `value_logits`.
+    `logits` and `value_logits`. `observe_rows` receives the detached per-row
+    policy and critic losses [B] that the two means reduce.
     """
     if teacher_value_weight < 0:
         raise ValueError("invalid teacher value weight")
-    policy_loss = actor_term(
-        damped_policy_loss(
-            logits,
-            actions,
-            advantages,
-            behavior_logs,
-            reference,
-            valid,
-            clip=clip,
-            collection_kl=collection_kl,
-            tau=tau,
-            reference_forward_kl=reference_forward_kl,
-            logit_z_loss=logit_z_loss,
-            advantage_scale=advantage_scale,
-            teacher_logs=teacher_logs,
-            teacher_policy_weight=teacher_policy_weight,
-            logs=logs,
-            log_partition=log_partition,
-            check_numerics=check_numerics,
-        ),
-        actor_mask,
-        policy_weight,
-        weights,
+    policy_rows = damped_policy_loss(
+        logits,
+        actions,
+        advantages,
+        behavior_logs,
+        reference,
+        valid,
+        clip=clip,
+        collection_kl=collection_kl,
+        tau=tau,
+        reference_forward_kl=reference_forward_kl,
+        logit_z_loss=logit_z_loss,
+        advantage_scale=advantage_scale,
+        teacher_logs=teacher_logs,
+        teacher_policy_weight=teacher_policy_weight,
+        logs=logs,
+        log_partition=log_partition,
+        check_numerics=check_numerics,
     )
+    policy_loss = actor_term(policy_rows, actor_mask, policy_weight, weights)
     value_error = rl.categorical_value_loss if categorical else rl.squared_value_loss
     value_rows = value_error(value_logits, value_targets)
     if teacher_value_weight:
@@ -218,5 +217,7 @@ def minibatch_objective(
             raise ValueError("teacher value weight requires teacher_value_targets")
         teacher_value_rows = value_error(value_logits, teacher_value_targets.detach())
         value_rows = value_rows + teacher_value_weight * teacher_value_rows
+    if observe_rows is not None:
+        observe_rows(policy_rows.detach(), value_rows.detach())
     value_loss = critic_term(value_rows, value_weight, weights)
     return policy_loss + rl.float64_operand(value_loss), policy_loss, value_loss
