@@ -853,7 +853,7 @@ def test_committed_coverage_records_validate():
     slugs = [target.slug for target in records.targets]
     collated = limited_sheets.collation_cards()
     assert {sheet.host for sheet in limited_sheets.SHEETS}.isdisjoint(collated)
-    for host in (*collated, "spm", "ecl", "eoe", "dft", "tdm"):
+    for host in (*collated, "ecl", "eoe", "dft", "tdm"):
         assert slugs[slugs.index(host) + 1] == f"{host}-boosters"
     for host, cards in collated.items():
         assert [t.slug for t in records.targets if t.host == host] == [

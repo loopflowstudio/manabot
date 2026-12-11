@@ -97,7 +97,12 @@ def _opened(set_code: str) -> dict:
 # SOS: real packs with seven or more commons always show all five colors and
 # packs with six show them 36% of the time (78% overall; a balanced sheet gives
 # 99.5%), and the bonus slots yield 1.058 cards a pack against 1.050.
-KNOWN_DEPARTURES = {"sos": {"five_color_commons", "bonus"}}
+# SPM: 219 of 59,587 unopened OM1 packs miss a common color, nearly all with a
+# bonus card and six non-land commons. The sheet model always balances.
+KNOWN_DEPARTURES = {
+    "sos": {"five_color_commons", "bonus"},
+    "spm": {"five_color_commons"},
+}
 
 
 @pytest.mark.parametrize("set_code", validate_collation.SETS)
@@ -109,6 +114,12 @@ def test_opened_packs_match_17lands_unopened_packs(set_code: str, sample: dict) 
     scores = validate_collation.z_scores(_opened(set_code), real, bonus_names)
     departures = {metric for metric, z in scores.items() if abs(z) > 3.0}
     assert departures == KNOWN_DEPARTURES.get(set_code, set()), scores
+    if set_code == "spm":
+        opened_rate, real_rate = (
+            data["five_color_commons"] / data["packs"]
+            for data in (_opened(set_code), real)
+        )
+        assert opened_rate == pytest.approx(real_rate, abs=0.006)
 
 
 @pytest.mark.parametrize("set_code", validate_collation.SETS)
