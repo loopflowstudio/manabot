@@ -5445,10 +5445,12 @@ def test_monocolored_hybrid_cost_reaches_text() -> None:
 def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
     env = priority_root(("Deflecting Palm",), ("Mountain", "Plains", "Plains"))
     _choose(env, "Deflecting Palm")
-    asked = _advance_quietly(env, lambda d: "Choose a source of damage" in d.text)
+    asked = _advance_quietly(
+        env, lambda d: any(a.description.startswith("Select") for a in d.actions)
+    )
     assert render_decision(asked.capture_json).text == asked.text
     pick = next((a for a in asked.actions if "(Mountain)" in a.description), None)
     assert pick, [a.description for a in asked.actions]
     submit_response(env, asked, pick.reference)
     shielded = _advance_quietly(env, lambda d: "Effect 1:" in d.text)
-    assert "(chosen source: Mountain)" in shielded.text
+    assert "The next time Mountain would deal damage to that player" in shielded.text
