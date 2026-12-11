@@ -360,6 +360,7 @@ impl CastOffer {
             }
             // These price a play permission; no resolving instruction states them.
             PlayCost::Sneak(_)
+            | PlayCost::BeamMeUp(_)
             | PlayCost::WaterbendManaValue
             | PlayCost::Foretell
             | PlayCost::PayLifeManaValue => return None,
