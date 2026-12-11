@@ -242,3 +242,14 @@ fn undercity_sewers_enters_tapped_surveils_and_taps_for_blue_or_black() {
         crate::support::play::settle(s)
     });
 }
+
+#[test]
+fn deduce_draws_then_investigates() {
+    let mut s = five_color_setup(&["Deduce"]);
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast_owned(&mut s, "Deduce");
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}

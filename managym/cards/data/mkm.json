@@ -1,5 +1,17 @@
 [
   {
+    "key": "mkm.deduce",
+    "scryfall_id": "5ad92dbd-828e-425f-8cab-819a04ea9020",
+    "name": "Deduce",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 1},
+      {"effect": "CreateToken", "token": "token.clue", "count": 1}
+    ],
+    "text_box": "Draw a card. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mkm.escape_tunnel",
     "scryfall_id": "93ddde4f-d35e-4128-8f43-d0eadbd715de",
     "name": "Escape Tunnel",

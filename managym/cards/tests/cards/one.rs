@@ -282,3 +282,26 @@ fn all_will_be_one_triggers_once_for_simultaneous_toxic_counters() {
     settle(&mut s);
     assert_eq!(s.game().state.players[1].life, 20 - 2 - 2);
 }
+
+#[test]
+fn sheoldreds_edict_nontoken_mode_spares_tokens() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{choose_mode, cast_owned, select_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Sheoldred's Edict", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let _ = wurm;
+    cast_owned(&mut s, "Sheoldred's Edict");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let _ = select_card;
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Gray Ogre").len()
+            + s.battlefield_permanents_named(1, "Craw Wurm").len(),
+        1
+    );
+}

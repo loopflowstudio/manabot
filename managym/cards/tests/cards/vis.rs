@@ -118,3 +118,18 @@ fn man_o_war_bounces_a_creature_even_itself() {
     settle(&mut s);
     assert_eq!(zone_of(&s, id), Some(ZoneType::Hand));
 }
+
+#[test]
+fn vampiric_tutor_puts_the_found_card_on_top_and_costs_two_life() {
+    use crate::support::play::{select_card, spend_colorless};
+    let mut s = five_color_setup(&["Vampiric Tutor", "Craw Wurm"]);
+    let wurm = crate::support::inspect::library_card(&s, 0, "Craw Wurm");
+    cast_owned(&mut s, "Vampiric Tutor");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, wurm);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::library_top(&s, 0), wurm);
+    assert_eq!(s.life(0), 18);
+}

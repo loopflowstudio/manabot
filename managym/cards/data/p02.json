@@ -10,6 +10,26 @@
     "toughness": 2
   },
   {
+    "key": "p02.sleight_of_hand",
+    "scryfall_id": "f3405184-dcda-4bb6-ade6-c2a87bc3296d",
+    "name": "Sleight of Hand",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 2},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Look at the top two cards of your library. Put one of them into your hand and the other on the bottom of your library."
+  },
+  {
     "key": "p02.temporal_manipulation",
     "scryfall_id": "b3964160-79d6-4cdd-8b43-7a8f5dde9da7",
     "name": "Temporal Manipulation",
