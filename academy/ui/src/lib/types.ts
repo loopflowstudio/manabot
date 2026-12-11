@@ -154,6 +154,8 @@ export interface PermanentState {
   /** Effective evergreen grants, keyed by keyword: granting permanent, effect timestamp, or counter. */
   keyword_grants?: Record<string, AbilityGrantView>;
   keyword_abilities?: KeywordAbilityView[];
+  /** Activated abilities still had after losing abilities (CR 613.1f). */
+  remaining_activated_abilities?: KeywordAbilityView[];
   attacks_despite_defender?: boolean;
   restrictions?: RestrictionView[];
   types?: CardTypes;

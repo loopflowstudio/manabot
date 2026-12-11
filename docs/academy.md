@@ -728,7 +728,7 @@ Firebending 1 Soldier token. Attacking and blocking do not take chip space: an
 attacker steps toward the player it attacks and tilts a few degrees (one that
 tapped lies just past the quarter, a vigilant one stays upright), and a blocker
 is joined to its attacker by a line. Chips are placed whole and never clipped
-mid-word. A narrow card can show `Firebend 2` or `Ward`. Hover the chip or
+mid-word. A narrow card can show `Firebend 2`, `Ward` or `Add {R}`. Hover the chip or
 inspect the card for the full ability and Ward cost. Chips use the space beside
 power/toughness when available. Hover a trailing `+N` for the hidden badges.
 The inspection and the card’s accessible name include every badge. On a short

@@ -1886,7 +1886,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
         "blocking": "blocking",
-        "abilities_lost": "has lost all abilities",
+        "abilities_lost": "has lost all abilities, or has lost base abilities",
+        "remaining_activated_abilities": "remaining activated ability",
         "face_down": "face down",
         "back_face_up": "double-faced with front or back face up",
         "ability_resolutions": "ability N resolved",
@@ -2453,6 +2454,28 @@ def test_protection_and_hexproof_reach_both_viewer_presentations() -> None:
     assert any("Knight of Grace" in choice for choice in choices)
     assert sum("Crystal Barricade" in choice for choice in choices) == 2
     assert all("Progenitus" not in choice for choice in choices)
+
+
+def test_stripped_permanents_keep_their_remaining_activated_ability() -> None:
+    env = priority_root(
+        (),
+        ("Magus of the Moon", "Dark Depths", "Forest"),
+        opponent=("Echoing Deeps",),
+    )
+    surface = decision_surface_view(env, 0)
+    board = surface["agent"]["battlefield"] + surface["opponent"]["battlefield"]
+    permanents = {permanent["name"]: permanent for permanent in board}
+    survivor = {"label": "{T}: Add {R}", "granted": True, "source": "Magus of the Moon"}
+    assert "remaining_activated_abilities" not in permanents["Forest"]
+
+    lines = capture_text_decision(env).text.splitlines()
+    for name in ("Dark Depths", "Echoing Deeps"):
+        assert permanents[name]["remaining_activated_abilities"] == [survivor]
+        [line] = [x for x in lines if f"({name})" in x and "owner " in x]
+        assert (
+            "has lost base abilities; remaining activated ability {T}: Add {R}" in line
+        )
+        assert "has lost all abilities" not in line
 
 
 def test_changeling_reaches_the_elf_anthem_and_viewer_text() -> None:
