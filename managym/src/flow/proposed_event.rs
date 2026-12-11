@@ -1107,8 +1107,8 @@ pub(crate) struct PendingEvent {
     selected_copy: Option<ReplacementId>,
     /// Only the last applied copy replacement supplies these counters.
     /// Merge them into the entry once all copy replacements are settled.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) copy_counters: Vec<(CounterKind, i32)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) copy_counters: Option<Box<[(CounterKind, i32)]>>,
     /// Riot instances applied to this entry whose controller has yet to
     /// choose a counter or haste (CR 702.136a-b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
@@ -1131,7 +1131,7 @@ pub(crate) struct PendingEvent {
     /// Damage prevented by `DamageTransform::PreventAndRemoveCounters`: the
     /// counters it removes and its "this way" trigger, committed with the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) counter_removal: Option<ReplacedCounterRemoval>,
+    pub(crate) counter_removal: Option<Box<ReplacedCounterRemoval>>,
     /// The regeneration shield spent on this destruction (CR 701.19a), by its
     /// record's timestamp; the permanent regenerates as the batch commits.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1978,7 +1978,7 @@ impl Game {
             sacrifice,
             applied: Vec::new(),
             selected_copy: None,
-            copy_counters: Vec::new(),
+            copy_counters: None,
             riot_owed: 0,
             second_card_first: None,
             entry_payment: None,
@@ -2197,11 +2197,11 @@ impl Game {
                 }
             }
             let eligible = if copy_choices.is_empty() {
-                if !pending.copy_counters.is_empty() {
+                if let Some(counters) = pending.copy_counters.take() {
                     let ProposedEvent::ZoneMove { entry, .. } = &mut pending.event else {
                         unreachable!("copy counters belong to a zone move");
                     };
-                    for (kind, count) in std::mem::take(&mut pending.copy_counters) {
+                    for &(kind, count) in &*counters {
                         entry.counters.change(kind, count);
                     }
                     continue;
@@ -3575,10 +3575,8 @@ impl Game {
         entry.entry_copy = true;
         entry.tapped |= tapped;
         // CR 707.9e: a later copy supersedes the earlier copy's extra counters.
-        pending.copy_counters = copied;
-        pending
-            .copy_counters
-            .extend(additional_counters.and_then(|(kind, value)| {
+        let mut counters: Vec<(CounterKind, i32)> = copied;
+        counters.extend(additional_counters.and_then(|(kind, value)| {
                 let frame = entry.replacement_frame(self.entry_controller(*object, entry), *object);
                 let asker = entry
                     .chosen
@@ -3589,6 +3587,7 @@ impl Game {
                 let count = self.effect_value_in(value, &frame, None, asker);
                 (count > 0).then_some((*kind, count))
             }));
+        pending.copy_counters = (!counters.is_empty()).then(|| counters.into_boxed_slice());
     }
 
     #[cfg(any(feature = "python", test))]
@@ -4903,13 +4902,13 @@ impl Game {
                 pending.suppressed = true;
             }
             (ProposedEvent::Destroy { .. }, ReplacementEffect::ShieldDestruction) => {
-                pending.counter_removal = Some(ReplacedCounterRemoval {
+                pending.counter_removal = Some(Box::new(ReplacedCounterRemoval {
                     source: identity.source,
                     kind: CounterKind::Shield,
                     amount: 1,
                     then: Vec::new(),
                     heal: false,
-                });
+                }));
                 pending.suppressed = true;
             }
             (
@@ -4921,13 +4920,13 @@ impl Game {
                     .ok()
                     .and_then(|id| self.state.permanents[id].as_ref())
                     .map_or(0, |permanent| permanent.counter_count(*remove));
-                pending.counter_removal = Some(ReplacedCounterRemoval {
+                pending.counter_removal = Some(Box::new(ReplacedCounterRemoval {
                     source: candidate.identity.source,
                     kind: *remove,
                     amount,
                     then: Vec::new(),
                     heal: true,
-                });
+                }));
                 pending.suppressed = true;
             }
             (
@@ -5073,7 +5072,7 @@ impl Game {
                 }
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
                     let unpreventable = !self.damage_can_be_prevented(*combat);
-                    pending.counter_removal = Some(ReplacedCounterRemoval {
+                    pending.counter_removal = Some(Box::new(ReplacedCounterRemoval {
                         source: candidate.identity.source,
                         kind: *kind,
                         // A shield counter (CR 122.1c) takes one counter
@@ -5087,7 +5086,7 @@ impl Game {
                         },
                         then: then.clone(),
                         heal: false,
-                    });
+                    }));
                 }
             },
             (
