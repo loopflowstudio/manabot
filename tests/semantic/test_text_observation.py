@@ -1876,6 +1876,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "cards_left_graveyard": "had N cards leave their graveyard",
         "cards_put_into_exile": "had N cards put into exile",
         "tokens_created": "created N tokens",
+        "dilemmas_faced": "faced N dilemmas",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",

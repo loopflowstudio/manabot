@@ -3,7 +3,7 @@
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
-        pin_library_top, plant_in_graveyard, Scenario,
+        pin_library_top, plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{counters_of, has_action, now, tapped},
     play::{
@@ -16,7 +16,8 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
-        card::Keyword,
+        card::{Keyword, Keywords},
+        effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         zone::ZoneType,
@@ -621,6 +622,10 @@ fn a_creature_can_tap_for_mana_and_then_be_beamed_up() {
     assert_eq!(s.battlefield_permanents_named(0, "Illusion Token").len(), 1);
 }
 
+fn mana_value(s: &Scenario, card: ObjectId) -> u8 {
+    s.game().state[card].mana_value_cost().unwrap().mana_value
+}
+
 #[test]
 fn cost_increases_apply_to_a_beam_cost() {
     let mut s = five_color_setup(&[
@@ -633,6 +638,10 @@ fn cost_increases_apply_to_a_beam_cost() {
     let card = plant_in_graveyard(&mut s, 0, "Open Communications");
     assert!(!castable_with(&mut s, "2U", card));
     assert!(castable_with(&mut s, "3U", card));
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    beam_up(&mut s, card, ogre);
+    // Paying {3}{U} leaves the printed mana value alone.
+    assert_eq!(mana_value(&s, now(&s, card)), 1);
 }
 
 #[test]
@@ -959,6 +968,23 @@ fn genesis_effect_resolves_on_whatever_stays_legal() {
 }
 
 #[test]
+fn genesis_effect_makes_nothing_with_both_targets_gone() {
+    let mut s = five_color_setup(&["Genesis Effect", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    cast(&mut s, "Genesis Effect");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        s.choose_target(Target::Permanent(land));
+    }
+    spend_colorless(&mut s);
+    destroy(&mut s, ogre);
+    destroy(&mut s, land);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, NEW_PLANET).is_empty());
+}
+
+#[test]
 fn genesis_effect_needs_a_creature_to_target() {
     let mut s = five_color_setup(&["Genesis Effect"]);
     s.force_permanent_on_battlefield(0, "Forest");
@@ -1058,6 +1084,7 @@ fn cloak_and_phaser_costs_less_per_land_name() {
     let hand = s.zone_size(0, ZoneType::Hand);
     cast_card(&mut s, card);
     spend_colorless(&mut s);
+    assert_eq!(mana_value(&s, now(&s, card)), 9);
     resolve_top(&mut s);
     let discard = crate::support::inspect::offered_cards(&s)[0];
     select_card(&mut s, discard);
@@ -1095,4 +1122,408 @@ fn hoshi_sato_ignores_a_changeling_because_it_is_a_borg() {
         offered(&s),
         ["Island".to_string(), "Plains".to_string()].into()
     );
+}
+
+const TOTAL_POWER_ATTACKERS: [&str; 3] = [
+    "Tactical Officer",
+    "Una Chin-Riley, Number One",
+    "La'An Noonien-Singh, Security",
+];
+
+/// Put `names` onto `player`'s battlefield, able to attack.
+fn ready(s: &mut Scenario, player: usize, names: &[&str]) -> Vec<PermanentId> {
+    names
+        .iter()
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(player, name);
+            clear_summoning_sickness(s, id);
+            id
+        })
+        .collect()
+}
+
+fn destroy(s: &mut Scenario, permanent: PermanentId) {
+    let object = s.game().permanent_object(permanent).unwrap();
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+}
+
+#[test]
+fn total_power_eight_is_checked_only_as_you_attack() {
+    for name in TOTAL_POWER_ATTACKERS {
+        let mut s = five_color_setup(&[name, "Craw Wurm", "Gray Ogre"]);
+        let ids = ready(&mut s, 0, &[name, "Craw Wurm"]);
+        let (officer, wurm) = (ids[0], ids[1]);
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, officer);
+        if name != "Tactical Officer" {
+            let target = if name.starts_with("Una") {
+                officer
+            } else {
+                blocker
+            };
+            assert!(s.choose_target(Target::Permanent(target)), "{name}");
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 1, "{name}");
+        // The total falls below eight before the ability resolves.
+        destroy(&mut s, wurm);
+        resolve_top(&mut s);
+        match name {
+            "Tactical Officer" => {
+                assert_eq!(counters_of(&s, officer, CounterKind::PlusOnePlusOne), 1);
+                assert!(!tapped(&s, officer));
+            }
+            "Una Chin-Riley, Number One" => {
+                let view = s.game().characteristics(officer);
+                assert_eq!((view.power, view.toughness), (6, 5));
+                assert!(view.keywords.has(Keyword::FirstStrike));
+            }
+            _ => {
+                pass_until(&mut s, ActionSpaceKind::Priority);
+                assert!(!has_action(&s, |a| matches!(
+                    a,
+                    Action::DeclareBlocker { .. }
+                )));
+                s.advance_to_active_step(0, StepKind::Main);
+                s.assert_life(1, 16);
+            }
+        }
+    }
+}
+
+#[test]
+fn total_power_below_eight_triggers_nothing() {
+    for name in TOTAL_POWER_ATTACKERS {
+        let mut s = five_color_setup(&[name, "Gray Ogre"]);
+        let ids = ready(&mut s, 0, &[name, "Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, ids[0]);
+        assert!(s.game().state.stack_objects.is_empty(), "{name}");
+        assert!(s.game().state.pending_triggers.is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn cantankerous_captain_counts_its_own_bonus_toward_menace() {
+    for (names, menace) in [
+        (
+            &["Cantankerous Captain", "Hill Giant", "Gray Ogre"][..],
+            true,
+        ),
+        (&["Cantankerous Captain", "Hill Giant"][..], false),
+    ] {
+        let mut s = five_color_setup(names);
+        let captain = ready(&mut s, 0, names)[0];
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(captain)));
+        resolve_top(&mut s);
+        let view = s.game().characteristics(captain);
+        assert_eq!(view.power, 3);
+        assert_eq!(view.keywords.has(Keyword::Menace), menace);
+    }
+}
+
+#[test]
+fn spacecraft_enter_with_their_goods_and_fly_at_their_threshold() {
+    for (name, threshold, size) in [
+        ("Suurok-Class Science Vessel", 5, (3, 2)),
+        ("Class-F Shuttlecraft", 6, (2, 4)),
+        ("Oberth-Class Starship", 6, (2, 2)),
+        ("U.S.S. Cerritos, Following Up", 6, (4, 4)),
+    ] {
+        let mut s = five_color_setup(&[name]);
+        let ship = s.force_permanent_on_battlefield(0, name);
+        set_counters(&mut s, ship, CounterKind::Charge, threshold - 1);
+        assert!(!s.game().characteristics(ship).is_creature(), "{name}");
+        set_counters(&mut s, ship, CounterKind::Charge, threshold);
+        let view = s.game().characteristics(ship);
+        assert!(view.is_creature(), "{name}");
+        assert_eq!((view.power, view.toughness), size, "{name}");
+        assert!(view.keywords.has(Keyword::Flying), "{name}");
+        assert_eq!(
+            view.keywords.has(Keyword::Vigilance),
+            name == "Class-F Shuttlecraft"
+        );
+    }
+
+    let mut s = five_color_setup(&["Suurok-Class Science Vessel"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Suurok-Class Science Vessel");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+
+    let mut s = five_color_setup(&["Oberth-Class Starship"]);
+    let ship = crate::support::game::move_to_hand(&mut s, "Oberth-Class Starship");
+    cast_card(&mut s, ship);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offered(&s), ["Plains".to_string()].into());
+}
+
+#[test]
+fn cerritos_officers_can_station_it() {
+    let mut s = five_color_setup(&["U.S.S. Cerritos, Following Up"]);
+    enter_and_settle(&mut s, "U.S.S. Cerritos, Following Up");
+    let officers = s.battlefield_permanents_named(0, "Officer Token");
+    assert_eq!(officers.len(), 2);
+    let ship = s.battlefield_permanents_named(0, "U.S.S. Cerritos, Following Up")[0];
+    activate(&mut s, ship, 0);
+    if s.game().state.stack_objects.is_empty() {
+        let officer = crate::support::inspect::offered_cards(&s)[0];
+        select_card(&mut s, officer);
+    }
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 1);
+}
+
+#[test]
+fn class_f_shuttlecraft_pays_any_color() {
+    for (name, pool) in [("Llanowar Elves", ""), ("Gray Ogre", "2")] {
+        let mut s = five_color_unfunded_setup(&["Class-F Shuttlecraft", name]);
+        s.force_permanent_on_battlefield(0, "Class-F Shuttlecraft");
+        s.set_player_mana_pool(0, pool);
+        let card = crate::support::game::move_to_hand(&mut s, name);
+        assert!(castable(&mut s, card), "{name}");
+    }
+}
+
+#[test]
+fn casualty_may_sacrifice_the_observer_and_the_copy_is_no_dilemma() {
+    let mut s = five_color_setup(&[
+        "Silverquill, the Disputant",
+        "Obsidian Order Operative",
+        "Command Decision",
+    ]);
+    s.force_permanent_on_battlefield(0, "Silverquill, the Disputant");
+    let operative = s.force_permanent_on_battlefield(0, "Obsidian Order Operative");
+    cast(&mut s, "Command Decision");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose_mode(&mut s, 1);
+    // The mode is chosen; only now is the Operative sacrificed.
+    assert_eq!(dilemmas(&s), 1);
+    let victim = s.game().permanent_object(operative).unwrap();
+    select_card(&mut s, victim);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(dilemmas(&s), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Obsidian Order Operative")
+        .is_empty());
+    // The spell and its copy each draw; the sacrificed Operative still drains.
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+    s.assert_life(0, 21);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn a_copy_cast_while_resolving_is_its_own_dilemma() {
+    let mut s = five_color_setup(&["Roving Actuator", "Abrade", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "Abrade");
+    destroy(&mut s, ogre);
+    let actuator = crate::support::game::move_to_hand(&mut s, "Roving Actuator");
+    cast_card(&mut s, actuator);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // Choose the graveyard card, accept the cast and take the damage bullet.
+    for _ in 0..20 {
+        if s.game().state.permanents[giant].is_none() {
+            break;
+        }
+        let kind = s.action_space().kind;
+        match kind {
+            ActionSpaceKind::Priority => s.pass_priority(),
+            ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+            ActionSpaceKind::ChooseTarget if s.choose_target(Target::Permanent(giant)) => {}
+            _ => {
+                let index = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| !matches!(a, Action::Decline { .. }))
+                    .unwrap();
+                s.step_action(index);
+            }
+        }
+    }
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(dilemmas(&s), 1);
+}
+
+#[test]
+fn choosing_both_modes_or_a_tier_is_one_dilemma() {
+    let mut s = five_color_setup(&["Azula Always Lies", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Azula Always Lies");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    for _ in 0..2 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            s.choose_target(Target::Permanent(ogre));
+        }
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(dilemmas(&s), 1);
+
+    let mut s = five_color_setup(&["Fire Magic"]);
+    cast_mode(&mut s, "Fire Magic", 1, &[]);
+    assert_eq!(dilemmas(&s), 1);
+}
+
+#[test]
+fn choosing_no_mode_is_not_a_dilemma() {
+    let mut s = five_color_setup(&["Biblioplex Tomekeeper", "Obsidian Order Operative"]);
+    s.force_permanent_on_battlefield(0, "Obsidian Order Operative");
+    enter_and_settle(&mut s, "Biblioplex Tomekeeper");
+    assert_eq!(dilemmas(&s), 0);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn make_it_so_keeps_the_half_with_a_legal_target() {
+    for (lose_permanent, lose_player) in [(true, false), (false, true), (true, true)] {
+        let mut s = five_color_setup(&["Make It So", "Gray Ogre", "Crystal Barricade"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        let theirs = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Make It So");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(player(1)));
+        spend_colorless(&mut s);
+        if lose_permanent {
+            destroy(&mut s, ogre);
+        }
+        if lose_player {
+            s.force_permanent_on_battlefield(1, "Crystal Barricade");
+        }
+        settle(&mut s);
+        s.assert_zone_size(1, ZoneType::Hand, theirs + if lose_player { 0 } else { 2 });
+        if !lose_permanent {
+            assert!(!tapped(&s, ogre));
+        }
+    }
+}
+
+#[test]
+fn test_of_conviction_draws_nothing_if_the_opponent_gains_hexproof() {
+    let mut s = five_color_setup(&["Test of Conviction", "Crystal Barricade"]);
+    let mine = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Test of Conviction");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine);
+}
+
+#[test]
+fn commander_raffi_needs_no_target_but_not_an_illegal_one() {
+    for target in [false, true] {
+        let mut s = five_color_setup(&["Commander Raffi Musiker", "Gray Ogre"]);
+        let card = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        cast(&mut s, "Commander Raffi Musiker");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        if target {
+            assert!(s.choose_target(Target::GraveyardCard(now(&s, card))));
+            let card = now(&s, card);
+            s.game_mut().move_object(card, ZoneType::Exile);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        s.assert_life(0, if target { 20 } else { 22 });
+    }
+}
+
+#[test]
+fn a_beam_card_is_castable_as_soon_as_it_reaches_your_graveyard() {
+    let mut s = five_color_setup(&["Boarding Action", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = cast(&mut s, "Boarding Action");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    let card = now(&s, card);
+    assert!(castable(&mut s, card));
+}
+
+#[test]
+fn shroud_does_not_keep_a_creature_from_paying_a_beam_cost() {
+    let mut s = five_color_setup(&["Open Communications", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Shroud])),
+    );
+    let card = plant_in_graveyard(&mut s, 0, "Open Communications");
+    beam_up(&mut s, card, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn the_travelers_power_is_defined_outside_the_battlefield() {
+    for (lands, returns) in [(2, true), (3, false)] {
+        let mut s = five_color_setup(&["The Traveler", "Slumbering Walker"]);
+        for land in &["Forest", "Island", "Swamp"][..lands] {
+            force_lands(&mut s, 0, land, 1);
+        }
+        let walker = s.force_permanent_on_battlefield(0, "Slumbering Walker");
+        set_counters(&mut s, walker, CounterKind::MinusOneMinusOne, 2);
+        plant_in_graveyard(&mut s, 0, "The Traveler");
+        s.advance_to_active_step(0, StepKind::End);
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| !matches!(a, Action::Decline { .. }))
+                .unwrap();
+            s.step_action(index);
+        }
+        assert_eq!(
+            s.battlefield_permanents_named(0, "The Traveler").len(),
+            usize::from(returns),
+            "{lands} land names"
+        );
+    }
+}
+
+#[test]
+fn subcommander_t_pol_counters_activated_and_triggered_abilities() {
+    for activated in [false, true] {
+        let mut s = five_color_setup(&["Subcommander T'Pol", "Tea, Earl Grey, Hot"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        if activated {
+            let tea = s.force_permanent_on_battlefield(0, "Tea, Earl Grey, Hot");
+            activate(&mut s, tea, 1);
+            spend_colorless(&mut s);
+        } else {
+            let tea = crate::support::game::move_to_hand(&mut s, "Tea, Earl Grey, Hot");
+            cast_card(&mut s, tea);
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        cast(&mut s, "Subcommander T'Pol");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        // Neither the life nor the card arrived.
+        s.assert_life(0, 20);
+        s.assert_zone_size(0, ZoneType::Hand, hand);
+    }
 }

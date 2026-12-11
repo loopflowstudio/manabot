@@ -2028,7 +2028,7 @@ pub enum TurnCount {
     /// Tokens created under the player's control (CR 111.2).
     TokensCreated,
     /// Dilemmas the player faced: choices of one or more modes for a spell
-    /// or ability (CR 700.17a).
+    /// or ability (CR 700.17).
     DilemmasFaced,
 }
 
@@ -2101,7 +2101,7 @@ pub enum KeywordAction {
     /// owner's graveyard from their hand.
     Discard,
     Proliferate,
-    /// "Whenever you face a dilemma" (CR 700.17a).
+    /// "Whenever you face a dilemma" (CR 700.17).
     FaceDilemma,
 }
 

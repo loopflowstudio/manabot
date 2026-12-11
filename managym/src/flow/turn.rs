@@ -312,7 +312,7 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub tokens_created: u16,
-    /// Dilemmas this player faced (CR 700.17a).
+    /// Dilemmas this player faced (CR 700.17).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub dilemmas_faced: u16,

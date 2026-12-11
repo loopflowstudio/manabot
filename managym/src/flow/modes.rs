@@ -18,7 +18,7 @@ pub(crate) enum ModeSelection {
 
 impl Game {
     /// `player` finished choosing `chosen` modes for a spell or ability, which
-    /// faces a dilemma (CR 700.17a). An "instead" kicker pair is not a CR
+    /// faces a dilemma (CR 700.17). An "instead" kicker pair is not a CR
     /// 700.2 mode choice. Observers are matched now, before costs are paid.
     pub(crate) fn finish_mode_choice(
         &mut self,

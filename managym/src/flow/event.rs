@@ -327,7 +327,7 @@ pub enum GameEvent {
     Proliferated {
         player: PlayerId,
     },
-    /// A player chose one or more modes for a spell or ability (CR 700.17a).
+    /// A player chose one or more modes for a spell or ability (CR 700.17).
     FacedDilemma {
         player: PlayerId,
     },
