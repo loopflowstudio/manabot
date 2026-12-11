@@ -2637,6 +2637,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Splinter Twin",
             "Stadium Headliner",
             "Systems Override",
+            "Test of Priorities",
             "The Fire Crystal",
             "Unexpected Request",
             "Venerated Stormsinger",

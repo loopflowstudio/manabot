@@ -279,16 +279,36 @@ impl Game {
                 }
             }
         }
-        if !self
-            .declaration_targets(self.active_player())
-            .any(|target| self.attack_permitted(attacker, target))
-        {
+        if !self.has_permitted_attack(attacker) {
             AttackObligation::CantAttack
-        } else if self.must_attack(attacker) && self.untaxed_attack_exists() {
+        } else if (self.must_attack(attacker) || self.last_partner_of_a_required_attacker())
+            && self.untaxed_attack_exists()
+        {
             AttackObligation::MustAttack
         } else {
             AttackObligation::Free
         }
+    }
+
+    /// Whether the creature now asked is the only partner left for one that
+    /// both must attack and can't attack alone: staying home would break that
+    /// requirement (CR 508.1d, 506.5).
+    fn last_partner_of_a_required_attacker(&self) -> bool {
+        let Some(combat) = &self.state.combat else {
+            return false;
+        };
+        let [waiting] = combat.attackers_to_declare[..] else {
+            return false;
+        };
+        combat.attack_targets.len() == combat.already_attacking
+            && self.has_restriction(waiting, Restriction::CantAttackAlone)
+            && self.must_attack(waiting)
+            && self.has_permitted_attack(waiting)
+    }
+
+    fn has_permitted_attack(&self, attacker: PermanentId) -> bool {
+        self.declaration_targets(self.active_player())
+            .any(|target| self.attack_permitted(attacker, target))
     }
 
     /// The mana that must be paid for one creature to attack `target`: the
