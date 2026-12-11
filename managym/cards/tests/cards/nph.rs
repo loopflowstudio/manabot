@@ -34,3 +34,12 @@ fn triumph_of_the_hordes_pumps_and_grants_trample_and_infect_to_your_creatures()
     assert!(mine.keywords.has(Keyword::Infect) && mine.keywords.has(Keyword::Trample));
     assert_eq!(s.game().characteristics(wurm).pt(), (6, 4));
 }
+
+/// A Phyrexian symbol counts 1 toward mana value even when life pays for it.
+#[test]
+fn dismember_mana_value_is_three_when_life_pays_the_phyrexian_symbols() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_setup(&["Dismember"]);
+    let card = move_to_hand(&mut s, "Dismember");
+    assert_eq!(s.game().state[card].mana_value_with_x(0), 3);
+}
