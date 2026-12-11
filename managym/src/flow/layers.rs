@@ -2509,7 +2509,6 @@ pub(super) fn evaluate_board<T>(
     })
 }
 
-/// A printed or acquired set's activated abilities, each stamped with its slot.
 /// The slot of the next ability `key` grants, given the grants `held` by
 /// abilities of the same kind: one effect can grant several under one key.
 fn next_slot(held: impl Iterator<Item = Option<AbilityGrant>>, key: GrantKey) -> usize {
@@ -2532,6 +2531,7 @@ fn push_granted_trigger(
     });
 }
 
+/// A printed or acquired set's activated abilities, each stamped with its slot.
 fn slotted(
     abilities: &[ActivatedAbilityDefinition],
 ) -> impl Iterator<Item = EffectiveActivation> + '_ {

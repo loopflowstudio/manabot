@@ -8893,14 +8893,6 @@ impl EffectiveTrigger {
     }
 }
 
-impl std::ops::Deref for EffectiveTrigger {
-    type Target = Ability;
-
-    fn deref(&self) -> &Self::Target {
-        &self.ability
-    }
-}
-
 impl TriggerCondition {
     /// The condition whose event this wrapper restricts.
     pub fn inner(&self) -> Option<&Self> {
