@@ -4,10 +4,10 @@ use permanent::{Detail, ScalarDetail};
 
 use crate::cards::names::NameOption;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
+use crate::permanent_details::{activation_label, remaining_activations};
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::{LeaveStack, PlayKeyword};
-use crate::permanent_details::{activation_label, remaining_activations};
 use crate::{
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     agent::observation_encoder::representable,

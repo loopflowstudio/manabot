@@ -207,9 +207,7 @@ When `abilities_lost` is set, `remaining_activated_abilities` lists every
 surviving effective activated ability in the same `KeywordAbilityView` shape
 (omitted when empty or when base abilities are intact): for example, **Dark
 Depths** under **Magus of the Moon** carries
-`{"label": "{T}: Add {R}", "granted": true, "source": "Magus of the Moon"}`,
-and a permanent enchanted by **Imprisoned in the Moon** carries
-`{"label": "{T}: Add {C}", "granted": true, "source": "Imprisoned in the Moon"}`.
+`{"label": "{T}: Add {R}", "granted": true, "source": "Magus of the Moon"}`.
 For evergreen keywords, `keyword_grants` maps each external grant to its
 `source`, `effect_timestamp` or `counter: true`. An empty map means the
 effective keywords come from the permanent itself, including its conditional

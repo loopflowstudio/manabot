@@ -31,7 +31,6 @@ use nodes::{Node, NodeData};
 
 use self::instructions::Instructions;
 use crate::{
-    permanent_details::remaining_activations,
     agent::{
         action::Action, continuation::VisibleReference, observation::CastPermissionData,
         play_grant::PlayGrantTerms,
@@ -44,6 +43,7 @@ use crate::{
         cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
         history_reads::HistoryReads, resolution::stacked_trigger_rule, statics::Characteristics,
     },
+    permanent_details::remaining_activations,
     state::{
         ability::Effect,
         card::{CardDefId, PrintedCharacteristics, Restriction, SpellProfile, StaticAbility},
