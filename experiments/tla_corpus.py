@@ -2,24 +2,26 @@
 
 The public CC BY 4.0 game dump is the source, not the restricted trophy API.
 `prefetch` retains its exact compressed bytes; `build_corpus` selects either the first N events
-with seven observed wins or every completed trophy through EOF. It retains the final winning
-main/sideboard through managym's existing counted-list import authority.
+that reach their event type's trophy win count or every completed trophy through EOF. It retains
+the final winning main/sideboard through managym's existing counted-list import authority.
+A `name_map.json` retained beside the dump translates source card names before import.
 No downloading or re-admission occurs in a game/reset/learner hot path.
 """
 
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 import csv
 from datetime import datetime, timezone
 import gzip
 import io
+import json
 from pathlib import Path
 import subprocess
 import tarfile
-from typing import Literal, TextIO
+from typing import Literal, NamedTuple, TextIO
 
 from pydantic import Field
 
@@ -37,11 +39,32 @@ PUBLIC_DATA_HOST = "https://data.17landscapes.com/analysis_data/game_data"
 FETCH_BUDGET = 256 * 1024 * 1024
 
 
-def source_url(expansion: str) -> str:
-    """Public 17Lands PremierDraft game dump URL for an expansion."""
-    if expansion == "TLA":
+type EventType = Literal["PremierDraft", "PickTwoDraft"]
+type Selection = Literal[
+    "first-observed-trophies-v1",
+    "complete-premier-trophies-v1",
+    "complete-pick-two-trophies-v1",
+]
+
+
+class EventRules(NamedTuple):
+    wins: int
+    max_losses: int
+    max_matches: int
+    complete_selection: Selection
+
+
+EVENT_RULES: dict[EventType, EventRules] = {
+    "PremierDraft": EventRules(7, 2, 9, "complete-premier-trophies-v1"),
+    "PickTwoDraft": EventRules(4, 1, 5, "complete-pick-two-trophies-v1"),
+}
+
+
+def source_url(expansion: str, event_type: EventType = "PremierDraft") -> str:
+    """Public 17Lands game dump URL for an expansion and event type."""
+    if expansion == "TLA" and event_type == "PremierDraft":
         return SOURCE_URL
-    return f"{PUBLIC_DATA_HOST}/game_data_public.{expansion}.PremierDraft.csv.gz"
+    return f"{PUBLIC_DATA_HOST}/game_data_public.{expansion}.{event_type}.csv.gz"
 
 
 class Source(StrictModel):
@@ -56,7 +79,7 @@ class Source(StrictModel):
 
 
 class GameEvidence(StrictModel):
-    """The recorded games establishing an event's seven wins, without player IDs."""
+    """The recorded games establishing an event's trophy, without player IDs."""
 
     row: int = Field(ge=1)
     match_number: int = Field(ge=1)
@@ -69,8 +92,8 @@ class Trophy(StrictModel):
     event_id: str
     draft_time: str
     games: tuple[GameEvidence, ...]
-    # This is the exact counted-list translation of the source card names
-    # (after the `?` repairs in CARD_NAMES).
+    # This is the exact counted-list translation. Names are canonical after the
+    # CARD_NAMES repairs and source aliases; `GameEvidence.row` recovers the raw ones.
     # Native import resolves canonical names/keys; it alone decides eligibility.
     decklist: Decklist
     deck: Deck | None
@@ -82,9 +105,7 @@ class Trophy(StrictModel):
 
 class Corpus(StrictModel):
     schema_version: Literal[1] = 1
-    selection: Literal["first-observed-trophies-v1", "complete-premier-trophies-v1"] = (
-        "first-observed-trophies-v1"
-    )
+    selection: Selection = "first-observed-trophies-v1"
     target: int | None = Field(default=1000, ge=1)
     source: Source
     world: dict[str, object]
@@ -169,7 +190,9 @@ def _download(url: str, path: Path) -> dict[str, str]:
     }
 
 
-def _decklist(row: dict[str, str], event_id: str) -> Decklist:
+def _decklist(
+    row: dict[str, str], event_id: str, name_map: Mapping[str, str]
+) -> Decklist:
     lines: list[str] = []
     for prefix, section in (("deck_", "Main"), ("sideboard_", "Sideboard")):
         lines.append(section)
@@ -181,14 +204,19 @@ def _decklist(row: dict[str, str], event_id: str) -> Decklist:
                     raise ValueError(f"bad source count: {event_id} {field}={value}")
                 if count := int(copies):
                     name = field.removeprefix(prefix)
-                    lines.append(f"{count} {CARD_NAMES.get(name, name)}")
+                    lines.append(
+                        f"{count} {name_map.get(name, CARD_NAMES.get(name, name))}"
+                    )
     return Decklist("\n".join(lines) + "\n", f"{event_id}.txt")
 
 
 def admit_trophy(
-    event_id: str, row: dict[str, str], games: dict[int, GameEvidence]
+    event_id: str,
+    row: dict[str, str],
+    games: dict[int, GameEvidence],
+    name_map: Mapping[str, str],
 ) -> Trophy:
-    imported_source = _decklist(row, event_id)
+    imported_source = _decklist(row, event_id, name_map)
     try:
         (admitted,) = managym.admit_decklists([(event_id, imported_source)])
         decklist, deck = admitted.decklist, admitted.deck
@@ -227,8 +255,26 @@ def _open_csv(path: Path) -> Iterator[TextIO]:
         yield text
 
 
+def _check_name_map(fields: set[str], name_map: Mapping[str, str]) -> None:
+    """Every alias names a source column, and no two columns become one card."""
+    columns: set[str] = set()
+    for prefix in ("deck_", "sideboard_"):
+        names = {f.removeprefix(prefix) for f in fields if f.startswith(prefix)}
+        columns |= names
+        if len({name_map.get(name, name) for name in names}) != len(names):
+            raise ValueError(f"name map merges two {prefix} columns")
+    if missing := sorted(set(name_map) - columns):
+        raise ValueError(f"name map keys are not source columns: {missing}")
+
+
 def build_corpus(
-    path: Path, source: Source, target: int | None = 1000, *, expansion: str = "TLA"
+    path: Path,
+    source: Source,
+    target: int | None = 1000,
+    *,
+    expansion: str = "TLA",
+    event_type: EventType = "PremierDraft",
+    name_map: Mapping[str, str] | None = None,
 ) -> Corpus:
     """Freeze whole-deck admission, including sideboards; never repair a list.
 
@@ -246,6 +292,8 @@ def build_corpus(
         raise ValueError("target must be positive")
     if file_sha256(path) != source.sha256:
         raise ValueError("source digest mismatch")
+    rules = EVENT_RULES[event_type]
+    name_map = name_map or {}
     events: dict[str, dict[int, GameEvidence]] = {}
     # Insertion order retains source selection order; keys prevent reselection.
     trophies: dict[str, Trophy] = {}
@@ -273,10 +321,11 @@ def build_corpus(
             or not any(f.startswith("sideboard_") for f in fields)
         ):
             raise ValueError("public game dump is missing event or deck columns")
+        _check_name_map(fields, name_map)
         for scanned, row in enumerate(reader, 1):
             if None in row or any(value is None for value in row.values()):
                 raise ValueError(f"malformed CSV row {scanned}")
-            if row["expansion"] != expansion or row["event_type"] != "PremierDraft":
+            if row["expansion"] != expansion or row["event_type"] != event_type:
                 raise ValueError(f"unexpected population in row {scanned}")
             event_id = row["draft_id"]
             if row["won"] not in ("True", "False") or (
@@ -303,16 +352,19 @@ def build_corpus(
             if game.match_number in games:
                 raise ValueError(f"duplicate match in source event {event_id}")
             games[game.match_number] = game
-            if target is None or sum(g.won for g in games.values()) != 7:
+            if target is None or sum(g.won for g in games.values()) != rules.wins:
                 continue
-            # The selected build is from the actual seventh win, not a partial
+            # The selected build is from the actual trophy win, not a partial
             # or out-of-order event's last encountered row. Missing losses are
-            # allowed: seven observed distinct wins already establish a trophy.
-            if sum(not g.won for g in games.values()) > 2:
-                raise ValueError(f"seven wins after three recorded losses: {event_id}")
+            # allowed: the observed distinct wins already establish a trophy.
+            if sum(not g.won for g in games.values()) > rules.max_losses:
+                raise ValueError(
+                    f"{rules.wins} wins after {rules.max_losses + 1} "
+                    f"recorded losses: {event_id}"
+                )
             if game.match_number != max(games) or not game.won:
                 raise ValueError(f"unordered trophy event {event_id}")
-            trophies[event_id] = admit_trophy(event_id, row, games)
+            trophies[event_id] = admit_trophy(event_id, row, games, name_map)
             del events[event_id]
             if len(trophies) == target:
                 exhausted = False
@@ -326,9 +378,9 @@ def build_corpus(
                 continue
             final = games[max(games)]
             if (
-                final.match_number <= 9
+                final.match_number <= rules.max_matches
                 and final.won
-                and sum(g.won for g in games.values()) == 7
+                and sum(g.won for g in games.values()) == rules.wins
             ):
                 selected[final.row] = games
         del events
@@ -344,9 +396,11 @@ def build_corpus(
                 if number in selected:
                     row = dict(zip(columns, values, strict=True))
                     event_id = row["draft_id"]
-                    trophies[event_id] = admit_trophy(event_id, row, selected[number])
+                    trophies[event_id] = admit_trophy(
+                        event_id, row, selected[number], name_map
+                    )
     return Corpus(
-        selection="complete-premier-trophies-v1"
+        selection=rules.complete_selection
         if target is None
         else "first-observed-trophies-v1",
         target=target,
@@ -372,6 +426,12 @@ def main() -> None:
         help="17Lands set code to validate and fetch (default: TLA)",
     )
     parser.add_argument(
+        "--event-type",
+        choices=tuple(EVENT_RULES),
+        default="PremierDraft",
+        help="17Lands event type, which fixes the trophy rule",
+    )
+    parser.add_argument(
         "--url",
         help="Override 17Lands public game dump URL when prefetching",
     )
@@ -389,14 +449,20 @@ def main() -> None:
     if snapshot.exists():
         raise ValueError("corpus is frozen; choose a new version directory")
     directory = args.source_dir or args.out
-    url = args.url or source_url(args.expansion)
+    url = args.url or source_url(args.expansion, args.event_type)
     source = (
         Source.model_validate_json((directory / "source.json").read_bytes())
         if args.source_dir is not None
         else prefetch(directory, url=url)
     )
+    names = directory / "name_map.json"
     corpus = build_corpus(
-        directory / "games.csv.gz", source, args.target, expansion=args.expansion
+        directory / "games.csv.gz",
+        source,
+        args.target,
+        expansion=args.expansion,
+        event_type=args.event_type,
+        name_map=json.loads(names.read_text()) if names.exists() else None,
     )
     args.out.mkdir(parents=True, exist_ok=True)
     atomic_json(snapshot, corpus.model_dump(mode="json"))
