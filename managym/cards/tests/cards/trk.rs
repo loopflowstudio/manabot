@@ -3,9 +3,10 @@
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
-        pin_library_top, plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
+        move_to_hand, pin_library_top, plant_in_graveyard, set_counters, until_end_of_turn,
+        Scenario,
     },
-    inspect::{counters_of, has_action, now, tapped},
+    inspect::{counters_of, has_action, now, offered_cards, tapped},
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, castable, choose, choose_mode,
         enter_and_settle, offers_ability, pass_until, play_land, resolve_top, select_card, settle,
@@ -259,13 +260,7 @@ fn dominion_assault_force_exiles_a_card_from_a_graveyard() {
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 0);
     settle(&mut s);
-    assert_eq!(
-        s.game()
-            .state
-            .zones
-            .zone_of(crate::support::inspect::now(&s, ogre)),
-        Some(ZoneType::Exile)
-    );
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -335,7 +330,7 @@ fn jett_reno_grows_into_drawing() {
     let jett = s.force_permanent_on_battlefield(0, "Jett Reno, Problem Solver");
     cast_mode(&mut s, "Command Decision", 1, &[]);
     assert_eq!(counters_of(&s, jett, CounterKind::PlusOnePlusOne), 1);
-    crate::support::game::set_counters(&mut s, jett, CounterKind::PlusOnePlusOne, 3);
+    set_counters(&mut s, jett, CounterKind::PlusOnePlusOne, 3);
     let hand = s.zone_size(0, ZoneType::Hand);
     clear_summoning_sickness(&mut s, jett);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
@@ -356,13 +351,7 @@ fn gabriel_lorca_returns_from_the_graveyard_for_a_black_mana() {
         choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
     }
     settle(&mut s);
-    assert_eq!(
-        s.game()
-            .state
-            .zones
-            .zone_of(crate::support::inspect::now(&s, lorca)),
-        Some(ZoneType::Hand)
-    );
+    assert_eq!(zone_of(&s, lorca), Some(ZoneType::Hand));
 }
 
 #[test]
@@ -370,7 +359,7 @@ fn the_caretaker_casts_an_opponents_card_after_a_dilemma() {
     let mut s = five_color_setup(&["The Caretaker", "Command Decision", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "The Caretaker");
     force_lands(&mut s, 0, "Island", 1);
-    crate::support::game::pin_library_top(&mut s, 1, &["Gray Ogre"]);
+    pin_library_top(&mut s, 1, &["Gray Ogre"]);
     cast_mode(&mut s, "Command Decision", 1, &[]);
     s.advance_to_active_step(0, StepKind::End);
     settle_accepting(&mut s);
@@ -382,20 +371,11 @@ fn settle_accepting(s: &mut Scenario) {
         if !s.battlefield_permanents_named(0, "Gray Ogre").is_empty() {
             return;
         }
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| !matches!(a, Action::PassPriority { .. } | Action::Decline { .. }))
-            .filter(|_| s.action_space().kind != ActionSpaceKind::Priority)
-            .unwrap_or_else(|| {
-                s.action_space()
-                    .actions
-                    .iter()
-                    .position(|a| matches!(a, Action::PassPriority { .. }))
-                    .unwrap_or(0)
-            });
-        s.step_action(index);
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            choose(s, |a| !matches!(a, Action::Decline { .. }));
+        }
     }
 }
 
@@ -528,13 +508,7 @@ fn gabriel_lorca_offers_nothing_without_black_mana() {
         }]
     );
     settle(&mut s);
-    assert_eq!(
-        s.game()
-            .state
-            .zones
-            .zone_of(crate::support::inspect::now(&s, lorca)),
-        Some(ZoneType::Graveyard)
-    );
+    assert_eq!(zone_of(&s, lorca), Some(ZoneType::Graveyard));
 }
 
 /// Give player 0 exactly `pool` and offer to cast `card` from where it is.
@@ -553,9 +527,6 @@ fn beam_up(s: &mut Scenario, card: ObjectId, creature: PermanentId) {
 fn finish_beam(s: &mut Scenario, creature: PermanentId) {
     let returned = s.game().permanent_object(creature).unwrap();
     for _ in 0..16 {
-        if s.game().state.zones.zone_of(returned) != Some(ZoneType::Battlefield) {
-            break;
-        }
         spend_colorless(s);
         if s.game().state.zones.zone_of(returned) != Some(ZoneType::Battlefield) {
             break;
@@ -691,7 +662,7 @@ fn a_stolen_creature_is_beamed_to_its_owners_hand() {
 #[test]
 fn beam_me_up_keeps_sorcery_timing_and_works_only_from_the_graveyard() {
     let mut s = five_color_setup(&["Open Communications", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = cast(&mut s, "Open Communications");
     spend_colorless(&mut s);
     settle(&mut s);
@@ -700,7 +671,6 @@ fn beam_me_up_keeps_sorcery_timing_and_works_only_from_the_graveyard() {
     assert!(castable(&mut s, card));
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     assert!(!castable(&mut s, card));
-    let _ = ogre;
 }
 
 #[test]
@@ -913,7 +883,7 @@ fn a_new_planet_pays_for_a_spell_once_untapped() {
     let mut s = five_color_unfunded_setup(&["David and Carol Marcus, Creators", "Llanowar Elves"]);
     enter_and_settle(&mut s, "David and Carol Marcus, Creators");
     assert_new_planet(&s);
-    let elves = crate::support::game::move_to_hand(&mut s, "Llanowar Elves");
+    let elves = move_to_hand(&mut s, "Llanowar Elves");
     assert!(!castable(&mut s, elves));
     let planet = s.battlefield_permanents_named(0, NEW_PLANET)[0];
     s.game_mut().state.permanents[planet]
@@ -1019,7 +989,7 @@ fn temporal_anomaly_keeps_a_milled_permanent_card() {
     sacrifice_anomaly(&mut s, "Temporal Anomaly");
     resolve_top(&mut s);
     assert_eq!(offered(&s), ["Gray Ogre".to_string()].into());
-    let ogre = crate::support::inspect::offered_cards(&s)[0];
+    let ogre = offered_cards(&s)[0];
     select_card(&mut s, ogre);
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
@@ -1083,7 +1053,7 @@ fn genesis_effect_makes_nothing_with_both_targets_gone() {
 fn genesis_effect_needs_a_creature_to_target() {
     let mut s = five_color_setup(&["Genesis Effect"]);
     s.force_permanent_on_battlefield(0, "Forest");
-    let card = crate::support::game::move_to_hand(&mut s, "Genesis Effect");
+    let card = move_to_hand(&mut s, "Genesis Effect");
     assert!(!castable(&mut s, card));
 }
 
@@ -1170,7 +1140,7 @@ fn astute_terraformer_pumps_once_a_turn_for_less() {
 fn cloak_and_phaser_costs_less_per_land_name() {
     let mut s = five_color_unfunded_setup(&["Cloak and Phaser"]);
     force_lands(&mut s, 0, "Island", 7);
-    let card = crate::support::game::move_to_hand(&mut s, "Cloak and Phaser");
+    let card = move_to_hand(&mut s, "Cloak and Phaser");
     // One name: {7}{U}.
     assert!(!castable(&mut s, card));
     s.force_permanent_on_battlefield(0, "Forest");
@@ -1181,7 +1151,7 @@ fn cloak_and_phaser_costs_less_per_land_name() {
     spend_colorless(&mut s);
     assert_eq!(mana_value(&s, now(&s, card)), 9);
     resolve_top(&mut s);
-    let discard = crate::support::inspect::offered_cards(&s)[0];
+    let discard = offered_cards(&s)[0];
     select_card(&mut s, discard);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Romulan Token").len(), 2);
@@ -1347,7 +1317,7 @@ fn spacecraft_enter_with_their_goods_and_fly_at_their_threshold() {
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
 
     let mut s = five_color_setup(&["Oberth-Class Starship"]);
-    let ship = crate::support::game::move_to_hand(&mut s, "Oberth-Class Starship");
+    let ship = move_to_hand(&mut s, "Oberth-Class Starship");
     cast_card(&mut s, ship);
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -1364,7 +1334,7 @@ fn cerritos_officers_can_station_it() {
     let ship = s.battlefield_permanents_named(0, "U.S.S. Cerritos, Following Up")[0];
     activate(&mut s, ship, 0);
     if s.game().state.stack_objects.is_empty() {
-        let officer = crate::support::inspect::offered_cards(&s)[0];
+        let officer = offered_cards(&s)[0];
         select_card(&mut s, officer);
     }
     settle(&mut s);
@@ -1377,7 +1347,7 @@ fn class_f_shuttlecraft_pays_any_color() {
         let mut s = five_color_unfunded_setup(&["Class-F Shuttlecraft", name]);
         s.force_permanent_on_battlefield(0, "Class-F Shuttlecraft");
         s.set_player_mana_pool(0, pool);
-        let card = crate::support::game::move_to_hand(&mut s, name);
+        let card = move_to_hand(&mut s, name);
         assert!(castable(&mut s, card), "{name}");
     }
 }
@@ -1418,7 +1388,7 @@ fn a_copy_cast_while_resolving_is_its_own_dilemma() {
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     plant_in_graveyard(&mut s, 0, "Abrade");
     destroy(&mut s, ogre);
-    let actuator = crate::support::game::move_to_hand(&mut s, "Roving Actuator");
+    let actuator = move_to_hand(&mut s, "Roving Actuator");
     cast_card(&mut s, actuator);
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -1432,15 +1402,7 @@ fn a_copy_cast_while_resolving_is_its_own_dilemma() {
             ActionSpaceKind::Priority => s.pass_priority(),
             ActionSpaceKind::Modal => choose_mode(&mut s, 0),
             ActionSpaceKind::ChooseTarget if s.choose_target(Target::Permanent(giant)) => {}
-            _ => {
-                let index = s
-                    .action_space()
-                    .actions
-                    .iter()
-                    .position(|a| !matches!(a, Action::Decline { .. }))
-                    .unwrap();
-                s.step_action(index);
-            }
+            _ => choose(&mut s, |a| !matches!(a, Action::Decline { .. })),
         }
     }
     assert!(s.game().state.permanents[giant].is_none());
@@ -1580,13 +1542,7 @@ fn the_travelers_power_is_defined_outside_the_battlefield() {
             {
                 break;
             }
-            let index = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| !matches!(a, Action::Decline { .. }))
-                .unwrap();
-            s.step_action(index);
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
         }
         assert_eq!(
             s.battlefield_permanents_named(0, "The Traveler").len(),
@@ -1606,7 +1562,7 @@ fn subcommander_t_pol_counters_activated_and_triggered_abilities() {
             activate(&mut s, tea, 1);
             spend_colorless(&mut s);
         } else {
-            let tea = crate::support::game::move_to_hand(&mut s, "Tea, Earl Grey, Hot");
+            let tea = move_to_hand(&mut s, "Tea, Earl Grey, Hot");
             cast_card(&mut s, tea);
             spend_colorless(&mut s);
             resolve_top(&mut s);
