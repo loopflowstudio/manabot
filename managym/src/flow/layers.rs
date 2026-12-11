@@ -4786,6 +4786,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::CastOnlyIf(_)
         | StaticAbility::Foretell(_)
         | StaticAbility::Morph(_)
+        | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::LookAtLibraryTop

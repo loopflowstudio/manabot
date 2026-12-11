@@ -2945,6 +2945,7 @@ impl Observation {
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
             | Action::Foretell { object, .. }
+            | Action::Suspend { object, .. }
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }
             | Action::LearnDiscard { object, .. } => smallvec![game.observed_object_id(*object)],

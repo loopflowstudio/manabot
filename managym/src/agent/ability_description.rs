@@ -850,6 +850,12 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             );
             format!("Whenever {} a {land}", actor_does(*who, "play", "plays"))
         }
+        TriggerCondition::InExile { condition } => {
+            format!(
+                "{} (while this is exiled)",
+                condition_description(condition, attached)
+            )
+        }
         TriggerCondition::InGraveyard { condition } => {
             format!(
                 "{} (while this is in your graveyard)",

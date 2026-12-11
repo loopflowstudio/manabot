@@ -13,7 +13,7 @@ use crate::{
         combat::AttackTarget,
         event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
-        game::{Game, GameState},
+        game::{functions_from_card_zone, Game, GameState},
         statics::Asker,
         targeting::TargetStep,
         trigger::{
@@ -404,6 +404,15 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
     }
 }
+
+/// The zones besides the battlefield and command zone whose cards have
+/// triggered abilities, in matching order.
+const CARD_TRIGGER_ZONES: [(ZoneType, PlayerId); 4] = [
+    (ZoneType::Graveyard, PlayerId(0)),
+    (ZoneType::Graveyard, PlayerId(1)),
+    (ZoneType::Exile, PlayerId(0)),
+    (ZoneType::Exile, PlayerId(1)),
+];
 
 /// The amount a fired trigger binds from its event (`EffectValue::TriggeringAmount`):
 /// the damage of its own combat hit, combat total, or damage event, the life
@@ -1468,7 +1477,7 @@ impl Game {
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.trigger_sources += sources.len() as u64);
         let mut training_attackers = None;
-        self.graveyard_triggers(event, &mut training_attackers);
+        self.card_zone_triggers(event, &mut training_attackers);
         self.cast_triggers(event);
         self.delayed_triggers_for_event(event, &mut training_attackers);
         let fired = if let Some(before_move) = before_move {
@@ -3147,30 +3156,31 @@ impl Game {
         granted
     }
 
-    /// Abilities that function from their owner's graveyard (CR 113.6k):
-    /// the exact graveyard object is the source, and its owner controls it.
-    fn graveyard_triggers(
+    /// Abilities that function from their owner's graveyard or from face up
+    /// in exile (CR 113.6k): that exact object is the source, and its owner
+    /// controls it.
+    fn card_zone_triggers(
         &mut self,
         event: &GameEvent,
         training_attackers: &mut Option<BTreeSet<PermanentId>>,
     ) {
-        if self.state.graveyard_triggers_absent() {
+        if self.state.card_zone_triggers_absent() {
             return;
         }
         let mut fired = Vec::new();
-        for owner in [PlayerId(0), PlayerId(1)] {
-            for &object in self
-                .state
-                .zones
-                .zone_objects(ZoneType::Graveyard, owner)
-                .iter()
-            {
+        for (zone, owner) in CARD_TRIGGER_ZONES {
+            for &object in self.state.zones.zone_objects(zone, owner).iter() {
+                if self.is_face_down_in_exile(object) {
+                    continue;
+                }
                 for (ability_index, ability) in self.state[object].abilities.iter().enumerate() {
                     let Ability::Triggered {
-                        condition: full @ TriggerCondition::InGraveyard { condition },
+                        condition: full,
                         intervening_if,
                         ..
-                    } = ability
+                    } = ability;
+                    let (TriggerCondition::InGraveyard { condition }
+                    | TriggerCondition::InExile { condition }) = full
                     else {
                         continue;
                     };
@@ -3386,20 +3396,15 @@ impl Game {
         let mut kinds = sources
             .iter()
             .fold(EventKinds::NONE, |kinds, entry| kinds | entry.kinds);
-        // Graveyard abilities (CR 113.6k) are matched by `graveyard_triggers`,
-        // but the events they watch must still be recorded.
-        if !self.state.graveyard_triggers_absent() {
+        // Graveyard and exile abilities (CR 113.6k) are matched by
+        // `card_zone_triggers`, but the events they watch must be recorded.
+        if !self.state.card_zone_triggers_absent() {
             let mut present = false;
-            for owner in [PlayerId(0), PlayerId(1)] {
-                for &object in self
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Graveyard, owner)
-                    .iter()
-                {
+            for (zone, owner) in CARD_TRIGGER_ZONES {
+                for &object in self.state.zones.zone_objects(zone, owner).iter() {
                     for ability in &self.state[object].abilities {
                         let Ability::Triggered { condition, .. } = ability;
-                        if !matches!(condition, TriggerCondition::InGraveyard { .. }) {
+                        if !functions_from_card_zone(condition) {
                             continue;
                         }
                         present = true;
@@ -3410,7 +3415,7 @@ impl Game {
                 }
             }
             if !present {
-                self.state.mark_graveyard_triggers_absent();
+                self.state.mark_card_zone_triggers_absent();
             }
         }
         TriggerIndex { sources, kinds }
@@ -3622,7 +3627,9 @@ impl Game {
                     once = true;
                     (condition, true)
                 }
-                TriggerCondition::InGraveyard { .. } => return None,
+                TriggerCondition::InGraveyard { .. } | TriggerCondition::InExile { .. } => {
+                    return None
+                }
                 TriggerCondition::AnyOf(_) => {
                     return Some((condition, once || condition.once_each_turn(), entry_filter));
                 }
@@ -4024,17 +4031,21 @@ impl Game {
             (
                 TriggerCondition::LastCounterRemoved { subject, kind },
                 GameEvent::LastCounterRemoved {
+                    object,
                     permanent,
                     kind: removed,
                 },
             ) => {
                 kind == removed
-                    && self.subject_matches_permanent(
-                        subject,
-                        source_object,
-                        source_controller,
-                        *permanent,
-                    )
+                    && match permanent {
+                        Some(permanent) => self.subject_matches_permanent(
+                            subject,
+                            source_object,
+                            source_controller,
+                            *permanent,
+                        ),
+                        None => *subject == TriggerSubject::This && *object == source_object,
+                    }
             }
             (
                 TriggerCondition::BecomesClassLevel(level),

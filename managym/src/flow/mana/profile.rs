@@ -194,6 +194,7 @@ impl BoardArithmeticProfile {
             | CastOnlyIf(_)
             | Foretell(_)
             | Morph(_)
+            | Suspend { .. }
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop

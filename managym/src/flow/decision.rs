@@ -893,6 +893,7 @@ pub enum SpendCompletion {
     Upfront(Box<Decision>),
     Resolution(PaymentProgress),
     Foretell(CardId),
+    Suspend(CardId),
 }
 
 /// What a `ManaChoice` adds mana for.

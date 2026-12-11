@@ -822,3 +822,260 @@ fn paradox_haze_copied_adds_two_upkeeps() {
     let (steps, _) = haze_upkeeps(&mut s, 0);
     assert_eq!(steps, 3);
 }
+
+mod suspend {
+    //! Suspend (CR 702.62) through Living End.
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, player_effect, set_counters, Scenario},
+        inspect::{now, zone_of},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            effect::{EffectDuration, Modification},
+            game_object::{ObjectId, PlayerId, Target},
+            mana::Color,
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    const LIVING_END: &str = "Living End";
+
+    fn offered(s: &Scenario, wanted: fn(&Action) -> bool) -> Option<usize> {
+        s.action_space().actions.iter().position(wanted)
+    }
+
+    fn suspend_offer(s: &Scenario) -> Option<usize> {
+        offered(s, |a| matches!(a, Action::Suspend { .. }))
+    }
+
+    fn cast_offer(s: &Scenario) -> Option<usize> {
+        offered(s, |a| matches!(a, Action::CastSpell { .. }))
+    }
+
+    /// The "you may cast it" choice of the last-counter trigger.
+    fn free_cast_offer(s: &Scenario) -> Option<usize> {
+        offered(s, |a| matches!(a, Action::SelectCard { .. }))
+    }
+
+    fn time_counters(s: &Scenario, card: ObjectId) -> i32 {
+        s.game()
+            .state
+            .object_counters
+            .get(&now(s, card))
+            .map_or(0, |counters| counters.get(CounterKind::Time))
+    }
+
+    /// Living End alone in hand with exactly its suspend cost floating.
+    fn ready(names: &[&str]) -> (Scenario, ObjectId) {
+        let mut s = five_color_setup(names);
+        let card = move_to_hand(&mut s, LIVING_END);
+        s.set_player_mana_pool(0, "2BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, card)
+    }
+
+    fn suspend(s: &mut Scenario) {
+        let index = suspend_offer(s).expect("suspend offered");
+        s.step_action(index);
+        spend_colorless(s);
+    }
+
+    /// Pass until the cast of the last counter is offered.
+    fn reach_the_free_cast(s: &mut Scenario) {
+        s.advance_until(
+            |s| free_cast_offer(s).is_some(),
+            "free cast never offered".into(),
+        );
+    }
+
+    #[test]
+    fn living_end_is_black_by_its_color_indicator_and_cannot_be_cast_from_hand() {
+        let (s, card) = ready(&[LIVING_END]);
+        assert_eq!(
+            s.game().state[now(&s, card)].colors(),
+            [Color::Black].into_iter().collect()
+        );
+        assert_eq!(cast_offer(&s), None);
+        assert!(suspend_offer(&s).is_some());
+    }
+
+    #[test]
+    fn suspend_exiles_the_card_face_up_without_using_the_stack() {
+        let (mut s, card) = ready(&[LIVING_END]);
+        suspend(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(time_counters(&s, card), 3);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.pass_priority();
+        let theirs = managym::agent::observation::Observation::new(s.game(), &[]);
+        assert!(theirs.to_json().contains(LIVING_END));
+    }
+
+    #[test]
+    fn suspend_needs_the_timing_the_card_could_be_cast_with() {
+        let (mut s, _) = ready(&[LIVING_END]);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "2BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(suspend_offer(&s), None);
+    }
+
+    #[test]
+    fn suspend_counts_down_on_its_owners_upkeeps_then_living_end_swaps_creatures() {
+        let (mut s, card) = ready(&[LIVING_END, "Gray Ogre", "Llanowar Elves"]);
+        suspend(&mut s);
+        let mine = crate::support::game::move_to_hand(&mut s, "Gray Ogre");
+        let mine = crate::support::game::move_card(&mut s, mine, ZoneType::Graveyard);
+        s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+
+        let mut seen = vec![3];
+        s.advance_until(
+            |s| {
+                let left = time_counters(s, card);
+                if seen.last() != Some(&left) {
+                    assert_eq!(s.active_player(), 0, "ticked on the opponent's turn");
+                    seen.push(left);
+                }
+                left == 0
+            },
+            "counters never ran out".into(),
+        );
+        assert_eq!(seen, [3, 2, 1, 0]);
+        reach_the_free_cast(&mut s);
+        let cast = free_cast_offer(&s).unwrap();
+        s.step_action(cast);
+        settle(&mut s);
+
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
+        let battlefield = |player: usize| {
+            let zones = &s.game().state.zones;
+            let mut names: Vec<String> = zones
+                .zone_objects(ZoneType::Battlefield, PlayerId(player))
+                .iter()
+                .map(|&object| s.game().state[object].name.clone())
+                .filter(|name| name != "Mountain")
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(battlefield(0), ["Gray Ogre"]);
+        assert!(battlefield(1).is_empty());
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn a_declined_suspend_cast_leaves_the_card_exiled_and_no_longer_suspended() {
+        let (mut s, card) = ready(&[LIVING_END]);
+        suspend(&mut s);
+        reach_the_free_cast(&mut s);
+        let decline = offered(&s, |a| matches!(a, Action::Decline { .. })).expect("may");
+        s.step_action(decline);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(time_counters(&s, card), 0);
+        let turn = s.game().state.turn.turn_number;
+        s.advance_until(
+            |s| {
+                assert_eq!(free_cast_offer(s), None, "offered again");
+                s.game().state.turn.turn_number >= turn + 3
+            },
+            "game stalled".into(),
+        );
+    }
+
+    fn top_ability(s: &Scenario) -> Target {
+        Target::StackAbility(s.game().state.stack_objects.last().unwrap().id())
+    }
+
+    fn stifle(s: &mut Scenario) {
+        let ability = top_ability(s);
+        let card = crate::support::game::force_new_card_in_hand(s, 0, "Stifle");
+        s.set_player_mana_pool(0, "U");
+        cast_card(s, card);
+        assert!(s.choose_target(ability));
+        // Resolve Stifle itself.
+        s.pass_priority();
+        s.pass_priority();
+    }
+
+    fn reach_a_trigger(s: &mut Scenario) {
+        s.advance_until(
+            |s| !s.game().state.stack_objects.is_empty(),
+            "no suspend trigger".into(),
+        );
+    }
+
+    #[test]
+    fn suspend_is_not_offered_while_casting_is_forbidden() {
+        let (mut s, _) = ready(&[LIVING_END]);
+        player_effect(
+            &mut s,
+            0,
+            Modification::CantCastOrActivateNonmana,
+            EffectDuration::EndOfTurn,
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(suspend_offer(&s), None);
+    }
+
+    #[test]
+    fn a_countered_suspend_trigger_removes_no_counter_or_ends_the_chance_to_cast() {
+        let (mut s, card) = ready(&[LIVING_END, "Stifle"]);
+        suspend(&mut s);
+        reach_a_trigger(&mut s);
+        stifle(&mut s);
+        assert_eq!(time_counters(&s, card), 3, "countered upkeep trigger");
+
+        // The last counter's trigger is countered instead of resolving.
+        s.advance_until(
+            |s| {
+                time_counters(s, card) == 0
+                    && !s.game().state.stack_objects.is_empty()
+                    && s.action_space().kind == ActionSpaceKind::Priority
+            },
+            "last counter never removed".into(),
+        );
+        stifle(&mut s);
+        let turn = s.game().state.turn.turn_number;
+        s.advance_until(
+            |s| {
+                assert_eq!(free_cast_offer(s), None);
+                s.game().state.turn.turn_number >= turn + 3
+            },
+            "game stalled".into(),
+        );
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn two_suspended_cards_each_tick() {
+        let (mut s, first) = ready(&[LIVING_END]);
+        suspend(&mut s);
+        let second = move_to_hand(&mut s, LIVING_END);
+        s.set_player_mana_pool(0, "2BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        suspend(&mut s);
+        s.advance_until(
+            |s| time_counters(s, first) == 2 && time_counters(s, second) == 2,
+            "both never ticked".into(),
+        );
+    }
+
+    #[test]
+    fn living_end_does_not_return_a_creature_exiled_as_it_is_sacrificed() {
+        let (mut s, _) = ready(&[LIVING_END, "Gray Ogre"]);
+        suspend(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::Finality, 1);
+        let card = crate::support::inspect::card_of(&s, ogre);
+        reach_the_free_cast(&mut s);
+        let cast = free_cast_offer(&s).unwrap();
+        s.step_action(cast);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}

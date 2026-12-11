@@ -939,7 +939,9 @@ pub(crate) fn capture(
     let public = match action {
         Action::PlayLand { object, .. }
         | Action::CastSpell { object, .. }
-        | Action::ActivateCardAbility { object, .. } => {
+        | Action::ActivateCardAbility { object, .. }
+        // The suspended card is exiled face up (CR 702.62a).
+        | Action::Suspend { object, .. } => {
             choice
                 .references
                 .push(reference(game, *object, viewer, true));

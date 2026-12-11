@@ -1186,6 +1186,19 @@ impl Game {
         pt: impl FnOnce() -> (i32, i32),
     ) -> Option<PropertyValue> {
         self.state.card_of(object)?;
+        // Counters belong to the object, wherever it is (CR 122.1).
+        let counters = || self.state.object_counters.get(&object);
+        match property {
+            ObjectProperty::Counters(kind) => {
+                let count = counters().map_or(0, |counters| counters.get(kind));
+                return Some(PropertyValue::Number(count));
+            }
+            ObjectProperty::TotalCounters => {
+                let total = counters().map_or(0, |counters| counters.total());
+                return Some(PropertyValue::Number(total));
+            }
+            _ => {}
+        }
         Some(Self::printing_property(
             &self.state[object],
             property,
@@ -3113,8 +3126,15 @@ impl Game {
                 optional,
                 chosen,
             } => {
-                let permanents = self.selected_permanents(from, frame);
                 let mut remaining = self.effect_value(count, frame);
+                if let Some(kind) = *chosen {
+                    for object in self.select(from, frame) {
+                        if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+                            self.remove_exiled_counters(object, kind, remaining);
+                        }
+                    }
+                }
+                let permanents = self.selected_permanents(from, frame);
                 if let Some(kind) = *chosen {
                     for &id in &permanents {
                         let present = |game: &Self| {

@@ -989,7 +989,7 @@ pub struct TrackedState {
     pub(super) transients_checked: bool,
     /// Neither graveyard holds a card with an ability that functions there
     /// (CR 113.6k). A full scan sets it; a write that could break it clears it.
-    graveyard_triggers_absent: Cell<bool>,
+    card_zone_triggers_absent: Cell<bool>,
     /// Live permanents currently phased out (CR 702.26b); zero lets
     /// `is_phased_out` and `phase_in` short-circuit without indexing `permanents`.
     phased_out_count: u16,
@@ -1019,7 +1019,7 @@ impl TrackedState {
             history_log: self.history_log,
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
-            graveyard_triggers_absent: self.graveyard_triggers_absent.clone(),
+            card_zone_triggers_absent: self.card_zone_triggers_absent.clone(),
             phased_out_count: self.phased_out_count,
             payment_sources: self.payment_sources.clone(),
             help_taps: self.help_taps.clone(),
@@ -1043,7 +1043,7 @@ impl TrackedState {
             history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
-            graveyard_triggers_absent: Cell::new(false),
+            card_zone_triggers_absent: Cell::new(false),
             phased_out_count,
             help_taps: Default::default(),
             payment_sources: Default::default(),
@@ -1052,12 +1052,12 @@ impl TrackedState {
         }
     }
 
-    pub(super) fn graveyard_triggers_absent(&self) -> bool {
-        self.graveyard_triggers_absent.get()
+    pub(super) fn card_zone_triggers_absent(&self) -> bool {
+        self.card_zone_triggers_absent.get()
     }
 
-    pub(super) fn mark_graveyard_triggers_absent(&self) {
-        self.graveyard_triggers_absent.set(true);
+    pub(super) fn mark_card_zone_triggers_absent(&self) {
+        self.card_zone_triggers_absent.set(true);
     }
 
     /// Advance the history revision, recording the fact it changed.
@@ -2141,10 +2141,15 @@ impl TrackedState {
         self.state.objects[object.slot()].mint_appearance(from_zone, to_zone, entry_copy);
         // After minting: a face-down, copied, or transformed card regains its
         // printed abilities only on the new appearance.
-        if to_zone == ZoneType::Graveyard
-            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
+        let card_zone = |zone| matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
+        if (card_zone(to_zone) || from_zone.is_some_and(card_zone))
+            && has_card_zone_trigger(&self.state.objects[object.slot()].abilities)
         {
-            self.graveyard_triggers_absent.set(false);
+            // Absence is only learned by a scan, so an arrival clears it.
+            if card_zone(to_zone) {
+                self.card_zone_triggers_absent.set(false);
+            }
+            self.revisions.triggers += 1;
         }
         let arrival = self
             .state
@@ -2154,14 +2159,22 @@ impl TrackedState {
     }
 }
 
-/// Whether any of `abilities` functions from its owner's graveyard (CR 113.6k).
-pub(super) fn has_graveyard_trigger(abilities: &[crate::state::ability::Ability]) -> bool {
+/// Whether an ability with `condition` functions from its owner's graveyard
+/// or from exile (CR 113.6k).
+pub(super) fn functions_from_card_zone(
+    condition: &crate::state::ability::TriggerCondition,
+) -> bool {
+    matches!(
+        condition,
+        crate::state::ability::TriggerCondition::InGraveyard { .. }
+            | crate::state::ability::TriggerCondition::InExile { .. }
+    )
+}
+
+pub(super) fn has_card_zone_trigger(abilities: &[crate::state::ability::Ability]) -> bool {
     abilities.iter().any(|ability| {
         let crate::state::ability::Ability::Triggered { condition, .. } = ability;
-        matches!(
-            condition,
-            crate::state::ability::TriggerCondition::InGraveyard { .. }
-        )
+        functions_from_card_zone(condition)
     })
 }
 
@@ -2183,7 +2196,7 @@ impl Deref for TrackedState {
 impl TrackedState {
     fn invalidate_all(&mut self) {
         self.transients_checked = false;
-        self.graveyard_triggers_absent.set(false);
+        self.card_zone_triggers_absent.set(false);
         self.revisions.characteristics += 1;
         self.revisions.mana_pools += 1;
         self.revisions.tapped += 1;

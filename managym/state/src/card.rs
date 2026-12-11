@@ -3302,6 +3302,14 @@ pub enum StaticAbility {
     /// (none for bare vanishing, N = 0), and registration or a grant expands
     /// it into its upkeep and last-counter triggers.
     Vanishing(u8),
+    /// Suspend N—[cost] (CR 702.62a): when the card's owner could begin to
+    /// cast it from hand, they may pay `cost` and exile it with `time` time
+    /// counters. Registration expands it into its upkeep and last-counter
+    /// triggers, which function in exile.
+    Suspend {
+        time: u8,
+        cost: ManaCost,
+    },
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
@@ -3574,13 +3582,14 @@ impl StaticAbility {
     }
 
     /// The triggered abilities a keyword static stands for: Ward's "becomes
-    /// the target" trigger (CR 702.21a) and Vanishing's upkeep and
-    /// last-counter triggers (CR 702.63a). Registration, copy exceptions and
+    /// the target" trigger (CR 702.21a), and Vanishing's (CR 702.63a) and
+    /// Suspend's (CR 702.62a) upkeep and last-counter triggers. Registration, copy exceptions and
     /// layer grants all add them beside the static.
     pub fn keyword_triggers(&self) -> Vec<Ability> {
         match self {
             Self::Ward(cost) => vec![Ability::ward(cost.clone())],
             Self::Vanishing(_) => Ability::vanishing().into(),
+            Self::Suspend { .. } => Ability::suspend().into(),
             _ => Vec::new(),
         }
     }
@@ -4016,7 +4025,8 @@ impl InsetSpell {
 pub struct PrintedCharacteristics {
     pub name: String,
     pub mana_cost: Option<ManaCost>,
-    /// Explicit color identity for objects without a mana cost (tokens).
+    /// Explicit colors of an object without a mana cost: a token's, or a
+    /// card's color indicator (CR 204).
     pub color_override: Option<Colors>,
     pub supertypes: Vec<String>,
     pub types: CardTypes,
@@ -4684,6 +4694,14 @@ impl PrintedCharacteristics {
                 })
             });
         &FACE_DOWN
+    }
+
+    /// The printed suspend ability: its time counters and cost (CR 702.62a).
+    pub fn suspend(&self) -> Option<(u8, &ManaCost)> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Suspend { time, cost } => Some((*time, cost)),
+            _ => None,
+        })
     }
 
     pub fn foretell(&self) -> Option<&ManaCost> {

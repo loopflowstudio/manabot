@@ -148,6 +148,42 @@ impl Ability {
         ]
     }
 
+    /// Suspend's two triggered abilities (CR 702.62a): "At the beginning of
+    /// your upkeep, if this card is suspended, remove a time counter from it"
+    /// and "When the last time counter is removed from this card, if it's
+    /// exiled, you may cast it without paying its mana cost."
+    pub fn suspend() -> [Self; 2] {
+        let exiled = |condition| TriggerCondition::InExile {
+            condition: Box::new(condition),
+        };
+        [
+            Self::Triggered {
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Time), Aggregate::Sum),
+                    1,
+                )),
+                condition: exiled(TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You)),
+                program: vec![Effect::remove_counter(
+                    ObjectSelector::This,
+                    CounterKind::Time,
+                )]
+                .into(),
+            },
+            Self::Triggered {
+                intervening_if: None,
+                condition: exiled(TriggerCondition::LastCounterRemoved {
+                    subject: TriggerSubject::This,
+                    kind: CounterKind::Time,
+                }),
+                program: vec![Effect::MayCast(
+                    CastWindow::new(CastFrom::Objects(ObjectSelector::This)).free(),
+                )]
+                .into(),
+            },
+        ]
+    }
+
     /// Prowess (CR 702.108) is the same triggered ability on a card, token or grant.
     pub fn prowess() -> Self {
         Self::Triggered {
@@ -972,6 +1008,11 @@ pub enum TriggerCondition {
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
     /// the ability's source is that graveyard object.
     InGraveyard {
+        condition: Box<TriggerCondition>,
+    },
+    /// The inner condition, for an ability that functions only while its
+    /// card is face up in exile (CR 113.6k, 702.62a): "you" is the owner.
+    InExile {
         condition: Box<TriggerCondition>,
     },
     /// The inner condition only while `holds` is true for the ability's
@@ -8973,6 +9014,7 @@ impl TriggerCondition {
             | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
             | Self::InGraveyard { condition }
+            | Self::InExile { condition }
             | Self::While { condition, .. } => Some(condition),
             Self::AnyOf(_)
             | Self::Sacrificed { .. }

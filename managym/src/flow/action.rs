@@ -412,6 +412,9 @@ impl Game {
             Action::Foretell {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
+            Action::Suspend {
+                object: object_id, ..
+            } => Some(format!("Suspend {}", self.state[*object_id].name)),
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             // CR 702.94a. Neither offer names the card: a declined reveal
             // leaves no label an opponent could read it from.
@@ -1285,6 +1288,15 @@ impl Game {
                     object: self.state.object_of(card),
                 }),
         );
+        actions.extend(
+            self.state
+                .zone_cards(ZoneType::Hand, player)
+                .filter(|card| self.can_suspend(player, *card, locked))
+                .map(|card| Action::Suspend {
+                    player,
+                    object: self.state.object_of(card),
+                }),
+        );
         actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
@@ -1331,6 +1343,7 @@ impl Game {
                 .iter()
                 .any(|cost| cost.mana_value > 0),
             Action::Foretell { .. } => true,
+            Action::Suspend { .. } => true,
             _ => false,
         }
     }
@@ -2130,6 +2143,7 @@ impl Game {
                     Ok(())
                 })
             }
+            Action::Suspend { player, object } => self.suspend(*player, self.chosen_card(*object)?),
             Action::Foretell { player, object } => {
                 if self.state.priority.holder != *player {
                     return Err(AgentError("player does not have priority".to_string()));

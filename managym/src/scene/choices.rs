@@ -1641,7 +1641,7 @@ impl<'game> Projection<'game> {
                         SpendCompletion::Resolution(_) => {
                             self.resolving_choice(&suspended.frame, &suspended.decision)?;
                         }
-                        SpendCompletion::Foretell(card) => {
+                        SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
                             let subject = self.card(game.state.object_of(*card))?;
                             self.ask_on(subject);
                         }
@@ -2271,6 +2271,17 @@ impl<'game> Projection<'game> {
                         let cost = *costs.first().ok_or_else(|| unsupported(a))?;
                         Ok((
                             literal(Some(TextTerm::TurnFaceUp.word()), pips(cost)?),
+                            Some(view.card(*object)?),
+                        ))
+                    }
+                    Action::Suspend { object, .. } => {
+                        let (_, cost) = game
+                            .state
+                            .card_of(*object)
+                            .and_then(|_| game.state[*object].suspend())
+                            .ok_or_else(|| unsupported(a))?;
+                        Ok((
+                            literal(Some(TextTerm::Suspend.word()), pips(cost)?),
                             Some(view.card(*object)?),
                         ))
                     }

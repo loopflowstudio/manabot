@@ -113,7 +113,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::Foretell(_)
-        | StaticAbility::Morph(_) => FunctionZones::InZone(ZoneType::Hand),
+        | StaticAbility::Morph(_)
+        | StaticAbility::Suspend { .. } => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
             if matches!(
                 modifier.subject,
@@ -170,6 +171,7 @@ pub(crate) fn trigger_functions_in_hand(condition: &TriggerCondition) -> bool {
 fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {
         TriggerCondition::InGraveyard { .. } => FunctionZones::InZone(ZoneType::Graveyard),
+        TriggerCondition::InExile { .. } => FunctionZones::InZone(ZoneType::Exile),
         TriggerCondition::YouCastThis => FunctionZones::InZone(ZoneType::Stack),
         TriggerCondition::Discards {
             card: TriggerSubject::This,

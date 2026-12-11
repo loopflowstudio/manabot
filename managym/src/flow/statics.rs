@@ -1302,17 +1302,15 @@ impl Game {
         if self.derived.borrow().validated == Some(writes) {
             return;
         }
-        if self.state.graveyard_triggers_absent() {
-            for owner in [PlayerId(0), PlayerId(1)] {
-                for &object in self
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Graveyard, owner)
-                    .iter()
-                {
+        if self.state.card_zone_triggers_absent() {
+            for (zone, owner) in [ZoneType::Graveyard, ZoneType::Exile]
+                .into_iter()
+                .flat_map(|zone| [PlayerId(0), PlayerId(1)].map(|owner| (zone, owner)))
+            {
+                for &object in self.state.zones.zone_objects(zone, owner).iter() {
                     assert!(
-                        !super::game::has_graveyard_trigger(&self.state[object].abilities),
-                        "graveyard trigger marked absent"
+                        !super::game::has_card_zone_trigger(&self.state[object].abilities),
+                        "card zone trigger marked absent"
                     );
                 }
             }

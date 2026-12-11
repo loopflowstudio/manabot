@@ -1126,8 +1126,13 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
-            | GameEvent::ClassLevelGained { permanent, .. }
-            | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
+            | GameEvent::ClassLevelGained { permanent, .. } => self.mark_permanent(*permanent),
+            GameEvent::LastCounterRemoved {
+                object, permanent, ..
+            } => match permanent {
+                Some(permanent) => self.mark_permanent(*permanent),
+                None => self.mark_object(*object),
+            },
             GameEvent::PermanentTargeted {
                 permanent,
                 by,
@@ -1911,7 +1916,9 @@ impl<'a> ReferenceCensus<'a> {
                     SpendCompletion::Announced(payment) => self.walk_payment(payment),
                     SpendCompletion::Upfront(inner) => self.walk_decision(inner, false),
                     SpendCompletion::Resolution(progress) => self.walk_payment_progress(progress),
-                    SpendCompletion::Foretell(card) => self.mark_card(*card),
+                    SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
+                        self.mark_card(*card)
+                    }
                 }
             }
             Decision::ManaUpfront {
@@ -2613,6 +2620,9 @@ enum ActionShell {
     Foretell {
         player: PlayerId,
     },
+    Suspend {
+        player: PlayerId,
+    },
     ChooseTargetPermanent {
         player: PlayerId,
     },
@@ -2708,6 +2718,10 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
                 ability_index,
             },
             FoldSubject::ZoneCard(object, None),
+        )),
+        Action::Suspend { player, object } => Some((
+            ActionShell::Suspend { player },
+            FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
         )),
         Action::Foretell { player, object } => Some((
             ActionShell::Foretell { player },

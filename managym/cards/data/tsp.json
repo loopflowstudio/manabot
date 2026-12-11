@@ -55,6 +55,29 @@
     "text_box": "If this card is in your opening hand and you're not the starting player, you may begin the game with Gemstone Caverns on the battlefield with a luck counter on it. If you do, exile a card from your hand.\n{T}: Add {C}. If Gemstone Caverns has a luck counter on it, instead add one mana of any color."
   },
   {
+    "key": "tsp.living_end",
+    "scryfall_id": "3be0ff69-d9f3-4b81-b02f-1360e4064aff",
+    "name": "Living End",
+    "color_override": ["Black"],
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Graveyard"], "card_type": "Creature"}},
+        "to": "Exile"
+      },
+      {"effect": "Remember", "what": "Moved"},
+      {
+        "effect": "Sacrifice",
+        "who": "EachPlayer",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+    ],
+    "statics": [{"static": "Suspend", "time": 3, "cost": "{2}{B}{B}"}],
+    "text_box": "Suspend 3—{2}{B}{B}\nEach player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield."
+  },
+  {
     "key": "tsp.mystical_teachings",
     "scryfall_id": "a057e5f3-b6bd-4995-b990-714201f36989",
     "name": "Mystical Teachings",

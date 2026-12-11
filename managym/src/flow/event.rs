@@ -304,9 +304,11 @@ pub enum GameEvent {
         count: i32,
         by: PlayerId,
     },
-    /// The last `kind` counter left a permanent that had some (CR 702.63a).
+    /// The last `kind` counter left an object that had some: a permanent, or
+    /// a card in exile (CR 122.1, 702.62a, 702.63a).
     LastCounterRemoved {
-        permanent: PermanentId,
+        object: ObjectId,
+        permanent: Option<PermanentId>,
         kind: CounterKind,
     },
     /// A Class became `level` (CR 717.2a).

@@ -5370,12 +5370,44 @@ impl Game {
     ) -> Option<i32> {
         let total = self.state.change_counters(permanent_id, kind, delta)?;
         if delta < 0 && total == 0 {
+            if let Some(object) = self.permanent_object(permanent_id) {
+                self.emit(GameEvent::LastCounterRemoved {
+                    object,
+                    permanent: Some(permanent_id),
+                    kind,
+                });
+            }
+        }
+        Some(total)
+    }
+
+    /// Remove up to `amount` `kind` counters from a card in exile.
+    pub(super) fn remove_exiled_counters(
+        &mut self,
+        object: ObjectId,
+        kind: CounterKind,
+        amount: i32,
+    ) {
+        let Some(mut counters) = self.state.object_counters.get(&object).cloned() else {
+            return;
+        };
+        let removed = counters.get(kind).min(amount);
+        if removed <= 0 || !counters.change(kind, -removed) {
+            return;
+        }
+        let last = counters.get(kind) == 0;
+        if counters.is_empty() {
+            self.state.object_counters.remove(&object);
+        } else {
+            self.state.object_counters.insert(object, counters);
+        }
+        if last {
             self.emit(GameEvent::LastCounterRemoved {
-                permanent: permanent_id,
+                object,
+                permanent: None,
                 kind,
             });
         }
-        Some(total)
     }
 
     pub(crate) fn change_counters(

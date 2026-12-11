@@ -280,7 +280,8 @@ impl Game {
                     | Action::ActivateAbility { .. }
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
-                    | Action::Foretell { .. } => "source",
+                    | Action::Foretell { .. }
+                    | Action::Suspend { .. } => "source",
                     Action::DeclareAttacker {
                         attack: Some(_), ..
                     } if index == 0 => "source",
