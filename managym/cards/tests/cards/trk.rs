@@ -8751,3 +8751,64 @@ fn live_long_and_prosper_doubles_life_and_draws_for_the_hand() {
     assert_eq!(hand(&s, 0).len(), hand_after_cast * 2);
     assert_eq!(s.game().maximum_hand_size(PlayerId(0)), None);
 }
+
+const SALT_VAMPIRE: &str = "Salt Vampire";
+const HIT_IT: &str = "Hit It!";
+
+/// The controller picks a nonland card from the opponent's hand; that player
+/// exiles it and then draws, so the hand size is unchanged.
+#[test]
+fn salt_vampire_exiles_a_nonland_card_and_the_opponent_draws() {
+    let mut s = five_color_setup(&[SALT_VAMPIRE, "Gray Ogre", "Forest", "Hill Giant"]);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let before = s.zone_size(1, ZoneType::Library);
+    enter_until_target(&mut s, SALT_VAMPIRE);
+    assert!(s.choose_target(player(1)));
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    // Lands in the hand are not offered.
+    assert_eq!(offered_cards(&s), vec![now(&s, ogre)]);
+    let _ = forest;
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    s.assert_zone_size(1, ZoneType::Hand, 2);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 1);
+}
+
+/// The land among the top five enters tapped and the other four go to the
+/// graveyard; with no land, all five do.
+#[test]
+fn hit_it_puts_the_land_onto_the_battlefield_tapped_and_the_rest_in_the_graveyard() {
+    let mut s = five_color_setup(&[HIT_IT, "Forest", "Gray Ogre", "Hill Giant"]);
+    let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Hill Giant", "Gray Ogre", "Hill Giant"]);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    enter_battlefield(&mut s, HIT_IT);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    let forest = now(&s, top[1]);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+    assert!(tapped(&s, permanent_of(&s, forest).expect("on the battlefield")));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 4);
+}
+
+#[test]
+fn hit_it_gives_every_creature_you_control_haste() {
+    let mut s = five_color_setup(&[HIT_IT, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+    s.force_permanent_on_battlefield(0, HIT_IT);
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+}
