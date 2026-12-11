@@ -161,6 +161,7 @@ def train(config: Config) -> None:
     curriculum = build_2x2_curriculum(config.arm, _profiles(pools), config.updates)
     settings = tla_trophy.settings(
         config,
+        scene=None,
         deck_source=_roster(curriculum, pools),
         deck_schedule=curriculum.schedule,
     )
@@ -193,6 +194,7 @@ def training_jobs(
             revision=revision,
             seeds=SEEDS,
             inputs=tuple(corpus_input(pop) for pop in POPULATIONS if pop != "TLA"),
+            resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
         )
         for arm in ARMS
     ]

@@ -23,15 +23,16 @@ controls and evidence for each version.
 [Recipe promotion history](recipes/tla_trophy.md) ·
 [How a manabot learns](../docs/learning.md)
 
-For new `tla-v3` training runs, default to **RunPod L40S packed at 4–6 slots**
-(best games/$: `47.0k–49.5k games/$` at `$1.09/hr`, 2.26× faster and 1.43×
-cheaper per game than RunPod L4) or **RunPod RTX PRO 6000 Blackwell (G4) packed
-at 6–8 slots** (best games/hr: `114.5k–118.8k games/hr`, `42.5k–44.2k games/$`
-at `$2.69/hr`, 2.20× faster than L40S; supersedes RunPod A100-80GB PCIe). Avoid
-renting L4 unless reproducing an earlier two-slot Colab L4 control. Historical
-receipts on two-slot Colab L4 ran ~$12.89 for the two-run TLA cohort and $14.86
-for `fdn-joint-training`; quote new runs with their own packing, time and
-spending cap.
+For new `tla-v4` training runs, default to **RunPod RTX PRO 6000 Blackwell (G4)**
+(packed at 6–8 slots for `W256L12_P6`/v11 or up to 6 at 16 GiB VRAM for
+`W384L12_P6`; historical `tla-v3` packing bench: `114.5k–118.8k games/hr`,
+`42.5k–44.2k games/$` at `$2.69/hr`, 2.20× faster than L40S; supersedes RunPod
+A100-80GB PCIe) with **RunPod L40S** as the cheapest-per-game fallback
+(`47.0k–49.5k games/$` at `$1.09/hr`, 2.26× faster and 1.43× cheaper per game
+than RunPod L4). Avoid renting L4 unless reproducing an earlier two-slot Colab
+L4 control. Historical receipts on two-slot Colab L4 ran ~$12.89 for the
+two-run TLA cohort and $14.86 for `fdn-joint-training`; quote new runs with
+their own packing, time and spending cap.
 [GPU packing benchmark](../experiments/reports/gpu_packing_bench.md) ·
 [TLA Colab cohort](../experiments/reports/tla_trophies_colab.md) ·
 [FDN comparison](../experiments/reports/fdn_vs_fdn_tla.md) ·

@@ -14,7 +14,6 @@ from managym._managym import _PackedScenes, _Scene, _scene
 
 if TYPE_CHECKING:
     from manabot.env.failures import RecordedVectorEnv
-    from manabot.infra.config import ObservationConfig
 
 
 @dataclass(frozen=True)
@@ -29,18 +28,6 @@ class SceneSpace:
 
     settings: DecisionSettings = DecisionSettings()
     card_frames: bool = False
-
-    @classmethod
-    def from_config(
-        cls, config: "ObservationConfig", *, card_frames: bool = False
-    ) -> "SceneSpace":
-        if (
-            config.max_decision_records
-            or config.decision_memory_include_own
-            or config.policy_history_version
-        ):
-            raise ValueError("Scene does not support observation history")
-        return cls(DecisionSettings.from_config(config), card_frames)
 
     def decision_rows(
         self,

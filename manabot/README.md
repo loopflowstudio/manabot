@@ -212,9 +212,15 @@ ETUDE_OUTPUT_DIR="$PWD/.runs/tla-frontier-evaluation" uv run --extra artifacts -
 
 ## Library API
 
-Use `manabot` as a Python library to build an `ActorCritic`, collect native
-self-play rollouts, run your own Torch update loop, and save or load portable
-checkpoints:
+> **0.3.4 deprecation notice:** The policy input v11 / flat observation,
+> layout, decision-memory prefix, and model APIs in the table below emit
+> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`, when
+> the Scene library surface is published. Existing v11 code and checkpoints keep
+> working on `0.3.x`.
+
+Use `manabot` as a Python library to build an `ActorCritic` (deprecated v11
+surface on `0.3.x`), collect native self-play rollouts, run your own Torch
+update loop, and save or load portable checkpoints:
 
 ```python
 from pathlib import Path
@@ -302,14 +308,14 @@ installed wheel names the same boundary as this table:
 
 | Module | Published surface |
 | --- | --- |
-| `manabot.infra.config` | `ObservationConfig`, `MatchConfig`, `ModelConfig`, `RewardConfig`, `UnsupportedPolicyInput`, `PolicyInputVersion`, `POLICY_INPUT_VERSION` |
-| `manabot.env.observation` | `ObservationSpace`, `column`, `columns`, `column_names`, `width`, `encode_policy_batch` |
+| `manabot.infra.config` | `MatchConfig`, `RewardConfig`; deprecated (removed in 0.4.0): `ObservationConfig`, `ModelConfig`, `UnsupportedPolicyInput`, `PolicyInputVersion`, `POLICY_INPUT_VERSION` |
+| `manabot.env.observation` | Deprecated (removed in 0.4.0): `ObservationSpace`, `column`, `columns`, `column_names`, `width`, `encode_policy_batch` |
 | `manabot.env.match` | `Match`, `Reward` |
-| `manabot.env.memory_store` | `MemoryArchive`, `MemoryCapacities`, `Prefix`, `archive_memory`, `restore_memory` |
+| `manabot.env.memory_store` | Deprecated (removed in 0.4.0): `MemoryArchive`, `MemoryCapacities`, `Prefix`, `archive_memory`, `restore_memory` |
 | `manabot.training.decks` | `UniformDecks` |
-| `manabot.backends.torch.policy` | `ActorCritic`, `PolicyInference` |
-| `manabot.backends.torch.checkpoint` | `load_checkpoint`, `save_checkpoint` |
-| `manabot.backends.torch.bot` | `evaluate_observation` |
+| `manabot.backends.torch.policy` | Deprecated (removed in 0.4.0): `ActorCritic`, `PolicyInference` |
+| `manabot.backends.torch.checkpoint` | Deprecated (removed in 0.4.0): `load_checkpoint`, `save_checkpoint` |
+| `manabot.backends.torch.bot` | Deprecated (removed in 0.4.0): `evaluate_observation` |
 | `manabot.backends.torch.arrays` | `on_device` |
 | `manabot.backends.torch.collection` | `CollectionSession` |
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
@@ -319,8 +325,13 @@ installed wheel names the same boundary as this table:
 | `manabot.training.state.game_errors` | `GameErrorPolicy`, `GameAttempt`, `GameErrorState`, `GameErrorLimit`, `GameOutcome`, `settle` |
 
 `managym`'s top-level API is defined by [`managym/__init__.pyi`](../managym/__init__.pyi)
-(for example `managym.Env`, `managym.Deck`, `managym.ObservationLimits`,
-`managym.catalog_tokens()`).
+(for example `managym.Env`, `managym.Deck`, `managym.ObservationCapacity`,
+`managym.catalog_tokens()`). `managym`'s v11 flat-layout bindings
+(`ObservationLimits`, `ObservationLayout`, `observation_layout`,
+`ObservationBatch`, `encode_observation_batch`, `ObservationRead`,
+`record_vocabulary`, `decision_memory_names`, `unrepresentable_state`, and
+flat-layout methods on `VectorEnv` and `RolloutPool`) are likewise deprecated
+in `0.3.4` for removal in `0.4.0`.
 
 `RolloutBatch.as_trajectories()` aligns learner arrays with `trajectory_spans`
 and the native `observation_selection`, including retained decision memory.
