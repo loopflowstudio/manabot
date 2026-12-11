@@ -766,6 +766,40 @@
     "text_box": "Lifelink\nWhenever Brad Boimler becomes tapped, until end of turn, if one or more counters would be put on a permanent you control, that many plus one of each of those kinds of counters are put on that permanent instead."
   },
   {
+    "key": "trk.branching_timeline",
+    "scryfall_id": "4a2231ff-677d-4041-9413-b8d683846920",
+    "name": "Branching Timeline",
+    "mana_cost": "{6}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Reveal",
+        "what": {"LibraryTop": {"value": "DistinctPermanentNames", "card_type": "Land"}}
+      },
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Matching",
+          "of": "CardsThisWay",
+          "predicate": {
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          }
+        },
+        "to": "Battlefield",
+        "tapped": true
+      },
+      {"effect": "Move", "library_end": "BottomRandom", "what": "CardsThisWay", "to": "Library"}
+    ],
+    "text_box": "Strange new worlds — Reveal the top X cards of your library, where X is the number of differently named lands you control. Put all permanent cards revealed this way onto the battlefield tapped and the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "trk.cantankerous_captain",
     "scryfall_id": "2c053ec5-d1ea-4526-8a0d-e4dfafb8ecdf",
     "name": "Cantankerous Captain",
@@ -834,6 +868,77 @@
     "text_box": "At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. Then that creature gains menace until end of turn if creatures you control have total power 8 or greater. (It can't be blocked except by two or more creatures.)"
   },
   {
+    "key": "trk.captain_jonathan_archer",
+    "scryfall_id": "a4518ea3-5f56-4f1d-9024-2bf06ac98786",
+    "name": "Captain Jonathan Archer",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.porthos", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            },
+            "modification": {
+              "ModifyPt": {
+                "power": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "none_of": [{"subtype": "Borg"}],
+                      "card_type": "Creature"
+                    }
+                  },
+                  "property": {"Subtypes": "Creature"},
+                  "aggregate": "Distinct"
+                },
+                "toughness": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "none_of": [{"subtype": "Borg"}],
+                      "card_type": "Creature"
+                    }
+                  },
+                  "property": {"Subtypes": "Creature"},
+                  "aggregate": "Distinct"
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When Captain Archer enters, create Porthos, a legendary 1/1 green Dog creature token.\nFederation — {G}, {T}: Target creature you control gets +X/+X until end of turn, where X is the number of creature types among non-Borg creatures you control. Activate only as a sorcery."
+  },
+  {
     "key": "trk.captain_michael_burnham",
     "scryfall_id": "e10d6d71-9360-4ecf-97c8-22afb22aaeb7",
     "name": "Captain Michael Burnham",
@@ -870,6 +975,38 @@
       }
     ],
     "text_box": "Trample\nLandfall — Whenever a land you control enters, Captain Burnham deals 1 damage to each opponent. If this is the second time this ability has resolved this turn, put a +1/+1 counter on Captain Burnham."
+  },
+  {
+    "key": "trk.captain_pike_fullness_of_time",
+    "scryfall_id": "743be4c4-5c91-42bb-9942-115e903041a9",
+    "name": "Captain Pike, Fullness of Time",
+    "mana_cost": "{1}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer", "Scout"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {"value": "DistinctPermanentNames", "card_type": "Land"},
+              "toughness": {"value": "DistinctPermanentNames", "card_type": "Land"}
+            }
+          }
+        ]
+      },
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      }
+    ],
+    "text_box": "Strange new worlds — Captain Pike's power and toughness are each equal to the number of differently named lands you control.\nYou may look at the top card of your library any time.\nYou may play lands from the top of your library."
   },
   {
     "key": "trk.captains_tutelage",
@@ -1874,6 +2011,23 @@
     "text_box": "Artifact creatures you control have indestructible.\nAt the beginning of your end step, assimilate target creature card from a graveyard. (Put it onto the battlefield under your control with a +1/+1 counter. It's a Borg artifact creature and loses all other creature types.)"
   },
   {
+    "key": "trk.deep_space_scan",
+    "scryfall_id": "15ffeda3-28ac-4adf-9844-d7b051aae227",
+    "name": "Deep Space Scan",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": {"value": "DistinctPermanentNames", "card_type": "Land"}},
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"MaxHandSize": "Unlimited"},
+        "duration": "UntilYourNextTurn"
+      }
+    ],
+    "text_box": "Strange new worlds — Draw X cards, where X is the number of differently named lands you control. You have no maximum hand size until your next turn."
+  },
+  {
     "key": "trk.dghor_bloodletter",
     "scryfall_id": "5075645d-ef69-4559-953e-c3140153bd75",
     "name": "D'Ghor Bloodletter",
@@ -2304,6 +2458,51 @@
     "text_box": "Return target creature an opponent controls to its owner's hand.\nBeam me up {3}{U} (You may cast this card from your graveyard for {3}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.ensign_pavel_chekov",
+    "scryfall_id": "a441c12e-1a2f-4b04-83dd-407bf6040efe",
+    "name": "Ensign Pavel Chekov",
+    "mana_cost": "{3}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pilot"],
+    "power": 1,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "LibraryTopOf",
+                "player": "EachOpponent",
+                "count": {"value": "DistinctPermanentNames", "card_type": "Land"}
+              },
+              "to": "Exile"
+            },
+            {
+              "effect": "SelectCards",
+              "from": "Moved",
+              "predicate": {"card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "GrantPlay",
+                  "what": "Selected",
+                  "until": "WhileInZone",
+                  "terms": {"play_lands": true}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Strange new worlds — When Ensign Chekov enters, each opponent exiles the top X cards of their library, where X is the number of differently named lands you control. For each opponent, choose a land card that player owns exiled this way. You may play the chosen cards for as long as they remain exiled."
+  },
+  {
     "key": "trk.enterprise_nx_01",
     "scryfall_id": "385638fe-cafb-4541-ba37-19bc57520c48",
     "name": "Enterprise NX-01",
@@ -2358,6 +2557,60 @@
       }
     ],
     "text_box": "When Enterprise NX-01 enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying, vigilance"
+  },
+  {
+    "key": "trk.excalbian_gamemaster",
+    "scryfall_id": "31b5780c-8c5f-4836-8848-1eea1d416a93",
+    "name": "Excalbian Gamemaster",
+    "mana_cost": "{5}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Excalbian"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.officer",
+              "count": {"value": "DistinctPermanentNames", "card_type": "Land"}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Strange new worlds — When this creature enters, create X 1/1 red Officer creature tokens, where X is the number of differently named lands you control.\nWhenever this creature or another creature you control dies, put a +1/+1 counter on target creature you control."
   },
   {
     "key": "trk.federation_field_medic",
@@ -4173,6 +4426,45 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {G}."
   },
   {
+    "key": "trk.pah_wraith",
+    "scryfall_id": "24c7e179-c016-4db8-ad8b-aa5629152b5c",
+    "name": "Pah-Wraith",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Wraith"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["haste", "first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {
+                "ModifyPt": {
+                  "power": {"value": "DistinctPermanentNames", "card_type": "Land"},
+                  "toughness": 0
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike, haste\nStrange new worlds — Whenever this creature attacks, creatures you control get +X/+0 until end of turn, where X is the number of differently named lands you control."
+  },
+  {
     "key": "trk.pattern_buffer_preservation",
     "scryfall_id": "23166580-9676-4025-916b-864568c2e59d",
     "name": "Pattern Buffer Preservation",
@@ -4917,6 +5209,52 @@
     "text_box": "When Rutherford enters, look at the top six cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nWhenever you cast a Spacecraft spell, put a +1/+1 counter on target creature."
   },
   {
+    "key": "trk.saavik_stoic_student",
+    "scryfall_id": "3783c530-a2da-4dc1-811a-0a9a412c8e78",
+    "name": "Saavik, Stoic Student",
+    "mana_cost": "{4}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vulcan", "Advisor"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "none_of": [{"subtype": "Borg"}],
+                    "card_type": "Creature"
+                  }
+                },
+                "property": {"Subtypes": "Creature"},
+                "aggregate": "Distinct"
+              },
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "in_combat": true,
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFederation — When Saavik enters, she deals X damage to target attacking or blocking creature an opponent controls, where X is the number of creature types among non-Borg creatures you control."
+  },
+  {
     "key": "trk.sarcophagus_ship_of_the_dead",
     "scryfall_id": "b5ea32b5-aa58-4f87-ac2e-4e3b8dd4a752",
     "name": "Sarcophagus, Ship of the Dead",
@@ -4975,6 +5313,68 @@
       }
     ],
     "text_box": "Other creatures you control get +1/+0.\nWhenever a creature dies, if Sarcophagus isn't a creature, put a charge counter on it.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 10+.)\n10+ | Flying"
+  },
+  {
+    "key": "trk.sarek_federation_ambassador",
+    "scryfall_id": "94ad9063-9663-49d8-b7ba-05be865bd20a",
+    "name": "Sarek, Federation Ambassador",
+    "mana_cost": "{1}{W}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vulcan", "Advisor"],
+    "power": 0,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Arithmetic",
+                "op": "DivDown",
+                "left": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "none_of": [{"subtype": "Borg"}],
+                      "card_type": "Creature"
+                    }
+                  },
+                  "property": {"Subtypes": "Creature"},
+                  "aggregate": "Distinct"
+                },
+                "right": 5
+              }
+            },
+            {
+              "effect": "If",
+              "condition": {"if": "Compare", "left": "CardsDrawnThisWay", "op": "Ge", "right": 3},
+              "then": [
+                {
+                  "effect": "PutCounters",
+                  "on": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "kind": "plus_one_plus_one",
+                  "amount": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Federation — At the beginning of combat on your turn, draw a card for every five creature types among non-Borg creatures you control. If you draw three or more cards this way, put two +1/+1 counters on each creature you control."
   },
   {
     "key": "trk.saru_unthreatened",
@@ -5134,6 +5534,59 @@
       }
     ],
     "text_box": "Whenever you face a dilemma, draw a card. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.seven_of_nine_unassimilated",
+    "scryfall_id": "ddc517bd-27e1-4688-8941-a41c312bd782",
+    "name": "Seven of Nine, Unassimilated",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Officer"],
+    "power": 0,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "DistinctPermanentNames", "card_type": "Land"},
+                "op": "Ge",
+                "right": 5
+              },
+              "otherwise": [{"effect": "Discard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{6}{U}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "DistinctPermanentNames", "card_type": "Land"},
+            "op": "Ge",
+            "right": 7
+          }
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 7, "toughness": 9}},
+            "duration": "Indefinite"
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of your first main phase, draw a card. Then discard a card unless you control five or more differently named lands.\n{6}{U}: Seven of Nine's base power and toughness become 7/9. Activate only if you control seven or more differently named lands."
   },
   {
     "key": "trk.shields_up",
@@ -5337,6 +5790,44 @@
       }
     ],
     "text_box": "When Spock enters, look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in any order."
+  },
+  {
+    "key": "trk.starfleet_academy",
+    "scryfall_id": "2da8d3bf-4397-4844-90d6-dd888becc804",
+    "name": "Starfleet Academy",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{5}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"subtype": "Borg"}],
+                  "card_type": "Creature"
+                }
+              },
+              "property": {"Subtypes": "Creature"},
+              "aggregate": "Distinct"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\nFederation — {5}, {T}: Choose a color. Add an amount of mana of that color equal to the number of creature types among non-Borg creatures you control."
   },
   {
     "key": "trk.starfleet_security",
@@ -6251,6 +6742,50 @@
     ],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Vigilance, ward {2}\nAt the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.the_destruction_of_praxis",
+    "scryfall_id": "3d33ac2a-73a9-4804-bf9f-c8cf4eea1c76",
+    "name": "The Destruction of Praxis",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+        },
+        "modification": {
+          "ModifyPt": {
+            "power": {
+              "value": "Arithmetic",
+              "op": "Sub",
+              "left": 0,
+              "right": {"value": "DistinctPermanentNames", "card_type": "Land"}
+            },
+            "toughness": {
+              "value": "Arithmetic",
+              "op": "Sub",
+              "left": 0,
+              "right": {"value": "DistinctPermanentNames", "card_type": "Land"}
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "DistinctPermanentNames", "card_type": "Land"},
+          "op": "Ge",
+          "right": 6
+        },
+        "then": [{"effect": "CreateToken", "token": "token.klingon_warrior", "count": 2}]
+      }
+    ],
+    "text_box": "Strange new worlds — All creatures get -X/-X until end of turn, where X is the number of differently named lands you control. If X is 6 or more, create two 2/1 red Klingon Warrior creature tokens with haste."
   },
   {
     "key": "trk.the_doctor_emh",
@@ -7237,6 +7772,60 @@
       }
     ],
     "text_box": "When this artifact enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{1}, {T}: Put two charge counters on target Spacecraft. Activate only as a sorcery."
+  },
+  {
+    "key": "trk.warp_speed",
+    "scryfall_id": "fdb5b940-9f62-47ad-8e80-5996daad0c9b",
+    "name": "Warp Speed",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {
+                "any_of": [{"supertype": "basic", "card_type": "Land"}, {"subtype": "Planet"}]
+              },
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {"Generic": {"value": "DistinctPermanentNames", "card_type": "Land"}}
+              }
+            }
+          }
+        ],
+        "mana_cost": "{7}{U}{U}",
+        "effects": [{"effect": "DrawCards", "count": 2}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersUntapped",
+        "on": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}}
+      }
+    ],
+    "text_box": "Lands you control enter untapped.\nWhen this enchantment enters, search your library for a basic land card or Planet card, reveal it, put it into your hand, then shuffle.\nStrange new worlds — {7}{U}{U}, Sacrifice this enchantment: Draw two cards. This ability costs {X} less to activate, where X is the number of differently named lands you control."
   },
   {
     "key": "trk.worf_honor_bound_warrior",

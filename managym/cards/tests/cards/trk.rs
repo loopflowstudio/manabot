@@ -8,8 +8,9 @@ use crate::support::{
         plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        card_of, counters_of, current_object, hand, has_action, keywords, library, library_top,
-        now, observed, offered_cards, permanent, permanent_named, permanent_of, tapped, zone_of,
+        can_cast, can_play_land, card_of, counters_of, current_object, hand, has_action, keywords,
+        library, library_top, now, observed, offered_cards, permanent, permanent_named,
+        permanent_of, tapped, zone_of,
     },
     play::{
         activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose,
@@ -31,6 +32,7 @@ use managym::{
         effect::Modification,
         game_object::{AttachmentTarget, AttackTarget, ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
+        player::ManaPayment,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -5070,4 +5072,373 @@ fn georgiou_still_loses_to_poison() {
     s.game_mut().scenario_refresh_priority().unwrap();
     s.pass_priority();
     s.assert_winner(1);
+}
+
+/// Player 0 controls one of each named land.
+fn lands(s: &mut Scenario, names: &[&str]) {
+    for name in names {
+        s.force_permanent_on_battlefield(0, name);
+    }
+}
+
+const FIVE_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// A repeated name counts once, and X is read before anything revealed enters.
+#[test]
+fn branching_timeline_reveals_one_card_per_land_name() {
+    let mut s = five_color_setup(&["Branching Timeline", "Gray Ogre", "Lightning Bolt"]);
+    lands(&mut s, &["Forest", "Forest", "Mountain"]);
+    let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Lightning Bolt", "Gray Ogre"]);
+    cast(&mut s, "Branching Timeline");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1, "two names reveal two cards");
+    assert!(tapped(&s, ogres[0]));
+    assert_eq!(library_top(&s, 0), top[2]);
+    assert_eq!(library(&s, 0)[0], now(&s, top[1]));
+}
+
+/// A land arriving beside Warp Speed still enters tapped; Warp Speed isn't there yet.
+#[test]
+fn branching_timeline_brings_lands_in_tapped_beside_warp_speed() {
+    let mut s = five_color_setup(&["Branching Timeline", "Warp Speed"]);
+    lands(&mut s, &["Forest", "Mountain"]);
+    pin_library_top(&mut s, 0, &["Warp Speed", "Island"]);
+    cast(&mut s, "Branching Timeline");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let island = permanent_named(&s, "Island");
+    assert!(tapped(&s, island));
+    assert_eq!(s.battlefield_permanents_named(0, "Warp Speed").len(), 1);
+}
+
+#[test]
+fn captain_pike_is_as_big_as_your_land_names_in_every_zone() {
+    const PIKE: &str = "Captain Pike, Fullness of Time";
+    let mut s = five_color_setup(&[PIKE, "Bajor"]);
+    lands(&mut s, &["Forest", "Forest", "Mountain", "Island"]);
+    let card = move_to_hand(&mut s, PIKE);
+    assert_eq!(s.game().object_pt(card), (3, 3));
+    let card = move_card(&mut s, card, ZoneType::Battlefield);
+    let pike = permanent_of(&s, card).unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(size(&s, pike), (3, 3));
+    lands(&mut s, &["Plains"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(size(&s, pike), (4, 4));
+}
+
+#[test]
+fn captain_pike_plays_lands_from_the_top_of_your_library() {
+    const PIKE: &str = "Captain Pike, Fullness of Time";
+    let mut s = five_color_setup(&[PIKE]);
+    s.force_permanent_on_battlefield(0, PIKE);
+    let top = pin_library_top(&mut s, 0, &["Mountain", "Forest"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, top[0]));
+}
+
+#[test]
+fn deep_space_scan_lifts_the_hand_limit_until_your_next_turn() {
+    let mut s = five_color_setup(&["Deep Space Scan"]);
+    lands(&mut s, &FIVE_LANDS);
+    cast(&mut s, "Deep Space Scan");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 5);
+    assert_eq!(s.game().maximum_hand_size(PlayerId(0)), None);
+    for _ in 0..4 {
+        force_new_card_in_hand(&mut s, 0, "Forest");
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(hand(&s, 0).len(), 9, "nothing was discarded in cleanup");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.game().maximum_hand_size(PlayerId(0)), Some(7));
+}
+
+/// The chosen land is playable on your main phase with a land drop, for as long
+/// as it stays exiled.
+#[test]
+fn ensign_chekov_lets_you_play_a_land_an_opponent_exiled() {
+    let mut s = five_color_setup(&["Ensign Pavel Chekov"]);
+    lands(&mut s, &["Forest", "Island"]);
+    let top = pin_library_top(&mut s, 1, &["Mountain", "Swamp", "Plains"]);
+    enter_now(&mut s, "Ensign Pavel Chekov");
+    resolve_top(&mut s);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    let [taken, other] = [now(&s, top[1]), now(&s, top[0])];
+    assert_eq!(zone_of(&s, taken), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library), "X was two");
+    assert!(can_play_land(&s, taken));
+    assert!(!can_play_land(&s, other), "only the chosen card");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!can_play_land(&s, taken));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(can_play_land(&s, taken), "later turns too");
+    let hand = move_card(&mut s, taken, ZoneType::Hand);
+    let exiled = move_card(&mut s, hand, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, exiled), "a new object has no permission");
+}
+
+#[test]
+fn excalbian_gamemaster_makes_officers_and_rewards_deaths() {
+    let mut s = five_color_setup(&["Excalbian Gamemaster"]);
+    lands(&mut s, &["Forest", "Forest", "Island"]);
+    enter_now(&mut s, "Excalbian Gamemaster");
+    resolve_top(&mut s);
+    let officers = s.battlefield_permanents_named(0, "Officer Token");
+    assert_eq!(officers.len(), 2);
+    let master = permanent_named(&s, "Excalbian Gamemaster");
+    destroy(&mut s, officers[0]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    s.choose_target(Target::Permanent(master));
+    settle(&mut s);
+    assert_eq!(plus_ones(&s, master), 1);
+    destroy(&mut s, master);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    s.choose_target(Target::Permanent(officers[1]));
+    settle(&mut s);
+    assert_eq!(plus_ones(&s, officers[1]), 1, "its own death counts");
+}
+
+#[test]
+fn pah_wraith_pumps_by_the_land_names_counted_on_resolution() {
+    let mut s = five_color_setup(&["Pah-Wraith", "Gray Ogre"]);
+    lands(&mut s, &["Forest", "Forest", "Island"]);
+    let ids = ready(&mut s, 0, &["Pah-Wraith", "Gray Ogre"]);
+    declare(&mut s, &at_opponent(&ids[..1]));
+    settle(&mut s);
+    assert_eq!(size(&s, ids[0]), (6, 4));
+    assert_eq!(size(&s, ids[1]), (4, 2));
+    lands(&mut s, &["Swamp"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(size(&s, ids[1]), (4, 2), "X is not read again");
+}
+
+#[test]
+fn seven_of_nine_stops_discarding_at_five_land_names() {
+    for (names, kept) in [(4, 0), (5, 1)] {
+        let mut s = five_color_setup(&["Seven of Nine, Unassimilated"]);
+        s.force_permanent_on_battlefield(0, "Seven of Nine, Unassimilated");
+        lands(&mut s, &FIVE_LANDS[..names]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        let before = hand(&s, 0).len();
+        settle_taking(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + kept, "{names} names");
+    }
+}
+
+/// Seven names unlock base 7/9, which counters add to and which never wears off.
+#[test]
+fn seven_of_nine_becomes_a_seven_nine_for_good() {
+    const SEVEN: &str = "Seven of Nine, Unassimilated";
+    let mut s = five_color_setup(&[SEVEN, "Bajor", "Andoria"]);
+    let seven = s.force_permanent_on_battlefield(0, SEVEN);
+    set_counters(&mut s, seven, CounterKind::PlusOnePlusOne, 1);
+    lands(&mut s, &FIVE_LANDS);
+    lands(&mut s, &["Bajor"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offers_ability(&mut s, seven, 0), "six names");
+    lands(&mut s, &["Andoria"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, seven, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(size(&s, seven), (8, 10));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(size(&s, seven), (8, 10));
+}
+
+#[test]
+fn the_destruction_of_praxis_shrinks_by_land_names_and_rewards_six() {
+    for (extra, warriors) in [(0, 0), (1, 2)] {
+        let mut s = five_color_setup(&["The Destruction of Praxis", "Craw Wurm", "Bajor"]);
+        lands(&mut s, &FIVE_LANDS);
+        lands(&mut s, &["Bajor"; 1][..extra]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        cast(&mut s, "The Destruction of Praxis");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        // Five names leave the 6/4 at 1/-1.
+        assert!(s.game().permanent_object(wurm).is_none());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Klingon Warrior Token")
+                .len(),
+            warriors
+        );
+    }
+}
+
+/// Lands put onto the battlefield tapped arrive untapped.
+#[test]
+fn warp_speed_untaps_fetched_lands() {
+    let mut s = five_color_setup(&["Warp Speed", "Final Frontier"]);
+    s.force_permanent_on_battlefield(0, "Warp Speed");
+    cast(&mut s, "Final Frontier");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let before: Vec<_> = (0..s.game().state.permanents.len())
+        .filter(|&i| s.game().state.permanents[PermanentId(i)].is_some())
+        .collect();
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    let fetched = (0..s.game().state.permanents.len())
+        .map(PermanentId)
+        .find(|&id| s.game().state.permanents[id].is_some() && !before.contains(&id.0))
+        .unwrap();
+    assert!(!tapped(&s, fetched));
+}
+
+/// A land's own "enters tapped" and Warp Speed are applied in the order you choose.
+#[test]
+fn warp_speed_lets_you_order_a_tapland() {
+    let mut results = [0, 1].map(|mode| {
+        let mut s = five_color_setup(&["Warp Speed", "Bajor"]);
+        s.force_permanent_on_battlefield(0, "Warp Speed");
+        move_to_hand(&mut s, "Bajor");
+        choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        tapped(&s, permanent_named(&s, "Bajor"))
+    });
+    results.sort_unstable();
+    assert_eq!(results, [false, true]);
+}
+
+#[test]
+fn warp_speed_searches_and_costs_less_for_each_land_name() {
+    let mut s = five_color_unfunded_setup(&["Warp Speed", "Adagia, Windswept Bastion"]);
+    let speed = s.force_permanent_on_battlefield(0, "Warp Speed");
+    lands(&mut s, &["Island", "Island", "Forest"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // Two names: {5}{U}{U}.
+    // The three untapped lands pay three of it.
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offers_ability(&mut s, speed, 0));
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = hand(&s, 0).len();
+    activate(&mut s, speed, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    assert!(s.battlefield_permanents_named(0, "Warp Speed").is_empty());
+}
+
+/// Borg creatures add no type of their own to a federation count; a type a
+/// non-Borg also has still counts.
+#[test]
+fn federation_counts_leave_borg_creatures_out() {
+    const ARCHER: &str = "Captain Jonathan Archer";
+    let mut s = five_color_setup(&[ARCHER, "Gray Ogre", "Hill Giant"]);
+    let archer = enter_and_settle(&mut s, ARCHER);
+    let archer = permanent_of(&s, now(&s, archer)).unwrap();
+    clear_summoning_sickness(&mut s, archer);
+    let porthos = permanent_named(&s, "Porthos");
+    assert_eq!(size(&s, porthos), (1, 1));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    until_end_of_turn(
+        &mut s,
+        giant,
+        Modification::AddSubtypes(vec!["Borg".into()]),
+    );
+    // A Borg Ogre doesn't stop the Gray Ogre's type from counting.
+    let drone = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        drone,
+        Modification::AddSubtypes(vec!["Borg".into()]),
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // Human, Officer, Dog, Ogre; the Borg Giant is skipped.
+    activate(&mut s, archer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(size(&s, ogre), (6, 6));
+}
+
+#[test]
+fn saavik_damages_an_attacker_by_the_types_you_control() {
+    let mut s = five_color_setup(&["Saavik, Stoic Student", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = ready(&mut s, 1, &["Craw Wurm"])[0];
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "4W");
+    let saavik = force_new_card_in_hand(&mut s, 0, "Saavik, Stoic Student");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, saavik);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    // Vulcan, Advisor, Ogre.
+    assert_eq!(permanent(&s, wurm).damage, 3);
+}
+
+/// One card per five types; counters only when three or more are drawn.
+#[test]
+fn sarek_draws_one_card_per_five_creature_types() {
+    const SAREK: &str = "Sarek, Federation Ambassador";
+    // Sarek is a Vulcan Advisor; the running type total is beside each name.
+    const CREW: [&str; 11] = [
+        "Gray Ogre",      // 3
+        "Hill Giant",     // 4
+        "Savannah Lions", // 5
+        "Llanowar Elves", // 7
+        "Craw Wurm",      // 8
+        "Giant Spider",   // 9
+        "Serra Angel",    // 10
+        "Shivan Dragon",  // 11
+        "Typhoid Rats",   // 12
+        "Juggernaut",     // 13
+        "Raging Goblin",  // 15
+    ];
+    for (crew, cards, counters) in [(2, 0, 0), (3, 1, 0), (7, 2, 0), (10, 2, 0), (11, 3, 2)] {
+        let mut names = vec![SAREK];
+        names.extend(CREW);
+        let mut s = five_color_setup(&names);
+        let sarek = s.force_permanent_on_battlefield(0, SAREK);
+        for name in CREW.iter().take(crew) {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        let before = hand(&s, 0).len();
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + cards, "{crew} creatures");
+        assert_eq!(plus_ones(&s, sarek), counters, "{crew} creatures");
+    }
+}
+
+/// {5}, {T} adds one color, as much of it as the types you control.
+#[test]
+fn starfleet_academy_adds_one_color_for_each_creature_type() {
+    for (crew, enough) in [(1, false), (2, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Starfleet Academy",
+            "Gray Ogre",
+            "Hill Giant",
+            "Felidar Cub",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Starfleet Academy");
+        for name in &["Gray Ogre", "Hill Giant"][..crew] {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        let knight = force_new_card_in_hand(&mut s, 0, "Felidar Cub");
+        s.set_player_mana_pool(0, "5");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, knight), enough, "{crew} types");
+    }
 }
