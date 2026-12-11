@@ -321,7 +321,7 @@ import managym
 from managym._managym import _scene
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.infra.config import ObservationConfig
+from manabot.env.decision_settings import DecisionSettings
 import manabot.scene.input as scene_input
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 
@@ -335,7 +335,7 @@ for seed in (609, 610):
     env.reset(players)
     scenes.append(_scene(env))
 
-space = SceneSpace.from_config(ObservationConfig(max_actions=64, action_overflow="first-legal"))
+space = SceneSpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
 policy = ScenePolicy(16, 2, depth=1, space=space).eval()
 vocab = policy.vocabulary
 

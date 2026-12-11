@@ -9,9 +9,11 @@ use super::{
     ZoneType,
 };
 use managym::flow::turn::StepKind;
+use managym::state::card::{Keyword, Keywords};
+use managym::state::effect::{Affected, EffectDuration, Modification};
 use managym::state::game_object::PermanentId;
 use managym::state::mana::Mana;
-use managym::state::permanent::ValueChoice;
+use managym::state::permanent::{Counters, ValueChoice};
 use std::sync::Arc;
 
 pub(super) const STATES: &[State] = &[
@@ -87,6 +89,34 @@ pub(super) const STATES: &[State] = &[
         "armament-counter-division",
         "Armament Dragon divides three counters among N creatures",
     ),
+    State::new(
+        "stormscale-scion-storm",
+        "Stormscale Scion is cast after N spells; N Dragon copies each pump the others",
+    ),
+    State::new(
+        "elspeth-dragonback-landfall",
+        "Splendid Reclamation returns N lands under Dragonback Assault and Elspeth's token doubling",
+    ),
+    State::new(
+        "taigam-multi-suspend-upkeep",
+        "N suspended cards each lose their last time counter in one upkeep",
+    ),
+    State::new(
+        "ureni-damage-division",
+        "Ureni divides N damage among up to N opposing creatures",
+    ),
+    State::new(
+        "dragonfire-blade-equip-choices",
+        "Dragonfire Blade prices its equip per color across N creatures with tight mana",
+    ),
+    State::new(
+        "eerie-ultimatum-graveyard-selection",
+        "Eerie Ultimatum chooses differently named permanents among N graveyard cards",
+    ),
+    State::new(
+        "new-way-forward-source-choice",
+        "New Way Forward chooses a damage source among N permanents",
+    ),
 ];
 
 fn mana(name: &str, size: usize) -> String {
@@ -100,6 +130,12 @@ fn mana(name: &str, size: usize) -> String {
         "stalwart-mass-counters" => "WW".into(),
         "host-mass-death-counters" => "WWWW".into(),
         "armament-counter-division" => "WWWBBG".into(),
+        "stormscale-scion-storm" => "R".repeat(size + 6),
+        "elspeth-dragonback-landfall" => "GGGG".into(),
+        "ureni-damage-division" => "GUR5".into(),
+        "dragonfire-blade-equip-choices" => "1".into(),
+        "eerie-ultimatum-graveyard-selection" => "WWBBBGG".into(),
+        "new-way-forward-source-choice" => "WUURR".into(),
         _ => String::new(),
     }
 }
@@ -218,6 +254,47 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
             seat.hand.push("Armament Dragon".into());
         }
+        "stormscale-scion-storm" => {
+            seat.hand
+                .extend(std::iter::repeat_n("Raging Goblin".to_string(), n));
+            seat.hand.push("Stormscale Scion".into());
+        }
+        "elspeth-dragonback-landfall" => {
+            seat.add("Elspeth, Storm Slayer", 1);
+            seat.add("Dragonback Assault", 1);
+            seat.graveyard
+                .extend(std::iter::repeat_n("Forest".to_string(), n));
+            seat.hand.push("Splendid Reclamation".into());
+        }
+        "taigam-multi-suspend-upkeep" => {
+            seat.add("Taigam, Master Opportunist", 1);
+            seat.graveyard
+                .extend(std::iter::repeat_n("Gray Ogre".to_string(), n));
+        }
+        "ureni-damage-division" => {
+            seat.add("Forest", n);
+            seat.hand.push("Ureni, the Song Unending".into());
+            opponent.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+        }
+        "dragonfire-blade-equip-choices" => {
+            seat.add("Dragonfire Blade", 1);
+            seat.cycle(
+                &["Flamehold Grappler", "Yathan Roadwatcher", "Gray Ogre"],
+                n,
+            );
+        }
+        "eerie-ultimatum-graveyard-selection" => {
+            let cards = ["Gray Ogre", "Hill Giant", "Savannah Lions", "Sol Ring"];
+            for index in 0..n {
+                seat.graveyard.push(cards[index % cards.len()].into());
+            }
+            seat.hand.push("Eerie Ultimatum".into());
+        }
+        "new-way-forward-source-choice" => {
+            seat.add("Neriv, Heart of the Storm", 1);
+            seat.cycle(&["Hill Giant", "Gray Ogre", "Savannah Lions"], n);
+            seat.hand.push("New Way Forward".into());
+        }
         _ => unreachable!(),
     }
     for player in seats {
@@ -238,6 +315,14 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         env.fixture_game_mut().state.players[1].life = 200;
     }
     match recipe.state.as_str() {
+        "elspeth-dragonback-landfall" => {
+            let elspeth = permanent(env, "Elspeth, Storm Slayer");
+            env.fixture_game_mut().state.permanents[elspeth]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::Loyalty, 5);
+        }
+        "taigam-multi-suspend-upkeep" => suspend_graveyard(env),
         "windcrag-attack-triggers" => {
             choose_anchor_word(env, "Windcrag Siege", "Mardu");
             choose_anchor_word(env, "Hollowmurk Siege", "Abzan");
@@ -251,6 +336,29 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             add_counters(env, &[CounterKind::PlusOnePlusOne, CounterKind::Stun])
         }
         _ => {}
+    }
+}
+
+/// Exile the first seat's graveyard with one time counter and suspend each.
+fn suspend_graveyard(env: &mut Env) {
+    let game = env.fixture_game_mut();
+    let cards: Vec<_> = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))
+        .to_vec();
+    for card in cards {
+        let exiled = game.move_object(card, ZoneType::Exile);
+        let mut counters = Counters::default();
+        counters.change(CounterKind::Time, 1);
+        game.state.object_counters.insert(exiled, counters);
+        game.apply_continuous(
+            None,
+            PlayerId(0),
+            [Affected::Object(exiled)],
+            Modification::AddKeywords(Keywords::of(&[Keyword::Suspend])),
+            EffectDuration::Indefinite,
+        );
     }
 }
 
@@ -426,6 +534,52 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             points.push(("resolved".into(), settle(env)));
         }
         "glacierwood-graveyard-lands" => {}
+        "stormscale-scion-storm" => {
+            for _ in 0..recipe.size {
+                cast(&mut env, "Raging Goblin");
+                env = settle(env);
+            }
+            cast(&mut env, "Stormscale Scion");
+            points.push(("storm".into(), env.fork().unwrap()));
+            points.push(("resolved".into(), settle(env)));
+        }
+        "elspeth-dragonback-landfall" => {
+            cast(&mut env, "Splendid Reclamation");
+            points.push(("cast".into(), env.fork().unwrap()));
+            points.push(("resolved".into(), settle(env)));
+        }
+        "taigam-multi-suspend-upkeep" => {
+            env = until(env, "suspend upkeep", |env| {
+                let game = env.fixture_game_mut();
+                game.state.turn.active_player == PlayerId(0)
+                    && game.state.turn.current_step_kind() == StepKind::Upkeep
+                    && !game.state.stack_objects.is_empty()
+            });
+            points.push(("triggers".into(), env));
+        }
+        "ureni-damage-division" => {
+            cast(&mut env, "Ureni, the Song Unending");
+            env = until(env, "damage targets", |env| {
+                env.action_space_kind() == Some(ActionSpaceKind::ChooseTarget)
+            });
+            points.push(("targets".into(), env));
+        }
+        "dragonfire-blade-equip-choices" => {
+            choose(&mut env, |a| matches!(a, Action::ActivateAbility { .. }));
+            points.push(("targets".into(), env));
+        }
+        "eerie-ultimatum-graveyard-selection" | "new-way-forward-source-choice" => {
+            let spell = if recipe.state == "new-way-forward-source-choice" {
+                "New Way Forward"
+            } else {
+                "Eerie Ultimatum"
+            };
+            cast(&mut env, spell);
+            env = until(env, "resolution choice", |env| {
+                env.fixture_game_mut().state.suspended_decision.is_some()
+            });
+            points.push(("choice".into(), env));
+        }
         "hybrid-payment-search" => {
             cast(&mut env, "Defibrillating Current");
             points.push(("announce-pips".into(), env));

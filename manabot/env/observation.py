@@ -22,11 +22,13 @@ native default.
 
 from collections.abc import Sequence
 from typing import Any, ItemsView, KeysView, ValuesView
+import warnings
 
 import gymnasium as gym
 import numpy as np
+from typing_extensions import deprecated
 
-from manabot.infra.config import ObservationConfig
+from manabot.infra.config import V11_REMOVAL, ObservationConfig
 import managym
 
 # Many modules import the enum mirrors from here; managym.enums owns them.
@@ -51,27 +53,54 @@ __all__ = [
 
 # Input v11 with public history and decision memory: every array a v11
 # reader can meet.
-V11_LAYOUT = managym.observation_layout(policy_history=True, decision_memory=True)
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+with warnings.catch_warnings(action="ignore", category=DeprecationWarning):
+    V11_LAYOUT = managym.observation_layout(policy_history=True, decision_memory=True)
 
 
-def column(array: str, name: str) -> int:
-    """Index of the named native column of `array` in input v11."""
+# Unpublished spellings for manabot's own v11 readers; calling them does not warn.
+def v11_column(array: str, name: str) -> int:
     return V11_LAYOUT[array]["columns"][name]["index"]
 
 
-def columns(array: str, *names: str) -> list[int]:
-    """Indexes of the named native columns of `array`, in the order given."""
-    return [column(array, name) for name in names]
+def v11_columns(array: str, *names: str) -> list[int]:
+    return [v11_column(array, name) for name in names]
 
 
-def column_names(array: str) -> list[str]:
-    """The native column names of `array` in input v11, in column order."""
+def v11_column_names(array: str) -> list[str]:
     return list(V11_LAYOUT[array]["columns"])
 
 
+def v11_width(array: str) -> int:
+    return len(V11_LAYOUT[array]["columns"])
+
+
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
+def column(array: str, name: str) -> int:
+    """Index of the named native column of `array` in input v11."""
+    return v11_column(array, name)
+
+
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
+def columns(array: str, *names: str) -> list[int]:
+    """Indexes of the named native columns of `array`, in the order given."""
+    return v11_columns(array, *names)
+
+
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
+def column_names(array: str) -> list[str]:
+    """The native column names of `array` in input v11, in column order."""
+    return v11_column_names(array)
+
+
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 def width(array: str) -> int:
     """Feature width of `array` in input v11."""
-    return len(V11_LAYOUT[array]["columns"])
+    return v11_width(array)
 
 
 # Column constants manabot reads, by native column name. Add one only for a
@@ -79,76 +108,76 @@ def width(array: str) -> int:
 
 # Action rows: one-hot family, declaration, mode/ability selectors,
 # continuation join, validity, then appended columns.
-ACTION_TYPE_DIM = column("actions", "declared")
-ACTION_DECLARED_INDEX = column("actions", "declared")
-ACTION_MODE_INDEX = column("actions", "mode")
-ACTION_ABILITY_INDEX = column("actions", "ability")
-ACTION_CONTINUATION_INDEX = column("actions", "continuation")
-ACTION_VALID_INDEX = column("actions", "valid")
+ACTION_TYPE_DIM = v11_column("actions", "declared")
+ACTION_DECLARED_INDEX = v11_column("actions", "declared")
+ACTION_MODE_INDEX = v11_column("actions", "mode")
+ACTION_ABILITY_INDEX = v11_column("actions", "ability")
+ACTION_CONTINUATION_INDEX = v11_column("actions", "continuation")
+ACTION_VALID_INDEX = v11_column("actions", "valid")
 # In v11 this flag marks taps that directly pay a cost (convoke, improvise,
 # waterbend). Its position preserves the saved 22-column prefix.
-ACTION_PAYS_DIRECTLY_INDEX = column("actions", "pays_directly")
+ACTION_PAYS_DIRECTLY_INDEX = v11_column("actions", "pays_directly")
 MAX_ACTION_SELECTOR = (1 << 24) - 1
 # Name candidate columns: name row + 1, definition + 1, then the first and
 # last name rows (+ 1) of a naming group choice.
-NAME_DIM = width("name_candidates")
+NAME_DIM = v11_width("name_candidates")
 
 # Mana restricted to spending on Lesson, Shrine and Ally spells: three blocks
 # of W/U/B/R/G/C.
-PLAYER_RESTRICTED_INDEX = column("agent_player", "restricted_lesson_white")
-PLAYER_NO_MAXIMUM_HAND_SIZE_INDEX = column("agent_player", "no_maximum_hand_size")
-PLAYER_DIM = width("agent_player")
+PLAYER_RESTRICTED_INDEX = v11_column("agent_player", "restricted_lesson_white")
+PLAYER_NO_MAXIMUM_HAND_SIZE_INDEX = v11_column("agent_player", "no_maximum_hand_size")
+PLAYER_DIM = v11_width("agent_player")
 # Cast-permission terms follow the original printed characteristics.
-CARD_PERMISSION_INDEX = column("agent_cards", "permission")
-CARD_DIM = width("agent_cards")
+CARD_PERMISSION_INDEX = v11_column("agent_cards", "permission")
+CARD_DIM = v11_width("agent_cards")
 
-PERMANENT_DEFINITION_INDEX = column("agent_permanents", "definition")
-PERMANENT_ONCE_EACH_TURN_INDEX = column("agent_permanents", "once_each_turn_used")
+PERMANENT_DEFINITION_INDEX = v11_column("agent_permanents", "definition")
+PERMANENT_ONCE_EACH_TURN_INDEX = v11_column("agent_permanents", "once_each_turn_used")
 # Object index + 1 of the attachment's host and of the attacker this creature
 # blocks: joins, never numeric features.
-PERMANENT_ATTACHED_INDEX = column("agent_permanents", "attached_to")
-PERMANENT_BLOCKING_INDEX = column("agent_permanents", "blocking")
+PERMANENT_ATTACHED_INDEX = v11_column("agent_permanents", "attached_to")
+PERMANENT_BLOCKING_INDEX = v11_column("agent_permanents", "blocking")
 # Rank of its timestamp among the observation's timestamps.
-PERMANENT_TIMESTAMP_INDEX = column("agent_permanents", "timestamp")
-PERMANENT_MANA_VALUE_INDEX = column("agent_permanents", "mana_value")
-PERMANENT_DIM = width("agent_permanents")
+PERMANENT_TIMESTAMP_INDEX = v11_column("agent_permanents", "timestamp")
+PERMANENT_MANA_VALUE_INDEX = v11_column("agent_permanents", "mana_value")
+PERMANENT_DIM = v11_width("agent_permanents")
 # Permanent columns that hold object links (joins), in model parameter order.
 PERMANENT_LINK_INDEXES = (
     PERMANENT_ATTACHED_INDEX,
     PERMANENT_BLOCKING_INDEX,
-    column("agent_permanents", "attacked_permanent"),
+    v11_column("agent_permanents", "attacked_permanent"),
 )
 
 # Input v11 stack rows, top first: one per spell or ability.
-STACK_IS_MINE_INDEX = column("stack", "is_mine")
-STACK_DEFINITION_INDEX = column("stack", "definition")
-STACK_SOURCE_INDEX = column("stack", "source")  # object index + 1: a join
-STACK_DIM = width("stack")
+STACK_IS_MINE_INDEX = v11_column("stack", "is_mine")
+STACK_DEFINITION_INDEX = v11_column("stack", "definition")
+STACK_SOURCE_INDEX = v11_column("stack", "source")  # object index + 1: a join
+STACK_DIM = v11_width("stack")
 
-RELATION_DIM = width("relations")
-RELATION_VALID_INDEX = column("relations", "valid")
-RELATION_ELIGIBILITY_INDEX = column("relations", "legal_at_resolution_start")
-RELATION_X_INDEX = column("relations", "x")
+RELATION_DIM = v11_width("relations")
+RELATION_VALID_INDEX = v11_column("relations", "valid")
+RELATION_ELIGIBILITY_INDEX = v11_column("relations", "legal_at_resolution_start")
+RELATION_X_INDEX = v11_column("relations", "x")
 # A waiting delayed trigger ends this turn.
-RELATION_THIS_TURN_INDEX = column("relations", "this_turn")
+RELATION_THIS_TURN_INDEX = v11_column("relations", "this_turn")
 
 # Fact rows: one open-vocabulary fact about a player or permanent, joined to
 # it like relation references. Ids are learning-token values split into 16-bit
 # halves (exact in float32).
-FACT_OBJECT_INDEX = column("facts", "object")
-FACT_KIND_INDEX = column("facts", "kind")
-FACT_ID_INDEX = column("facts", "id_high")  # high, low
+FACT_OBJECT_INDEX = v11_column("facts", "object")
+FACT_KIND_INDEX = v11_column("facts", "kind")
+FACT_ID_INDEX = v11_column("facts", "id_high")  # high, low
 # High, low: a keyword, subtype or color an effect names.
-FACT_DETAIL_INDEX = column("facts", "detail_high")
+FACT_DETAIL_INDEX = v11_column("facts", "detail_high")
 # Amounts / 10: count, power or N; then toughness.
-FACT_VALUE_INDEX = column("facts", "value")
+FACT_VALUE_INDEX = v11_column("facts", "value")
 # 1 until end of turn, 2 indefinite, 3 while controlling source, 4 until your
 # next turn.
-FACT_DURATION_INDEX = column("facts", "duration")
-FACT_ORDER_INDEX = column("facts", "timestamp")  # timestamp rank (1-based)
-FACT_SOURCE_INDEX = column("facts", "source_definition")  # definition + 1
-FACT_VALID_INDEX = column("facts", "valid")
-FACT_DIM = width("facts")
+FACT_DURATION_INDEX = v11_column("facts", "duration")
+FACT_ORDER_INDEX = v11_column("facts", "timestamp")  # timestamp rank (1-based)
+FACT_SOURCE_INDEX = v11_column("facts", "source_definition")  # definition + 1
+FACT_VALID_INDEX = v11_column("facts", "valid")
+FACT_DIM = v11_width("facts")
 # Fact kinds by native name (`observation_encoder::FactKind`).
 _FACT_KINDS: dict[str, int] = V11_LAYOUT["facts"]["row_kind_names"]
 FACT_COUNTER = _FACT_KINDS["counter"]
@@ -178,20 +207,22 @@ WARD = "Ward"
 
 # Decklist rows: definition id + 1, then main, unseen, sideboard and
 # remaining-sideboard counts. A closed opponent's rows are all zero.
-DECKLIST_DIM = width("decklists")
+DECKLIST_DIM = v11_width("decklists")
 # Input v10/v11 turn state. `player_turn_state` has one row per seat, agent
 # first: life lost this turn / 20, spells cast this turn / 10, then mana that
 # can't be spent to cast nonartifact spells by W/U/B/R/G/C / 10.
 # `card_turn_state` aligns with the seats' card rows: 1 for a graveyard card
 # put there from the battlefield this turn.
-TURN_STATE_LIFE_LOST_INDEX = column("player_turn_state", "life_lost")
-TURN_STATE_SPELLS_CAST_INDEX = column("player_turn_state", "spells_cast")
-TURN_STATE_NONARTIFACT_MANA_INDEX = column(
+TURN_STATE_LIFE_LOST_INDEX = v11_column("player_turn_state", "life_lost")
+TURN_STATE_SPELLS_CAST_INDEX = v11_column("player_turn_state", "spells_cast")
+TURN_STATE_NONARTIFACT_MANA_INDEX = v11_column(
     "player_turn_state", "nonartifact_mana_white"
 )
-TURN_STATE_DIM = width("player_turn_state")
+TURN_STATE_DIM = v11_width("player_turn_state")
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 class ObservationSpace(gym.spaces.Space):
     """One `ObservationConfig` and the native layout of its policy input.
 
@@ -312,6 +343,8 @@ def step_buffers(n: int) -> dict[str, np.ndarray]:
     }
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 def encode_policy_batch(
     space: ObservationSpace,
     observations: Sequence[managym.Observation],

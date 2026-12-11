@@ -1721,6 +1721,18 @@ pass through the same canonical validator as retained decision captures.
 Neither input creates an executable decision binding.
 
 
+> **0.3.4 deprecation notice:** The v11 flat-layout bindings described below
+> (`ObservationLimits`, `ObservationLayout`, `observation_layout`,
+> `ObservationBatch`, `encode_observation_batch`, `ObservationRead`,
+> `ObservationValueLayout`, `ObservationColumnLayout`, `ObservationArrayLayout`,
+> `record_vocabulary`, `decision_memory_names`, `unrepresentable_state`, and
+> the flat-layout methods on `VectorEnv` and `RolloutPool`) emit
+> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`, when
+> the Scene API is published. `Env`, `VectorEnv`, `RolloutPool`, `Observation`,
+> `ObservationCapacity`, `policy_action_count`, token catalogs, and
+> `Env`/`Observation`/`GameSnapshot` decision-memory capture remain
+> non-deprecated.
+
 All fourteen policy-input row capacities are configured through
 `managym.ObservationLimits` (256 permanents per player, 1024 relations, 2048
 facts, 512 actions and 128 shared effects by default; see

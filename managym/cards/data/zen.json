@@ -48,6 +48,36 @@
     "text_box": "Landfall — Whenever a land you control enters, equipped creature gets +2/+2 until end of turn.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "zen.arid_mesa",
+    "scryfall_id": "16c8d2fa-54a7-46e8-980c-905258497c90",
+    "name": "Arid Mesa",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Mountain", "Plains"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Mountain or Plains card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "zen.beastmaster_ascension",
     "scryfall_id": "02d7ea78-d539-4c34-8bb3-941353e3da46",
     "name": "Beastmaster Ascension",
@@ -426,6 +456,66 @@
     "text_box": "Landfall — Whenever a land you control enters, add one mana of any color."
   },
   {
+    "key": "zen.marsh_flats",
+    "scryfall_id": "45026d57-0324-4312-8b86-2e7d4f581ee9",
+    "name": "Marsh Flats",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Plains", "Swamp"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Swamp card, put it onto the battlefield, then shuffle."
+  },
+  {
+    "key": "zen.misty_rainforest",
+    "scryfall_id": "24a5cc2c-0fbf-4a5f-b175-6e0ffd0d0787",
+    "name": "Misty Rainforest",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Forest", "Island"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Island card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "zen.rampaging_baloths",
     "scryfall_id": "66ae703d-b133-4749-9d38-216abe6c6647",
     "name": "Rampaging Baloths",
@@ -472,6 +562,36 @@
       }
     ],
     "text_box": "Kicker {5} (You may pay an additional {5} as you cast this spell.)\nCreate a token that's a copy of target creature. If this spell was kicked, create five of those tokens instead."
+  },
+  {
+    "key": "zen.scalding_tarn",
+    "scryfall_id": "327cf118-cc92-4073-85d0-94d2a0a6989a",
+    "name": "Scalding Tarn",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Island", "Mountain"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Mountain card, put it onto the battlefield, then shuffle."
   },
   {
     "key": "zen.spell_pierce",
@@ -558,5 +678,35 @@
     "toughness": 3,
     "keywords": ["flying", "deathtouch", "lifelink"],
     "text_box": "Flying\nDeathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)"
+  },
+  {
+    "key": "zen.verdant_catacombs",
+    "scryfall_id": "7abd2723-2851-4f1a-b2d0-dfcb526472c3",
+    "name": "Verdant Catacombs",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Swamp", "Forest"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Swamp or Forest card, put it onto the battlefield, then shuffle."
   }
 ]

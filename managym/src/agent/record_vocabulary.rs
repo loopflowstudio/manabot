@@ -460,6 +460,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ChosenColor,
         Subtype("Wizard"),
         Opponents,
+        Monocolored,
     );
     for &quality in SourceQuality::ALL {
         register_rules(out, &quality);
@@ -550,7 +551,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, DamageSource;
         Matching { whose, predicate: Some(predicate()) },
-        This, Attached,
+        This, Attached, Selected, ; omit Exact,
     );
     witnesses!(out, DamageRecipient;
         This,
@@ -612,6 +613,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         HealPriorDamage,
         PreventAndAddCounters { kind: counter },
         RedirectToAttached,
+        PreventNext { then: vec![] },
     );
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
@@ -737,6 +739,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
         SacrificeX(sacrifice()),
+        SacrificeManaValueX(sacrifice()),
         TapX(tap()),
         ExileFromGraveyardX { predicate: creature() },
         ReturnToHand(sacrifice()),
@@ -934,6 +937,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             spending: Some(ManaSpending::AnyType),
             resolving: true,
             origin: None,
+            window_keyword: Some(crate::state::permission::PlayKeyword::Suspend),
         },
     );
     register_rules(
@@ -1048,10 +1052,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
 
     // The cards crate covers Effect with its exhaustive observability witnesses.
-    for field in ["definition", "index", "name"] {
+    for field in ["definition", "index", "iterating", "name"] {
         out.push(runtime_token(TokenKind::Field, field));
     }
     for variant in [
+        "BindColor",
         "RestoreController",
         "SelectTargetRequirement",
         "HaveAbilitiesOf",

@@ -688,6 +688,7 @@ impl<'a> ReferenceCensus<'a> {
             spending: _,
             resolving: _,
             origin: _,
+            window_keyword: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
@@ -1139,6 +1140,14 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_target(*by);
             }
             GameEvent::PlayerTargeted { by, .. } => self.mark_target(*by),
+            GameEvent::SpellTargeted {
+                spell,
+                by,
+                by_controller: _,
+            } => {
+                self.mark_target(Target::StackSpell(*spell));
+                self.mark_target(*by);
+            }
             GameEvent::AttackersDeclared {
                 player: _,
                 attackers,
@@ -1470,6 +1479,8 @@ impl<'a> ReferenceCensus<'a> {
             selected_library_top: _,
             heads: _,
             counters_put: _,
+            counters_put_on: _,
+            iterating_colors: _,
             chosen,
             created,
             amassed,
@@ -2088,6 +2099,7 @@ impl<'a> ReferenceCensus<'a> {
                         leftover,
                         spending: _,
                         play_lands: _,
+                        keyword: _,
                     },
                 spends,
             } => {

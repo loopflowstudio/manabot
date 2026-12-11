@@ -87,7 +87,7 @@ GROUPS = {
 
 
 def settings(config: Config) -> "SelfPlay":
-    base = tla_trophy.settings(config)
+    base = tla_trophy.settings(config, scene=None)
     model = validate_training_model(
         base.model.model_copy(
             update={
@@ -180,6 +180,7 @@ def training_jobs(
                 smoke=tla_trophy.smoke_config(Config, **overrides),
                 revision=revision,
                 inputs=checkpoint_inputs_for(TEACHER, "teacher"),
+                resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
             )
         )
     return jobs

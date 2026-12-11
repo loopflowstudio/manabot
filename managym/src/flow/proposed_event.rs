@@ -1001,6 +1001,7 @@ impl ReplacementCandidate {
                     "Prevent all combat damage".into()
                 }
                 DamageTransform::PreventAll => "Prevent all damage".into(),
+                DamageTransform::PreventNext { .. } => "Prevent the next damage".into(),
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::RedirectToSource => "Redirect the damage to this".into(),
@@ -1178,6 +1179,12 @@ pub(crate) struct ReflexiveTrigger {
     pub effects: Vec<crate::state::ability::Effect>,
     /// The trigger's context, such as the graveyard card a copy chose.
     pub context: Option<Target>,
+    /// The trigger's player, such as a prevented source's controller.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub player: Option<PlayerId>,
+    /// The trigger's amount, such as the damage prevented.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub amount: i32,
 }
 
 /// What a damage prevention removes instead (CR 615.1a). `source` owns the
@@ -1698,7 +1705,8 @@ fn duplicate_fold_key(
                 | RedirectToAttached
                 | HealPriorDamage
                 | PreventAndAddCounters { .. }
-                | PreventAndRemoveCounters { .. } => None,
+                | PreventAndRemoveCounters { .. }
+                | PreventNext { .. } => None,
             }
         }
         (
@@ -1785,7 +1793,8 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                     | PreventAll
                     | HealPriorDamage
                     | PreventAndAddCounters { .. }
-                    | PreventAndRemoveCounters { .. },
+                    | PreventAndRemoveCounters { .. }
+                    | PreventNext { .. },
                 ) => true,
             }
         }),
@@ -2559,6 +2568,12 @@ impl Game {
         }
         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
+            // "When damage is prevented this way" (CR 603.12).
+            if let (Some(trigger), ProposedEvent::Damage { .. }) =
+                (pending.reflexive.as_deref(), event)
+            {
+                reflexive.push(trigger.clone());
+            }
             // The prevented damage is now zero and commits nothing; the
             // counters it removes instead come off with the batch.
             if let (
@@ -2951,12 +2966,14 @@ impl Game {
             self.change_life(player, amount);
         }
         for trigger in reflexive {
-            self.enqueue_inline_trigger(
+            let pending = self.enqueue_inline_trigger(
                 AbilitySource::exact(trigger.source),
                 trigger.controller,
                 InlineTrigger::new(TriggerCarrier::Reflexive, trigger.effects),
                 trigger.context,
             );
+            pending.player = trigger.player;
+            pending.triggering_amount = trigger.amount;
         }
         if !died.is_empty() {
             self.emit_observation_event(GameEvent::PermanentsDied { objects: died });
@@ -3463,6 +3480,8 @@ impl Game {
                 controller: self.entry_controller(*object_id, entry),
                 effects: then,
                 context: Some(of),
+                player: None,
+                amount: 0,
             }));
         }
         self.apply_entry_copy(
@@ -4799,6 +4818,9 @@ impl Game {
     ) -> bool {
         match filter {
             DamageSource::This => damage_source == Some(replacement_source),
+            DamageSource::Exact(chosen) => damage_source == Some(*chosen),
+            // Pinned to `Exact` before any record exists.
+            DamageSource::Selected => false,
             DamageSource::Attached => {
                 let host = self
                     .state
@@ -4986,6 +5008,8 @@ impl Game {
                         controller,
                         effects: then.clone(),
                         context: None,
+                        player: None,
+                        amount: 0,
                     }));
                 }
             }
@@ -5024,6 +5048,7 @@ impl Game {
             }
             (
                 ProposedEvent::Damage {
+                    source: dealer,
                     amount,
                     target,
                     combat,
@@ -5031,6 +5056,27 @@ impl Game {
                 },
                 ReplacementEffect::ModifyDamage { transform, .. },
             ) => match transform {
+                DamageTransform::PreventNext { then } => {
+                    // Damage already reduced to zero is not dealt, so it
+                    // does not use the shield up (CR 615.1a).
+                    if *amount > 0 && self.damage_can_be_prevented(*combat) {
+                        let source = candidate.identity.source;
+                        if let Some(controller) = candidate.effect_controller {
+                            pending.reflexive = Some(Box::new(ReflexiveTrigger {
+                                source,
+                                controller,
+                                effects: then.clone(),
+                                context: None,
+                                player: dealer.and_then(|dealer| self.source_controller(dealer)),
+                                amount: *amount,
+                            }));
+                        }
+                        *amount = 0;
+                        self.state
+                            .effects
+                            .retain(|record| Some(record.timestamp) != identity.effect);
+                    }
+                }
                 DamageTransform::RedirectToSource => {
                     *target = ProposedDamageTarget::Object(candidate.identity.source);
                 }

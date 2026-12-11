@@ -11,16 +11,16 @@
       "orientation": "ur_lessons_vs_gw_allies",
       "commands": 123,
       "outcome": "terminal",
-      "final_state_hash": "v61:486b146a9449353f2189d74659be84099e7f92e1b07dd1f2368b7815283b6152",
-      "trace_sha256": "486e39ccf7a00a43092ff7aa6e7e716b49aed6f28f89dbaa4ec66ca887f70af7"
+      "final_state_hash": "v61:aa6fc18a202b56a58c5384eaf2181e9baadbd59cd03d26fee7a75e579e836722",
+      "trace_sha256": "6aeefd8b6427d81b6368d26f0fdaaf66d0f0dbf9196d4e8d5f29c219f48c1002"
     },
     {
       "case_id": "gw-vs-ur-5eee",
       "orientation": "gw_allies_vs_ur_lessons",
       "commands": 360,
       "outcome": "terminal",
-      "final_state_hash": "v61:e9d3d551517c15db6fbca3942181b630f02cef399cb612900cbe6124d299f77e",
-      "trace_sha256": "01bb1f0308a6cc4139d4948d99a8eb86e5f7e754600f6d451e8b8d2e4a48cadb"
+      "final_state_hash": "v61:924364acbdc17d32d0188e2c5fed35f6b0bc33a12e690c3dcd5b6875abf0214c",
+      "trace_sha256": "6bddf17dbf076621ec21823def275f5a90d5a755223f9ff978fdc3919196cb2f"
     },
     {
       "case_id": "ur-vs-gw-5eef",
@@ -43,8 +43,8 @@
       "orientation": "elemental_left_vs_right",
       "commands": 297,
       "outcome": "terminal",
-      "final_state_hash": "v61:0dad1db38ca557bf3a2d5019c57c14b755b3563a984df6193ef0aa9568a1b654",
-      "trace_sha256": "1d3551a5d45274f637b022f49ebfa4a49db523b16b65af0c21c22d322c8fa212"
+      "final_state_hash": "v61:03aea73f1bb9187d52ba2dd04d849001ec71959a7280eac077e2ba6586132e08",
+      "trace_sha256": "dfc00ca82d9d389caabff76b88ca0ccdf69697598e3ac0f06710a02641b0f64c"
     },
     {
       "case_id": "elemental-162",
@@ -59,8 +59,8 @@
       "orientation": "elemental_left_vs_right",
       "commands": 223,
       "outcome": "terminal",
-      "final_state_hash": "v61:16e8e9e31bcdfc17a0f1f71a8bc9f58ac4443fb796875d6f60ee99adf0f77d9b",
-      "trace_sha256": "618d03c887c6012fae01d78397164b2ad67d50fd0856938ff72fda774a2214d8"
+      "final_state_hash": "v61:827b51e40fc589120b74b6cab388f7d6d88c8a0b2f2ab05067cf4d650ef13d36",
+      "trace_sha256": "74823ad9094253a1cf9652a835c4139d92382f1112a0b7a77d49c5fe3e8dd1dc"
     },
     {
       "case_id": "elemental-164",

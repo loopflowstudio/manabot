@@ -869,6 +869,10 @@ def test_active_training_configs_serialize_without_exclude_if() -> None:
         for name, field in cls.model_fields.items():
             if cls is SelfPlay and name == "world":
                 continue
+            # compatibility: remove in 0.4.0 (retire-v11-flat)
+            # Each input family omits the other's settings, so v11 identities hold.
+            if cls is SelfPlay and name in {"observation", "decisions"}:
+                continue
             if field.exclude_if is not None:
                 violations.append(f"{cls.__name__}.{name}")
     assert violations == [], (

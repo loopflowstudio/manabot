@@ -413,6 +413,8 @@ impl PyVectorEnv {
         Vec<bool>,
         Vec<bool>,
     )> {
+        // compatibility: remove in 0.4.0 (retire-v11-flat)
+        crate::agent::observation_limits::warn_retire_v11(py, "VectorEnv.step_observation_batch")?;
         let config = super::observation_batch::config(&layout.borrow(py), action_overflow)?;
         let writer = PackedWriters::new(&layout.borrow(py), self.inner.slot_ranges());
         let (infos, outcomes, writes) = py
@@ -451,6 +453,8 @@ impl PyVectorEnv {
         layout: Py<ObservationLayout>,
         action_overflow: &str,
     ) -> PyResult<()> {
+        // compatibility: remove in 0.4.0 (retire-v11-flat)
+        crate::agent::observation_limits::warn_retire_v11(py, "VectorEnv.set_observation_layout")?;
         let config = observation_batch::config(&layout.borrow(py), action_overflow)?;
         self._set_step_outcomes(state)?;
         self.packed = Some(PackedVector {
@@ -1229,6 +1233,11 @@ impl PyRolloutPool {
         layout: Py<ObservationLayout>,
         action_overflow: &str,
     ) -> PyResult<()> {
+        // compatibility: remove in 0.4.0 (retire-v11-flat)
+        crate::agent::observation_limits::warn_retire_v11(
+            py,
+            "RolloutPool.set_observation_layout",
+        )?;
         let config = observation_batch::config(&layout.borrow(py), action_overflow)?;
         self.config = config;
         self.packed_layout = Some(layout);

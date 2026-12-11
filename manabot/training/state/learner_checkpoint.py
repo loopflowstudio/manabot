@@ -16,6 +16,7 @@ import numpy as np
 from pydantic import TypeAdapter
 
 from manabot.backends.torch import state
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.files import atomic_output
 from manabot.infra.identity import canonical_json
@@ -33,7 +34,6 @@ from manabot.policy.checkpoint import (
 )
 from manabot.scene.checkpoint import SceneCheckpoint, scene_family, scene_from_arrays
 from manabot.scene.input import program_vocabulary
-from manabot.scene.rows import SceneSpace
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 from manabot.training.state.training_setup import (
     AdmittedSetup,
@@ -55,16 +55,27 @@ if TYPE_CHECKING:
 def learner_header(
     settings: SelfPlay, setup: AdmittedSetup | TrainingInputs | None, *, has_ema: bool
 ) -> dict[str, str]:
+    key, value = (
+        ("observation", settings.v11_observation)
+        if settings.decisions is None
+        else ("decisions", settings.decisions)
+    )
     header = {
         "schema": "canonical-v1",
         "has_ema": json.dumps(has_ema),
-        "observation": canonical_json(
-            settings.observation.model_dump(mode="json")
-        ).decode(),
+        key: canonical_json(value.model_dump(mode="json")).decode(),
     }
     if setup is not None:
         header["inputs"] = canonical_json(setup_payload(setup)).decode()
     return header
+
+
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+def record_decisions(header: dict[str, str]) -> None:
+    """Rename a Scene header that recorded its decisions as `observation`."""
+    if "observation" in header:
+        decisions = DecisionSettings.for_scene(json.loads(header.pop("observation")))
+        header["decisions"] = canonical_json(decisions.model_dump(mode="json")).decode()
 
 
 def write_learner(
@@ -213,11 +224,18 @@ def read_pretrained_learner(
         if is_scene != (settings.scene is not None):
             saved, requested = ("Scene", "v11") if is_scene else ("v11", "Scene")
             raise ValueError(f"checkpoint uses {saved}; this run requires {requested}")
-        observation = ObservationConfig.from_checkpoint(
-            mapping.validate_json(header["observation"])
-        )
-        if observation != settings.observation:
-            raise ValueError("observation config differs from the requested fork")
+        observation: ObservationConfig | None = None
+        if is_scene:
+            record_decisions(header)
+            decisions = DecisionSettings.model_validate_json(header["decisions"])
+            if decisions != settings.decisions:
+                raise ValueError("decision settings differ from the requested fork")
+        else:
+            observation = ObservationConfig.from_checkpoint(
+                mapping.validate_json(header["observation"])
+            )
+            if observation != settings.observation:
+                raise ValueError("observation config differs from the requested fork")
         inputs = TypeAdapter(AdmittedSetup).validate_json(header["inputs"])[
             "policy_input"
         ]
@@ -257,9 +275,7 @@ def read_pretrained_learner(
         if settings.scene is not None:
             checkpoint = scene_from_arrays(tensors.raw, policy_record)
             checkpoint.require_model(settings.scene)
-            if checkpoint.space != SceneSpace.from_config(
-                observation, card_frames=settings.scene.card_frames
-            ):
+            if checkpoint.space != settings.scene_space:
                 raise ValueError("policy record differs from the learner settings")
             if inputs["readings"]:
                 raise ValueError("input readings differ from the learner record")

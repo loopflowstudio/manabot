@@ -541,6 +541,9 @@ pub struct CastChoices {
     /// serialized: the stack entry's `cast_from` already shows the zone.
     #[serde(skip)]
     pub origin: Option<CastOrigin>,
+    /// The keyword the offering window records the cast with (CR 702.62a).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_keyword: Option<crate::state::permission::PlayKeyword>,
 }
 
 /// "You may tap an untapped creature you control" as a harmonize spell is

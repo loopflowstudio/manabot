@@ -206,9 +206,10 @@ class Config(tla_trophy.Config):
 
 def settings(config: Config) -> SelfPlay:
     validate_training_head_width(config.scene.width, config.scene.heads)
-    return tla_trophy.settings(
+    base = tla_trophy.settings(
         config, scene=config.scene, schedule_steps=SCHEDULE_STEPS
     )
+    return base.model_copy(update={"checkpoint_weights": "raw"})
 
 
 def train(config: Config) -> None:
@@ -287,6 +288,7 @@ def parity_gated_job(
         config=tla_trophy.preset_config(preset, Config, scene=scene, rows=rows),
         smoke=tla_trophy.smoke_config(Config, scene=scene),
         revision=revision,
+        resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
     )
     setup = (
         (job.setup or "")

@@ -103,6 +103,8 @@ fn walk_values(
                     ("ApplyContinuous", "modification") => Needs::RESOLUTION.union(Needs::AFFECTED),
                     // Ward's price is read by the ward trigger as it resolves.
                     (_, "Ward") => Needs::RESOLUTION,
+                    // A prevention's reflexive trigger reads "that much".
+                    ("PreventNext", "then") => Needs::RESOLUTION.union(Needs::TRIGGERING),
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
                         Needs::RESOLUTION
                     }
@@ -236,9 +238,16 @@ fn walk_values(
                         }
                         continue;
                     }
-                    "with_counter" if parent == "Move" => {
+                    "with_counters" if parent == "Move" => {
                         // EntryCounters serializes a computed count as (kind, count).
-                        (field.get(1).and_then(value_needs), "/1")
+                        for (index, entry) in field.as_array().into_iter().flatten().enumerate() {
+                            if let Some(needs) = entry.get(1).and_then(value_needs) {
+                                if !needs.fits(bindings) {
+                                    found.push(format!("{child}/{index}/1"));
+                                }
+                            }
+                        }
+                        continue;
                     }
                     _ => (None, ""),
                 };
@@ -781,7 +790,9 @@ impl TargetAudit {
                 }
                 ReplacementEffect::ExileIfWouldDie { then, .. }
                 | ReplacementEffect::ModifyDamage {
-                    transform: DamageTransform::PreventAndRemoveCounters { then, .. },
+                    transform:
+                        DamageTransform::PreventAndRemoveCounters { then, .. }
+                        | DamageTransform::PreventNext { then },
                     ..
                 } => self.program(then, &path),
                 _ => {}
@@ -1039,7 +1050,9 @@ impl TargetAudit {
                     children("if_declined", if_declined);
                 }
                 Effect::ForEachTarget { effects }
+                | Effect::ChooseDamageSource { effects }
                 | Effect::ForPlayer { effects, .. }
+                | Effect::ForEachColor { effects }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
                 | Effect::ChooseValue { effects, .. }
@@ -1157,6 +1170,7 @@ impl TargetAudit {
                 | Effect::Attach { .. }
                 | Effect::DistributeCountersToTappedOpponentCreatures { .. }
                 | Effect::RestoreController(_)
+                | Effect::BindColor { .. }
                 | Effect::GainLife { .. }
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
@@ -1840,7 +1854,7 @@ fn value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_point
         misplaced_value_reads(&definition),
         [
             "/spell_effects/0/GainLife/amount",
-            "/spell_effects/1/Move/with_counter/1",
+            "/spell_effects/1/Move/with_counters/0/1",
             "/statics/0/CostModification/change/Reduce/amount/Generic",
             "/statics/1/Continuous/modifications/0/ModifyPt/toughness",
         ],
@@ -2097,7 +2111,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             let targeted = own
                 && matching
                 && increase.get("Generic").is_some()
-                && target.is_some_and(|target| target["Matching"].get("per_counter").is_none());
+                && target.is_some_and(|target| target["Matching"].get("per").is_none());
             return !own_ability
                 && (targeted || (target.is_none() && (own || spells || activated.is_some())));
         }
@@ -2193,7 +2207,9 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
                 whose: Default::default(),
                 predicate: CardPredicate::creature(),
                 // A target tax is earned once, never per counter.
-                per_counter: Some(managym::state::permanent::CounterKind::PlusOnePlusOne),
+                per: Some(managym::state::ability::ObjectProperty::Counters(
+                    managym::state::permanent::CounterKind::PlusOnePlusOne,
+                )),
             })
             .into()],
         activated_abilities: vec![ActivatedAbilityDefinition {
@@ -2749,6 +2765,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Cityscape Leveler",
             "Conciliator's Duelist",
             "D-7 Battle Cruiser",
+            "Dalkovan Encampment",
             "Dalkovan Packbeasts",
             "Devastating Onslaught",
             "Dominion Infiltration",
@@ -2804,6 +2821,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         5,
         &[
             "Ether",
+            "Flamehold Grappler",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
@@ -2836,13 +2854,16 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Esper Terra",
             "Esper Terra",
             "Foggy Swamp Visions",
+            "Mardu Siegebreaker",
         ],
     ),
     (
         8,
         &[
+            "All-Out Assault",
             "Captain Howler, Sea Scourge",
             "Casey Jones, Vigilante",
+            "Dalkovan Encampment",
             "Dorothea's Retribution",
             "Dorothea, Vengeful Victim",
             "Flitterwing Nuisance",

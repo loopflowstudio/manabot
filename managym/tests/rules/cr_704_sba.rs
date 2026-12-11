@@ -511,7 +511,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             transformed: false,
             attacking: false,
             under: Some(EntersUnder::Owner),
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,

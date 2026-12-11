@@ -10587,13 +10587,13 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
     for departed in [false, true] {
         let (mut game, _, _) = fixture(controller);
         let mut entry = Effect::put_onto_battlefield(ObjectSelector::Remembered, false);
-        let Effect::Move { with_counter, .. } = &mut entry else {
+        let Effect::Move { with_counters, .. } = &mut entry else {
             unreachable!()
         };
-        *with_counter = Some(EntryCounters {
+        *with_counters = vec![EntryCounters {
             kind: CounterKind::PlusOnePlusOne,
             count: count.clone(),
-        });
+        }];
         stack(
             &mut game,
             Entry::Triggered,
@@ -10628,11 +10628,10 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
         else {
             panic!("expected an effect list")
         };
-        let [Effect::Move {
-            with_counter: Some(entry),
-            ..
-        }] = effects.as_slice()
-        else {
+        let [Effect::Move { with_counters, .. }] = effects.as_slice() else {
+            unreachable!()
+        };
+        let [entry] = with_counters.as_slice() else {
             unreachable!()
         };
         let expected = if departed {

@@ -286,10 +286,13 @@ pub enum PlayKeyword {
     /// Beam me up (CR 702.196a): cast from the graveyard for an alternative
     /// cost that returns a creature you control to its owner's hand.
     BeamMeUp,
+    /// Suspend (CR 702.62a): the spell was cast as its last time counter was
+    /// removed, so a creature has haste while its caster controls it.
+    Suspend,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -302,6 +305,7 @@ impl PlayKeyword {
         Self::Evoke,
         Self::Harmonize,
         Self::BeamMeUp,
+        Self::Suspend,
     ];
 }
 

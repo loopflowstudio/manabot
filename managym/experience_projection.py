@@ -352,6 +352,26 @@ def _effects(effects: list[managym.ContinuousEffect]) -> list[dict[str, Any]]:
     return out
 
 
+def _attach_card_effects(data: dict[str, Any], obs: managym.Observation) -> None:
+    """Show public effects that follow a card outside the battlefield, such as
+    suspend granted to an exiled spell, on that card's own view."""
+    by_card: dict[int, list[tuple[int, managym.ContinuousEffect]]] = {}
+    for shared in obs.shared_effects or []:
+        for member in shared.members:
+            if member.target.object_id is not None:
+                by_card.setdefault(int(member.target.object_id), []).append(
+                    (int(member.order), shared.effect)
+                )
+    if not by_card:
+        return
+    for side in ("agent", "opponent"):
+        for zone in ("graveyard", "exile", "command"):
+            for card in data[side].get(zone, []):
+                if ordered := by_card.get(card["id"]):
+                    ordered.sort(key=lambda item: item[0])
+                    card["effects"] = _effects([effect for _, effect in ordered])
+
+
 def object_records(
     obs: managym.Observation,
 ) -> list[managym.Card | managym.Permanent | managym.StackObject]:
@@ -603,6 +623,7 @@ def serialize_observation(
     ]
     if inspected:
         data["agent"].setdefault("inspected", []).extend(inspected)
+    _attach_card_effects(data, obs)
     # Native projection supplies the viewer’s own copies and any public choices.
     data["agent"]["sideboard"] = [
         {

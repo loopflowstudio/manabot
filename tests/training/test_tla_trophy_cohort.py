@@ -186,7 +186,7 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
         + " | ".join(retained_cells[1:])
         + " |"
     )
-    assert tla_trophy.RECIPE_VERSION == "tla-v3"
+    assert tla_trophy.RECIPE_VERSION == "tla-v4"
     assert_ledger(f"{before_guards.rstrip()}\n{new_row}\n{heading}{guards}", cohorts)
     assert_cohort_pins(cohorts)
 

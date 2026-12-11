@@ -3479,7 +3479,7 @@
             "to": "Battlefield",
             "transformed": true,
             "under": "Owner",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -3622,7 +3622,7 @@
             "effect": "Move",
             "what": "Targets",
             "to": "Battlefield",
-            "with_counter": {"kind": "plus_one_plus_one", "count": 2}
+            "with_counters": [{"kind": "plus_one_plus_one", "count": 2}]
           }
         ]
       }
@@ -8115,7 +8115,7 @@
             "what": "This",
             "to": "Battlefield",
             "tapped": true,
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -8679,7 +8679,7 @@
                 "effect": "Move",
                 "what": "Targets",
                 "to": "Battlefield",
-                "with_counter": {"kind": "finality"}
+                "with_counters": [{"kind": "finality"}]
               },
               {
                 "effect": "ApplyContinuous",
@@ -12340,7 +12340,7 @@
             },
             "to": "Battlefield",
             "tapped": true,
-            "with_counter": {"kind": "plus_one_plus_one", "count": 2}
+            "with_counters": [{"kind": "plus_one_plus_one", "count": 2}]
           }
         ]
       }
@@ -14971,7 +14971,7 @@
                   "effect": "Move",
                   "what": "Targets",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "finality"}
+                  "with_counters": [{"kind": "finality"}]
                 }
               ]
             }

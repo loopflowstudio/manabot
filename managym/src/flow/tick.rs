@@ -419,6 +419,9 @@ impl Game {
         // Emitted (not just logged) so step-based triggers such as
         // "at the beginning of your upkeep" can see it.
         self.emit(GameEvent::StepStarted { step });
+        if step == StepKind::Upkeep {
+            self.queue_suspend_upkeep();
+        }
         match step {
             StepKind::BeginningOfCombat => {
                 // CR 507.1 — Beginning of combat creates/refreshes combat state.

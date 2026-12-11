@@ -152,6 +152,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Wither
         | Keyword::Decayed
         | Keyword::Infect
+        | Keyword::Suspend
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -508,7 +509,8 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::WhileAffectedHasCounter(_) => 9.0,
         EffectDuration::EndOfCombat => 10.0,
         EffectDuration::YourNextUntapStep => 11.0,
-        EffectDuration::WhileSourceTapped => 12.0,
+        EffectDuration::WhileYouControlAffected => 12.0,
+        EffectDuration::WhileSourceTapped => 13.0,
     }
 }
 
@@ -537,6 +539,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Remembered => "ObjectSelector::Remembered",
         ObjectSelector::Grantor => "ObjectSelector::Grantor",
         ObjectSelector::Moved => "ObjectSelector::Moved",
+        ObjectSelector::CountersPutThisWay => "ObjectSelector::CountersPutThisWay",
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
         ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
         ObjectSelector::Selected => "ObjectSelector::Selected",
@@ -583,6 +586,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::ExiledWithSource,
         ObjectSelector::Grantor,
         ObjectSelector::Moved,
+        ObjectSelector::CountersPutThisWay,
         ObjectSelector::CardsThisWay,
         ObjectSelector::DamagedThisWay,
         ObjectSelector::Selected,
@@ -651,6 +655,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::Declining => "PlayerSelector::Declining",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
+        PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
     }
 }
@@ -667,6 +672,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
         PlayerSelector::TargetOwner,
+        PlayerSelector::OwnerOf(Box::new(ObjectSelector::ExiledWithSource)),
         PlayerSelector::Accepting,
         PlayerSelector::Declining,
         PlayerSelector::EnchantedPlayer,
@@ -984,6 +990,7 @@ macro_rules! effect_variants {
 }
 
 effect_variants! {
+    ChooseDamageSource,
     CreateTokenCopy,
     ExileMeldPair,
     MeldExiled,
@@ -1093,6 +1100,8 @@ effect_variants! {
     CreateDelayedTrigger,
     ForPlayer,
     RestoreController,
+    ForEachColor,
+    BindColor,
     GainControl,
     ExchangeControl,
     CopyTriggeringObject,
@@ -1378,6 +1387,20 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
+        Effect::ChooseDamageSource {
+            effects: vec![Effect::ApplyContinuous {
+                affected: ObjectSelector::you(),
+                modification: Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::Selected,
+                    recipient: DamageRecipient::This,
+                    kind: DamageKind::Any,
+                    transform: DamageTransform::PreventNext {
+                        then: vec![Effect::Learn],
+                    },
+                }),
+                duration: EffectDuration::EndOfTurn,
+            }],
+        },
         Effect::ChooseOne {
             options: vec![draw(), vec![Effect::discard()]],
         },
@@ -1518,6 +1541,13 @@ fn effect_witnesses() -> Vec<Effect> {
             effects: vec![Effect::discard()],
         },
         Effect::RestoreController(PlayerId(0)),
+        Effect::ForEachColor {
+            effects: vec![Effect::discard()],
+        },
+        Effect::BindColor {
+            color: Some(Color::White),
+            iterating: true,
+        },
         Effect::EachPlayerChooses {
             from: ObjectSelector::each(ObjectClause::creature()),
             own: true,
@@ -1956,6 +1986,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             spell: Some(CardPredicate::subtype("Aura")),
             players: false,
             abilities_only: false,
+            spells: true,
         },
         TriggerCondition::PutsCountersOn {
             who: Actor::You,
@@ -3419,7 +3450,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             transformed: false,
             attacking: false,
             under: Some(EntersUnder::Player(player)),
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,

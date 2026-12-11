@@ -4139,7 +4139,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     transformed: false,
                     attacking: true,
                     under: None,
-                    with_counter: None,
+                    with_counters: Vec::new(),
                     entry_modifications: Vec::new(),
                     linked: None,
                     attacking_player: None,
