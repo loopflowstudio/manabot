@@ -6771,7 +6771,11 @@
               },
               "effects": [
                 {"effect": "Move", "what": "Target", "to": "Exile"},
-                {"effect": "MayCast", "from": {"CopiesOf": "Moved"}, "free": true}
+                {
+                  "effect": "MayCast",
+                  "from": {"CopiesOf": "Moved"},
+                  "cost": "WithoutPayingManaCost"
+                }
               ]
             }
           ]

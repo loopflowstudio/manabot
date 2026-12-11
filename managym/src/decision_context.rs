@@ -8,6 +8,7 @@
 
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
+use crate::state::permission::PlayCost;
 use crate::{
     agent::{
         ability_description::{cost_description, predicate_description},
@@ -30,6 +31,7 @@ use crate::{
     state::{
         card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
+        mana::ManaCost,
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
     },
@@ -122,6 +124,14 @@ impl Game {
             Target::GraveyardCard(object) | Target::ExiledCard(object) => {
                 self.decision_object(object)
             }
+            _ => None,
+        }
+    }
+
+    /// The miracle cost of the card the pending decision asks to reveal.
+    pub(crate) fn pending_miracle_cost(&self) -> Option<&ManaCost> {
+        match &self.state.suspended_decision.as_ref()?.decision {
+            Decision::Payment(progress) => progress.miracle_cost(),
             _ => None,
         }
     }
@@ -520,6 +530,7 @@ impl Game {
             );
             return Some(view);
         }
+        use crate::agent::continuation::kind;
         for frame in frames.iter().filter(|frame| frame.triggering_amount > 0) {
             let name = frame
                 .source
@@ -534,20 +545,29 @@ impl Game {
                 frame.triggering_amount
             ));
         }
+        // A miracle reveal's instruction says it all; its own frame would
+        // word it as a payment.
+        let miracle = self.pending_miracle_cost();
         view.pending.extend(
             frames
                 .iter()
+                .filter(|frame| miracle.is_none() || frame.kind != kind::OBLIGATION)
                 .flat_map(|frame| frame.effect_execution_summary.iter().cloned()),
         );
         // Presentation consumes the same typed current facts as the native
         // observation and policy tensors. Only labels and instructions live here.
         // A mana ability being paid for names itself and its own cost (CR
         // 605.3a); the spell or ability it pays toward stays its parent frame.
-        use crate::agent::continuation::{kind, obligation};
+        use crate::agent::continuation::obligation;
         let mana_activation = frames.iter().rev().find(|frame| {
             frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
         });
+        // CR 702.94a: a miracle reveal happens as its card is drawn, inside
+        // whatever is drawing it, so the drawn card is the innermost frame.
         let subject = mana_activation
+            .or_else(|| {
+                miracle.and_then(|_| frames.iter().rfind(|frame| frame.kind == kind::RESOLUTION))
+            })
             .or_else(|| {
                 frames
                     .iter()
@@ -938,6 +958,7 @@ impl Game {
         view.stage = stage.into();
         view.instruction = instruction.into();
         if let Some(suspended) = &self.state.suspended_decision {
+            let name_instruction;
             let (stage, instruction) = match &suspended.decision {
                 Decision::EnterAttacking { .. } => (
                     "resolution_choice",
@@ -1122,19 +1143,14 @@ impl Game {
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
                 ),
-                Decision::NameCard { scope, .. } if scope.artifact_only() && !scope.is_leaf() => (
-                    "name_card",
-                    "Choose the group containing the artifact card name you want. Choosing a group only narrows the prompt.",
-                ),
-                Decision::NameCard { scope, .. } if scope.artifact_only() => {
-                    ("name_card", "Choose an artifact card name.")
-                }
-                Decision::NameCard { scope, .. } if scope.nonland_only() && !scope.is_leaf() => (
-                    "name_card",
-                    "Choose the group containing the nonland card name you want. Choosing a group only narrows the prompt.",
-                ),
-                Decision::NameCard { scope, .. } if scope.nonland_only() => {
-                    ("name_card", "Choose a nonland card name.")
+                Decision::NameCard { scope, .. } if !scope.filter.is_any() => {
+                    let (article, noun) = scope.filter.qualifier().expect("a narrowed filter");
+                    name_instruction = if scope.is_leaf() {
+                        format!("Choose {article} {noun} card name.")
+                    } else {
+                        format!("Choose the group containing the {noun} card name you want. Choosing a group only narrows the prompt.")
+                    };
+                    ("name_card", name_instruction.as_str())
                 }
                 Decision::NameCard { scope, .. } if !scope.is_leaf() => (
                     "name_card",
@@ -1212,7 +1228,9 @@ impl Game {
                     "revealed_hand",
                     "Choose a card from the revealed hand for its owner to discard.",
                 ),
-                Decision::CastDuringResolution { offer, .. } if offer.free => (
+                Decision::CastDuringResolution { offer, .. }
+                    if offer.cost == PlayCost::WithoutPayingManaCost =>
+                (
                     "free_cast",
                     "Choose a spell to cast without paying its mana cost, or decline.",
                 ),
@@ -1274,6 +1292,22 @@ impl Game {
             };
             view.stage = stage.into();
             view.instruction = instruction.into();
+            // The reveal is not a payment: it has no cost to show, and the
+            // card it names is the one just drawn.
+            if let Some(cost) = miracle {
+                let card = view
+                    .source
+                    .0
+                    .as_ref()
+                    .map_or("the drawn card", |source| &source.label);
+                view.stage = "miracle".into();
+                view.instruction = format!(
+                    "Reveal {card} for miracle, or don't. If you reveal it, you may cast it for {} when the miracle ability resolves.",
+                    cost_description(cost)
+                );
+                view.mana_cost = RequiredNullable(None);
+                view.mana_progress = None;
+            }
             // A payment asked outside any frame (a land's "pay 2 life" as it
             // enters) still names its price and the entering card.
             if let Decision::Payment(progress) = &suspended.decision {

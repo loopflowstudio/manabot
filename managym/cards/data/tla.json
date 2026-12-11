@@ -7243,7 +7243,9 @@
           "program": [
             {
               "effect": "MayOnceEachTurn",
-              "effects": [{"effect": "MayCast", "from": "LibraryTop", "free": true}]
+              "effects": [
+                {"effect": "MayCast", "from": "LibraryTop", "cost": "WithoutPayingManaCost"}
+              ]
             }
           ]
         }
@@ -8502,7 +8504,7 @@
             }
           }
         },
-        "free": true
+        "cost": "WithoutPayingManaCost"
       }
     ],
     "statics": [
@@ -11425,7 +11427,7 @@
             "effect": "MayCast",
             "from": "Hand",
             "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
-            "free": true
+            "cost": "WithoutPayingManaCost"
           }
         ]
       }

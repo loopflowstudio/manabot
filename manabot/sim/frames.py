@@ -25,7 +25,7 @@ from managym.experience import (
 from managym.experience_projection import (
     definition_names,
     describe_actions,
-    label_target_offers,
+    label_offers_in_context,
     offer_verb,
     redact_observation,
     serialize_observation,
@@ -99,7 +99,7 @@ def recorded_viewer_frame(
         }
         for action in actions
     ]
-    label_target_offers(offers, context)
+    label_offers_in_context(offers, context)
     prompt = {
         "id": revision,
         "actor": actor,

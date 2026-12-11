@@ -704,12 +704,18 @@ def stack_entries(
     ]
 
 
-def label_target_offers(
+def label_offers_in_context(
     offers: list[dict[str, Any]], context: dict[str, Any] | None
 ) -> None:
-    """Name exact stack choices and inherited targets from native offer subjects."""
+    """Name exact stack choices and inherited targets from native offer subjects,
+    and keep a miracle reveal from reading as a payment (CR 702.94a)."""
     assignment = context.get("retarget") if context is not None else None
+    miracle = context is not None and context.get("stage") == "miracle"
     for offer in offers:
+        # The reveal is a zero-mana PAY_COST. A "pay" verb would make it the
+        # offer a client submits by default, showing the card unasked.
+        if miracle and offer["action_type"] == "PAY_COST":
+            offer["verb"] = "choose"
         keep = (
             offer["action_type"] == "DECLINE_CHOICE"
             and assignment is not None
