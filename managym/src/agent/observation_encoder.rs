@@ -643,13 +643,22 @@ pub(super) fn encode_board_rows(
         out,
     )?;
 
+    let history_rows: usize = permanents
+        .into_iter()
+        .flatten()
+        .map(permanent_relation_count)
+        .sum();
+    check_capacity(
+        "turn history relations",
+        continuation_rows + history_rows,
+        limits.relations,
+    )?;
     let mut next = continuation_rows;
     for source in permanents.into_iter().flatten() {
         let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
             .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)))
             .chain(source.chosen_permanents.iter().map(|&chosen| (13, chosen)));
         for (kind, target) in pairs {
-            check_capacity("turn history relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
             // A standalone pair owns its pooling group, separate from pending work.
             row[relation::FRAME] =
@@ -672,6 +681,24 @@ pub(super) fn encode_board_rows(
         encode_events(&obs.recent_events, limits.events, out)?;
     }
     Ok(())
+}
+
+/// Turn-history rows one permanent adds to the relations table.
+pub fn permanent_relation_count<D: Detail>(permanent: &ObservedPermanent<D>) -> usize {
+    permanent.damaged_permanents.len()
+        + permanent.crewed_vehicles.len()
+        + permanent.chosen_permanents.len()
+}
+
+/// Rows `obs` needs in the relations table: pending work, then turn history.
+pub fn relation_count(obs: &Observation) -> usize {
+    super::continuation::relation_count(&obs.continuation)
+        + obs
+            .agent_permanents
+            .iter()
+            .chain(&obs.opponent_permanents)
+            .map(permanent_relation_count)
+            .sum::<usize>()
 }
 
 pub(super) fn check_capacity(

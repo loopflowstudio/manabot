@@ -8,7 +8,7 @@ use super::layout_bindings::{ObservationLayout, PackedTableLayout};
 use crate::agent::{
     env::{PublicGroupError, PublicGroupSlice},
     observation::Observation,
-    observation_encoder::{ActionOverflow, ObservationEncoderConfig},
+    observation_encoder::{permanent_relation_count, ActionOverflow, ObservationEncoderConfig},
     observation_rows::PackedRows,
 };
 use crate::policy_input::Table;
@@ -447,6 +447,18 @@ fn encode_observation_batch(
     )
 }
 
+/// Relation rows the encoder will need for one observation.
+#[pyfunction]
+fn _relation_count(obs: PyRef<'_, PyObservation>) -> usize {
+    crate::agent::continuation::relation_count(&obs.continuation)
+        + obs
+            .agent_permanents
+            .iter()
+            .chain(&obs.opponent_permanents)
+            .map(|permanent| permanent_relation_count(&permanent.data))
+            .sum::<usize>()
+}
+
 /// Enable capture on an already reset scalar game, starting from its current board.
 #[pyfunction]
 fn _enable_public_facts(env: &PyEnv) -> PyResult<()> {
@@ -559,6 +571,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(_enable_public_facts, m)?,
     )?;
     m.setattr("_public_groups", wrap_pyfunction!(_public_groups, m)?)?;
+    m.setattr("_relation_count", wrap_pyfunction!(_relation_count, m)?)?;
     m.setattr(
         "_restore_observation_batch",
         wrap_pyfunction!(_restore_observation_batch, m)?,
