@@ -193,20 +193,30 @@ def encode_policy_observations(
     A complete offer is every legal action and the continuation relations those
     actions join, so ``actions`` and ``relations`` widen. No other limit does.
     """
-    capacities = layout.limits.as_dict()
     actions = (len(obs.action_space.actions) for obs in observations)
     relations = map(managym._managym._relation_count, observations)
-    widened = capacities | {
-        "actions": max([capacities["actions"], *actions]),
-        "relations": max([capacities["relations"], *relations]),
-    }
-    if widened != capacities:
-        layout = managym.ObservationLayout(
-            limits=managym.ObservationLimits(**widened),
-            focus_objects=layout.focus_objects,
-            policy_history=layout.policy_history,
-        )
+    layout = _widen_offer_limits(
+        layout, max(actions, default=0), max(relations, default=0)
+    )
     return managym.encode_observation_batch(observations, layout, action_overflow)
+
+
+def _widen_offer_limits(
+    layout: managym.ObservationLayout, actions: int, relations: int
+) -> managym.ObservationLayout:
+    """Return ``layout`` with room for at least this many actions and relations."""
+    capacities = layout.limits.as_dict()
+    widened = capacities | {
+        "actions": max(capacities["actions"], actions),
+        "relations": max(capacities["relations"], relations),
+    }
+    if widened == capacities:
+        return layout
+    return managym.ObservationLayout(
+        limits=managym.ObservationLimits(**widened),
+        focus_objects=layout.focus_objects,
+        policy_history=layout.policy_history,
+    )
 
 
 class Policy(Protocol):

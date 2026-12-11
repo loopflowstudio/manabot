@@ -1741,7 +1741,9 @@ every legal action and the continuation relations those actions join
 `relations` on demand when a board exceeds a narrower layout (such as a saved
 checkpoint with `relations=64` or `256` on a trigger-heavy decision), while
 object strides and other row limits (`facts`, `effects`, `effect_details`,
-`effect_members`) continue to refuse overflow.
+`effect_members`) continue to refuse overflow. Search rollouts hold one fixed
+layout with at least the default `actions` (512) and `relations` (1024); a
+rollout that reaches a larger offer raises `ObservationCapacity`.
 
 `RolloutPool.set_observation_layout(layout, action_overflow="error")` pairs with
 `encode_active_batch()` and `step_active_batch(actions)` to return

@@ -881,7 +881,9 @@ through capture. Live serving (`managym.policy.encode_policy_observations`, used
 `evaluate_observation`, Academy, and search) encodes the complete offer — every
 legal action and the continuation relations those actions join — widening
 `actions` and `relations` when a decision exceeds the checkpoint's layout while
-keeping object strides and all other row limits strict.
+keeping object strides and all other row limits strict. Search rollouts reach
+decisions the root has not, in one fixed layout, so they read at least the
+default `actions` and `relations`.
 
 For self-play warm starts, kickstart teachers, shared vector evaluation,
 scalar evaluation games and `manabot sim`, checkpoints must also agree on policy history, decision-memory table presence,
