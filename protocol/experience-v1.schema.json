@@ -1215,6 +1215,13 @@
             "format": "int32"
           }
         },
+        "definition_key": {
+          "description": "Stable catalog key for the visible printed face.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "effects": {
           "description": "Public continuous effects on the card off the battlefield (CR 611.2c), such as\nthe haste a suspended creature will have.",
           "type": "array",
@@ -1705,6 +1712,13 @@
         "dealt_damage_this_turn": {
           "description": "It was dealt damage this turn.",
           "type": "boolean"
+        },
+        "definition_key": {
+          "description": "Stable catalog key for the visible printed face.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "designations": {
           "description": "Designations held (CR 701.60, 701.64, 723.3), by lowercase name.",

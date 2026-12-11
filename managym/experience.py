@@ -479,6 +479,9 @@ class LegacyCardView(ProtocolModel):
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     registry_key: UInt32
+    definition_key: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     name: str
     zone: str
     owner_id: UInt32
@@ -577,6 +580,9 @@ class RestrictionView(ProtocolModel):
 
 
 class LegacyPermanentView(ProtocolModel):
+    definition_key: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     printed_loyalty: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

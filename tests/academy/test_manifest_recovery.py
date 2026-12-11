@@ -17,6 +17,7 @@ import managym
 from managym.academy import server, trace as trace_store
 from managym.academy.recording import Recording
 from managym.experience import ExperienceFrame, InteractionOffer, ObjectRenderId
+from managym.experience_projection import decision_surface_view
 from tests.academy.socket_messages import settled_message
 
 
@@ -91,6 +92,15 @@ def test_manifest_turn_up_reconnect_text_and_native_replay(
             else:
                 pytest.fail("turn-up offer was never reached")
             assert manifested and game.env is not None
+            for viewer, side in ((0, "agent"), (1, "opponent")):
+                (manifest,) = [
+                    p
+                    for p in decision_surface_view(game.env, viewer)[side][
+                        "battlefield"
+                    ]
+                    if p.get("face_down")
+                ]
+                assert "definition_key" not in manifest
             assert any(
                 "Turn Llanowar Elves face up" in a.description
                 for a in capture_text_decision(game.env).actions
@@ -140,13 +150,12 @@ def test_manifest_turn_up_reconnect_text_and_native_replay(
             )
             (subject,) = attack.subjects
             board = {
-                card["id"]: card["name"]
-                for card in frame.projection.model_dump(mode="json")["agent"][
-                    "battlefield"
-                ]
+                permanent.id: permanent
+                for permanent in frame.projection.agent.battlefield
             }
             elves = subject.object.display_id
-            assert board[elves] == subject.object.label == "Llanowar Elves"
+            assert board[elves].name == subject.object.label == "Llanowar Elves"
+            assert board[elves].definition_key == "lea.llanowar_elves"
             assert subject.object.subject.id == ObjectRenderId(
                 entity=elves, incarnation=0
             )

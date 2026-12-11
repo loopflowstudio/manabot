@@ -663,21 +663,37 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     observation = env._decision_board(viewer)
     data = serialize_observation(observation, include_details=True)
     details = json.loads(env.permanent_details_json(viewer))
-    for side in ("agent", "opponent"):
-        for permanent in data[side]["battlefield"]:
+    definitions = env.content_pack_manifest()["definitions"]
+    keys = {row["card_def_id"]: row["key"] for row in definitions if row["key"]}
+    for side, permanents in (
+        ("agent", observation.agent_permanents),
+        ("opponent", observation.opponent_permanents),
+    ):
+        for permanent, observed in zip(
+            data[side]["battlefield"], permanents, strict=True
+        ):
             permanent.update(details[str(permanent["id"])])
+            if not observed.face_down and (key := keys.get(observed.registry_key)):
+                permanent["definition_key"] = key
     data["player_controls"] = json.loads(env.player_controls_json())
     data["schedule"] = json.loads(env.public_schedule_json())
     context = json.loads(env.decision_context_json(viewer))
     if context is not None:
         data["decision_context"] = context
-    names = definition_names(env)
+    names = {row["card_def_id"]: row["registry_name"] for row in definitions}
     data["stack_objects"] = stack_entries(env, observation, names)
     visible = _definitions_known_to_viewer(observation)
     visible.update(observation.opponent.main_counts or {})
     visible.update(observation.opponent.sideboard_counts or {})
     data["definition_names"] = {str(key): names[key] for key in visible if key in names}
     redact_observation(data)
+    for side in ("agent", "opponent"):
+        for zone in ("hand", "graveyard", "exile", "command", "stack", "inspected"):
+            for card in data[side].get(zone, []):
+                if not card.get("face_down") and (
+                    key := keys.get(card["registry_key"])
+                ):
+                    card["definition_key"] = key
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
 
 
