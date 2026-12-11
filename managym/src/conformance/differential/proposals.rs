@@ -833,6 +833,7 @@ mod tests {
         game.state[villager].replacement_effects.extend([
             ReplacementEffect::enters_tapped(),
             ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
@@ -892,6 +893,7 @@ mod tests {
             game.state[source]
                 .replacement_effects
                 .push(ReplacementEffect::EntersAsCopy {
+                    tapped: false,
                     on: EntryCopyScope::This(ObjectClause::creature()),
                     exceptions: Vec::new(),
                     additional_counters: None,

@@ -662,9 +662,9 @@ pub struct StaticKeywordGrant {
     pub keywords: Keywords,
 }
 
-/// [`StaticAbility::SetsLandType`]: matching lands become `subtype` while
-/// the condition holds for the source (Zhao, the Moon Slayer: "as long as
-/// Zhao has a conqueror counter on it").
+/// [`StaticAbility::SetsLandType`]: matching lands become `subtype` (CR 305.7),
+/// always (Magus of the Moon) or while the condition holds for the source
+/// (Zhao, the Moon Slayer: "as long as Zhao has a conqueror counter on it").
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -679,7 +679,8 @@ pub struct StaticLandType {
     pub predicate: CardPredicate,
     pub subtype: String,
     /// A source question (counters): asked with the source as its permanent.
-    pub condition: Condition,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
 }
 
 /// A static triggered-ability grant (CR 613.1f layer 6): "[scope] have
@@ -1652,6 +1653,10 @@ pub enum ReplacementEffect {
     /// CR 707.9b). It leaves the battlefield as its printed card.
     EntersAsCopy {
         on: EntryCopyScope,
+        /// "Enter tapped as a copy" (CR 614.1c): only taking the copy taps.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tapped: bool,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exceptions: Vec<crate::effect::CopyException>,
         /// CR 707.9e: these counters belong to this entry instruction.

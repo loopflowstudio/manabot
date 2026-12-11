@@ -2728,9 +2728,36 @@ impl Game {
                 if !self.can_have_counters_put_on(*to_id) {
                     return None;
                 }
-                let available = self.state.permanents[*from_id]
-                    .as_ref()
-                    .map_or(0, |permanent| permanent.counter_count(*kind));
+                let from_permanent = self.state.permanents[*from_id].as_ref()?;
+                let kind = match *kind {
+                    Some(kind) => kind,
+                    None => {
+                        let present: Vec<_> = CounterKind::ALL
+                            .into_iter()
+                            .filter(|kind| from_permanent.counter_count(*kind) > 0)
+                            .collect();
+                        // One kind is no choice.
+                        match present[..] {
+                            [] => return None,
+                            [only] => only,
+                            _ => {
+                                let options = present.into_iter().map(|kind| {
+                                    vec![Effect::MoveCounters {
+                                        from: from.clone(),
+                                        to: to.clone(),
+                                        kind: Some(kind),
+                                        count: EffectValue::Fixed(requested),
+                                    }]
+                                });
+                                return Some(Decision::ChooseOption {
+                                    player: frame.controller,
+                                    options: options.collect(),
+                                });
+                            }
+                        }
+                    }
+                };
+                let available = from_permanent.counter_count(kind);
                 let amount = available.min(requested);
                 if amount <= 0 {
                     return None;
@@ -2748,14 +2775,14 @@ impl Game {
                     ProposedEvent::CounterChange {
                         provenance,
                         target: from_object,
-                        kind: *kind,
+                        kind,
                         delta: -amount,
                         by: Some(frame.controller),
                     },
                     ProposedEvent::CounterChange {
                         provenance,
                         target: to_object,
-                        kind: *kind,
+                        kind,
                         delta: amount,
                         by: Some(frame.controller),
                     },

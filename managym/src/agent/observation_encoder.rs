@@ -2099,6 +2099,7 @@ mod tests {
         let token = game.prepare_token("token.food", player, None).unwrap();
         game.state.entry_object_mut(token).replacement_effects =
             vec![ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,

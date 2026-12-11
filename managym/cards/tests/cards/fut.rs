@@ -5,6 +5,11 @@ use crate::support::{
     inspect::{can_cast, can_play_land},
     play::{cast_card, cast_owned, settle},
 };
+use crate::support::{
+    game::{plant_in_graveyard, until_end_of_turn},
+    inspect::{counters_of, now, permanent_of, tapped, zone_of},
+    play::{enter_and_settle, play_land, tap_for_mana},
+};
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
@@ -13,6 +18,10 @@ use managym::{
         game_object::{ObjectId, PlayerId},
         zone::ZoneType,
     },
+};
+use managym::{
+    agent::action::ActionSpaceKind,
+    state::{effect::Modification, game_object::PermanentId, mana::Mana, permanent::CounterKind},
 };
 
 fn on_opponents_upkeep(s: &mut Scenario) {
@@ -843,4 +852,86 @@ fn grove_of_the_burnwillows_pays_a_spell_and_the_opponent_gains_once() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     s.assert_life(1, 21);
+}
+
+const MAGUS: &str = "Magus of the Moon";
+
+fn magus_board(names: &[&str]) -> (Scenario, PermanentId) {
+    let mut all = vec![MAGUS];
+    all.extend(names);
+    let mut s = five_color_setup(&all);
+    let magus = s.force_permanent_on_battlefield(0, MAGUS);
+    (s, magus)
+}
+
+fn land_subtypes(s: &Scenario, id: PermanentId) -> Vec<String> {
+    let view = s.game().characteristics(id);
+    view.subtypes.iter().cloned().collect()
+}
+
+/// Oracle rulings (2021-03-19): nonbasic lands lose their land types and
+/// abilities and gain Mountain and "{T}: Add {R}"; names and supertypes
+/// stay, and no land becomes basic.
+#[test]
+fn magus_of_the_moon_makes_every_nonbasic_land_a_mountain() {
+    let (mut s, _) = magus_board(&["Dark Depths", "Echoing Deeps"]);
+    let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+    let deeps = s.force_permanent_on_battlefield(0, "Echoing Deeps");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    for land in [depths, deeps] {
+        assert_eq!(land_subtypes(&s, land), ["Mountain"]);
+    }
+    assert_eq!(land_subtypes(&s, forest), ["Forest"]);
+    let view = s.game().characteristics(depths);
+    assert!(view.abilities_lost);
+    assert_eq!(view.name, "Dark Depths");
+    let printed = &s.game().state[crate::support::inspect::card_of(&s, depths)];
+    assert_eq!(printed.supertypes, ["Legendary", "Snow"]);
+    s.set_player_mana_pool(0, "0");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, deeps);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("R")
+    );
+}
+
+/// Oracle rulings (2021-03-19): a nonbasic land loses "enters tapped",
+/// "enters with", "as it enters" and "when it enters" before they apply.
+#[test]
+fn magus_of_the_moon_strips_entry_abilities_before_they_apply() {
+    let (mut s, _) = magus_board(&["Bloodfell Caves", "Dark Depths", "Echoing Deeps"]);
+    let life = s.life(0);
+    let caves = enter_and_settle(&mut s, "Bloodfell Caves");
+    let caves = permanent_of(&s, caves).unwrap();
+    assert!(!tapped(&s, caves));
+    assert_eq!(s.life(0), life);
+    let depths = enter_and_settle(&mut s, "Dark Depths");
+    let id = permanent_of(&s, depths).unwrap();
+    assert_eq!(counters_of(&s, id, CounterKind::Ice), 0);
+    assert_eq!(
+        zone_of(&s, now(&s, depths)),
+        Some(ZoneType::Battlefield),
+        "no ability watches for the last ice counter"
+    );
+    plant_in_graveyard(&mut s, 1, "Dark Depths");
+    let deeps = play_land(&mut s, "Echoing Deeps");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(!tapped(&s, deeps));
+    assert_eq!(s.game().characteristics(deeps).name, "Echoing Deeps");
+}
+
+/// Oracle ruling (2021-03-19): land types are set before abilities are
+/// removed, so a Magus without abilities still makes Mountains.
+#[test]
+fn magus_of_the_moon_keeps_setting_types_without_its_abilities() {
+    let (mut s, magus) = magus_board(&["Dark Depths"]);
+    let depths = s.force_permanent_on_battlefield(0, "Dark Depths");
+    until_end_of_turn(&mut s, magus, Modification::LoseAllAbilities);
+    assert!(s.game().characteristics(magus).abilities_lost);
+    assert_eq!(land_subtypes(&s, depths), ["Mountain"]);
+    let card = crate::support::inspect::card_of(&s, magus);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    assert!(land_subtypes(&s, depths).is_empty());
 }

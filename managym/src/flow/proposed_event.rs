@@ -3393,6 +3393,7 @@ impl Game {
         let Some(of) = of else { return };
         let source = self.target_object(of).expect("offered model");
         let ReplacementEffect::EntersAsCopy {
+            tapped,
             exceptions,
             additional_counters,
             then,
@@ -3413,7 +3414,13 @@ impl Game {
                 context: Some(of),
             }));
         }
-        self.apply_entry_copy(pending, source, &exceptions, additional_counters.as_ref());
+        self.apply_entry_copy(
+            pending,
+            source,
+            tapped,
+            &exceptions,
+            additional_counters.as_ref(),
+        );
     }
 
     /// Objects an as-enters instruction may name: battlefield permanents, and
@@ -3470,6 +3477,7 @@ impl Game {
         &mut self,
         pending: &mut PendingEvent,
         source: ObjectId,
+        tapped: bool,
         exceptions: &[crate::state::effect::CopyException],
         additional_counters: Option<&(CounterKind, EffectValue)>,
     ) {
@@ -3496,6 +3504,7 @@ impl Game {
             entry.face = EntryFace::Front;
         }
         entry.entry_copy = true;
+        entry.tapped |= tapped;
         // CR 707.9e: a later copy supersedes the earlier copy's extra counters.
         pending.copy_counters = additional_counters.and_then(|(kind, value)| {
             let frame = entry.replacement_frame(self.entry_controller(*object, entry), *object);
@@ -4786,6 +4795,7 @@ impl Game {
         };
         if let ReplacementEffect::EntersAsCopy {
             on: EntryCopyScope::Matching { .. },
+            tapped,
             exceptions,
             additional_counters,
             ..
@@ -4794,6 +4804,7 @@ impl Game {
             self.apply_entry_copy(
                 pending,
                 candidate.identity.source,
+                *tapped,
                 exceptions,
                 additional_counters.as_ref(),
             );
@@ -6042,6 +6053,7 @@ mod tests {
                 condition: Some(Condition::at_least(controlled_creatures, 1)),
             },
             ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::matching(whose, CardPredicate::default()),
                 exceptions: vec![],
                 additional_counters: None,

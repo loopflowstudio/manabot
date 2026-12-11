@@ -1784,6 +1784,10 @@ impl EvalNode {
     }
 }
 
+fn is_land_type(subtype: &str) -> bool {
+    subtype_category(subtype) == Some(crate::state::subtype::SubtypeCategory::Land)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 enum Operation<N = EffectValue> {
     Control(PlayerId),
@@ -4266,9 +4270,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 {
                     let details = self.view_mut(id).details_mut();
-                    details
-                        .subtypes
-                        .retain(|s| !BASIC_LANDS.iter().any(|(name, _)| s == name));
+                    // CR 305.7: it loses its old land types, basic or not.
+                    details.subtypes.retain(|s| !is_land_type(s));
+                    details.added_subtypes.retain(|s| !is_land_type(s));
                     details.subtypes.push(subtype.clone());
                     details.added_subtypes.push(subtype.clone());
                 }
@@ -4432,10 +4436,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.object_mut(id).dirty |= DIRTY_TYPES;
                 }
                 Modification::LoseLandTypes => {
-                    let is_land_type = |s: &String| {
-                        subtype_category(s) == Some(crate::state::subtype::SubtypeCategory::Land)
-                    };
-                    if self.view(id).subtypes.iter().any(is_land_type) {
+                    if self.view(id).subtypes.iter().any(|s| is_land_type(s)) {
                         let details = self.view_mut(id).details_mut();
                         details.subtypes.retain(|s| !is_land_type(s));
                         details.added_subtypes.retain(|s| !is_land_type(s));
@@ -4877,7 +4878,7 @@ fn build_source_plan(
         }
         StaticAbility::SetsLandType(set) => {
             plan.scope = StaticScope::all(set.predicate.clone());
-            plan.condition = Some(set.condition.clone());
+            plan.condition = set.condition.clone();
             plan.parts.push((
                 Layer::Type,
                 Operation::LandType {

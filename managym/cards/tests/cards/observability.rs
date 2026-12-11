@@ -1128,7 +1128,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::MoveCounters {
             from: ObjectSelector::This,
             to: ObjectSelector::target(target()),
-            kind: CounterKind::PlusOnePlusOne,
+            kind: Some(CounterKind::PlusOnePlusOne),
             count: EffectValue::X,
         },
         Effect::AddSpellEntryCounters {
@@ -2687,13 +2687,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::creature(),
             subtype: "Mountain".into(),
-            condition: Condition::at_least(
+            condition: Some(Condition::at_least(
                 ObjectSelector::This.property(
                     ObjectProperty::Counters(CounterKind::Conqueror),
                     Aggregate::Sum,
                 ),
                 1,
-            ),
+            )),
         }),
         StaticAbility::TriggeredGrant(StaticTriggeredGrant {
             scope: StaticScope::This,

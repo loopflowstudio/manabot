@@ -5326,13 +5326,14 @@ pub enum Effect {
         amount: EffectValue,
     },
     /// Move `count` `kind` counters from `from` onto `to` (CR 122.5, 609.3).
-    /// Moving removes up to the available count from `from` and puts that many
+    /// With `kind` unset the controller picks a kind on `from` as the effect
+    /// resolves (CR 608.2d). Moving removes up to the available count from `from` and puts that many
     /// onto `to`; if either permanent is absent or both are the same object,
     /// nothing happens.
     MoveCounters {
         from: ObjectSelector,
         to: ObjectSelector,
-        kind: CounterKind,
+        kind: Option<CounterKind>,
         count: EffectValue,
     },
 }

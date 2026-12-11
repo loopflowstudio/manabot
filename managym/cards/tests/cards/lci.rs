@@ -5,10 +5,22 @@ use crate::support::{
     inspect::observed,
     play::{cast, settle},
 };
+use crate::support::{
+    game::{force_new_card_in_hand, plant_in_graveyard, Scenario},
+    inspect::{counters_of, now, permanent_of, tapped},
+    play::choose,
+};
 use managym::state::{
     card::{CardType, Keyword},
     game_object::Target,
     mana::Color,
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    state::{
+        game_object::{ObjectId, PermanentId},
+        permanent::CounterKind,
+    },
 };
 
 /// "Return up to one other target permanent you control to its owner's
@@ -253,4 +265,84 @@ fn sunken_citadel_two_mana_pays_a_land_card_in_hand() {
     s.game_mut().scenario_refresh_priority().unwrap();
     // Cycling {3}: only the Citadel's two plus the Forest's one reach it.
     assert!(can_activate_card(&s, market));
+}
+
+const DEEPS: &str = "Echoing Deeps";
+
+/// Play Echoing Deeps from hand, stopping at any choice it makes.
+fn play_deeps(s: &mut Scenario) -> ObjectId {
+    let deeps = force_new_card_in_hand(s, 0, DEEPS);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(s, |a| {
+        matches!(a, Action::PlayLand { .. }) && land_of(a) == Some(deeps)
+    });
+    deeps
+}
+
+fn land_of(action: &Action) -> Option<ObjectId> {
+    match action {
+        Action::PlayLand { object, .. } => Some(*object),
+        _ => None,
+    }
+}
+
+/// Echoing Deeps about to enter, with `model` in `owner`'s graveyard.
+fn deeps_entering(model: &str, owner: usize) -> (Scenario, ObjectId, ObjectId) {
+    let mut s = five_color_setup(&[DEEPS, model]);
+    let card = plant_in_graveyard(&mut s, owner, model);
+    let deeps = play_deeps(&mut s);
+    (s, deeps, card)
+}
+
+fn deeps_entered(s: &Scenario, deeps: ObjectId) -> PermanentId {
+    permanent_of(s, now(s, deeps)).expect("Echoing Deeps entered")
+}
+
+fn is_cave(s: &Scenario, id: PermanentId) -> bool {
+    let view = s.game().characteristics(id);
+    view.subtypes.iter().any(|subtype| subtype == "Cave")
+}
+
+/// Oracle ruling (2023-11-10): the printed "enters with" abilities of the
+/// copied card work, whichever graveyard it is in.
+#[test]
+fn echoing_deeps_enters_tapped_as_a_cave_copy_from_either_graveyard() {
+    for owner in [0, 1] {
+        let (mut s, deeps, card) = deeps_entering("Dark Depths", owner);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        let id = deeps_entered(&s, deeps);
+        assert_eq!(s.game().characteristics(id).name, "Dark Depths");
+        assert!(tapped(&s, id));
+        assert!(is_cave(&s, id));
+        assert_eq!(counters_of(&s, id, CounterKind::Ice), 10);
+    }
+}
+
+/// Oracle ruling (2023-11-10): the copied land's "when it enters"
+/// abilities trigger.
+#[test]
+fn echoing_deeps_copy_triggers_the_lands_enters_ability() {
+    let (mut s, deeps, card) = deeps_entering("Bloodfell Caves", 0);
+    let life = s.life(0);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 1);
+    assert!(tapped(&s, deeps_entered(&s, deeps)));
+}
+
+/// Oracle ruling (2023-11-10): copying nothing, it enters untapped.
+#[test]
+fn echoing_deeps_declining_the_copy_enters_untapped() {
+    let (mut s, deeps, _) = deeps_entering("Dark Depths", 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let id = deeps_entered(&s, deeps);
+    assert_eq!(s.game().characteristics(id).name, DEEPS);
+    assert!(!tapped(&s, id));
+}
+
+#[test]
+fn echoing_deeps_offers_nothing_without_a_land_card() {
+    let (s, deeps, _) = deeps_entering("Gray Ogre", 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(!tapped(&s, deeps_entered(&s, deeps)));
 }

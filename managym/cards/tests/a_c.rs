@@ -42,6 +42,8 @@ mod c16;
 mod c17;
 #[path = "cards/c19.rs"]
 mod c19;
+#[path = "cards/c20.rs"]
+mod c20;
 #[path = "cards/chk.rs"]
 mod chk;
 #[path = "cards/clb.rs"]

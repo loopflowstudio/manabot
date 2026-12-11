@@ -38,6 +38,8 @@ mod psal;
 mod psnc;
 #[path = "cards/ptk.rs"]
 mod ptk;
+#[path = "cards/pwar.rs"]
+mod pwar;
 #[path = "cards/rav.rs"]
 mod rav;
 #[path = "cards/rix.rs"]

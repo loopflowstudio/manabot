@@ -452,7 +452,7 @@ fn cr_122_5_and_609_3_move_counters() {
     same.game_mut().state[spell].spell_effects = vec![Effect::MoveCounters {
         from: ObjectSelector::target(TargetSpec::creature()),
         to: ObjectSelector::target(TargetSpec::creature()),
-        kind: CounterKind::PlusOnePlusOne,
+        kind: Some(CounterKind::PlusOnePlusOne),
         count: 2.into(),
     }]
     .into();
@@ -487,7 +487,7 @@ fn cr_122_5_and_609_3_move_counters() {
     clamped.game_mut().state[spell].spell_effects = vec![Effect::MoveCounters {
         from: ObjectSelector::each_you_control(CardPredicate::subtype("Ogre")),
         to: ObjectSelector::each_you_control(CardPredicate::subtype("Bear")),
-        kind: CounterKind::PlusOnePlusOne,
+        kind: Some(CounterKind::PlusOnePlusOne),
         count: 5.into(),
     }]
     .into();
@@ -525,7 +525,7 @@ fn cr_122_5_and_609_3_move_counters() {
     empty.game_mut().state[spell].spell_effects = vec![Effect::MoveCounters {
         from: ObjectSelector::each_you_control(CardPredicate::subtype("Ogre")),
         to: ObjectSelector::each_you_control(CardPredicate::subtype("Bear")),
-        kind: CounterKind::PlusOnePlusOne,
+        kind: Some(CounterKind::PlusOnePlusOne),
         count: 2.into(),
     }]
     .into();

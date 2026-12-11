@@ -126,7 +126,9 @@ impl BoardArithmeticProfile {
             }
             SetsLandType(set) => {
                 reads.predicate(&set.predicate);
-                reads.condition(&set.condition);
+                if let Some(condition) = &set.condition {
+                    reads.condition(condition);
+                }
                 profile.writes_non_pt = true;
             }
             GrantsAnyColorManaAbility(predicate) => {

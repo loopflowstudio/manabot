@@ -1,0 +1,3 @@
+{"card":"pwar.blast_zone","published_at":"2025-07-25","ruling_hash":"3f69520b8b2c","status":"tested","summary":"If a permanent has {X} in its mana cost, X is 0 for the purpose of determining its mana value.","test":"cards::pwar::blast_zone_reads_x_as_zero_on_a_permanent"}
+{"card":"pwar.blast_zone","published_at":"2025-07-25","ruling_hash":"df5238f4d312","status":"tested","summary":"A plain token has mana value 0.","test":"cards::pwar::blast_zone_at_zero_destroys_tokens_but_no_land"}
+{"card":"pwar.blast_zone","published_at":"2025-07-25","ruling_hash":"ae0274055851","status":"tested","summary":"The {X}{X} cost pays twice the number of charge counters gained.","test":"cards::pwar::blast_zone_pays_twice_x_for_x_charge_counters"}

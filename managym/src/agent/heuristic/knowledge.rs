@@ -516,7 +516,7 @@ impl Effects {
                 }
                 | Effect::MoveCounters {
                     to: on,
-                    kind: CounterKind::PlusOnePlusOne,
+                    kind: Some(CounterKind::PlusOnePlusOne),
                     count: amount,
                     ..
                 } => {

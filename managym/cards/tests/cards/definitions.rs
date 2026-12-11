@@ -665,6 +665,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
             ]
             .into(),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                tapped: false,
                 on: EntryCopyScope::This(clause(zone)),
                 exceptions: vec![],
                 additional_counters: None,

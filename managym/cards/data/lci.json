@@ -30,6 +30,23 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nEnchant creature\nEnchanted creature loses all abilities and is a black Skeleton creature with base power and toughness 1/1. (It loses all other colors, card types, and creature types.)"
   },
   {
+    "key": "lci.echoing_deeps",
+    "scryfall_id": "244c06b3-532d-426e-8bee-ee9461d092a6",
+    "name": "Echoing Deeps",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Graveyard"], "card_type": "Land"}},
+        "tapped": true,
+        "exceptions": [{"AddSubtypes": ["Cave"]}]
+      }
+    ],
+    "text_box": "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}."
+  },
+  {
     "key": "lci.mischievous_pup",
     "scryfall_id": "7c219861-f808-456f-b551-37512764062d",
     "name": "Mischievous Pup",

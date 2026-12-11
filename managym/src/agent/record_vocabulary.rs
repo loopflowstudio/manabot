@@ -877,6 +877,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             optional: false,
         },
         EntersAsCopy {
+            tapped: false,
             on: EntryCopyScope::This(ObjectClause::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             additional_counters: Some((counter, EffectValue::Fixed(1))),

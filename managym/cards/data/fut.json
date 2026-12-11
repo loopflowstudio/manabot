@@ -68,6 +68,24 @@
     "text_box": "{T}: Add {C}.\n{T}: Add {R} or {G}. Each opponent gains 1 life."
   },
   {
+    "key": "fut.magus_of_the_moon",
+    "scryfall_id": "c06a4443-6851-4873-8fb8-2ef76c9d6d2c",
+    "name": "Magus of the Moon",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "SetsLandType",
+        "predicate": {"none_of": [{"supertype": "basic"}], "card_type": "Land"},
+        "subtype": "Mountain"
+      }
+    ],
+    "text_box": "Nonbasic lands are Mountains."
+  },
+  {
     "key": "fut.muraganda_petroglyphs",
     "scryfall_id": "4091524c-569c-4668-b18a-7f869b1169f3",
     "name": "Muraganda Petroglyphs",
