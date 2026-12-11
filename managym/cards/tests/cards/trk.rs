@@ -4872,6 +4872,9 @@ fn daniels_returns_a_creature_then_goes_under_the_library() {
     // The cost is paid before the ability resolves.
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Library));
     assert_eq!(library(&s, 0).first().copied(), Some(now(&s, card)));
+    // The opponent saw which card went there.
+    let known = s.game().known_decklist(PlayerId(1)).unwrap();
+    assert!(known.known_main.contains_key("Daniels, Temporal Agent"));
     s.assert_life(0, 20);
     settle(&mut s);
     s.assert_life(0, 22);
@@ -6688,4 +6691,76 @@ fn holo_engineer_replaces_every_token_you_create_with_an_illusion() {
     assert_eq!(size(&s, made[0]), (3, 3));
     the_next_end_step(&mut s);
     assert_eq!(named(&s, 0, "Illusion Token"), before);
+}
+
+/// Exiling a melded permanent links two creature cards to the Cube, and its
+/// controller picks one as the ability resolves.
+#[test]
+fn borg_cube_chooses_between_two_cards_it_exiled() {
+    const RATS: &str = "Graf Rats";
+    const SCAVENGERS: &str = "Midnight Scavengers";
+    let mut s = five_color_setup(&["Borg Cube", RATS, SCAVENGERS]);
+    let halves = ready(&mut s, 1, &[RATS, SCAVENGERS]);
+    let cards: Vec<_> = halves.iter().map(|&id| card_of(&s, id)).collect();
+    s.advance_to_active_step(1, StepKind::BeginningOfCombat);
+    settle_taking(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    let host = s.battlefield_permanents_named(1, "Chittering Host")[0];
+    let cube = enter_until_target(&mut s, "Borg Cube");
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    for &card in &cards {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
+
+    let cube = permanent_of(&s, now(&s, cube)).unwrap();
+    set_counters(&mut s, cube, CounterKind::Charge, 12);
+    clear_summoning_sickness(&mut s, cube);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cube);
+    aim(&mut s, &[]);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s).len(), 2);
+    let scavengers = now(&s, cards[1]);
+    select_card(&mut s, scavengers);
+    settle(&mut s);
+    assert!(permanent_of(&s, now(&s, cards[1])).is_some());
+    assert_eq!(zone_of(&s, now(&s, cards[0])), Some(ZoneType::Exile));
+}
+
+#[test]
+fn borg_cube_assimilates_though_it_has_left_the_battlefield() {
+    let mut s = five_color_setup(&["Borg Cube", "Gray Ogre"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, theirs);
+    let cube = enter_until_target(&mut s, "Borg Cube");
+    s.choose_target(Target::Permanent(theirs));
+    settle(&mut s);
+    let cube = permanent_of(&s, now(&s, cube)).unwrap();
+    set_counters(&mut s, cube, CounterKind::Charge, 12);
+    clear_summoning_sickness(&mut s, cube);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cube);
+    aim(&mut s, &[]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    destroy(&mut s, cube);
+    settle(&mut s);
+    let borg = permanent_of(&s, now(&s, card)).expect("assimilated");
+    assert_eq!(permanent(&s, borg).controller, PlayerId(0));
+}
+
+#[test]
+fn borg_cubes_second_entry_trigger_assimilates_what_the_first_exiled() {
+    let mut s = five_color_setup(&["Borg Cube", "Starfield Vocalist", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Starfield Vocalist");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, theirs);
+    enter_until_target(&mut s, "Borg Cube");
+    // The trigger put on the stack last resolves first, and exiles.
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    let borg = permanent_of(&s, now(&s, card)).expect("assimilated");
+    assert_eq!(permanent(&s, borg).controller, PlayerId(0));
+    assert_eq!(plus_ones(&s, borg), 1);
 }
