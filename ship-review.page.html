@@ -1,0 +1,386 @@
+<h1>Ship review: hosted Scene default and v0.3.4 release</h1>
+
+<p>
+  <strong>Outcome:</strong> The new 19.0M <strong>Scene</strong> default policy
+  (<code>w256l12-p6.2026-12-10@u1500-ema</code>) is <strong>live now</strong> on
+  <a href="https://policies.manabot.gg/index.json">policies.manabot.gg</a>, and
+  <a href="https://github.com/manabot-community/manabot/pull/1041">PR #1041</a>
+  prepares the final <code>0.3.x</code> paired release (<code>managym==0.3.4</code> and
+  <code>manabot==0.3.4</code>) with mirrored release notes and consolidated hosted-policy
+  docs. No Rust or Python runtime code changes in this PR—all Scene model and search
+  code already landed on <code>main</code>.
+</p>
+
+<p>
+  <strong>Status &amp; next gate:</strong>
+  PR #1041 (head <code>1a76d91335</code>, Task <code>fe4916</code> under parent
+  <a href="https://linear.app/loopflow/issue/MTG-700/bring-scene-to-ecosystem-parity-mlx-search-history-academy">MTG-700</a>)
+  is open with CI and <code>Release packages</code> currently running. After PR #1041 merges,
+  tag the merged <code>main</code> commit <code>v0.3.4</code> to publish both wheels to PyPI
+  and cut the GitHub Release before opening <code>0.4.0</code> breaking removals.
+</p>
+
+<p>
+  <em>Terms used below:</em>
+  <strong>Scene</strong> is the structured board-object and card-rules-program model family
+  replacing the legacy flat <strong>v11</strong> layout;
+  <strong>SwiGLU</strong> is the gated feedforward block in the Transformer backbone;
+  <strong>EMA</strong> is exponential moving average checkpoint weights;
+  <strong>TLA</strong> is the <em>Avatar: The Last Airbender</em> Limited draft format;
+  <strong>native-v4</strong> is the held-out reference benchmark opponent;
+  <strong>R2</strong> is Cloudflare object storage serving <code>policies.manabot.gg</code>;
+  <strong>OIDC</strong> is OpenID Connect trusted publishing from GitHub Actions to PyPI.
+</p>
+
+<h2>What changes for the person</h2>
+
+<p>
+  Anyone running <code>managym play</code> with <code>manabot&gt;=0.3.3</code> now automatically
+  downloads and plays against the 19.0M SwiGLU Scene champion
+  (<strong>75.31% ± 1.60%</strong> vs. <code>native-v4</code> on 160 held-out TLA deals;
+  <strong>51.6%</strong> head-to-head vs. the 41.4M <code>w384l12-p6</code> model) instead of
+  the 5.4 MiB v11 checkpoint. On <code>manabot&gt;=0.3.4</code>, players can also run neural
+  lookahead search over the hosted Scene default by passing <code>--decklists open</code>.
+</p>
+
+<pre><code># Default raw play (manabot&gt;=0.3.3, closed decklists, auto-downloads 73.0 MiB checkpoint):
+managym play
+
+# Neural search over the hosted Scene default (manabot&gt;=0.3.4):
+managym play --opponent manabot --decklists open --search '{"rollouts":64,"depth":12}'
+
+# Escape hatch to the prior 5.4 MiB v11 checkpoint (works on any 0.3.x):
+managym play --opponent tla-trophies-tau-x2-1000</code></pre>
+
+<h3>Measured end-to-end behavior by release and backend</h3>
+
+<p>
+  Verified against live production <code>https://policies.manabot.gg/index.json</code>
+  (and earlier against <code>staging/index.json</code> before promotion; receipts in
+  <code>.lf/scratch/scene-policy/verification.md</code>):
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Client &amp; mode</th>
+      <th>Backend / precision</th>
+      <th>Cold opening</th>
+      <th>Total run / peak RSS</th>
+      <th>Result</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>0.3.4</code> checkout — default raw play (live prod)</td>
+      <td>MLX / <code>bf16</code></td>
+      <td>6.75 s</td>
+      <td>7.93 s · 1.00 GiB</td>
+      <td>16 human cmds, 32 bot moves, SHA verified, <code>supports_search: true</code></td>
+    </tr>
+    <tr>
+      <td><code>0.3.4</code> checkout — default raw play (live prod)</td>
+      <td>Torch CPU / <code>float32</code></td>
+      <td>7.62 s</td>
+      <td>9.16 s · 1.15 GiB</td>
+      <td>16 human cmds, 32 bot moves, SHA verified, <code>supports_search: true</code></td>
+    </tr>
+    <tr>
+      <td><code>0.3.4</code> checkout — hosted search (64 rollouts, depth 12)</td>
+      <td>MLX / <code>bf16</code></td>
+      <td>3.17 s (warm)</td>
+      <td>5.13 s · 0.99 GiB</td>
+      <td>6 human cmds, 16 searched bot moves (5 hit 64 rollouts @ depth 12)</td>
+    </tr>
+    <tr>
+      <td><code>0.3.4</code> checkout — hosted search (64 rollouts, depth 12)</td>
+      <td>Torch CPU / <code>float32</code></td>
+      <td>6.16 s (warm)</td>
+      <td>19.56 s · 1.26 GiB</td>
+      <td>6 human cmds, 16 searched bot moves (5 hit 64 rollouts @ depth 12)</td>
+    </tr>
+    <tr>
+      <td>PyPI <code>0.3.3</code> wheel — default raw play (staged)</td>
+      <td>MLX / <code>bf16</code></td>
+      <td>20.19 s</td>
+      <td>21.18 s · 1.01 GiB</td>
+      <td>16 human cmds, 32 bot moves; warm catalog marks search unavailable</td>
+    </tr>
+    <tr>
+      <td>PyPI <code>0.3.3</code> wheel — default raw play (staged)</td>
+      <td>Torch CPU / <code>float32</code></td>
+      <td>17.52 s</td>
+      <td>—</td>
+      <td>16 human cmds, 32 bot moves; warm catalog marks search unavailable</td>
+    </tr>
+    <tr>
+      <td>PyPI <code>0.3.0</code>–<code>0.3.2</code> — default launch (staged)</td>
+      <td>Torch CPU</td>
+      <td>20.42 s (<code>0.3.2</code>)</td>
+      <td>Exits cold → 1.73 s warm</td>
+      <td><strong>Cold launch fails</strong> (<code>setup.invalid</code> after 73 MiB download); next launch plays Heuristic; explicit v11 id works</td>
+    </tr>
+    <tr>
+      <td><code>0.3.4</code> checkout — <code>--opponent search-64</code></td>
+      <td>Native Rust (no checkpoint)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>6 human cmds, 10 scored bot moves on both devices; downloads nothing</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Real output from live production verification (<code>production-mlx-default.log</code>) and the <code>0.3.2</code> cold-cache error (<code>wheel-0.3.2-older-first.log</code>):</p>
+
+<pre><code data-no-check># 0.3.4 checkout against live production index (MLX, fresh cache):
+ACADEMY_PLAY_READY {"open": "http://127.0.0.1:61917/?launch=7c10bb10b89599f8516f3930e53f1cc8", ...}
+{"opponent_moves": 32, "mirror_moves": 0, "native_search_moves": 0, "full_search_moves": null}
+verified 2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8 (76535328 bytes)
+
+# Installed 0.3.2 on first default launch (downloads 73 MiB, exits; next launch falls back to Heuristic):
+ACADEMY_PLAY_ERROR {"code": "setup.invalid", "message": "sha256/2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8 cannot play here: Scene architecture receipt differs from its model configuration"}</code></pre>
+
+<p>
+  <strong>Engine Budget note:</strong> The only files touched under <code>managym/</code> are
+  version metadata (<code>managym/Cargo.toml</code>, <code>managym/Cargo.lock</code>,
+  <code>managym/pyproject.toml</code>)—zero Rust or Python engine code changes.
+  <code>CI / Engine Budget</code> and <code>Release packages</code> are currently queued/running
+  on PR #1041 (<code>1a76d91335</code>) and deferred to CI.
+</p>
+
+<h2>How it works</h2>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="surface">
+      <lf-node key="r2" title="policies.manabot.gg (R2)">Live blob + index.json</lf-node>
+      <lf-node key="pr" title="PR #1041 &amp; v0.3.4 release">Versions, notes, docs</lf-node>
+      <lf-node key="clients" title="Installed 0.3.x clients">Discovery, cache, fallback</lf-node>
+      <lf-lens key="flow" label="Publish → Clients">
+        <lf-tier label="Published artifacts">r2 pr</lf-tier>
+        <lf-tier label="Runtime consumers">clients</lf-tier>
+      </lf-lens>
+      <lf-edge from="r2" to="clients"/>
+      <lf-edge from="pr" to="clients"/>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="surface:r2">
+      <h3>Live R2 objects on <code>policies.manabot.gg</code></h3>
+      <p>
+        Origin bucket: <code>s3://manabot-policies/</code> in Doppler <code>manabot/prd</code>.
+        Promoted after staged verification passed; <code>staging/index.json</code> is deleted (HTTP 404).
+        Rollback snapshot saved at <code>.lf/scratch/scene-policy/index.prev.json</code>
+        (SHA-256 <code data-no-check>1eda8ffa68cd6e854c608f1bf9fc9048e7e4eb5e3a2854d2eb6b64ef89470c1b</code>).
+      </p>
+      <table>
+        <thead>
+          <tr><th>Object</th><th>Size</th><th>SHA-256 / ETag</th><th>Cache-Control</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code data-no-check>sha256/2bd2fafe….safetensors</code> (new Scene default)</td>
+            <td>76,535,328 B (73.0 MiB)</td>
+            <td><code data-no-check>2bd2fafef222673338866102e8dec5069a5a0ac73143a4226706f8399f75d5c8</code></td>
+            <td><code>public, max-age=31536000, immutable</code></td>
+          </tr>
+          <tr>
+            <td><code>index.json</code> (schema v1, live production)</td>
+            <td>2,360 B</td>
+            <td>SHA <code data-no-check>38620330…6756</code> · ETag <code data-no-check>9a0be825b1e25524cc5ef05d138092ce</code></td>
+            <td><code>public, max-age=300</code></td>
+          </tr>
+          <tr>
+            <td><code data-no-check>sha256/e99899b9….safetensors</code> (retained v11)</td>
+            <td>5,671,666 B (5.4 MiB)</td>
+            <td><code data-no-check>e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd</code></td>
+            <td>Unchanged (Last-Modified 2026-12-06)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section data-panel="surface:pr">
+      <h3>PR #1041 metadata &amp; documentation diff</h3>
+      <p>
+        Five commits on <code>jack-heart/fe4916-publish-scene-default</code> (10 files, +85 / −46):
+        <code>0.3.3 → 0.3.4</code> across Python/Rust manifests and lockfiles, mirrored release notes,
+        and consolidated hosted-policy &amp; precision guidance. Full reading order is in
+        <code>.lf/scratch/tour.yaml</code> (fresh at <code>1a76d91335</code>).
+      </p>
+    </section>
+
+    <section data-panel="surface:clients">
+      <h3>How installed <code>0.3.x</code> clients resolve the default</h3>
+      <p>
+        <code>HostedPolicy.describe()</code> assigns alias <code>manabot</code> to
+        <code>default_policy</code> and assumes <code>available=True</code> /
+        <code>supports_search=True</code> until the checkpoint blob exists on disk.
+        Once downloaded, <code>inspect_checkpoint()</code> checks compatibility; if refused
+        (as on <code>0.3.0</code>–<code>0.3.2</code>), <code>default_opponent_id()</code> skips it
+        and falls back to <code>heuristic</code> on every later launch.
+      </p>
+    </section>
+  </div>
+</div>
+
+<h3>Release notes &amp; compatibility contract</h3>
+
+<lf-diff path="release/v0.3.4/NOTES.md" lines="1-19">
+  <lf-note line="13">Mirrored verbatim into <code>RELEASE_NOTES.md</code>. Names the exact hosted Scene id, benchmark score, and minimum version (<code>&gt;=0.3.3</code>) for raw play.</lf-note>
+  <lf-note line="14">Explicitly documents the observed <code>0.3.0</code>–<code>0.3.2</code> cold-launch error, warm Heuristic fallback, and the <code>--opponent tla-trophies-tau-x2-1000</code> escape hatch.</lf-note>
+  <lf-note line="15">Keeps explicit <code>--decklists open</code> for neural search (requires <code>manabot&gt;=0.3.4</code>).</lf-note>
+</lf-diff>
+
+<h3>Consolidated CLI, cache, and precision documentation</h3>
+
+<lf-diff path="docs/academy.md" lines="2529-2567">
+  <lf-note line="2538">Verified live against production on both MLX (<code>bf16</code>) and Torch CPU (<code>float32</code>).</lf-note>
+  <lf-note line="2555">Clarifies that <code>managym opponents --json</code> only reports true checkpoint compatibility and search support <em>after</em> the first download populates <code>~/.cache/manabot/sha256/</code>.</lf-note>
+</lf-diff>
+
+<lf-diff path="manabot/README.md" lines="401-415">
+  <lf-note line="408">Single source of truth for backend/precision defaults; <code>docs/academy.md</code> links here instead of duplicating divergent prose.</lf-note>
+</lf-diff>
+
+<h3>Paired version pins</h3>
+
+<lf-diff path="pyproject.toml" lines="4-17">
+  <lf-note line="14">Pins <code>manabot==0.3.4</code> tightly to <code>managym==0.3.4</code> (plus <code>managym[academy]==0.3.4</code> on line 40 and Rust workspace <code>0.3.4</code> in <code>managym/Cargo.toml</code>).</lf-note>
+</lf-diff>
+
+<h3>Existing runtime code that governs cold-cache discovery &amp; fallback</h3>
+
+<p>Unchanged on <code>main</code>, shown because it drives the <code>0.3.0</code>–<code>0.3.2</code> behavior and outside finding <code>f1</code>:</p>
+
+<lf-file path="manabot/sim/policy_provider.py" lines="544-575"></lf-file>
+<lf-file path="managym/academy/opponent.py" lines="150-164"></lf-file>
+
+<h2>Trade-offs &amp; security</h2>
+
+<h3>Settled defaults &amp; choices made during the run</h3>
+<ul>
+  <li>
+    <strong>Staged verification before production flip:</strong>
+    Concept review caught that flipping production <code>index.json</code> before testing
+    <code>0.3.3</code> risked breaking installed users. The run uploaded the immutable blob first,
+    verified checkout + PyPI <code>0.3.3</code> + <code>0.3.0</code>–<code>0.3.2</code> against
+    <code>staging/index.json</code>, and only then promoted production and deleted staging.
+  </li>
+  <li>
+    <strong>Accepted <code>0.3.0</code>–<code>0.3.2</code> default-flip degradation:</strong>
+    Instead of freezing <code>index.json</code> on v11 forever and minting a new catalog URL for
+    <code>0.3.4</code> (which would deny <code>0.3.3</code> users the Scene default), the run
+    promoted Scene to <code>default_policy</code> and documented the one-time cold failure +
+    <code>--opponent tla-trophies-tau-x2-1000</code> escape hatch in <code>release/v0.3.4/NOTES.md</code>.
+    Reversible by re-uploading <code>index.prev.json</code> before tagging <code>v0.3.4</code> (Question 1).
+  </li>
+  <li>
+    <strong>Catalog metadata fields (all reversible via <code>index.json</code>):</strong>
+    <code>name: "Manabot · w256l12-p6.2026-12-10@u1500-ema"</code>,
+    <code>"policy_input": "scene"</code> (mirroring checkpoint metadata rather than v11's
+    <code>policy_input_version</code>), and
+    <code>trained_settings: {"decklists:closed": 393086, "skip_trivial:true": 393086}</code>.
+  </li>
+  <li>
+    <strong>Kept explicit <code>--decklists open</code> and zero removals in <code>0.3.4</code>:</strong>
+    Default player information remains closed decklists; all <code># compatibility: remove in 0.4.0</code>
+    shims and the hosted v11 checkpoint remain intact until <code>0.4.0</code>.
+  </li>
+</ul>
+
+<h3>Security &amp; architecture review</h3>
+<ul>
+  <li>
+    <strong>Security:</strong> Read-only <code>loopflow/prd</code> R2 credentials fetched the source
+    artifact; <code>manabot/prd</code> R2 credentials uploaded to <code>manabot-policies</code>;
+    no secrets were written to files, logs, or PR bodies. PyPI publication uses GitHub Actions
+    OIDC trusted publishing. Every client download verifies exact byte size and SHA-256 before
+    caching. No new auth surface or parser is added, so <code>lf security-review</code> is
+    <strong>not required</strong>.
+  </li>
+  <li>
+    <strong>Architecture cadence:</strong> This release closes the <code>0.3.x</code> series and
+    Phase B of <code>MTG-700</code> (Scene-only cutover). Before opening <code>0.4.0</code>
+    breaking removals and any hosted catalog compatibility schema (<code>f1</code>), running
+    <code>lf run MTG-700 arch-review</code> or <code>lf arch-map</code> on the <code>0.4.0</code>
+    cut is recommended.
+  </li>
+</ul>
+
+<h2>Outside findings</h2>
+
+<lf-component name="decision" id="f1" title="Declare client compatibility in policies.manabot.gg/index.json before 0.4.0" recommendation="File Task">
+  <p>
+    <strong>Issue:</strong> <code>default_policy</code> is one pointer for every release ever
+    shipped, and <code>HostedPolicy.describe()</code> only detects incompatibility after downloading
+    the full 73 MiB checkpoint. The next incompatible model or input change (likely <code>0.4.0</code>)
+    will repeat the <code>0.3.0</code>–<code>0.3.2</code> failure mode for installed <code>0.3.3</code>/<code>0.3.4</code> clients.
+  </p>
+  <p>
+    <strong>Practical cost &amp; effect:</strong> ~50 lines + test, plus one durable wire decision
+    (entry-level client requirement checked pre-download vs. versioned catalog URL). Not needed to
+    ship <code>0.3.4</code>, but filing now ensures it lands before <code>0.4.0</code> publishes a new default.
+  </p>
+  <button data-lf='{"kind":"task.create","title":"Declare client compatibility in hosted policy catalog before 0.4.0"}'>File Task for catalog compatibility</button>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Delete stale manabot-policies R2 bucket in loopflow/prd" recommendation="File Task">
+  <p>
+    <strong>Issue:</strong> A stale <code>manabot-policies</code> bucket (last touched
+    <code>2026-11-25</code>) still exists in Doppler <code>loopflow/prd</code> alongside the live
+    origin bucket of the same name in <code>manabot/prd</code>. It already required an extra probe
+    during kickoff to avoid uploading to the wrong account.
+  </p>
+  <p>
+    <strong>Practical cost &amp; effect:</strong> Minutes of operator work, but destructive R2
+    deletion requires explicit human sign-off. Leaving it costs only future operator confusion.
+  </p>
+  <button data-lf='{"kind":"task.create","title":"Delete stale manabot-policies R2 bucket in loopflow/prd"}'>File Task for stale bucket cleanup</button>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Single-buffer 73 MiB resp.read() and per-load SHA-256 re-hash" recommendation="Drop">
+  <p>
+    <strong>Observation:</strong> <code>_ensure_hosted_artifact</code> reads the 73 MiB blob in one
+    <code>resp.read()</code> call (60 s per-socket-op timeout) and re-hashes the cached file on
+    <code>admit</code>/<code>load</code>.
+  </p>
+  <p>
+    <strong>Practical cost &amp; effect:</strong> Measured live cold opening was 6.75 s (MLX) and
+    7.62 s (Torch CPU) at ~1.0–1.2 GiB peak RSS; warm search opening was 3.17 s (MLX) / 6.16 s (CPU).
+    No user-facing pain at 73 MiB—only worth streaming/caching hashes if hosted checkpoints grow
+    past ~250 MiB.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Hand-built index.json publishing without a CLI script" recommendation="Drop">
+  <p>
+    <strong>Observation:</strong> Catalog updates are assembled and uploaded manually via AWS CLI.
+  </p>
+  <p>
+    <strong>Practical cost &amp; effect:</strong> Two publishes in three weeks do not yet justify
+    maintaining a separate script. If <code>f1</code> lands catalog compatibility fields, bundle a
+    small publisher helper with that Task.
+  </p>
+</lf-component>
+
+<h2>Open questions</h2>
+
+<div data-choice="q1" data-label="1. 0.3.0–0.3.2 default-flip behavior">
+  <p><strong>1.</strong> Confirm accepting the <code>0.3.0</code>–<code>0.3.2</code> behavior (one failed cold launch after 73 MiB download, then Heuristic fallback, documented in <code>release/v0.3.4/NOTES.md</code> with <code>--opponent tla-trophies-tau-x2-1000</code>) before tagging <code>v0.3.4</code>?</p>
+  <button data-value="1a">1a. Keep promoted Scene default &amp; documented notes (recommended; already live on policies.manabot.gg)</button>
+  <button data-value="1b">1b. Roll back index.json to index.prev.json and move Scene default to a new catalog URL in 0.3.4 (denies 0.3.3 users the Scene default)</button>
+</div>
+
+<div data-choice="q2" data-label="2. Catalog client compatibility before 0.4.0">
+  <p><strong>2.</strong> File a Task for hosted catalog client-compatibility metadata (<code>f1</code>) before <code>0.4.0</code>?</p>
+  <button data-value="2a">2a. File Task (recommended; ~50 lines + test, prevents repeat failure on 0.4.0 cutover)</button>
+  <button data-value="2b">2b. Drop for now / revisit during 0.4.0</button>
+</div>
+
+<div data-choice="q3" data-label="3. Stale loopflow/prd R2 bucket">
+  <p><strong>3.</strong> File a Task to delete the stale <code>loopflow/prd</code> <code>manabot-policies</code> R2 bucket (<code>f2</code>)?</p>
+  <button data-value="3a">3a. File Task for human-approved bucket deletion (recommended)</button>
+  <button data-value="3b">3b. Leave untouched</button>
+</div>

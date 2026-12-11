@@ -9,7 +9,7 @@ Before this, the hosted policy and the release metadata disagreed: the README, r
 ## What changes
 
 - **Version bump to 0.3.4.** `managym` and `manabot` move to `0.3.4` in `pyproject.toml`, `Cargo.toml`, `Cargo.lock`, and `uv.lock`. `manabot==0.3.4` pins the matching `managym==0.3.4`.
-- **Release notes.** `RELEASE_NOTES.md` is now the v0.3.4 draft, and `release/v0.3.4/NOTES.md` is added as the staged copy. The notes cover the hosted default policy `w256l12-p6.2026-12-10@u1500-ema` (19.0M SwiGLU Scene, 75.31% ± 1.60% vs. `native-v4` on 160 held-out TLA deals), search support, and the v11 deprecation path.
+- **Release notes.** `RELEASE_NOTES.md` is now the v0.3.4 draft, and `release/v0.3.4/NOTES.md` is added as the staged copy. The notes cover the hosted default policy `w256l12-p6.2026-12-10@u1500-ema` (19.0M Scene, 75.31% ± 1.60% vs. `native-v4` on 160 held-out TLA deals), search support, and the v11 deprecation path.
 - **Hosted policy guidance.** `docs/academy.md` now says `managym play` uses the hosted TLA policy with closed decklists by default, and that `--decklists open` is needed to search it on `manabot>=0.3.4`. It also documents the catalog cache (five minutes), the SHA-256 verified 73 MiB download, `MANABOT_CACHE_DIR`, `ACADEMY_POLICIES_URL`, and the Heuristic fallback when no compatible policy is available.
 - **Backend precision defaults.** `manabot/README.md` and the Academy doc now describe one rule set: float32 on CPU and CUDA for the Scene default, bf16 on MLX at width 160 and above, float32 below that, and v11 CUDA bf16 at width 160 and above when head width is a multiple of eight. `MANABOT_EVAL_DEVICE` still selects the device.
 - **Top-level README** now names `0.3.4` as the release.
