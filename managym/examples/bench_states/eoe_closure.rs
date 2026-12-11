@@ -56,7 +56,7 @@ pub(super) const STATES: &[State] = &[
     State::sized(
         "eoe-ravine-attack",
         "Raging Ravine activated N times, so its attack puts N triggers on the stack",
-        &[2, 4, 8],
+        &[2, 4, 8, 16],
     ),
     State::new(
         "eoe-nesting-grounds",
@@ -208,7 +208,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     let pool = match recipe.state.as_str() {
         "eoe-silence-hand" => "1".into(),
         "eoe-magus-lands" => format!("{n}"),
-        "eoe-ravine-attack" => "RRGG".repeat(n),
+        "eoe-ravine-attack" => "RRRG".repeat(n),
         "eoe-nesting-grounds" => "1".into(),
         "eoe-blast-zone" => "3".into(),
         "eoe-sands-return" => format!("{}", 2 * n + 4),
@@ -316,7 +316,9 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 let index = first_action(&mut env, "attack").unwrap();
                 env.step(index as i64).unwrap();
             }
-            let env = advance_to(env, ActionSpaceKind::Priority);
+            let mut env = advance_to(env, ActionSpaceKind::Priority);
+            let state = &env.fixture_game_mut().state;
+            assert_eq!(state.stack_objects.len(), n, "one trigger per activation");
             points.push(("triggers".into(), env));
         }
         "eoe-nesting-grounds" => {
