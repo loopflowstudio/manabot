@@ -3745,8 +3745,9 @@ impl Game {
         Ok(())
     }
 
-    /// Ward (CR 702.21) — each targeted permanent or player sees, once, the spell or
-    /// ability that targeted it as that object is put on the stack.
+    /// Each targeted permanent, player, or spell sees, once, the spell or
+    /// ability that targeted it as that object is put on the stack (ward,
+    /// CR 702.21).
     pub(crate) fn emit_targeted(
         &mut self,
         targets: &[Target],
@@ -3766,6 +3767,11 @@ impl Game {
                 }),
                 Target::Player(player) => self.emit(GameEvent::PlayerTargeted {
                     player,
+                    by,
+                    by_controller,
+                }),
+                Target::StackSpell(spell) => self.emit(GameEvent::SpellTargeted {
+                    spell,
                     by,
                     by_controller,
                 }),

@@ -238,9 +238,16 @@ fn walk_values(
                         }
                         continue;
                     }
-                    "with_counter" if parent == "Move" => {
+                    "with_counters" if parent == "Move" => {
                         // EntryCounters serializes a computed count as (kind, count).
-                        (field.get(1).and_then(value_needs), "/1")
+                        for (index, entry) in field.as_array().into_iter().flatten().enumerate() {
+                            if let Some(needs) = entry.get(1).and_then(value_needs) {
+                                if !needs.fits(bindings) {
+                                    found.push(format!("{child}/{index}/1"));
+                                }
+                            }
+                        }
+                        continue;
                     }
                     _ => (None, ""),
                 };
@@ -1847,7 +1854,7 @@ fn value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_point
         misplaced_value_reads(&definition),
         [
             "/spell_effects/0/GainLife/amount",
-            "/spell_effects/1/Move/with_counter/1",
+            "/spell_effects/1/Move/with_counters/0/1",
             "/statics/0/CostModification/change/Reduce/amount/Generic",
             "/statics/1/Continuous/modifications/0/ModifyPt/toughness",
         ],

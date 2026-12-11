@@ -1139,6 +1139,14 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_target(*by);
             }
             GameEvent::PlayerTargeted { by, .. } => self.mark_target(*by),
+            GameEvent::SpellTargeted {
+                spell,
+                by,
+                by_controller: _,
+            } => {
+                self.mark_target(Target::StackSpell(*spell));
+                self.mark_target(*by);
+            }
             GameEvent::AttackersDeclared {
                 player: _,
                 attackers,
@@ -1469,6 +1477,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_revealed: _,
             selected_library_top: _,
             heads: _,
+            counters_put: _,
             counters_put_on: _,
             iterating_colors: _,
             chosen,

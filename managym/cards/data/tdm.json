@@ -3296,6 +3296,56 @@
     "text_box": "Put a +1/+1 counter on target creature you control, then it deals damage equal to its power to target creature an opponent controls."
   },
   {
+    "key": "tdm.kotis_the_fangkeeper",
+    "scryfall_id": "d3736f17-f80b-4b2c-b919-2c963bc14682",
+    "name": "Kotis, the Fangkeeper",
+    "mana_cost": "{1}{U}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "LibraryTopOf",
+                "player": "TriggeringPlayer",
+                "count": "TriggeringAmount"
+              },
+              "to": "Exile"
+            },
+            {
+              "effect": "MayCast",
+              "from": {"Objects": "Moved"},
+              "mana_value": {
+                "Below": {
+                  "value": "Arithmetic",
+                  "op": "Add",
+                  "left": "TriggeringAmount",
+                  "right": 1
+                }
+              },
+              "any_number": true,
+              "cost": "WithoutPayingManaCost"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Indestructible\nWhenever Kotis deals combat damage to a player, exile the top X cards of their library, where X is the amount of damage dealt. You may cast any number of spells with mana value X or less from among them without paying their mana costs."
+  },
+  {
     "key": "tdm.krotiq_nestguard",
     "scryfall_id": "a5d0a9fb-1068-478d-a78c-6fd77cc313f0",
     "name": "Krotiq Nestguard",
@@ -4082,6 +4132,34 @@
       }
     },
     "text_box": "Choose one or both —\n• Overwhelming Surge deals 3 damage to target creature.\n• Destroy target noncreature artifact."
+  },
+  {
+    "key": "tdm.perennation",
+    "scryfall_id": "5596f0c7-8007-4136-bab0-58a9cd852a6e",
+    "name": "Perennation",
+    "mana_cost": "{3}{W}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "to": "Battlefield",
+        "with_counters": [{"kind": "hexproof"}, {"kind": "indestructible"}]
+      }
+    ],
+    "text_box": "Return target permanent card from your graveyard to the battlefield with a hexproof counter and an indestructible counter on it."
   },
   {
     "key": "tdm.piercing_exhale",
@@ -5481,6 +5559,67 @@
     "text_box": "Choose one —\n• Exile the top two cards of your library. Until the end of your next turn, you may play those cards.\n• Up to two target creatures each get +2/+1 until end of turn."
   },
   {
+    "key": "tdm.severance_priest",
+    "scryfall_id": "585ccfa2-24e3-47aa-b244-31e29b216058",
+    "name": "Severance Priest",
+    "mana_cost": "{W}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Djinn", "Cleric"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "Reveal",
+              "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+            },
+            {
+              "effect": "SelectCards",
+              "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"OwnerOf": "ExiledWithSource"},
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.spirit_x_w",
+                  "count": 1,
+                  "base_pt": [
+                    {"value": "Property", "of": "ExiledWithSource", "property": "ManaValue"},
+                    {"value": "Property", "of": "ExiledWithSource", "property": "ManaValue"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhen this creature enters, target opponent reveals their hand. You may choose a nonland card from it. If you do, exile that card.\nWhen this creature leaves the battlefield, the exiled card's owner creates an X/X white Spirit creature token, where X is the mana value of the exiled card."
+  },
+  {
     "key": "tdm.shock_brigade",
     "scryfall_id": "66940466-8e9d-4a85-bfb0-e92189b7a121",
     "name": "Shock Brigade",
@@ -6369,6 +6508,38 @@
     "text_box": "{T}: Add {R}.\n{2}{R}, {T}, Sacrifice this creature: It deals 6 damage to target creature with flying."
   },
   {
+    "key": "tdm.surrak_elusive_hunter",
+    "scryfall_id": "dc80d937-a166-42e7-a7b3-56150e11d27e",
+    "name": "Surrak, Elusive Hunter",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "by": "Opponent",
+            "spells": true
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nTrample\nWhenever a creature you control or a creature spell you control becomes the target of a spell or ability an opponent controls, draw a card."
+  },
+  {
     "key": "tdm.synchronized_charge",
     "scryfall_id": "1f721f8d-fd2f-480b-8645-4bf6ce38dde9",
     "name": "Synchronized Charge",
@@ -6440,7 +6611,7 @@
               "effect": "Move",
               "what": "Triggering",
               "to": "Exile",
-              "with_counter": {"kind": "time", "count": 4}
+              "with_counters": [{"kind": "time", "count": 4}]
             },
             {
               "effect": "ApplyContinuous",
@@ -6642,6 +6813,44 @@
     ],
     "statics": [{"static": "SpellsHaveAssist", "assist": "Delve"}],
     "text_box": "Flying, lifelink\nSpells you cast have delve. (Each card you exile from your graveyard while casting those spells pays for {1}.)\nWhenever you cast a spell, you lose life equal to its mana value."
+  },
+  {
+    "key": "tdm.the_sibsig_ceremony",
+    "scryfall_id": "5a9f2a62-1c61-4d2e-86d9-18cd84c31748",
+    "name": "The Sibsig Ceremony",
+    "mana_cost": "{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              }
+            }
+          },
+          "program": [
+            {"effect": "Destroy", "what": "Triggering"},
+            {"effect": "CreateToken", "token": "token.zombie_druid_2_2_b", "count": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "predicate": {"card_type": "Creature"}, "origin": "Any"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Creature spells you cast cost {2} less to cast.\nWhenever a creature you control enters, if you cast it, destroy that creature, then create a 2/2 black Zombie Druid creature token."
   },
   {
     "key": "tdm.thunder_of_unity",

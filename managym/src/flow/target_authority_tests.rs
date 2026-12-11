@@ -1768,7 +1768,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             transformed: false,
             attacking: false,
             under: Some(EntersUnder::Owner),
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,

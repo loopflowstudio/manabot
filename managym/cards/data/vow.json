@@ -4692,7 +4692,7 @@
               "effect": "Move",
               "what": "Triggering",
               "to": "Exile",
-              "with_counter": {"kind": "croak"}
+              "with_counters": [{"kind": "croak"}]
             }
           ]
         }
@@ -10292,7 +10292,7 @@
                   "to": "Battlefield",
                   "tapped": true,
                   "under": "Owner",
-                  "with_counter": {"kind": "plus_one_plus_one"}
+                  "with_counters": [{"kind": "plus_one_plus_one"}]
                 }
               ]
             }

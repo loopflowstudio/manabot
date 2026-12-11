@@ -7910,3 +7910,179 @@ fn call_the_spirit_dragons_skips_a_color_without_a_dragon() {
     assert_eq!(counters(&s, tyrant), 1);
     assert!(!s.game().is_game_over());
 }
+
+fn library_size(s: &Scenario, player: usize) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(player))
+        .len()
+}
+
+fn surrak_board() -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[
+        "Surrak, Elusive Hunter",
+        "Gray Ogre",
+        "Counterspell",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let surrak = s.force_permanent_on_battlefield(0, "Surrak, Elusive Hunter");
+    (s, surrak)
+}
+
+#[test]
+fn surrak_draws_when_an_opponent_targets_your_creature_spell() {
+    let (mut s, _) = surrak_board();
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    let ogre = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    let before = library_size(&s, 0);
+    resolve_top(&mut s);
+    assert_eq!(library_size(&s, 0), before - 1);
+    settle(&mut s);
+    assert_eq!(library_size(&s, 0), before - 1);
+}
+
+#[test]
+fn surrak_draws_for_an_opponents_target_on_your_creature_only() {
+    for opponent in [true, false] {
+        let (mut s, surrak) = surrak_board();
+        let caster = usize::from(opponent);
+        if opponent {
+            s.pass_priority();
+        }
+        let spell = force_new_card_in_hand(&mut s, caster, "Lightning Bolt");
+        let before = library_size(&s, 0);
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(surrak)));
+        settle(&mut s);
+        assert_eq!(
+            library_size(&s, 0),
+            before - usize::from(opponent),
+            "opponent={opponent}"
+        );
+    }
+}
+
+#[test]
+fn sibsig_ceremony_replaces_only_a_creature_you_cast() {
+    let mut s =
+        five_color_unfunded_setup(&["The Sibsig Ceremony", "Gray Ogre", "Kotis, the Fangkeeper"]);
+    s.force_permanent_on_battlefield(0, "The Sibsig Ceremony");
+    let zombies = |s: &Scenario| {
+        s.battlefield_permanents_named(0, "Zombie Druid Token")
+            .len()
+    };
+
+    // Put onto the battlefield without being cast.
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(zombies(&s), 0);
+
+    // {2}{R} costs {R}.
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(zombies(&s), 1);
+
+    // An indestructible creature survives; the token is still created.
+    s.set_player_mana_pool(0, "UUBBGG");
+    let kotis = force_new_card_in_hand(&mut s, 0, "Kotis, the Fangkeeper");
+    cast_card(&mut s, kotis);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Kotis, the Fangkeeper")
+            .len(),
+        1
+    );
+    assert_eq!(zombies(&s), 2);
+}
+
+#[test]
+fn perennation_returns_a_permanent_with_both_counters() {
+    let mut s = five_color_setup(&["Perennation", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let instant = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = now(&s, ogre);
+    let instant = now(&s, instant);
+    let spell = force_new_card_in_hand(&mut s, 0, "Perennation");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(!offered_targets(&s).contains(&Target::GraveyardCard(instant)));
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    }
+    settle(&mut s);
+    let [returned] = s.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+        panic!("Gray Ogre did not return");
+    };
+    assert_eq!(counters_of(&s, returned, CounterKind::Hexproof), 1);
+    assert_eq!(counters_of(&s, returned, CounterKind::Indestructible), 1);
+    assert!(keywords(&s, returned).has(Keyword::Hexproof));
+    assert!(keywords(&s, returned).has(Keyword::Indestructible));
+}
+
+#[test]
+fn severance_priest_gives_the_exiled_cards_owner_a_spirit() {
+    for take in [true, false] {
+        let mut s = five_color_setup(&["Severance Priest", "Gray Ogre"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Severance Priest");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        resolve_top(&mut s);
+        assert_eq!(offered_cards(&s), vec![ogre]);
+        if take {
+            select_card(&mut s, ogre);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).contains(&ogre), !take);
+        let [priest] = s.battlefield_permanents_named(0, "Severance Priest")[..] else {
+            panic!("Severance Priest did not resolve");
+        };
+        let priest = card_of(&s, priest);
+        move_card(&mut s, priest, ZoneType::Graveyard);
+        stack_triggers(&mut s);
+        settle(&mut s);
+        assert_eq!(spirits(&s, 0), vec![]);
+        assert_eq!(spirits(&s, 1), if take { vec![(3, 3)] } else { vec![] });
+    }
+}
+
+#[test]
+fn kotis_casts_cards_of_mana_value_up_to_the_damage_dealt() {
+    let mut s = five_color_setup(&["Kotis, the Fangkeeper", "Runeclaw Bear", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let kotis = s.force_permanent_on_battlefield(0, "Kotis, the Fangkeeper");
+    clear_summoning_sickness(&mut s, kotis);
+    let pinned = pin_library_top(&mut s, 1, &["Runeclaw Bear", "Gray Ogre"]);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, kotis);
+    // Pass until the damage trigger resolves and offers its casts.
+    for _ in 0..10 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    // Mana value 2 is within X = 2; mana value 3 is not.
+    let [bear, ogre] = [now(&s, pinned[0]), now(&s, pinned[1])];
+    assert_eq!(offered_cards(&s), vec![bear]);
+    select_card(&mut s, bear);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}

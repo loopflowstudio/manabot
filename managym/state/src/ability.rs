@@ -91,6 +91,7 @@ impl Ability {
                 spell: None,
                 players: false,
                 abilities_only: false,
+                spells: false,
             },
             program: vec![Effect::CounterUnlessPays {
                 what: ObjectSelector::Triggering,
@@ -740,6 +741,10 @@ pub enum TriggerCondition {
         /// Only an ability on the stack matches, never a spell.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         abilities_only: bool,
+        /// "[subject] or a [subject] spell": spells on the stack matching
+        /// `subject` are targets too (CR 115.1).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        spells: bool,
     },
     /// "Whenever a creature you control attacking causes a triggered ability
     /// of that creature to trigger": that ability, once on the stack, is the
@@ -2364,6 +2369,9 @@ pub enum PlayerSelector {
     TargetController,
     /// The owner of the frame's primary target.
     TargetOwner,
+    /// The owners of the objects `what` names ("the exiled card's owner",
+    /// CR 108.3), in APNAP order; nobody when it names nothing.
+    OwnerOf(Box<ObjectSelector>),
     /// Players who accepted the enclosing each-player choice.
     Accepting,
     /// Players who declined the enclosing each-player choice.
@@ -2433,11 +2441,13 @@ impl PlayerSelector {
             | Self::EnchantedPlayer
             | Self::SourceOwner
             | Self::DamagedThisWay => Needs::FRAME,
+            Self::OwnerOf(what) => Needs::FRAME.union(what.needs()),
         }
     }
 
     fn reads(&self, read: ContextRead) -> bool {
         match self {
+            Self::OwnerOf(what) => what.reads(read),
             Self::TriggeringController => read == ContextRead::TriggeringObject,
             Self::TriggeringPlayer | Self::TriggeringPlayersOpponents => {
                 read == ContextRead::TriggeringEventValue
@@ -2487,6 +2497,7 @@ impl PlayerSelector {
             | Self::Declining
             | Self::EnchantedPlayer
             | Self::SourceOwner
+            | Self::OwnerOf(_)
             | Self::DamagedThisWay => None,
         }
     }
@@ -4391,7 +4402,7 @@ pub enum Effect {
     /// exiled card, or a spell on the stack (which ceases to be cast). A
     /// card entering the battlefield enters under the resolving player's
     /// control (CR 110.2b) unless `under` names another player, `tapped`
-    /// and `with_counter` as stated; one moved to a library is shuffled
+    /// and `with_counters` as stated; one moved to a library is shuffled
     /// into its owner's. `linked` keeps an exiled card linked to the exact
     /// source. A card leaving a graveyard for a hand is revealed. The moved
     /// objects become [`ObjectSelector::Moved`] and answer
@@ -4426,8 +4437,9 @@ pub enum Effect {
         attacking_player: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
         under: Option<EntersUnder>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        with_counter: Option<EntryCounters>,
+        /// Counters the entrant enters with (CR 122.6), all in one entry.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        with_counters: Vec<EntryCounters>,
         /// CR 611.2e: continuous effects that apply to each entrant as it
         /// enters ("They are Food artifacts"), so replacement effects and
         /// entry triggers see the modified permanent. They last
@@ -6916,12 +6928,12 @@ impl Effect {
         match self {
             Self::ApplyContinuous { modification, .. } => modification.find_amount(f),
             Self::Move {
-                with_counter,
+                with_counters,
                 entry_modifications,
                 ..
-            } => with_counter
-                .as_ref()
-                .and_then(|counters| f(&counters.count))
+            } => with_counters
+                .iter()
+                .find_map(|counters| f(&counters.count))
                 .or_else(|| {
                     entry_modifications
                         .iter()
@@ -8351,7 +8363,7 @@ impl Effect {
             transformed: false,
             attacking: false,
             under: None,
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,
@@ -8403,7 +8415,7 @@ impl Effect {
             transformed: false,
             attacking: false,
             under: None,
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,
@@ -8443,7 +8455,7 @@ impl Effect {
                 transformed: true,
                 attacking: false,
                 under,
-                with_counter: with_counter.map(Into::into),
+                with_counters: with_counter.into_iter().map(Into::into).collect(),
                 entry_modifications: Vec::new(),
                 linked: None,
                 attacking_player: None,
@@ -8464,7 +8476,7 @@ impl Effect {
             what,
             to: ZoneType::Battlefield,
             tapped,
-            with_counter,
+            with_counters: with_counter.into_iter().collect(),
             entry_modifications: Vec::new(),
             under: Some(EntersUnder::Owner),
             transformed: false,
@@ -8525,7 +8537,7 @@ impl Effect {
             transformed: false,
             attacking: false,
             under: None,
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,
@@ -8559,7 +8571,7 @@ impl Effect {
             transformed: false,
             attacking: false,
             under: None,
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: Some(linked),
             attacking_player: None,
@@ -8580,7 +8592,7 @@ impl Effect {
                 transformed: false,
                 attacking: false,
                 under: None,
-                with_counter: None,
+                with_counters: Vec::new(),
                 entry_modifications: Vec::new(),
                 linked: Some(LinkedExile::WithSource),
                 attacking_player: None,
@@ -9367,8 +9379,8 @@ mod tests {
         let cascade = Effect::MayCast(window(CastFrom::Cascade, None));
         assert!(cascade.reads(ContextRead::SourceLki));
         let mut counters = Effect::exile(ObjectSelector::Selected);
-        if let Effect::Move { with_counter, .. } = &mut counters {
-            *with_counter = Some(EntryCounters {
+        if let Effect::Move { with_counters, .. } = &mut counters {
+            with_counters.push(EntryCounters {
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
             });

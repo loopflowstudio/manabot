@@ -240,6 +240,13 @@ pub enum GameEvent {
         by: Target,
         by_controller: PlayerId,
     },
+    /// A spell on the stack became the target of a spell or ability
+    /// (CR 115.1).
+    SpellTargeted {
+        spell: ObjectId,
+        by: Target,
+        by_controller: PlayerId,
+    },
     /// A player became the target of a spell or ability (CR 115.1).
     PlayerTargeted {
         player: PlayerId,
@@ -483,6 +490,7 @@ pub enum EventKind {
     PermanentTapped,
     PermanentTargeted,
     PlayerTargeted,
+    SpellTargeted,
     AttackersDeclared,
     CombatAttackersDeclared,
     BlockersDeclared,
@@ -565,6 +573,7 @@ impl GameEvent {
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::PlayerTargeted { .. } => EventKind::PlayerTargeted,
+            GameEvent::SpellTargeted { .. } => EventKind::SpellTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,

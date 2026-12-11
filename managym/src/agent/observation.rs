@@ -2744,6 +2744,7 @@ impl Observation {
             | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::PlayerTargeted { .. }
+            | GameEvent::SpellTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
             | GameEvent::CardsDiscarded { .. }

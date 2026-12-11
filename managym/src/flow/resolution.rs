@@ -2307,6 +2307,16 @@ impl Game {
                     _ => None,
                 })
             }
+            PlayerSelector::OwnerOf(what) => {
+                let owned = self.select(what, frame?);
+                let seats = both().map(|seat| {
+                    owned
+                        .iter()
+                        .any(|object| self.object_owner(*object) == Some(seat))
+                        .then_some(seat)
+                });
+                return Some(seats.into_iter().flatten());
+            }
             PlayerSelector::TargetController => self.controller_of_target(frame?.primary_target()),
             PlayerSelector::TriggeringController => self.controller_of_target(frame?.context),
         };
@@ -2740,6 +2750,7 @@ impl Game {
             }
             Effect::PutCounters { on, kind, amount } => {
                 if !frame.iterating_colors {
+                    frame.counters_put = false;
                     frame.counters_put_on.clear();
                 }
                 let put = |recipient, count| {
@@ -2964,7 +2975,7 @@ impl Game {
                 attacking,
                 attacking_player,
                 under,
-                with_counter,
+                with_counters,
                 entry_modifications,
                 linked,
                 attach_to,
@@ -3013,7 +3024,7 @@ impl Game {
                     }
                 };
                 let mut counters = Counters::default();
-                if let Some(entry) = with_counter {
+                for entry in with_counters {
                     counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
                 }
                 let entry_modifications = (!entry_modifications.is_empty()).then(|| {
@@ -5118,6 +5129,7 @@ impl Game {
                     Some(ValueChoice::Color(color)) => Some(*color),
                     _ => None,
                 };
+                frame.counters_put = false;
                 frame.counters_put_on.clear();
                 // Build the queue backwards, as `ForPlayer` does.
                 frame.queue.push_front(Effect::BindColor {
@@ -5436,12 +5448,10 @@ impl Game {
                         Program::Modes(modes) => modes.modes.as_mut_slice(),
                     };
                     for instruction in lists.iter_mut().flatten() {
-                        if let Effect::Move {
-                            with_counter: Some(entry),
-                            ..
-                        } = instruction
-                        {
-                            bind_departed_source(&mut entry.count, &env);
+                        if let Effect::Move { with_counters, .. } = instruction {
+                            for entry in with_counters {
+                                bind_departed_source(&mut entry.count, &env);
+                            }
                         }
                     }
                 }
@@ -5756,7 +5766,7 @@ impl Game {
                             transformed: false,
                             attacking: false,
                             under: Some(EntersUnder::Owner),
-                            with_counter: None,
+                            with_counters: Vec::new(),
                             entry_modifications: Vec::new(),
                             linked: None,
                             attacking_player: None,

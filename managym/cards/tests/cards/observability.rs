@@ -641,6 +641,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::Declining => "PlayerSelector::Declining",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
+        PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
     }
 }
@@ -657,6 +658,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
         PlayerSelector::TargetOwner,
+        PlayerSelector::OwnerOf(Box::new(ObjectSelector::ExiledWithSource)),
         PlayerSelector::Accepting,
         PlayerSelector::Declining,
         PlayerSelector::EnchantedPlayer,
@@ -1959,6 +1961,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             spell: Some(CardPredicate::subtype("Aura")),
             players: false,
             abilities_only: false,
+            spells: true,
         },
         TriggerCondition::PutsCountersOn {
             who: Actor::You,
@@ -3411,7 +3414,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             transformed: false,
             attacking: false,
             under: Some(EntersUnder::Player(player)),
-            with_counter: None,
+            with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
             attacking_player: None,

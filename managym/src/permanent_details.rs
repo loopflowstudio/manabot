@@ -65,6 +65,7 @@ fn keyword_label(ability: &Ability) -> Option<String> {
                 spell: None,
                 players: false,
                 abilities_only: false,
+                spells: false,
             }
         ) =>
         {

@@ -30,7 +30,7 @@
                         "effect": "Move",
                         "what": {"LibraryTop": 1},
                         "to": "Battlefield",
-                        "with_counter": {"kind": "manifestation"},
+                        "with_counters": [{"kind": "manifestation"}],
                         "entry_modifications": [{"AddTypes": ["Enchantment"]}]
                       }
                     ],

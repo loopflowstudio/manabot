@@ -456,11 +456,13 @@ pub struct EffectFrame {
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
-    /// Whether the scope's latest `PutCounters` placed a counter
-    /// (`Condition::CountersPut`).
+    /// Whether the scope's latest `PutCounters` placed a counter on any
+    /// permanent or player (`Condition::CountersPut`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counters_put: bool,
+    /// The permanents among those recipients (CR 122.6). Both accumulate
+    /// across the instructions of a running `ForEachColor`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    /// Permanents the last instruction actually put counters on, or every
-    /// instruction of a running `ForEachColor`.
     pub counters_put_on: Vec<ObjectId>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub iterating_colors: bool,
@@ -624,6 +626,7 @@ impl EffectFrame {
             selected_revealed: false,
             selected_library_top: false,
             heads: 0,
+            counters_put: false,
             counters_put_on: Vec::new(),
             iterating_colors: false,
             selected_from: None,
@@ -728,6 +731,7 @@ impl EffectFrame {
         child.selected_library_top = false;
         child.selected_from = from;
         child.iterating_colors = self.iterating_colors;
+        child.counters_put = self.counters_put;
         child.counters_put_on = self.counters_put_on.clone();
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Selection(Box::new(parent));
@@ -2423,6 +2427,7 @@ impl Game {
                             parent.moved_from = frame.moved_from;
                         }
                         if parent.iterating_colors {
+                            parent.counters_put = frame.counters_put;
                             parent.counters_put_on = frame.counters_put_on;
                         }
                         frame = *parent;
@@ -2767,6 +2772,8 @@ impl Game {
         }
         match batch.binding {
             EventBinding::CountersPut => {
+                frame.counters_put = (frame.iterating_colors && frame.counters_put)
+                    || results.iter().any(|result| result.committed);
                 for (event, result) in batch.events.iter().zip(results) {
                     if let ProposedEvent::CounterChange { target, .. } = event.event {
                         if result.committed && !frame.counters_put_on.contains(&target) {
