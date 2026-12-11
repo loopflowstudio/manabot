@@ -279,10 +279,7 @@ impl Game {
                 }
             }
         }
-        if !self
-            .declaration_targets(self.active_player())
-            .any(|target| self.attack_permitted(attacker, target))
-        {
+        if !self.has_permitted_attack(attacker) {
             AttackObligation::CantAttack
         } else if (self.must_attack(attacker) || self.last_partner_of_a_required_attacker())
             && self.untaxed_attack_exists()
@@ -306,9 +303,12 @@ impl Game {
         combat.attack_targets.len() == combat.already_attacking
             && self.has_restriction(waiting, Restriction::CantAttackAlone)
             && self.must_attack(waiting)
-            && self
-                .declaration_targets(self.active_player())
-                .any(|target| self.attack_permitted(waiting, target))
+            && self.has_permitted_attack(waiting)
+    }
+
+    fn has_permitted_attack(&self, attacker: PermanentId) -> bool {
+        self.declaration_targets(self.active_player())
+            .any(|target| self.attack_permitted(attacker, target))
     }
 
     /// The mana that must be paid for one creature to attack `target`: the
