@@ -467,9 +467,9 @@ export function possessive(name: string): string {
   return /s$/i.test(name) ? `${name}'` : `${name}'s`;
 }
 
-/** Stack badges for prepare-spell identity and the flashback exit replacement. */
+/** Stack badges for prepare-spell identity and how the spell was cast. */
 export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
-  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback', entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`].filter((tag): tag is string => Boolean(tag));
+  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback', entry.cast_with === 'Harmonize' && 'harmonize', entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`].filter((tag): tag is string => Boolean(tag));
 }
 
 /**

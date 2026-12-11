@@ -244,8 +244,9 @@ impl<'a> CoupledPayment<'a> {
 
     fn tapped_return_holds(&self, game: &Game, eligible: impl Fn(PermanentId) -> bool) -> bool {
         self.tapped_return.as_ref().is_none_or(|need| {
-            game.sacrifice_candidates(
+            game.cost_candidates(
                 self.player,
+                How::Returned,
                 &need.cost.predicate,
                 Asker::if_present(need.source),
             )

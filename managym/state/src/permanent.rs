@@ -127,6 +127,8 @@ pub enum CounterKind {
     /// No rules meaning of its own; Goliath Daydreamer casts exiled cards
     /// that have one.
     Dream,
+    /// CR 122.1b keyword counter.
+    Decayed,
 }
 
 impl CounterKind {
@@ -186,6 +188,7 @@ impl CounterKind {
             CounterKind::Ingenuity => "ingenuity",
             CounterKind::Growth => "growth",
             CounterKind::Dream => "dream",
+            CounterKind::Decayed => "decayed",
         }
     }
 
@@ -200,6 +203,7 @@ impl CounterKind {
 
     pub fn keyword(self) -> Option<Keyword> {
         match self {
+            Self::Decayed => Some(Keyword::Decayed),
             Self::DoubleStrike => Some(Keyword::DoubleStrike),
             Self::Trample => Some(Keyword::Trample),
             Self::Indestructible => Some(Keyword::Indestructible),
@@ -223,7 +227,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 53] = [
+    pub const ALL: [CounterKind; 54] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -277,6 +281,7 @@ impl CounterKind {
         CounterKind::Ingenuity,
         CounterKind::Growth,
         CounterKind::Dream,
+        CounterKind::Decayed,
     ];
 }
 

@@ -502,6 +502,9 @@ pub struct CastChoices {
     /// How many instances of conspire are paid (CR 702.78a).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub conspire: u8,
+    /// The creature a harmonize cast taps (CR 702.180b).
+    #[serde(skip_serializing_if = "HarmonizeTap::is_unchosen")]
+    pub harmonize: HarmonizeTap,
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
@@ -524,6 +527,31 @@ pub struct CastChoices {
     /// serialized: the stack entry's `cast_from` already shows the zone.
     #[serde(skip)]
     pub origin: Option<CastOrigin>,
+}
+
+/// "You may tap an untapped creature you control" as a harmonize spell is
+/// cast (CR 702.180a). The choice is made at CR 601.2b and the creature taps
+/// at CR 601.2h (CR 702.180b).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum HarmonizeTap {
+    /// Not yet announced; affordability tries every option.
+    #[default]
+    Unchosen,
+    Declined,
+    Creature(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+}
+
+impl HarmonizeTap {
+    pub(crate) fn is_unchosen(&self) -> bool {
+        matches!(self, Self::Unchosen)
+    }
+
+    pub(crate) fn creature(self) -> Option<ObjectId> {
+        match self {
+            Self::Creature(object) => Some(object),
+            Self::Unchosen | Self::Declined => None,
+        }
+    }
 }
 
 /// A resolving effect's stated mana cost, as symbol counts: [`CastChoices`]
@@ -795,6 +823,15 @@ pub enum PendingChoice {
         object: ObjectId,
         cast: CastChoices,
     },
+    /// Which creature a harmonize cast taps, if any (CR 702.180b): chosen
+    /// after the other cost announcements and before targets.
+    HarmonizeTap {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     AnnounceHybrid {
         player: PlayerId,
         object: ObjectId,
@@ -851,6 +888,7 @@ impl PendingChoice {
             | Self::FreeCastChoice { player, .. }
             | Self::CastCostChoice { player, .. }
             | Self::AdditionalCost { player, .. }
+            | Self::HarmonizeTap { player, .. }
             | Self::ActivationX { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmount { player, .. } => *player,
@@ -902,7 +940,9 @@ pub(crate) struct Revisions {
     pub tapped: u32,
     pub triggers: u32,
     pub life: u32,
-    pub speed: u32,
+    /// Player speed and the turn's current step: one counter keeps
+    /// `DerivedCache` inside its ceiling.
+    pub speed_and_step: u32,
     pub counters: u32,
     pub history: u32,
     pub graveyard_and_exile: u32,
@@ -1379,7 +1419,7 @@ impl TrackedState {
     /// Speed (CR 702.179) feeds `speed` only.
     pub(crate) fn speed_mut(&mut self, player: PlayerId) -> &mut u8 {
         self.note_write();
-        self.revisions.speed += 1;
+        self.revisions.speed_and_step += 1;
         &mut self.state.players[player.0].speed
     }
 
@@ -1426,10 +1466,18 @@ impl TrackedState {
         self.state.turn.cleanup_priority = value;
     }
 
+    /// Leave the current step for a new cleanup step (CR 725.1d).
+    pub(super) fn start_cleanup(&mut self) {
+        self.note_turn_or_stack_write();
+        self.revisions.speed_and_step += 1;
+        self.state.turn.start_cleanup();
+    }
+
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
     pub(super) fn advance_step_from(&mut self, step: usize, skips: &mut TurnSkips) {
         self.note_turn_or_stack_write();
+        self.revisions.speed_and_step += 1;
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
         self.state.turn.advance_step_skipping(skips);
@@ -2124,7 +2172,7 @@ impl TrackedState {
         self.revisions.tapped += 1;
         self.revisions.triggers += 1;
         self.revisions.life += 1;
-        self.revisions.speed += 1;
+        self.revisions.speed_and_step += 1;
         self.revisions.counters += 1;
         self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;

@@ -344,6 +344,9 @@ macro_rules! for_each_keyword {
             /// CR 702.80a — Damage this deals to a creature is dealt as
             /// `-1/-1` counters instead of being marked.
             Wither => wither,
+            /// CR 702.147a — Can't block, and when it attacks it is
+            /// sacrificed at end of combat.
+            Decayed => decayed,
         }
     };
 }
@@ -779,6 +782,9 @@ pub enum Restriction {
     /// "Can't have counters put on it" (CR 101.2, 122.6): placing, moving and
     /// paying with counters all fail; counters already there stay.
     CantHaveCountersPutOnIt,
+    /// "Can't be sacrificed" (CR 101.2, 701.21a): no cost can sacrifice it,
+    /// and an instruction to sacrifice it does nothing.
+    CantBeSacrificed,
 }
 
 impl Restriction {
@@ -803,6 +809,7 @@ impl Restriction {
         Self::MustBeBlockedByAllAble,
         Self::CantBeAttacked,
         Self::CantHaveCountersPutOnIt,
+        Self::CantBeSacrificed,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -2099,19 +2106,19 @@ impl ActivatedAbilityDefinition {
         self.mana_cost.x > 0
             || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
             || self.remove_counters_x().is_some()
-            || self.has_object_count_x()
+            || self.has_counted_cost_x()
     }
 
-    /// Whether a cost's object count is the announced X (`SacrificeX`,
-    /// `TapX`, `ExileFromGraveyardX`).
-    pub fn has_object_count_x(&self) -> bool {
+    /// Whether a non-mana cost counts the announced X (`SacrificeX`, `TapX`,
+    /// `ExileFromGraveyardX`, "Pay X life").
+    pub fn has_counted_cost_x(&self) -> bool {
         self.costs.iter().any(|cost| {
             matches!(
                 cost,
                 PaymentCost::SacrificeX(_)
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
-            )
+            ) || matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         })
     }
 
@@ -2134,15 +2141,17 @@ impl ActivatedAbilityDefinition {
     /// This ability once X is announced: each X-counted cost is the fixed
     /// cost of X objects (CR 107.1c). `None` when no cost counts X.
     pub fn with_announced_x(&self, x: i32) -> Option<Self> {
-        if !self.has_object_count_x() {
+        if !self.has_counted_cost_x() {
             return None;
         }
         let count = u8::try_from(x).unwrap_or(u8::MAX);
         let mut announced = self.clone();
-        // Tapping zero permanents is no cost at all.
-        announced
-            .costs
-            .retain(|cost| x > 0 || !matches!(cost, PaymentCost::TapX(_)));
+        // Tapping zero permanents or paying zero life is no cost at all.
+        announced.costs.retain(|cost| {
+            x > 0
+                || !matches!(cost, PaymentCost::TapX(_))
+                    && !matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
+        });
         for cost in &mut announced.costs {
             match cost {
                 PaymentCost::SacrificeX(sacrifice) => {
@@ -2160,6 +2169,9 @@ impl ActivatedAbilityDefinition {
                         predicate: predicate.clone(),
                         count,
                     };
+                }
+                PaymentCost::LifeValue(value) if **value == EffectValue::X => {
+                    *cost = PaymentCost::Life(u32::try_from(x).unwrap_or(0));
                 }
                 _ => {}
             }
@@ -3550,7 +3562,10 @@ pub enum BlockRestriction {
     CantBeBlockedBy(CardPredicate),
 }
 
-fn serialize_kicker<S: serde::Serializer>(cost: &PaymentCost, out: S) -> Result<S::Ok, S::Error> {
+fn serialize_mana_bare<S: serde::Serializer>(
+    cost: &PaymentCost,
+    out: S,
+) -> Result<S::Ok, S::Error> {
     match cost {
         PaymentCost::Mana(mana) => serde::Serialize::serialize(mana, out),
         other => serde::Serialize::serialize(other, out),
@@ -3586,15 +3601,18 @@ pub enum AdditionalCost {
     Pay(PaymentCost),
     /// Kicker (CR 702.33): an optional cost chosen while casting. Mana
     /// kickers serialize as the bare mana cost.
-    #[serde(serialize_with = "serialize_kicker")]
+    #[serde(serialize_with = "serialize_mana_bare")]
     Kicker(PaymentCost),
     /// "As an additional cost to cast this spell, you may [cost]" that is not
     /// kicker (e.g. "you may blight 1", "you may waterbend {4}", teamwork's
     /// `PaymentCost::teamwork`): chosen like kicker, which marks the spell
     /// kicked.
     Optional(PaymentCost),
-    /// Optional additional cost to cast as though the spell had flash.
-    FlashSurcharge(ManaCost),
+    /// "You may cast this spell as though it had flash if you [pay cost] as
+    /// an additional cost to cast it" (CR 601.2b, 118.8): mana or not
+    /// (behold). Mana serializes as the bare mana cost.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    FlashSurcharge(PaymentCost),
     /// Replicate (CR 702.56): an optional cost paid any number of times,
     /// announced like X (stored on `CastChoices.replicate` / `SpellOnStack.replicate`,
     /// independent of announced X). When the
@@ -4341,8 +4359,11 @@ impl AdditionalCost {
     pub fn may_spend_mana(&self) -> bool {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
-            Self::Pay(cost) | Self::Kicker(cost) | Self::Optional(cost) => cost.may_spend_mana(),
-            Self::FlashSurcharge(cost) | Self::Replicate(cost) => spends(cost),
+            Self::Pay(cost)
+            | Self::Kicker(cost)
+            | Self::Optional(cost)
+            | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
+            Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
         }
     }
@@ -4466,7 +4487,7 @@ impl PrintedCharacteristics {
             .min_by_key(|cost| cost.tail_choice_rank())
     }
 
-    pub fn flash_surcharge(&self) -> Option<&ManaCost> {
+    pub fn flash_surcharge(&self) -> Option<&PaymentCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::FlashSurcharge(cost) => Some(cost),
             _ => None,

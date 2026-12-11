@@ -107,7 +107,8 @@ impl<'a> Fighter<'a> {
     }
 
     fn can_block(self, attacker: Self) -> bool {
-        !attacker.body.cant_be_blocked_this_turn
+        !self.keyword(Keyword::Decayed)
+            && !attacker.body.cant_be_blocked_this_turn
             && !attacker.protected_from(self)
             && (!attacker.body.keywords.has(Keyword::Flying)
                 || self.body.keywords.has(Keyword::Flying)

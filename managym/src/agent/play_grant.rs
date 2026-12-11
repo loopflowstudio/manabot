@@ -36,7 +36,9 @@ impl CastPermissionData {
             waterbend: grant.terms.cost == PlayCost::WaterbendManaValue,
             foretold: grant.is_keyword(PlayKeyword::Foretold),
             follows_source_controller: grant.follows_source_controller(),
-            flashback: grant.terms.leave_stack == LeaveStack::Exile,
+            flashback: grant.terms.leave_stack == LeaveStack::Exile
+                && !grant.is_keyword(PlayKeyword::Harmonize),
+            harmonize: grant.is_keyword(PlayKeyword::Harmonize),
             on_adventure: grant.is_keyword(PlayKeyword::Adventure),
             prepared: grant.is_keyword(PlayKeyword::Prepared),
             face_down: !grant.is_keyword(PlayKeyword::Foretold)
@@ -120,6 +122,8 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) lands_enter_tapped: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) warped: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) harmonize: bool,
 }
 
 impl<'a> PlayGrantTerms<'a> {
@@ -150,6 +154,7 @@ impl<'a> PlayGrantTerms<'a> {
             cost_increase,
             lands_enter_tapped,
             warped,
+            harmonize,
         } = grant;
         let extension = PlayGrantExtension {
             prepared: *prepared,
@@ -163,6 +168,7 @@ impl<'a> PlayGrantTerms<'a> {
             cost_increase: cost_increase.as_ref(),
             lands_enter_tapped: *lands_enter_tapped,
             warped: *warped,
+            harmonize: *harmonize,
         };
         Self {
             terms: (
