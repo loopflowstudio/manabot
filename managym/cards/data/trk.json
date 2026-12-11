@@ -1,5 +1,29 @@
 [
   {
+    "key": "trk.a_good_day_to_die",
+    "scryfall_id": "e2b350b2-0eda-4c2b-b9d6-b58ab4848545",
+    "name": "A Good Day to Die",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": "Dies",
+        "frequency": "Once",
+        "expiry": "ThisTurn",
+        "remember": "Target",
+        "program": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Target creature gets +2/+0 until end of turn. When that creature dies this turn, you draw a card."
+  },
+  {
     "key": "trk.adversary_by_algorithm",
     "scryfall_id": "41644f06-d08f-406c-a56a-47e1b5273982",
     "name": "Adversary by Algorithm",
@@ -400,6 +424,88 @@
     "text_box": "When Commander Musiker enters, choose one —\n• Exile up to one target card from a graveyard. You gain 2 life.\n• Investigate. You lose 2 life. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
+    "key": "trk.common_goal",
+    "scryfall_id": "4fddc950-fbc5-4cf7-b694-dcd54ffccb31",
+    "name": "Common Goal",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 2
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": {
+              "value": "Arithmetic",
+              "op": "Max",
+              "left": {"value": "Property", "of": "Affected", "property": "Power"},
+              "right": 0
+            },
+            "what": {"ClauseTarget": 1},
+            "by": {"ClauseTarget": 0}
+          }
+        ]
+      }
+    ],
+    "text_box": "One or two target creatures you control each deal damage equal to their power to target creature an opponent controls."
+  },
+  {
+    "key": "trk.consider_the_prime_directive",
+    "scryfall_id": "4e8f75b8-cca7-4ed3-90db-bcac02e74611",
+    "name": "Consider the Prime Directive",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "CounterUnlessPays",
+              "what": {"select": "Target", "zones": ["Stack"]},
+              "cost": {"Mana": "{3}"}
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Target"},
+                {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+              ]
+            },
+            {"effect": "DrawCards", "count": 1}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Interfere — Counter target spell unless its controller pays {3}.\n• Observe — Tap up to one target creature and put a stun counter on it. Draw a card. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
     "key": "trk.dathon_and_picard_at_el_adrel",
     "scryfall_id": "94e9d400-f2bb-46e7-8d41-6038ebdc6c8b",
     "name": "Dathon and Picard at El-Adrel",
@@ -533,6 +639,39 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {U}."
   },
   {
+    "key": "trk.eject_the_warp_core",
+    "scryfall_id": "04a479be-8093-4775-a5d9-8b0e1683bf12",
+    "name": "Eject the Warp Core",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {"Kicker": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Artifact", "Creature"]}}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": "Kicked",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"ModifyPt": {"power": -6, "toughness": -6}},
+            "duration": "EndOfTurn"
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Kicker—Sacrifice an artifact or creature. (You may sacrifice an artifact or creature in addition to any other costs as you cast this spell.)\nTarget creature gets -2/-2 until end of turn. If this spell was kicked, that creature gets -6/-6 until end of turn instead."
+  },
+  {
     "key": "trk.elim_garak_simple_tailor",
     "scryfall_id": "113bd51a-dfbb-4106-adf3-e567057fcd06",
     "name": "Elim Garak, Simple Tailor",
@@ -555,6 +694,43 @@
       }
     ],
     "text_box": "Menace\nWhenever you face a dilemma, each opponent loses 2 life and you gain 2 life. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
+    "key": "trk.emergency_holographic_crew",
+    "scryfall_id": "53943948-8f24-495a-b6eb-e788fa169fcd",
+    "name": "Emergency Holographic Crew",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Illusion", "Officer"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "Move",
+                    "what": {
+                      "select": "Target",
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "subtype": "Spacecraft"
+                    },
+                    "to": "Hand"
+                  }
+                ],
+                [{"effect": "Surveil", "count": 2}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "When this creature enters, choose one —\n• Return target Spacecraft card from your graveyard to your hand.\n• Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
     "key": "trk.energize",
@@ -584,6 +760,77 @@
       }
     ],
     "text_box": "Return target creature an opponent controls to its owner's hand.\nBeam me up {3}{U} (You may cast this card from your graveyard for {3}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
+    "key": "trk.federation_field_medic",
+    "scryfall_id": "b312dacd-b87f-44c1-a804-bee221e70f52",
+    "name": "Federation Field Medic",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Doctor"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": "Target",
+                        "kind": "plus_one_plus_one",
+                        "amount": 1
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["vigilance"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "If",
+                    "condition": {
+                      "if": "Compare",
+                      "left": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "counters": "Present"
+                          }
+                        }
+                      },
+                      "op": "Ge",
+                      "right": 1
+                    },
+                    "then": [{"effect": "DrawCards", "count": 1}]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, choose one —\n• Put a +1/+1 counter on target creature. It gains vigilance until end of turn.\n• Draw a card if you control a permanent with a counter on it."
   },
   {
     "key": "trk.federation_outpost",
@@ -857,6 +1104,47 @@
     "text_box": "Genesis Effect deals 6 damage to target creature. Destroy target land you control. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
   },
   {
+    "key": "trk.guidance_failure",
+    "scryfall_id": "86b790e6-3c99-4a95-8327-eb90ed9380f2",
+    "name": "Guidance Failure",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {
+          "zones": ["Battlefield"],
+          "any_of": [{"card_type": "Creature"}, {"subtype": "Spacecraft"}]
+        },
+        "top": true
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"attacking": true, "card_type": "Creature"}}},
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast if it targets an attacking creature.\nTarget creature or Spacecraft's owner puts it on their choice of the top or bottom of their library."
+  },
+  {
+    "key": "trk.hes_dead_jim",
+    "scryfall_id": "2c309b0d-94b4-405e-be6c-18b407323e51",
+    "name": "He's Dead, Jim",
+    "mana_cost": "{3}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "Surveil", "count": 1}
+    ],
+    "text_box": "Destroy target creature. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
     "key": "trk.hoshi_sato_exolinguist",
     "scryfall_id": "24589f4d-c530-4f6a-b2d0-450ef70fca71",
     "name": "Hoshi Sato, Exolinguist",
@@ -906,6 +1194,44 @@
       }
     ],
     "text_box": "Federation — When Hoshi Sato enters, look at the top X cards of your library, where X is the number of creature types among non-Borg creatures you control. Put one of them into your hand and the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "trk.im_a_doctor_not_a",
+    "scryfall_id": "c07979d4-8a58-4cfb-bffa-74e8bd97c7ff",
+    "name": "I'm a Doctor, Not a . . .",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+          {"effect": "Untap", "what": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetCreatureTypes": ["Doctor"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Put a +1/+1 counter on target creature you control. Untap it. Until end of turn, it gets +1/+1 and becomes a Doctor. (It loses all other creature types.)"
   },
   {
     "key": "trk.jett_reno_problem_solver",
@@ -1352,6 +1678,62 @@
     "text_box": "Choose one —\n• Use the Relic — Target creature gets +3/+2 until end of turn.\n• Destroy the Relic — Destroy target artifact."
   },
   {
+    "key": "trk.planetary_bombardment",
+    "scryfall_id": "4d9c39ce-f598-48d1-afa0-22f9513f1483",
+    "name": "Planetary Bombardment",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "TurnHistory", "who": "EachPlayer", "count": "CreaturesDied"},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "DealDamage", "amount": 4, "what": "Target"}],
+            "otherwise": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Planetary Bombardment deals 2 damage to target creature. Planetary Bombardment deals 4 damage to that creature instead if a creature died this turn."
+  },
+  {
+    "key": "trk.plasma_cascade",
+    "scryfall_id": "3c786a2f-3de4-4b24-a3a0-15b1f2a07324",
+    "name": "Plasma Cascade",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {
+        "effect": "OptionalPayment",
+        "cost": "Discard",
+        "if_paid": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Plasma Cascade deals 3 damage to any target. You may discard a card. If you do, draw a card."
+  },
+  {
     "key": "trk.pure_energy",
     "scryfall_id": "215709a8-044f-4fdb-b3ca-bd5a394b2a0f",
     "name": "Pure Energy",
@@ -1579,6 +1961,47 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {W}."
   },
   {
+    "key": "trk.rogue_artificial_intelligence",
+    "scryfall_id": "edcce061-88c9-40bf-97f8-d0d3018e24dd",
+    "name": "Rogue Artificial Intelligence",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 6,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [[{"effect": "GainLife", "amount": 3}], [{"effect": "Surveil", "count": 2}]]
+            }
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, choose one —\n• You gain 3 life.\n• Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
     "key": "trk.romulus",
     "scryfall_id": "1bce111b-b07c-4589-9b6d-f0b5f320808c",
     "name": "Romulus",
@@ -1704,6 +2127,43 @@
     "text_box": "Whenever you face a dilemma, draw a card. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.shields_up",
+    "scryfall_id": "0b60c9af-8ea9-491d-a4a4-226a2143e7f3",
+    "name": "Shields Up!",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_types_any": ["Artifact", "Creature"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "TargetMatches", "predicate": {"card_type": "Creature"}},
+            "then": [
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target artifact or creature you control gains hexproof and indestructible until end of turn. If it's a creature, put a +1/+1 counter on it. (It can't be the target of spells or abilities your opponents control. Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
     "key": "trk.spatial_anomaly",
     "scryfall_id": "2f683f37-4291-410d-b179-ed6139c06877",
     "name": "Spatial Anomaly",
@@ -1735,6 +2195,53 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{4}{R}, {T}, Sacrifice this land: It deals 2 damage to target creature. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.stray_from_history",
+    "scryfall_id": "aac57a7f-a28b-486a-8d85-c620702a9cc0",
+    "name": "Stray from History",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "any_of": [{"card_type": "Creature"}, {"subtype": "Spacecraft"}]
+                },
+                "min": 1,
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "Reveal",
+              "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+            },
+            {
+              "effect": "SelectCards",
+              "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Rewrite the Past — Return one or two target creature and/or Spacecraft cards from your graveyard to your hand.\n• Repair the Timeline — Target opponent reveals their hand. You choose a nonland card from it. Exile that card."
   },
   {
     "key": "trk.subcommander_t_pol",
@@ -2096,6 +2603,153 @@
       }
     },
     "text_box": "Choose one —\n• Battle Stations — Put a +1/+1 counter on each creature you control.\n• Begin Negotiations — Target opponent draws a card. You draw two cards."
+  },
+  {
+    "key": "trk.test_of_courage",
+    "scryfall_id": "291b9b6b-54bf-4e71-98f1-cb9301ea0727",
+    "name": "Test of Courage",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {"effect": "Move", "what": {"select": "Target", "zones": ["Graveyard"]}, "to": "Exile"},
+            {"effect": "GainLife", "amount": 2}
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Artifact", "Enchantment"],
+                "max_mana_value": 3
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Alter the Past — Exile target card from a graveyard. You gain 2 life.\n• Obliterate the Transwarp Network — Destroy target artifact or enchantment with mana value 3 or less."
+  },
+  {
+    "key": "trk.test_of_identity",
+    "scryfall_id": "7e1c0423-bf58-47a1-a838-c15bbf40eaba",
+    "name": "Test of Identity",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "subtype": "Klingon"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["double_strike"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {"effect": "Discard"},
+            {
+              "effect": "If",
+              "condition": {"if": "CardsThisWayMatch"},
+              "then": [{"effect": "DrawCards", "count": 2}]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• I Am Klingon — Target Klingon gets +1/+1 and gains double strike until end of turn.\n• I Am Starfleet — Discard a card. If you do, draw two cards."
+  },
+  {
+    "key": "trk.test_of_loyalty",
+    "scryfall_id": "722eeb21-be3c-4ae6-abd2-c3281d53c035",
+    "name": "Test of Loyalty",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {"effect": "Move", "what": {"select": "Target", "zones": ["Graveyard"]}, "to": "Exile"},
+            {"effect": "DrawCards", "count": 1}
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "to": "Hand"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Plain, Simple Garak — Exile target card from a graveyard. Draw a card.\n• Of the Obsidian Order — Return target creature card from your graveyard to your hand."
+  },
+  {
+    "key": "trk.test_of_priorities",
+    "scryfall_id": "89e3ec23-e4dc-4d58-aeda-9f73ed4504a5",
+    "name": "Test of Priorities",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "Surveil", "count": 2}, {"effect": "DrawCards", "count": 1}],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [
+                    {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Power to Engines — Surveil 2, then draw a card.\n• Power to Life Support — Exile target creature you control. Return that card to the battlefield under its owner's control at the beginning of the next end step."
   },
   {
     "key": "trk.the_caretaker",
