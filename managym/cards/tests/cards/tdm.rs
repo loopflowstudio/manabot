@@ -7561,3 +7561,158 @@ fn taigam_declined_suspend_cast_stays_exiled() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(time_counters(&s, card), 0);
 }
+
+const SHIELD_DECK: [&str; 7] = [
+    "New Way Forward",
+    "Lightning Bolt",
+    "Gigantic Big Bear",
+    "Fencing Ace",
+    "Fanatical Firebrand",
+    "Spider-Punk",
+    "Twinflame Tyrant",
+];
+
+/// Cast New Way Forward from player 0's current priority and choose `source`.
+fn new_way_forward_against(s: &mut Scenario, source: ObjectId) {
+    s.set_player_mana_pool(0, "WUURR");
+    let spell = force_new_card_in_hand(s, 0, "New Way Forward");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, spell);
+    resolve_top(s);
+    choose(
+        s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == source),
+    );
+}
+
+/// Player 1 gets priority and casts a Bolt at player 0, then passes.
+fn opposing_bolt_at_you(s: &mut Scenario) -> ObjectId {
+    s.pass_priority();
+    s.set_player_mana_pool(1, "R");
+    let bolt = force_new_card_in_hand(s, 1, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    let spell = now(s, bolt);
+    s.pass_priority();
+    spell
+}
+
+#[test]
+fn new_way_forward_prevents_a_spell_and_pays_it_back() {
+    let mut s = five_color_setup(&SHIELD_DECK);
+    let bolt = opposing_bolt_at_you(&mut s);
+    let hand_before = hand(&s, 0).len();
+    new_way_forward_against(&mut s, bolt);
+    let shield = Observation::new(s.game(), &[])
+        .agent
+        .effects
+        .iter()
+        .find_map(|effect| effect.description.clone())
+        .expect("the shield is observed");
+    assert!(shield.contains("Lightning Bolt"), "{shield}");
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
+    assert_eq!(s.life(1), 17);
+    assert_eq!(hand(&s, 0).len(), hand_before + 3);
+}
+
+/// A hexproof creature is a legal choice, because choosing a source does not
+/// target it (CR 609.7a, 115.10).
+#[test]
+fn new_way_forward_choice_does_not_target() {
+    let mut s = five_color_setup(&SHIELD_DECK);
+    let bear = s.force_permanent_on_battlefield(1, "Gigantic Big Bear");
+    let bear = s.game().state.permanents[bear].as_ref().unwrap().object;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    new_way_forward_against(&mut s, bear);
+}
+
+/// A source sacrificed as the cost of its own ability is still referred to by
+/// that ability (CR 609.7a): choosing its card prevents the ping.
+#[test]
+fn new_way_forward_prevents_a_departed_source() {
+    let mut s = five_color_setup(&SHIELD_DECK);
+    let firebrand = s.force_permanent_on_battlefield(1, "Fanatical Firebrand");
+    clear_summoning_sickness(&mut s, firebrand);
+    s.pass_priority();
+    let appearance = card_of(&s, firebrand);
+    activate(&mut s, firebrand, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    let card = now(&s, appearance);
+    new_way_forward_against(&mut s, card);
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
+    assert_eq!(s.life(1), 19);
+}
+
+/// The shield is used up by the first damage: double strike's second hit
+/// lands.
+#[test]
+fn new_way_forward_prevents_only_the_next_damage() {
+    let mut s = five_color_setup(&SHIELD_DECK);
+    let ace = s.force_permanent_on_battlefield(1, "Fencing Ace");
+    clear_summoning_sickness(&mut s, ace);
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            if s.game().state.turn.active_player == PlayerId(1) {
+                break;
+            }
+            s.decline_attack();
+        } else {
+            s.pass_priority();
+        }
+    }
+    attack_with(&mut s, ace);
+    if s.action_space().player == Some(PlayerId(1)) {
+        s.pass_priority();
+    }
+    let source = s.game().state.permanents[ace].as_ref().unwrap().object;
+    new_way_forward_against(&mut s, source);
+    for _ in 0..12 {
+        if s.life(0) < 20 {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.life(1), 19, "first-strike damage was paid back");
+    assert_eq!(s.life(0), 19, "regular damage is not prevented");
+}
+
+/// CR 615.12: while damage can't be prevented the shield does nothing.
+#[test]
+fn new_way_forward_does_nothing_to_unpreventable_damage() {
+    let mut s = five_color_setup(&SHIELD_DECK);
+    s.force_permanent_on_battlefield(1, "Spider-Punk");
+    let bolt = opposing_bolt_at_you(&mut s);
+    let hand_before = hand(&s, 0).len();
+    new_way_forward_against(&mut s, bolt);
+    settle(&mut s);
+    assert_eq!(s.life(0), 17);
+    assert_eq!(s.life(1), 20);
+    assert_eq!(hand(&s, 0).len(), hand_before);
+}
+
+/// CR 616.1: the affected player orders a doubler against the shield.
+#[test]
+fn new_way_forward_orders_against_a_damage_doubler() {
+    for double_first in [true, false] {
+        let mut s = five_color_setup(&SHIELD_DECK);
+        s.force_permanent_on_battlefield(1, "Twinflame Tyrant");
+        let bolt = opposing_bolt_at_you(&mut s);
+        new_way_forward_against(&mut s, bolt);
+        s.pass_priority();
+        s.pass_priority();
+        let labels = offer_labels(&s);
+        let wanted = labels
+            .iter()
+            .position(|label| label.contains("Double") == double_first)
+            .unwrap_or_else(|| panic!("no ordering offer: {labels:?}"));
+        s.step_action(wanted);
+        settle(&mut s);
+        let dealt = if double_first { 6 } else { 3 };
+        assert_eq!(s.life(0), 20, "double_first={double_first}");
+        assert_eq!(s.life(1), 20 - dealt, "double_first={double_first}");
+    }
+}

@@ -542,7 +542,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, DamageSource;
         Matching { whose, predicate: Some(predicate()) },
-        This, Attached,
+        This, Attached, Selected, ; omit Exact,
     );
     witnesses!(out, DamageRecipient;
         This,
@@ -604,6 +604,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         HealPriorDamage,
         PreventAndAddCounters { kind: counter },
         RedirectToAttached,
+        PreventNext { then: vec![] },
     );
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,

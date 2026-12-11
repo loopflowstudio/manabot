@@ -966,6 +966,7 @@ macro_rules! effect_variants {
 }
 
 effect_variants! {
+    ChooseDamageSource,
     CreateTokenCopy,
     ExileMeldPair,
     MeldExiled,
@@ -1355,6 +1356,20 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
+        Effect::ChooseDamageSource {
+            effects: vec![Effect::ApplyContinuous {
+                affected: ObjectSelector::you(),
+                modification: Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::Selected,
+                    recipient: DamageRecipient::This,
+                    kind: DamageKind::Any,
+                    transform: DamageTransform::PreventNext {
+                        then: vec![Effect::Learn],
+                    },
+                }),
+                duration: EffectDuration::EndOfTurn,
+            }],
+        },
         Effect::ChooseOne {
             options: vec![draw(), vec![Effect::discard()]],
         },

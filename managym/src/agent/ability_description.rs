@@ -3607,6 +3607,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
     use Effect::*;
     Some(match effect {
         SelectTargetRequirement { .. } => return None,
+        ChooseDamageSource { effects } => format!(
+            "Choose a source of damage. {}",
+            effects_description_in(triggering, effects)
+        ),
         CreateTokenCopy { of, count, exceptions, tapped, tapped_and_attacking } => copy_description(triggering, of, count, exceptions, *tapped, *tapped_and_attacking),
         BecomeCopy { what, of, exceptions, retain_ability, duration } => {
             let model = selector_description(triggering, of);
@@ -4861,6 +4865,18 @@ fn continuous_replacement_description(
     };
     match replacement {
         ReplacementEffect::Regenerate => format!("Regenerate {}", subject.to_lowercase()),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventNext { then }, .. } => {
+            let mut text = format!(
+                "The next time the chosen source would deal damage to {player}{until}, prevent that damage"
+            );
+            if !then.is_empty() {
+                text += &format!(
+                    ". When damage is prevented this way, {}",
+                    effects_description_in(triggering, then)
+                );
+            }
+            text
+        }
         ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, source: DamageSource::This, .. } => format!(
             "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()

@@ -103,6 +103,8 @@ fn walk_values(
                     ("ApplyContinuous", "modification") => Needs::RESOLUTION.union(Needs::AFFECTED),
                     // Ward's price is read by the ward trigger as it resolves.
                     (_, "Ward") => Needs::RESOLUTION,
+                    // A prevention's reflexive trigger reads "that much".
+                    ("PreventNext", "then") => Needs::RESOLUTION.union(Needs::TRIGGERING),
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
                         Needs::RESOLUTION
                     }
@@ -780,7 +782,9 @@ impl TargetAudit {
                 }
                 ReplacementEffect::ExileIfWouldDie { then, .. }
                 | ReplacementEffect::ModifyDamage {
-                    transform: DamageTransform::PreventAndRemoveCounters { then, .. },
+                    transform:
+                        DamageTransform::PreventAndRemoveCounters { then, .. }
+                        | DamageTransform::PreventNext { then },
                     ..
                 } => self.program(then, &path),
                 _ => {}
@@ -1038,6 +1042,7 @@ impl TargetAudit {
                     children("if_declined", if_declined);
                 }
                 Effect::ForEachTarget { effects }
+                | Effect::ChooseDamageSource { effects }
                 | Effect::ForPlayer { effects, .. }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }

@@ -3830,6 +3830,45 @@
     "text_box": "Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle.\nHarmonize {X}{G}{G}{G}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by an amount of generic mana equal to its power. Then exile this spell.)"
   },
   {
+    "key": "tdm.new_way_forward",
+    "scryfall_id": "d9d48f9e-79f0-478c-9db0-ff7ac4a8f401",
+    "name": "New Way Forward",
+    "mana_cost": "{2}{W}{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChooseDamageSource",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "Replacement": {
+                "replace": "ModifyDamage",
+                "source": "Selected",
+                "recipient": {"Matching": {"players": "You"}},
+                "transform": {
+                  "PreventNext": {
+                    "then": [
+                      {
+                        "effect": "DealDamage",
+                        "amount": "TriggeringAmount",
+                        "what": {"Players": "TriggeringPlayer"}
+                      },
+                      {"effect": "DrawCards", "count": "TriggeringAmount"}
+                    ]
+                  }
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "The next time a source of your choice would deal damage to you this turn, prevent that damage. When damage is prevented this way, New Way Forward deals that much damage to that source's controller and you draw that many cards."
+  },
+  {
     "key": "tdm.nightblade_brigade",
     "scryfall_id": "648debd9-d4cf-4788-8882-f1601a3d87f5",
     "name": "Nightblade Brigade",

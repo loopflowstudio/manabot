@@ -22,7 +22,10 @@ use crate::{
     },
     state::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
-        card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
+        card::{
+            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, ReplacementEffect,
+            Restriction,
+        },
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target, Timestamp},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
@@ -975,6 +978,17 @@ impl ContinuousEffectData {
                 data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::Replacement(effect) => {
+                // The pinned object is no rules token; the program reads as
+                // authored and `name_chosen_source` names the choice.
+                let mut effect = effect.clone();
+                if let ReplacementEffect::ModifyDamage {
+                    source: source @ DamageSource::Exact(_),
+                    ..
+                } = &mut *effect
+                {
+                    *source = DamageSource::Selected;
+                }
+                let modification = &Modification::Replacement(effect.clone());
                 data.amount = match effect.as_ref() {
                     ReplacementEffect::MultiplyTokens { multiplier } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {
@@ -1037,6 +1051,24 @@ impl ContinuousEffectData {
         data
     }
 
+    /// "A source of your choice" is public once chosen (CR 609.7a): name it.
+    fn name_chosen_source(&mut self, game: &Game, effect: &ContinuousEffect) {
+        let Modification::Replacement(replacement) = &effect.modification else {
+            return;
+        };
+        if let ReplacementEffect::ModifyDamage {
+            source: DamageSource::Exact(source),
+            ..
+        } = **replacement
+        {
+            let name = game.observed_object_name(source);
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen source", &name));
+        }
+    }
+
     /// The effects on `affected`, in timestamp order.
     fn list(game: &Game, affected: Option<Affected>) -> Vec<Self> {
         let mut list: Vec<Self> = game
@@ -1048,7 +1080,11 @@ impl ContinuousEffectData {
                     || matches!((effect.affected, affected),
                 (Affected::NextSpell(caster), Some(Affected::Player(player))) if caster == player)
             })
-            .map(Self::new)
+            .map(|effect| {
+                let mut data = Self::new(effect);
+                data.name_chosen_source(game, effect);
+                data
+            })
             .collect();
         if let Some(Affected::Player(player)) = affected {
             let statics = game.static_player_protections(player);

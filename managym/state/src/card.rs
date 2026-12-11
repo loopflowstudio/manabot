@@ -880,6 +880,14 @@ pub enum DamageTransform {
     /// Aura enchants instead" (CR 614.9): a redirection that survives
     /// "damage can't be prevented" and fails closed while unattached.
     RedirectToAttached,
+    /// "The next time [a source] would deal damage to [you], prevent that
+    /// damage. When damage is prevented this way, [then]" (CR 615.1a): the
+    /// effect ends once it applies, and `then` is a reflexive trigger (CR
+    /// 603.12) whose amount is the damage prevented and whose player is the
+    /// prevented source's controller.
+    PreventNext {
+        then: Vec<Effect>,
+    },
 }
 
 impl DamageTransform {
@@ -894,7 +902,8 @@ impl DamageTransform {
             Self::Prevent(_)
             | Self::PreventAll
             | Self::PreventAndRemoveCounters { .. }
-            | Self::PreventAndAddCounters { .. } => true,
+            | Self::PreventAndAddCounters { .. }
+            | Self::PreventNext { .. } => true,
             Self::Double
             | Self::Add(_)
             | Self::RedirectToSource
@@ -1166,6 +1175,12 @@ pub enum DamageSource {
     This,
     /// Damage dealt by the permanent the replacement's source is attached to.
     Attached,
+    /// "A source of your choice" (CR 609.7a): the source the enclosing
+    /// `ChooseDamageSource` picked, pinned to `Exact` as the effect is created.
+    Selected,
+    /// The chosen source of damage (CR 609.7a).
+    #[author(runtime)]
+    Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
 }
 
 impl DamageSource {
@@ -1190,7 +1205,7 @@ impl DamageSource {
     pub fn predicate(&self) -> Option<&CardPredicate> {
         match self {
             Self::Matching { predicate, .. } => predicate.as_deref(),
-            Self::This | Self::Attached => None,
+            Self::This | Self::Attached | Self::Selected | Self::Exact(_) => None,
         }
     }
 }

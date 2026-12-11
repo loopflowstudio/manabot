@@ -42,8 +42,8 @@ use crate::{
         },
         binding::ZoneSelection,
         card::{
-            CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
-            StaticAbility,
+            CardDefId, CardType, CardTypes, DamageSource, Keyword, PrintedCharacteristics,
+            ReplacementEffect, SourceQuality, StaticAbility,
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
@@ -2603,6 +2603,34 @@ impl Game {
             }
         }
         match effect {
+            Effect::ChooseDamageSource { effects } => {
+                let candidates: Vec<ObjectId> = self
+                    .damage_source_choices()
+                    .into_iter()
+                    .map(|(offered, _)| offered)
+                    .collect();
+                if candidates.is_empty() {
+                    return None;
+                }
+                Some(Decision::SelectObjects {
+                    origin: SelectionOrigin::Other,
+                    player: frame.controller,
+                    from: None,
+                    pool: candidates.clone(),
+                    look: None,
+                    candidates,
+                    selected: Vec::new(),
+                    max_total_mana_value: None,
+                    slots: None,
+                    min: 1,
+                    max: 1,
+                    distinct_names: false,
+                    may: false,
+                    walk: None,
+                    effects: effects.clone(),
+                    if_declined: Vec::new(),
+                })
+            }
             Effect::ApplyContinuous {
                 affected,
                 modification,
@@ -2613,6 +2641,26 @@ impl Game {
                     return None;
                 }
                 let modification = match (modification, frame.chosen_value.as_deref()) {
+                    (Modification::Replacement(effect), _)
+                        if matches!(
+                            **effect,
+                            ReplacementEffect::ModifyDamage {
+                                source: DamageSource::Selected,
+                                ..
+                            }
+                        ) =>
+                    {
+                        let chosen = *frame.selected.first()?;
+                        let (_, pinned) = self
+                            .damage_source_choices()
+                            .into_iter()
+                            .find(|(offered, _)| *offered == chosen)?;
+                        let mut effect = effect.clone();
+                        if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
+                            *source = DamageSource::Exact(pinned);
+                        }
+                        Modification::Replacement(effect)
+                    }
                     (
                         Modification::SetChosenColor,
                         Some(crate::state::permanent::ValueChoice::Color(color)),

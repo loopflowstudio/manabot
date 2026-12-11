@@ -1772,6 +1772,11 @@ impl Game {
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
             let entry_modifications = entry.entry_modifications.take();
+            if old_zone == Some(ZoneType::Stack) {
+                self.state
+                    .effects
+                    .retarget_damage_source(prior_object, object_id);
+            }
             // CR 400.7a: abilities an effect gave a permanent spell stay on
             // the permanent it becomes.
             let carried: Vec<ContinuousEffect> = if old_zone == Some(ZoneType::Stack) {

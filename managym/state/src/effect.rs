@@ -22,7 +22,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use super::{
     ability::{Ability, DamageKind, EffectValue},
     card::{
-        ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keywords,
+        ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, DamageSource, Keywords,
         PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
@@ -1269,6 +1269,29 @@ impl EffectRecords {
 
     /// Keep the records `keep` accepts, in order, and rebuild the index.
     /// Leaves a shared table untouched when every record is kept.
+    /// CR 400.7a: a prevention effect watching a permanent spell as a source
+    /// of damage keeps watching the permanent it becomes.
+    pub fn retarget_damage_source(&mut self, spell: ObjectId, permanent: ObjectId) {
+        let watched = DamageSource::Exact(spell);
+        let watches = |record: &ContinuousEffect| {
+            matches!(&record.modification, Modification::Replacement(effect)
+                if matches!(&**effect, ReplacementEffect::ModifyDamage { source, .. }
+                    if *source == watched))
+        };
+        if !self.iter().any(watches) {
+            return;
+        }
+        for record in &mut self.write().records {
+            if let Modification::Replacement(effect) = &mut record.modification {
+                if let ReplacementEffect::ModifyDamage { source, .. } = &mut **effect {
+                    if *source == watched {
+                        *source = DamageSource::Exact(permanent);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn retain(&mut self, mut keep: impl FnMut(&ContinuousEffect) -> bool) {
         let Some(shared) = self.inner.as_ref() else {
             return;

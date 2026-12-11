@@ -5190,6 +5190,11 @@ pub enum Effect {
         #[serde(serialize_with = "serialize_fixed_as_count")]
         count: EffectValue,
     },
+    /// "Choose a source of damage" (CR 609.7a), which does not target.
+    /// `effects` run with the choice as `Selected`.
+    ChooseDamageSource {
+        effects: Vec<Effect>,
+    },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
     /// Put another counter of each existing kind on each permanent or player
@@ -6837,6 +6842,7 @@ impl Effect {
             | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
             | Self::RestoreController(_)
             | Self::GainLife { .. }
@@ -7007,6 +7013,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
             | Self::RestoreController(_)
             | Self::ChangeSpeed { .. }
@@ -7104,6 +7111,7 @@ impl Effect {
             | Self::OwnerPutsIntoLibrary {
                 if_top: effects, ..
             }
+            | Self::ChooseDamageSource { effects }
             | Self::ForPlayer { effects, .. }
             | Self::EachPlayerMay { effects }
             | Self::EachPlayerChooses { effects, .. }
@@ -7348,6 +7356,7 @@ impl Effect {
             | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
             | Self::RestoreController(_)
             | Self::GainLife { .. }
@@ -7476,6 +7485,7 @@ impl Effect {
             | Self::OwnerPutsIntoLibrary { .. }
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
             | Self::If { .. }
@@ -7780,6 +7790,7 @@ impl Effect {
             | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
             | Self::RestoreController(_)
             | Self::CreateDelayedTrigger { .. }
