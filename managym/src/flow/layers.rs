@@ -2510,6 +2510,28 @@ pub(super) fn evaluate_board<T>(
 }
 
 /// A printed or acquired set's activated abilities, each stamped with its slot.
+/// The slot of the next ability `key` grants, given the grants `held` by
+/// abilities of the same kind: one effect can grant several under one key.
+fn next_slot(held: impl Iterator<Item = Option<AbilityGrant>>, key: GrantKey) -> usize {
+    held.flatten().filter(|grant| grant.key == key).count()
+}
+
+fn push_granted_trigger(
+    triggers: &mut Vec<EffectiveTrigger>,
+    origin: AbilityOrigin,
+    grant: AbilityGrant,
+    ability: Ability,
+    program: bool,
+) {
+    let slot = next_slot(triggers.iter().map(|held| held.acquired), grant.key);
+    triggers.push(EffectiveTrigger {
+        origin,
+        acquired: Some(grant),
+        program,
+        ..EffectiveTrigger::printed(slot, ability)
+    });
+}
+
 fn slotted(
     abilities: &[ActivatedAbilityDefinition],
 ) -> impl Iterator<Item = EffectiveActivation> + '_ {
@@ -2574,14 +2596,7 @@ fn build_seed(
                 .iter()
                 .cloned()
                 .enumerate()
-                .map(|(ability_index, ability)| EffectiveTrigger {
-                    inherited_from: None,
-                    origin: AbilityOrigin::Own,
-                    acquired: None,
-                    ability_index,
-                    ability,
-                    program: false,
-                })
+                .map(|(slot, ability)| EffectiveTrigger::printed(slot, ability))
                 .collect(),
             ..Default::default()
         }),
@@ -4226,12 +4241,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             .then_some(ctx.key.as_slice()[1])
             .filter(|&slot| slot != usize::MAX);
         let key = GrantKey::new(grantor, ctx.timestamp, static_slot);
-        let acquired = Some(key);
+        // What every ability `key` grants carries, except an attachment's.
+        let grant = AbilityGrant {
+            key,
+            attachment: None,
+        };
         let acquire = |ability: EffectiveActivation| EffectiveActivation {
-            acquired: Some(AbilityGrant {
-                key,
-                attachment: None,
-            }),
+            acquired: Some(grant),
             ..ability
         };
         match operation {
@@ -4271,16 +4287,18 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .activated_abilities
                     .extend(slotted(&definition.activated_abilities).map(acquire));
                 details.triggered_abilities.extend(
-                    definition.abilities.iter().cloned().enumerate().map(
-                        |(ability_index, ability)| EffectiveTrigger {
+                    definition
+                        .abilities
+                        .iter()
+                        .cloned()
+                        .enumerate()
+                        // The donor's definition index joins its catalog row.
+                        .map(|(slot, ability)| EffectiveTrigger {
                             inherited_from: Some(donor),
                             origin,
-                            acquired,
-                            ability_index,
-                            ability,
-                            program: false,
-                        },
-                    ),
+                            acquired: Some(grant),
+                            ..EffectiveTrigger::printed(slot, ability)
+                        }),
                 );
                 if has_activated {
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
@@ -4346,12 +4364,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     _ => None,
                 };
                 let details = self.view_mut(id).details_mut();
-                // One effect can grant several abilities under one key.
-                let slot = details
-                    .activated_abilities
-                    .iter()
-                    .filter(|other| other.acquired.is_some_and(|grant| grant.key == key))
-                    .count();
+                let slot = next_slot(
+                    details.activated_abilities.iter().map(|held| held.acquired),
+                    key,
+                );
                 details.activated_abilities.push(EffectiveActivation {
                     acquired: Some(AbilityGrant { key, attachment }),
                     ..EffectiveActivation::printed(slot, (**ability).clone())
@@ -4359,17 +4375,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
             }
             Operation::CatalogTrigger(ability) => {
-                self.view_mut(id)
-                    .details_mut()
-                    .triggered_abilities
-                    .push(EffectiveTrigger {
-                        inherited_from: None,
-                        origin,
-                        acquired,
-                        ability_index: 0,
-                        ability: (**ability).clone(),
-                        program: false,
-                    });
+                push_granted_trigger(
+                    &mut self.view_mut(id).details_mut().triggered_abilities,
+                    origin,
+                    grant,
+                    (**ability).clone(),
+                    false,
+                );
             }
             Operation::Modify(modification) => match modification {
                 Modification::StateBasedActionDoesntApply(action) => {
@@ -4576,29 +4588,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::Firebending(n) => {
                     let view = self.view_mut(id);
                     view.firebending = view.firebending.saturating_add(*n);
-                    view.details_mut()
-                        .triggered_abilities
-                        .push(EffectiveTrigger {
-                            inherited_from: None,
-                            origin,
-                            acquired,
-                            ability_index: 0,
-                            ability: Ability::firebending(*n),
-                            program: true,
-                        });
+                    push_granted_trigger(
+                        &mut view.details_mut().triggered_abilities,
+                        origin,
+                        grant,
+                        Ability::firebending(*n),
+                        true,
+                    );
                 }
                 Modification::GrantTriggered(ability) => {
-                    self.view_mut(id)
-                        .details_mut()
-                        .triggered_abilities
-                        .push(EffectiveTrigger {
-                            inherited_from: None,
-                            origin,
-                            acquired,
-                            ability_index: 0,
-                            ability: (**ability).clone(),
-                            program: true,
-                        });
+                    push_granted_trigger(
+                        &mut self.view_mut(id).details_mut().triggered_abilities,
+                        origin,
+                        grant,
+                        (**ability).clone(),
+                        true,
+                    );
                 }
                 Modification::GrantStatic(ability) => {
                     self.object_mut(id).dirty |= DIRTY_STATICS;
@@ -4606,17 +4611,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     if let StaticAbility::Ward(cost) = ability.as_ref() {
                         details.ward = Some(cost.clone());
                     }
-                    for (ability_index, trigger) in
-                        ability.keyword_triggers().into_iter().enumerate()
-                    {
-                        details.triggered_abilities.push(EffectiveTrigger {
-                            inherited_from: None,
+                    for trigger in ability.keyword_triggers() {
+                        push_granted_trigger(
+                            &mut details.triggered_abilities,
                             origin,
-                            acquired,
-                            ability_index,
-                            ability: trigger,
-                            program: true,
-                        });
+                            grant,
+                            trigger,
+                            true,
+                        );
                     }
                     let key = ctx.key.extended(id.0, ordinal);
                     let entry = StaticEntry {
