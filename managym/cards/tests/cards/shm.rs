@@ -514,3 +514,32 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
     ));
     let _ = castable;
 }
+
+/// Two Servants each add their own chosen color. A later-layer ability loss
+/// (Layer 6) does not undo the Layer 5 addition (CR 613.6), so both persist.
+#[test]
+fn painters_servant_stacks_and_survives_later_layer_ability_loss() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{effect::Modification, mana::Color, permanent::ValueChoice};
+    let mut s = five_color_setup(&["Painter's Servant", "Painter's Servant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let blue = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    let green = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    for (id, color) in [(blue, Color::Blue), (green, Color::Green)] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().chosen =
+            Some(std::sync::Arc::new(ValueChoice::Color(color)));
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let has = |s: &crate::support::game::Scenario, id, color| {
+        s.game().characteristics(id).colors.contains(&color)
+    };
+    assert!(has(&s, ogre, Color::Blue) && has(&s, ogre, Color::Green) && has(&s, ogre, Color::Red));
+
+    until_end_of_turn(&mut s, blue, Modification::LoseAllAbilities);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        has(&s, ogre, Color::Blue),
+        "Layer 6 loss keeps the Layer 5 color"
+    );
+    assert!(has(&s, ogre, Color::Green) && has(&s, ogre, Color::Red));
+}
