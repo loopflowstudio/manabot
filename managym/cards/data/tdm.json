@@ -1,5 +1,37 @@
 [
   {
+    "key": "tdm.abzan_devotee",
+    "scryfall_id": "66555946-e747-46fa-b1ac-b103a8edcd93",
+    "name": "Abzan Devotee",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Dog", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{2}{B}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]
+      }
+    ],
+    "text_box": "{1}: Add {W}, {B}, or {G}. Activate only once each turn.\n{2}{B}: Return this card from your graveyard to your hand."
+  },
+  {
     "key": "tdm.adorned_crocodile",
     "scryfall_id": "bb13a34b-6ac8-47cb-9e91-47106a585fc1",
     "name": "Adorned Crocodile",
@@ -62,6 +94,77 @@
     "text_box": "Renew — {3}{U}, Exile this card from your graveyard: Put two +1/+1 counters on target creature. Activate only as a sorcery."
   },
   {
+    "key": "tdm.aggressive_negotiations",
+    "scryfall_id": "993ade84-031f-4a3e-bd68-55f61b559248",
+    "name": "Aggressive Negotiations",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "Reveal",
+        "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+        "predicate": {"none_of": [{"card_type": "Land"}]},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        },
+        "effects": [
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You choose a nonland card from it and exile that card. Put a +1/+1 counter on up to one target creature you control."
+  },
+  {
+    "key": "tdm.ainok_wayfarer",
+    "scryfall_id": "57695a9b-8f72-4ccc-a946-5d5037b09b8f",
+    "name": "Ainok Wayfarer",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dog", "Scout"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
+              "if_declined": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, mill three cards. You may put a land card from among them into your hand. If you don't, put a +1/+1 counter on this creature. (To mill three cards, put the top three cards of your library into your graveyard.)"
+  },
+  {
     "key": "tdm.alchemists_assistant",
     "scryfall_id": "4d305609-64f8-4f3f-bf67-cd5257f0d01e",
     "name": "Alchemist's Assistant",
@@ -88,6 +191,27 @@
       }
     ],
     "text_box": "Lifelink\nRenew — {1}{B}, Exile this card from your graveyard: Put a lifelink counter on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.alesha_s_legacy",
+    "scryfall_id": "a9262bf6-df6a-446c-ba70-18270a09842d",
+    "name": "Alesha's Legacy",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "modification": {"AddKeywords": ["deathtouch", "indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature you control gains deathtouch and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
   },
   {
     "key": "tdm.anafenza_unyielding_lineage",
@@ -120,6 +244,47 @@
       }
     ],
     "text_box": "Flash\nFirst strike\nWhenever another nontoken creature you control dies, Anafenza endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.arashin_sunshield",
+    "scryfall_id": "dd7102d8-90b3-45a1-b66d-dcca469b1fb6",
+    "name": "Arashin Sunshield",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "together": "SameGraveyard",
+                "spec": {"zones": ["Graveyard"]},
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{W}",
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, exile up to two target cards from a single graveyard.\n{W}, {T}: Tap target creature."
   },
   {
     "key": "tdm.avenger_of_the_fallen",
@@ -314,6 +479,45 @@
     "text_box": "As this enchantment enters, choose Abzan or Mardu.\n• Abzan — At the beginning of your end step, put a +1/+1 counter on each creature you control.\n• Mardu — At the beginning of your end step, if a creature died under your control this turn, each opponent sacrifices a creature of their choice."
   },
   {
+    "key": "tdm.bearer_of_glory",
+    "scryfall_id": "d6d91e42-43db-428d-a4dd-ef9d40306314",
+    "name": "Bearer of Glory",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": "YourTurn",
+        "modifications": [{"AddKeywords": ["first_strike"]}]
+      }
+    ],
+    "text_box": "During your turn, this creature has first strike.\n{4}{W}: Creatures you control get +1/+1 until end of turn."
+  },
+  {
     "key": "tdm.bloomvine_regent",
     "scryfall_id": "10e0a9a3-f63a-4f92-a083-9d181580e498",
     "notes": ["It is a Dragon itself: \"this creature or another Dragon\"."],
@@ -415,6 +619,60 @@
       }
     ],
     "text_box": "Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)\nAttacking tokens you control have deathtouch."
+  },
+  {
+    "key": "tdm.boulderborn_dragon",
+    "scryfall_id": "970e11f0-337a-46b5-9bff-4bcb7843ed3a",
+    "name": "Boulderborn Dragon",
+    "mana_cost": "{5}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nWhenever this creature attacks, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "tdm.breaching_dragonstorm",
+    "scryfall_id": "e2c2a069-7553-4879-abfb-b2aa3349e4b8",
+    "name": "Breaching Dragonstorm",
+    "mana_cost": "{4}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "MayCast",
+              "from": "UntilNonland",
+              "mana_value": {"TotalAtMost": 8},
+              "cost": "WithoutPayingManaCost"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dragon"}}
+            }
+          },
+          "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, exile cards from the top of your library until you exile a nonland card. You may cast it without paying its mana cost if that spell's mana value is 8 or less. If you don't, put that card into your hand.\nWhen a Dragon you control enters, return this enchantment to its owner's hand."
   },
   {
     "key": "tdm.caustic_exhale",
@@ -551,6 +809,47 @@
     "text_box": "When this creature enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nRenew — {2}{U}, Exile this card from your graveyard: Tap target creature an opponent controls and put a stun counter on it. Activate only as a sorcery."
   },
   {
+    "key": "tdm.coordinated_maneuver",
+    "scryfall_id": "c6569487-53c5-4b91-877d-e4e31bfa90c0",
+    "name": "Coordinated Maneuver",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker"]
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Enchantment"}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Coordinated Maneuver deals damage equal to the number of creatures you control to target creature or planeswalker.\n• Destroy target enchantment."
+  },
+  {
     "key": "tdm.cori_mountain_stalwart",
     "scryfall_id": "b6cbf54e-f30e-4e7b-b17c-217fa424971c",
     "name": "Cori Mountain Stalwart",
@@ -571,6 +870,46 @@
       }
     ],
     "text_box": "Flurry — Whenever you cast your second spell each turn, this creature deals 2 damage to each opponent and you gain 2 life."
+  },
+  {
+    "key": "tdm.corroding_dragonstorm",
+    "scryfall_id": "e2a2d395-26d6-4eb2-9e8c-ed7dbbd3a8f5",
+    "name": "Corroding Dragonstorm",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrainLife", "amount": 2}, {"effect": "Surveil", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dragon"}}
+            }
+          },
+          "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, each opponent loses 2 life and you gain 2 life. Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nWhen a Dragon you control enters, return this enchantment to its owner's hand."
+  },
+  {
+    "key": "tdm.cruel_truths",
+    "scryfall_id": "6852b4d5-74e0-44ba-ba44-20aa91e3c4c8",
+    "name": "Cruel Truths",
+    "mana_cost": "{3}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Surveil", "count": 2},
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Surveil 2, then draw two cards. You lose 2 life. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
     "key": "tdm.dalkovan_packbeasts",
@@ -606,6 +945,43 @@
       }
     ],
     "text_box": "Vigilance\nMobilize 3 (Whenever this creature attacks, create three tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)"
+  },
+  {
+    "key": "tdm.delta_bloodflies",
+    "scryfall_id": "119bb72d-aed9-47dc-9285-7bc836cc3776",
+    "name": "Delta Bloodflies",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Insect"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "counters": "Present",
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature attacks, if you control a creature with a counter on it, each opponent loses 1 life."
   },
   {
     "key": "tdm.descendant_of_storms",
@@ -759,6 +1135,28 @@
     "text_box": "Flying\nWhen this creature enters, destroy up to one target artifact or enchantment."
   },
   {
+    "key": "tdm.dragon_s_prey",
+    "scryfall_id": "7a6004ff-4180-4332-8b51-960f8c7521d9",
+    "name": "Dragon's Prey",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"subtype": "Dragon"}}},
+        "change": {"Increase": {"Generic": 2}}
+      }
+    ],
+    "text_box": "This spell costs {2} more to cast if it targets a Dragon.\nDestroy target creature."
+  },
+  {
     "key": "tdm.dragonback_lancer",
     "scryfall_id": "0200a8c5-3293-48d0-a523-ba148680f588",
     "name": "Dragonback Lancer",
@@ -794,6 +1192,40 @@
     "text_box": "Flying\nMobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)"
   },
   {
+    "key": "tdm.dragonstorm_globe",
+    "scryfall_id": "7f50aa6e-ce6a-4479-9725-202926245f2c",
+    "name": "Dragonstorm Globe",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dragon"}}},
+        "kind": "plus_one_plus_one",
+        "count": 1
+      }
+    ],
+    "text_box": "Each Dragon you control enters with an additional +1/+1 counter on it.\n{T}: Add one mana of any color."
+  },
+  {
     "key": "tdm.dusyut_earthcarver",
     "scryfall_id": "b98ecc96-f557-479a-8685-2b5487d5b407",
     "name": "Dusyut Earthcarver",
@@ -814,6 +1246,114 @@
       }
     ],
     "text_box": "Reach\nWhen this creature enters, it endures 3. (Put three +1/+1 counters on it or create a 3/3 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.embermouth_sentinel",
+    "scryfall_id": "485f75d5-da5b-4605-885a-561ccd999cc6",
+    "name": "Embermouth Sentinel",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Chimera"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"supertype": "basic", "card_type": "Land"},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Reveal", "what": "Selected"},
+                      {
+                        "effect": "If",
+                        "condition": {
+                          "if": "Compare",
+                          "left": {
+                            "value": "Objects",
+                            "of": {
+                              "select": "Each",
+                              "clause": {
+                                "zones": ["Battlefield"],
+                                "whose": {"controlled_by": "You"},
+                                "subtype": "Dragon"
+                              }
+                            }
+                          },
+                          "op": "Ge",
+                          "right": 1
+                        },
+                        "then": [
+                          {
+                            "effect": "Move",
+                            "what": "Selected",
+                            "to": "Battlefield",
+                            "tapped": true
+                          },
+                          "ShuffleLibrary"
+                        ],
+                        "otherwise": [
+                          {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+                        ]
+                      }
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top. If you control a Dragon, put that card onto the battlefield tapped instead."
+  },
+  {
+    "key": "tdm.encroaching_dragonstorm",
+    "scryfall_id": "f07d668d-bff0-4bae-a42e-4130fdc1016d",
+    "name": "Encroaching Dragonstorm",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "card_type": "Land"},
+              "max": 2,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dragon"}}
+            }
+          },
+          "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.\nWhen a Dragon you control enters, return this enchantment to its owner's hand."
   },
   {
     "key": "tdm.equilibrium_adept",
@@ -903,6 +1443,67 @@
       }
     },
     "text_box": "Flying, deathtouch\nWhen this creature enters, exile up to two target cards from a single graveyard."
+  },
+  {
+    "key": "tdm.fire_rim_form",
+    "scryfall_id": "32dc1bf4-a135-449f-848f-361a5360fae1",
+    "name": "Fire-Rim Form",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Attached",
+              "modification": {"AddKeywords": ["first_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nWhen this Aura enters, enchanted creature gains first strike until end of turn.\nEnchanted creature gets +2/+0."
+  },
+  {
+    "key": "tdm.focus_the_mind",
+    "scryfall_id": "abb0ba34-6904-4c17-a04d-ea4f12c7cf21",
+    "name": "Focus the Mind",
+    "mana_cost": "{4}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard"}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "SpellsCast"},
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "This spell costs {2} less to cast if you've cast another spell this turn.\nDraw three cards, then discard a card."
   },
   {
     "key": "tdm.fortress_kin_guard",
@@ -2115,6 +2716,33 @@
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Create a 5/5 green Elephant creature token.\nIII — Double the power and toughness of each creature you control until end of turn."
   },
   {
+    "key": "tdm.roiling_dragonstorm",
+    "scryfall_id": "455f4c96-684b-4b14-bd21-6799da2e1fa7",
+    "name": "Roiling Dragonstorm",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dragon"}}
+            }
+          },
+          "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, draw two cards, then discard a card.\nWhen a Dragon you control enters, return this enchantment to its owner's hand."
+  },
+  {
     "key": "tdm.rot_curse_rakshasa",
     "scryfall_id": "31276460-fa9d-47da-85c5-c4baa8074d0d",
     "name": "Rot-Curse Rakshasa",
@@ -2683,6 +3311,33 @@
       }
     ],
     "text_box": "Distribute two +1/+1 counters among one or two target creatures you control. Creatures you control with counters on them gain vigilance and trample until end of turn.\nHarmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.teeming_dragonstorm",
+    "scryfall_id": "f717301c-1ae8-44b4-b6e5-d3bdf052f5da",
+    "name": "Teeming Dragonstorm",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.white_soldier", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dragon"}}
+            }
+          },
+          "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, create two 2/2 white Soldier creature tokens.\nWhen a Dragon you control enters, return this enchantment to its owner's hand."
   },
   {
     "key": "tdm.teval_arbiter_of_virtue",

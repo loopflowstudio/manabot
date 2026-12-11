@@ -2068,10 +2068,18 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 _ => false,
             };
         }
+        if let Some(increase) = change.get("Increase") {
+            // A tax on a target is the spell's own, earned once.
+            let targeted = own
+                && matching
+                && increase.get("Generic").is_some()
+                && target.is_some_and(|target| target["Matching"].get("per_counter").is_none());
+            return !own_ability
+                && (targeted || (target.is_none() && (own || spells || activated.is_some())));
+        }
         target.is_none()
             && !own_ability
-            && ((change.get("Increase").is_some() && (own || spells || activated.is_some()))
-                || (change.get("Loyalty").is_some() && activated.is_some() && !equip)
+            && ((change.get("Loyalty").is_some() && activated.is_some() && !equip)
                 || (equip
                     && change.get("Alternative").is_some_and(|mana| {
                         // The catalog uses one distinct alternative, a complete waiver.
@@ -2160,7 +2168,8 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
             .if_targets(CostTarget::Matching {
                 whose: Default::default(),
                 predicate: CardPredicate::creature(),
-                per_counter: None,
+                // A target tax is earned once, never per counter.
+                per_counter: Some(managym::state::permanent::CounterKind::PlusOnePlusOne),
             })
             .into()],
         activated_abilities: vec![ActivatedAbilityDefinition {

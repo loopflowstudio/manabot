@@ -5,18 +5,19 @@ use managym::state::permission::PlayCost;
 use managym::state::permission::{PlayDuration, PlayTerms};
 
 use crate::support::{
+    cards::resolve_genesis_wave_into,
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_unfunded_setup,
         force_new_card_in_hand, move_card, move_to_hand, pin_library_top, plant_in_graveyard,
         player_effect, response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_cast, can_play_land, card_of, counters_of, hand, keywords, library_card, now, observed,
-        offer_labels, offered_cards, offered_targets, tapped, top_spell, zone_of,
+        can_cast, can_play_land, card_of, counters_of, hand, keywords, library_card, library_top,
+        now, observed, offer_labels, offered_cards, offered_targets, tapped, top_spell, zone_of,
     },
     play::{
-        activate, attack_with, cast_card, choose, choose_mode, enter_and_settle, pass_until,
-        pay_rest, resolve_top, select_card, settle, target_opponent,
+        activate, activate_card, attack_with, cast_card, choose, choose_mode, enter_and_settle,
+        pass_until, pay_rest, resolve_top, select_card, settle, target_opponent,
     },
 };
 use managym::agent::action::{Action, ActionSpaceKind, ActionType};
@@ -3850,4 +3851,485 @@ fn thunder_of_unity_drains_for_each_creature_entering_that_turn() {
     s.advance_to_active_step(1, StepKind::Main);
     enter_and_settle(&mut s, "Gray Ogre");
     s.assert_life(1, 18);
+}
+
+// --- Dragonstorms and the first commons --------------------------------------
+
+/// A permanent's card is the card now in `zone`.
+fn card_in(s: &Scenario, object: ObjectId, zone: ZoneType) -> bool {
+    zone_of(s, object) == Some(zone)
+}
+
+#[test]
+fn dragonstorm_entry_abilities_resolve_and_a_dragon_returns_each() {
+    let mut s = five_color_unfunded_setup(&[
+        "Corroding Dragonstorm",
+        "Encroaching Dragonstorm",
+        "Roiling Dragonstorm",
+        "Teeming Dragonstorm",
+        "Boulderborn Dragon",
+    ]);
+
+    let corroding = enter_and_settle(&mut s, "Corroding Dragonstorm");
+    s.assert_life(0, 22);
+    s.assert_life(1, 18);
+
+    let library = s.zone_size(0, ZoneType::Library);
+    let forests = s.battlefield_permanents_named(0, "Forest").len();
+    let encroaching = resolve_entry(&mut s, "Encroaching Dragonstorm");
+    let encroaching = card_of(&s, encroaching);
+    for _ in 0..2 {
+        let land = offered_cards(&s)[0];
+        select_card(&mut s, land);
+    }
+    settle(&mut s);
+    let found = s.battlefield_permanents_named(0, "Forest").len() - forests;
+    assert!(s.zone_size(0, ZoneType::Library) < library && found > 0);
+
+    let cards = hand(&s, 0).len();
+    let roiling = enter_and_settle(&mut s, "Roiling Dragonstorm");
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+
+    let teeming = enter_and_settle(&mut s, "Teeming Dragonstorm");
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+
+    let storms = [corroding, encroaching, roiling, teeming];
+    for storm in storms {
+        assert!(card_in(&s, storm, ZoneType::Battlefield));
+    }
+    enter_and_settle(&mut s, "Boulderborn Dragon");
+    for storm in storms {
+        assert!(card_in(&s, storm, ZoneType::Hand));
+    }
+}
+
+/// Put `name` onto the battlefield and resolve its entry trigger, stopping at
+/// the first decision it asks.
+fn resolve_entry(s: &mut Scenario, name: &str) -> PermanentId {
+    let permanent = enter_battlefield(s, name);
+    while s.game().state.stack_objects.is_empty() {
+        s.pass_priority();
+    }
+    resolve_top(s);
+    permanent
+}
+
+/// Enter Breaching Dragonstorm with `top` as the top of the library and stop at
+/// the free-cast offer or once it has resolved.
+fn breach(s: &mut Scenario, top: &str) -> (ObjectId, ObjectId) {
+    let cards = pin_library_top(s, 0, &["Forest", top]);
+    resolve_entry(s, "Breaching Dragonstorm");
+    (cards[0], cards[1])
+}
+
+fn offers_cast(s: &Scenario, card: ObjectId) -> bool {
+    offered_cards(s).contains(&now(s, card))
+}
+
+/// Rulings: the spell is cast during resolution ignoring timing, still pays its
+/// additional costs, and has X = 0. A card not cast goes to hand.
+#[test]
+fn breaching_dragonstorm_casts_the_exiled_nonland_for_free_or_keeps_it() {
+    let names = [
+        "Breaching Dragonstorm",
+        "Divination",
+        "Thrill of Possibility",
+        "Mind Twist",
+        "Darksteel Colossus",
+    ];
+
+    // A sorcery, on the opponent's turn, with no mana.
+    let mut s = five_color_unfunded_setup(&names);
+    s.advance_to_active_step(1, StepKind::Main);
+    let (land, spell) = breach(&mut s, "Divination");
+    assert!(card_in(&s, land, ZoneType::Exile));
+    assert!(
+        offers_cast(&s, spell),
+        "{:?} {:?}",
+        s.action_space(),
+        zone_of(&s, spell)
+    );
+    let cards = hand(&s, 0).len();
+    select_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 2);
+    assert!(card_in(&s, land, ZoneType::Exile));
+
+    // Declining puts the card into hand.
+    let mut s = five_color_unfunded_setup(&names);
+    let (_, spell) = breach(&mut s, "Divination");
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert!(card_in(&s, spell, ZoneType::Hand));
+
+    // The mandatory discard is still paid.
+    let mut s = five_color_unfunded_setup(&names);
+    force_new_card_in_hand(&mut s, 0, "Divination");
+    let (_, spell) = breach(&mut s, "Thrill of Possibility");
+    let before = s.zone_size(0, ZoneType::Graveyard);
+    select_card(&mut s, spell);
+    if !offered_cards(&s).is_empty() {
+        let discard = offered_cards(&s)[0];
+        select_card(&mut s, discard);
+    }
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 2);
+
+    // X is 0.
+    let mut s = five_color_unfunded_setup(&names);
+    force_new_card_in_hand(&mut s, 1, "Divination");
+    let (_, spell) = breach(&mut s, "Mind Twist");
+    let opposing = s.zone_size(1, ZoneType::Hand);
+    select_card(&mut s, spell);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).x, 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), opposing);
+
+    // Mana value 11 is over the limit.
+    let mut s = five_color_unfunded_setup(&names);
+    let (_, spell) = breach(&mut s, "Darksteel Colossus");
+    settle(&mut s);
+    assert!(card_in(&s, spell, ZoneType::Hand));
+}
+
+#[test]
+fn abzan_devotee_filters_mana_once_a_turn_and_returns_from_the_graveyard() {
+    let mut s = five_color_unfunded_setup(&["Abzan Devotee", "Savannah Lions"]);
+    let devotee = s.force_permanent_on_battlefield(0, "Abzan Devotee");
+    let lions = [0, 1].map(|_| force_new_card_in_hand(&mut s, 0, "Savannah Lions"));
+    // Colorless only: the Lions' {W} has to come from the Devotee.
+    s.set_player_mana_pool(0, "CCCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, lions[0]));
+    cast_card(&mut s, lions[0]);
+    settle(&mut s);
+    assert!(!can_cast(&s, lions[1]), "activated already this turn");
+
+    let card = card_of(&s, devotee);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    let card = now(&s, card);
+    s.set_player_mana_pool(0, "BBB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, card, 1);
+    settle(&mut s);
+    assert!(card_in(&s, card, ZoneType::Hand));
+}
+
+#[test]
+fn aggressive_negotiations_exiles_a_nonland_card_and_counters_a_creature() {
+    for with_creature in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Aggressive Negotiations", "Gray Ogre"]);
+        let ogre = with_creature.then(|| s.force_permanent_on_battlefield(0, "Gray Ogre"));
+        s.game_mut().scenario_clear_hand(PlayerId(1));
+        let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let land = force_new_card_in_hand(&mut s, 1, "Forest");
+        let spell = force_new_card_in_hand(&mut s, 0, "Aggressive Negotiations");
+        s.set_player_mana_pool(0, "BBB");
+        cast_card(&mut s, spell);
+        target_opponent(&mut s);
+        if let Some(ogre) = ogre {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        resolve_top(&mut s);
+        if !offered_cards(&s).is_empty() {
+            assert!(!offered_cards(&s).contains(&now(&s, land)));
+            let theirs = now(&s, theirs);
+            select_card(&mut s, theirs);
+        }
+        settle(&mut s);
+        assert!(card_in(&s, theirs, ZoneType::Exile));
+        assert!(card_in(&s, land, ZoneType::Hand));
+        if let Some(ogre) = ogre {
+            assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        }
+    }
+}
+
+#[test]
+fn ainok_wayfarer_takes_a_milled_land_or_grows() {
+    for (top, grows) in [
+        (["Forest", "Gray Ogre", "Gray Ogre"], false),
+        (["Gray Ogre", "Gray Ogre", "Gray Ogre"], true),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Ainok Wayfarer", "Gray Ogre"]);
+        let top = pin_library_top(&mut s, 0, &top);
+        resolve_entry(&mut s, "Ainok Wayfarer");
+        if !grows {
+            let land = now(&s, top[0]);
+            select_card(&mut s, land);
+        }
+        settle(&mut s);
+        let wayfarer = s.battlefield_permanents_named(0, "Ainok Wayfarer")[0];
+        assert_eq!(
+            counters_of(&s, wayfarer, CounterKind::PlusOnePlusOne),
+            i32::from(grows)
+        );
+        if !grows {
+            assert!(card_in(&s, top[0], ZoneType::Hand));
+        }
+    }
+}
+
+#[test]
+fn aleshas_legacy_saves_the_creature_from_destruction() {
+    let mut s = five_color_unfunded_setup(&["Alesha's Legacy", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Alesha's Legacy");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, spell);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(theirs)));
+    s.choose_target(Target::Permanent(ogre));
+    settle(&mut s);
+    let keywords = keywords(&s, ogre);
+    assert!(keywords.has(Keyword::Deathtouch) && keywords.has(Keyword::Indestructible));
+}
+
+/// "From a single graveyard": the second target comes from the first's.
+#[test]
+fn arashin_sunshield_exiles_two_cards_from_one_graveyard_and_taps() {
+    let mut s = five_color_unfunded_setup(&["Arashin Sunshield", "Gray Ogre"]);
+    let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let first = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let second = plant_in_graveyard(&mut s, 1, "Forest");
+    enter_battlefield(&mut s, "Arashin Sunshield");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let first_target = Target::GraveyardCard(now(&s, first));
+    assert!(s.choose_target(first_target));
+    let mine_target = Target::GraveyardCard(now(&s, mine));
+    assert!(!offered_targets(&s).contains(&mine_target));
+    let second_target = Target::GraveyardCard(now(&s, second));
+    assert!(s.choose_target(second_target));
+    settle(&mut s);
+    assert!(card_in(&s, first, ZoneType::Exile) && card_in(&s, second, ZoneType::Exile));
+    assert!(card_in(&s, mine, ZoneType::Graveyard));
+
+    let sunshield = s.battlefield_permanents_named(0, "Arashin Sunshield")[0];
+    clear_summoning_sickness(&mut s, sunshield);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, sunshield, 0);
+    s.choose_target(Target::Permanent(theirs));
+    settle(&mut s);
+    assert!(tapped(&s, theirs));
+}
+
+#[test]
+fn bearer_of_glory_has_first_strike_on_your_turn_and_pumps_the_team() {
+    let mut s = five_color_unfunded_setup(&["Bearer of Glory"]);
+    let bearer = s.force_permanent_on_battlefield(0, "Bearer of Glory");
+    assert!(keywords(&s, bearer).has(Keyword::FirstStrike));
+    s.set_player_mana_pool(0, "WWWWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, bearer, 0);
+    settle(&mut s);
+    let data = observed(&s, bearer);
+    assert_eq!((data.power, data.toughness), (3, 2));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, bearer).has(Keyword::FirstStrike));
+}
+
+#[test]
+fn boulderborn_dragon_surveils_when_it_attacks() {
+    let mut s = five_color_unfunded_setup(&["Boulderborn Dragon"]);
+    let dragon = s.force_permanent_on_battlefield(0, "Boulderborn Dragon");
+    clear_summoning_sickness(&mut s, dragon);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, dragon);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(keywords(&s, dragon).has(Keyword::Vigilance) && !tapped(&s, dragon));
+}
+
+#[test]
+fn coordinated_maneuver_counts_creatures_or_destroys_an_enchantment() {
+    let mut s = five_color_unfunded_setup(&[
+        "Coordinated Maneuver",
+        "Gray Ogre",
+        "Hill Giant",
+        "Teeming Dragonstorm",
+    ]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spell = force_new_card_in_hand(&mut s, 0, "Coordinated Maneuver");
+    s.set_player_mana_pool(0, "WW");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 0);
+    s.choose_target(Target::Permanent(giant));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+
+    let storm = s.force_permanent_on_battlefield(1, "Teeming Dragonstorm");
+    let spell = force_new_card_in_hand(&mut s, 0, "Coordinated Maneuver");
+    s.set_player_mana_pool(0, "WW");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 1);
+    }
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        s.choose_target(Target::Permanent(storm));
+    }
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Teeming Dragonstorm")
+        .is_empty());
+}
+
+#[test]
+fn cruel_truths_draws_two_and_costs_two_life() {
+    let mut s = five_color_unfunded_setup(&["Cruel Truths"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Cruel Truths");
+    let cards = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "BBBB");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    s.assert_life(0, 18);
+}
+
+/// Ruling: the condition is checked on attack and again on resolution.
+#[test]
+fn delta_bloodflies_drains_only_while_you_control_a_countered_creature() {
+    for (starts, keep) in [(true, true), (true, false), (false, false)] {
+        let mut s = five_color_unfunded_setup(&["Delta Bloodflies", "Gray Ogre"]);
+        let flies = s.force_permanent_on_battlefield(0, "Delta Bloodflies");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, i32::from(starts));
+        clear_summoning_sickness(&mut s, flies);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, flies);
+        assert_eq!(s.game().state.stack_objects.len(), usize::from(starts));
+        if !keep {
+            set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 0);
+        }
+        settle(&mut s);
+        s.assert_life(1, if keep { 19 } else { 20 });
+    }
+}
+
+/// "{2} more to cast if it targets a Dragon" (CR 601.2f).
+#[test]
+fn dragons_prey_costs_two_more_to_target_a_dragon() {
+    for (pool, dragon_offered) in [("BBB", false), ("BBBBB", true)] {
+        let mut s =
+            five_color_unfunded_setup(&["Dragon's Prey", "Gray Ogre", "Boulderborn Dragon"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let dragon = s.force_permanent_on_battlefield(1, "Boulderborn Dragon");
+        let spell = force_new_card_in_hand(&mut s, 0, "Dragon's Prey");
+        s.set_player_mana_pool(0, pool);
+        cast_card(&mut s, spell);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ogre)));
+        assert_eq!(
+            offered.contains(&Target::Permanent(dragon)),
+            dragon_offered,
+            "{pool}"
+        );
+        let target = if dragon_offered { dragon } else { ogre };
+        s.choose_target(Target::Permanent(target));
+        assert_eq!(
+            top_spell(&s).spent.total(),
+            if dragon_offered { 5 } else { 3 }
+        );
+    }
+
+    // With only a Dragon to destroy, three mana cannot cast it.
+    let mut s = five_color_unfunded_setup(&["Dragon's Prey", "Boulderborn Dragon"]);
+    s.force_permanent_on_battlefield(1, "Boulderborn Dragon");
+    let spell = force_new_card_in_hand(&mut s, 0, "Dragon's Prey");
+    s.set_player_mana_pool(0, "BBB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, spell));
+}
+
+/// Ruling: a Dragon entering with the Globe gets no counter.
+#[test]
+fn dragonstorm_globe_counters_later_dragons_only() {
+    let mut s =
+        five_color_unfunded_setup(&["Dragonstorm Globe", "Boulderborn Dragon", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, bolt));
+    s.force_permanent_on_battlefield(0, "Dragonstorm Globe");
+    enter_and_settle(&mut s, "Boulderborn Dragon");
+    let dragon = s.battlefield_permanents_named(0, "Boulderborn Dragon")[0];
+    assert_eq!(counters_of(&s, dragon, CounterKind::PlusOnePlusOne), 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+
+    let mut s =
+        five_color_unfunded_setup(&["Genesis Wave", "Dragonstorm Globe", "Boulderborn Dragon"]);
+    s.set_player_mana_pool(0, "5GGG");
+    resolve_genesis_wave_into(&mut s, &["Dragonstorm Globe", "Boulderborn Dragon"], 5);
+    let dragon = s.battlefield_permanents_named(0, "Boulderborn Dragon")[0];
+    assert_eq!(counters_of(&s, dragon, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn embermouth_sentinel_tops_a_basic_or_puts_it_in_with_a_dragon() {
+    for dragon in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Embermouth Sentinel", "Boulderborn Dragon"]);
+        if dragon {
+            s.force_permanent_on_battlefield(0, "Boulderborn Dragon");
+        }
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        let land = library_card(&s, 0, "Forest");
+        resolve_entry(&mut s, "Embermouth Sentinel");
+        // "You may search."
+        choose_mode(&mut s, 0);
+        let land = now(&s, land);
+        select_card(&mut s, land);
+        settle(&mut s);
+        if dragon {
+            let entered = s.battlefield_permanents_named(0, "Forest");
+            assert_eq!(entered.len(), forests + 1);
+            assert!(tapped(&s, entered[forests]));
+        } else {
+            assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), forests);
+            assert_eq!(library_top(&s, 0), now(&s, land));
+        }
+    }
+}
+
+#[test]
+fn fire_rim_form_grants_first_strike_for_the_turn_and_two_power() {
+    let mut s = five_color_unfunded_setup(&["Fire-Rim Form", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Fire-Rim Form");
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, spell);
+    s.choose_target(Target::Permanent(ogre));
+    settle(&mut s);
+    assert_eq!(observed(&s, ogre).power, 4);
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(observed(&s, ogre).power, 4);
+    assert!(!keywords(&s, ogre).has(Keyword::FirstStrike));
+}
+
+#[test]
+fn focus_the_mind_is_cheaper_after_another_spell() {
+    let mut s = five_color_unfunded_setup(&["Focus the Mind", "Lightning Bolt"]);
+    let focus = force_new_card_in_hand(&mut s, 0, "Focus the Mind");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "UUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, focus));
+    s.set_player_mana_pool(0, "RUUU");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert!(can_cast(&s, focus));
+    let cards = hand(&s, 0).len();
+    cast_card(&mut s, focus);
+    resolve_top(&mut s);
+    if !offered_cards(&s).is_empty() {
+        let discard = offered_cards(&s)[0];
+        select_card(&mut s, discard);
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards - 1 + 3 - 1);
 }

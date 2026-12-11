@@ -3325,7 +3325,7 @@ impl Game {
         }
     }
 
-    /// With a target-dependent reduction, a choice that would leave the
+    /// With a target-dependent price, a choice that would leave the
     /// spell's total cost unpayable is not offered (CR 601.2f-h).
     pub(crate) fn target_leaves_cost_payable(
         &self,

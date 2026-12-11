@@ -176,7 +176,7 @@ impl Game {
             })
     }
 
-    /// A matching target earns the reduction once, or once for each named
+    /// A matching target earns the price change once, or once for each named
     /// counter on it. If several targets qualify, use the largest reduction.
     fn target_multiplier(
         &self,
@@ -375,7 +375,8 @@ impl Game {
     }
 
     /// CR 601.2f: price the announced obligations. Before targets are chosen,
-    /// a target-dependent reduction applies if a candidate would earn it.
+    /// the cheapest candidate sets the price: a target-dependent reduction
+    /// applies if one would earn it, a tax only if all would.
     pub(crate) fn effective_spell_cost(
         &self,
         player: PlayerId,
@@ -399,7 +400,6 @@ impl Game {
         let board = self.layer_board();
         let battlefield = &board.play_rules[player.0].spell_cost_modifiers;
         let effects = &self.state.effects;
-        // The catalog guard admits own taxes only without a target.
         let untargeted = || {
             self.own_spell_modifiers(player, object, cast)
                 .filter(|modifier| modifier.target.is_none())
@@ -430,6 +430,39 @@ impl Game {
                 modifier,
                 || self.spell_modifier_applies(modifier, controller, source, object, cast),
                 |value| self.spell_cost_value(value, controller, source, card_ref),
+            );
+        }
+
+        // "Costs {N} more to cast if it targets ..." (CR 601.2f).
+        for modifier in self.own_spell_modifiers(player, object, cast) {
+            let Some(test) = &modifier.target else {
+                continue;
+            };
+            cost = increase_spell_cost(
+                cost,
+                modifier,
+                || match targets {
+                    Some(targets) => {
+                        self.target_multiplier(test, player, object, targets.iter().copied()) > 0
+                    }
+                    // Before targets are chosen, a tax applies only when
+                    // every candidate would earn it.
+                    None => {
+                        let requirements = card_ref.target_requirements();
+                        let mut candidates = requirements
+                            .iter()
+                            .flat_map(|requirement| {
+                                self.legal_spell_targets(player, object, card_ref, requirement)
+                            })
+                            .peekable();
+                        candidates.peek().is_some()
+                            && candidates.all(|target| {
+                                self.target_multiplier(test, player, object, [target].into_iter())
+                                    > 0
+                            })
+                    }
+                },
+                bound,
             );
         }
 
