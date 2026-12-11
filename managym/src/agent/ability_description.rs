@@ -3103,16 +3103,15 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             format!("Exile {} from your hand", card(predicate))
         }
         PaymentCost::Forage => "Forage".into(),
-        PaymentCost::All(parts) => parts
+        PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(printed_cost_description)
             .collect::<Vec<_>>()
-            .join(", "),
-        PaymentCost::AnyOf(parts) => parts
-            .iter()
-            .map(printed_cost_description)
-            .collect::<Vec<_>>()
-            .join(" or "),
+            .join(if matches!(cost, PaymentCost::AnyOf(_)) {
+                " or "
+            } else {
+                ", "
+            }),
         PaymentCost::Sacrifice(cost) => format!(
             "Sacrifice {}{}",
             counted_description(cost.count, cost.another, &cost.predicate),
@@ -3193,12 +3192,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             predicate_description(&cost.predicate, "permanents")
         ),
         PaymentCost::Tap(cost, _) => match cost.count {
-            1 if cost.another => format!(
-                "Tap another untapped {} you control",
-                predicate_description(&cost.predicate, "permanent")
-            ),
             1 => format!(
-                "Tap an untapped {} you control",
+                "Tap {} untapped {} you control",
+                if cost.another { "another" } else { "an" },
                 predicate_description(&cost.predicate, "permanent")
             ),
             count => format!(
