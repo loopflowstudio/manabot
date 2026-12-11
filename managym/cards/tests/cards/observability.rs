@@ -527,6 +527,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
         ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
         ObjectSelector::Selected => "ObjectSelector::Selected",
+        ObjectSelector::DrawnThisTurn => "ObjectSelector::DrawnThisTurn",
         ObjectSelector::Unselected => "ObjectSelector::Unselected",
         ObjectSelector::Paid(_) => "ObjectSelector::Paid",
         ObjectSelector::Matching { .. } => "ObjectSelector::Matching",
@@ -573,6 +574,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::CardsThisWay,
         ObjectSelector::DamagedThisWay,
         ObjectSelector::Selected,
+        ObjectSelector::DrawnThisTurn,
         ObjectSelector::Unselected,
         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
         ObjectSelector::Paid(How::Sacrificed),
@@ -674,6 +676,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         casts,
         history,
         graveyard_arrivals: _,
+        // Seen by its holder as the cards Sylvan Library offers.
+        drawn_this_turn: _,
         entered_this_turn: _,
         ability_uses_this_turn: _,
         attacks_this_turn: _,
@@ -1676,6 +1680,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Chapter { .. } => "TriggerCondition::Chapter",
         TriggerCondition::Casts { .. } => "TriggerCondition::Casts",
         TriggerCondition::Draws { .. } => "TriggerCondition::Draws",
+        TriggerCondition::CopiesSpell { .. } => "TriggerCondition::CopiesSpell",
         TriggerCondition::ActivatesAbility { .. } => "TriggerCondition::ActivatesAbility",
         TriggerCondition::ActivatesLoyaltyAbility { .. } => {
             "TriggerCondition::ActivatesLoyaltyAbility"
@@ -2108,7 +2113,7 @@ fn condition_witnesses() -> Vec<Condition> {
             spell: CardPredicate {
             card_types_any: vec![CardType::Instant, CardType::Sorcery],
             ..Default::default()
-        }),
+        } },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
@@ -3049,6 +3054,10 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(format!("Per::{per:?}"));
     }
+    conditions.push(TriggerCondition::CopiesSpell {
+        who: Actor::You,
+        predicate: CardPredicate::default(),
+    });
     conditions.push(TriggerCondition::Casts {
         owner: Default::default(),
         who: Actor::You,
@@ -4228,8 +4237,12 @@ fn every_token_is_referenced_by_its_creator_and_observed_with_its_characteristic
             token.key
         );
 
-        let (mut game, _) = ogre_game();
-        game.create_token(token.key, PlayerId(0));
+        let (mut game, ogre) = ogre_game();
+        if token.types.is_enchantment() && token.subtypes.iter().any(|name| name == "Aura") {
+            game.create_token_attached(token.key, PlayerId(0), ogre);
+        } else {
+            game.create_token(token.key, PlayerId(0));
+        }
         let (observation, encoded) = observe(&game, 0);
         let slot = observation
             .agent_permanents

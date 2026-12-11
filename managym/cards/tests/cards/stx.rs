@@ -1403,10 +1403,57 @@ fn archmage_emeritus_draws_for_a_cast_and_for_each_storm_copy() {
     settle(&mut s);
     // The cast card came into the hand and left it; magecraft drew one.
     assert_eq!(hand(&s), start + 1);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    assert_eq!(hand(&s), start + 2);
     cast(&mut s, "Brain Freeze");
     s.choose_target(Target::Player(PlayerId(1)));
     spend_colorless(&mut s);
     settle(&mut s);
-    // One for casting Brain Freeze and one for its storm copy.
-    assert_eq!(hand(&s), start + 3);
+    // One for casting Brain Freeze and one for each of its two storm copies.
+    assert_eq!(hand(&s), start + 5);
+}
+
+#[test]
+fn archmage_emeritus_draws_for_casting_a_card_copy_but_not_for_making_it() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, spend_colorless};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+
+    for cast_the_copy in [false, true] {
+        let mut s =
+            five_color_setup(&["Archmage Emeritus", "Uldaros Theorix", "Dark Ritual"]);
+        s.force_permanent_on_battlefield(0, "Archmage Emeritus");
+        crate::support::game::plant_in_graveyard(&mut s, 0, "Dark Ritual");
+        let uldaros = force_new_card_in_hand(&mut s, 0, "Uldaros Theorix");
+        let library = |s: &crate::support::game::Scenario| {
+            s.game().state.zones.size(ZoneType::Library, PlayerId(0))
+        };
+        let start = library(&s);
+        cast_card(&mut s, uldaros);
+        spend_colorless(&mut s);
+        for _ in 0..40 {
+            let actions = &s.action_space().actions;
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let cast = actions
+                .iter()
+                .position(|a| matches!(a, Action::CastSpell { .. }));
+            let decline = actions
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. }));
+            let choice = match s.action_space().kind {
+                ActionSpaceKind::Priority => actions.len() - 1,
+                _ if cast_the_copy => cast.unwrap_or(0),
+                _ => decline.unwrap_or(0),
+            };
+            s.step_action(choice);
+        }
+        assert_eq!(start - library(&s), usize::from(cast_the_copy));
+    }
 }

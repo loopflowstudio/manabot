@@ -83,6 +83,11 @@ fn sylvan_library_offers_only_cards_drawn_this_turn_and_takes_life_or_a_card_bac
     let before = zone(&s, ZoneType::Hand);
     let library = zone(&s, ZoneType::Library).len();
     s.step_action(0);
+    // Nothing can be cast between the draws and the choice.
+    assert_ne!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority
+    );
     let hand = zone(&s, ZoneType::Hand);
     assert_eq!(hand.len(), before.len() + 2);
     // The draw-step card and the two more, never the opening hand.
@@ -163,4 +168,87 @@ fn sylvan_library_with_one_card_drawn_asks_about_that_card_only() {
     assert_eq!(s.game().state.players[0].life, 20);
     let top = s.game().state.zones.top(ZoneType::Library, PlayerId(0));
     assert_eq!(top, Some(crate::support::inspect::now(&s, last)));
+}
+
+#[test]
+fn sylvan_library_can_return_a_card_drawn_in_the_upkeep() {
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    use sylvan_library::zone;
+
+    let mut s = crate::support::game::five_color_setup(&["Sylvan Library", "Opt"]);
+    s.force_permanent_on_battlefield(0, "Sylvan Library");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "U");
+    let before = zone(&s, ZoneType::Hand);
+    crate::support::play::cast(&mut s, "Opt");
+    s.pass_priority();
+    s.pass_priority();
+    // Finish the scry, then Opt's draw.
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        s.step_action(0);
+    }
+    let drawn: Vec<_> = zone(&s, ZoneType::Hand)
+        .into_iter()
+        .filter(|card| !before.contains(card))
+        .collect();
+    assert_eq!(drawn.len(), 1);
+    while s.action_space().kind == ActionSpaceKind::Priority {
+        s.pass_priority();
+    }
+    s.step_action(0);
+    assert!(crate::support::inspect::offered_cards(&s).contains(&drawn[0]));
+}
+
+#[test]
+fn two_sylvan_libraries_resolve_one_after_the_other_and_can_keep_both_cards() {
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    use sylvan_library::{pay, select_all, zone};
+
+    let mut s = crate::support::game::five_color_setup(&["Sylvan Library"]);
+    s.force_permanent_on_battlefield(0, "Sylvan Library");
+    s.force_permanent_on_battlefield(0, "Sylvan Library");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let advance = |s: &mut crate::support::game::Scenario| {
+        while matches!(
+            s.action_space().kind,
+            ActionSpaceKind::Priority | ActionSpaceKind::OrderTriggers
+        ) {
+            s.step_action(s.action_space().actions.len() - 1);
+        }
+    };
+    advance(&mut s);
+    let start = zone(&s, ZoneType::Hand).len();
+    s.step_action(0);
+    // Only the first ability's two cards are in the hand so far.
+    assert_eq!(zone(&s, ZoneType::Hand).len(), start + 2);
+    select_all(&mut s);
+    pay(&mut s, true);
+    pay(&mut s, true);
+    assert_eq!(s.game().state.players[0].life, 12);
+    advance(&mut s);
+    s.step_action(0);
+    assert_eq!(zone(&s, ZoneType::Hand).len(), start + 4);
+}
+
+#[test]
+fn sylvan_library_may_be_ordered_with_another_draw_step_trigger() {
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+
+    let mut s =
+        crate::support::game::five_color_setup(&["Sylvan Library", "Howling Mine"]);
+    s.force_permanent_on_battlefield(0, "Sylvan Library");
+    s.force_permanent_on_battlefield(0, "Howling Mine");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    while s.action_space().kind == ActionSpaceKind::Priority {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
 }

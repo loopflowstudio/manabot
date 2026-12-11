@@ -655,6 +655,10 @@ fn monstrous_rage_and_royal_treatment_replace_the_same_players_role() {
     cast_at(&mut s, 0, "Monstrous Rage", ogre);
     settle(&mut s);
     assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    let role = s.battlefield_permanents_named(0, "Monster")[0];
+    let role = s.game().characteristics(role);
+    assert!(role.colors.is_empty());
+    assert!(role.has_subtype("Aura") && role.has_subtype("Role"));
     // +2/+0 from the spell and +1/+1 with trample from the Role.
     let ogre_now = s.game().characteristics(ogre);
     assert_eq!((ogre_now.power, ogre_now.toughness), (5, 3));
@@ -683,14 +687,37 @@ fn monstrous_rage_gives_each_player_their_own_role_on_one_creature() {
 }
 
 #[test]
-fn royal_treatment_creates_no_role_when_its_target_left() {
-    let mut s = crate::support::game::five_color_setup(&["Royal Treatment", "Gray Ogre"]);
+fn a_role_spell_whose_target_left_creates_no_role() {
+    for (spell, role) in [("Royal Treatment", "Royal"), ("Monstrous Rage", "Monster")] {
+        let mut s = crate::support::game::five_color_setup(&[spell, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_at(&mut s, 0, spell, ogre);
+        let card = card_of(&s, ogre);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, role).is_empty());
+    }
+}
+
+#[test]
+fn monstrous_rage_creates_no_role_on_a_creature_protected_from_enchantments() {
+    use managym::state::card::{CardType, SourceQuality, StaticAbility};
+    use managym::state::effect::Modification;
+
+    let mut s = crate::support::game::five_color_setup(&["Monstrous Rage", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    cast_at(&mut s, 0, "Royal Treatment", ogre);
-    let card = card_of(&s, ogre);
-    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::CardType(CardType::Enchantment),
+        ))),
+    );
+    cast_at(&mut s, 0, "Monstrous Rage", ogre);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Royal").is_empty());
+    // The red spell resolved; only the Role could not enchant it.
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    assert!(s.battlefield_permanents_named(0, "Monster").is_empty());
 }
 
 #[test]

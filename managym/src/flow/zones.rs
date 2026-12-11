@@ -748,6 +748,27 @@ impl Game {
         )
     }
 
+    /// Create an Aura token already attached to `host` (CR 303.7), absent if
+    /// it can't legally enchant it.
+    pub fn create_token_attached(
+        &mut self,
+        key: &str,
+        controller: PlayerId,
+        host: PermanentId,
+    ) -> Option<PermanentId> {
+        let attached_to = self
+            .permanent_object(host)
+            .map(crate::state::game_object::AttachmentTarget::Permanent)?;
+        self.create_token_with_entry(
+            key,
+            controller,
+            ZoneEntry {
+                attached_to: Some(attached_to),
+                ..Default::default()
+            },
+        )
+    }
+
     /// Create a token blocking the attacker if the entry can legally block it.
     pub fn create_token_blocking(
         &mut self,

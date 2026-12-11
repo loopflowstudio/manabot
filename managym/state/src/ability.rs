@@ -1134,7 +1134,6 @@ pub enum Condition {
         #[serde(skip_serializing_if = "Actor::is_you")]
         who: Actor,
         #[author(flatten)]
-        #[serde(flatten)]
         spell: CardPredicate,
     },
     /// "if you've cast another [predicate] spell this turn": a recorded cast

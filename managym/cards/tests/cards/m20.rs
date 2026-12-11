@@ -1249,7 +1249,7 @@ fn veiled(provocation: Option<&str>) -> (crate::support::game::Scenario, usize) 
         "Counterspell",
         "Gray Ogre",
     ]);
-    if let Some(name) = provocation {
+    for name in provocation.into_iter().flat_map(|names| names.split('+')) {
         s.pass_priority();
         let card = crate::support::game::force_new_card_in_hand(&mut s, 1, name);
         cast_card(&mut s, card);
@@ -1273,6 +1273,7 @@ fn veil_of_summer_draws_only_after_an_opponents_blue_or_black_spell() {
     assert_eq!(veiled(None).1, 0);
     assert_eq!(veiled(Some("Lightning Bolt")).1, 0);
     assert_eq!(veiled(Some("Dark Ritual")).1, 1);
+    assert_eq!(veiled(Some("Dark Ritual+Dark Ritual")).1, 1);
 }
 
 #[test]
@@ -1343,4 +1344,27 @@ fn veil_of_summer_stops_black_targets_on_you_and_your_creatures() {
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, duress);
     assert!(s.choose_target(Target::Player(PlayerId(0))));
+}
+
+#[test]
+fn veil_of_summer_does_nothing_if_countered() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Veil of Summer", "Counterspell"]);
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    let Some(StackObject::Spell(veil)) = s.game().state.stack_objects.last() else {
+        panic!("Veil is on the stack");
+    };
+    let veil = veil.object;
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    s.choose_target(Target::StackSpell(veil));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.effects.on_player(PlayerId(0)).next().is_none());
 }
