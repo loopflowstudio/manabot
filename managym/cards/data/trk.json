@@ -5439,6 +5439,36 @@
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, target creature can't block this turn."
   },
   {
+    "key": "trk.live_long_and_prosper",
+    "scryfall_id": "0fc50ffc-3b4d-4fb3-898f-c308a63eb6e9",
+    "name": "Live Long and Prosper",
+    "mana_cost": "{5}{W}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SetLifeTotal",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Mul",
+          "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+          "right": 2
+        }
+      },
+      {
+        "effect": "DrawCards",
+        "count": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"MaxHandSize": "Unlimited"},
+        "duration": "UntilYourNextTurn"
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nDouble your life total. Draw cards equal to the number of cards in your hand. You have no maximum hand size until your next turn."
+  },
+  {
     "key": "trk.locutus_the_one_who_speaks",
     "scryfall_id": "296f1127-14a0-42c4-9e4a-c0d929720748",
     "name": "Locutus, the One Who Speaks",

@@ -8732,3 +8732,22 @@ fn sisko_casts_free_spells_from_the_top_five_up_to_his_officers() {
         }
     }
 }
+
+/// CR 119.5 / 119.4: doubling is a life gain of the current total; the draw
+/// reads the hand after the spell has left it; the hand limit is lifted.
+#[test]
+fn live_long_and_prosper_doubles_life_and_draws_for_the_hand() {
+    let mut s = five_color_setup(&["Live Long and Prosper"]);
+    lands(&mut s, &["Plains", "Island", "Swamp", "Mountain", "Forest", "Forest", "Plains"]);
+    s.game_mut().scenario_set_life(PlayerId(0), 11);
+    for _ in 0..3 {
+        force_new_card_in_hand(&mut s, 0, "Forest");
+    }
+    let hand_after_cast = hand(&s, 0).len();
+    cast(&mut s, "Live Long and Prosper");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 22);
+    assert_eq!(hand(&s, 0).len(), hand_after_cast * 2);
+    assert_eq!(s.game().maximum_hand_size(PlayerId(0)), None);
+}
