@@ -7619,6 +7619,28 @@ fn suspend_haste_is_lost_when_control_changes() {
     assert!(!keywords(&s, permanent).has(Keyword::Haste));
 }
 
+/// A suspended Omen card is cast from exile with its last counter off: the
+/// window offers each face, and the Omen face is shuffled into its library.
+#[test]
+fn suspended_omen_card_may_be_cast_as_its_omen_face() {
+    let (mut s, dragon) = taigam_flurry("Twinmaw Stormbrood");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dragon), Some(ZoneType::Exile));
+    set_time_counters(&mut s, dragon, 1);
+    advance_suspend(&mut s, dragon, -1);
+    let labels = offer_labels(&s);
+    assert!(labels.iter().any(|label| label.starts_with("Cast Twinmaw")), "{labels:?}");
+    let omen = labels.iter().position(|label| label == "Cast Charring Bite").unwrap();
+    s.step_action(omen);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    s.step_action(0);
+    settle(&mut s);
+    // CR 702.62a: the free cast resolves as the Omen, which shuffles into
+    // its owner's library instead of staying in exile.
+    assert_eq!(zone_of(&s, dragon), Some(ZoneType::Library));
+    assert_eq!(time_counters(&s, dragon), 0);
+}
+
 /// Both viewers' policy rows encode: effects granted to an exiled card end
 /// when it leaves exile (CR 400.7).
 fn encodes(s: &Scenario) {
