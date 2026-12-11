@@ -36,7 +36,9 @@ use crate::state::{
 };
 
 mod static_ability;
-pub(crate) use static_ability::{static_ability_description, ward_description};
+pub(crate) use static_ability::{
+    play_terms_description, static_ability_description, ward_description,
+};
 
 /// Bindings available when describing a particular occurrence of a trigger.
 #[derive(Clone, Copy)]
@@ -1502,7 +1504,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     }
 }
 
-fn card_type(t: CardType) -> &'static str {
+pub(crate) fn card_type(t: CardType) -> &'static str {
     match t {
         CardType::Creature => "creature",
         CardType::Instant => "instant",
@@ -1516,7 +1518,7 @@ fn card_type(t: CardType) -> &'static str {
     }
 }
 
-fn color_word(color: Color) -> &'static str {
+pub(crate) fn color_word(color: Color) -> &'static str {
     match color {
         Color::White => "white",
         Color::Blue => "blue",
@@ -3348,7 +3350,7 @@ pub(crate) fn spend_effect_description(effect: &SpendEffect) -> String {
     }
 }
 
-fn keywords_description(k: &Keywords) -> String {
+pub(crate) fn keywords_description(k: &Keywords) -> String {
     k.iter()
         .map(Keyword::printed)
         .collect::<Vec<_>>()
@@ -4143,6 +4145,21 @@ fn copy_exceptions_description(
     text
 }
 
+/// A selector outside any trigger.
+pub(crate) fn object_selector_description(selector: &ObjectSelector) -> String {
+    selector_description(TriggerText::symbolic("permanent"), selector)
+}
+
+/// "Except it … and it …" for retained copy exceptions.
+pub(crate) fn copy_exceptions_text(exceptions: &[CopyException]) -> String {
+    let exceptions: Vec<CopyException<EffectValue>> = exceptions
+        .iter()
+        .map(|exception| exception.map(|amount| EffectValue::Fixed(*amount)))
+        .collect();
+    let text = copy_exceptions_description(TriggerText::symbolic("permanent"), &exceptions);
+    capitalized(text.trim_start_matches(", ").to_owned())
+}
+
 /// "create 2 token copies of Cadet, except it …": a proposed copy creation
 /// whose count and exceptions are already resolved. The copied name is the
 /// copiable value a viewer sees on the original (CR 707.2); a nameless one
@@ -4899,7 +4916,7 @@ pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
     }
 }
 
-fn toward_words(toward: Toward) -> &'static str {
+pub(crate) fn toward_words(toward: Toward) -> &'static str {
     match toward {
         Toward::Printed => "printed",
         Toward::Waterbend => "waterbend",

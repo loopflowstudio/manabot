@@ -490,19 +490,19 @@ fn play_permission_description(play: &StaticPlay) -> String {
         predicate,
         max_mana_value,
         play_lands,
-        face,
-        own_turn_only,
-        flash,
         condition,
-        cost,
-        additional_costs,
-        spending,
-        leave_stack,
-        enters_with,
-        one_of,
-        cost_increase,
-        lands_enter_tapped,
-        warped,
+        face: _,
+        own_turn_only: _,
+        flash: _,
+        cost: _,
+        additional_costs: _,
+        spending: _,
+        leave_stack: _,
+        enters_with: _,
+        one_of: _,
+        cost_increase: _,
+        lands_enter_tapped: _,
+        warped: _,
     } = terms;
     let verb = if *play_lands { "play" } else { "cast" };
     let noun = if *play_lands { "cards" } else { "spells" };
@@ -557,12 +557,47 @@ fn play_permission_description(play: &StaticPlay) -> String {
         ),
     };
     let mut text = format!("{} may {verb} {what} {from}", actor_noun(*who));
-    if let Some(value) = max_mana_value {
+    push_mana_value_limit(&mut text, max_mana_value.as_ref());
+    push_play_costs(&mut text, terms);
+    match limit {
+        PlayLimit::Unlimited => {}
+        PlayLimit::OnceEachTurn => text.push_str(". Only once each turn"),
+        PlayLimit::OncePerPermanentTypeEachTurn => {
+            text.push_str(". Only once each turn for each permanent type");
+        }
+    }
+    push_play_riders(&mut text, terms);
+    let sentence = while_condition(condition.as_ref(), capitalized(text));
+    match keyword {
+        Some(keyword) => format!(
+            "{}: {sentence}",
+            capitalized(play_keyword_words(*keyword).into())
+        ),
+        None => sentence,
+    }
+}
+
+fn push_mana_value_limit(text: &mut String, limit: Option<&EffectValue>) {
+    if let Some(value) = limit {
         text.push_str(&format!(
             " with mana value {} or less",
             describe_value(value)
         ));
     }
+}
+
+/// How cards played under `terms` are cast and paid for.
+fn push_play_costs(text: &mut String, terms: &PlayTerms) {
+    let PlayTerms {
+        face,
+        flash,
+        cost,
+        additional_costs,
+        spending,
+        cost_increase,
+        own_turn_only,
+        ..
+    } = terms;
     match face {
         PlayFace::Any => {}
         PlayFace::FrontOnly => text.push_str(" using only the front face"),
@@ -619,13 +654,17 @@ fn play_permission_description(play: &StaticPlay) -> String {
     if *own_turn_only {
         text.push_str(". Only during your turn");
     }
-    match limit {
-        PlayLimit::Unlimited => {}
-        PlayLimit::OnceEachTurn => text.push_str(". Only once each turn"),
-        PlayLimit::OncePerPermanentTypeEachTurn => {
-            text.push_str(". Only once each turn for each permanent type");
-        }
-    }
+}
+
+fn push_play_riders(text: &mut String, terms: &PlayTerms) {
+    let PlayTerms {
+        one_of,
+        leave_stack,
+        enters_with,
+        lands_enter_tapped,
+        warped,
+        ..
+    } = terms;
     if *one_of {
         text.push_str(". Only one of those cards");
     }
@@ -650,14 +689,17 @@ fn play_permission_description(play: &StaticPlay) -> String {
     if *warped {
         text.push_str(". It is a warped card");
     }
-    let sentence = while_condition(condition.as_ref(), capitalized(text));
-    match keyword {
-        Some(keyword) => format!(
-            "{}: {sentence}",
-            capitalized(play_keyword_words(*keyword).into())
-        ),
-        None => sentence,
-    }
+}
+
+/// The terms of a play permission without the cards it names or who holds it.
+pub(crate) fn play_terms_description(terms: &PlayTerms) -> String {
+    let verb = if terms.play_lands { "play" } else { "cast" };
+    let noun = if terms.play_lands { "cards" } else { "spells" };
+    let mut text = format!("{verb} {}", predicate_description(&terms.predicate, noun));
+    push_mana_value_limit(&mut text, terms.max_mana_value.as_ref());
+    push_play_costs(&mut text, terms);
+    push_play_riders(&mut text, terms);
+    while_condition(terms.condition.as_ref(), capitalized(text))
 }
 
 #[cfg(test)]

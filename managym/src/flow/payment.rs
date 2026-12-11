@@ -305,7 +305,10 @@ impl CostComponent {
             }
             Self::ExileFromGraveyardSymbols {
                 color, min_symbols, ..
-            } => format!("Exile cards from your graveyard with {min_symbols} {color:?} symbols"),
+            } => format!(
+                "Exile cards from your graveyard with {min_symbols} {} symbols",
+                crate::agent::ability_description::color_word(*color)
+            ),
             _ => "Pay cost".into(),
         }
     }

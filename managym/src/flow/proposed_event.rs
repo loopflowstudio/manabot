@@ -975,7 +975,18 @@ impl ReplacementCandidate {
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
             ReplacementEffect::Skip { .. } => "Skip it".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
-                format!("Discard into {to:?} instead")
+                format!(
+                    "Discard into {} instead",
+                    match to {
+                        ZoneType::Library => "library",
+                        ZoneType::Hand => "hand",
+                        ZoneType::Battlefield => "battlefield",
+                        ZoneType::Graveyard => "graveyard",
+                        ZoneType::Exile => "exile",
+                        ZoneType::Stack => "stack",
+                        ZoneType::Command => "command zone",
+                    }
+                )
             }
             ReplacementEffect::DrawInstead { .. } => "Replace the draw".into(),
             ReplacementEffect::ConniveInstead { .. } => "Replace the connive".into(),
@@ -1059,7 +1070,10 @@ impl ReplacementCandidate {
                 ..
             } => format!("Place {multiplier} times the counters, plus {additional}"),
             ReplacementEffect::AsEntersChoose { kind, .. } => {
-                format!("Choose {kind:?} as this enters")
+                format!(
+                    "{} as this enters",
+                    crate::agent::ability_description::value_choice_description(kind)
+                )
             }
             ReplacementEffect::AsTransforms(_) => "As this transforms".into(),
             ReplacementEffect::AsEntersMove { how, .. } => match how {
