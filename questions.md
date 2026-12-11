@@ -11,3 +11,4 @@
 9. **Catalog handoff:** Keep the verified staged document and the production rollback copy under ignored `.lf/scratch/scene-policy/` so the next pass can compare or promote the same bytes. Use the public checkpoint URL for cold-cache tests.
 10. **Explicit open decklists:** Keep `--decklists open` in the neural-search command. The smoke test exercises the existing CLI contract without changing the default information available to players.
 11. **Checkout smoke:** Use a debug extension built from this checkout and the installed 0.3.3 frontend as the static mount. The WebSocket smoke exercises current CLI and backend code directly. CI verifies the new release frontend and packaged wheels.
+12. **Documentation ownership:** Keep device and precision defaults together in the Manabot search guide. The Academy search guide links there, while its CLI examples retain the exact decklist flags and version requirements.

@@ -92,13 +92,13 @@ With a fresh `MANABOT_CACHE_DIR` and `ACADEMY_HOSTED_POLICIES=1`, run (first wit
 
 ## Review targets
 
-From the plan-stage concept review (`.lf/scratch/concept-review.html`). Each is a checkable behavior.
+None open. Built review (2026-12-11) found all five plan-stage targets met and no new concept in the diff (docs, version metadata, R2 objects only):
 
-1. Production `https://policies.manabot.gg/index.json` is byte-identical to `index.prev.json` until the checkout (MLX + Torch) and the PyPI `manabot==0.3.3` wheel have each played the Scene default from `staging/index.json`.
-2. A recorded `manabot==0.3.3` play session (MLX and CPU) against the Scene default exists before promotion, or promotion waits for `0.3.4` on PyPI.
-3. First-launch and second-launch behavior of `manabot==0.3.1` and `==0.3.2` against the Scene default is observed, and `release/v0.3.4/NOTES.md` states it together with the `--opponent tla-trophies-tau-x2-1000` fallback.
-4. `supports_search: true` for `w256l12-p6.2026-12-10@u1500-ema` is asserted from a warm cache on both devices.
-5. `staging/index.json` is deleted after promotion; `sha256/e99899b9….safetensors` and `pools/tla-trophies-v2/` are unchanged.
+1. Promotion order held: `wheel-0.3.3-{mlx,cpu}.log` (15:05) and `checkout-{mlx,cpu}-default.log` (15:13–15:15) precede `production.promoted.headers` (15:17:01).
+2. `wheel-0.3.3-*-decisions.json`: 16 human commands, 32 opponent decisions per device.
+3. `wheel-0.3.{0,1,2}-older-{first,second}.log` show `setup.invalid` cold, Heuristic warm; `release/v0.3.4/NOTES.md` states it with the `--opponent tla-trophies-tau-x2-1000` fallback.
+4. Warm catalogs in checkout and production logs report `supports_search: true`.
+5. Live re-check: `staging/index.json` is 404; production `index.json` SHA-256 `38620330…6756` equals `index.staged.json`; `sha256/e99899b9….safetensors` still `Last-Modified` 2026-12-06, 5,671,666 bytes; v11 entry and `deck_pools` equal `index.prev.json`.
 
 ## Deferred findings
 
