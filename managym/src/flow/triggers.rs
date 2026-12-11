@@ -14,7 +14,7 @@ use crate::{
         event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
-        statics::{Asker, Characteristics},
+        statics::{Asker, BoardFeature, Characteristics},
         targeting::TargetStep,
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, PendingTrigger, TriggerId, TriggerPlacement,
@@ -1550,7 +1550,7 @@ impl Game {
         else {
             return false;
         };
-        self.layer_board().static_kinds.entry_trigger_suppression
+        self.may_have_board_feature(BoardFeature::SuppressEnters)
             && self
                 .lookup_current_permanent(*object_id)
                 .ok()

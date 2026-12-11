@@ -2380,9 +2380,14 @@ impl Game {
         self.state.effects.has_restriction(kind) || board.has_restriction(kind)
     }
 
+    pub(super) fn may_have_restriction(&self, kind: Restriction) -> bool {
+        self.state.effects.has_restriction(kind)
+            || (self.may_have_board_feature(BoardFeature::Restriction)
+                && self.with_layer_board(|board| board.has_restriction(kind)))
+    }
+
     pub(crate) fn has_restriction(&self, target: PermanentId, kind: Restriction) -> bool {
-        (self.state.effects.has_restriction(kind)
-            || self.with_layer_board(|board| board.has_restriction(kind)))
+        self.may_have_restriction(kind)
             && self.has_restriction_on(&self.layer_board(), target, kind)
     }
 
@@ -2415,9 +2420,7 @@ impl Game {
 
     pub(crate) fn min_blocker_sources(&self, target: PermanentId) -> Vec<(PermanentId, u8)> {
         let kind = Restriction::MinBlockers(0);
-        if !self.state.effects.has_restriction(kind)
-            && !self.with_layer_board(|board| board.has_restriction(kind))
-        {
+        if !self.may_have_restriction(kind) {
             return Vec::new();
         }
         self.min_blocker_sources_on(&self.layer_board(), target)
@@ -3525,6 +3528,51 @@ mod cache_tests {
         );
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn trigger_filter_tracks_conditions_inside_static_grants() {
+        use crate::{
+            flow::{event::EventKind, triggers::EventKinds},
+            state::{ability::Ability, card::StaticTriggeredGrant},
+        };
+
+        let mut game = scan_fixture();
+        let holder = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        let object = game.permanent_object(holder).unwrap();
+        game.state[object].statics = vec![StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::GrantTriggered(Box::new(
+                Ability::firebending(2),
+            ))],
+        )];
+        let attacks = EventKinds::of(EventKind::AttackersDeclared);
+        assert_eq!(game.possible_trigger_kinds(), attacks);
+
+        game.state[object]
+            .statics
+            .push(StaticAbility::TriggeredGrant(StaticTriggeredGrant {
+                scope: StaticScope::This,
+                ability: Box::new(Ability::on_second_draw(vec![])),
+            }));
+        let affected = game.affected_permanent(holder).unwrap();
+        game.apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::GrantStatic(Box::new(StaticAbility::Vanishing(1))),
+            EffectDuration::EndOfTurn,
+        );
+        let printed = attacks | EventKinds::of(EventKind::CardDrawn);
+        assert_eq!(
+            game.possible_trigger_kinds(),
+            printed
+                | EventKinds::of(EventKind::StepStarted)
+                | EventKinds::of(EventKind::LastCounterRemoved)
+        );
+        game.end_turn_effects();
+        assert_eq!(game.possible_trigger_kinds(), printed);
     }
 
     #[test]

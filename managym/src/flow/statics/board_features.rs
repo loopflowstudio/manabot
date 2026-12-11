@@ -26,6 +26,9 @@ pub(in crate::flow) enum BoardFeature {
     Skip = 4,
     Visibility = 8,
     Control = 16,
+    AttackTax = 32,
+    SuppressEnters = 64,
+    Restriction = 128,
 }
 
 impl BoardFeature {
@@ -35,6 +38,9 @@ impl BoardFeature {
             Self::DayNight => !board.day_night_bound.is_empty(),
             Self::Skip => board.arithmetic.skip_replacements,
             Self::Control => !board.control_changes.is_empty(),
+            Self::AttackTax => board.static_kinds.attack_tax,
+            Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
+            Self::Restriction => board.restriction_bits != 0,
             Self::Visibility => {
                 board
                     .play_rules
@@ -87,15 +93,51 @@ impl BoardFeatures {
             Modification::SeesOpponentsHands => self.mechanics |= BoardFeature::Visibility as u8,
             Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
             Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
-            Modification::Copy(_)
-            | Modification::GrantStatic(_)
-            | Modification::HasAbilitiesOfSource => {
+            Modification::Copy(_) | Modification::HasAbilitiesOfSource => {
                 self.mechanics = u8::MAX;
                 self.triggers = EventKinds::ALL;
             }
-            Modification::GrantTriggered(_) => self.triggers = EventKinds::ALL,
+            Modification::GrantStatic(ability) => {
+                self.include_static(ability);
+                for trigger in ability.keyword_triggers() {
+                    self.include_trigger(&trigger);
+                }
+            }
+            Modification::GrantTriggered(ability) => self.include_trigger(ability),
+            Modification::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u8,
             Modification::Firebending(_) => {
                 self.triggers = self.triggers | EventKinds::of(EventKind::AttackersDeclared)
+            }
+            _ => {}
+        }
+    }
+
+    fn include_trigger(&mut self, ability: &Ability) {
+        let Ability::Triggered { condition, .. } = ability;
+        self.triggers = self.triggers | indexed_condition_kinds(condition);
+    }
+
+    fn include_static(&mut self, ability: &StaticAbility) {
+        match ability {
+            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
+                self.mechanics |= BoardFeature::Visibility as u8
+            }
+            StaticAbility::KeywordGrant(grant) => {
+                self.mechanics |= keyword_features(grant.keywords)
+            }
+            StaticAbility::PlayerHas { modification, .. } => {
+                self.include_modification(modification)
+            }
+            StaticAbility::TriggeredGrant(grant) => self.include_trigger(&grant.ability),
+            StaticAbility::AttackTax { .. } => self.mechanics |= BoardFeature::AttackTax as u8,
+            StaticAbility::SuppressEntersTriggers(_) => {
+                self.mechanics |= BoardFeature::SuppressEnters as u8
+            }
+            StaticAbility::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u8,
+            StaticAbility::Continuous(effect) => {
+                for modification in &effect.modifications {
+                    self.include_modification(modification);
+                }
             }
             _ => {}
         }
@@ -105,33 +147,13 @@ impl BoardFeatures {
 fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
     let mut features = BoardFeatures {
         mechanics: keyword_features(face.keywords),
-        triggers: face
-            .abilities
-            .iter()
-            .fold(EventKinds::NONE, |kinds, ability| {
-                let Ability::Triggered { condition, .. } = ability;
-                kinds | indexed_condition_kinds(condition)
-            }),
+        triggers: EventKinds::NONE,
     };
+    for ability in &face.abilities {
+        features.include_trigger(ability);
+    }
     for ability in &face.statics {
-        match ability {
-            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
-                features.mechanics |= BoardFeature::Visibility as u8
-            }
-            StaticAbility::KeywordGrant(grant) => {
-                features.mechanics |= keyword_features(grant.keywords)
-            }
-            StaticAbility::PlayerHas { modification, .. } => {
-                features.include_modification(modification)
-            }
-            StaticAbility::TriggeredGrant(_) => features.triggers = EventKinds::ALL,
-            StaticAbility::Continuous(effect) => {
-                for modification in &effect.modifications {
-                    features.include_modification(modification);
-                }
-            }
-            _ => {}
-        }
+        features.include_static(ability);
     }
     for effect in &face.replacement_effects {
         features.mechanics |= replacement_features(effect);
