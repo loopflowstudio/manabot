@@ -1414,13 +1414,9 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             Effect::AddManaOfType {
                 of: ManaTypeSource::CouldProduce(predicate),
             } => {
-                // The other permanents' own mana abilities may branch on or
-                // count any of these.
+                // The other permanents' own mana abilities report the state
+                // their outputs branch on or count.
                 reads.fields |= ABILITIES | SUBTYPES | CARD_TYPES;
-                reads.state.life = true;
-                reads.state.hand = true;
-                reads.state.counters = true;
-                reads.state.graveyard.any = true;
                 reads.predicate(predicate);
             }
             _ => {}

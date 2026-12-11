@@ -2918,3 +2918,53 @@ fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers()
         "departure replacement observer must keep Ether coupled"
     );
 }
+
+/// Grove of the Burnwillows' life for an opponent changes nothing a payment
+/// reads, so neither it nor a Reflecting Pool beside it forks the game.
+#[test]
+fn opponent_life_gain_suffix_couples_only_with_a_life_replacement() {
+    use crate::flow::game::Game;
+    use crate::state::{game_object::PlayerId, player::PlayerConfig};
+
+    let player = PlayerId(0);
+    let deck = || {
+        [
+            "Grove of the Burnwillows",
+            "Reflecting Pool",
+            "Angel of Vitality",
+        ]
+        .map(|name| (name.to_string(), 14))
+        .into()
+    };
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck()),
+            PlayerConfig::new("p1", deck()),
+        ],
+        710,
+        true,
+    );
+    game.keep_opening_hands();
+    let grove = game
+        .scenario_force_battlefield(player, "Grove of the Burnwillows", true)
+        .unwrap();
+    for _ in 0..2 {
+        game.scenario_force_battlefield(player, "Reflecting Pool", true)
+            .unwrap();
+    }
+    let model = game.payment_model(player, None);
+    assert!(model.coupled.is_none());
+    let abilities = &model
+        .sources
+        .iter()
+        .find(|source| source.permanent == grove)
+        .unwrap()
+        .abilities;
+    assert!(abilities
+        .iter()
+        .all(|ability| ability.life_delta == 0 && !ability.facts.unverified_suffix));
+
+    game.scenario_force_battlefield(PlayerId(1), "Angel of Vitality", true)
+        .unwrap();
+    assert!(game.payment_model(player, None).coupled.is_some());
+}

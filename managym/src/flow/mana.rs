@@ -4539,7 +4539,7 @@ impl Game {
         slot.get_or_init(|| Arc::new(ScannedSources::new(self.payment_sources(player))))
     }
 
-    /// Resolve the fixed payer-local suffixes through the actual event path,
+    /// Resolve the fixed life suffixes through the actual event path,
     /// including damage prevention and life gain replacements.
     fn mana_suffix_life_delta(
         &self,
@@ -4553,7 +4553,7 @@ impl Game {
         if !matches!(
             suffix,
             [Effect::GainLife {
-                who: PlayerSelector::You,
+                who: PlayerSelector::You | PlayerSelector::EachOpponent,
                 amount: EffectValue::Fixed(_)
             }] | [Effect::DealDamage {
                 what: ObjectSelector::Players(PlayerSelector::You),
@@ -4571,12 +4571,12 @@ impl Game {
         fork.run_frame(frame);
         let before = self.state.revisions();
         let after = fork.state.revisions();
-        // A replacement choice or a write beyond the payer's life and its
-        // turn history needs a game transition before it can be included in
-        // the payment witness.
+        // A replacement choice or a write beyond the payer's life, an
+        // opponent's life gain and turn history needs a game transition
+        // before it can be included in the payment witness.
         if fork.state.suspended_decision.is_some()
             || fork.is_game_over()
-            || self.state.players[1 - player.0].life != fork.state.players[1 - player.0].life
+            || self.state.players[1 - player.0].life > fork.state.players[1 - player.0].life
             || before
                 != (crate::flow::game::Revisions {
                     life: before.life,

@@ -854,6 +854,60 @@ fn grove_of_the_burnwillows_pays_a_spell_and_the_opponent_gains_once() {
     s.assert_life(1, 21);
 }
 
+/// Paying with Grove waits for nothing: the opponent's trigger goes on the
+/// stack above the spell, and a life gain replacement changes the amount.
+#[test]
+fn grove_of_the_burnwillows_life_gain_triggers_and_is_replaced() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, pay_rest, settle},
+    };
+
+    for (observer, life, counters) in [("Aerith Gainsborough", 21, 1), ("Angel of Vitality", 22, 0)]
+    {
+        let mut s = five_color_unfunded_setup(&["Grove of the Burnwillows", "Gray Ogre", observer]);
+        let observer = s.force_permanent_on_battlefield(1, observer);
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Grove of the Burnwillows");
+        }
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        s.assert_life(1, life);
+        assert_eq!(s.game().state.stack_objects.len(), 1 + counters as usize);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        s.assert_life(1, life);
+        assert_eq!(
+            s.game().state.permanents[observer]
+                .as_ref()
+                .unwrap()
+                .counter_count(CounterKind::PlusOnePlusOne),
+            counters
+        );
+    }
+}
+
+/// A seat that asks for every mana tap may still spend a Grove on mana the
+/// spell can't use.
+#[test]
+fn grove_of_the_burnwillows_surplus_colorless_is_offered_with_mana_floats() {
+    use crate::support::{game::five_color_unfunded_setup, play::cast};
+    use managym::agent::action::Action;
+
+    let mut s = five_color_unfunded_setup(&["Grove of the Burnwillows", "Llanowar Elves"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Grove of the Burnwillows");
+    }
+    s.allow_priority_floats();
+    cast(&mut s, "Llanowar Elves");
+    for index in 0..2 {
+        assert!(s.action_space().actions.iter().any(|action| matches!(
+            action,
+            Action::ActivateAbility { ability_index, .. } if *ability_index == index
+        )));
+    }
+}
+
 const MAGUS: &str = "Magus of the Moon";
 
 fn magus_board(names: &[&str]) -> (Scenario, PermanentId) {

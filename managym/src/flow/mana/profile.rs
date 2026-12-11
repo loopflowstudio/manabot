@@ -635,3 +635,29 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
         missed.join("\n")
     );
 }
+
+/// Reflecting Pool runs every mana output it finds, but its own read set
+/// leaves their state reads to the abilities that own them. Those count only
+/// when the payment engine runs the ability. A loyalty ability's are missed:
+/// nothing in the catalog makes a planeswalker a land.
+#[cfg(test)]
+#[test]
+fn every_board_read_mana_output_reports_its_own_payment_reads() {
+    use crate::state::card::{is_mana_output, mana_output_choices};
+
+    for row in crate::cards::content_pack::default_content_pack().definitions() {
+        for ability in &row.printed.activated_abilities {
+            let reads_board = ability
+                .effects
+                .iter()
+                .any(|effect| is_mana_output(effect) && mana_output_choices(effect).is_none());
+            assert!(
+                !reads_board
+                    || ability.loyalty_cost().is_some()
+                    || mana_ability_read_set(ability).is_some(),
+                "{} has a mana output no payment read set covers",
+                row.printed.name
+            );
+        }
+    }
+}
