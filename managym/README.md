@@ -196,8 +196,8 @@ Failures raise `AcademyLaunchError` with a `code`. See
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool, and
 `managym.format.BoosterCollation.of_set(set_code, arena=...)` to open seeded
 paper or Arena booster packs (`open_packs`) and sealed pools (`open_sealed`).
-For collated sets (`fdn`, `tla`, `fra`, `vow`, `hob`, `fin`),
-`Limited.of_boosters` reads booster membership from the set's collation:
+For sets with a checked-in [collation](cards/src/collation/),
+`Limited.of_boosters` reads booster membership from it:
 `["fra"]` includes all 285 main-set cards and 10 Special Guests, `["fdn"]`
 includes Foundations and its Special Guests, `["tla"]` includes Avatar and its
 TLE Source Material cards, and `["hob"]` includes all 193 Hobbit Play Booster
