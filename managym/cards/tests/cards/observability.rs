@@ -626,6 +626,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::Declining => "PlayerSelector::Declining",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
+        PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
     }
 }
 
@@ -645,6 +646,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::Declining,
         PlayerSelector::EnchantedPlayer,
         PlayerSelector::SourceOwner,
+        PlayerSelector::DamagedThisWay,
     ]
 }
 

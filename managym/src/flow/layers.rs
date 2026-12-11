@@ -944,7 +944,9 @@ impl ReadSet {
             )
             | None => 0,
             // Candidate power is read below; the source's is not layered here.
-            Some(SourceRelation::PowerGreaterThanSource) => POWER,
+            Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource) => {
+                POWER
+            }
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };
         if p.named.is_some() {
@@ -1197,6 +1199,7 @@ impl ReadSet {
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
             ObjectProperty::Counters(_)
             | ObjectProperty::TotalCounters
+            | ObjectProperty::CounterKinds
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
             | ObjectProperty::AnnouncedX
@@ -1205,7 +1208,9 @@ impl ReadSet {
         };
         self.state.counters |= matches!(
             property,
-            ObjectProperty::Counters(_) | ObjectProperty::TotalCounters
+            ObjectProperty::Counters(_)
+                | ObjectProperty::TotalCounters
+                | ObjectProperty::CounterKinds
         );
         self.fields |= fields;
         if changes_on_delve {

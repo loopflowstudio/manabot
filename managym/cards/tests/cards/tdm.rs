@@ -30,8 +30,11 @@ use managym::agent::observation::Observation;
 use managym::flow::combat::AttackTarget;
 use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
-use managym::state::ability::{Ability, Effect, Per, TriggerCondition, TriggerSubject};
-use managym::state::card::{CardType, Keyword, Restriction, StaticAbility, StaticScope};
+use managym::state::ability::{Ability, DamageKind, Effect, Per, TriggerCondition, TriggerSubject};
+use managym::state::card::{
+    CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, ReplacementEffect,
+    Restriction, StaticAbility, StaticScope,
+};
 use managym::state::effect::{Affected, EffectDuration, Modification};
 use managym::state::game_object::{AttachmentTarget, ObjectId, PermanentId, Target};
 use managym::state::permanent::{CounterKind, ValueChoice};
@@ -5398,4 +5401,218 @@ fn desperate_measures_follows_the_object_not_its_type_or_first_controller() {
     s.pass_priority();
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 2);
+}
+
+#[test]
+fn reverberating_summons_wakes_after_two_spells_and_trades_the_hand_for_two_cards() {
+    let mut s = five_color_setup(&["Reverberating Summons", "Gray Ogre", "Hill Giant"]);
+    let summons = s.force_permanent_on_battlefield(0, "Reverberating Summons");
+    let is_creature = |s: &Scenario| s.game().characteristics(summons).types.is_creature();
+
+    let mut quiet = s.clone();
+    quiet.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!is_creature(&quiet));
+
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "RRRR");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+    }
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert!(is_creature(&s));
+    assert_eq!(s.game().characteristics(summons).pt(), (3, 3));
+    assert!(keywords(&s, summons).has(Keyword::Haste));
+
+    // CR 118.3: the whole hand is the cost, and an empty hand pays it.
+    for held in [2, 0] {
+        let mut branch = quiet.clone();
+        for object in hand(&branch, 0) {
+            move_card(&mut branch, object, ZoneType::Library);
+        }
+        let held: Vec<_> = ["Gray Ogre", "Hill Giant"][..held]
+            .iter()
+            .map(|name| force_new_card_in_hand(&mut branch, 0, name))
+            .collect();
+        branch.set_player_mana_pool(0, "RR");
+        activate(&mut branch, summons, 0);
+        settle(&mut branch);
+        for card in held {
+            let card = now(&branch, card);
+            assert_eq!(zone_of(&branch, card), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(hand(&branch, 0).len(), 2);
+        assert!(branch.game().state.permanents[summons].is_none());
+    }
+}
+
+#[test]
+fn sonic_shrieker_makes_only_a_player_it_damaged_discard() {
+    let mut s = five_color_setup(&["Sonic Shrieker", "Gray Ogre", "Hill Giant"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    for player in [0, 1] {
+        force_new_card_in_hand(&mut s, player, "Gray Ogre");
+    }
+    let before = [hand(&s, 0).len(), hand(&s, 1).len()];
+
+    // (target, prevented, who discards)
+    for (target, prevented, discards) in [
+        (Target::Player(PlayerId(1)), false, Some(1)),
+        (Target::Player(PlayerId(0)), false, Some(0)),
+        (Target::Permanent(theirs), false, None),
+        (Target::Player(PlayerId(1)), true, None),
+    ] {
+        let mut branch = s.clone();
+        if prevented {
+            player_effect(
+                &mut branch,
+                1,
+                Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::any(),
+                    kind: DamageKind::Any,
+                    transform: DamageTransform::PreventAll,
+                }),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let life = [branch.life(0), branch.life(1)];
+        enter_battlefield(&mut branch, "Sonic Shrieker");
+        branch.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
+            "enters target".into(),
+        );
+        assert!(branch.choose_target(target));
+        settle(&mut branch);
+        let damaged = |seat: usize| match target {
+            Target::Player(player) if player.0 == seat && !prevented => 2,
+            _ => 0,
+        };
+        assert_eq!(branch.life(0), life[0] + 2 - damaged(0));
+        assert_eq!(branch.life(1), life[1] - damaged(1));
+        for seat in [0, 1] {
+            let lost = usize::from(discards == Some(seat));
+            assert_eq!(hand(&branch, seat).len(), before[seat] - lost);
+        }
+    }
+}
+
+#[test]
+fn formation_breaker_cannot_be_blocked_by_smaller_creatures() {
+    let mut s = five_color_setup(&["Formation Breaker", "Llanowar Elves", "Gray Ogre"]);
+    let breaker = s.force_permanent_on_battlefield(0, "Formation Breaker");
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let may_block = |s: &mut Scenario| -> Vec<PermanentId> {
+        blocks_against(s, breaker)
+            .into_iter()
+            .filter(|(_, attackers)| attackers.contains(&breaker))
+            .map(|(blocker, _)| blocker)
+            .collect()
+    };
+
+    let mut printed = s.clone();
+    // Printed 2/1: the 1/1 is smaller; the 2/2 is not.
+    assert_eq!(may_block(&mut printed), [ogre]);
+    // With a counter it is 4/4, larger than both.
+    set_counters(&mut s, breaker, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(breaker).pt(), (4, 4));
+    assert!(may_block(&mut s).is_empty());
+}
+
+/// Ruling 2025-04-04: power is compared only as blockers are declared.
+#[test]
+fn formation_breaker_stays_blocked_once_it_has_been_blocked() {
+    let mut s = five_color_setup(&["Formation Breaker", "Gray Ogre"]);
+    let breaker = s.force_permanent_on_battlefield(0, "Formation Breaker");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, breaker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, breaker);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    s.declare_block();
+    set_counters(&mut s, breaker, CounterKind::PlusOnePlusOne, 3);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    // Blocked: the defending player took nothing and the blocker died.
+    assert_eq!(s.life(1), 20);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+#[test]
+fn hundred_battle_veteran_counts_counter_kinds_among_your_creatures() {
+    let mut s = five_color_setup(&["Hundred-Battle Veteran", "Gray Ogre", "Hill Giant"]);
+    let veteran = s.force_permanent_on_battlefield(0, "Hundred-Battle Veteran");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+
+    // Three finality counters and any number of +1/+1 are two kinds.
+    set_counters(&mut s, veteran, CounterKind::Finality, 3);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
+    set_counters(&mut s, theirs, CounterKind::Stun, 1);
+    assert_eq!(s.game().characteristics(veteran).pt(), (4, 2));
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    assert_eq!(s.game().characteristics(veteran).pt(), (6, 6));
+    set_counters(&mut s, ogre, CounterKind::Stun, 0);
+    assert_eq!(s.game().characteristics(veteran).pt(), (4, 2));
+}
+
+/// Rulings 2025-04-04: the graveyard cast pays the normal cost at the normal
+/// time and goes straight to the stack; a countered one may be cast again.
+#[test]
+fn hundred_battle_veteran_is_cast_from_the_graveyard_like_any_creature() {
+    let mut s = five_color_unfunded_setup(&["Hundred-Battle Veteran", "Counterspell"]);
+    let card = plant_in_graveyard(&mut s, 0, "Hundred-Battle Veteran");
+
+    let mut early = s.clone();
+    early.set_player_mana_pool(0, "BBBB");
+    early.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!can_cast(&early, card));
+
+    s.set_player_mana_pool(0, "BBB");
+    assert!(!can_cast(&s, card));
+    s.set_player_mana_pool(0, "BBBB");
+    cast_card(&mut s, card);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Stack));
+
+    let spell = now(&s, card);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+    let card = now(&s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "BBBB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, card));
+}
+
+/// Rulings 2025-04-04: finality counters exile it only on the way from the
+/// battlefield to a graveyard, are not an ability it can lose, and more than
+/// one changes nothing.
+#[test]
+fn hundred_battle_veteran_enters_with_finality_that_only_replaces_death() {
+    let mut s = five_color_setup(&["Hundred-Battle Veteran", "Unsummon"]);
+    let card = plant_in_graveyard(&mut s, 0, "Hundred-Battle Veteran");
+    cast_card(&mut s, card);
+    settle(&mut s);
+    let veteran = permanent_of(&s, now(&s, card)).expect("entered");
+    assert_eq!(counters_of(&s, veteran, CounterKind::Finality), 1);
+
+    let mut bounced = s.clone();
+    bounced.set_player_mana_pool(0, "U");
+    into_hand_and_cast(&mut bounced, "Unsummon", veteran);
+    settle(&mut bounced);
+    assert_eq!(zone_of(&bounced, now(&bounced, card)), Some(ZoneType::Hand));
+
+    set_counters(&mut s, veteran, CounterKind::Finality, 2);
+    until_end_of_turn(&mut s, veteran, Modification::LoseAllAbilities);
+    let object = card_of(&s, veteran);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
 }

@@ -402,7 +402,7 @@ pub struct EffectFrame {
     pub(crate) applied_replacements: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) chosen_value: Option<Box<ValueChoice>>,
-    #[serde(skip_serializing_if = "is_no_acceptance")]
+    #[serde(skip_serializing_if = "is_no_player")]
     pub(crate) accepting: [bool; 2],
     /// The objects discarded, milled or revealed by the latest such instruction.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -412,6 +412,9 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub damaged: Vec<ObjectId>,
+    /// The players the latest damage instruction dealt damage to.
+    #[serde(skip_serializing_if = "is_no_player")]
+    pub(crate) damaged_players: [bool; 2],
     /// Exact objects selected by the enclosing selection operation.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -520,8 +523,8 @@ pub struct TargetIteration {
     pub effects: Vec<Effect>,
 }
 
-fn is_no_acceptance(accepting: &[bool; 2]) -> bool {
-    !accepting.iter().any(|&accepted| accepted)
+fn is_no_player(seats: &[bool; 2]) -> bool {
+    !seats.iter().any(|&seat| seat)
 }
 
 impl EffectFrame {
@@ -605,6 +608,7 @@ impl EffectFrame {
             accepting: [false; 2],
             this_way: Vec::new(),
             damaged: Vec::new(),
+            damaged_players: [false; 2],
             selected: Vec::new(),
             unselected: Vec::new(),
             selected_revealed: false,
@@ -2374,11 +2378,11 @@ impl Game {
                         let Decision::Payment(mut payment) = caller.decision else {
                             unreachable!("discard payment")
                         };
-                        payment.receipt.contribute(
-                            frame.this_way[0],
-                            How::Discarded,
-                            Toward::Printed,
-                        );
+                        for &discarded in &frame.this_way {
+                            payment
+                                .receipt
+                                .contribute(discarded, How::Discarded, Toward::Printed);
+                        }
                         self.advance_resolution_payment(payment, caller.frame);
                         return Ok(());
                     }
@@ -2762,6 +2766,16 @@ impl Game {
                         _ => None,
                     })
                     .collect();
+                frame.damaged_players = [false; 2];
+                for (pending, result) in batch.events.iter().zip(results) {
+                    if let super::proposed_event::ProposedEvent::Damage {
+                        target: super::proposed_event::ProposedDamageTarget::Player(player),
+                        ..
+                    } = pending.event
+                    {
+                        frame.damaged_players[player.0] |= result.committed;
+                    }
+                }
             }
             EventBinding::Moved { .. } => {
                 let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
@@ -3130,7 +3144,9 @@ impl Game {
                     Some(CostComponent::Life(life)) => {
                         tail_payable && self.can_pay_life(player, *life)
                     }
-                    Some(CostComponent::GetCounters(..)) => tail_payable,
+                    Some(CostComponent::GetCounters(..) | CostComponent::DiscardHand) => {
+                        tail_payable
+                    }
                     Some(component @ CostComponent::DiscardAtRandom) => {
                         tail_payable
                             && self.can_pay_component(
@@ -4258,7 +4274,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard cost must be a card in hand".into()));
                 }
-                self.pay_resolution_discard(player, object, Box::new(suspended))
+                self.pay_resolution_discard(player, [object], Box::new(suspended))
             }
             (Decision::Payment(payment), Action::WaterbendTap { permanent, .. }) => {
                 if !self.can_pay_remaining_tail(payment, &suspended.frame) {
@@ -4324,7 +4340,12 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("no card to discard".into()));
                         };
-                        return self.pay_resolution_discard(player, object, Box::new(suspended));
+                        return self.pay_resolution_discard(player, [object], Box::new(suspended));
+                    }
+                    Some(CostComponent::DiscardHand) => {
+                        let player = payment.player;
+                        let hand: Vec<_> = self.discard_candidates(player, None).collect();
+                        return self.pay_resolution_discard(player, hand, Box::new(suspended));
                     }
                     Some(&CostComponent::GetCounters(kind, count)) => {
                         let player = payment.player;

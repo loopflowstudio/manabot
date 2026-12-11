@@ -2354,6 +2354,10 @@ pub enum PlayerSelector {
     /// The owner of the resolving ability's source, as it is or last existed
     /// ("Gandalf's owner", CR 108.3).
     SourceOwner,
+    /// Each player the preceding damage instruction dealt damage to ("a
+    /// player is dealt damage this way", CR 120.3), after prevention and
+    /// redirection.
+    DamagedThisWay,
 }
 
 /// Whose control a moved card enters under, when not the resolving player's.
@@ -2388,7 +2392,8 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
-            | Self::SourceOwner => Needs::FRAME,
+            | Self::SourceOwner
+            | Self::DamagedThisWay => Needs::FRAME,
         }
     }
 
@@ -2408,7 +2413,8 @@ impl PlayerSelector {
             | Self::TargetController
             | Self::TargetOwner
             | Self::Accepting
-            | Self::Declining => false,
+            | Self::Declining
+            | Self::DamagedThisWay => false,
         }
     }
 
@@ -2441,7 +2447,8 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
-            | Self::SourceOwner => None,
+            | Self::SourceOwner
+            | Self::DamagedThisWay => None,
         }
     }
 
@@ -2478,6 +2485,9 @@ pub enum ObjectProperty {
     /// How many counters of every kind are on it ("the number of counters
     /// on it", CR 122.1).
     TotalCounters,
+    /// The kinds of counters on it, as a set: `Distinct` counts the
+    /// "different kinds of counters among" several objects (CR 122.1).
+    CounterKinds,
     ManaSpent,
     CardTypes,
     /// Effective keyword abilities, restricted to the listed set when supplied.
@@ -2524,6 +2534,11 @@ const fn property_set_words() -> usize {
     let count = crate::subtype::SUBTYPES.len();
     let count = if Keyword::ALL.len() > count {
         Keyword::ALL.len()
+    } else {
+        count
+    };
+    let count = if CounterKind::ALL.len() > count {
+        CounterKind::ALL.len()
     } else {
         count
     };
@@ -2574,6 +2589,16 @@ impl PropertyValue {
             .filter(|&k| keywords.has(k))
         {
             let index = keyword as usize;
+            words[index / width] |= 1 << (index % width);
+        }
+        Self::Set(words)
+    }
+
+    pub fn counter_kinds(counters: &crate::permanent::Counters) -> Self {
+        let mut words = [0; PROPERTY_SET_WORDS];
+        let width = u32::BITS as usize;
+        for (kind, _) in counters.iter() {
+            let index = kind as usize;
             words[index / width] |= 1 << (index % width);
         }
         Self::Set(words)
@@ -3057,6 +3082,9 @@ pub enum PaymentCost {
     /// "Discard a card at random" (CR 701.9b): the payer only decides
     /// whether to pay. Only a resolving payment (ward) owes it.
     DiscardAtRandom,
+    /// "Discard your hand" (CR 118.3): every card in the payer's hand at
+    /// once, with no choice; an empty hand pays it.
+    DiscardHand,
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -3135,6 +3163,7 @@ impl PaymentCost {
             | Self::BeholdChosenType { .. }
             | Self::Choose(_)
             | Self::DiscardAtRandom
+            | Self::DiscardHand
             | Self::Tap(..)
             | Self::TapPower { .. }
             | Self::AddCounters { .. }
@@ -3343,6 +3372,7 @@ impl PaymentCost {
             | Self::BeholdChosenType { .. }
             | Self::Choose(_)
             | Self::DiscardAtRandom
+            | Self::DiscardHand
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -6357,6 +6387,7 @@ impl PaymentCost {
             | Self::GetCounters { .. }
             | Self::Discard
             | Self::DiscardAtRandom
+            | Self::DiscardHand
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
@@ -6399,6 +6430,7 @@ impl PaymentCost {
             | Self::BeholdChosenType { .. }
             | Self::Choose(_)
             | Self::DiscardAtRandom
+            | Self::DiscardHand
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }

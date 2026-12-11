@@ -1362,6 +1362,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
+            | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
@@ -1448,6 +1449,7 @@ impl<'a> ReferenceCensus<'a> {
             excess_damage: _,
             chosen_value: _,
             accepting: _,
+            damaged_players: _,
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,

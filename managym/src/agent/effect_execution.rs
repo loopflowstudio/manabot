@@ -2118,6 +2118,9 @@ fn project_frame(
     if effect.accepting.iter().any(|&accepted| accepted) {
         out.field("players accepting", &effect.accepting);
     }
+    if effect.damaged_players.iter().any(|&damaged| damaged) {
+        out.field("damaged player", &effect.damaged_players);
+    }
     if effect.cards_drawn != 0 {
         out.field("cards drawn this way", &effect.cards_drawn);
     }

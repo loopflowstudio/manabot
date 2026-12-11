@@ -28,6 +28,7 @@ tdm.natures_rhythm
 tdm.rebellious_strike
 tdm.reputable_merchant
 tdm.rescue_leopard
+tdm.reverberating_summons
 tdm.revival_of_the_ancestors
 tdm.ringing_strike_mastery
 tdm.riverwalk_technique
@@ -37,6 +38,7 @@ tdm.salt_road_packbeast
 tdm.sarkhan_s_resolve
 tdm.sibsig_appraiser
 tdm.snowmelt_stag
+tdm.sonic_shrieker
 tdm.stalwart_successor
 tdm.sultai_devotee
 tdm.summit_intimidator

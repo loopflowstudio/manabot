@@ -1702,6 +1702,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::PowerGreaterThanSource => {
                     "with power greater than this permanent's power"
                 }
+                SourceRelation::PowerLessThanSource => {
+                    "with power less than this permanent's power"
+                }
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
                 }
@@ -2126,6 +2129,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::EachPlayer => "each player".into(),
         PlayerSelector::TriggeringPlayer => "that player".into(),
         PlayerSelector::TriggeringPlayersOpponents => "each of that player's opponents".into(),
+        PlayerSelector::DamagedThisWay => "each player dealt damage this way".into(),
         PlayerSelector::Accepting => "each player who accepts".into(),
         PlayerSelector::Declining => "each player who doesn't".into(),
         PlayerSelector::TargetOwner => "its owner".into(),
@@ -2594,6 +2598,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     format!("number of {} counters", counter_description(*kind))
                 }
                 ObjectProperty::TotalCounters => "number of counters".into(),
+                ObjectProperty::CounterKinds => "kinds of counters".into(),
                 ObjectProperty::CardTypes => "card types".into(),
             };
             let is_set = matches!(
@@ -2603,6 +2608,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     | ObjectProperty::CardTypes
                     | ObjectProperty::Keywords(_)
                     | ObjectProperty::Subtypes(_)
+                    | ObjectProperty::CounterKinds
             );
             let count = if is_set { "number of " } else { "" };
             match aggregate {
@@ -2981,6 +2987,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::DiscardAtRandom => "a card discarded at random".into(),
+        PaymentCost::DiscardHand => "your hand discarded".into(),
         PaymentCost::Reveal(predicate) => {
             format!("Reveal {}", predicate_description(predicate, "card"))
         }
@@ -3118,6 +3125,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::Discard => "Discard a card".into(),
         PaymentCost::DiscardMatching(predicate) => format!("Discard {}", card(predicate)),
         PaymentCost::DiscardAtRandom => "Discard a card at random".into(),
+        PaymentCost::DiscardHand => "Discard your hand".into(),
         PaymentCost::Reveal(predicate) => format!("Reveal {} from your hand", card(predicate)),
         PaymentCost::ExileFromHand(predicate) => {
             format!("Exile {} from your hand", card(predicate))

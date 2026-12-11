@@ -1115,6 +1115,12 @@ impl Game {
                     .as_ref()
                     .map_or(0, |permanent| permanent.counters.total()),
             ),
+            ObjectProperty::CounterKinds => PropertyValue::counter_kinds(
+                &self.state.permanents[id]
+                    .as_ref()
+                    .expect("a selected permanent exists")
+                    .counters,
+            ),
         }
     }
 
@@ -1147,6 +1153,7 @@ impl Game {
             ),
             ObjectProperty::Counters(kind) => PropertyValue::Number(lki.counters.get(kind)),
             ObjectProperty::TotalCounters => PropertyValue::Number(lki.counters.total()),
+            ObjectProperty::CounterKinds => PropertyValue::counter_kinds(&lki.counters),
         }
     }
 
@@ -1218,6 +1225,7 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(pt().0),
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
             ObjectProperty::Counters(_) | ObjectProperty::TotalCounters => PropertyValue::Number(0),
+            ObjectProperty::CounterKinds => PropertyValue::counter_kinds(&Default::default()),
         }
     }
 
@@ -2243,6 +2251,11 @@ impl Game {
             PlayerSelector::Declining => {
                 let accepting = &frame?.accepting;
                 let seats = both().map(|seat| (!accepting[seat.0]).then_some(seat));
+                return Some(seats.into_iter().flatten());
+            }
+            PlayerSelector::DamagedThisWay => {
+                let damaged = &frame?.damaged_players;
+                let seats = both().map(|seat| damaged[seat.0].then_some(seat));
                 return Some(seats.into_iter().flatten());
             }
             PlayerSelector::You => Some(controller),
@@ -4339,6 +4352,7 @@ impl Game {
                 // A skipped or fully prevented instruction damages nothing
                 // "this way"; the batch binding fills in what it committed.
                 frame.damaged.clear();
+                frame.damaged_players = [false; 2];
                 frame.excess_damage = 0;
                 let damage = |source, affected, amount| ProposedEvent::Damage {
                     source,
@@ -4440,6 +4454,7 @@ impl Game {
                 // Both exact creatures must still be present (CR 701.14b).
                 frame.excess_damage = 0;
                 frame.damaged.clear();
+                frame.damaged_players = [false; 2];
                 let fighter = |what| {
                     let [object] = *self.select(what, frame).as_slice() else {
                         return None;

@@ -58,6 +58,10 @@ pub enum SourceRelation {
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
     PowerGreaterThanSource,
+    /// Power less than the asking source's current power ("Creatures with
+    /// power less than this creature's power can't block it", CR 509.1b).
+    /// Read like `PowerGreaterThanSource`.
+    PowerLessThanSource,
     /// Mana value equal to the asking source's current power (Jackal,
     /// Genius Geneticist); a spell's X counts on the stack (CR 202.3e).
     ManaValueEqualsSourcePower,
@@ -133,6 +137,9 @@ impl SourceRelation {
             Self::PowerGreaterThanSource => source
                 .power
                 .is_some_and(|source_power| power() > source_power),
+            Self::PowerLessThanSource => source
+                .power
+                .is_some_and(|source_power| power() < source_power),
             Self::ManaValueEqualsSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) == source_power),
@@ -695,7 +702,10 @@ impl CardPredicate {
             || self.max_power.is_some()
             || self.toughness_greater_than_power
             || self.max_power_plus_toughness.is_some()
-            || self.source_relation == Some(SourceRelation::PowerGreaterThanSource)
+            || matches!(
+                self.source_relation,
+                Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource)
+            )
             || self.any_child(Self::reads_pt)
     }
 

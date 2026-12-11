@@ -140,6 +140,8 @@ pub enum CostComponent {
     Discard,
     /// "Discard a card at random" (CR 701.9b), paid while resolving.
     DiscardAtRandom,
+    /// "Discard your hand" (`PaymentCost::DiscardHand`).
+    DiscardHand,
     AnyOf(Vec<Vec<CostComponent>>),
     Exile {
         what: ObjectSelector,
@@ -281,6 +283,7 @@ impl CostComponent {
             Self::Reveal(_) => "Reveal a card".into(),
             Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
             Self::DiscardAtRandom => "Discard a card at random".into(),
+            Self::DiscardHand => "Discard your hand".into(),
             Self::Life(life) => format!("Pay {life} life"),
             Self::GetCounters(kind, count) => {
                 format!("Get {count} {} counters", counter_description(*kind))
@@ -403,6 +406,7 @@ impl CostComponent {
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardAtRandom => vec![Self::DiscardAtRandom],
+            PaymentCost::DiscardHand => vec![Self::DiscardHand],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]
             }
@@ -2479,9 +2483,8 @@ impl Game {
                     match component {
                         CostComponent::Mana { cost: extra, .. } => cost = cost.plus(&extra),
                         CostComponent::ExileFromGraveyard { .. }
-                        | CostComponent::ExileFromGraveyardSymbols { .. } => {
-                            after_mana.push(component)
-                        }
+                        | CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::DiscardHand => after_mana.push(component),
                         component if component.is_tapped_return() => after_mana.push(component),
                         component => owed.push(component),
                     }
@@ -2829,18 +2832,18 @@ impl Game {
         accepts
     }
 
-    /// Discard `object` for a resolving payment, then return to `caller`.
+    /// Discard `objects` for a resolving payment, then return to `caller`.
     pub(crate) fn pay_resolution_discard(
         &mut self,
         player: PlayerId,
-        object: ObjectId,
+        objects: impl IntoIterator<Item = ObjectId>,
         caller: Box<SuspendedResolution>,
     ) -> Result<(), AgentError> {
         self.run_payment_frame(EffectFrame {
             batch: Some(self.discard_batch(
                 EventBinding::ThisWay,
                 DiscardCause::effect(&caller.frame),
-                [object],
+                objects,
             )),
             completion: FrameCompletion::DiscardDuringResolution(caller),
             ..EffectFrame::new(player, Vec::new())
@@ -3114,6 +3117,7 @@ impl Game {
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
             | CostComponent::DiscardAtRandom
+            | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
@@ -3456,7 +3460,13 @@ impl Game {
         mut payment: Payment,
     ) -> Result<(), AgentError> {
         // Read before the source's own costs join the receipt.
-        let chosen = self.chosen_card_events(player, &payment)?;
+        let mut chosen = self.chosen_card_events(player, &payment)?;
+        if payment.owed.contains(&CostComponent::DiscardHand) {
+            chosen.extend(
+                self.discard_candidates(player, None)
+                    .map(|card| self.discard_proposal(card, DiscardCause::Cost(player))),
+            );
+        }
         self.commit_announced_taps(&payment)?;
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
