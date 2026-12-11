@@ -870,6 +870,52 @@
     "text_box": "Strange new worlds — Reveal the top X cards of your library, where X is the number of differently named lands you control. Put all permanent cards revealed this way onto the battlefield tapped and the rest on the bottom of your library in a random order."
   },
   {
+    "key": "trk.brazen_bluff",
+    "scryfall_id": "5b306901-1bba-488b-866e-83aa162dab5a",
+    "name": "Brazen Bluff",
+    "mana_cost": "{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Stack"],
+            "whose": {"controlled_by": "Opponent"},
+            "none_of": [{"card_type": "Creature"}]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [
+              {
+                "effect": "ChooseOne",
+                "options": [[{"effect": "Move", "what": "Target", "to": "Exile"}], []]
+              }
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {"Not": "Moved"},
+            "then": [
+              {
+                "effect": "MayCast",
+                "from": "Hand",
+                "predicate": {"none_of": [{"card_type": "Creature"}]},
+                "cost": "WithoutPayingManaCost"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose target noncreature spell an opponent controls. That player may exile it. If they don't, you may cast a noncreature spell from your hand without paying its mana cost."
+  },
+  {
     "key": "trk.cantankerous_captain",
     "scryfall_id": "2c053ec5-d1ea-4526-8a0d-e4dfafb8ecdf",
     "name": "Cantankerous Captain",

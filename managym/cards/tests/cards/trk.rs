@@ -8418,3 +8418,63 @@ fn janeway_explore_with_an_empty_library_still_adds_the_counter() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).power, 3);
 }
+
+const BLUFF: &str = "Brazen Bluff";
+
+/// Player 1 casts Lightning Bolt at you; you answer with Brazen Bluff while a
+/// second Bolt waits in your hand. Returns the scenario at the opponent's choice.
+fn bluff_the_bolt() -> (Scenario, ObjectId) {
+    let mut s = five_color_setup(&[BLUFF, "Lightning Bolt", "Gray Ogre"]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(player(0)));
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let mine = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let bluff = force_new_card_in_hand(&mut s, 0, BLUFF);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bluff);
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    spend_colorless(&mut s);
+    s.pass_priority();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    (s, mine)
+}
+
+#[test]
+fn brazen_bluff_exiled_by_its_victim_gives_you_nothing() {
+    let (mut s, mine) = bluff_the_bolt();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 1, "their Bolt");
+    assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Hand));
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn brazen_bluff_declined_lets_you_cast_a_noncreature_spell_free() {
+    let (mut s, mine) = bluff_the_bolt();
+    choose_mode(&mut s, 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let offered = |s: &Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::SelectCard { .. }))
+            .count()
+    };
+    assert_eq!(offered(&s), 1, "the Bolt only, not the creature");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert!(s.choose_target(player(1)));
+    s.set_player_mana_pool(0, "");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+    s.assert_life(0, 17, );
+}
