@@ -28,6 +28,7 @@ use crate::support::{
 use managym::agent::action::{Action, ActionSpaceKind, ActionType};
 use managym::agent::observation::Observation;
 use managym::flow::combat::AttackTarget;
+use managym::flow::event::GameEvent;
 use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
 use managym::state::ability::{Ability, DamageKind, Effect, Per, TriggerCondition, TriggerSubject};
@@ -5553,6 +5554,8 @@ fn hundred_battle_veteran_counts_counter_kinds_among_your_creatures() {
     set_counters(&mut s, veteran, CounterKind::Finality, 3);
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
     set_counters(&mut s, theirs, CounterKind::Stun, 1);
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    set_counters(&mut s, land, CounterKind::Loyalty, 1);
     assert_eq!(s.game().characteristics(veteran).pt(), (4, 2));
     set_counters(&mut s, ogre, CounterKind::Stun, 1);
     assert_eq!(s.game().characteristics(veteran).pt(), (6, 6));
@@ -6707,8 +6710,27 @@ fn lie_in_wait_uses_the_cards_power_from_the_graveyard() {
         Target::GraveyardCard(goyf),
         Target::Permanent(giant),
     );
+    let before = s.game().state.events.len();
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, goyf)), Some(ZoneType::Hand));
+    // CR 608.2c: the card returns before the damage is dealt.
+    let order: Vec<bool> = s
+        .game()
+        .state
+        .events
+        .iter()
+        .skip(before)
+        .filter_map(|event| match event {
+            GameEvent::CardMoved {
+                from: Some(ZoneType::Graveyard),
+                to: ZoneType::Hand,
+                ..
+            } => Some(true),
+            GameEvent::DamageDealt { .. } => Some(false),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(order, [true, false]);
     // The resolved sorcery is not yet in the graveyard while it deals damage.
     assert_eq!(marked_damage(&s, giant), 2);
 }
@@ -7233,4 +7255,181 @@ fn veteran_ice_climber_uses_its_last_power_and_cannot_be_blocked() {
     assert!(blocks
         .iter()
         .all(|(_, attackers)| !attackers.contains(&climber)));
+}
+
+/// Entry layers read an arriving creature's counters from the arriving
+/// permanent, which is not on the battlefield yet.
+#[test]
+fn hundred_battle_veteran_stands_by_as_a_creature_enters_attacking() {
+    let mut s = five_color_setup(&["Hundred-Battle Veteran", "Nightblade Brigade"]);
+    let veteran = s.force_permanent_on_battlefield(0, "Hundred-Battle Veteran");
+    let brigade = s.force_permanent_on_battlefield(0, "Nightblade Brigade");
+    set_counters(&mut s, veteran, CounterKind::Finality, 1);
+    set_counters(&mut s, brigade, CounterKind::Stun, 1);
+    set_counters(&mut s, brigade, CounterKind::PlusOnePlusOne, 1);
+    ready_attackers(&mut s, &[brigade]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(veteran).pt(), (6, 6));
+}
+
+fn veil(s: &mut Scenario, target: PermanentId) {
+    s.set_player_mana_pool(0, "G");
+    into_hand_and_cast(s, "Snakeskin Veil", target);
+    settle(s);
+}
+
+/// CR 122.6: an opponent's counters use up the turn's first time; a new
+/// object (CR 400.7) and a new turn start over.
+#[test]
+fn stalwart_successor_first_time_is_per_object_and_turn_whoever_puts_them() {
+    let mut s = five_color_setup(&[
+        "Stalwart Successor",
+        "Gray Ogre",
+        "Snakeskin Veil",
+        "Riverwheel Sweep",
+    ]);
+    s.force_permanent_on_battlefield(0, "Stalwart Successor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let plus_one = |s: &Scenario, id: PermanentId| counters_of(s, id, CounterKind::PlusOnePlusOne);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let sweep = force_new_card_in_hand(&mut s, 1, "Riverwheel Sweep");
+    s.set_player_mana_pool(1, "WUR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, sweep);
+    announce_colored(&mut s);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        take_target(&mut s, ogre);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 3);
+    assert_eq!(plus_one(&s, ogre), 1);
+    s.pass_priority();
+    veil(&mut s, ogre);
+    assert_eq!(plus_one(&s, ogre), 2);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    veil(&mut s, ogre);
+    assert_eq!(plus_one(&s, ogre), 4);
+
+    let object = card_of(&s, ogre);
+    let returned = move_card(&mut s, object, ZoneType::Hand);
+    move_card(&mut s, returned, ZoneType::Battlefield);
+    let object = now(&s, returned);
+    let ogre = permanent_of(&s, object).expect("returned");
+    veil(&mut s, ogre);
+    assert_eq!(plus_one(&s, ogre), 2);
+}
+
+/// CR 122.6: counters that cannot be put were never put.
+#[test]
+fn stalwart_successor_ignores_prevented_counters() {
+    let mut s = five_color_setup(&[
+        "Stalwart Successor",
+        "Gray Ogre",
+        "Snakeskin Veil",
+        "Blossombind",
+    ]);
+    s.force_permanent_on_battlefield(0, "Stalwart Successor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let blossombind = s.force_permanent_on_battlefield(0, "Blossombind");
+    let host = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    s.game_mut().state.permanents[blossombind]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    veil(&mut s, ogre);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    let object = card_of(&s, blossombind);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    veil(&mut s, ogre);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// CR 701.17b: a player can't choose to mill more cards than they have.
+#[test]
+fn rainveil_rejuvenator_offers_no_mill_from_a_short_library() {
+    let mut s = five_color_setup(&["Rainveil Rejuvenator"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Rainveil Rejuvenator");
+    shorten_library(&mut s, 2);
+    s.set_player_mana_pool(0, "GGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Library), 2);
+}
+
+fn shorten_library(s: &mut Scenario, keep: usize) {
+    while s.zone_size(0, ZoneType::Library) > keep {
+        let top = library_top(s, 0);
+        move_card(s, top, ZoneType::Exile);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+#[test]
+fn traveling_botanist_offers_nothing_from_an_empty_library() {
+    let mut s = five_color_setup(&["Traveling Botanist"]);
+    let botanist = s.force_permanent_on_battlefield(0, "Traveling Botanist");
+    shorten_library(&mut s, 0);
+    ready_attackers(&mut s, &[botanist]);
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 603.10a: a card discarded as the creature is sacrificed was not yet in
+/// the graveyard.
+#[test]
+fn furious_forebear_discarded_as_a_creature_dies_does_not_trigger() {
+    let mut s = five_color_setup(&["Furious Forebear", "Reverberating Summons"]);
+    let summons = s.force_permanent_on_battlefield(0, "Reverberating Summons");
+    until_end_of_turn(&mut s, summons, Modification::BecomeCreature);
+    let forebear = force_new_card_in_hand(&mut s, 0, "Furious Forebear");
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, summons, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let forebear = now(&s, forebear);
+    assert_eq!(zone_of(&s, forebear), Some(ZoneType::Graveyard));
+}
+
+/// CR 614.6: a replacement applies to cards discarded to pay a cost.
+#[test]
+fn reverberating_summons_discards_through_a_replacement() {
+    let mut s = five_color_setup(&["Reverberating Summons", "Necrodominance", "Gray Ogre"]);
+    let summons = s.force_permanent_on_battlefield(0, "Reverberating Summons");
+    s.force_permanent_on_battlefield(0, "Necrodominance");
+    let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, summons, 0);
+    settle(&mut s);
+    let card = now(&s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// CR 614.9: damage redirected off a player was not dealt to that player.
+#[test]
+fn sonic_shrieker_redirected_damage_makes_nobody_discard() {
+    let mut s = five_color_setup(&["Sonic Shrieker", "Ancient Adamantoise", "Gray Ogre"]);
+    let tortoise = s.force_permanent_on_battlefield(1, "Ancient Adamantoise");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let held = hand(&s, 1).len();
+    let life = s.life(1);
+    enter_battlefield(&mut s, "Sonic Shrieker");
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
+        "enters target".into(),
+    );
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), life);
+    assert_eq!(marked_damage(&s, tortoise), 2);
+    assert_eq!(hand(&s, 1).len(), held);
 }

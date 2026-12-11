@@ -2161,6 +2161,10 @@ fn project_frame(
             out.lki(lki, Some(departure));
         }
     }
+    for departed in effect.departed_pt.iter() {
+        out.field("power as it left the graveyard", &departed.power);
+        out.field("toughness as it left the graveyard", &departed.toughness);
+    }
     out.objects("this way", &effect.this_way);
     out.objects("damaged", &effect.damaged);
     out.objects("created", &effect.created);

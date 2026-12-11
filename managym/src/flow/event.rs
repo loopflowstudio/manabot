@@ -296,9 +296,8 @@ pub enum GameEvent {
         /// that creature trained (CR 702.149c).
         #[serde(skip)]
         trained: bool,
-        /// The first counters put on this permanent this turn (CR 122.6);
-        /// false when no card in the match asks.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        /// The first counters put on this permanent this turn (CR 122.6).
+        #[serde(skip)]
         first_this_turn: bool,
     },
     /// `by` put `count` (> 0) `kind` counters on a player (CR 122.6).

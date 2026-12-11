@@ -3130,6 +3130,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                         ObjectProperty::TotalCounters => {
                             PropertyValue::Number(eval.input.permanent(id).counters.total())
                         }
+                        ObjectProperty::CounterKinds => {
+                            PropertyValue::counter_kinds(&eval.input.permanent(id).counters)
+                        }
                         ObjectProperty::Keywords(listed) => PropertyValue::keywords(
                             eval.view(id).keyword_abilities(
                                 eval.statics(id).iter().map(|entry| &entry.ability),

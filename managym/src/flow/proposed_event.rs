@@ -6,7 +6,7 @@
 //! source snapshot and returns its results with the consequences its caller
 //! runs next.
 
-use super::history_reads::{HistoryReads, PlayerHistoryFact};
+use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::{InlineTrigger, TriggerCarrier};
 use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
@@ -5198,11 +5198,16 @@ impl Game {
                 history.plus_one_counters_put_on_creatures += count.unsigned_abs();
             }
         }
+        let mut first_this_turn = false;
         if let Some(object) = self.permanent_object(permanent) {
+            first_this_turn = self
+                .state
+                .turn
+                .counters_put_entries(object)
+                .next()
+                .is_none();
             self.state.record_counter_put(object, by, kind);
         }
-        let first_this_turn = self.pool_history_reads.reads(HistoryReads::FIRST_COUNTER)
-            && self.state.record_counters_put_on(permanent);
         self.emit(GameEvent::CountersPut {
             permanent,
             kind,

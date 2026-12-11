@@ -16,7 +16,7 @@ use crate::{
     flow::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
-            CastOffer, Decision, EffectFrame, FrameCompletion, Leftover, OfferedCards,
+            CastOffer, Decision, DepartedPt, EffectFrame, FrameCompletion, Leftover, OfferedCards,
             ResolutionTarget, SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
         },
         event::GameEvent,
@@ -703,6 +703,11 @@ impl ValueEnv for GameValueEnv<'_> {
             | ObjectSelector::ClauseTarget(_)
             | ObjectSelector::AllTargets) => {
                 let frame = self.frame?;
+                let target = |chosen| {
+                    frame
+                        .departed_property(chosen, property)
+                        .or_else(|| target(chosen))
+                };
                 // A singular read can vary by recipient within the active clause.
                 if let (ObjectSelector::Target(_), Some(slot)) = (
                     targets,
@@ -2934,6 +2939,22 @@ impl Game {
                 let mut reordered = Vec::new();
                 for object in selected {
                     let from = self.state.zones.zone_of(object);
+                    // CR 608.2h: a later instruction reads a characteristic-
+                    // defined card as it last existed in the graveyard.
+                    if from == Some(ZoneType::Graveyard) && self.state[object].pt_cda().is_some() {
+                        let (power, toughness) = self.object_pt(object);
+                        let departed = DepartedPt {
+                            object,
+                            power,
+                            toughness,
+                        };
+                        frame.departed_pt = frame
+                            .departed_pt
+                            .iter()
+                            .copied()
+                            .chain([departed])
+                            .collect();
+                    }
                     // "Put that card on top" of the library it is already in
                     // (Cruel Tutor, after its shuffle) only reorders it.
                     if let (Some(ZoneType::Library), ZoneType::Library, Some(_)) =

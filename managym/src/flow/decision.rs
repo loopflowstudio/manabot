@@ -38,7 +38,8 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause, ObjectSelector,
+            Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause,
+            ObjectProperty, ObjectSelector, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::{Affected, CopyException},
@@ -436,6 +437,10 @@ pub struct EffectFrame {
     /// One pre-move battlefield appearance per committed departure, including melds.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) moved_from: Arc<[RetainedDeparture]>,
+    /// Characteristic-defined power and toughness of graveyard cards this
+    /// resolution moved, as they last existed there (CR 608.2h, 604.3).
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) departed_pt: Arc<[DepartedPt]>,
     /// Whether `Effect::Reveal` revealed the `selected` objects; a later
     /// placement of one on top of its library keeps it public ("reveal it,
     /// then shuffle and put that card on top"). Inline as a flag: the frame
@@ -618,6 +623,7 @@ impl EffectFrame {
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),
+            departed_pt: Arc::default(),
             chosen: None,
             created: Vec::new(),
             amassed: None,
@@ -776,10 +782,37 @@ impl EffectFrame {
         Some(self.legal_slots(requirement).take(limit))
     }
 
+    /// The power or toughness a targeted graveyard card had when this
+    /// resolution moved it (CR 608.2h).
+    pub(super) fn departed_property(
+        &self,
+        target: Target,
+        property: ObjectProperty,
+    ) -> Option<PropertyValue> {
+        let Target::GraveyardCard(object) = target else {
+            return None;
+        };
+        let departed = self.departed_pt.iter().find(|row| row.object == object)?;
+        match property {
+            ObjectProperty::Power => Some(PropertyValue::Number(departed.power)),
+            ObjectProperty::Toughness => Some(PropertyValue::Number(departed.toughness)),
+            _ => None,
+        }
+    }
+
     /// First legal chosen target of the active requirement, if any.
     pub fn primary_target(&self) -> Option<Target> {
         self.active_targets().next().map(|slot| slot.target)
     }
+}
+
+/// A graveyard card's power and toughness just before it left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct DepartedPt {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub(crate) object: ObjectId,
+    pub(crate) power: i32,
+    pub(crate) toughness: i32,
 }
 
 /// A `CastDuringResolution` window, frozen when its instruction begins (CR

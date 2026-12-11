@@ -3331,9 +3331,6 @@
   {
     "key": "tdm.lie_in_wait",
     "scryfall_id": "96fff22c-282b-4849-82ce-890013b53262",
-    "notes": [
-      "The damage is dealt before the card is moved so that its power is read where it last was in the graveyard (CR 608.2h)."
-    ],
     "name": "Lie in Wait",
     "mana_cost": "{U}{B}{G}",
     "types": ["Sorcery"],
@@ -3354,12 +3351,12 @@
           "max": 1
         }
       },
+      {"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Hand"},
       {
         "effect": "DealDamage",
         "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
         "what": {"ClauseTarget": 1}
-      },
-      {"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Hand"}
+      }
     ],
     "text_box": "Return target creature card from your graveyard to your hand. Lie in Wait deals damage equal to that card's power to target creature."
   },
@@ -6575,10 +6572,21 @@
               ],
               "if_declined": [
                 {
-                  "effect": "ChooseOne",
-                  "options": [
-                    [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}],
-                    []
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {"value": "Objects", "of": "Unselected"},
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [
+                    {
+                      "effect": "ChooseOne",
+                      "options": [
+                        [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}],
+                        []
+                      ]
+                    }
                   ]
                 }
               ]

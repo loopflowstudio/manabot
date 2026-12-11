@@ -2716,6 +2716,21 @@ fn a_counter_put_this_turn_is_a_scene_program_on_the_permanent() {
         !has_put(&game),
         "a counter from a prior turn leaves no program"
     );
+    game.state
+        .turn
+        .record_counter_put(object, PlayerId(1), CounterKind::Lore);
+    assert!(
+        !has_put(&game),
+        "an opponent's counter is not the controller's"
+    );
+    let mut by_opponent = put.clone();
+    by_opponent.extend(program(&false).unwrap());
+    game.publish_action_space(game.priority_action_space(PlayerId(0)));
+    assert!(project(&game)
+        .unwrap()
+        .nodes
+        .iter()
+        .any(|node| node.programs.contains(&by_opponent)));
 }
 
 #[test]

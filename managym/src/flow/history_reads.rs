@@ -238,7 +238,6 @@ object_history_bits! {
     DISCARDED = 13,
     MANA_SPENT = 14,
     SOURCE_DAMAGE = 15,
-    FIRST_COUNTER = 16,
 }
 
 impl HistoryReads {
@@ -314,7 +313,6 @@ impl HistoryReads {
             PermanentHistoryFlag::DealtThisTurn => Self::DAMAGE_DEALT,
             PermanentHistoryFlag::TappedThisTurn => Self::FIRST_TAP,
             PermanentHistoryFlag::DealtDamage => Self::SOURCE_DAMAGE,
-            PermanentHistoryFlag::CountersPutThisTurn => Self::FIRST_COUNTER,
         })
     }
 
@@ -445,7 +443,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                 TriggerCondition::PutsCountersOn {
                     first_this_turn: true,
                     ..
-                } => HistoryReads::FIRST_COUNTER,
+                } => HistoryReads::COUNTERS_PUT,
                 TriggerCondition::Attacks {
                     nth: Some(_),
                     attackers,
@@ -621,6 +619,8 @@ mod tests {
             (HistoryReads::DAMAGE_TAKEN, "fin.qutrub_forayer"),
             (HistoryReads::DAMAGE_DEALT, "msh.red_guardian_super_soldier"),
             (HistoryReads::COUNTERS_PUT, "msh.kid_loki"),
+            (HistoryReads::COUNTERS_PUT, "tdm.stalwart_successor"),
+            (HistoryReads::SOURCE_DAMAGE, "tdm.karakyk_guardian"),
             (HistoryReads::ATTACKS, "khm.varragoth_bloodsky_sire"),
             (HistoryReads::ENTRY, "fra.gallia_the_merrymaker"),
             (HistoryReads::DAMAGE_PAIRS, "dka.predator_ooze"),

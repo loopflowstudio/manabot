@@ -1085,9 +1085,9 @@ impl Game {
         // Moves outside a snapshotted batch have no watcher to look back to.
         if departure_sources.is_empty() {
             let sources = self.indexed_sources(kind);
-            self.check_triggers_for_event(&event, &sources, None);
+            self.check_triggers_for_event(&event, &sources, None, &[]);
         } else {
-            self.check_triggers_for_event(&event, departure_sources, None);
+            self.check_triggers_for_event(&event, departure_sources, None, &[]);
         }
     }
 
@@ -1140,6 +1140,7 @@ impl Game {
                             },
                             departure_sources,
                             None,
+                            &[],
                         );
                     }
                 }
@@ -1159,7 +1160,6 @@ impl Game {
                     .filter_map(|event| match event {
                         GameEvent::CardMoved {
                             object_id,
-                            from: Some(ZoneType::Battlefield),
                             to: ZoneType::Graveyard,
                             ..
                         } => Some(*object_id),
@@ -1177,13 +1177,13 @@ impl Game {
                             Some(before),
                         ) => {
                             let after = self.indexed_sources(EventKinds::of(event.kind()));
-                            self.check_triggers_for_event(event, &after, Some(before));
+                            self.check_triggers_for_event(event, &after, Some(before), &arrivals);
                         }
                         (
                             GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
                             Some(before),
                         ) => {
-                            self.check_triggers_for_event(event, before, None);
+                            self.check_triggers_for_event(event, before, None, &arrivals);
                         }
                         (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
                             // CR 603.10d: abilities that trigger when a player loses control of
@@ -1202,26 +1202,21 @@ impl Game {
                                     source
                                 })
                                 .collect();
-                            self.check_triggers_for_event(event, &after, Some(&before_control));
+                            self.check_triggers_for_event(
+                                event,
+                                &after,
+                                Some(&before_control),
+                                &arrivals,
+                            );
                         }
                         _ => {
                             let sources = self.trigger_ability_sources(event);
-                            self.check_triggers_for_event(event, &sources, None);
+                            self.check_triggers_for_event(event, &sources, None, &arrivals);
                         }
                     }
                     self.speed_triggers(event);
                     self.decayed_triggers(event);
                     self.presentation_triggers(event, waiting);
-                    if matches!(
-                        event,
-                        GameEvent::CardMoved {
-                            from: Some(ZoneType::Battlefield),
-                            ..
-                        } | GameEvent::PermanentSacrificed { .. }
-                            | GameEvent::DeathBatch { .. }
-                    ) {
-                        self.drop_newcomer_graveyard_triggers(waiting, &arrivals);
-                    }
                 }
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
@@ -1254,7 +1249,7 @@ impl Game {
                     events: commit.to_vec(),
                 };
                 let waiting = self.state.pending_triggers.len();
-                self.check_triggers_for_event(&batch, &sources, None);
+                self.check_triggers_for_event(&batch, &sources, None, &[]);
                 self.presentation_triggers(&batch, waiting);
             }
         }
@@ -1310,7 +1305,7 @@ impl Game {
                 amount,
                 combat,
             };
-            self.check_triggers_for_event(&event, &sources, None);
+            self.check_triggers_for_event(&event, &sources, None, &[]);
         }
     }
 
@@ -1485,6 +1480,7 @@ impl Game {
         event: &GameEvent,
         sources: &[TriggerSourceSnapshot],
         before_move: Option<&[TriggerSourceSnapshot]>,
+        graveyard_arrivals: &[ObjectId],
     ) {
         if self.entry_triggers_suppressed(event) {
             return;
@@ -1492,7 +1488,7 @@ impl Game {
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.trigger_sources += sources.len() as u64);
         let mut training_attackers = None;
-        self.graveyard_triggers(event, &mut training_attackers);
+        self.graveyard_triggers(event, graveyard_arrivals, &mut training_attackers);
         self.cast_triggers(event);
         self.delayed_triggers_for_event(event, &mut training_attackers);
         let fired = if let Some(before_move) = before_move {
@@ -3173,52 +3169,17 @@ impl Game {
         granted
     }
 
-    /// A graveyard ability watching for deaths, departures or sacrifices does
-    /// not see the one that put its card there, or any simultaneous with it:
-    /// those look back to a battlefield where it did not function (CR
-    /// 603.10a). Drops such triggers added since `waiting`. "Put into a
-    /// graveyard from anywhere" does not look back (CR 603.6c).
-    fn drop_newcomer_graveyard_triggers(&mut self, waiting: usize, arrivals: &[ObjectId]) {
-        let looks_back = |ability: &Ability| {
-            let Ability::Triggered { condition, .. } = ability;
-            matches!(
-                condition,
-                TriggerCondition::InGraveyard { condition }
-                    if matches!(
-                        condition.leaf(),
-                        TriggerCondition::Dies { .. }
-                            | TriggerCondition::LeavesTheBattlefield { .. }
-                            | TriggerCondition::Sacrificed { .. }
-                    )
-            )
-        };
-        let newcomer = |trigger: &PendingTrigger| {
-            trigger.source_identity.is_some_and(|source| {
-                let object = source.object();
-                arrivals.contains(&object)
-                    && self.state[object]
-                        .abilities
-                        .get(trigger.ability_index)
-                        .is_some_and(looks_back)
-            })
-        };
-        let dropped: Vec<TriggerId> = self.state.pending_triggers[waiting..]
-            .iter()
-            .filter(|trigger| newcomer(trigger))
-            .map(|trigger| trigger.id)
-            .collect();
-        if !dropped.is_empty() {
-            self.state
-                .pending_triggers_mut()
-                .retain(|trigger| !dropped.contains(&trigger.id));
-        }
-    }
-
     /// Abilities that function from their owner's graveyard (CR 113.6k):
     /// the exact graveyard object is the source, and its owner controls it.
+    ///
+    /// `arrivals` are the cards put into a graveyard by this commit. Deaths,
+    /// departures and sacrifices look back to before it, where their ability
+    /// did not yet function (CR 603.10a); "put into a graveyard from
+    /// anywhere" does not look back (CR 603.6c).
     fn graveyard_triggers(
         &mut self,
         event: &GameEvent,
+        arrivals: &[ObjectId],
         training_attackers: &mut Option<BTreeSet<PermanentId>>,
     ) {
         if self.state.graveyard_triggers_absent() {
@@ -3249,6 +3210,9 @@ impl Game {
                     else {
                         continue;
                     };
+                    if leaf.departure_subject().is_some() && arrivals.contains(&object) {
+                        continue;
+                    }
                     let key = AbilityKey::printed(
                         object,
                         self.state[object].definition_id,

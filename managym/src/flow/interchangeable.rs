@@ -1462,6 +1462,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_from: _,
             moved,
             moved_from,
+            departed_pt,
             selected_revealed: _,
             selected_library_top: _,
             heads: _,
@@ -1530,6 +1531,9 @@ impl<'a> ReferenceCensus<'a> {
         }
         for departure in moved_from.iter() {
             self.mark_object(departure.object);
+        }
+        for departed in departed_pt.iter() {
+            self.mark_object(departed.object);
         }
         self.mark_opt_object(*chosen);
         for &object in created {

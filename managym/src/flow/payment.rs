@@ -3465,10 +3465,21 @@ impl Game {
         // Read before the source's own costs join the receipt.
         let mut chosen = self.chosen_card_events(player, &payment)?;
         if payment.owed.contains(&CostComponent::DiscardHand) {
-            chosen.extend(
-                self.discard_candidates(player, None)
-                    .map(|card| self.discard_proposal(card, DiscardCause::Cost(player))),
-            );
+            let rest: Vec<_> = self
+                .discard_candidates(player, None)
+                .filter(|&card| {
+                    !payment
+                        .receipt
+                        .paid_as(How::Discarded)
+                        .any(|paid| paid == card)
+                })
+                .collect();
+            for card in rest {
+                payment
+                    .receipt
+                    .contribute(card, How::Discarded, Toward::Printed);
+                chosen.push(self.discard_proposal(card, DiscardCause::Cost(player)));
+            }
         }
         self.commit_announced_taps(&payment)?;
         let life = payment.life();
