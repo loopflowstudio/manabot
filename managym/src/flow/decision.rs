@@ -7,6 +7,7 @@
 use crate::state::card::SpellProfile;
 #[cfg(test)]
 use crate::state::player::ManaFloats;
+use managym_state::walk::{Visitor, Walk};
 use std::{
     collections::VecDeque,
     sync::{Arc, OnceLock},
@@ -39,7 +40,7 @@ use crate::{
     state::{
         ability::{
             Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause,
-            ObjectProperty, ObjectSelector, PropertyValue,
+            ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::{Affected, CopyException},
@@ -804,6 +805,24 @@ impl EffectFrame {
     pub fn primary_target(&self) -> Option<Target> {
         self.active_targets().next().map(|slot| slot.target)
     }
+}
+
+/// Whether a remaining instruction names "a player dealt damage this way".
+fn reads_damaged_players(queue: &VecDeque<Effect>) -> bool {
+    struct Reads(bool);
+    impl Visitor for Reads {
+        fn node(&mut self, node: &dyn std::any::Any) {
+            self.0 |= matches!(
+                node.downcast_ref::<PlayerSelector>(),
+                Some(PlayerSelector::DamagedThisWay)
+            );
+        }
+    }
+    let mut reads = Reads(false);
+    for effect in queue {
+        effect.walk(&mut reads);
+    }
+    reads.0
 }
 
 /// A graveyard card's power and toughness just before it left.
@@ -2808,6 +2827,11 @@ impl Game {
                     {
                         frame.damaged_players[player.0] |= result.committed;
                     }
+                }
+                // Kept only for an instruction that asks, so other games'
+                // frames are unchanged.
+                if frame.damaged_players != [false; 2] && !reads_damaged_players(&frame.queue) {
+                    frame.damaged_players = [false; 2];
                 }
             }
             EventBinding::Moved { .. } => {
