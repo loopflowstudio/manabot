@@ -7332,6 +7332,40 @@ fn scotty_does_not_grant_beam_me_up_to_creature_spells() {
     assert!(!castable_with(&mut s, "2R", giant));
 }
 
+#[test]
+fn scotty_adds_the_mana_cost_beam_alongside_a_printed_beam_cost() {
+    // Open Communications is {U} with a printed beam cost of {2}{U}.
+    let mut s = five_color_setup(&["Scotty, Miracle Worker", "Open Communications", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Scotty, Miracle Worker");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = plant_in_graveyard(&mut s, 0, "Open Communications");
+    assert!(castable_with(&mut s, "U", card), "Scotty's mana-cost beam");
+    assert!(castable_with(&mut s, "2U", card), "the printed beam cost");
+    assert!(!castable_with(&mut s, "", card));
+}
+
+#[test]
+fn scotty_beam_of_a_sorcery_waits_for_an_empty_stack_but_an_instant_does_not() {
+    let mut s = five_color_setup(&[
+        "Scotty, Miracle Worker",
+        "Lightning Bolt",
+        "Open Communications",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Scotty, Miracle Worker");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let sorcery = plant_in_graveyard(&mut s, 0, "Open Communications");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(castable_with(&mut s, "U", sorcery), "empty stack");
+    s.set_player_mana_pool(0, "RRRR");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(!castable_with(&mut s, "U", sorcery), "sorcery timing");
+    assert!(castable_with(&mut s, "R", bolt), "an instant keeps instant timing");
+}
+
 fn infinite_diversity_total_damage(creatures: &[&str]) -> (i32, usize) {
     let mut names = vec!["Infinite Diversity", "Lightning Bolt"];
     names.extend_from_slice(creatures);
