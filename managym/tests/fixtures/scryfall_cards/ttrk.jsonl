@@ -3,3 +3,4 @@
 {"id":"21d855f7-fd5c-4eb4-b997-a905849806b9","set":"ttrk","layout":"token","name":"New Planet","type_line":"Token Land — Planet","mana_cost":"","colors":[],"oracle_text":"{T}: Add one mana of any color.","keywords":[]}
 {"id":"a507f7fc-1438-4680-af2f-e7131c4d7d0b","set":"ttrk","layout":"token","name":"Romulan","type_line":"Token Creature — Romulan","mana_cost":"","colors":["B"],"power":"2","toughness":"2","oracle_text":"","keywords":[]}
 {"id":"d760eee8-e49a-4662-8bfc-fcf8ed2ad2d8","set":"ttrk","layout":"token","name":"Illusion","type_line":"Token Artifact Creature — Illusion","mana_cost":"","colors":[],"power":"3","toughness":"3","oracle_text":"","keywords":[]}
+{"id":"662d060a-719c-42bf-8bee-cf602a045ff0","set":"ttrk","layout":"token","name":"Borg","type_line":"Token Artifact Creature — Borg","mana_cost":"","colors":[],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
