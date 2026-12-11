@@ -2799,10 +2799,8 @@ impl EffectiveActivation {
     /// [`ActivatedAbilityDefinition::with_announced_x`], keeping the identity.
     pub fn with_announced_x(&self, x: i32) -> Option<Self> {
         Some(Self {
-            acquired: self.acquired,
-            linked_set: self.linked_set,
-            slot: self.slot,
             ability: self.ability.with_announced_x(x)?,
+            ..*self
         })
     }
 }

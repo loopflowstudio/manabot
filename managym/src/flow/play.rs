@@ -17,9 +17,9 @@ use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
-use crate::cards::tokens::public_activation;
 use crate::{
     agent::action::{Action, AgentError},
+    cards::tokens::public_activation,
     flow::{
         cast_permission::{PlayPermission, PlayRoute},
         decision::{CastOffer, EffectFrame, FrameCompletion},

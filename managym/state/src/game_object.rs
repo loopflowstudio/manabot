@@ -933,19 +933,18 @@ impl Object {
         );
     }
 
-    /// Keep the linked set of the ability the newest copy exception retains
-    /// (CR 607.5). Call right after becoming a copy whose last exception is
-    /// that `GrantActivated`.
-    pub fn link_retained_activation(&mut self, set: crate::ability::AbilitySet) {
-        let Some(copy) = self.form.as_deref_mut().and_then(|form| form.copy.as_mut()) else {
+    /// Keep the linked set of a retained activated ability (CR 607.5). Call
+    /// right after becoming a copy: the ability is the last exception, and a
+    /// retained ability of another kind has no set to keep.
+    pub fn link_retained_activation(&mut self, set: Option<crate::ability::AbilitySet>) {
+        let copy = self.form.as_deref_mut().and_then(|form| form.copy.as_mut());
+        let (Some(copy), Some(set)) = (copy, set) else {
             return;
         };
-        debug_assert!(matches!(
-            copy.exceptions.last(),
-            Some(crate::effect::CopyException::GrantActivated(_))
-        ));
-        let index = copy.exceptions.len() - 1;
-        copy.linked_sets.push((index, set));
+        if let Some(crate::effect::CopyException::GrantActivated(_)) = copy.exceptions.last() {
+            let index = copy.exceptions.len() - 1;
+            copy.linked_sets.push((index, set));
+        }
     }
 
     fn copy_linked_sets(&self) -> &[(usize, crate::ability::AbilitySet)] {
@@ -1434,7 +1433,7 @@ mod retained_link_tests {
 
         let mut copy = printed.clone();
         copy.become_copy_of_values(values(&printed), None, std::slice::from_ref(&retained));
-        copy.link_retained_activation(set);
+        copy.link_retained_activation(Some(set));
         assert_eq!(links(&copy), [(1, set)]);
 
         copy.show_transforming_face(TransformingFaces {

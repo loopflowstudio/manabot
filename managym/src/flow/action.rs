@@ -1413,14 +1413,15 @@ impl Game {
             }
             // Off the battlefield the printed slot is the list position.
             let ability = &EffectiveActivation::printed(ability_index, ability.clone());
-            if if ability.announces_x() {
+            let announceable = if ability.announces_x() {
                 self.legal_activation_x_values(player, source, ability_index, ability)
                     .next()
                     .is_some()
             } else {
                 self.activation_targets_available(player, source, ability_index, ability, 0)
                     && self.activation_payable(player, source, ability_index, ability, 0)
-            } {
+            };
+            if announceable {
                 actions.push(Action::ActivateCardAbility {
                     player,
                     object,

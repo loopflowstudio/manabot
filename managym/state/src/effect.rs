@@ -857,14 +857,11 @@ impl CopyEffect {
         &self,
         activated_len: usize,
     ) -> impl Iterator<Item = (usize, crate::ability::AbilitySet)> + '_ {
-        let granted = |exceptions: &[CopyException]| {
-            exceptions
+        self.linked_sets.iter().map(move |&(index, set)| {
+            let following = self.exceptions[index..]
                 .iter()
                 .filter(|exception| matches!(exception, CopyException::GrantActivated(_)))
-                .count()
-        };
-        self.linked_sets.iter().map(move |&(index, set)| {
-            let following = granted(&self.exceptions[index..]);
+                .count();
             (activated_len - following, set)
         })
     }
