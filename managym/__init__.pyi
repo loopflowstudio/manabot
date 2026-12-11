@@ -1338,6 +1338,8 @@ class Card:
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
     chosen_creature_type: Optional[str]
+    # Effective colors when a global effect adds one (Painter's Servant).
+    colors: Optional[list[str]]
 
 class SideboardCard:
     candidate_id: int
@@ -1562,6 +1564,9 @@ class StackObject:
     # The creature type chosen as the spell was cast.
     @property
     def chosen_creature_type(self) -> Optional[str]: ...
+    # Effective colors when a global effect adds one (Painter's Servant).
+    @property
+    def colors(self) -> Optional[list[str]]: ...
 
 class EventData:
     event_type: EventTypeEnum

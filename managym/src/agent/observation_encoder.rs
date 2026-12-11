@@ -2559,6 +2559,7 @@ mod tests {
     ) -> CardData {
         CardData {
             chosen_creature_type: None,
+            colors: None,
             characteristics: crate::agent::observation::CharacteristicsData {
                 name: format!("Card {id}"),
                 printed_loyalty: None,
@@ -2767,6 +2768,8 @@ mod tests {
                 from_prepared: true,
                 flashback: false,
                 chosen_creature_type: None,
+                colors: None,
+            colors: None,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
                     spell, 0,
                 )),
@@ -2794,6 +2797,8 @@ mod tests {
                 from_prepared: false,
                 flashback: false,
                 chosen_creature_type: None,
+                colors: None,
+            colors: None,
                 spell: None,
             },
         ];

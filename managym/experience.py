@@ -500,6 +500,10 @@ class LegacyCardView(ProtocolModel):
     chosen_creature_type: str | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    # Effective colors when a global effect adds one (CR 613.1e).
+    colors: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     effects: list["ContinuousEffectView"] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -902,6 +906,10 @@ class StackEntryView(ProtocolModel):
     cast_with: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # The creature type chosen as the spell was cast.
     chosen_creature_type: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    # Effective colors when a global effect adds one (CR 613.1e).
+    colors: list[str] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
 
