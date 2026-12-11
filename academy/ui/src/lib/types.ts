@@ -59,6 +59,7 @@ export interface CastPermission {
   waterbend?: boolean;
   foretold?: boolean;
   flashback?: boolean;
+  harmonize?: boolean;
   follows_source_controller?: boolean;
   on_adventure?: boolean;
   /** This exact exiled copy stays prepared while linked to its source. */
@@ -136,7 +137,8 @@ export type PermanentRestriction =
   | 'cant_attack'
   | 'cant_become_untapped'
   | 'min_blockers'
-  | 'cant_have_counters_put_on_it';
+  | 'cant_have_counters_put_on_it'
+  | 'cant_be_sacrificed';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -447,6 +449,8 @@ export interface StackEntryView {
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** The keyword whose alternative cost paid for the spell, such as `Harmonize`. */
+  cast_with?: string;
   /** The creature type chosen as the spell was cast. */
   chosen_creature_type?: string | null;
 }

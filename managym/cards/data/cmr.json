@@ -64,7 +64,7 @@
       {
         "Triggered": {
           "condition": "YouCastThis",
-          "program": [{"effect": "MayCast", "from": "Cascade", "free": true}]
+          "program": [{"effect": "MayCast", "from": "Cascade", "cost": "WithoutPayingManaCost"}]
         }
       }
     ],

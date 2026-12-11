@@ -49,7 +49,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 25] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 26] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -72,6 +72,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
         CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
+        CoinsHeads => CoinsHeads, "the number of coins that came up heads";
         ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
         StationAmount => StationAmount, "the tapped creature’s contribution to station";
         TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),
@@ -204,7 +205,6 @@ fn every_player_quantity_reaches_tokens_and_description() {
         CardsInLibrary => CardsInLibrary, "the number of cards in each opponent's library";
         CardsInGraveyard => CardsInGraveyard, "the number of cards in each opponent's graveyard";
         TurnsTaken => TurnsTaken, "the number of turns each opponent has taken";
-        CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
         Speed => Speed, "each opponent's speed";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);

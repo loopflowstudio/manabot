@@ -917,6 +917,36 @@ fn the_soul_stone_harness_cost_then_upkeep_reanimation() {
     assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
 }
 
+/// A creature chosen for the harness cost is exiled only after mana abilities
+/// (CR 601.2g-h), so it can tap for the same cost.
+#[test]
+fn the_soul_stone_exiles_a_creature_after_it_taps_for_the_cost() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate_named, choose, resolve_top},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["The Soul Stone", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "The Soul Stone");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    // The Elves must have shed summoning sickness to tap.
+    s.advance_to_step(StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5B");
+    activate_named(&mut s, "The Soul Stone", 0);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_named(&s, "The Soul Stone"))
+            .triggered_abilities
+            .len(),
+        1
+    );
+}
+
 /// Wild Pack Squad's combat trigger grants first strike and vigilance to the
 /// chosen creature, and "up to one" may decline the target.
 #[test]

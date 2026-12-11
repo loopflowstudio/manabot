@@ -1286,6 +1286,7 @@ impl Game {
                 }
             }
             PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::HarmonizeTap { object, cast, .. }
             | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
@@ -1802,6 +1803,7 @@ fn relation_rows(
 mod tests {
     use super::*;
     use crate::flow::decision::SpendCompletion;
+    use crate::state::permission::PlayCost;
     use std::collections::HashMap;
 
     #[test]
@@ -1974,7 +1976,7 @@ mod tests {
                 scope: crate::cards::names::NameScope {
                     start: 0,
                     end: 5,
-                    filter: crate::cards::names::NameFilter::Any,
+                    filter: crate::state::card::NameFilter::Any,
                 },
                 bid: None,
             },
@@ -2184,7 +2186,7 @@ mod tests {
                 player,
                 offer: CastOffer {
                     predicate: predicate.clone(),
-                    free: true,
+                    cost: PlayCost::WithoutPayingManaCost,
                     ..CastOffer::new(OfferedCards::Zone(ZoneType::Hand))
                 },
                 spends: None,

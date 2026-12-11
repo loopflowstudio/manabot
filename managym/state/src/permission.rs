@@ -265,10 +265,13 @@ pub enum PlayKeyword {
     Warp,
     /// Evoke (CR 702.74a): the spell was cast for its evoke cost.
     Evoke,
+    /// Harmonize (CR 702.180a): cast from the graveyard, optionally tapping a
+    /// creature to reduce the generic cost by its power.
+    Harmonize,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -279,6 +282,7 @@ impl PlayKeyword {
         Self::Escape,
         Self::Warp,
         Self::Evoke,
+        Self::Harmonize,
     ];
 }
 
@@ -341,6 +345,9 @@ pub enum PlayCost {
     OwnManaCost,
     WithoutPayingManaCost,
     Mana(ManaCost),
+    /// A miracle cost (CR 702.94a): paid like `Mana`, and the fact that the
+    /// optional step revealing the card is a miracle reveal.
+    Miracle(ManaCost),
     /// Sneak (CR 702.190a) granted to a card: this mana and an unblocked
     /// attacker returned, in place of its mana cost. `None` is the card's own
     /// printed sneak cost, so a card with its own sneak ability and a granted

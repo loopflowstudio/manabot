@@ -154,6 +154,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveConspire { .. }
         | StaticAbility::SpellsHaveAlternative { .. }
+        | StaticAbility::CardsInHandHaveMiracle { .. }
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType => FunctionZones::Default,
     }

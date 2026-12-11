@@ -678,6 +678,7 @@ impl<'a> ReferenceCensus<'a> {
             replicate: _,
             casualty: _,
             conspire: _,
+            harmonize,
             additional_cost: _,
             tiered_mode: _,
             hybrid: _,
@@ -688,6 +689,7 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(route) = route {
             self.walk_play_route(*route);
         }
+        self.mark_opt_object(harmonize.creature());
     }
 
     fn walk_activation_source(&mut self, source: ActivationSource) {
@@ -1225,6 +1227,11 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 cast,
             }
+            | PendingChoice::HarmonizeTap {
+                object,
+                player: _,
+                cast,
+            }
             | PendingChoice::FreeCastChoice {
                 player: _,
                 object,
@@ -1444,7 +1451,7 @@ impl<'a> ReferenceCensus<'a> {
             moved_from,
             selected_revealed: _,
             selected_library_top: _,
-            won_flip: _,
+            heads: _,
             counters_put: _,
             chosen,
             created,
@@ -2054,7 +2061,7 @@ impl<'a> ReferenceCensus<'a> {
                         below: _,
                         budget: _,
                         remaining: _,
-                        free: _,
+                        cost: _,
                         leave_stack: _,
                         if_none_cast: _,
                         leftover,
@@ -3185,7 +3192,7 @@ impl Game {
         }
         if let Some(choice) = &self.pending_choice {
             return match choice {
-                PendingChoice::Pay { .. } => true,
+                PendingChoice::Pay { .. } | PendingChoice::HarmonizeTap { .. } => true,
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }

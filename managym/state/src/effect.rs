@@ -209,13 +209,6 @@ pub enum Modification<N = i32> {
     /// matches ("players can't cast spells this turn"). "Can't" beats any
     /// permission to cast (CR 101.2).
     CantCast(Box<crate::predicate::CardPredicate>),
-    /// Rules effect on a player: protection from everything (CR 702.16j).
-    /// Nothing can target them, and all damage to them is prevented.
-    ProtectionFromEverything,
-    /// Rules effect on a player: protection from each of their opponents
-    /// (CR 702.16k). Nothing controlled by an opponent can damage, enchant
-    /// or target them; their own sources and untargeted life loss still can.
-    ProtectionFromOpponents,
     /// The affected player has hexproof.
     Hexproof,
     /// Layer 2 (CR 613.1b): the source's controller (static ability) or
@@ -306,8 +299,6 @@ impl<N> Modification<N> {
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
-            | Self::ProtectionFromEverything
-            | Self::ProtectionFromOpponents
             | Self::Hexproof
             | Self::Control
             | Self::HasAbilitiesOfSource
@@ -325,27 +316,6 @@ impl<N> Modification<N> {
             | Self::SetChosenColor
             | Self::AddChosenCreatureType
             | Self::CantLoseAndOpponentsCantWin => None,
-        }
-    }
-
-    /// Whether this rule grants protection to a player.
-    pub fn is_player_protection(&self) -> bool {
-        matches!(
-            self,
-            Self::ProtectionFromEverything | Self::ProtectionFromOpponents
-        )
-    }
-
-    /// Whether this rule protects the player from the source (CR 702.16j–k).
-    pub fn protects_player_from(
-        &self,
-        player: PlayerId,
-        source_controller: Option<PlayerId>,
-    ) -> bool {
-        match self {
-            Self::ProtectionFromEverything => true,
-            Self::ProtectionFromOpponents => source_controller.is_some_and(|c| c != player),
-            _ => false,
         }
     }
 
@@ -463,8 +433,6 @@ impl<N> Modification<N> {
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
             Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
             Self::Hexproof => Modification::Hexproof,
-            Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
-            Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
             Self::Control => Modification::Control,
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
             Self::AllCreatureTypes => Modification::AllCreatureTypes,
@@ -875,6 +843,28 @@ pub struct CopyEffect {
     /// Exceptions in the order they applied, a copied copy's first: a copy
     /// of a copy inherits them (CR 707.9b).
     pub exceptions: Vec<CopyException>,
+    /// CR 607.5: the linked set each retained ability keeps, by the index in
+    /// `exceptions` of the `GrantActivated` that gives it.
+    #[serde(skip)]
+    pub linked_sets: Vec<(usize, crate::ability::AbilitySet)>,
+}
+
+impl CopyEffect {
+    /// The retained links by ability slot, for a face this copy shows with
+    /// `activated_len` activated abilities. Each shown face has every
+    /// `GrantActivated` exception appended, in order, after its own.
+    pub fn retained_links(
+        &self,
+        activated_len: usize,
+    ) -> impl Iterator<Item = (usize, crate::ability::AbilitySet)> + '_ {
+        self.linked_sets.iter().map(move |&(index, set)| {
+            let following = self.exceptions[index..]
+                .iter()
+                .filter(|exception| matches!(exception, CopyException::GrantActivated(_)))
+                .count();
+            (activated_len - following, set)
+        })
+    }
 }
 
 /// How long a continuous effect lasts.

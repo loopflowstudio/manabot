@@ -7345,7 +7345,7 @@
     "power": 3,
     "toughness": 3,
     "keywords": ["daybound"],
-    "additional_costs": [{"FlashSurcharge": "{2}"}],
+    "additional_costs": [{"FlashSurcharge": {"Mana": "{2}"}}],
     "text_box": "You may cast this spell as though it had flash if you pay {2} more to cast it.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
     "back_face": {
       "name": "Moonlit Ambusher",
@@ -11066,7 +11066,7 @@
               "effect": "If",
               "condition": {
                 "if": "Compare",
-                "left": {"value": "Player", "who": "You", "quantity": "CreaturesAttackedThisTurn"},
+                "left": {"value": "AttackedThisTurn"},
                 "op": "Ge",
                 "right": 2
               },

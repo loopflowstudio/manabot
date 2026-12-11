@@ -32,16 +32,16 @@ use crate::{
         statics::DerivedCache,
         targeting::TargetAnnouncement,
         trigger::{DelayedTrigger, ExileLink, PendingTrigger, TriggerPlacement},
-        turn::{DamageHistory, TurnState},
+        turn::{DamageHistory, TurnSkips, TurnState},
     },
     state::{
-        card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId},
+        card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId, EffectiveActivation},
         game_object::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLookupError, ObjectVec, PermanentId,
             PermanentLkiLog, PermanentVec, PlayerId, Target,
         },
         knowledge::{LibraryExposure, LibraryKnowledge},
-        mana::ManaPool,
+        mana::{ManaCost, ManaPool},
         permanent::{CounterKind, Permanent, SpellEntry},
         stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
         zone::{ZoneManager, ZoneType},
@@ -502,6 +502,9 @@ pub struct CastChoices {
     /// How many instances of conspire are paid (CR 702.78a).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub conspire: u8,
+    /// The creature a harmonize cast taps (CR 702.180b).
+    #[serde(skip_serializing_if = "HarmonizeTap::is_unchosen")]
+    pub harmonize: HarmonizeTap,
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
@@ -526,6 +529,52 @@ pub struct CastChoices {
     pub origin: Option<CastOrigin>,
 }
 
+/// "You may tap an untapped creature you control" as a harmonize spell is
+/// cast (CR 702.180a). The choice is made at CR 601.2b and the creature taps
+/// at CR 601.2h (CR 702.180b).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum HarmonizeTap {
+    /// Not yet announced; affordability tries every option.
+    #[default]
+    Unchosen,
+    Declined,
+    Creature(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+}
+
+impl HarmonizeTap {
+    pub(crate) fn is_unchosen(&self) -> bool {
+        matches!(self, Self::Unchosen)
+    }
+
+    pub(crate) fn creature(self) -> Option<ObjectId> {
+        match self {
+            Self::Creature(object) => Some(object),
+            Self::Unchosen | Self::Declined => None,
+        }
+    }
+}
+
+/// A resolving effect's stated mana cost, as symbol counts: [`CastChoices`]
+/// is `Copy` through cast enumeration, which a [`ManaCost`] is not. Hybrid and
+/// {X} symbols don't fit, and no stated cost in the catalog has one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct OfferedMana([u8; 7]);
+
+impl OfferedMana {
+    pub(crate) fn new(cost: &ManaCost) -> Option<Self> {
+        let plain = cost.hybrid.is_empty() && cost.monocolored_hybrid.is_none() && cost.x == 0;
+        plain.then_some(Self(cost.cost))
+    }
+
+    pub(crate) fn cost(self) -> ManaCost {
+        ManaCost {
+            cost: self.0,
+            mana_value: self.0.iter().sum(),
+            ..ManaCost::default()
+        }
+    }
+}
+
 /// Where the alternative cost a cast takes in place of its mana cost (CR 118.9)
 /// comes from. It names the source, never the keyword: the keyword is
 /// `AlternativeCost::keyword` on the chosen entry.
@@ -540,6 +589,9 @@ pub enum CastAlternative {
     Warp,
     /// Cleave (CR 702.148a); the spell profile selects the cleaved text.
     Cleave,
+    /// The mana cost a resolving effect states in place of the spell's own
+    /// (miracle, CR 702.94a).
+    Mana(OfferedMana),
     /// An entry of `Game::alternative_costs(object, cast)`: the printed
     /// alternatives in printed order, then each functioning grant in
     /// announcement order (CR 118.9a, 601.2b).
@@ -605,7 +657,7 @@ pub struct ActivatedTargeting {
     pub source: ActivationSource,
     pub ability_index: usize,
     #[serde(serialize_with = "serialize_announced_ability")]
-    pub ability: Box<ActivatedAbilityDefinition>,
+    pub ability: Box<EffectiveActivation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_activation")]
@@ -705,7 +757,7 @@ impl DivisionParent {
 /// A live announcement keeps the grant provenance and linked set that catalog
 /// definitions omit.
 pub(super) fn serialize_announced_ability<S: serde::Serializer>(
-    ability: &impl Borrow<ActivatedAbilityDefinition>,
+    ability: &impl Borrow<EffectiveActivation>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     #[derive(serde::Serialize)]
@@ -716,12 +768,12 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
         #[serde(skip_serializing_if = "Option::is_none")]
         linked_set: Option<crate::state::ability::AbilitySet>,
     }
-    let definition = ability.borrow();
+    let effective = ability.borrow();
     serde::Serialize::serialize(
         &AnnouncedAbility {
-            definition,
-            acquired: definition.acquired,
-            linked_set: definition.linked_set,
+            definition: &effective.ability,
+            acquired: effective.acquired,
+            linked_set: effective.linked_set,
         },
         serializer,
     )
@@ -771,6 +823,15 @@ pub enum PendingChoice {
         object: ObjectId,
         cast: CastChoices,
     },
+    /// Which creature a harmonize cast taps, if any (CR 702.180b): chosen
+    /// after the other cost announcements and before targets.
+    HarmonizeTap {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     AnnounceHybrid {
         player: PlayerId,
         object: ObjectId,
@@ -783,7 +844,7 @@ pub enum PendingChoice {
         source: ActivationSource,
         ability_index: usize,
         #[serde(serialize_with = "serialize_announced_ability")]
-        ability: Box<ActivatedAbilityDefinition>,
+        ability: Box<EffectiveActivation>,
         #[serde(skip_serializing_if = "Option::is_none")]
         copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     },
@@ -827,6 +888,7 @@ impl PendingChoice {
             | Self::FreeCastChoice { player, .. }
             | Self::CastCostChoice { player, .. }
             | Self::AdditionalCost { player, .. }
+            | Self::HarmonizeTap { player, .. }
             | Self::ActivationX { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmount { player, .. } => *player,
@@ -878,7 +940,9 @@ pub(crate) struct Revisions {
     pub tapped: u32,
     pub triggers: u32,
     pub life: u32,
-    pub speed: u32,
+    /// Player speed and the turn's current step: one counter keeps
+    /// `DerivedCache` inside its ceiling.
+    pub speed_and_step: u32,
     pub counters: u32,
     pub history: u32,
     pub graveyard_and_exile: u32,
@@ -1355,7 +1419,7 @@ impl TrackedState {
     /// Speed (CR 702.179) feeds `speed` only.
     pub(crate) fn speed_mut(&mut self, player: PlayerId) -> &mut u8 {
         self.note_write();
-        self.revisions.speed += 1;
+        self.revisions.speed_and_step += 1;
         &mut self.state.players[player.0].speed
     }
 
@@ -1402,15 +1466,21 @@ impl TrackedState {
         self.state.turn.cleanup_priority = value;
     }
 
+    /// Leave the current step for a new cleanup step (CR 725.1d).
+    pub(super) fn start_cleanup(&mut self) {
+        self.note_turn_or_stack_write();
+        self.revisions.speed_and_step += 1;
+        self.state.turn.start_cleanup();
+    }
+
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
-    pub(super) fn advance_step_from(&mut self, step: usize, skips: [bool; 2]) {
+    pub(super) fn advance_step_from(&mut self, step: usize, skips: &mut TurnSkips) {
         self.note_turn_or_stack_write();
+        self.revisions.speed_and_step += 1;
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
-        self.state
-            .turn
-            .advance_step_skipping(|player| skips[player.0]);
+        self.state.turn.advance_step_skipping(skips);
         if self.state.turn.turn_number != turn_number {
             self.stable_sba = None;
             self.revisions.characteristics += 1;
@@ -2102,7 +2172,7 @@ impl TrackedState {
         self.revisions.tapped += 1;
         self.revisions.triggers += 1;
         self.revisions.life += 1;
-        self.revisions.speed += 1;
+        self.revisions.speed_and_step += 1;
         self.revisions.counters += 1;
         self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;

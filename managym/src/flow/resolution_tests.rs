@@ -31,7 +31,10 @@ use crate::{
             EffectValue, ExileStop, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty,
             ObjectSelector, Program, TargetRequirement, TargetSpec, TriggerCarrier, ValueNeeds,
         },
-        card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
+        card::{
+            ActivatedAbilityDefinition, CardType, EffectiveActivation, EntryScope, Keyword,
+            Keywords,
+        },
         effect::{CopyException, EffectDuration, Modification},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         permanent::CounterKind,
@@ -3851,10 +3854,13 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             owner,
             source.state.card_of(spell).unwrap(),
             0,
-            ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                ..Default::default()
-            },
+            EffectiveActivation::printed(
+                0,
+                ActivatedAbilityDefinition {
+                    zone: ActivationZone::Hand,
+                    ..Default::default()
+                },
+            ),
             &Default::default(),
             0,
         )
@@ -6801,7 +6807,7 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
 fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
     use crate::{
         flow::decision::EffectFrame,
-        state::{card::SpellProfile, mana::Mana, player::ManaPayment},
+        state::{card::SpellProfile, mana::Mana, permission::PlayCost, player::ManaPayment},
     };
     let player = PlayerId(0);
     for free in [true, false] {
@@ -6818,7 +6824,11 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
         game.mana_payment[player.0] = ManaPayment::Auto;
         game.state.players[player.0].mana_pool = Mana::parse("3UU").into();
         let window = CastWindow {
-            free,
+            cost: if free {
+                PlayCost::WithoutPayingManaCost
+            } else {
+                PlayCost::Normal
+            },
             ..CastWindow::new(CastFrom::LibraryTop)
         };
         game.run_frame(EffectFrame::new(player, vec![Effect::MayCast(window)]));

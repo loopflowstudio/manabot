@@ -1340,6 +1340,9 @@
         "foretold": {
           "type": "boolean"
         },
+        "harmonize": {
+          "type": "boolean"
+        },
         "lands_enter_tapped": {
           "description": "A land played with it enters tapped.",
           "type": "boolean"
@@ -2437,7 +2440,8 @@
         "cant_attack",
         "cant_become_untapped",
         "min_blockers",
-        "cant_have_counters_put_on_it"
+        "cant_have_counters_put_on_it",
+        "cant_be_sacrificed"
       ]
     },
     "PlayerControlView": {
@@ -3978,6 +3982,13 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "cast_with": {
+          "description": "The keyword whose alternative cost paid for the spell, such as `Harmonize`.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "chosen_creature_type": {
           "description": "The creature type chosen as the spell was cast.",

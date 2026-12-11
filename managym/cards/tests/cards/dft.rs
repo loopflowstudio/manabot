@@ -6395,7 +6395,7 @@ mod skyseers_chariot {
         else {
             panic!("the Chariot must ask for a name");
         };
-        assert!(scope.nonland_only());
+        assert_eq!(scope.filter, managym::state::card::NameFilter::Nonland);
         let lands = names
             .iter()
             .filter(|entry| matches!(entry.name.as_str(), "Forest" | "Island" | "Plains"))

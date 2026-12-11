@@ -2553,7 +2553,7 @@
                 "property": {"Counters": "ingenuity"}
               }
             },
-            "free": true
+            "cost": "WithoutPayingManaCost"
           }
         ]
       }
@@ -5731,9 +5731,10 @@
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
           "intervening_if": {
-            "if": "PermanentsEnteredThisTurnAtLeast",
-            "predicate": {"card_type": "Creature"},
-            "count": 2
+            "if": "Compare",
+            "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Creature"}},
+            "op": "Ge",
+            "right": 2
           },
           "program": [{"effect": "DrawCards", "count": 1}, {"effect": "GainLife", "amount": 2}]
         }
@@ -6578,7 +6579,7 @@
           "program": [
             {
               "effect": "ChooseValue",
-              "kind": "CardName",
+              "kind": {"CardName": {}},
               "effects": [
                 {
                   "effect": "CreateDelayedTrigger",

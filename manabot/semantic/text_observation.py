@@ -151,6 +151,7 @@ _STAGES = frozenset(
         "choose_pile",
         "free_cast",
         "behold",
+        "miracle",
         "proliferate",
         "attach_on_entry",
         "each_player_may",
@@ -512,21 +513,18 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             strict=True,
         )
     }
+
+    def symbol(value: int | str) -> str:
+        if isinstance(value, int):
+            return _enum(tuple("WUBRGC2"), value)
+        return colors[value]
+
     for color in cost.monocolored_hybrid:
-        symbols += "{2/" + _enum(tuple("WUBRGC"), color) + "}"
+        symbols += "{2/" + symbol(color) + "}"
     for pair in cost.hybrid:
         if len(pair) != 2:
             raise TextEncodingError("unsupported hybrid cost")
-        symbols += (
-            "{"
-            + "/".join(
-                _enum(tuple("WUBRGC2"), value)
-                if isinstance(value, int)
-                else colors[value]
-                for value in pair
-            )
-            + "}"
-        )
+        symbols += "{" + "/".join(symbol(value) for value in pair) + "}"
     symbols += (
         "".join(
             f"{{{symbol}/P}}" * count
@@ -586,6 +584,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantBlock": "can't block",
         "CantBecomeUntapped": "can't become untapped",
         "CantHaveCountersPutOnIt": "can't have counters put on it",
+        "CantBeSacrificed": "can't be sacrificed",
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
         "Prepared": "prepared",
@@ -1290,6 +1289,11 @@ class _Renderer:
             terms.append("they put a lore counter on its source this turn")
         if permission.flashback:
             terms.append("with flashback, exiling the spell when it leaves the stack")
+        if permission.harmonize:
+            terms.append(
+                "with harmonize, optionally tapping a creature to reduce it, "
+                "exiling the spell when it leaves the stack"
+            )
         if permission.on_adventure:
             terms.append("permanent spell only")
         if permission.this_turn:
@@ -1553,7 +1557,12 @@ class _Renderer:
             if effect.source_registry_key is not None
             else ""
         )
-        return f"{until}{effect_phrase(effect)}{source}"
+        phrase = effect_phrase(effect)
+        # A player's grant is described as "You…" for the holder's own plate.
+        # Here "you" is the viewer, and the line already names who it affects.
+        if effect.modification == "GrantStatic":
+            phrase = phrase.removeprefix("You: ").removeprefix("You ")
+        return f"{until}{phrase}{source}"
 
     def _definitions_lines(self) -> list[str]:
         capture = self.capture

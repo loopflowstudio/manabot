@@ -1031,6 +1031,8 @@ impl Game {
             && view.is_creature()
             && !self.has_restriction_on(board, id, Restriction::CantAttackOrBlock)
             && !self.has_restriction_on(board, id, Restriction::CantBlock)
+            // CR 702.147a.
+            && !view.keywords.has(Keyword::Decayed)
     }
 
     pub(super) fn blocker_can_block_attacker(

@@ -1207,20 +1207,11 @@ impl EntryQuestion {
         };
 
         let end = match self.kind {
-            ValueChoiceKind::CardName => {
+            ValueChoiceKind::CardName { filter } => {
                 let names = default_content_pack().name_candidates();
                 return Decision::NameCard {
                     player,
-                    scope: names.root(),
-                    names,
-                    after: super::decision::AfterNaming::Entry { question: self },
-                };
-            }
-            ValueChoiceKind::NonlandCardName => {
-                let names = default_content_pack().name_candidates();
-                return Decision::NameCard {
-                    player,
-                    scope: names.nonland_scope(),
+                    scope: names.scope(filter),
                     names,
                     after: super::decision::AfterNaming::Entry { question: self },
                 };
@@ -1244,7 +1235,7 @@ impl EntryQuestion {
             scope: NameScope {
                 start: 0,
                 end,
-                filter: crate::cards::names::NameFilter::Any,
+                filter: crate::state::card::NameFilter::Any,
             },
             bid: None,
         }
@@ -3236,7 +3227,7 @@ impl Game {
             // CR 303.4g: an Aura that can't enchant the stated object or
             // player stays where it is.
             let legal = enchant.is_some_and(|spec| match attachment.player() {
-                Some(seat) => self.can_enchant_player(seat, spec, player),
+                Some(seat) => self.can_enchant_player(seat, spec, &aura),
                 None => attachment
                     .object()
                     .and_then(|host| self.lookup_current_permanent(host).ok())
@@ -3253,7 +3244,7 @@ impl Game {
             candidates.extend(
                 seats
                     .into_iter()
-                    .filter(|&seat| self.can_enchant_player(seat, spec, player))
+                    .filter(|&seat| self.can_enchant_player(seat, spec, &aura))
                     .map(Target::Player),
             );
             candidates.extend(
@@ -3626,9 +3617,11 @@ impl Game {
             | ProposedEvent::LifeChange { player, delta, .. } => {
                 *delta != 0 && self.state.players.get(player.0).is_some()
             }
-            ProposedEvent::Destroy { target, .. } | ProposedEvent::Sacrifice { target } => {
-                self.lookup_current_permanent(*target).is_ok()
-            }
+            ProposedEvent::Destroy { target, .. } => self.lookup_current_permanent(*target).is_ok(),
+            // CR 101.2: a permanent that can't be sacrificed stays.
+            ProposedEvent::Sacrifice { target } => self
+                .lookup_current_permanent(*target)
+                .is_ok_and(|id| self.can_be_sacrificed(id)),
             // CR 614.17c: a prohibited placement never happens, so nothing
             // is offered the chance to replace it.
             ProposedEvent::CounterChange { target, delta, .. } => self
@@ -4344,9 +4337,21 @@ impl Game {
         damage_source: Option<ObjectId>,
     ) {
         let board = self.layer_board();
-        let source_controller = damage_source.and_then(|source| self.source_controller(source));
-        let protects = |modification: &Modification| {
-            modification.protects_player_from(player, source_controller)
+        let source = LazyCell::new(|| {
+            let source = damage_source?;
+            Some(self.targeting_source(self.source_controller(source)?, source))
+        });
+        let protects = |modification: &Modification| match modification {
+            // Matching `Protection` first keeps other grants from forcing `source`.
+            Modification::GrantStatic(ability) => {
+                matches!(**ability, StaticAbility::Protection(_))
+                    // Only protection from everything holds with no source to read.
+                    && (ability.protects_from(|_| false)
+                        || source
+                            .as_ref()
+                            .is_some_and(|source| source.is_warded_off_by(ability, player)))
+            }
+            _ => false,
         };
         let statics = board.player_modifications[player.0]
             .iter()
@@ -5049,7 +5054,7 @@ impl Game {
                 let mut frame = EffectFrame::new(controller, effects.clone());
                 frame.bind_source(Some(source), Some(source));
                 if let ProposedEvent::Connive { conniver, .. } = pending.event {
-                    frame.remember_conniver(conniver);
+                    frame.remember_exact(conniver);
                 }
                 frame.applied_replacements = Some(Box::new(pending.applied.clone()));
                 pending.suppressed = true;
@@ -7083,6 +7088,7 @@ mod tests {
 
     #[test]
     fn prevent_all_folds_overlapping_player_protection_records() {
+        use crate::state::card::{SourceQuality, StaticAbility};
         use crate::state::effect::{Affected, EffectDuration, Modification};
 
         let (mut game, ogre) = game_with_ogre();
@@ -7092,7 +7098,9 @@ mod tests {
                 None,
                 defender,
                 [Affected::Player(defender)],
-                Modification::ProtectionFromEverything,
+                Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                    SourceQuality::Everything,
+                ))),
                 EffectDuration::UntilYourNextTurn,
             );
         }

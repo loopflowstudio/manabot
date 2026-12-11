@@ -54,8 +54,8 @@ use crate::{
     state::{
         ability::{DelayedEvent, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector},
         card::{
-            mana_output_choices, ActivatedAbilityDefinition, ActivationZone, ReplacementEffect,
-            SacrificeCost, TapCost, TriggeredManaOutput,
+            mana_output_choices, ActivatedAbilityDefinition, ActivationZone, EffectiveActivation,
+            ReplacementEffect, SacrificeCost, TapCost, TriggeredManaOutput,
         },
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{
@@ -922,6 +922,17 @@ impl ManaSource {
         }
     }
 
+    /// Whether this source's own tap can pay part of a cost, `waterbend`
+    /// saying whether the cost takes waterbend taps.
+    fn pays_tapped(&self, waterbend: bool) -> bool {
+        self.untapped
+            && (self.fixed.is_some()
+                || self.abilities.iter().any(|ability| ability.tap_source)
+                || waterbend && self.waterbend
+                || self.keyword
+                || self.convoke_colors != ManaTypeSet::EMPTY)
+    }
+
     fn same_payment_profile(&self, other: &Self) -> bool {
         self.fixed == other.fixed
             && self.abilities == other.abilities
@@ -949,6 +960,14 @@ impl ManaSource {
 struct UsefulTap<'a> {
     source: &'a ManaSource,
     output: &'a Mana,
+}
+
+/// What one creature's tap takes from the mana that could pay a spell.
+pub(super) struct TapUse {
+    /// Position of an earlier creature of equal power whose tap takes the same.
+    pub like: Option<usize>,
+    /// Whether the tap takes no mana.
+    pub free: bool,
 }
 
 enum PaymentTaps<'a> {
@@ -2235,15 +2254,10 @@ impl PaymentModel<'_> {
     fn tap_competes(&self, permanent: PermanentId, waterbend: bool, stateful_tap: bool) -> bool {
         stateful_tap
             || self.chosen_tap_uses(permanent).next().is_some()
-            || self.sources.iter().any(|source| {
-                source.permanent == permanent
-                    && source.untapped
-                    && (source.fixed.is_some()
-                        || source.abilities.iter().any(|ability| ability.tap_source)
-                        || waterbend && source.waterbend
-                        || source.keyword
-                        || source.convoke_colors != ManaTypeSet::EMPTY)
-            })
+            || self
+                .sources
+                .iter()
+                .any(|source| source.permanent == permanent && source.pays_tapped(waterbend))
     }
 
     fn reserve_source(&mut self, reservation: SourceReservation) {
@@ -4277,6 +4291,88 @@ impl Game {
         }
     }
 
+    /// What tapping each of `creatures`, beside its power, as part of casting
+    /// `object` takes from the mana that pays for the spell.
+    pub(super) fn spell_tap_uses(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: crate::flow::game::CastChoices,
+        creatures: &[(PermanentId, i64)],
+    ) -> Vec<TapUse> {
+        // An assisting tap, another chosen cost, or a board that reads taps
+        // can tell apart creatures that make the same mana.
+        let mana_only = self
+            .unpriced_spell_cost(object, cast)
+            .is_some_and(|cost| self.spell_help(player, object, cast, &cost) == Help::default())
+            && self
+                .spell_cost_branches(object, cast)
+                .iter()
+                .flatten()
+                .all(|part| matches!(part, CostComponent::Mana { .. }))
+            && !self
+                .with_layer_board(|board| board.arithmetic)
+                .stateful_tap();
+        let model = mana_only.then(|| {
+            self.payment_model_with_help(player, None, Help::default(), None, None, false)
+        });
+        let Some(model) = model.filter(|model| model.coupled.is_none()) else {
+            let reps =
+                self.interchangeable_permanent_reps(creatures.iter().map(|&(id, _)| Some(id)));
+            return (0..creatures.len())
+                .map(|index| TapUse {
+                    like: reps.as_ref().and_then(|reps| reps[index]),
+                    free: false,
+                })
+                .collect();
+        };
+        let chosen = model.chosen_candidate_sets([]);
+        let sources: Vec<_> = model
+            .sources
+            .iter()
+            .filter(|source| {
+                source.pays_tapped(false)
+                    || chosen.iter().any(|ids| ids.contains(&source.permanent))
+            })
+            .collect();
+        // The first creature of each kind: its position, power, and mana
+        // source unless its tap is free.
+        let mut kinds: Vec<(usize, i64, Option<&ManaSource>)> = Vec::new();
+        creatures
+            .iter()
+            .enumerate()
+            .map(|(index, &(id, power))| {
+                let source = sources
+                    .iter()
+                    .find(|source| source.permanent == id)
+                    .copied();
+                let free = source.is_none() && !chosen.iter().any(|ids| ids.contains(&id));
+                debug_assert!(!free || !model.tap_competes(id, false, false));
+                let like = kinds
+                    .iter()
+                    .find(|&&(_, kind_power, kind)| {
+                        kind_power == power
+                            && match (kind, source) {
+                                (Some(a), Some(b)) => {
+                                    a.untapped == b.untapped
+                                        && a.same_payment_profile(b)
+                                        && chosen.iter().all(|ids| {
+                                            ids.contains(&a.permanent) == ids.contains(&id)
+                                        })
+                                }
+                                (None, None) => free,
+                                _ => false,
+                            }
+                    })
+                    .map(|&(position, ..)| position);
+                if like.is_none() && (free || source.is_some()) {
+                    kinds.push((index, power, source));
+                }
+                TapUse { like, free }
+            })
+            .collect()
+    }
+
     /// Splits creatures a teamwork payment may tap into those whose tap can
     /// change the payment (`PaymentModel::tap_competes`), grouped by power and
     /// payment role, and those that tap free.
@@ -4570,6 +4666,7 @@ impl Game {
             .matching_permanents(self, player, &cost.predicate, asker)
             .map(|(candidate, _)| candidate)
             .filter(move |&candidate| !(cost.another && candidate == source))
+            .filter(|&candidate| self.can_be_sacrificed(candidate))
     }
 
     /// Withhold the source's own costs and the chosen permanents from
@@ -4601,7 +4698,7 @@ impl Game {
             .contributions()
             .iter()
             .filter_map(|paid| match paid.how {
-                How::Sacrificed | How::Returned => Some((paid.object, false, true)),
+                How::Sacrificed | How::Returned | How::Exiled => Some((paid.object, false, true)),
                 How::Tapped if paid.toward.is_counted_tap() => Some((paid.object, true, false)),
                 _ => None,
             });
@@ -4612,7 +4709,7 @@ impl Game {
         }
     }
 
-    fn operation_tapped_return<A: Borrow<ActivatedAbilityDefinition>>(
+    fn operation_tapped_return<A: Borrow<EffectiveActivation>>(
         &self,
         operation: &Operation<A>,
     ) -> Option<TappedReturn> {
@@ -4634,7 +4731,7 @@ impl Game {
     fn announced_model(
         &self,
         player: PlayerId,
-        operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
+        operation: &Operation<impl Borrow<EffectiveActivation>>,
         help: Help,
     ) -> Option<(PaymentModel<'_>, [Option<SourceReservation>; 2], LifeCost)> {
         if let Some((_, payment, _)) = self.paying() {
@@ -5297,7 +5394,10 @@ impl Game {
     pub(super) fn awaiting_return_needs_tap(&self, player: PlayerId, payment: &Payment) -> bool {
         payment.owed.iter().any(|component| {
             matches!(component, CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped
-                && self.sacrifice_payment_candidates(player, payment, cost, None).next().is_none())
+                && self
+                    .sacrifice_payment_candidates(player, payment, How::Returned, cost, None)
+                    .next()
+                    .is_none())
         })
     }
 
@@ -5957,7 +6057,7 @@ impl Game {
     pub(crate) fn activation_payment_possible(
         &self,
         player: PlayerId,
-        payment: &Payment<impl Borrow<ActivatedAbilityDefinition> + Clone>,
+        payment: &Payment<impl Borrow<EffectiveActivation> + Clone>,
         selected_tap: Option<PermanentId>,
     ) -> bool {
         let Some(free) = self.free_tap_payment(payment) else {
@@ -6050,7 +6150,7 @@ impl Game {
     fn modeled_payment_possible(
         &self,
         player: PlayerId,
-        payment: &Payment<impl Borrow<ActivatedAbilityDefinition> + Clone>,
+        payment: &Payment<impl Borrow<EffectiveActivation> + Clone>,
         selected_tap: Option<PermanentId>,
     ) -> bool {
         let help = payment.help().for_remaining_cost(payment.mana().0);
@@ -6059,9 +6159,11 @@ impl Game {
         else {
             return false;
         };
-        let Some(cost) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) => Some(cost),
-            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => Some(cost),
+        let Some((how, cost)) = payment.owed.iter().find_map(|component| match component {
+            CostComponent::Sacrifice(cost, _) => Some((How::Sacrificed, cost)),
+            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => {
+                Some((How::Returned, cost))
+            }
             _ => None,
         }) else {
             return self.announced_cost_payable(
@@ -6077,7 +6179,7 @@ impl Game {
             model.reserve(reservation);
         }
         let candidates: Vec<_> = self
-            .sacrifice_payment_candidates(player, payment, cost, None)
+            .sacrifice_payment_candidates(player, payment, how, cost, None)
             .collect();
         Self::sacrifices_payable(
             &model,
@@ -6229,6 +6331,7 @@ impl Game {
         &'a self,
         player: PlayerId,
         payment: &'a Payment,
+        how: How,
         cost: &'a SacrificeCost,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
@@ -6247,6 +6350,7 @@ impl Game {
             .sacrifice_payment_candidates(
                 player,
                 payment,
+                how,
                 cost,
                 selected.filter(|_| cost.count == 1),
             )
@@ -6301,7 +6405,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
         x: u8,
     ) -> bool {
         // A waived equip cost is {0}.
@@ -6322,7 +6426,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
         x: u8,
     ) -> bool {
         let card_cost = match source {
@@ -6430,7 +6534,7 @@ impl Game {
     fn counted_activation_payable(
         &self,
         player: PlayerId,
-        operation: &Operation<impl Borrow<ActivatedAbilityDefinition> + Clone>,
+        operation: &Operation<impl Borrow<EffectiveActivation> + Clone>,
     ) -> bool {
         let Ok(owed) = self.cost_components(player, operation) else {
             return false;
@@ -6450,7 +6554,7 @@ impl Game {
         &self,
         player: PlayerId,
         cost: &ManaCost,
-        operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
+        operation: &Operation<impl Borrow<EffectiveActivation>>,
     ) -> bool {
         let Some((model, reservations, life)) =
             self.announced_model(player, operation, Help::default())

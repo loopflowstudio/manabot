@@ -58,6 +58,11 @@ const SETS: &[(&str, &str, usize)] = &[
         22,
     ),
     (
+        "tdm",
+        "https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes",
+        28,
+    ),
+    (
         "tla",
         "https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes",
         36,

@@ -186,7 +186,9 @@ impl PlayPermission<'_> {
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
-            PlayCost::Mana(cost) | PlayCost::Sneak(Some(cost)) => Some(cost.clone()),
+            PlayCost::Mana(cost) | PlayCost::Miracle(cost) | PlayCost::Sneak(Some(cost)) => {
+                Some(cost.clone())
+            }
             PlayCost::Sneak(None) => spell.sneak_cost().cloned(),
             PlayCost::WaterbendManaValue => {
                 if let Self::Grant(grant) = self {
@@ -939,7 +941,7 @@ mod tests {
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
-                            None | Some(PlayKeyword::Mayhem),
+                            None | Some(PlayKeyword::Mayhem | PlayKeyword::Harmonize),
                             PlayLimit::Unlimited,
                         ) => 9,
                         (

@@ -210,7 +210,8 @@ def test_every_native_continuation_stage_is_admitted() -> None:
         Path(__file__).parents[2] / "managym" / "src" / "decision_context.rs"
     ).read_text()
     native = set(re.findall(r'\(\s*"([a-z_]+)",\s*(?:"|cast_option)', source))
-    assert {"behold", "proliferate", "attach_on_entry", "each_player_may"} <= native
+    native |= set(re.findall(r'view\.stage = "([a-z_]+)"', source))
+    assert {"behold", "miracle", "proliferate", "attach_on_entry"} <= native
     assert native <= _STAGES, sorted(native - _STAGES)
 
 
@@ -1802,6 +1803,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "foretold": "foretold, face down",
         "follows_source_controller": "permission follows the controller of <source>",
         "flashback": "with flashback, exiling the spell when it leaves the stack",
+        "harmonize": "with harmonize, optionally tapping a creature to reduce it, "
+        "exiling the spell when it leaves the stack",
         "on_adventure": "permanent spell only",
         "prepared": "prepared copy, kept while linked to its source",
         "face_down": "face down in exile",
@@ -5156,6 +5159,29 @@ def test_plague_of_vermin_bid_text_tracks_totals_and_passes() -> None:
     assert "life bid passes: 0" in answered
 
 
+def test_teferis_protection_reaches_text_as_the_casters_protection() -> None:
+    env = priority_root(("Teferi's Protection",), ("Plains",) * 3)
+    _choose(env, "Cast ")
+    for _ in range(2):  # both players pass and the spell resolves
+        priority = capture_text_decision(env)
+        submit_response(env, priority, priority.actions[0].reference)
+    # Both seats read the line, so it names the holder only under "affects".
+    for holder in ("You", "Opponent"):
+        text = capture_text_decision(env).text
+        [effect] = [
+            line
+            for line in text.splitlines()
+            if "protection from" in line and line.startswith("Effect ")
+        ]
+        assert (
+            "until its controller's next turn: protection from everything (" in effect
+        )
+        assert effect.endswith(f"affects {holder} (record 2).")
+        if holder == "You":
+            decision = capture_text_decision(env)
+            submit_response(env, decision, decision.actions[0].reference)
+
+
 def test_a_chosen_behold_type_is_public_on_the_stack() -> None:
     """Celestial Reunion's chosen type reaches text, Observation and Scene."""
     env = priority_root(
@@ -5185,9 +5211,7 @@ def _choose_until(env: managym.Env, done: str, *wordings: str) -> None:
         actions = capture_text_decision(env).actions
         if any(done in action.description for action in actions):
             return
-        wording = next(
-            w for w in wordings if any(w in a.description for a in actions)
-        )
+        wording = next(w for w in wordings if any(w in a.description for a in actions))
         _choose(env, wording)
     raise AssertionError(f"{done} never offered")
 
@@ -5220,3 +5244,9 @@ def test_an_effect_on_a_spell_names_its_stack_entry() -> None:
     _choose(env, "Pass priority")  # Daydreamer's cast trigger resolves.
     text = capture_text_decision(env).text
     assert "dream counter" in text
+
+
+def test_monocolored_hybrid_cost_reaches_text() -> None:
+    """The capture names hybrid colors; a {2/color} card failed to render."""
+    env = priority_root((), ("Reigning Victor",))
+    assert "{2/R}{2/W}{2/B}" in capture_text_decision(env).text

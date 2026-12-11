@@ -169,7 +169,7 @@
     "subtypes": ["Merfolk", "Wizard"],
     "power": 2,
     "toughness": 2,
-    "additional_costs": [{"FlashSurcharge": "{2}"}],
+    "additional_costs": [{"FlashSurcharge": {"Mana": "{2}"}}],
     "abilities": [
       {
         "Triggered": {

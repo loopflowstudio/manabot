@@ -9,6 +9,7 @@
 //! it without strings. Neither raw game serialization nor storage IDs enter
 //! the policy or text view.
 
+use crate::state::permission::PlayCost;
 use serde::Serialize;
 
 use crate::{
@@ -1700,6 +1701,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Station => " to station",
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
+        Toward::Harmonize => " to harmonize",
     };
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));
@@ -2630,7 +2632,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 flow::decision::{Leftover, OfferedCards},
                 state::zone::ZoneType,
             };
-            out.field("pay casting costs", &!offer.free);
+            out.field(
+                "pay casting costs",
+                &(offer.cost != PlayCost::WithoutPayingManaCost),
+            );
             match &offer.cards {
                 OfferedCards::Zone(ZoneType::Graveyard) => {
                     out.field("cast from graveyard", &offer.predicate)

@@ -933,6 +933,24 @@ impl Object {
         );
     }
 
+    /// Keep the linked set of a retained activated ability (CR 607.5). Call
+    /// right after becoming a copy: the ability is the last exception, and a
+    /// retained ability of another kind has no set to keep.
+    pub fn link_retained_activation(&mut self, set: Option<crate::ability::AbilitySet>) {
+        let copy = self.form.as_deref_mut().and_then(|form| form.copy.as_mut());
+        let (Some(copy), Some(set)) = (copy, set) else {
+            return;
+        };
+        if let Some(crate::effect::CopyException::GrantActivated(_)) = copy.exceptions.last() {
+            let index = copy.exceptions.len() - 1;
+            copy.linked_sets.push((index, set));
+        }
+    }
+
+    fn copy_linked_sets(&self) -> &[(usize, crate::ability::AbilitySet)] {
+        self.copy().map_or(&[], |copy| &copy.linked_sets)
+    }
+
     fn become_copy(
         &mut self,
         definition_id: CardDefId,
@@ -967,6 +985,7 @@ impl Object {
             .get_or_insert_with(|| crate::effect::CopyEffect {
                 of,
                 exceptions: Vec::new(),
+                linked_sets: Vec::new(),
             })
             .exceptions
             .extend_from_slice(exceptions);
@@ -1296,6 +1315,7 @@ impl Object {
 
     pub fn shares_definition_with(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.definition, &other.definition)
+            && self.copy_linked_sets() == other.copy_linked_sets()
     }
 }
 
@@ -1365,5 +1385,68 @@ impl crate::walk::Walk for ObjectId {
 impl crate::walk::Walk for CardId {
     fn walk(&self, v: &mut dyn crate::walk::Visitor) {
         v.node(self);
+    }
+}
+
+#[cfg(test)]
+mod retained_link_tests {
+    use super::*;
+    use crate::ability::AbilitySet;
+    use crate::card::ActivatedAbilityDefinition;
+    use crate::effect::CopyException;
+
+    fn face(activated: usize) -> Face {
+        let definition = PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition::default(); activated],
+            ..PrintedCharacteristics::default()
+        };
+        (CardDefId::ANONYMOUS, Arc::new(definition))
+    }
+
+    fn values(object: &Object) -> CopiableValues {
+        CopiableValues {
+            definition_id: Some(object.definition_id),
+            definition: crate::card::ObjectDefinition::face(
+                (*object.copiable_definition()).clone(),
+            ),
+            faces: None,
+            copy_overrides_faces: false,
+            copy: object.copy().cloned(),
+        }
+    }
+
+    fn links(object: &Object) -> Vec<(usize, AbilitySet)> {
+        object
+            .copy()
+            .expect("a copy")
+            .retained_links(object.activated_abilities.len())
+            .collect()
+    }
+
+    #[test]
+    fn retained_link_follows_its_exception_across_faces_and_copies() {
+        let owner = PlayerId(0);
+        let set = AbilitySet::Printed(CardDefId(7));
+        let retained = CopyException::GrantActivated(Box::default());
+        let (id, definition) = face(1);
+        let printed = Object::from_definition(PublicId(1), owner, id, definition, ObjectKind::Card);
+
+        let mut copy = printed.clone();
+        copy.become_copy_of_values(values(&printed), None, std::slice::from_ref(&retained));
+        copy.link_retained_activation(Some(set));
+        assert_eq!(links(&copy), [(1, set)]);
+
+        copy.show_transforming_face(TransformingFaces {
+            front: face(3),
+            back: face(0),
+            back_up: false,
+        });
+        assert_eq!(copy.activated_abilities.len(), 4);
+        assert_eq!(links(&copy), [(3, set)]);
+
+        // A second, unlinked grant on a copy of the copy leaves the first link.
+        let mut again = printed.clone();
+        again.become_copy_of_values(values(&copy), None, std::slice::from_ref(&retained));
+        assert_eq!(links(&again), [(again.activated_abilities.len() - 2, set)]);
     }
 }
