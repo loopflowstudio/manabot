@@ -1099,10 +1099,13 @@ impl EffectRecordsInner {
             Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
             Modification::Replacement(ref effect) => {
                 self.has_replacement = true;
-                if matches!(&**effect, ReplacementEffect::ModifyDamage {
-                    source: DamageSource::Exact(_),
-                    ..
-                }) {
+                if matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        source: DamageSource::Exact(_),
+                        ..
+                    }
+                ) {
                     self.has_exact_damage_source = true;
                 }
             }
