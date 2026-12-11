@@ -9168,3 +9168,338 @@ fn nog_scout_surveils_two_when_it_becomes_tapped() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
 }
+
+// ---------------------------------------------------------------------------
+// Slice 5: creatures
+// ---------------------------------------------------------------------------
+
+fn artifact_creature_count(s: &Scenario, player: usize, name: &str) -> usize {
+    s.battlefield_permanents_named(player, name).len()
+}
+
+/// Drive combat damage through, paying every optional cost that is offered.
+fn attack_paying(s: &mut Scenario, attacker: PermanentId) {
+    declare(s, &at_opponent(&[attacker]));
+    for _ in 0..40 {
+        if s.current_step() == StepKind::Main && s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            choose(s, |a| !matches!(a, Action::Decline { .. }));
+        }
+    }
+}
+
+/// Artifact creatures you control have the combat-damage Borg trigger,
+/// payable for {1}; the Incorporator itself is one, a plain creature is not.
+#[test]
+fn antagonist_incorporator_pays_one_for_a_borg_when_an_artifact_creature_connects() {
+    let mut s = five_color_setup(&["Antagonist Incorporator", "Gray Ogre"]);
+    let ids = ready(&mut s, 0, &["Antagonist Incorporator", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    attack_paying(&mut s, ids[1]);
+    assert_eq!(artifact_creature_count(&s, 0, "Borg Token"), 0, "a plain creature has no trigger");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    attack_paying(&mut s, ids[0]);
+    assert_eq!(artifact_creature_count(&s, 0, "Borg Token"), 1);
+}
+
+#[test]
+fn antagonist_incorporator_declined_payment_makes_no_borg() {
+    let mut s = five_color_setup(&["Antagonist Incorporator"]);
+    let ids = ready(&mut s, 0, &["Antagonist Incorporator"]);
+    declare(&mut s, &at_opponent(&ids));
+    for _ in 0..40 {
+        if s.current_step() == StepKind::Main && s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+    }
+    assert_eq!(artifact_creature_count(&s, 0, "Borg Token"), 0);
+}
+
+#[test]
+fn primary_unimatrix_adjunct_gives_artifact_creatures_double_strike() {
+    let mut s = five_color_setup(&["Primary Unimatrix Adjunct", "Antagonist Incorporator", "Gray Ogre"]);
+    let adjunct = s.force_permanent_on_battlefield(0, "Primary Unimatrix Adjunct");
+    let borg = s.force_permanent_on_battlefield(0, "Antagonist Incorporator");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Antagonist Incorporator");
+    assert!(keywords(&s, adjunct).has(Keyword::DoubleStrike), "itself");
+    assert!(keywords(&s, borg).has(Keyword::DoubleStrike));
+    assert!(!keywords(&s, ogre).has(Keyword::DoubleStrike));
+    assert!(!keywords(&s, theirs).has(Keyword::DoubleStrike), "only yours");
+}
+
+/// Tap three untapped artifact creatures, itself included or not.
+#[test]
+fn collation_trimatrix_taps_three_artifact_creatures_to_draw_and_lose_life() {
+    let mut s = five_color_setup(&["Collation Trimatrix", "Antagonist Incorporator", "Gray Ogre"]);
+    let trimatrix = s.force_permanent_on_battlefield(0, "Collation Trimatrix");
+    let first = s.force_permanent_on_battlefield(0, "Antagonist Incorporator");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!offers_ability(&mut s, trimatrix, 0), "two artifact creatures, and a plain one");
+    s.force_permanent_on_battlefield(0, "Antagonist Incorporator");
+    let before = hand(&s, 0).len();
+    activate(&mut s, trimatrix, 0);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(s.life(0), 19);
+    assert!(tapped(&s, first) || tapped(&s, trimatrix));
+    let untapped_ogre = artifact_creature_count(&s, 0, "Gray Ogre");
+    assert_eq!(untapped_ogre, 1);
+}
+
+/// Cast, it destroys every nonartifact creature, both sides; put onto the
+/// battlefield, it does not.
+#[test]
+fn crystalline_entity_destroys_nonartifact_creatures_only_when_cast() {
+    let mut s = five_color_setup(&["Crystalline Entity", "Gray Ogre", "Antagonist Incorporator"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let borg = s.force_permanent_on_battlefield(1, "Antagonist Incorporator");
+    let (ogre, theirs, borg) = (card_of(&s, ogre), card_of(&s, theirs), card_of(&s, borg));
+    cast(&mut s, "Crystalline Entity");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, ogre).is_none());
+    assert!(permanent_of(&s, theirs).is_none());
+    assert!(permanent_of(&s, borg).is_some(), "artifacts live");
+    assert_eq!(artifact_creature_count(&s, 0, "Crystalline Entity"), 1);
+
+    let mut s = five_color_setup(&["Crystalline Entity", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Crystalline Entity");
+    settle(&mut s);
+    assert!(permanent_of(&s, card_of(&s, ogre)).is_some());
+}
+
+/// Destroys nonland permanents whose mana value equals the charge counters;
+/// tokens have mana value 0, lands are never hit, the artifact is already gone.
+#[test]
+fn engineered_explosives_destroys_permanents_matching_its_charge_counters() {
+    for (charge, ogre_dies, lions_dies, token_dies) in [(3, true, false, false), (1, false, true, false), (0, false, false, true)] {
+        let mut s = five_color_setup(&["Engineered Explosives", "Gray Ogre", "Savannah Lions", "Minsc, Beloved Ranger"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Engineered Explosives");
+        set_counters(&mut s, bomb, CounterKind::Charge, charge);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        enter_and_settle(&mut s, "Minsc, Beloved Ranger");
+        let token = permanent_named(&s, "Boo");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let (ogre, lions, token, forest) = (card_of(&s, ogre), card_of(&s, lions), card_of(&s, token), card_of(&s, forest));
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, bomb, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let gone = |s: &Scenario, id: ObjectId| permanent_of(s, id).is_none();
+        assert_eq!(gone(&s, ogre), ogre_dies, "charge {charge}");
+        assert_eq!(gone(&s, lions), lions_dies, "charge {charge}");
+        assert_eq!(gone(&s, token), token_dies, "charge {charge}");
+        assert!(!gone(&s, forest));
+    }
+}
+
+/// Data grows when anyone casts a noncreature spell, and trades three counters
+/// from among your creatures for a card.
+#[test]
+fn lieutenant_commander_data_grows_on_noncreature_spells_and_draws_for_counters() {
+    let mut s = five_color_setup(&["Lieutenant Commander Data", "Lightning Bolt", "Gray Ogre"]);
+    let data = s.force_permanent_on_battlefield(0, "Lieutenant Commander Data");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, data, CounterKind::PlusOnePlusOne), 0, "creature spell");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(player(1)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, data, CounterKind::PlusOnePlusOne), 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "R");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(player(0)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, data, CounterKind::PlusOnePlusOne), 2, "an opponent's spell too");
+}
+
+#[test]
+fn lieutenant_commander_data_trades_three_counters_among_creatures_for_a_card() {
+    let mut s = five_color_setup(&["Lieutenant Commander Data", "Gray Ogre"]);
+    let data = s.force_permanent_on_battlefield(0, "Lieutenant Commander Data");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, data, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    let before = hand(&s, 0).len();
+    activate(&mut s, data, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let left = counters_of(&s, data, CounterKind::PlusOnePlusOne) + counters_of(&s, ogre, CounterKind::PlusOnePlusOne);
+    assert_eq!(left, 0);
+}
+
+#[test]
+fn lieutenant_commander_data_needs_three_counters_among_creatures() {
+    let mut s = five_color_setup(&["Lieutenant Commander Data"]);
+    let data = s.force_permanent_on_battlefield(0, "Lieutenant Commander Data");
+    set_counters(&mut s, data, CounterKind::PlusOnePlusOne, 2);
+    assert!(!offers_ability(&mut s, data, 0));
+}
+
+#[test]
+fn mr_spock_doubles_each_draw() {
+    let mut s = five_color_setup(&["Mr. Spock, Science Officer", "Opt"]);
+    s.force_permanent_on_battlefield(0, "Mr. Spock, Science Officer");
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Opt");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    // Opt leaves the hand and draws one card, doubled to two.
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}
+
+#[test]
+fn maco_strike_team_makes_a_tapped_officer_when_an_opponent_targets_your_creature() {
+    let mut s = five_color_setup(&["MACO Strike Team", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "MACO Strike Team");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Officer Token").len(), 0, "your own spell");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "R");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre").first().copied();
+    let target = ogre.unwrap_or_else(|| permanent_named(&s, "MACO Strike Team"));
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    let officers = s.battlefield_permanents_named(0, "Officer Token");
+    assert_eq!(officers.len(), 1);
+    assert!(tapped(&s, officers[0]));
+}
+
+/// Sacrificing a creature puts a counter on every Klingon you control, the
+/// sacrificed one included only if it is still on the battlefield.
+#[test]
+fn general_chang_puts_a_counter_on_each_klingon() {
+    let mut s = five_color_setup(&["General Chang, Cold Warrior", "Gowron, Eager for Battle", "Gray Ogre"]);
+    let chang = s.force_permanent_on_battlefield(0, "General Chang, Cold Warrior");
+    let gowron = s.force_permanent_on_battlefield(0, "Gowron, Eager for Battle");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gowron, Eager for Battle");
+    let ogre_card = card_of(&s, ogre);
+    activate(&mut s, chang, 0);
+    choose(&mut s, |a| format!("{a:?}").contains(&format!("{ogre_card:?}")) || false);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, ogre_card).is_none());
+    assert_eq!(counters_of(&s, chang, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, gowron, CounterKind::PlusOnePlusOne), 2, "one for the Ogre's death, one from Chang");
+    assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 1, "only the death, not Chang's counter");
+}
+
+/// Sacrificing a Klingon draws and loses 1 life; any sacrifice grants trample.
+#[test]
+fn gowron_sacrifices_for_trample_and_a_card_only_for_a_klingon() {
+    for (fodder, draws) in [("Gray Ogre", false), ("General Chang, Cold Warrior", true)] {
+        let mut s = five_color_setup(&["Gowron, Eager for Battle", fodder]);
+        let gowron = s.force_permanent_on_battlefield(0, "Gowron, Eager for Battle");
+        s.force_permanent_on_battlefield(0, fodder);
+        let before = hand(&s, 0).len();
+        activate(&mut s, gowron, 0);
+        settle(&mut s);
+        assert!(keywords(&s, gowron).has(Keyword::Trample), "{fodder}");
+        assert_eq!(hand(&s, 0).len(), before + usize::from(draws), "{fodder}");
+        assert_eq!(s.life(0), if draws { 19 } else { 20 }, "{fodder}");
+        assert_eq!(counters_of(&s, gowron, CounterKind::PlusOnePlusOne), 1, "its death triggers Gowron");
+    }
+}
+
+#[test]
+fn grand_nagus_zek_grows_with_treasures_and_makes_one_treasure_a_turn() {
+    let mut s = five_color_setup(&["Grand Nagus Zek", "Gray Ogre", "Hill Giant"]);
+    let zek = s.force_permanent_on_battlefield(0, "Grand Nagus Zek");
+    assert_eq!(s.game().characteristics(zek).pt(), (1, 1));
+    let dying = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Hill Giant"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    for creature in &dying[..2] {
+        destroy(&mut s, *creature);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1, "once each turn");
+    assert_eq!(s.game().characteristics(zek).pt(), (2, 2));
+    s.advance_to_active_step(1, StepKind::Main);
+    destroy(&mut s, dying[2]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2, "a new turn");
+}
+
+#[test]
+fn armus_makes_an_opponent_discard_two_and_discards_for_minus_four() {
+    let mut s = five_color_setup(&["Armus, Skin of Evil", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Armus, Skin of Evil");
+    for _ in 0..3 {
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    }
+    let before = hand(&s, 1).len();
+    s.advance_to_active_step(0, StepKind::End);
+    for _ in 0..10 {
+        if hand(&s, 1).len() < before {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        }
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before - 2);
+
+    let mut s = five_color_setup(&["Armus, Skin of Evil", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let armus = force_new_card_in_hand(&mut s, 0, "Armus, Skin of Evil");
+    activate_card(&mut s, armus, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, armus), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().characteristics(giant).pt(), (0, 0));
+}
+
+#[test]
+fn rok_tahk_makes_murf_and_gives_creatures_a_double_green_mana_ability() {
+    let mut s = five_color_setup(&["Rok-Tahk, Budding Scientist", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Rok-Tahk, Budding Scientist");
+    let murf = permanent_named(&s, "Murf");
+    let c = s.game().characteristics(murf);
+    assert_eq!(c.pt(), (0, 1));
+    assert!(c.keywords.has(Keyword::Indestructible));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    activate(&mut s, ogre, 0);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 2);
+}

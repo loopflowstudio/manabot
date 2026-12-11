@@ -348,6 +348,49 @@
     "text_box": "When this creature enters, you may search your library for any number of cards named Andromedan Automatons, reveal them, put them into your hand, then shuffle."
   },
   {
+    "key": "trk.antagonist_incorporator",
+    "scryfall_id": "63918e59-0c03-4d98-9216-e58ee157b7ea",
+    "name": "Antagonist Incorporator",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+          }
+        },
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsCombatDamage",
+                  "subject": "This",
+                  "to": "AnyPlayer",
+                  "per": "Object"
+                },
+                "program": [
+                  {
+                    "effect": "OptionalPayment",
+                    "cost": {"Mana": "{1}"},
+                    "if_paid": [{"effect": "CreateToken", "token": "token.borg", "count": 1}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Artifact creatures you control have \"Whenever this creature deals combat damage to a player, you may pay {1}. If you do, create a 1/1 colorless Borg artifact creature token.\""
+  },
+  {
     "key": "trk.anthropological_mission",
     "scryfall_id": "93b458aa-a928-48ef-b685-1306cc65ad06",
     "name": "Anthropological Mission",
@@ -379,6 +422,48 @@
       }
     ],
     "text_box": "Whenever you cast a noncreature spell, put a quest counter on this enchantment. Draw a card. Then discard a card unless this enchantment has three or more quest counters on it."
+  },
+  {
+    "key": "trk.armus_skin_of_evil",
+    "scryfall_id": "c3ba1e0d-5e3d-4fa7-9b58-5b90944b43c5",
+    "name": "Armus, Skin of Evil",
+    "mana_cost": "{5}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ooze", "Horror"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "Discard", "who": "Target", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{2}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"ModifyPt": {"power": -4, "toughness": -4}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace\nAt the beginning of your end step, target opponent discards two cards.\n{2}{B}, Discard this card: Target creature gets -4/-4 until end of turn."
   },
   {
     "key": "trk.artificial_anomaly",
@@ -1744,6 +1829,34 @@
     "text_box": "When this creature enters, put two +1/+1 counters on target creature.\nThis creature can't be blocked by creatures with power 2 or less.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
   },
   {
+    "key": "trk.collation_trimatrix",
+    "scryfall_id": "92c19351-0592-4269-90f4-2475d5529400",
+    "name": "Collation Trimatrix",
+    "mana_cost": "{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "Tap": [
+              {"predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}, "count": 3},
+              "Printed"
+            ]
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Tap three untapped artifact creatures you control: You draw a card and lose 1 life."
+  },
+  {
     "key": "trk.collective_drone",
     "scryfall_id": "65b74daa-4606-4118-9752-b0dcd7a3f486",
     "name": "Collective Drone",
@@ -2116,6 +2229,41 @@
       }
     ],
     "text_box": "When Constable Odo enters, choose one —\n• Tap target creature an opponent controls. Put two stun counters on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\n• Investigate twice. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "trk.crystalline_entity",
+    "scryfall_id": "cbc4ac70-0a4c-4973-a366-dd67d8901e21",
+    "name": "Crystalline Entity",
+    "mana_cost": "{8}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Elemental"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"card_type": "Artifact"}],
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, if you cast it, destroy all nonartifact creatures."
   },
   {
     "key": "trk.culber_and_stamets_star_crossed",
@@ -3383,6 +3531,42 @@
     "text_box": "Return target creature an opponent controls to its owner's hand.\nBeam me up {3}{U} (You may cast this card from your graveyard for {3}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.engineered_explosives",
+    "scryfall_id": "ef2d8db7-3f86-4d87-97ca-368444dc7f16",
+    "name": "Engineered Explosives",
+    "mana_cost": "{X}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+              "exact_mana_value": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "charge"}
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "charge",
+        "count": "ColorsSpentToCast"
+      }
+    ],
+    "text_box": "Sunburst (This artifact enters with a charge counter on it for each color of mana spent to cast it.)\n{2}, Sacrifice this artifact: Destroy each nonland permanent with mana value equal to the number of charge counters on this artifact."
+  },
+  {
     "key": "trk.ensign_pavel_chekov",
     "scryfall_id": "a441c12e-1a2f-4b04-83dd-407bf6040efe",
     "name": "Ensign Pavel Chekov",
@@ -4042,6 +4226,39 @@
     "text_box": "{T}: Add {C}.\n{5}{U}, {T}, Sacrifice this land: Draw two cards. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
   },
   {
+    "key": "trk.general_chang_cold_warrior",
+    "scryfall_id": "c46a0910-215c-4757-8bfe-7eca479157a5",
+    "name": "General Chang, Cold Warrior",
+    "mana_cost": "{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Warrior", "Officer"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Klingon"
+              }
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, Sacrifice a creature: Put a +1/+1 counter on each Klingon you control."
+  },
+  {
     "key": "trk.genesis_device",
     "scryfall_id": "6a5b94ba-ac1f-478e-981f-7dfc31ad02f9",
     "name": "Genesis Device",
@@ -4236,6 +4453,125 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, exile up to one other target nonland permanent you control. Return that card to the battlefield under its owner's control at the beginning of the next end step."
+  },
+  {
+    "key": "trk.gowron_eager_for_battle",
+    "scryfall_id": "d60613c2-5655-4051-babd-fc0f3a73fc77",
+    "name": "Gowron, Eager for Battle",
+    "mana_cost": "{2}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Matching",
+                  "of": {"Paid": "Sacrificed"},
+                  "predicate": {"subtype": "Klingon"}
+                }
+              },
+              "op": "Gt",
+              "right": 0
+            },
+            "then": [
+              {"effect": "DrawCards", "count": 1},
+              {"effect": "LoseLife", "player": "You", "amount": 1}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever another creature dies, put a +1/+1 counter on Gowron.\nSacrifice another creature: Gowron gains trample until end of turn. If you sacrificed a Klingon this way, you draw a card and lose 1 life."
+  },
+  {
+    "key": "trk.grand_nagus_zek",
+    "scryfall_id": "47488f1e-512d-4dc6-a82d-1ead24d3276a",
+    "name": "Grand Nagus Zek",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ferengi", "Noble"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "Dies",
+              "subject": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Treasure"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Treasure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Grand Nagus Zek gets +1/+1 for each Treasure you control.\nWhenever another creature dies, create a Treasure token. This ability triggers only once each turn. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
     "key": "trk.gray_and_adira_forever_joined",
@@ -5639,6 +5975,48 @@
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, target creature can't block this turn."
   },
   {
+    "key": "trk.lieutenant_commander_data",
+    "scryfall_id": "c6d5da51-6c74-4dd5-a532-cf4c2a7b601c",
+    "name": "Lieutenant Commander Data",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Android", "Scientist"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "predicate": {"none_of": [{"card_type": "Creature"}]}},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "RemoveCounters",
+            "from": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "count": 3
+          }
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever a player casts a noncreature spell, put a +1/+1 counter on Lieutenant Commander Data.\n{1}, Remove three counters from among creatures you control: Draw a card."
+  },
+  {
     "key": "trk.live_long_and_prosper",
     "scryfall_id": "0fc50ffc-3b4d-4fb3-898f-c308a63eb6e9",
     "name": "Live Long and Prosper",
@@ -5862,6 +6240,36 @@
     ],
     "statics": ["MayNotUntap"],
     "text_box": "You may choose not to untap Lwaxana Troi during your untap step.\n{2}, {T}: Choose another target creature you control. For as long as Lwaxana Troi remains tapped, if a triggered ability of that creature triggers, that ability triggers an additional time."
+  },
+  {
+    "key": "trk.maco_strike_team",
+    "scryfall_id": "98a38e3f-e5ff-402f-9bcd-a03edc264688",
+    "name": "MACO Strike Team",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "by": "Opponent"
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.officer", "count": 1, "tapped": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control becomes the target of a spell or ability an opponent controls, create a tapped 1/1 red Officer creature token."
   },
   {
     "key": "trk.make_it_so",
@@ -6101,6 +6509,19 @@
       }
     ],
     "text_box": "Deathtouch\n{2}: This creature gains reach until end of turn."
+  },
+  {
+    "key": "trk.mr_spock_science_officer",
+    "scryfall_id": "d19fc127-669e-4264-935a-e5991e6c0964",
+    "name": "Mr. Spock, Science Officer",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vulcan", "Human", "Scientist"],
+    "power": 2,
+    "toughness": 4,
+    "replacement_effects": [{"replace": "ModifyDraw", "who": "You", "additional": 1}],
+    "text_box": "If you would draw a card, draw two cards instead."
   },
   {
     "key": "trk.mugato",
@@ -6874,6 +7295,29 @@
     "text_box": "Plasma Cascade deals 3 damage to any target. You may discard a card. If you do, draw a card."
   },
   {
+    "key": "trk.primary_unimatrix_adjunct",
+    "scryfall_id": "b94a582c-11bb-4463-a826-bd0c79366752",
+    "name": "Primary Unimatrix Adjunct",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+          }
+        },
+        "keywords": ["double_strike"]
+      }
+    ],
+    "text_box": "Artifact creatures you control have double strike."
+  },
+  {
     "key": "trk.pure_energy",
     "scryfall_id": "215709a8-044f-4fdb-b3ca-bd5a394b2a0f",
     "name": "Pure Energy",
@@ -7380,6 +7824,43 @@
       }
     ],
     "text_box": "When this creature enters, choose one —\n• You gain 3 life.\n• Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
+    "key": "trk.rok_tahk_budding_scientist",
+    "scryfall_id": "787bd19b-586e-4451-850b-60e0857bada0",
+    "name": "Rok-Tahk, Budding Scientist",
+    "mana_cost": "{4}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Brikar", "Scientist"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.murf", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [{"effect": "AddMana", "mana": "{G}{G}"}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Creatures you control have \"{T}: Add {G}{G}.\"\nWhen Rok-Tahk enters, create Murf, a legendary 0/1 green Ooze Slug creature token with indestructible."
   },
   {
     "key": "trk.romulan_bird_of_prey",
