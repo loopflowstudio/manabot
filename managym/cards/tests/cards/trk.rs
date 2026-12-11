@@ -7252,6 +7252,34 @@ fn q_activation_exiles_a_hand_card_and_casts_a_copy_repeatedly() {
     }
 }
 
+#[test]
+fn q_activation_offers_to_cast_the_copy_and_accepting_casts_it() {
+    let mut s = five_color_setup(&["Q, Stacking the Deck", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_and_settle(&mut s, "Q, Stacking the Deck");
+    let card = q_exiled_card(&s);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate_card(&mut s, card, 0);
+    s.step_action(0); // the hand card exiled as the cost
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::LookAndSelect,
+        "resolving the ability offers the copy"
+    );
+    s.step_action(0);
+    // The exiled card is Q itself (seed 161), so the copy is a Q spell.
+    crate::support::inspect::stack_spell_card(&s, "Q, Stacking the Deck");
+}
+
 fn scotty_setup() -> Scenario {
     let mut s = five_color_setup(&["Scotty, Miracle Worker", "Lightning Bolt", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Scotty, Miracle Worker");
