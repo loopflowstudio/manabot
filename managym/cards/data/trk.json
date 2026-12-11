@@ -4289,6 +4289,53 @@
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Each opponent sacrifices a nontoken creature of their choice.\nII — Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nIII — You may sacrifice an artifact or creature. If you do, create two 2/2 black Romulan creature tokens."
   },
   {
+    "key": "trk.infinite_diversity",
+    "scryfall_id": "33ade614-3593-4055-8ecc-2d9e4858ba19",
+    "name": "Infinite Diversity",
+    "mana_cost": "{7}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": ["Instant", "Sorcery"]
+          },
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {
+            "effect": "Repeat",
+            "count": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"subtype": "Borg"}],
+                  "card_type": "Creature"
+                }
+              },
+              "property": {"Subtypes": "Creature"},
+              "aggregate": "Distinct"
+            },
+            "then": {
+              "effect": "MayCast",
+              "from": {"CopiesOf": "Moved"},
+              "cost": "WithoutPayingManaCost"
+            }
+          }
+        ]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Federation — Exile target instant or sorcery card from your graveyard. Copy that card X times, where X is the number of creature types among non-Borg creatures you control. You may cast the copies without paying their mana costs. Exile Infinite Diversity."
+  },
+  {
     "key": "trk.interstellar_effigy",
     "scryfall_id": "4b7d505f-2a6b-4525-87c7-19e06d49c9df",
     "name": "Interstellar Effigy",

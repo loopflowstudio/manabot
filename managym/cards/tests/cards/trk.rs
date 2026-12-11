@@ -7303,3 +7303,36 @@ fn scotty_does_not_grant_beam_me_up_to_creature_spells() {
     let giant = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     assert!(!castable_with(&mut s, "2R", giant));
 }
+
+fn infinite_diversity_total_damage(creatures: &[&str]) -> (i32, usize) {
+    let mut names = vec!["Infinite Diversity", "Lightning Bolt"];
+    names.extend_from_slice(creatures);
+    let mut s = five_color_setup(&names);
+    for name in creatures {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRRRRRRRR");
+    let target = Target::GraveyardCard(now(&s, bolt));
+    put_on_stack(&mut s, "Infinite Diversity", None, &[target]);
+    settle_taking(&mut s);
+    let lost = (20 - s.life(0)) + (20 - s.life(1));
+    (lost, s.zone_size(0, ZoneType::Exile))
+}
+
+#[test]
+fn infinite_diversity_copies_the_exiled_card_once_per_creature_type() {
+    // Ogre and Giant: two types, so two free Lightning Bolts; the original
+    // Bolt and Infinite Diversity itself are exiled.
+    let (lost, exiled) = infinite_diversity_total_damage(&["Gray Ogre", "Hill Giant"]);
+    assert_eq!(lost, 6);
+    assert_eq!(exiled, 2);
+}
+
+#[test]
+fn infinite_diversity_with_no_creatures_copies_nothing() {
+    let (lost, exiled) = infinite_diversity_total_damage(&[]);
+    assert_eq!(lost, 0);
+    assert_eq!(exiled, 2);
+}
