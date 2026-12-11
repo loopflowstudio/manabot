@@ -1041,7 +1041,15 @@ class _Renderer:
         if relation.effect_execution_description is not None:
             details.append(f"effect execution: {relation.effect_execution_description}")
         for slot, reference in enumerate(relation.effect_execution_references, 1):
-            details.append(f"E{slot}: {self.fact_reference(reference)}")
+            # A card already placed in a pending library order is no longer
+            # listed anywhere, so only its definition can name it.
+            if reference.object not in self.names and reference.definition is not None:
+                name = (
+                    self.definition(reference.definition) + " (no current object link)"
+                )
+            else:
+                name = self.fact_reference(reference)
+            details.append(f"E{slot}: {name}")
         if relation.attackers is not None:
             details.append(f"only {relation.attackers} may attack")
         if relation.kind == 12:
@@ -1765,9 +1773,7 @@ class _Renderer:
                 details.append("prepare spell")
             if item.flashback:
                 exiled = "exiled as it leaves the stack"
-                details.append(
-                    exiled if beamed else f"cast with flashback ({exiled})"
-                )
+                details.append(exiled if beamed else f"cast with flashback ({exiled})")
             if item.chosen_creature_type:
                 details.append(f"chosen {item.chosen_creature_type}")
             if targets:

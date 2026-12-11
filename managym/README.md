@@ -1946,7 +1946,8 @@ cards that arrive in public zones (CR 701.17c). Sphinx's Tutelage repeats with
 the same opponent target when two nonland arrivals share a color, including
 cards redirected to exile. The caller keeps its instruction results while
 selection effects run. Mill, optional discard/draw and basic/tutor searches use
-ordinary `MillCards`, `If`, `SelectObjects` (`"SelectCards"`), `Move` and `ShuffleLibrary` composition.
+ordinary `MillCards`, `If`, `SelectObjects` (`"SelectCards"`), `DiscardCards`,
+`Move` and `ShuffleLibrary` composition.
 An unrestricted `Effect::search_for_card` requires a choice while the library
 contains cards. Rune-Scarred Demon uses an unrevealed move into hand. Micromancer
 reveals the chosen card, which gives both viewers knowledge of it in hand.
@@ -2741,12 +2742,15 @@ discard by its controller that turn, including payments and replaced moves.
 
 `Effect::Discard` selects its discarding player(s) with `who: PlayerSelector`
 (defaulting to `You`) and prompts a single player with cards in hand directly;
-discarding already-selected cards uses `Effect::DiscardCards { what }`, keeping
-only objects currently in a hand (CR 701.9a).
+discarding already-selected cards (from `SelectCards` or `EachPlayerChooses`)
+uses `Effect::DiscardCards { what }`, keeping only objects currently in a hand
+(CR 701.9a). Whole-hand discards use `Effect::DiscardHand { who }`, which moves
+every selected player's hand together in one event.
 When both players discard, as in Chapter II of The Death of Gwen Stacy,
 they choose privately in active-player order. A player with at most the
-requested count chooses their entire hand automatically. The cards move
-together, and the resolving effect can read them via `CardsThisWay`.
+requested count chooses their entire hand automatically. All three verbs bind
+their committed discards to `CardsThisWay` (not `Moved`), and catalog checks
+reject hand-to-graveyard `Effect::Move` in authored cards.
 
 Banner of Kinship asks for a creature type before it enters. Choose the
 alphabetical group, then the type. Both players can inspect the chosen type
