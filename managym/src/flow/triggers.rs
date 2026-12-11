@@ -1153,52 +1153,76 @@ impl Game {
                     }
                 }
             }
-            for event in &events {
-                let waiting = self.state.pending_triggers.len();
-                match (event, before) {
-                    (
+            for commit in events.split_inclusive(|event| matches!(event, GameEvent::BatchBreak)) {
+                let arrivals: Vec<ObjectId> = commit
+                    .iter()
+                    .filter_map(|event| match event {
+                        GameEvent::CardMoved {
+                            object_id,
+                            from: Some(ZoneType::Battlefield),
+                            to: ZoneType::Graveyard,
+                            ..
+                        } => Some(*object_id),
+                        _ => None,
+                    })
+                    .collect();
+                for event in commit {
+                    let waiting = self.state.pending_triggers.len();
+                    match (event, before) {
+                        (
+                            GameEvent::CardMoved {
+                                from: Some(ZoneType::Battlefield),
+                                ..
+                            },
+                            Some(before),
+                        ) => {
+                            let after = self.indexed_sources(EventKinds::of(event.kind()));
+                            self.check_triggers_for_event(event, &after, Some(before));
+                        }
+                        (
+                            GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
+                            Some(before),
+                        ) => {
+                            self.check_triggers_for_event(event, before, None);
+                        }
+                        (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
+                            // CR 603.10d: abilities that trigger when a player loses control of
+                            // a permanent look back to the board immediately before the change.
+                            let after = self.trigger_ability_sources(event);
+                            let before_control: Vec<_> = after
+                                .iter()
+                                .cloned()
+                                .map(|mut source| {
+                                    if let Some(&(_, prior)) = prior_controllers
+                                        .iter()
+                                        .find(|&&(object, _)| object == source.object)
+                                    {
+                                        source.controller = prior;
+                                    }
+                                    source
+                                })
+                                .collect();
+                            self.check_triggers_for_event(event, &after, Some(&before_control));
+                        }
+                        _ => {
+                            let sources = self.trigger_ability_sources(event);
+                            self.check_triggers_for_event(event, &sources, None);
+                        }
+                    }
+                    self.speed_triggers(event);
+                    self.decayed_triggers(event);
+                    self.presentation_triggers(event, waiting);
+                    if matches!(
+                        event,
                         GameEvent::CardMoved {
                             from: Some(ZoneType::Battlefield),
                             ..
-                        },
-                        Some(before),
-                    ) => {
-                        let after = self.indexed_sources(EventKinds::of(event.kind()));
-                        self.check_triggers_for_event(event, &after, Some(before));
-                    }
-                    (
-                        GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
-                        Some(before),
-                    ) => {
-                        self.check_triggers_for_event(event, before, None);
-                    }
-                    (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
-                        // CR 603.10d: abilities that trigger when a player loses control of
-                        // a permanent look back to the board immediately before the change.
-                        let after = self.trigger_ability_sources(event);
-                        let before_control: Vec<_> = after
-                            .iter()
-                            .cloned()
-                            .map(|mut source| {
-                                if let Some(&(_, prior)) = prior_controllers
-                                    .iter()
-                                    .find(|&&(object, _)| object == source.object)
-                                {
-                                    source.controller = prior;
-                                }
-                                source
-                            })
-                            .collect();
-                        self.check_triggers_for_event(event, &after, Some(&before_control));
-                    }
-                    _ => {
-                        let sources = self.trigger_ability_sources(event);
-                        self.check_triggers_for_event(event, &sources, None);
+                        } | GameEvent::PermanentSacrificed { .. }
+                            | GameEvent::DeathBatch { .. }
+                    ) {
+                        self.drop_newcomer_graveyard_triggers(waiting, &arrivals);
                     }
                 }
-                self.speed_triggers(event);
-                self.decayed_triggers(event);
-                self.presentation_triggers(event, waiting);
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
             let sources = self.indexed_sources(EventKinds::of(EventKind::Simultaneous));
@@ -3147,6 +3171,47 @@ impl Game {
             granted.push((self.static_grant_key(source), inline));
         });
         granted
+    }
+
+    /// A graveyard ability watching for deaths, departures or sacrifices does
+    /// not see the one that put its card there, or any simultaneous with it:
+    /// those look back to a battlefield where it did not function (CR
+    /// 603.10a). Drops such triggers added since `waiting`. "Put into a
+    /// graveyard from anywhere" does not look back (CR 603.6c).
+    fn drop_newcomer_graveyard_triggers(&mut self, waiting: usize, arrivals: &[ObjectId]) {
+        let looks_back = |ability: &Ability| {
+            let Ability::Triggered { condition, .. } = ability;
+            matches!(
+                condition,
+                TriggerCondition::InGraveyard { condition }
+                    if matches!(
+                        condition.leaf(),
+                        TriggerCondition::Dies { .. }
+                            | TriggerCondition::LeavesTheBattlefield { .. }
+                            | TriggerCondition::Sacrificed { .. }
+                    )
+            )
+        };
+        let newcomer = |trigger: &PendingTrigger| {
+            trigger.source_identity.is_some_and(|source| {
+                let object = source.object();
+                arrivals.contains(&object)
+                    && self.state[object]
+                        .abilities
+                        .get(trigger.ability_index)
+                        .is_some_and(looks_back)
+            })
+        };
+        let dropped: Vec<TriggerId> = self.state.pending_triggers[waiting..]
+            .iter()
+            .filter(|trigger| newcomer(trigger))
+            .map(|trigger| trigger.id)
+            .collect();
+        if !dropped.is_empty() {
+            self.state
+                .pending_triggers_mut()
+                .retain(|trigger| !dropped.contains(&trigger.id));
+        }
     }
 
     /// Abilities that function from their owner's graveyard (CR 113.6k):
