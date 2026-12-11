@@ -8286,6 +8286,27 @@ fn rules_of_acquisition_gives_a_permanent_away_and_draws_three() {
     s.assert_zone_size(0, ZoneType::Hand, hand + 3);
 }
 
+#[test]
+fn rules_of_acquisition_with_an_illegal_target_changes_nothing_and_draws_nothing() {
+    for mode in [0, 1] {
+        let mut s = five_color_setup(&["Rules of Acquisition", "Gray Ogre"]);
+        let side = if mode == 0 { 1 } else { 0 };
+        let ogre = s.force_permanent_on_battlefield(side, "Gray Ogre");
+        let (mine, theirs) = (s.zone_size(0, ZoneType::Hand), s.zone_size(1, ZoneType::Hand));
+        let targets = if mode == 0 {
+            vec![Target::Permanent(ogre)]
+        } else {
+            vec![player(1), Target::Permanent(ogre)]
+        };
+        put_on_stack(&mut s, "Rules of Acquisition", Some(mode), &targets);
+        destroy(&mut s, ogre);
+        settle_taking(&mut s);
+        assert_eq!(count(&s, 0, "Gray Ogre") + count(&s, 1, "Gray Ogre"), 0);
+        s.assert_zone_size(0, ZoneType::Hand, mine);
+        s.assert_zone_size(1, ZoneType::Hand, theirs);
+    }
+}
+
 const KOBAYASHI: &str = "Kobayashi Maru Scenario";
 
 fn kobayashi_upkeep(s: &mut Scenario) {
@@ -8324,6 +8345,21 @@ fn kobayashi_hail_returns_an_opponents_small_creature_only() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn kobayashi_hail_with_an_illegal_target_is_still_chosen() {
+    let mut s = five_color_setup(&[KOBAYASHI, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, KOBAYASHI);
+    let bears = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    kobayashi_upkeep(&mut s);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(bears)));
+    destroy(&mut s, bears);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    kobayashi_upkeep(&mut s);
+    assert_eq!(s.action_space().actions.len(), 3, "Hail stays chosen");
 }
 
 #[test]
@@ -8455,6 +8491,31 @@ fn brazen_bluff_exiled_by_its_victim_gives_you_nothing() {
     assert_eq!(s.zone_size(1, ZoneType::Exile), 1, "their Bolt");
     assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Hand));
     s.assert_life(0, 20);
+}
+
+#[test]
+fn brazen_bluff_with_its_target_gone_does_not_resolve() {
+    let mut s = five_color_setup(&[BLUFF, "Lightning Bolt"]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(player(0)));
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let mine = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let bluff = force_new_card_in_hand(&mut s, 0, BLUFF);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bluff);
+    let target = now(&s, bolt);
+    assert!(s.choose_target(Target::StackSpell(target)));
+    spend_colorless(&mut s);
+    s.game_mut().move_object(target, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Hand));
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
 }
 
 #[test]
