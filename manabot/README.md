@@ -1542,7 +1542,15 @@ executing the ordinary Command. A cloned Env needs its own capture. Retained
 JSON can be rendered with `render_decision` but cannot authorize submission.
 Capture/text v4 labels each ordered target’s retained “Legal when resolution
 began” fact; historical v3 captures retain unknown eligibility. The policy input
-uses the same native fact, separately from current object presence.
+uses the same native fact, separately from current object presence. When a
+permanent has lost its base abilities (`abilities_lost`) and still has
+surviving activated abilities (`remaining_activated_abilities`), its
+battlefield line replaces `has lost all abilities` with
+`has lost base abilities; remaining activated ability <label>` (`abilities`
+when more than one) — for example, `Dark Depths` under `Magus of the Moon`
+reads `has lost base abilities; remaining activated ability {T}: Add {R}`,
+while a stripped permanent with no surviving activated abilities keeps
+`has lost all abilities`.
 
 Run the local response-stub proof with
 `uv run python -m manabot.verify.text_observation --out .runs/text-observation`.

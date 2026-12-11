@@ -803,7 +803,14 @@ begun during that seat's turn; skipped ones never begin (CR 500.11). With the
 `additional_end_steps` player column beside `additional_combats`, they show
 whether Genji Glove's and Y'shtola Rhul's first-of-turn conditions still
 hold. Pending additional upkeep steps (CR 500.9) have no column, since v11 is
-frozen; the observation, Scene and text projections carry them. The model
+frozen; the observation, Scene and text projections carry them. Likewise, when
+a permanent has `abilities_lost` set (CR 613.1f),
+`Permanent.remaining_activated_abilities` lists the labels of any surviving
+effective activated abilities (for example, `["{T}: Add {R}"]` on a nonbasic
+land under Magus of the Moon, or `["{T}: Add {C}"]` under Imprisoned in the
+Moon), omitted from JSON when empty and deserializing to `[]` on historical
+captures; Scene projects each surviving activation as an ability program beside
+`AbilitiesLost`, and frozen v11 policy inputs exclude the field. The model
 appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
