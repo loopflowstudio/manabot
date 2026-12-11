@@ -1122,14 +1122,19 @@ impl Game {
                         .get(mode)
                         .map(|parts| CostComponent::branch_label(parts));
                 }
-                if let Some(PendingChoice::AnnounceHybrid {
-                    player,
-                    object,
-                    cast,
-                }) = self.pending_choice
-                {
+                let hybrid_options = match &self.pending_choice {
+                    Some(PendingChoice::AnnounceHybrid {
+                        player,
+                        object,
+                        cast,
+                    }) => self.hybrid_options(*player, *object, *cast),
+                    Some(PendingChoice::ActivationHybrid {
+                        ability, hybrid, ..
+                    }) => Self::activation_hybrid_options(ability, *hybrid),
+                    _ => None,
+                };
+                if let Some(options) = hybrid_options {
                     use crate::state::mana::Color;
-                    let options = self.hybrid_options(player, object, cast)?;
                     let symbol = |(color, amount): (Color, u8)| {
                         if color == Color::Generic {
                             amount.to_string()
@@ -1659,6 +1664,43 @@ impl Game {
                     .collect(),
                 focus: vec![self.state[object].id],
             }),
+            PendingChoice::ActivationHybrid {
+                player,
+                source,
+                ability_index,
+                ability,
+                x,
+                hybrid,
+                ..
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::Modal,
+                actions: self
+                    .payable_activation_hybrid_options(
+                        *player,
+                        *source,
+                        *ability_index,
+                        ability,
+                        *x,
+                        *hybrid,
+                    )
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(mode, payable)| {
+                        payable.then_some(Action::ChooseMode {
+                            player: *player,
+                            mode,
+                        })
+                    })
+                    .collect(),
+                focus: match *source {
+                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
+                        .as_ref()
+                        .map(|perm| vec![perm.id])
+                        .unwrap_or_default(),
+                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
+                },
+            }),
             PendingChoice::AdditionalCost {
                 player,
                 object,
@@ -2126,6 +2168,14 @@ impl Game {
                 ) =>
             {
                 self.announce_hybrid_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::ActivationHybrid { .. })
+                ) =>
+            {
+                self.announce_activation_hybrid_action(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(

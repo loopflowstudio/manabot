@@ -6654,6 +6654,87 @@ mod cursecloth_wrappings {
         let card = grant(&mut s, "Dryad Arbor");
         assert!(!offers_activation(&s, card));
     }
+
+    /// CR 602.2b, 601.2b: embalming a card with monocolored hybrid symbols
+    /// (`{2/G}{2/G}`) announces each symbol before pricing and payment.
+    #[test]
+    fn embalm_announces_monocolored_hybrid_symbols() {
+        use crate::support::{
+            game::five_color_unfunded_setup,
+            inspect::{assert_choice_contract, mode_labels},
+            play::{activate_card, choose_mode, pay_rest},
+        };
+        use managym::agent::action::ActionSpaceKind;
+
+        // Two Plains cannot pay {2/G}{2/G}.
+        let mut s = five_color_unfunded_setup(&["Cursecloth Wrappings", "Wildgrowth Archaic"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let card = grant(&mut s, "Wildgrowth Archaic");
+        assert!(!offers_activation(&s, card));
+
+        // Two Forests pay {G}{G} with no ambiguous hybrid choice.
+        let mut s = five_color_unfunded_setup(&["Cursecloth Wrappings", "Wildgrowth Archaic"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        let card = grant(&mut s, "Wildgrowth Archaic");
+        assert!(offers_activation(&s, card));
+        activate_card(&mut s, card, 0);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(s.battlefield_permanents_named(0, "Wildgrowth Archaic").len(), 1);
+        assert_eq!(s.untapped_permanents_named(0, "Forest"), 0);
+
+        // Two Forests + two Plains make both {G} and {2} legal for the first
+        // {2/G}; choosing {2} forces {G} for the second, spending three lands.
+        let mut s = five_color_unfunded_setup(&["Cursecloth Wrappings", "Wildgrowth Archaic"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Forest");
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let card = grant(&mut s, "Wildgrowth Archaic");
+        activate_card(&mut s, card, 0);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_choice_contract(&s);
+        assert_eq!(
+            mode_labels(&s),
+            ["Choose {G} for {2/G}", "Choose {2} for {2/G}"]
+        );
+        choose_mode(&mut s, 1);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(s.battlefield_permanents_named(0, "Wildgrowth Archaic").len(), 1);
+        assert_eq!(
+            s.untapped_permanents_named(0, "Forest") + s.untapped_permanents_named(0, "Plains"),
+            1
+        );
+
+        // Producing mana manually mid-payment (e.g. from a multi-color land)
+        // finishes automatic payment cleanly without underflow.
+        let mut s = five_color_unfunded_setup(&[
+            "Cursecloth Wrappings",
+            "Wildgrowth Archaic",
+            "Nomad Outpost",
+        ]);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let outpost = s.force_permanent_on_battlefield(0, "Nomad Outpost");
+        let card = grant(&mut s, "Wildgrowth Archaic");
+        activate_card(&mut s, card, 0);
+        // Only {2}{2} is payable without green, so hybrid announcements skip
+        // directly to payment.
+        activate(&mut s, outpost, 0);
+        choose_mode(&mut s, 2); // Add {B}
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(s.battlefield_permanents_named(0, "Wildgrowth Archaic").len(), 1);
+    }
 }
 
 /// Ruling: the token copies the printed card, not what the card was
