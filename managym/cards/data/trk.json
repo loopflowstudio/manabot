@@ -42,6 +42,76 @@
     "text_box": "Create a 3/3 colorless Illusion artifact creature token.\nBeam me up {3}{G} (You may cast this card from your graveyard for {3}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.amok_time",
+    "scryfall_id": "d31447b6-484f-4dda-b6af-ab068a84f896",
+    "name": "Amok Time",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Fight", "first": {"ClauseTarget": 0}, "second": {"ClauseTarget": 1}}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [{"effect": "GainLife", "amount": 3}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Target creature you control fights up to one target creature an opponent controls.\nII — You gain 3 life.\nIII — Return target creature card from your graveyard to your hand."
+  },
+  {
     "key": "trk.andoria",
     "scryfall_id": "0e9e72ef-3e34-4d19-aec0-b5e1ba84d244",
     "name": "Andoria",
@@ -109,6 +179,39 @@
       }
     ],
     "text_box": "When this creature enters, you may search your library for any number of cards named Andromedan Automatons, reveal them, put them into your hand, then shuffle."
+  },
+  {
+    "key": "trk.anthropological_mission",
+    "scryfall_id": "93b458aa-a928-48ef-b685-1306cc65ad06",
+    "name": "Anthropological Mission",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1},
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "quest"}},
+                "op": "Ge",
+                "right": 3
+              },
+              "otherwise": [{"effect": "Discard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature spell, put a quest counter on this enchantment. Draw a card. Then discard a card unless this enchantment has three or more quest counters on it."
   },
   {
     "key": "trk.artificial_anomaly",
@@ -746,6 +849,43 @@
       }
     ],
     "text_box": "One or two target creatures you control each deal damage equal to their power to target creature an opponent controls."
+  },
+  {
+    "key": "trk.conquest_mission",
+    "scryfall_id": "f91755d7-6fb9-4caf-b4b4-f21ed5572d52",
+    "name": "Conquest Mission",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Artifact"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "quest"}},
+                "op": "Ge",
+                "right": 6
+              },
+              "then": [{"effect": "CreateToken", "token": "token.borg", "count": 2}],
+              "otherwise": [{"effect": "CreateToken", "token": "token.borg", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a nontoken artifact you control enters, put a quest counter on this enchantment. Create a 1/1 colorless Borg artifact creature token. If this enchantment has six or more quest counters on it, create two of those tokens instead."
   },
   {
     "key": "trk.consider_the_prime_directive",
@@ -1681,6 +1821,129 @@
     "text_box": "Destroy target creature. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "trk.highly_illogical",
+    "scryfall_id": "11c94c5f-abf4-429e-8703-c5db9abd79bf",
+    "name": "Highly Illogical",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Kicker": {"Mana": "{1}{U}"}}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Counter",
+              "what": {"select": "Target", "zones": ["Stack"], "max_mana_value": 2}
+            }
+          ],
+          [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nCounter target spell with mana value 2 or less. If this spell was kicked, instead counter target spell."
+  },
+  {
+    "key": "trk.hive_mind_coprocessor",
+    "scryfall_id": "a4734c59-ff41-47ac-bbb4-c8c3bf052fe6",
+    "name": "Hive Mind Coprocessor",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 4,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+          }
+        },
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsCombatDamage",
+                  "subject": "This",
+                  "to": "AnyPlayer",
+                  "per": "Object"
+                },
+                "program": [
+                  {
+                    "effect": "OptionalPayment",
+                    "cost": {"Life": 1},
+                    "if_paid": [{"effect": "DrawCards", "count": 1}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Artifact creatures you control have \"Whenever this creature deals combat damage to a player, you may pay 1 life. If you do, draw a card.\""
+  },
+  {
+    "key": "trk.hologram_janeway",
+    "scryfall_id": "02d29047-a7b8-43fb-8b90-b35ba34da5f9",
+    "name": "Hologram Janeway",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Illusion", "Officer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Power"
+              },
+              "op": "Ge",
+              "right": 8
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              },
+              "per": "Batch",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you attack while creatures you control have total power 8 or greater, put a +1/+1 counter on target creature."
+  },
+  {
     "key": "trk.horta",
     "scryfall_id": "abf44662-62ad-47fb-9cfe-6bed47133de5",
     "name": "Horta",
@@ -1829,6 +2092,72 @@
       }
     ],
     "text_box": "Put a +1/+1 counter on target creature you control. Untap it. Until end of turn, it gets +1/+1 and becomes a Doctor. (It loses all other creature types.)"
+  },
+  {
+    "key": "trk.in_the_pale_moonlight",
+    "scryfall_id": "47c8262c-e0c6-4c1a-b1c1-3b5fe5252a9c",
+    "name": "In the Pale Moonlight",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "none_of": [{"token": true}],
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Artifact", "Creature"]
+                }
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [{"effect": "CreateToken", "token": "token.romulan", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Each opponent sacrifices a nontoken creature of their choice.\nII — Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nIII — You may sacrifice an artifact or creature. If you do, create two 2/2 black Romulan creature tokens."
   },
   {
     "key": "trk.interstellar_effigy",
@@ -3082,6 +3411,26 @@
     "text_box": "Defender\nAs long as you've cast a noncreature spell this turn, this creature can attack as though it didn't have defender."
   },
   {
+    "key": "trk.storied_veteran",
+    "scryfall_id": "3b80995c-8e9a-4a9c-8854-59439a58166f",
+    "name": "Storied Veteran",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Advisor"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [
+      {"static": "Restriction", "scope": "This", "kind": "CantBlock"},
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "terms": {"enters_with": "finality"}
+      }
+    ],
+    "text_box": "This creature can't block.\nYou may cast this card from your graveyard. If you do, it enters with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)"
+  },
+  {
     "key": "trk.stray_from_history",
     "scryfall_id": "aac57a7f-a28b-486a-8d85-c620702a9cc0",
     "name": "Stray from History",
@@ -3195,6 +3544,57 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{4}{W}, {T}, Sacrifice this land: Create two 1/1 red Officer creature tokens. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.support_mission",
+    "scryfall_id": "9e8b404c-6e2a-4966-ac4b-c9981c1c6fee",
+    "name": "Support Mission",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "quest"}},
+                "op": "Ge",
+                "right": 5
+              },
+              "then": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Triggering",
+                  "kind": "plus_one_plus_one",
+                  "amount": 2
+                }
+              ],
+              "otherwise": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Triggering",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control enters, put a quest counter on this enchantment. Put a +1/+1 counter on that creature. If this enchantment has five or more quest counters on it, instead put two +1/+1 counters on that creature."
   },
   {
     "key": "trk.suurok_class_science_vessel",
@@ -3757,6 +4157,137 @@
     "text_box": "Vigilance, ward {2}\nAt the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.the_measure_of_a_man",
+    "scryfall_id": "e9e6b01d-7eb5-4632-9d51-0012b58006da",
+    "name": "The Measure of a Man",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"token": true}],
+                  "card_types_any": ["Artifact", "Creature"]
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "Move", "what": "ExiledWithSource", "to": "Battlefield", "under": "Owner"},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Exile up to one target nontoken artifact or creature.\nII — Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nIII — Return the exiled card to the battlefield under its owner's control. You gain 2 life."
+  },
+  {
+    "key": "trk.the_naked_time",
+    "scryfall_id": "627c2ff6-88be-4c37-a676-0eddf453e8c6",
+    "name": "The Naked Time",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "subtype": "Mountain"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {
+                "Whenever": {
+                  "when": "EntersTheBattlefield",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  }
+                }
+              },
+              "frequency": "EachMatch",
+              "expiry": "ThisTurn",
+              "program": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Triggering",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Triggering",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Search your library for a basic Mountain card, put it onto the battlefield tapped, then shuffle.\nII — Whenever a creature you control enters this turn, put a +1/+1 counter on it and it gains haste until end of turn.\nIII — Sacrifice a land."
+  },
+  {
     "key": "trk.the_traveler",
     "scryfall_id": "171932ba-26da-48e9-b8a2-c71aafe5c6a6",
     "name": "The Traveler",
@@ -3885,6 +4416,54 @@
       }
     ],
     "text_box": "Look at the top five cards of your library. You may reveal a Plains card or nonland permanent card with mana value 3 or less from among them and put it into your hand. Put the rest on the bottom in a random order.\nBeam me up {2}{W} (You may cast this card from your graveyard for {2}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
+    "key": "trk.those_old_scientists",
+    "scryfall_id": "44280b43-b07e-43a4-9ae3-2eac0baeb918",
+    "name": "Those Old Scientists",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Artifact", "Instant", "Sorcery"]
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 2},
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Library"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw\nstep, add a lore counter. Sacrifice after III.)\nI — Draw two cards, then discard two cards.\nII — Return up to one target artifact, instant, or sorcery card from your graveyard to your hand.\nIII — Choose up to two target cards in graveyards. The owners of those cards shuffle them into their libraries."
   },
   {
     "key": "trk.transporter_malfunction",
@@ -4120,6 +4699,44 @@
     "text_box": "When U.S.S. Cerritos enters, create two 1/1 red Officer creature tokens.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying"
   },
   {
+    "key": "trk.vengeance_mission",
+    "scryfall_id": "059e3331-43bc-43a8-90e9-86fef37e032a",
+    "name": "Vengeance Mission",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {"value": "Property", "of": "This", "property": {"Counters": "quest"}},
+                    "op": "Ge",
+                    "right": 7
+                  },
+                  "then": [{"effect": "LoseLife", "player": "Target", "amount": 2}],
+                  "otherwise": [{"effect": "LoseLife", "player": "Target", "amount": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature dies, put a quest counter on this enchantment. Target opponent loses 1 life. That player loses 2 life instead if there are seven or more quest counters on this enchantment."
+  },
+  {
     "key": "trk.vexing_drone",
     "scryfall_id": "6f4b2476-8f93-4d4e-b664-233e82fcf212",
     "name": "Vexing Drone",
@@ -4147,6 +4764,66 @@
       }
     ],
     "text_box": "When this creature enters, tap target creature an opponent controls."
+  },
+  {
+    "key": "trk.vger_the_intruder",
+    "scryfall_id": "b082d454-d331-4960-8120-754f107ffa42",
+    "name": "V'Ger, the Intruder",
+    "mana_cost": "{6}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 5,
+    "toughness": 7,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+                    "effects": [
+                      {
+                        "effect": "SelectCards",
+                        "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+                        "max": 0
+                      },
+                      {"effect": "DrawCards", "count": 1}
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "modification": {"ModifyPt": {"power": -1, "toughness": 0}},
+                    "duration": "UntilYourNextTurn"
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever V'Ger enters or attacks, choose one —\n• Look at target opponent's hand, then draw a card.\n• Creatures your opponents control get -1/-0 until your next turn."
   },
   {
     "key": "trk.vulcan",
@@ -4228,6 +4905,85 @@
       }
     ],
     "text_box": "When this artifact enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{1}, {T}: Put two charge counters on target Spacecraft. Activate only as a sorcery."
+  },
+  {
+    "key": "trk.worf_honor_bound_warrior",
+    "scryfall_id": "b2d1955f-e834-4157-a139-9b6ec94bcd2a",
+    "name": "Worf, Honor-Bound Warrior",
+    "mana_cost": "{R/W}{R/W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Warrior", "Officer"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Power"
+              },
+              "op": "Ge",
+              "right": 8
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              },
+              "per": "Batch",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "ModifyPt": {
+                  "power": {"value": "Property", "of": "This", "property": "Power"},
+                  "toughness": 0
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "Tap": [
+              {"predicate": {"card_types_any": ["Artifact", "Creature"]}, "count": 2},
+              "Printed"
+            ]
+          }
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Whenever you attack while creatures you control have total power 8 or greater, double Worf's power until end of turn.\nTap two untapped artifacts and/or creatures you control: Put a +1/+1 counter on Worf. Activate only as a sorcery."
   },
   {
     "key": "trk.xenobotanist",
