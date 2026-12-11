@@ -51,6 +51,50 @@
     "text_box": "Lands you control have \"{T}: Add one mana of any color.\"\n{T}: Add one mana of any color."
   },
   {
+    "key": "rtr.cyclonic_rift",
+    "scryfall_id": "205c4689-8b02-4d40-9274-3c1fcafa8b82",
+    "name": "Cyclonic Rift",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Overload": "{6}{U}"}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "Opponent"},
+          "none_of": [{"card_type": "Land"}]
+        },
+        "to": "Hand"
+      }
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Cyclonic Rift",
+        "mana_cost": "{1}{U}",
+        "types": ["Instant"],
+        "alternative_costs": [{"Overload": "{6}{U}"}],
+        "spell_effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"card_type": "Land"}]
+              }
+            },
+            "to": "Hand"
+          }
+        ],
+        "text_box": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
     "key": "rtr.desecration_demon",
     "scryfall_id": "8242fade-754c-4404-b3fb-f3cccf84b3b6",
     "name": "Desecration Demon",

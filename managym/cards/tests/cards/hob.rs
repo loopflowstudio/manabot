@@ -1,5 +1,6 @@
 //! Beorn's real combat trigger composes with Kellan's independently resolved upgrades.
 use managym::state::ability::DamageKind;
+use managym::state::card::TextSwap;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::PlayCost;
 
@@ -8888,7 +8889,7 @@ fn inside_information_disallows_cleave_but_keeps_mandatory_additional_costs() {
     ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let hand_fugue = move_from_library(&mut s, 0, "Dread Fugue", ZoneType::Hand);
-    assert!(cast_profiles(&mut s, hand_fugue).contains(&SpellProfile::Cleaved));
+    assert!(cast_profiles(&mut s, hand_fugue).contains(&SpellProfile::Swapped(TextSwap::Cleave)));
     let top = pin_library_top(&mut s, 1, &["Stir Up Trouble", "Dread Fugue"]);
     cast(&mut s, "Inside Information");
     choose_mode(&mut s, 2);

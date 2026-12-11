@@ -20,6 +20,8 @@ mod one;
 mod ons;
 #[path = "cards/ori.rs"]
 mod ori;
+#[path = "cards/otj.rs"]
+mod otj;
 #[path = "cards/p02.rs"]
 mod p02;
 #[path = "cards/pcy.rs"]

@@ -768,6 +768,7 @@ mod tests {
             "omen",
             "prepared",
             "cleave",
+            "overload",
             "is_token",
             "is_emblem",
         ];

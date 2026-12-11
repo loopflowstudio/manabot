@@ -612,7 +612,7 @@ pub struct StackObjectData {
 }
 
 /// The observed code of a printed spell profile: 0 the front face, 1 an
-/// Adventure, 2 an Omen, 3 a modal back face, 4 a cleaved spell, 5 a face-down
+/// Adventure, 2 an Omen, 3 a modal back face, 4 a cleaved or overloaded spell, 5 a face-down
 /// spell. Offers and announcement frames share it, and its
 /// category columns read it, so a new profile appends a code.
 pub fn spell_profile_code(profile: SpellProfile) -> u8 {
@@ -621,7 +621,7 @@ pub fn spell_profile_code(profile: SpellProfile) -> u8 {
         SpellProfile::Adventure => 1,
         SpellProfile::Omen => 2,
         SpellProfile::BackFace => 3,
-        SpellProfile::Cleaved => 4,
+        SpellProfile::Swapped(_) => 4,
         SpellProfile::FaceDown => 5,
     }
 }

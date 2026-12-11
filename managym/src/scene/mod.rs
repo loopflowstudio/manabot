@@ -381,7 +381,7 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
     let field = match profile {
         SpellProfile::Adventure => "adventure",
         SpellProfile::Omen => "omen",
-        SpellProfile::Cleaved => "cleave",
+        SpellProfile::Swapped(keyword) => keyword.word(),
         SpellProfile::Front | SpellProfile::BackFace | SpellProfile::FaceDown => return None,
     };
     Some((TokenKind::Field as u16, name_value(field)))

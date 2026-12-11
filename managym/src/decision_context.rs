@@ -745,7 +745,10 @@ impl Game {
                 Some(CastCostPrompt::Alternative(AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
+                Some(CastCostPrompt::Alternative(
+                    AlternativeCost::Cleave(_) | AlternativeCost::Overload(_),
+                ))
+                | None => String::new(),
                 Some(CastCostPrompt::Casualty(instance)) => format!("Choose whether to pay casualty {} from {}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.source), instance.power),
                 Some(CastCostPrompt::Conspire) => "Choose whether to conspire: tap two untapped creatures you control that share a color with this spell. If you do, it is copied.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),

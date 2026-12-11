@@ -125,8 +125,8 @@ impl Game {
                     ),
                     PlayRoute::Grant(key) => {
                         let grant = self.grant_by_key(*object, *key)?;
-                        let price = if action.spell_profile() == SpellProfile::Cleaved {
-                            None // The cleave label already names its cost.
+                        let price = if matches!(action.spell_profile(), SpellProfile::Swapped(_)) {
+                            None // The text-swap label already names its cost.
                         } else {
                             grant.cast_cost(card)
                         };
@@ -261,7 +261,7 @@ impl Game {
                 Some(format!(
                     "{verb} {}{} {terms}",
                     card.name,
-                    cleave_label(action.spell_profile(), card)
+                    text_swap_label(action.spell_profile(), card)
                 ))
             }
             Action::CastSpell {
@@ -286,7 +286,7 @@ impl Game {
                 Some(format!(
                     "{verb} {}{}",
                     face.name,
-                    cleave_label(action.spell_profile(), face)
+                    text_swap_label(action.spell_profile(), face)
                 ))
             }
             Action::ActivateAbility {
@@ -450,7 +450,7 @@ impl Game {
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         ),
-                        AlternativeCost::Cleave(_) => return None,
+                        AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) => return None,
                     }),
                     CastCostPrompt::Casualty(instance) => Some(format!(
                         "Casualty {}: sacrifice a creature with power {} or greater",
@@ -2419,12 +2419,16 @@ fn face_down_label(card: &PrintedCharacteristics) -> String {
     format!("Cast {} face down for {{3}}", card.name)
 }
 
-/// A cleaved cast keeps the card's name (CR 702.148a), so its offer names
-/// the cost that selects the cleaved text.
-fn cleave_label(profile: SpellProfile, face: &PrintedCharacteristics) -> String {
-    if profile == SpellProfile::Cleaved {
-        if let Some(cost) = face.cleave_cost() {
-            return format!(" for its cleave cost {}", cost_description(cost));
+/// A cast with changed text keeps the card's name (CR 702.96a, 702.148a), so
+/// its offer names the cost that selects that text.
+fn text_swap_label(profile: SpellProfile, face: &PrintedCharacteristics) -> String {
+    if let SpellProfile::Swapped(keyword) = profile {
+        if let Some(cost) = face.text_swap_cost(keyword) {
+            return format!(
+                " for its {} cost {}",
+                keyword.word(),
+                cost_description(cost)
+            );
         }
     }
     String::new()

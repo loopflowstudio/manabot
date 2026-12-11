@@ -2,6 +2,7 @@
 use crate::support::inspect::card_of;
 use crate::support::play::spend_colorless;
 use managym::state::ability::PaymentCost;
+use managym::state::card::TextSwap;
 use managym::state::game_object::PlayerId;
 use managym::state::permission::LeaveStack;
 use managym::state::zone::ZoneType;
@@ -411,7 +412,7 @@ fn omniscience_preserves_sacrifices_and_fixes_printed_x_at_zero() {
         .actions
         .iter()
         .any(|action| matches!(action,
-            Action::CastSpell { object, profile: SpellProfile::Cleaved, route: None, .. }
+            Action::CastSpell { object, profile: SpellProfile::Swapped(TextSwap::Cleave), route: None, .. }
                 if *object == path
         )));
     assert!(s

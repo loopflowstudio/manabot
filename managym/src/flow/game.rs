@@ -3,7 +3,7 @@
 
 use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
 use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
-use crate::state::card::SpellProfile;
+use crate::state::card::{SpellProfile, TextSwap};
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::state::predicate::GraveyardArrival;
 use std::{
@@ -508,9 +508,11 @@ pub struct CastChoices {
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
-    /// The bullet chosen for a tiered spell, whose price it adds (CR 702.183).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tiered_mode: Option<u8>,
+    /// The chosen modes that add their own cost, one bit per printed bullet:
+    /// one for tiered (CR 702.183), one or more for spree (CR 702.172a,
+    /// 700.2h).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub priced_modes: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hybrid: Option<HybridAnnouncement>,
     /// Mana of this kind may pay for the spell, whatever its source (CR 609.4b):
@@ -587,8 +589,6 @@ pub enum CastAlternative {
     Permission,
     /// The Warp cost of the selected play permission (CR 702.185a).
     Warp,
-    /// Cleave (CR 702.148a); the spell profile selects the cleaved text.
-    Cleave,
     /// {3} to cast face down (CR 702.37c); the spell profile selects it.
     FaceDown,
     /// The mana cost a resolving effect states in place of the spell's own
@@ -598,6 +598,10 @@ pub enum CastAlternative {
     /// alternatives in printed order, then each functioning grant in
     /// announcement order (CR 118.9a, 601.2b).
     Cost(usize),
+    /// The cost of the keyword that changes the spell's text (CR 702.96a,
+    /// 702.148a); the spell profile selects that text.
+    #[serde(untagged)]
+    TextSwap(TextSwap),
 }
 
 /// What a pending [`PendingChoice::CastCostChoice`] asks about (CR 601.2b).

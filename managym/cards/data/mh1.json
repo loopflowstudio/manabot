@@ -374,6 +374,96 @@
     "text_box": "Equipped creature gets +2/+2 and has protection from black and from red.\nWhenever equipped creature deals combat damage to a player, destroy up to one target planeswalker and up to one target artifact.\nEquip {2}"
   },
   {
+    "key": "mh1.winds_of_abandon",
+    "scryfall_id": "3bb17913-fe4d-4acd-9b75-71f5a90f898b",
+    "name": "Winds of Abandon",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "alternative_costs": [{"Overload": "{4}{W}{W}"}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "Opponent"},
+          "card_type": "Creature"
+        },
+        "to": "Exile"
+      },
+      {
+        "effect": "If",
+        "condition": "Moved",
+        "then": [
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"supertype": "basic", "card_type": "Land"},
+                "max": {"value": "Objects", "of": "Moved"},
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Winds of Abandon",
+        "mana_cost": "{1}{W}",
+        "types": ["Sorcery"],
+        "alternative_costs": [{"Overload": "{4}{W}{W}"}],
+        "spell_effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            },
+            "to": "Exile"
+          },
+          {
+            "effect": "If",
+            "condition": "Moved",
+            "then": [
+              {
+                "effect": "ForPlayer",
+                "player": "EachOpponent",
+                "effects": [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"supertype": "basic", "card_type": "Land"},
+                    "max": {"value": "Objects", "of": "Moved"},
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "text_box": "Exile target creature you don't control. For each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle.\nOverload {4}{W}{W} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Exile target creature you don't control. For each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle.\nOverload {4}{W}{W} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
     "key": "mh1.yawgmoth_thran_physician",
     "scryfall_id": "8690cbcc-f8fd-41f7-9e28-e61c12b04014",
     "name": "Yawgmoth, Thran Physician",

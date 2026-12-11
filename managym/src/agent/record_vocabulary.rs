@@ -7,7 +7,7 @@
 //! including those aliases. Together with printed [`catalog_tokens`] they
 //! form the policy's program vocabulary.
 
-use crate::state::card::NameFilter;
+use crate::state::card::{NameFilter, TextSwap};
 use std::{
     collections::{BTreeSet, HashSet},
     sync::LazyLock,
@@ -465,9 +465,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
-    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, FaceDown, Cost(0), Mana(two));
+    witnesses!(out, CastAlternative; Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
+    register_rules::<CastAlternative>(out, &CastAlternative::TextSwap(TextSwap::Overload));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0), Conspire);
-    witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved, FaceDown);
+    witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, Swapped(TextSwap::Cleave));
+    register_rules::<SpellProfile>(out, &SpellProfile::Swapped(TextSwap::Overload));
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen);
     witnesses!(out, Toward;
@@ -915,7 +917,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             casualty: 1,
             conspire: 1,
             additional_cost: Some(0),
-            tiered_mode: Some(0),
+            priced_modes: 1,
             hybrid: Some(hybrid),
             spending: Some(ManaSpending::AnyType),
             resolving: true,
@@ -1062,6 +1064,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
     let mut add = |kind, name: &str| out.push(runtime_token(kind, name));
     add(TokenKind::Variant, "EventBinding::SacrificedBy");
     add(TokenKind::Field, "mode");
+    add(TokenKind::Field, "tiered_mode");
     add(TokenKind::Text, "entry type");
     // Older catalogs included closing keys even for unit variants.
     for (owner, variants) in [

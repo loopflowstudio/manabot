@@ -5,6 +5,7 @@ use crate::state::ability::Actor;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TriggerSubject;
 use crate::state::ability::TurnStep;
+use crate::state::card::TextSwap;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 
@@ -6837,7 +6838,7 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
         let cleaved = Action::CastSpell {
             player,
             object,
-            profile: SpellProfile::Cleaved,
+            profile: SpellProfile::Swapped(TextSwap::Cleave),
             route: None,
         };
         assert!(space.actions.contains(&front));
@@ -6852,7 +6853,7 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
             if free {
                 SpellProfile::Front
             } else {
-                SpellProfile::Cleaved
+                SpellProfile::Swapped(TextSwap::Cleave)
             }
         );
         assert_eq!(

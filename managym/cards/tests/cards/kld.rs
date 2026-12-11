@@ -5,6 +5,7 @@ use crate::support::{
     inspect::tapped,
     play::{cast_owned, settle, spend_colorless},
 };
+use managym::state::card::TextSwap;
 
 #[test]
 fn dramatic_reversal_untaps_your_nonland_permanents_only() {
@@ -864,7 +865,7 @@ fn chandra_ignores_sorcery_timing_but_not_cast_restrictions_and_allows_cleave() 
             let exiled = now(&s, path);
             choose(
                 &mut s,
-                |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Cleaved, .. } if *object == exiled),
+                |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Swapped(TextSwap::Cleave), .. } if *object == exiled),
             );
             assert_eq!(top_spell(&s).spent.mana().len(), 6);
             settle(&mut s);

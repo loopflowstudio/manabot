@@ -3089,7 +3089,7 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   source leaves (CR 702.75a, 406.3).
   [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
-  cleaved casts. `TransformedBack` admits the back face of a transforming
+  cleaved or overloaded casts. `TransformedBack` admits the back face of a transforming
   card. Only `PlayCost::Normal` allows another alternative cost, including
   cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
   A hand-only casting restriction still permits non-hand land plays.
@@ -3204,13 +3204,20 @@ its trigger active — including on stack copies.
   Mutually exclusive replacements for the mana cost:
   `Pay { cost: PaymentCost, condition: Option<Condition> }` (Force of Negation,
   Blasphemous Edict), `Evoke(ManaCost)`, `Sneak(ManaCost)`,
-  `WebSlinging(ManaCost)`, and `Cleave(ManaCost)`. Battlefield statics grant
+  `WebSlinging(ManaCost)`, `Cleave(ManaCost)`, and `Overload(ManaCost)`. The
+  last two also change the spell's text (CR 702.148a, 702.96a): the card
+  authors that text as `inset: {"Cleave" | "Overload": ...}`, and the offer
+  that selects it takes the cost. Battlefield statics grant
   alternative costs to other spells with
   `StaticAbility::SpellsHaveAlternative { predicate, cost }` (for example,
   Amazing Spider-Man granting `AlternativeCost::WebSlinging({G}{W}{U})` to
   colored legendary spells). Once any alternative is chosen — printed, granted,
-  permission (`PlayCost`), `Warp`, `Cleave`, or `Free` — no second alternative
+  permission (`PlayCost`), `Warp`, `Cleave`, `Overload`, or `Free` — no second alternative
   is offered (CR 118.9a).
+- **Mode costs (`Modes.costs`, CR 700.2h).** One additional cost per bullet,
+  paid even on a free cast. Tiered chooses exactly one (CR 702.183); spree is
+  `min: 1` with `up_to` the bullet count (CR 702.172a). A bullet is offered only
+  with a legal target and a payable total.
 - **Additional costs (`additional_costs: Vec<AdditionalCost>`, CR 118.8).**
   Additive costs that apply on top of either the mana cost or a chosen
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional

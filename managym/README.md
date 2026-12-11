@@ -1308,7 +1308,7 @@ layers:
 
 - **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
   replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Sneak`,
-  `WebSlinging`, `Cleave`), plus battlefield grants via
+  `WebSlinging`, `Cleave`, `Overload`), plus battlefield grants via
   `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
   `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
   `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
@@ -1328,13 +1328,13 @@ waiver records `CastAlternative::Free`, still asks kicker (`kicked = true`,
 total `{R}`, CR 118.9d), and never offers a second alternative such as cleave,
 web-slinging, or sneak on spells that have one (CR 118.9a). `CastChoices`
 enforces that exclusivity with one `alternative: Option<CastAlternative>` field
-(`Free`, `Permission`, `Warp`, `Cleave`, `Cost(usize)`), written only through
+(`Free`, `Permission`, `Warp`, `Cost(usize)`, `TextSwap(Cleave | Overload)`), written only through
 `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). `PendingChoice::CastCostChoice`
 advances through `CastChoiceStep::Alternative(usize)` over that list (skipping
-closed, unpayable, and face-bound `Cleave` entries; web-slinging prices ordered
+closed, unpayable, and face-bound `Cleave` and `Overload` entries; web-slinging prices ordered
 first) — accepting any alternative skips all remaining alternatives and moves
 straight to `CastChoiceStep::Additional`, while declining moves to the next
 alternative and then to additional costs over the base mana cost.

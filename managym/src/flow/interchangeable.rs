@@ -682,7 +682,7 @@ impl<'a> ReferenceCensus<'a> {
             conspire: _,
             harmonize,
             additional_cost: _,
-            tiered_mode: _,
+            priced_modes: _,
             hybrid: _,
             spending: _,
             resolving: _,

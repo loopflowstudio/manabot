@@ -3761,6 +3761,41 @@ pub enum AlternativeCost {
     /// than paying its mana cost." A cleaved cast selects the card's
     /// [`InsetSpell::Cleave`] text, which keeps this ability.
     Cleave(ManaCost),
+    /// Overload (CR 702.96a): "You may choose to pay [cost] rather than pay
+    /// this spell's mana cost." An overloaded cast selects the card's
+    /// [`InsetSpell::Overload`] text, with "target" changed to "each".
+    Overload(ManaCost),
+}
+
+/// A keyword whose alternative cost also changes the spell's text (CR 612.1).
+/// The caster chooses it with the text, never at a cost prompt.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum TextSwap {
+    /// CR 702.148a.
+    Cleave,
+    /// CR 702.96a.
+    Overload,
+}
+
+impl TextSwap {
+    /// The keyword as rules text spells it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Cleave => "cleave",
+            Self::Overload => "overload",
+        }
+    }
 }
 
 impl AlternativeCost {
@@ -3789,7 +3824,8 @@ impl AlternativeCost {
             Self::Evoke(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
-            | Self::Cleave(cost) => cost.clone(),
+            | Self::Cleave(cost)
+            | Self::Overload(cost) => cost.clone(),
         }
     }
 
@@ -3838,9 +3874,13 @@ impl AlternativeCost {
         }
     }
 
-    /// Whether this is cleave, chosen by the face cast rather than a prompt.
-    pub fn is_cleave(&self) -> bool {
-        matches!(self, Self::Cleave(_))
+    /// The text change this alternative comes with, and its mana price.
+    pub fn text_swap(&self) -> Option<(TextSwap, &ManaCost)> {
+        match self {
+            Self::Cleave(cost) => Some((TextSwap::Cleave, cost)),
+            Self::Overload(cost) => Some((TextSwap::Overload, cost)),
+            _ => None,
+        }
     }
 
     /// The condition under which this alternative is offered.
@@ -3856,7 +3896,7 @@ impl AlternativeCost {
         match self {
             Self::Sneak(_) => Some(PlayKeyword::Sneak),
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
-            Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) => None,
+            Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
 
@@ -3868,7 +3908,8 @@ impl AlternativeCost {
             Self::Evoke(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
-            | Self::Cleave(cost) => spends(cost),
+            | Self::Cleave(cost)
+            | Self::Overload(cost) => spends(cost),
         }
     }
 }
@@ -3940,8 +3981,9 @@ pub enum SpellProfile {
     Adventure,
     Omen,
     BackFace,
-    /// Cast for its cleave cost, with the bracketed text removed (CR 702.148a).
-    Cleaved,
+    /// Cast for the alternative cost that changes its text (CR 702.96a,
+    /// 702.148a).
+    Swapped(TextSwap),
     /// Cast face down as a morph (CR 702.37c, 708.4).
     FaceDown,
 }
@@ -3959,7 +4001,12 @@ impl serde::Serialize for SpellProfile {
             Self::Front | Self::Adventure => serializer.serialize_bool(*self == Self::Adventure),
             Self::Omen => serializer.serialize_unit_variant("SpellProfile", 2, "Omen"),
             Self::BackFace => serializer.serialize_unit_variant("SpellProfile", 3, "BackFace"),
-            Self::Cleaved => serializer.serialize_unit_variant("SpellProfile", 4, "Cleaved"),
+            Self::Swapped(TextSwap::Cleave) => {
+                serializer.serialize_unit_variant("SpellProfile", 4, "Cleaved")
+            }
+            Self::Swapped(TextSwap::Overload) => {
+                serializer.serialize_unit_variant("SpellProfile", 6, "Overloaded")
+            }
             Self::FaceDown => serializer.serialize_unit_variant("SpellProfile", 5, "FaceDown"),
         }
     }
@@ -3983,6 +4030,9 @@ pub enum InsetSpell {
     /// cost (CR 702.148a). It is the same card: name, cost, types and the
     /// cleave ability itself stay.
     Cleave(Arc<PrintedCharacteristics>),
+    /// The card's text with "target" changed to "each", cast for its overload
+    /// cost (CR 702.96a). The rest of the card stays, as for cleave.
+    Overload(Arc<PrintedCharacteristics>),
 }
 
 impl InsetSpell {
@@ -3991,7 +4041,8 @@ impl InsetSpell {
         match self {
             Self::Adventure(_) => Some(SpellProfile::Adventure),
             Self::Omen(_) => Some(SpellProfile::Omen),
-            Self::Cleave(_) => Some(SpellProfile::Cleaved),
+            Self::Cleave(_) => Some(SpellProfile::Swapped(TextSwap::Cleave)),
+            Self::Overload(_) => Some(SpellProfile::Swapped(TextSwap::Overload)),
             Self::Prepared(_) => None,
         }
     }
@@ -4001,7 +4052,8 @@ impl InsetSpell {
             Self::Adventure(program)
             | Self::Omen(program)
             | Self::Prepared(program)
-            | Self::Cleave(program) => program,
+            | Self::Cleave(program)
+            | Self::Overload(program) => program,
         }
     }
 }
@@ -4226,6 +4278,8 @@ struct DefinitionWire<'a> {
     prepared: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cleave: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    overload: Option<&'a PrintedCharacteristics>,
     name: &'a String,
     mana_cost: &'a Option<ManaCost>,
     types: &'a CardTypes,
@@ -4323,7 +4377,10 @@ impl PrintedCharacteristics {
                 _ => None,
             },
             cleave: self
-                .inset_definition(SpellProfile::Cleaved)
+                .inset_definition(SpellProfile::Swapped(TextSwap::Cleave))
+                .map(Arc::as_ref),
+            overload: self
+                .inset_definition(SpellProfile::Swapped(TextSwap::Overload))
                 .map(Arc::as_ref),
             name: &self.name,
             mana_cost: &self.mana_cost,
@@ -4624,13 +4681,13 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The cleave cost (CR 702.148a), paid rather than the mana cost when
-    /// the cleaved text is cast.
-    pub fn cleave_cost(&self) -> Option<&ManaCost> {
-        self.alternative_costs.iter().find_map(|cost| match cost {
-            AlternativeCost::Cleave(cost) => Some(cost),
-            _ => None,
-        })
+    /// The cost paid rather than the mana cost when the `keyword` text is
+    /// cast (CR 702.96a, 702.148a).
+    pub fn text_swap_cost(&self, keyword: TextSwap) -> Option<&ManaCost> {
+        self.alternative_costs
+            .iter()
+            .filter_map(AlternativeCost::text_swap)
+            .find_map(|(word, cost)| (word == keyword).then_some(cost))
     }
 
     /// The required "waterbend [cost]" additional cost, if printed, with

@@ -1660,6 +1660,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::LeavesTheBattlefield { .. } => "TriggerCondition::LeavesTheBattlefield",
         TriggerCondition::While { .. } => "TriggerCondition::While",
         TriggerCondition::InGraveyard { .. } => "TriggerCondition::InGraveyard",
+        TriggerCondition::InExile { .. } => "TriggerCondition::InExile",
         TriggerCondition::YourAttackingCreatureTriggers => {
             "TriggerCondition::YourAttackingCreatureTriggers"
         }
@@ -1966,6 +1967,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 who: Actor::You,
                 nth: Some(2),
             }),
+        },
+        TriggerCondition::InExile {
+            condition: Box::new(TriggerCondition::YouCastThis),
         },
         TriggerCondition::YourAttackingCreatureTriggers,
         TriggerCondition::NthCounter {
@@ -2307,6 +2311,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "sozins_comet_foretells_face_down_and_casts_on_a_later_turn",
         ),
+        StaticAbility::Suspend { .. } => witnessed(
+            "StaticAbility::Suspend",
+            Seen::Actions("suspending is offered from hand; then time counters on the exiled card"),
+            "Living End",
+            "tsp",
+            "suspend_exiles_the_card_face_up_without_using_the_stack",
+        ),
+        StaticAbility::Morph(_) => witnessed(
+            "StaticAbility::Morph",
+            Seen::Actions("a face-down cast is its own offer; then the turn-up action"),
+            "Grim Haruspex",
+            "ktk",
+            "morph_is_castable_face_down_without_the_printed_colors",
+        ),
         StaticAbility::Vanishing(_) => witnessed(
             "StaticAbility::Vanishing",
             Seen::Fact(FactKind::Counter),
@@ -2564,6 +2582,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "vow",
             "lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile",
         ),
+        AlternativeCost::Overload(_) => witnessed(
+            "AlternativeCost::Overload",
+            Seen::Actions("an overloaded cast is its own offer with the changed spell profile"),
+            "Cyclonic Rift",
+            "rtr",
+            "cyclonic_rift_overload_is_castable_with_no_legal_target",
+        ),
     }
 }
 
@@ -2615,6 +2640,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
+        StaticAbility::Suspend {
+            time: 3,
+            cost: ManaCost::parse("{2}"),
+        },
+        StaticAbility::Morph(ManaCost::parse("{B}")),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
@@ -2753,6 +2783,7 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
         AlternativeCost::pay_mana(ManaCost::parse("{B}"), Condition::Always),
         AlternativeCost::WebSlinging(ManaCost::parse("{W}")),
         AlternativeCost::Cleave(ManaCost::parse("{X}{R}{W}")),
+        AlternativeCost::Overload(ManaCost::parse("{6}{U}")),
     ]
 }
 
@@ -3834,10 +3865,19 @@ fn card_definition(name: &str) -> ObjectDefinition {
 
 /// The source of `fn name(` through the next top-level `fn` in `source`.
 fn function_body<'a>(source: &'a str, name: &str) -> Option<&'a str> {
-    let start = source.find(&format!("\nfn {name}("))? + 1;
-    let end = source[start..]
-        .find("\nfn ")
-        .map_or(source.len(), |offset| start + offset);
+    let signature = format!("fn {name}(");
+    if let Some(at) = source.find(&format!("\n{signature}")) {
+        let start = at + 1;
+        let end = source[start..]
+            .find("\nfn ")
+            .map_or(source.len(), |offset| start + offset);
+        return Some(&source[start..end]);
+    }
+    // A test inside a top-level module shares that module's card constants
+    // and setup helpers, so the module is its body.
+    let test = source.find(&format!("\n    {signature}"))?;
+    let start = source[..test].rfind("\nmod ")? + 1;
+    let end = start + source[start..].find("\n}\n")?;
     Some(&source[start..end])
 }
 
@@ -4012,9 +4052,11 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         printed
             .statics
             .retain(|ability| granted_cost(ability).is_none_or(|cost| differs(cost)));
-        // A cleaved spell keeps its cleave ability (CR 702.148a).
-        if let Some(InsetSpell::Cleave(cleaved)) = printed.inset.as_mut() {
-            Arc::make_mut(cleaved).alternative_costs.retain(differs);
+        // The changed text keeps its keyword ability (CR 702.96a, 702.148a).
+        if let Some(InsetSpell::Cleave(swapped) | InsetSpell::Overload(swapped)) =
+            printed.inset.as_mut()
+        {
+            Arc::make_mut(swapped).alternative_costs.retain(differs);
         }
         let without = tokens_of(&stripped);
         assert_ne!(tokens, without, "{}", row.card);

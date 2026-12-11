@@ -290,7 +290,7 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
         };
         check_face(def, face, printing, &mut failures);
         if let Some(inset) = &def.inset {
-            if !matches!(inset, InsetSpell::Cleave(_)) {
+            if !matches!(inset, InsetSpell::Cleave(_) | InsetSpell::Overload(_)) {
                 let spell = inset.characteristics();
                 let face = faces.get(1).filter(|face| face.name == spell.name);
                 check_face(spell, face, printing, &mut failures);

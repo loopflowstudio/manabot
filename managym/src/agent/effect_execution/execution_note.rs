@@ -37,6 +37,7 @@ use crate::{
 
 use super::ManaSpent;
 use crate::cards::content_pack::default_content_pack;
+use crate::state::card::TextSwap;
 
 pub(super) trait ExecutionNote {
     fn note(&self) -> String;
@@ -229,7 +230,8 @@ impl ExecutionNote for SpellProfile {
             SpellProfile::Adventure => "adventure",
             SpellProfile::Omen => "omen",
             SpellProfile::BackFace => "back face",
-            SpellProfile::Cleaved => "cleaved",
+            SpellProfile::Swapped(TextSwap::Cleave) => "cleaved",
+            SpellProfile::Swapped(TextSwap::Overload) => "overloaded",
             SpellProfile::FaceDown => "face down",
         }
         .into()
@@ -374,7 +376,7 @@ impl ExecutionNote for CastChoices {
             conspire,
             harmonize,
             additional_cost,
-            tiered_mode,
+            priced_modes,
             hybrid,
             spending,
             resolving,
@@ -404,7 +406,9 @@ impl ExecutionNote for CastChoices {
             Some(CastAlternative::Free) => facts.push("without paying its mana cost".into()),
             Some(CastAlternative::Permission) => facts.push("for the permission's cost".into()),
             Some(CastAlternative::Warp) => facts.push("for its warp cost".into()),
-            Some(CastAlternative::Cleave) => facts.push("for its cleave cost".into()),
+            Some(CastAlternative::TextSwap(keyword)) => {
+                facts.push(format!("for its {} cost", keyword.word()));
+            }
             Some(CastAlternative::FaceDown) => facts.push("face down".into()),
             Some(CastAlternative::Mana(mana)) => {
                 facts.push(format!("for {}", cost_description(&mana.cost())));
@@ -431,8 +435,8 @@ impl ExecutionNote for CastChoices {
         if let Some(index) = additional_cost {
             facts.push(format!("additional cost option {}", index + 1));
         }
-        if let Some(mode) = tiered_mode {
-            facts.push(format!("tier {}", mode + 1));
+        for mode in (0..8).filter(|mode| priced_modes & (1 << mode) != 0) {
+            facts.push(format!("paid mode {}", mode + 1));
         }
         if let Some(hybrid) = hybrid {
             let mana = ManaCost {

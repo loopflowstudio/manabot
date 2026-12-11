@@ -362,6 +362,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                     format!("have web-slinging {}", cost_description(cost))
                 }
                 AlternativeCost::Cleave(cost) => format!("have cleave {}", cost_description(cost)),
+                AlternativeCost::Overload(cost) => {
+                    format!("have overload {}", cost_description(cost))
+                }
             }
         ),
         StaticAbility::SpellsHaveConspire { predicate } => format!(
