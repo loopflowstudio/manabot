@@ -1520,6 +1520,67 @@ fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
 }
 
 #[test]
+fn trigger_order_beyond_256_relations_encodes_under_default_limits() {
+    use crate::agent::{
+        observation::Observation,
+        observation_encoder::{relation_count, ObservationEncodeError, ObservationEncoderConfig},
+        observation_limits::ObservationLimits,
+        observation_rows::InputRows,
+    };
+
+    // Every default-admissible trigger ordering also fits the relations table.
+    let defaults = ObservationLimits::default();
+    assert!(defaults.relations > defaults.actions);
+
+    let (mut game, source, ..) = fixture();
+    assert!(game.flush_triggers().is_none());
+    game.state.pending_triggers = (0..512)
+        .map(|id| trigger(source, vec![Effect::gain_life(1)], id))
+        .collect();
+    let space = game.flush_triggers().unwrap();
+    game.set_unfolded_action_space(Some(space));
+    let mut observation = Observation::new(&game, std::iter::empty());
+    assert_eq!(observation.action_space.actions.len(), 512);
+    // 512 triggers, their placement frame and the fixture's two stack spells.
+    let count = |obs: &Observation| {
+        let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
+        relation_count(&obs.continuation, permanents)
+    };
+    assert_eq!(count(&observation), 515);
+    let rows = InputRows::read(&observation, &Default::default()).unwrap();
+    assert_eq!(rows.count("relations"), 515);
+
+    let mut tight = ObservationEncoderConfig::default();
+    tight.layout.limits.relations = 256;
+    assert!(matches!(
+        InputRows::read(&observation, &tight),
+        Err(ObservationEncodeError::Capacity {
+            field: "continuation relations",
+            capacity: 256,
+            actual: 515,
+        })
+    ));
+
+    // Turn-history pairs share the table with pending work and are counted with it.
+    let permanent = &mut observation.agent_permanents[0];
+    permanent.damaged_permanents = vec![permanent.id];
+    permanent.crewed_vehicles = vec![permanent.id];
+    permanent.chosen_permanents = vec![permanent.id];
+    assert_eq!(count(&observation), 518);
+    let rows = InputRows::read(&observation, &Default::default()).unwrap();
+    assert_eq!(rows.count("relations"), 518);
+    tight.layout.limits.relations = 517;
+    assert!(matches!(
+        InputRows::read(&observation, &tight),
+        Err(ObservationEncodeError::Capacity {
+            field: "turn history relations",
+            capacity: 517,
+            actual: 518,
+        })
+    ));
+}
+
+#[test]
 fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     use crate::agent::{observation::Observation, observation_rows::InputRows};
     use crate::scene::{project, tests::check_trigger_causes};

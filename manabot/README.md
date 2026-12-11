@@ -1083,8 +1083,10 @@ Context fields print in full initially and thereafter when they change.
 ## Policy action capacity
 
 `ObservationConfig.max_actions` bounds the legal offers encoded for one
-decision. `evaluate_observation` widens that capacity when scoring every
-offer. [Observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)
+decision, and `max_relations` bounds the continuation and turn-history relation
+rows. Live serving
+widens both to the complete offer.
+[Observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)
 
 Observation overflow raises `managym.ObservationCapacity` by default. The TLA pilot explicitly uses
 `ObservationConfig(max_actions=64, action_overflow="first-legal")` to keep the

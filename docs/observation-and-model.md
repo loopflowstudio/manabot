@@ -498,7 +498,7 @@ can use an expanded card set on a later revision.
 | A token or record name the runtime emits was renamed, folded or removed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
 | A column was appended to an input array | Loads. The model reads the columns it was trained on; the rest are dropped before it sees the array. |
 | A column it reads was removed, renamed or moved | Refused, naming the column. |
-| A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Loads and runs under the run's limits. Omitted relation or effect limits in an older checkpoint take the runtime defaults (256/128/4096/2048); nothing in the file is rewritten. |
+| A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Loads and runs under the run's limits. Omitted relation or effect limits in an older checkpoint take the runtime defaults (1024/128/4096/2048); nothing in the file is rewritten. |
 | An object stride (`cards_per_player`, `permanents_per_player`, `stack_objects`), `max_focus_objects`, or decision-memory table presence changed | Refused, naming the buffer. |
 | A column's kind was corrected, or the rule from kind to reading changed | Loads and computes what it did. The model reads each column by the reading the checkpoint recorded (`input_readings`), never by the running rule. |
 | A category gained values | Loads at its recorded width (`one_hot:14`). A value above the recorded size lights the "above" flag; every value it trained on reads as before. |
@@ -828,7 +828,7 @@ They can be gathered with live rows using the same layout.
 | `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 19, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
-| `relations` | 256 × 53 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
+| `relations` | 1024 × 53 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
@@ -861,9 +861,9 @@ every active field explicitly (including `max_facts`, `max_stack_objects`,
 `max_relations`, `max_effects`, `max_effect_details`, `max_effect_members`,
 `action_overflow`, `mana_payment`, `mana_floats`, and the decision-memory
 fields). To keep existing checkpoint receipts stable, `architecture_identity`
-projects out historical default omissions (including `max_stack_objects=32` and
-`max_relations=256`, `max_effects=128`, `max_effect_details=4096`,
-`max_effect_members=2048`), while `max_facts` remains part of
+excludes `max_relations`, `max_effects`, `max_effect_details`, and
+`max_effect_members` (at any value) and projects out historical default
+omissions (including `max_stack_objects=32`), while `max_facts` remains part of
 `architecture_identity`. Continuation resume compares saved observation headers
 semantically through `ObservationConfig.from_checkpoint`, so older saves that
 omitted default fields still resume cleanly.
@@ -876,8 +876,14 @@ belief models. A saved checkpoint may read a prefix of the columns. A live
 batch supplies the full runtime widths. [Checkpoint binding rules](#what-a-checkpoint-is-bound-to)
 
 Preparation, bucketing and decision-memory capture use the producing batch's
-row limits. Empty selections retain their producer layout and overflow mode through capture. When a decision has more offers than the supplied action capacity,
-`evaluate_observation` widens it to score every legal offer.
+row limits. Empty selections retain their producer layout and overflow mode
+through capture. Live serving (`managym.policy.encode_policy_observations`, used by
+`evaluate_observation`, Academy, and search) encodes the complete offer — every
+legal action and the continuation relations those actions join — widening
+`actions` and `relations` when a decision exceeds the checkpoint's layout while
+keeping object strides and all other row limits strict. Search rollouts reach
+decisions the root has not, in one fixed layout, so they read at least the
+default `actions` and `relations`.
 
 For self-play warm starts, kickstart teachers, shared vector evaluation,
 scalar evaluation games and `manabot sim`, checkpoints must also agree on policy history, decision-memory table presence,
