@@ -7455,3 +7455,109 @@ fn sonic_shrieker_redirected_damage_makes_nobody_discard() {
     assert_eq!(marked_damage(&s, tortoise), 2);
     assert_eq!(hand(&s, 1).len(), held);
 }
+
+fn time_counters(s: &Scenario, card: ObjectId) -> i32 {
+    s.game()
+        .state
+        .object_counters
+        .get(&now(s, card))
+        .map_or(0, |counters| counters.get(CounterKind::Time))
+}
+
+/// Taigam on the battlefield, one spell cast, then `second` cast and the
+/// flurry trigger resolved, leaving the copy on the stack.
+fn taigam_flurry(second: &str) -> (Scenario, ObjectId) {
+    let mut s = five_color_setup(&[
+        "Taigam, Master Opportunist",
+        "Llanowar Elves",
+        second,
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Taigam, Master Opportunist");
+    let first = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    let card = force_new_card_in_hand(&mut s, 0, second);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, first);
+    settle(&mut s);
+    cast_card(&mut s, card);
+    (s, card)
+}
+
+/// Pass, taking the first other choice, until a resolution cast window is
+/// offered or `card` has `counters` time counters.
+fn advance_suspend(s: &mut Scenario, card: ObjectId, counters: i32) {
+    for _ in 0..200 {
+        let offered = s.game().state.suspended_decision.is_some()
+            && offer_labels(s).iter().any(|label| label.contains("Cast"));
+        if offered
+            || (time_counters(s, card) == counters && s.game().state.stack_objects.is_empty())
+        {
+            return;
+        }
+        let pass = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }));
+        s.step_action(pass.unwrap_or(0));
+    }
+    panic!("suspend did not advance: {:?}", s.action_space());
+}
+
+fn set_time_counters(s: &mut Scenario, card: ObjectId, count: i32) {
+    let card = now(s, card);
+    let counters = s.game_mut().state.object_counters.get_mut(&card).unwrap();
+    counters.change(CounterKind::Time, count - counters.get(CounterKind::Time));
+}
+
+/// Taigam rulings: the copy of a permanent spell becomes a token; the
+/// original is exiled with four time counters and ticks down each upkeep;
+/// the free cast gives a creature haste.
+#[test]
+fn taigam_master_opportunist_copies_suspends_and_recasts_with_haste() {
+    let (mut s, card) = taigam_flurry("Gray Ogre");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(time_counters(&s, card), 4);
+    let ogres = |s: &Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|permanent| s.game().state[permanent.object].name == "Gray Ogre")
+            .map(|permanent| permanent.object)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ogres(&s).len(), 1, "the copy resolves as a token");
+
+    advance_suspend(&mut s, card, 3);
+    assert_eq!(time_counters(&s, card), 3);
+    assert_eq!(s.game().state.turn.active_player, PlayerId(0));
+
+    set_time_counters(&mut s, card, 1);
+    advance_suspend(&mut s, card, -1);
+    let spell = now(&s, card);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == spell),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let permanent = permanent_of(&s, card).unwrap();
+    assert!(keywords(&s, permanent).has(Keyword::Haste));
+}
+
+/// Taigam rulings: declining leaves the card in exile with no time counters,
+/// no longer suspended, so no later upkeep offers it again.
+#[test]
+fn taigam_declined_suspend_cast_stays_exiled() {
+    let (mut s, card) = taigam_flurry("Gray Ogre");
+    settle(&mut s);
+    set_time_counters(&mut s, card, 1);
+    advance_suspend(&mut s, card, -1);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(time_counters(&s, card), 0);
+}

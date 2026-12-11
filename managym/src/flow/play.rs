@@ -370,6 +370,7 @@ impl CastOffer {
         Some(CastChoices {
             spending: self.spending,
             resolving: true,
+            window_keyword: self.keyword,
             leave_stack: if self.leave_stack == LeaveStack::ExileInsteadOfGraveyard
                 && !spell.types.is_instant_or_sorcery()
             {
@@ -2740,6 +2741,9 @@ impl Game {
     /// The keyword a cast is recorded with (`cast_with`): its alternative
     /// cost's keyword, Warp, or the play permission's keyword.
     pub(crate) fn cast_keyword(&self, object: ObjectId, cast: CastChoices) -> Option<PlayKeyword> {
+        if cast.window_keyword.is_some() {
+            return cast.window_keyword;
+        }
         match cast.alternative {
             Some(CastAlternative::Cost(_)) => self
                 .chosen_alternative(object, cast)

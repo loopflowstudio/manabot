@@ -922,6 +922,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             spending: Some(ManaSpending::AnyType),
             resolving: true,
             origin: None,
+            window_keyword: Some(crate::state::permission::PlayKeyword::Suspend),
         },
     );
     register_rules(

@@ -4205,6 +4205,10 @@ pub struct CastWindow {
     /// "Up to N spells": the most casts offered. Unset, `any_number` decides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_casts: Option<u8>,
+    /// The keyword a spell cast this way is recorded with ("if you cast a
+    /// creature spell this way", CR 702.62a).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyword: Option<crate::permission::PlayKeyword>,
 }
 
 impl CastWindow {
@@ -4221,6 +4225,7 @@ impl CastWindow {
             spending: None,
             play_lands: false,
             max_casts: None,
+            keyword: None,
         }
     }
 

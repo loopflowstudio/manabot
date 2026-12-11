@@ -2508,6 +2508,16 @@ impl Game {
             (ObjectSelector::Union(members), _) => {
                 select_union(members, |member| self.continuous_affected(member, frame))
             }
+            // "Exile it ... it gains suspend": the card just exiled.
+            (ObjectSelector::Moved, _) => self
+                .select(what, frame)
+                .into_iter()
+                .filter(|&object| {
+                    self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+                        || self.lookup_current_permanent(object).is_ok()
+                })
+                .map(Affected::Object)
+                .collect(),
             _ => match frame.slots(what) {
                 // A continuous effect may name a graveyard card (embalm).
                 Some(slots) => slots
@@ -3156,6 +3166,16 @@ impl Game {
             } => {
                 let permanents = self.selected_permanents(from, frame);
                 let mut remaining = self.effect_value(count, frame);
+                // A card in exile keeps counters too (CR 122.1, 702.62a).
+                if permanents.is_empty() && !self.state.object_counters.is_empty() {
+                    if let Some(kind) = *chosen {
+                        for object in self.select(from, frame) {
+                            frame.counters_removed +=
+                                self.remove_exiled_counters(object, kind, remaining);
+                        }
+                        return None;
+                    }
+                }
                 if let Some(kind) = *chosen {
                     for &id in &permanents {
                         let present = |game: &Self| {
@@ -5901,6 +5921,7 @@ impl Game {
             leftover,
             spending: window.spending,
             play_lands: window.play_lands,
+            keyword: window.keyword,
         };
         if self.resolution_window_open(player, &offer) {
             return Some(Decision::CastDuringResolution {

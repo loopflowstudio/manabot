@@ -350,6 +350,9 @@ macro_rules! for_each_keyword {
             /// CR 702.90 — Damage this deals to a creature is dealt as
             /// `-1/-1` counters, and to a player as poison counters.
             Infect => infect,
+            /// CR 702.62a — Exiled with time counters, its owner removes one
+            /// each upkeep and may cast it free once the last is gone.
+            Suspend => suspend,
         }
     };
 }

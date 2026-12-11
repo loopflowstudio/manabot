@@ -152,6 +152,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Wither
         | Keyword::Decayed
         | Keyword::Infect
+        | Keyword::Suspend
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -495,6 +496,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::WhileAffectedHasCounter(_) => 9.0,
         EffectDuration::EndOfCombat => 10.0,
         EffectDuration::YourNextUntapStep => 11.0,
+        EffectDuration::WhileYouControlAffected => 12.0,
     }
 }
 

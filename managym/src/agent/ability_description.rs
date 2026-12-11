@@ -4260,6 +4260,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         }
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
         EffectDuration::EndOfCombat => " until end of combat",
+        EffectDuration::WhileYouControlAffected => " until you lose control of it",
     }
 }
 
@@ -5025,6 +5026,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Escape => "escape",
         PlayKeyword::Warp => "warp",
         PlayKeyword::Evoke => "evoke",
+        PlayKeyword::Suspend => "suspend",
         PlayKeyword::Harmonize => "harmonize",
         PlayKeyword::BeamMeUp => "beam me up",
     }

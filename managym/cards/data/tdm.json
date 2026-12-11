@@ -6236,6 +6236,40 @@
     "text_box": "Distribute two +1/+1 counters among one or two target creatures you control. Creatures you control with counters on them gain vigilance and trample until end of turn.\nHarmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
   },
   {
+    "key": "tdm.taigam_master_opportunist",
+    "scryfall_id": "0ea8c278-781d-4c9c-9f1c-99d799384a29",
+    "name": "Taigam, Master Opportunist",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {"effect": "CopySpell", "what": "Triggering", "targets": "Keep"},
+            {
+              "effect": "Move",
+              "what": "Triggering",
+              "to": "Exile",
+              "with_counter": {"kind": "time", "count": 4}
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Moved",
+              "modification": {"AddKeywords": ["suspend"]},
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flurry — Whenever you cast your second spell each turn, copy it, then exile the spell you cast with four time counters on it. If it doesn't have suspend, it gains suspend."
+  },
+  {
     "key": "tdm.teeming_dragonstorm",
     "scryfall_id": "f717301c-1ae8-44b4-b6e5-d3bdf052f5da",
     "name": "Teeming Dragonstorm",

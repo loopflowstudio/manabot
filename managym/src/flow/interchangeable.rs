@@ -687,6 +687,7 @@ impl<'a> ReferenceCensus<'a> {
             spending: _,
             resolving: _,
             origin: _,
+            window_keyword: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
@@ -2086,6 +2087,7 @@ impl<'a> ReferenceCensus<'a> {
                         leftover,
                         spending: _,
                         play_lands: _,
+                        keyword: _,
                     },
                 spends,
             } => {

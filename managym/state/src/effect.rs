@@ -936,6 +936,9 @@ pub enum EffectDuration {
     /// "Until end of combat": ends as the end of combat step ends, or in the
     /// cleanup step if combat never ended (CR 511.3, 514.2).
     EndOfCombat,
+    /// "Until you lose control of [it]" (CR 702.62a): ends once someone other
+    /// than the record controller controls the affected permanent.
+    WhileYouControlAffected,
 }
 
 impl EffectDuration {
@@ -945,7 +948,8 @@ impl EffectDuration {
             Self::WhileYouControlSource
             | Self::WhileSourceOnBattlefield
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
-            Self::EndOfTurn
+            Self::WhileYouControlAffected
+            | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite
             | Self::UntilYourNextTurn

@@ -887,6 +887,9 @@ pub struct CastOffer {
     /// Offered land cards may be played, not cast (CR 305.2).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub play_lands: bool,
+    /// The keyword each spell cast this way is recorded with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyword: Option<crate::state::permission::PlayKeyword>,
 }
 
 /// Where a [`CastOffer`]'s candidates come from.
@@ -943,6 +946,7 @@ impl CastOffer {
             leftover: Leftover::Stay,
             spending: None,
             play_lands: false,
+            keyword: None,
         }
     }
 }
