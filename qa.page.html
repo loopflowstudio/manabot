@@ -1,0 +1,10 @@
+<h1>QA: hosted Scene default and v0.3.4</h1>
+<h2>Works (rechecked 2026-12-11)</h2>
+<ul><li>Production index.json SHA-256 38620330…6756 equals the staged bytes. Staging returns 404.</li>
+<li>Checkpoint blob: 200, 76,535,328 bytes, immutable cache header.</li>
+<li>Earlier passes (verification.md): cold-cache play on checkout MLX and Torch CPU, PyPI 0.3.3 raw play, hosted search, native search-64. All completed 16 human commands with zero errors.</li>
+<li>release/check.py validates v0.3.4. Public API matches. NOTES.md mirrors RELEASE_NOTES.md.</li></ul>
+<h2>Not reached</h2>
+<ul><li>Release PR, CI, v0.3.4 tag, PyPI and GitHub Release. These are outward-facing and irreversible, so they stay with the Graph's publish step. No v0.3.4 tag exists locally or on origin.</li></ul>
+<h2>Still rough</h2>
+<ul><li>Installed 0.3.0–0.3.2 fail the first game after the 73 MiB download, then fall back to Heuristic. This is documented in the notes.</li></ul>
