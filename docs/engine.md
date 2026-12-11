@@ -2308,10 +2308,8 @@ wrapper, and counted follow-ups read `CardsThisWay` (catalog checks reject
 ```jsonc
 // Dragon Mage: each player discards their hand in one simultaneous event,
 // then draws seven cards.
-[
-  {"effect": "DiscardHand", "who": "EachPlayer"},
-  {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
-]
+{"effect": "DiscardHand", "who": "EachPlayer"}
+{"effect": "DrawCards", "who": "EachPlayer", "count": 7}
 ```
 
 When `Effect::Move` puts an object onto the battlefield under a specific
