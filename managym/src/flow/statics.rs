@@ -2947,7 +2947,7 @@ impl Game {
                     None => self
                         .state
                         .spell_entry(object)
-                        .and_then(|entry| entry.cast_from)
+                        .and_then(|entry| entry.cast_origin())
                         .is_some_and(|from| {
                             self.cast_from_matches(object, controller, from, *zone, *owner)
                         }),
@@ -3173,11 +3173,11 @@ impl Game {
         &self,
         object: ObjectId,
         controller: PlayerId,
-        from: ZoneType,
+        from: Option<ZoneType>,
         required: Option<ZoneType>,
         owner: Option<crate::state::ability::Actor>,
     ) -> bool {
-        required.is_none_or(|zone| zone == from)
+        required.is_none_or(|zone| Some(zone) == from)
             && owner
                 .is_none_or(|who| who.includes(controller, self.state.entry_object(object).owner))
     }

@@ -4720,7 +4720,7 @@ impl Game {
     ) -> bool {
         match condition {
             Some(crate::state::ability::Condition::CastFrom { zone, owner }) => {
-                entry.cast_from.is_some_and(|from| {
+                entry.spell.as_ref().and_then(|spell| spell.cast_origin()).is_some_and(|from| {
                     self.cast_from_matches(object, controller, from, *zone, *owner)
                 })
             }

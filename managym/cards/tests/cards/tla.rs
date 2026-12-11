@@ -3131,7 +3131,7 @@ fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneTyp
     );
     cast_card(&mut s, solstice);
     spend_colorless(&mut s);
-    assert_eq!(top_spell(&s).cast_from, origin);
+    assert_eq!(top_spell(&s).cast_from, Some(origin));
     let resolving = top_spell(&s).object;
     assert_eq!(s.game().state.stack_objects.len(), 1);
 
@@ -15242,7 +15242,7 @@ fn planetarium_kicked_lesson_on_opponents_turn() {
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Library);
+    assert_eq!(spell.cast_from, Some(ZoneType::Library));
     assert!(spell.kicked);
 }
 
@@ -21494,7 +21494,7 @@ fn gran_gran_does_not_count_the_lesson_being_cast_from_the_graveyard() {
                 |a| matches!(a, Action::CastSpell { object, .. } if *object == lesson),
             );
             assert!(!s.game().state.turn.casts.this_turn[0].is_empty());
-            assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
         }
     }
 }
@@ -22172,7 +22172,7 @@ fn oracle_foretell_with_priority_is_immediate_and_later_casts_follow_card_timing
     );
     cast_card(&mut s, instant);
     target_opponent(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).spent.mana().len(), 1);
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::Main);

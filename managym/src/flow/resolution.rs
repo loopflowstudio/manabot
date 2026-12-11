@@ -6654,7 +6654,7 @@ impl Game {
             Target::StackSpell(object) => self.spell_on_stack(object).is_some_and(|spell| {
                 // Copies are not cast (CR 707.10). A hand belongs to the card's owner (CR 400.3).
                 let cast_from_owners_hand =
-                    spell.cast_from == ZoneType::Hand && self.state.card_of(object).is_some();
+                    spell.cast_from == Some(ZoneType::Hand) && self.state.card_of(object).is_some();
                 spec.targets_permanent.as_deref().is_none_or(|clause| {
                     self.with_layer_board(|board| {
                         spell.targets.iter().any(|target| match *target {

@@ -371,7 +371,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
     let mut spell = SpellOnStack {
         profile: Default::default(),
         leave_stack: managym::state::permission::LeaveStack::Normal,
-        cast_from: managym::state::zone::ZoneType::Hand,
+        cast_from: Some(managym::state::zone::ZoneType::Hand),
         from_prepared: false,
         id: PublicId(101),
         object: make_game(23).state.zones.latest().nth(3).unwrap(),

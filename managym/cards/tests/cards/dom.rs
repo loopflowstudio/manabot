@@ -295,7 +295,7 @@ fn muldrotha_allows_an_alternative_cost_and_can_be_sacrificed_to_the_spell() {
     select_card(&mut s, source);
     assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.cast_from, Some(ZoneType::Graveyard));
     assert_eq!(spell.spent.total(), 1);
     settle(&mut s);
     assert!(permanent_of(&s, arbiter).is_some());

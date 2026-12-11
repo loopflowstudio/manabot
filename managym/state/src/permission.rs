@@ -156,7 +156,6 @@ impl StaticPlay {
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
     Clone,
-    Copy,
     Debug,
     PartialEq,
     Eq,
@@ -188,6 +187,22 @@ pub enum PlayScope {
         counter: CounterKind,
         owner: Actor,
     },
+    /// A card the permitted player owns that is outside the game (CR 400.11):
+    /// in this engine, one still in their sideboard.
+    OutsideGame,
+    /// One permission over several places, so that it has one usage limit:
+    /// "from outside the game or from your graveyard" (CR 601.3).
+    AnyOf(Vec<PlayScope>),
+}
+
+impl PlayScope {
+    /// The single places this scope names, none of them `AnyOf`.
+    pub fn places(&self) -> &[PlayScope] {
+        match self {
+            Self::AnyOf(places) => places,
+            place => std::slice::from_ref(place),
+        }
+    }
 }
 
 #[derive(

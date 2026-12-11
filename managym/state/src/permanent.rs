@@ -373,6 +373,13 @@ pub struct SpellEntry {
 
 impl SpellEntry {
     /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
+    /// The origin of the card spell that became this permanent: `None` when
+    /// nothing was cast, `Some(None)` when it was cast from outside the game
+    /// (CR 400.11), which is no zone.
+    pub fn cast_origin(&self) -> Option<Option<crate::zone::ZoneType>> {
+        (self.payment.is_some() || self.cast_from.is_some()).then_some(self.cast_from)
+    }
+
     pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
         self.cast_keyword == Some(keyword)
     }

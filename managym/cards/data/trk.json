@@ -7896,6 +7896,37 @@
     "text_box": "When The Duras Sisters die, create a 2/1 red Klingon Warrior creature token with haste."
   },
   {
+    "key": "trk.the_holodeck",
+    "scryfall_id": "57e830f5-564d-4899-87c0-74192c561fc8",
+    "name": "The Holodeck",
+    "mana_cost": "{7}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"AnyOf": ["OutsideGame", {"scope": "Zone", "zone": "Graveyard", "owner": "You"}]},
+        "who": "You",
+        "limit": "OnceEachTurn",
+        "terms": {
+          "predicate": {
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          },
+          "play_lands": true,
+          "own_turn_only": true
+        }
+      }
+    ],
+    "text_box": "Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard."
+  },
+  {
     "key": "trk.the_measure_of_a_man",
     "scryfall_id": "e9e6b01d-7eb5-4632-9d51-0012b58006da",
     "name": "The Measure of a Man",

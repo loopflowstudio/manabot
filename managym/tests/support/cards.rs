@@ -1185,7 +1185,7 @@ pub fn flashback_cast_and_departure(name: &str, price: &str, mana_value: u8) {
     s.force_permanent_on_battlefield(0, "Archmage of Runes");
     cast_card(&mut s, card);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.cast_from, Some(ZoneType::Graveyard));
     assert_eq!(spell.leave_stack, LeaveStack::Exile);
     assert_eq!(spell.spent.amounts(), Mana::parse(price).mana);
     assert_eq!(
@@ -1241,7 +1241,7 @@ pub fn flashback_after_mill(instant: &str, sorcery: &str) {
     assert_eq!(zone_of(&first_sorcery, top[1]), Some(ZoneType::Exile));
     cast_card(&mut s, top[0]);
     spend_colorless(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
     assert!(!can_cast(&s, top[1]), "sorcery still needs an empty stack");
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));

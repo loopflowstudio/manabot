@@ -6808,3 +6808,142 @@ fn borg_cubes_second_entry_trigger_assimilates_what_the_first_exiled() {
     assert_eq!(permanent(&s, borg).controller, PlayerId(0));
     assert_eq!(plus_ones(&s, borg), 1);
 }
+
+/// The Holodeck under player 0, with `outside` as their sideboard.
+fn holodeck(outside: &[&str], deck: &[&str]) -> Scenario {
+    let mut main: std::collections::BTreeMap<String, usize> = ["Forest", "Island"]
+        .into_iter()
+        .map(|name| (name.into(), 20))
+        .collect();
+    main.insert("The Holodeck".into(), 4);
+    for name in deck {
+        main.insert((*name).into(), 4);
+    }
+    let sideboard = outside.iter().map(|name| ((*name).into(), 1)).collect();
+    let mut s = Scenario::with_sideboards(main.clone(), main, sideboard, Default::default(), 163);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(0, "The Holodeck");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s
+}
+
+fn outside(s: &Scenario, name: &str) -> ObjectId {
+    let state = &s.game().state;
+    state.players[0]
+        .sideboard
+        .iter()
+        .map(|&card| state.object_of(card))
+        .find(|&object| state[object].name == name)
+        .unwrap_or_else(|| panic!("no sideboard {name}"))
+}
+
+#[test]
+fn holodeck_plays_a_permanent_from_outside_once_across_both_places() {
+    let mut s = holodeck(&["Llanowar Elves", "Counterspell"], &["Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bears = outside(&s, "Llanowar Elves");
+    let counterspell = outside(&s, "Counterspell");
+    assert!(castable(&mut s, bears));
+    assert!(can_cast(&s, ogre));
+    // Only permanent cards.
+    assert!(!can_cast(&s, counterspell));
+
+    cast_card(&mut s, bears);
+    assert_eq!(crate::support::inspect::top_spell(&s).cast_from, None);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+    // The graveyard shares the one use.
+    assert!(!castable(&mut s, ogre));
+
+    // A card that left again is no longer outside the game.
+    let bears = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+    let object = card_of(&s, bears);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+
+    // Their turn gives nothing; your next turn gives a new use.
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!castable(&mut s, ogre));
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "20GGGGRRRR");
+    assert!(castable(&mut s, ogre));
+}
+
+#[test]
+fn holodeck_use_from_the_graveyard_spends_the_outside_one() {
+    let mut s = holodeck(&["Llanowar Elves"], &["Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bears = outside(&s, "Llanowar Elves");
+    assert!(castable(&mut s, ogre));
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert!(!castable(&mut s, bears));
+}
+
+#[test]
+fn holodeck_lands_use_the_land_play() {
+    let mut s = holodeck(&["Mountain"], &[]);
+    let mountain = outside(&s, "Mountain");
+    assert!(can_play_land(&s, mountain));
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == mountain))
+        .unwrap();
+    s.step_action(index);
+    assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
+    let forest = move_to_hand(&mut s, "Forest");
+    assert!(!can_play_land(&s, forest));
+}
+
+#[test]
+fn holodeck_gives_a_flash_permanent_no_use_on_their_turn() {
+    let mut s = holodeck(&["Dawn's Light Archer"], &[]);
+    let viper = outside(&s, "Dawn's Light Archer");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "GGGG");
+    assert!(castable(&mut s, viper));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "GGGG");
+    s.pass_priority();
+    assert!(!castable(&mut s, viper));
+}
+
+#[test]
+fn holodeck_shows_the_opponent_a_sideboard_card_only_once_it_is_played() {
+    let mut s = holodeck(&["Llanowar Elves"], &[]);
+    let bears = outside(&s, "Llanowar Elves");
+    let seen = |s: &Scenario| {
+        Observation::for_player(s.game(), PlayerId(1))
+            .to_json()
+            .contains("Llanowar Elves")
+    };
+    assert!(!seen(&s));
+    assert!(castable(&mut s, bears));
+    let fork = s.game().clone();
+    cast_card(&mut s, bears);
+    assert!(seen(&s));
+    assert_eq!(fork.state.zones.zone_of(bears), None);
+}
+
+#[test]
+fn holodeck_cast_survives_a_cold_restore_and_a_fork_stays_outside() {
+    let mut s = holodeck(&["Llanowar Elves"], &[]);
+    let elves = outside(&s, "Llanowar Elves");
+    assert!(castable(&mut s, elves));
+    let fork = s.game().clone();
+    s.assert_exact_restore(|s| {
+        cast_card(s, elves);
+        settle(s);
+    });
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+    // The untouched fork still holds the card outside the game.
+    assert!(fork.state.is_outside_game(elves));
+    assert!(fork.action_space().unwrap().actions.iter().any(
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == elves)
+    ));
+}

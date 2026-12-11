@@ -242,7 +242,10 @@ fn static_play_code(play: &StaticPlay) -> u8 {
             }
         }
         PlayScope::ExiledWithCounter { .. } => 8,
-        PlayScope::ExiledWithSource { .. } | PlayScope::Zone { .. } => 12,
+        PlayScope::ExiledWithSource { .. }
+        | PlayScope::Zone { .. }
+        | PlayScope::OutsideGame
+        | PlayScope::AnyOf(_) => 12,
     }
 }
 
@@ -826,9 +829,18 @@ impl Game {
         let linked = rules
             .play_permissions
             .iter()
-            .filter_map(|entry| match entry.ability.from {
-                PlayScope::ExiledWithSource { owner, this_turn } => Some((entry, owner, this_turn)),
-                _ => None,
+            .flat_map(|entry| {
+                entry
+                    .ability
+                    .from
+                    .places()
+                    .iter()
+                    .filter_map(move |place| match *place {
+                        PlayScope::ExiledWithSource { owner, this_turn } => {
+                            Some((entry, owner, this_turn))
+                        }
+                        _ => None,
+                    })
             })
             .flat_map(move |(entry, owner, this_turn)| {
                 let source = self.linked_to_printed(entry.source);
@@ -845,13 +857,17 @@ impl Game {
                     })
                     .map(|link| link.exiled_object)
             });
-        let marked_play = rules
-            .play_permissions
-            .iter()
-            .any(|entry| matches!(entry.ability.from, PlayScope::ExiledWithCounter { .. }));
-        let exile_play = rules.play_permissions.iter().any(|entry| {
+        let places = || {
+            rules
+                .play_permissions
+                .iter()
+                .flat_map(|entry| entry.ability.from.places())
+        };
+        let marked_play =
+            places().any(|place| matches!(place, PlayScope::ExiledWithCounter { .. }));
+        let exile_play = places().any(|place| {
             matches!(
-                entry.ability.from,
+                place,
                 PlayScope::Zone {
                     zone: ZoneType::Exile,
                     ..
@@ -922,7 +938,7 @@ mod tests {
             {
                 for play in face.play_permissions() {
                     let code = static_play_code(play);
-                    let expected = match (play.from, play.keyword, play.limit) {
+                    let expected = match (play.from.clone(), play.keyword, play.limit) {
                         (
                             PlayScope::Zone {
                                 zone: ZoneType::Hand,
@@ -985,7 +1001,7 @@ mod tests {
                             _,
                         ) => 10,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::OnceEachTurn) => 11,
-                        (PlayScope::ExiledWithSource { .. }, None, _) => 12,
+                        (PlayScope::ExiledWithSource { .. } | PlayScope::AnyOf(_), None, _) => 12,
                         shape => panic!("unclassified play permission on {}: {shape:?}", face.name),
                     };
                     assert_eq!(code, expected, "{}", face.name);

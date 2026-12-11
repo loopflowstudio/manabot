@@ -173,7 +173,7 @@ fn cr_601_3e_melek_and_garruks_horde_adventure_faces() {
         }
         pay_rest(&mut s);
         let spell = top_spell(&s);
-        assert_eq!(spell.cast_from, ZoneType::Library);
+        assert_eq!(spell.cast_from, Some(ZoneType::Library));
         assert_eq!(spell.profile, allowed);
         assert_eq!(spell.object.slot(), tops[0].slot());
         assert_eq!(
@@ -807,7 +807,7 @@ fn melek_copies_a_targetless_sorcery_at_normal_cast_timing() {
     let from_hand = move_to_hand(&mut s, "Divination");
     cast_card(&mut s, from_hand);
     pay_rest(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Hand);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Hand));
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
 

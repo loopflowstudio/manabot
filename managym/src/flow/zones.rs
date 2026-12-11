@@ -1179,7 +1179,10 @@ impl Game {
         cast: CastChoices,
     ) -> Option<LatestAppearance> {
         let prior = appearance.id();
-        let cast_from = self.cast_origin_zone(prior, cast)?;
+        let cast_from = self.cast_origin_zone(prior, cast);
+        if cast_from.is_none() {
+            self.remember_outside_game_play(prior);
+        }
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let arrival = self
             .move_object_with_entry(
@@ -1674,7 +1677,8 @@ impl Game {
                         .then(|| lki.spent.clone()),
                     cast_from: self.state[spell.object]
                         .is_card()
-                        .then_some(spell.cast_from),
+                        .then_some(spell.cast_from)
+                        .flatten(),
                     cast_keyword: lki.spent.cast_keyword(),
                 });
                 let object = spell.object;

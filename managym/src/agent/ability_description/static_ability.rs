@@ -558,13 +558,20 @@ fn play_permission_description(play: &StaticPlay) -> String {
         }
         zone => format!("from {}", zone_phrase(zone)),
     };
-    let (what, from) = match from {
-        PlayScope::ThisCard(zone) => ("this card".to_owned(), from_zone(*zone, &Actor::You)),
-        PlayScope::Zone { zone, owner } => (what, from_zone(*zone, owner)),
-        PlayScope::LibraryTop { owner } => (
-            what,
-            format!("from the top of {} library", possessive(owner)),
-        ),
+    let what = if matches!(from, PlayScope::ThisCard(_)) {
+        "this card".to_owned()
+    } else {
+        what
+    };
+    let from = from
+        .places()
+        .iter()
+        .map(|place| match place {
+        PlayScope::ThisCard(zone) => from_zone(*zone, &Actor::You),
+        PlayScope::Zone { zone, owner } => from_zone(*zone, owner),
+        PlayScope::LibraryTop { owner } => {
+            format!("from the top of {} library", possessive(owner))
+        }
         PlayScope::ExiledWithSource { owner, this_turn } => {
             let when = if *this_turn { " this turn" } else { "" };
             let owned = match owner {
@@ -572,20 +579,18 @@ fn play_permission_description(play: &StaticPlay) -> String {
                 Actor::Opponent => " that your opponents own",
                 Actor::AnyPlayer => "",
             };
-            (
-                what,
-                format!("from among the cards exiled with this{when}{owned}"),
-            )
+            format!("from among the cards exiled with this{when}{owned}")
         }
-        PlayScope::ExiledWithCounter { counter, owner } => (
-            what,
-            format!(
-                "from among {} exiled cards with {} counters on them",
-                possessive(owner),
-                counter_description(*counter)
-            ),
+        PlayScope::ExiledWithCounter { counter, owner } => format!(
+            "from among {} exiled cards with {} counters on them",
+            possessive(owner),
+            counter_description(*counter)
         ),
-    };
+        PlayScope::OutsideGame => "from outside the game".to_owned(),
+        PlayScope::AnyOf(_) => unreachable!("places are single"),
+        })
+        .collect::<Vec<_>>()
+        .join(" or ");
     let mut text = format!("{} may {verb} {what} {from}", actor_noun(*who));
     push_mana_value_limit(&mut text, max_mana_value.as_ref());
     push_play_costs(&mut text, terms);

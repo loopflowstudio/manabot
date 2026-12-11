@@ -3869,7 +3869,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .permanent
                         .spell_entry
                         .as_ref()
-                        .and_then(|spell| spell.cast_from)
+                        .and_then(|spell| spell.cast_origin())
                         .is_some_and(|from| {
                             self.input.game().cast_from_matches(
                                 source.object,

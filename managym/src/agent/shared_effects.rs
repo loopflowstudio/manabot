@@ -77,7 +77,7 @@ impl EffectObject {
         // An unrelated departure leaves the grant active without a source row.
         let (spell, cast) = game.pending_spell_cast()?;
         let origin = cast.origin?;
-        if origin.object != object || origin.zone != ZoneType::Exile {
+        if origin.object != object || origin.zone != Some(ZoneType::Exile) {
             return None;
         }
         let reference = game.object_event_ref(spell)?;
