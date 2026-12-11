@@ -2241,6 +2241,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
     assert_eq!(
         suffixes,
         [
+            "Ancient Tomb",
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",
