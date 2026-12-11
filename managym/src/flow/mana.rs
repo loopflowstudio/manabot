@@ -3690,6 +3690,10 @@ impl PaymentModel<'_> {
     /// order visits every decision it makes.
     fn direct_witness(&self, mut pool: Mana, payment: &DirectPayment) -> Option<Vec<PaymentStep>> {
         let cost = payment.cost;
+        debug_assert!(
+            cost.monocolored_hybrid().is_empty(),
+            "monocolored hybrid pips must be announced before payment"
+        );
         let owed = u32::from(cost.mana_value);
         let mut need = payment.split_generic();
         // Moving a fixed output into the pool leaves this slack unchanged.
@@ -6423,6 +6427,39 @@ impl Game {
         self.activation_operation_payable(player, source, ability_index, ability, x)
     }
 
+    pub(super) fn activation_hybrid_payable(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &EffectiveActivation,
+        x: u8,
+        prefix: super::game::HybridAnnouncement,
+    ) -> bool {
+        if self.activation_has_free_alternative(player, self.activation_object(source), ability) {
+            return true;
+        }
+        let board = matches!(source, ActivationSource::Permanent(_)).then(|| self.layer_board());
+        super::play::find_payable_hybrid(
+            &ability.mana_cost,
+            false,
+            prefix,
+            &mut std::collections::HashSet::new(),
+            &|announced_cost| {
+                let mut announced = ability.clone();
+                announced.mana_cost = match (source, &board) {
+                    (ActivationSource::Permanent(permanent), Some(board)) => {
+                        self.price_activation_cost(board, permanent, ability, announced_cost)
+                    }
+                    _ => announced_cost,
+                };
+                self.activation_operation_payable(player, source, ability_index, &announced, x)
+                    .then(|| announced.mana_cost.clone())
+            },
+        )
+        .is_some()
+    }
+
     fn activation_operation_payable(
         &self,
         player: PlayerId,
@@ -6431,6 +6468,16 @@ impl Game {
         ability: &EffectiveActivation,
         x: u8,
     ) -> bool {
+        if !ability.mana_cost.monocolored_hybrid().is_empty() {
+            return self.activation_hybrid_payable(
+                player,
+                source,
+                ability_index,
+                ability,
+                x,
+                super::game::HybridAnnouncement::default(),
+            );
+        }
         let card_cost = match source {
             ActivationSource::Card(card) => Some(self.card_activation_cost(player, card, ability)),
             ActivationSource::Permanent(_) => None,
@@ -8222,6 +8269,7 @@ impl Game {
                     || ability.is_use_limited();
                 if ability.zone != ActivationZone::Battlefield
                     || ability.mana_cost.mana_value == 0
+                    || !ability.mana_cost.monocolored_hybrid().is_empty()
                     || ability.mana_choices().is_some()
                     || self.activation_used(permanent, ability, self.activation_limits(player))
                     || self

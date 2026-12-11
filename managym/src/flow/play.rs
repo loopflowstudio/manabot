@@ -142,7 +142,7 @@ pub(crate) struct CastPrice {
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
-fn find_payable_hybrid(
+pub(super) fn find_payable_hybrid(
     cost: &ManaCost,
     announce_pairs: bool,
     prefix: HybridAnnouncement,
@@ -3235,6 +3235,160 @@ impl Game {
         self.begin_mode_selection(player, object, next)
     }
 
+    pub(crate) fn activation_hybrid_options(
+        ability: &EffectiveActivation,
+        hybrid: HybridAnnouncement,
+    ) -> Option<[(Color, u8); 2]> {
+        ability.mana_cost.hybrid_options(hybrid.count(), false)
+    }
+
+    pub(crate) fn activation_cost_after_hybrid_choices(
+        ability: &EffectiveActivation,
+        hybrid: HybridAnnouncement,
+    ) -> ManaCost {
+        if hybrid.count() == 0 {
+            ability.mana_cost.clone()
+        } else {
+            ability
+                .mana_cost
+                .clone()
+                .with_announced_hybrid(hybrid.count(), hybrid.mana, false)
+        }
+    }
+
+    pub(super) fn payable_activation_hybrid_options(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &EffectiveActivation,
+        x: i32,
+        hybrid: HybridAnnouncement,
+    ) -> [bool; 2] {
+        let Some(options) = Self::activation_hybrid_options(ability, hybrid) else {
+            return [false, false];
+        };
+        let x = u8::try_from(x).unwrap_or(u8::MAX);
+        [0, 1].map(|mode| {
+            let next = hybrid.choose(options[mode]);
+            self.activation_hybrid_payable(player, source, ability_index, ability, x, next)
+        })
+    }
+
+    fn begin_activation_hybrid(
+        &mut self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        mut ability: Box<EffectiveActivation>,
+        copiable_ability: Option<Arc<CopyException>>,
+        x: i32,
+        mut hybrid: HybridAnnouncement,
+    ) -> Result<(), AgentError> {
+        while let Some(options) = Self::activation_hybrid_options(&ability, hybrid) {
+            match self.payable_activation_hybrid_options(
+                player,
+                source,
+                ability_index,
+                &ability,
+                x,
+                hybrid,
+            ) {
+                [false, false] => return Err(AgentError("no payable hybrid cost".into())),
+                [true, true] => {
+                    self.pending_choice = Some(PendingChoice::ActivationHybrid {
+                        player,
+                        source,
+                        ability_index,
+                        ability,
+                        copiable_ability,
+                        x,
+                        hybrid,
+                    });
+                    return Ok(());
+                }
+                [_, second] => {
+                    hybrid = hybrid.choose(options[usize::from(second)]);
+                }
+            }
+        }
+        if hybrid.count() > 0 {
+            let announced =
+                ability
+                    .mana_cost
+                    .clone()
+                    .with_announced_hybrid(hybrid.count(), hybrid.mana, false);
+            ability.mana_cost = match source {
+                ActivationSource::Card(card) => {
+                    ability.mana_cost = announced;
+                    self.card_activation_cost(player, card, &ability)
+                }
+                ActivationSource::Permanent(permanent) => {
+                    let board = self.layer_board();
+                    self.price_activation_cost(&board, permanent, &ability, announced)
+                }
+            };
+        }
+        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
+    }
+
+    pub(super) fn announce_activation_hybrid_action(
+        &mut self,
+        player: PlayerId,
+        mode: usize,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::ActivationHybrid {
+            player: chooser,
+            source,
+            ability_index,
+            ability,
+            x,
+            hybrid,
+            ..
+        }) = &self.pending_choice
+        else {
+            return Err(AgentError("no hybrid announcement is pending".into()));
+        };
+        let Some(side) = Self::activation_hybrid_options(ability, *hybrid)
+            .and_then(|options| options.get(mode).copied())
+        else {
+            return Err(AgentError("illegal hybrid announcement".into()));
+        };
+        let next = hybrid.choose(side);
+        if *chooser != player
+            || !self.activation_hybrid_payable(
+                player,
+                *source,
+                *ability_index,
+                ability,
+                u8::try_from(*x).unwrap_or(u8::MAX),
+                next,
+            )
+        {
+            return Err(AgentError("illegal hybrid announcement".into()));
+        }
+        let Some(PendingChoice::ActivationHybrid {
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            ..
+        }) = self.pending_choice.take()
+        else {
+            unreachable!();
+        };
+        self.begin_activation_hybrid(
+            player,
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            next,
+        )
+    }
+
     pub(crate) fn spell_cost_options(
         &self,
         player: PlayerId,
@@ -3338,7 +3492,7 @@ impl Game {
         }
     }
 
-    /// With a target-dependent reduction, a choice that would leave the
+    /// With a target-dependent price, a choice that would leave the
     /// spell's total cost unpayable is not offered (CR 601.2f-h).
     pub(crate) fn target_leaves_cost_payable(
         &self,
@@ -3402,7 +3556,9 @@ impl Game {
                 Operation::Spell { object, cast, .. } => Some((*object, *cast)),
                 Operation::Activation { .. } => None,
             },
-            PendingChoice::ActivatedTarget(_) | PendingChoice::ActivationX { .. } => None,
+            PendingChoice::ActivatedTarget(_)
+            | PendingChoice::ActivationX { .. }
+            | PendingChoice::ActivationHybrid { .. } => None,
         }
     }
 
@@ -3717,13 +3873,14 @@ impl Game {
                 return Err(AgentError("exhaust activation cannot be completed".into()));
             }
             game.record_activation_start(player, ability);
-            game.begin_activation_targets(
+            game.begin_activation_hybrid(
                 player,
                 source,
                 ability_index,
                 Box::new(ability.clone()),
                 copiable_ability,
                 0,
+                HybridAnnouncement::default(),
             )
         })
     }
@@ -3929,17 +4086,18 @@ impl Game {
                 let mut announced = counted.unwrap_or_else(|| ability.clone());
                 let payable = match source {
                     ActivationSource::Permanent(permanent) => {
-                        announced.mana_cost = self.price_activation_cost(
-                            board,
-                            permanent,
-                            ability,
-                            ability.mana_cost.with_x(x as u8),
-                        );
+                        let cost = ability.mana_cost.with_x(x as u8);
+                        announced.mana_cost = if cost.monocolored_hybrid().is_empty() {
+                            self.price_activation_cost(board, permanent, ability, cost)
+                        } else {
+                            cost
+                        };
                         self.activation_payable(player, source, ability_index, &announced, x as u8)
                     }
                     ActivationSource::Card(card) => {
                         // Payability prices a card's cost itself, so it sees
-                        // the unpriced ability; the announced one is priced.
+                        // the unpriced ability; the announced one is priced
+                        // once any monocolored hybrid symbols are fixed.
                         announced.mana_cost = ability.mana_cost.with_x(x as u8);
                         let payable = self.activation_payable(
                             player,
@@ -3948,7 +4106,10 @@ impl Game {
                             &announced,
                             x as u8,
                         );
-                        announced.mana_cost = self.card_activation_cost(player, card, &announced);
+                        if announced.mana_cost.monocolored_hybrid().is_empty() {
+                            announced.mana_cost =
+                                self.card_activation_cost(player, card, &announced);
+                        }
                         payable
                     }
                 };
@@ -4000,17 +4161,31 @@ impl Game {
             .legal_activation_announcements(player, *source, *ability_index, ability, x..=x)
             .next()
             .ok_or_else(|| AgentError("illegal value of X".into()))?;
-        let targeting = ActivatedTargeting {
+        let ability = Box::new(announced.into_owned());
+        let copiable_ability = copiable_ability.clone();
+        let source = *source;
+        let ability_index = *ability_index;
+        self.pending_choice = None;
+        if !ability.mana_cost.monocolored_hybrid().is_empty() {
+            return self.begin_activation_hybrid(
+                player,
+                source,
+                ability_index,
+                ability,
+                copiable_ability,
+                x,
+                HybridAnnouncement::default(),
+            );
+        }
+        self.advance_activation_targets(ActivatedTargeting {
             player,
-            source: *source,
-            ability_index: *ability_index,
-            ability: Box::new(announced.into_owned()),
-            copiable_ability: copiable_ability.clone(),
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
             x,
             targets: Default::default(),
-        };
-        self.pending_choice = None;
-        self.advance_activation_targets(targeting)
+        })
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only
@@ -4062,6 +4237,21 @@ impl Game {
                     copiable_ability,
                 });
                 Ok(())
+            });
+        }
+        if !ability.mana_cost.monocolored_hybrid().is_empty() {
+            let ability = Box::new(ability.clone());
+            return self.announce(Announcement::Ability, |game| {
+                game.record_activation_start(player, &ability);
+                game.begin_activation_hybrid(
+                    player,
+                    ActivationSource::Card(card),
+                    ability_index,
+                    ability,
+                    copiable_ability,
+                    0,
+                    HybridAnnouncement::default(),
+                )
             });
         }
         let mana_cost = self.card_activation_cost(player, card, ability);

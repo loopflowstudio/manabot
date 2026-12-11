@@ -1259,6 +1259,15 @@ impl<'a> ReferenceCensus<'a> {
                 ability_index: _,
                 ability,
                 copiable_ability: _,
+            }
+            | PendingChoice::ActivationHybrid {
+                player: _,
+                source,
+                ability_index: _,
+                ability,
+                copiable_ability: _,
+                x: _,
+                hybrid: _,
             } => {
                 match *source {
                     ActivationSource::Permanent(permanent) => self.mark_permanent(permanent),
@@ -3201,6 +3210,7 @@ impl Game {
                 | PendingChoice::CastCostChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
+                | PendingChoice::ActivationHybrid { .. }
                 | PendingChoice::SpellMode { .. }
                 | PendingChoice::ChooseTargets { .. }
                 | PendingChoice::DivideAmount { .. } => false,
