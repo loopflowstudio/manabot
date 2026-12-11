@@ -627,3 +627,112 @@ fn mistbind_clique_gone_before_champion_resolves_taps_nothing() {
     assert!(s.game().state.permanents[faerie].is_none());
     assert!(!tapped(&s, land));
 }
+
+/// Wanderwine Prophets attacks with a second Merfolk on board and stops at
+/// the optional sacrifice choice.
+fn wanderwine_at_sacrifice_choice() -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, pass_until, select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Wanderwine Prophets", "Mindspring Merfolk"]);
+    let championed = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+    let other = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+    let exiled = s.game().permanent_object(championed).unwrap();
+    enter_champion(&mut s, "Wanderwine Prophets");
+    select_card(&mut s, exiled);
+    settle(&mut s);
+    assert!(s.game().state.permanents[championed].is_none());
+    assert!(s.game().state.permanents[other].is_some());
+    let prophets = s.battlefield_permanents_named(0, "Wanderwine Prophets")[0];
+    clear_summoning_sickness(&mut s, prophets);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, prophets);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    (s, prophets, other)
+}
+
+fn next_turn_owner(s: &mut crate::support::game::Scenario) -> usize {
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| {
+            s.game().state.turn.turn_number > turn
+                && s.current_step() == managym::flow::turn::StepKind::Main
+        },
+        "no next turn".into(),
+    );
+    s.active_player()
+}
+
+/// "You may sacrifice a Merfolk": declining sacrifices nothing and takes no
+/// extra turn.
+#[test]
+fn wanderwine_prophets_declining_the_sacrifice_takes_no_extra_turn() {
+    use crate::support::play::{choose, settle};
+    use managym::agent::action::Action;
+    let (mut s, prophets, other) = wanderwine_at_sacrifice_choice();
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[other].is_some());
+    assert!(s.game().state.permanents[prophets].is_some());
+    assert_eq!(next_turn_owner(&mut s), 1);
+}
+
+/// Wanderwine Prophets is itself a Merfolk, so it may sacrifice itself; the
+/// championed Merfolk then returns and the extra turn is taken.
+#[test]
+fn wanderwine_prophets_may_sacrifice_itself_returning_the_championed_merfolk() {
+    use crate::support::play::{select_card, settle};
+    let (mut s, prophets, _other) = wanderwine_at_sacrifice_choice();
+    let object = s.game().permanent_object(prophets).unwrap();
+    select_card(&mut s, object);
+    settle(&mut s);
+    assert!(s.game().state.permanents[prophets].is_none());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mindspring Merfolk")
+            .len(),
+        2,
+        "the championed Merfolk returned beside the other"
+    );
+    assert_eq!(next_turn_owner(&mut s), 0);
+}
+
+/// CR 702.72a, 111.7: a Faerie token may be championed; it ceases to exist in
+/// exile, so nothing returns when Mistbind Clique leaves.
+#[test]
+fn mistbind_clique_championing_a_token_returns_nothing() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{move_and_settle, resolve_top, select_card, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Mistbind Clique", "Bitterblossom"]);
+    s.force_permanent_on_battlefield(0, "Bitterblossom");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Faerie Rogue Token").len(),
+        1
+    );
+    enter_champion(&mut s, "Mistbind Clique");
+    let before = s.battlefield_permanents_named(0, "Faerie Rogue Token");
+    assert_eq!(before.len(), 1);
+    let token = s.game().permanent_object(before[0]).unwrap();
+    select_card(&mut s, token);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Faerie Rogue Token")
+        .is_empty());
+    let clique = s.battlefield_permanents_named(0, "Mistbind Clique")[0];
+    let object = s.game().permanent_object(clique).unwrap();
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
+    assert!(s
+        .battlefield_permanents_named(0, "Faerie Rogue Token")
+        .is_empty());
+}
