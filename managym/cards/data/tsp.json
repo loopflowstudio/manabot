@@ -205,6 +205,36 @@
     "text_box": "Enchant player\nAt the beginning of enchanted player's first upkeep each turn, that player gets an additional upkeep step after this step."
   },
   {
+    "key": "tsp.smallpox",
+    "scryfall_id": "175d5a88-2597-4e85-aed6-7a65c0595fb4",
+    "name": "Smallpox",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "LoseLife", "player": "EachPlayer", "amount": 1},
+      {"effect": "Discard", "who": "EachPlayer"},
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Each player loses 1 life, discards a card, sacrifices a creature of their choice, then sacrifices a land of their choice."
+  },
+  {
     "key": "tsp.swarmyard",
     "scryfall_id": "25bfe849-a508-4fa8-8999-909fe8ec34fa",
     "name": "Swarmyard",

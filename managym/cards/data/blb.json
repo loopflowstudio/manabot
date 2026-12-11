@@ -150,6 +150,25 @@
     "text_box": "At the beginning of your end step, if you gained life this turn, each opponent loses 1 life.\nAt the beginning of your end step, if you gained and lost life this turn, create a 1/1 black Bat creature token with flying.\n{1}{B}, Pay 2 life: Draw a card."
   },
   {
+    "key": "blb.repel_calamity",
+    "scryfall_id": "d068192a-6270-4981-819d-4945fa4a2b83",
+    "name": "Repel Calamity",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"min_power": 4}, {"min_toughness": 4}],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target creature with power or toughness 4 or greater."
+  },
+  {
     "key": "blb.savor",
     "scryfall_id": "1397f689-dca1-4d35-864b-92c5606afb9a",
     "name": "Savor",
