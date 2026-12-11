@@ -23,7 +23,7 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
+            effect_target_clauses, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
             AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, HistoryTurn, InlineTrigger, KeywordAction,
             LinkedAbilitySource, Per, Program, SpellTargetFilter, SpellTargetQuantifier,
@@ -831,7 +831,7 @@ impl Game {
                 !source.is_some_and(|permanent| permanent.has_chosen_mode(index))
                     && self.trigger_mode_targets_available(
                         trigger,
-                        &effect_target_requirements(&rule.modes[index]),
+                        &effect_target_clauses(&rule.modes[index]),
                     )
             },
         )

@@ -37,8 +37,8 @@ use crate::{
             CastFrom, CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
             DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer,
             HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
-            PlayerSelector, PropertyValue, TargetRequirement, TargetSpec, TargetsTogether,
-            TriggerCondition, TriggerRule, TurnStep, ValueNeeds,
+            PlayerSelector, PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec,
+            TargetsTogether, TriggerCondition, TriggerRule, TurnStep, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -6751,7 +6751,7 @@ impl Game {
 
     pub(super) fn targets_for_characteristics<'a>(
         &'a self,
-        requirement: &'a TargetRequirement,
+        requirement: impl Into<TargetClauseRef<'a>>,
         source: AbilitySource,
         linked_set: Option<AbilitySet>,
         targeting: TargetingSource,
@@ -6759,8 +6759,9 @@ impl Game {
         spent: &'a PaymentReceipt,
         follows_departure: bool,
     ) -> impl Iterator<Item = Target> + 'a {
+        let requirement = requirement.into();
         let linked = self.linked_with(source.object(), linked_set);
-        self.target_candidates(&requirement.spec, targeting.controller, Some(linked))
+        self.target_candidates(requirement.spec, targeting.controller, Some(linked))
             .filter(self.target_clause_filter(
                 requirement,
                 targeting,
@@ -6773,10 +6774,10 @@ impl Game {
     }
 
     /// Check a single target against the current board, including at resolution (CR 608.2b).
-    pub(crate) fn target_fits_clause(
+    pub(crate) fn target_fits_clause<'a>(
         &self,
         target: Target,
-        requirement: &TargetRequirement,
+        requirement: impl Into<TargetClauseRef<'a>>,
         targeting: &TargetingSource,
         source: AbilitySource,
         linked_set: Option<AbilitySet>,
@@ -6785,7 +6786,7 @@ impl Game {
         follows_departure: bool,
     ) -> bool {
         self.target_clause_filter(
-            requirement,
+            requirement.into(),
             *targeting,
             Asker::Linked(self.linked_with(source.object(), linked_set)),
             Some(source),
@@ -6795,16 +6796,16 @@ impl Game {
         )(&target)
     }
 
-    pub(super) fn target_fits_pending_spell_clause(
+    pub(super) fn target_fits_pending_spell_clause<'a>(
         &self,
         target: Target,
-        requirement: &TargetRequirement,
+        requirement: impl Into<TargetClauseRef<'a>>,
         targeting: &TargetingSource,
         face: &PrintedCharacteristics,
         x: i32,
     ) -> bool {
         self.target_clause_filter(
-            requirement,
+            requirement.into(),
             *targeting,
             Asker::PendingSpell(face),
             None,
@@ -6816,7 +6817,7 @@ impl Game {
 
     fn target_clause_filter<'a>(
         &'a self,
-        requirement: &'a TargetRequirement,
+        requirement: TargetClauseRef<'a>,
         targeting: TargetingSource,
         asker: Asker<'a>,
         source: Option<AbilitySource>,
@@ -6828,20 +6829,20 @@ impl Game {
         // creates its own filter and reads the limit from that position.
         let mut mana_value_limit = None;
         move |&target| {
-            if !self.target_is_legal(target, &requirement.spec, &targeting, asker)
-                || (requirement.another
+            if !self.target_is_legal(target, requirement.spec, &targeting, asker)
+                || (requirement.another()
                     && source.is_some_and(|source| {
                         self.target_is_source(target, source, follows_departure)
                     }))
             {
                 return false;
             }
-            if requirement.relation == Some(crate::state::ability::TargetRelation::OtherThanHost)
+            if requirement.relation() == Some(crate::state::ability::TargetRelation::OtherThanHost)
                 && self.target_is_sources_host(target, source)
             {
                 return false;
             }
-            if requirement.max_mana_value.is_some() || requirement.exact_mana_value.is_some() {
+            if requirement.max_mana_value().is_some() || requirement.exact_mana_value().is_some() {
                 let mana_value = match target {
                     Target::Permanent(_)
                     | Target::StackSpell(_)
@@ -6859,14 +6860,12 @@ impl Game {
                             follows_departure,
                         )
                     };
-                    let read = |bound: &Option<Box<EffectValue>>| {
-                        bound
-                            .as_ref()
-                            .map(|value| self.effect_value_in(value, &frame, None, asker))
+                    let read = |bound: Option<&EffectValue>| {
+                        bound.map(|value| self.effect_value_in(value, &frame, None, asker))
                     };
                     (
-                        read(&requirement.max_mana_value),
-                        read(&requirement.exact_mana_value),
+                        read(requirement.max_mana_value()),
+                        read(requirement.exact_mana_value()),
                     )
                 });
                 let mana_value = i64::from(mana_value);

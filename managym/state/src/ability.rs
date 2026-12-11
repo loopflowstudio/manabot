@@ -485,6 +485,15 @@ impl<'a> TriggerRule<'a> {
         }
     }
 
+    /// `target_requirements`, borrowed.
+    pub fn target_clauses(self, chosen: Option<&[usize]>) -> TargetClauses<'a> {
+        match (self.program, chosen) {
+            (Program::Effects(effects), _) => effect_target_clauses(effects),
+            (Program::Modes(modes), Some(chosen)) => effect_target_clauses(modes.selected(chosen)),
+            (Program::Modes(_), None) => TargetClauses::new(),
+        }
+    }
+
     /// Show the intervening condition alongside the program or its selected bullets.
     pub fn shown(self, chosen: Option<&[usize]>) -> TriggerRuleBody {
         TriggerRuleBody {
@@ -8738,28 +8747,126 @@ impl From<i32> for EffectValue {
     }
 }
 
+/// One targeting clause borrowed from a program: an explicit
+/// `TargetClause`, or the single "target [spec]" an unwrapped instruction
+/// declares, which takes `TargetRequirement::one`'s bounds.
+#[derive(Clone, Copy, Debug)]
+pub struct TargetClauseRef<'a> {
+    pub spec: &'a TargetSpec,
+    /// The clause's bounds and conditions. Its `spec` is not this clause's
+    /// when inferred, so it never leaves this type.
+    bounds: &'a TargetRequirement,
+}
+
+static INFERRED_BOUNDS: LazyLock<TargetRequirement> =
+    LazyLock::new(|| TargetRequirement::one(TargetSpec::default()));
+
+impl<'a> From<&'a TargetRequirement> for TargetClauseRef<'a> {
+    fn from(requirement: &'a TargetRequirement) -> Self {
+        Self {
+            spec: &requirement.spec,
+            bounds: requirement,
+        }
+    }
+}
+
+impl<'a> TargetClauseRef<'a> {
+    pub fn inferred(spec: &'a TargetSpec) -> Self {
+        Self {
+            spec,
+            bounds: &INFERRED_BOUNDS,
+        }
+    }
+
+    /// The explicit requirement this clause borrows, if any.
+    pub fn explicit(self) -> Option<&'a TargetRequirement> {
+        std::ptr::eq(self.spec, &self.bounds.spec).then_some(self.bounds)
+    }
+
+    pub fn to_requirement(self) -> TargetRequirement {
+        match self.explicit() {
+            Some(requirement) => requirement.clone(),
+            None => TargetRequirement::one(self.spec.clone()),
+        }
+    }
+
+    pub fn together(self) -> Option<TargetsTogether> {
+        self.bounds.together
+    }
+    pub fn another(self) -> bool {
+        self.bounds.another
+    }
+    pub fn opponent_chooses(self) -> bool {
+        self.bounds.opponent_chooses
+    }
+    pub fn relation(self) -> Option<TargetRelation> {
+        self.bounds.relation
+    }
+    pub fn max_value(self) -> Option<&'a EffectValue> {
+        self.bounds.max_value.as_deref()
+    }
+    pub fn division(self) -> Option<&'a EffectValue> {
+        self.bounds.division.as_deref()
+    }
+    pub fn total_mana_value_at_most(self) -> Option<&'a EffectValue> {
+        self.bounds.total_mana_value_at_most.as_deref()
+    }
+    pub fn max_mana_value(self) -> Option<&'a EffectValue> {
+        self.bounds.max_mana_value.as_deref()
+    }
+    pub fn exact_mana_value(self) -> Option<&'a EffectValue> {
+        self.bounds.exact_mana_value.as_deref()
+    }
+    pub fn needs_partner(self) -> bool {
+        self.bounds.needs_partner()
+    }
+    pub fn min_for(self, x: i32, kicked: bool) -> usize {
+        self.bounds.min_for(x, kicked)
+    }
+    pub fn max_for(self, x: i32, kicked: bool) -> usize {
+        self.bounds.max_for(x, kicked)
+    }
+}
+
+/// A program's targeting clauses, borrowed in order.
+pub type TargetClauses<'a> = smallvec::SmallVec<[TargetClauseRef<'a>; 2]>;
+
 /// Explicit clauses preserve independent targets, including repeated specs.
 /// Unwrapped effects retain the shared "that target" convention.
-pub fn effect_target_requirements<'a>(
+pub fn effect_target_clauses<'a>(
     effects: impl IntoIterator<Item = &'a Effect>,
-) -> Cow<'a, [TargetRequirement]> {
-    let mut clauses: Cow<'_, [TargetRequirement]> = Cow::Borrowed(&[]);
+) -> TargetClauses<'a> {
+    let mut clauses = TargetClauses::new();
     let mut inferred = None;
     for effect in effects {
         match effect {
-            Effect::TargetClause { requirement, .. } if clauses.is_empty() => {
-                clauses = Cow::Borrowed(std::slice::from_ref(requirement));
-            }
-            Effect::TargetClause { requirement, .. } => {
-                clauses.to_mut().push((**requirement).clone())
-            }
+            Effect::TargetClause { requirement, .. } => clauses.push((&**requirement).into()),
             _ if clauses.is_empty() && inferred.is_none() => inferred = effect.declared_target(),
             _ => {}
         }
     }
-    match (clauses.is_empty(), inferred) {
-        (true, Some(spec)) => Cow::Owned(vec![TargetRequirement::one(spec.clone())]),
-        _ => clauses,
+    if let (true, Some(spec)) = (clauses.is_empty(), inferred) {
+        clauses.push(TargetClauseRef::inferred(spec));
+    }
+    clauses
+}
+
+/// `effect_target_clauses` as owned requirements, borrowing a lone explicit clause.
+pub fn effect_target_requirements<'a>(
+    effects: impl IntoIterator<Item = &'a Effect>,
+) -> Cow<'a, [TargetRequirement]> {
+    let clauses = effect_target_clauses(effects);
+    match clauses.as_slice() {
+        [] => Cow::Borrowed(&[]),
+        [clause] if clause.explicit().is_some() => {
+            Cow::Borrowed(std::slice::from_ref(clause.explicit().unwrap()))
+        }
+        clauses => Cow::Owned(
+            clauses
+                .iter()
+                .map(|clause| clause.to_requirement())
+                .collect(),
+        ),
     }
 }
 
@@ -9429,6 +9536,27 @@ mod tests {
         assert_eq!(
             effect_target_requirements([&inferred, &explicit, &inferred, &explicit]).as_ref(),
             [creature.clone(), creature]
+        );
+
+        // An inferred clause borrows its spec and reads `one`'s bounds.
+        let clauses = super::effect_target_clauses([&inferred]);
+        let &[clause] = clauses.as_slice() else {
+            panic!("one inferred clause");
+        };
+        let one = TargetRequirement::one(TargetSpec::any_target());
+        assert!(clause.explicit().is_none());
+        assert_eq!(*clause.spec, one.spec);
+        assert_eq!(
+            (clause.min_for(3, true), clause.max_for(3, true)),
+            (one.min_for(3, true), one.max_for(3, true))
+        );
+        assert_eq!(
+            (
+                clause.another(),
+                clause.opponent_chooses(),
+                clause.relation()
+            ),
+            (one.another, one.opponent_chooses, one.relation)
         );
     }
 

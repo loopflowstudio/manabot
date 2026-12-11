@@ -5,8 +5,9 @@ use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
     ability::{
-        effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
-        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, Whose,
+        effect_target_clauses, effect_target_requirements, Ability, Actor, Condition, Effect,
+        EffectValue, ObjectSelector, PaymentCost, PlayerSelector, TargetClauses, TargetRequirement,
+        TargetSpec, Whose,
     },
     game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
@@ -2589,6 +2590,10 @@ impl ActivatedAbilityDefinition {
         effect_target_requirements(&self.effects)
     }
 
+    pub fn target_clauses(&self) -> TargetClauses<'_> {
+        effect_target_clauses(&self.effects)
+    }
+
     pub fn has_target_requirements(&self) -> bool {
         self.effects
             .iter()
@@ -4524,6 +4529,15 @@ impl PrintedCharacteristics {
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         // Modal spells declare no target until their modes are announced.
         effect_target_requirements(self.spell_effects.in_modes(&[]))
+    }
+
+    /// `target_requirements`, borrowed.
+    pub fn target_clauses(&self) -> TargetClauses<'_> {
+        effect_target_clauses(self.spell_effects.in_modes(&[]))
+    }
+
+    pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
+        effect_target_clauses(self.spell_effects.in_modes(chosen))
     }
 
     /// A Saga (CR 715.1): an enchantment with the Saga subtype.
