@@ -1241,20 +1241,6 @@ impl Game {
         evaluate_value(&env, value)
     }
 
-    /// An amount read with `object` bound as the affected object.
-    fn effect_value_for_affected(
-        &self,
-        value: &EffectValue,
-        frame: &EffectFrame,
-        object: Option<ObjectId>,
-    ) -> i32 {
-        let env = GameValueEnv {
-            affected_object: object,
-            ..GameValueEnv::resolving(self, frame)
-        };
-        evaluate_value(&env, value)
-    }
-
     /// A simultaneous instruction can read a different amount for each recipient.
     /// Other selectors still see the complete frame and the same pre-event board.
     pub(super) fn effect_value_in(
@@ -2621,13 +2607,15 @@ impl Game {
                         let resolved: Vec<_> = affected
                             .into_iter()
                             .map(|recipient| {
-                                let object = match recipient {
-                                    Affected::Object(object) => Some(object),
-                                    Affected::Player(_) | Affected::NextSpell(_) => None,
+                                let env = GameValueEnv {
+                                    affected_object: match recipient {
+                                        Affected::Object(object) => Some(object),
+                                        Affected::Player(_) | Affected::NextSpell(_) => None,
+                                    },
+                                    ..GameValueEnv::resolving(self, frame)
                                 };
-                                let resolved = modification.resolve(|value| {
-                                    self.effect_value_for_affected(value, frame, object)
-                                });
+                                let resolved =
+                                    modification.resolve(|value| evaluate_value(&env, value));
                                 (recipient, resolved)
                             })
                             .collect();

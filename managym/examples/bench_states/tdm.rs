@@ -179,15 +179,13 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         // Keep opponent alive through wide combat so the end-step Zurgo triggers fire.
         env.fixture_game_mut().state.players[1].life = 200;
     }
-    for (name, word) in [
-        ("Windcrag Siege", "Mardu"),
-        ("Hollowmurk Siege", "Abzan"),
-        ("Glacierwood Siege", "Sultai"),
-    ] {
-        choose_anchor_word(env, name, word);
-    }
-    // The lore counter already there, so the next one starts the chapter.
     match recipe.state.as_str() {
+        "windcrag-attack-triggers" => {
+            choose_anchor_word(env, "Windcrag Siege", "Mardu");
+            choose_anchor_word(env, "Hollowmurk Siege", "Abzan");
+        }
+        "glacierwood-graveyard-lands" => choose_anchor_word(env, "Glacierwood Siege", "Sultai"),
+        // The lore counter already there, so the next one starts the chapter.
         "roar-double-pt" => add_lore(env, "Roar of Endless Song", 2),
         "revival-counter-division" => add_lore(env, "Revival of the Ancestors", 1),
         _ => {}
@@ -204,20 +202,13 @@ fn add_lore(env: &mut Env, name: &str, count: i32) {
 
 /// Fixtures put permanents onto the battlefield without their entry choice.
 fn choose_anchor_word(env: &mut Env, name: &str, word: &str) {
-    let game = env.fixture_game_mut();
-    let word = Arc::new(ValueChoice::AnchorWord(word.into()));
-    let objects = &game.state;
-    let found: Vec<_> = objects
-        .permanents
-        .iter()
-        .flatten()
-        .filter(|p| objects[p.object].name == name)
-        .filter_map(|p| objects.permanent_of(p.object))
-        .collect();
-    for id in found {
-        game.state.permanents[id].as_mut().unwrap().chosen = Some(word.clone());
-    }
+    let siege = permanent(env, name);
+    env.fixture_game_mut().state.permanents[siege]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(Arc::new(ValueChoice::AnchorWord(word.into())));
 }
+
 fn attack_with_all(env: &mut Env) {
     while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
         let attack = actions(env)

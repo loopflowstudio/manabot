@@ -3915,11 +3915,6 @@ fn thunder_of_unity_drains_for_each_creature_entering_that_turn() {
 
 // --- Dragonstorms and the first commons --------------------------------------
 
-/// A permanent's card is the card now in `zone`.
-fn card_in(s: &Scenario, object: ObjectId, zone: ZoneType) -> bool {
-    zone_of(s, object) == Some(zone)
-}
-
 #[test]
 fn dragonstorm_entry_abilities_resolve_and_a_dragon_returns_each() {
     let mut s = five_color_unfunded_setup(&[
@@ -3955,11 +3950,11 @@ fn dragonstorm_entry_abilities_resolve_and_a_dragon_returns_each() {
 
     let storms = [corroding, encroaching, roiling, teeming];
     for storm in storms {
-        assert!(card_in(&s, storm, ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, storm), Some(ZoneType::Battlefield));
     }
     enter_and_settle(&mut s, "Boulderborn Dragon");
     for storm in storms {
-        assert!(card_in(&s, storm, ZoneType::Hand));
+        assert_eq!(zone_of(&s, storm), Some(ZoneType::Hand));
     }
 }
 
@@ -4002,7 +3997,7 @@ fn breaching_dragonstorm_casts_the_exiled_nonland_for_free_or_keeps_it() {
     let mut s = five_color_unfunded_setup(&names);
     s.advance_to_active_step(1, StepKind::Main);
     let (land, spell) = breach(&mut s, "Divination");
-    assert!(card_in(&s, land, ZoneType::Exile));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
     assert!(
         offers_cast(&s, spell),
         "{:?} {:?}",
@@ -4013,14 +4008,14 @@ fn breaching_dragonstorm_casts_the_exiled_nonland_for_free_or_keeps_it() {
     select_card(&mut s, spell);
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), cards + 2);
-    assert!(card_in(&s, land, ZoneType::Exile));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
 
     // Declining puts the card into hand.
     let mut s = five_color_unfunded_setup(&names);
     let (_, spell) = breach(&mut s, "Divination");
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     settle(&mut s);
-    assert!(card_in(&s, spell, ZoneType::Hand));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
 
     // The mandatory discard is still paid.
     let mut s = five_color_unfunded_setup(&names);
@@ -4050,7 +4045,7 @@ fn breaching_dragonstorm_casts_the_exiled_nonland_for_free_or_keeps_it() {
     let mut s = five_color_unfunded_setup(&names);
     let (_, spell) = breach(&mut s, "Darksteel Colossus");
     settle(&mut s);
-    assert!(card_in(&s, spell, ZoneType::Hand));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
 }
 
 #[test]
@@ -4073,7 +4068,7 @@ fn abzan_devotee_filters_mana_once_a_turn_and_returns_from_the_graveyard() {
     s.game_mut().scenario_refresh_priority().unwrap();
     activate_card(&mut s, card, 1);
     settle(&mut s);
-    assert!(card_in(&s, card, ZoneType::Hand));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
 }
 
 #[test]
@@ -4098,8 +4093,8 @@ fn aggressive_negotiations_exiles_a_nonland_card_and_counters_a_creature() {
             select_card(&mut s, theirs);
         }
         settle(&mut s);
-        assert!(card_in(&s, theirs, ZoneType::Exile));
-        assert!(card_in(&s, land, ZoneType::Hand));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
         if let Some(ogre) = ogre {
             assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
         }
@@ -4126,7 +4121,7 @@ fn ainok_wayfarer_takes_a_milled_land_or_grows() {
             i32::from(grows)
         );
         if !grows {
-            assert!(card_in(&s, top[0], ZoneType::Hand));
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
         }
     }
 }
@@ -4162,8 +4157,9 @@ fn arashin_sunshield_exiles_two_cards_from_one_graveyard_and_taps() {
     let second_target = Target::GraveyardCard(now(&s, second));
     assert!(s.choose_target(second_target));
     settle(&mut s);
-    assert!(card_in(&s, first, ZoneType::Exile) && card_in(&s, second, ZoneType::Exile));
-    assert!(card_in(&s, mine, ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
 
     let sunshield = s.battlefield_permanents_named(0, "Arashin Sunshield")[0];
     clear_summoning_sickness(&mut s, sunshield);
@@ -4679,7 +4675,7 @@ fn narsets_rebuke_exiles_the_creature_it_damaged_and_adds_three_mana() {
     cast_funded(&mut s, "Narset's Rebuke", "RRRRR");
     s.choose_target(Target::Permanent(giant));
     resolve_top(&mut s);
-    assert!(card_in(&s, card, ZoneType::Exile));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(pool(&s), 3);
 
     // Survives the five damage, dies later this turn.
@@ -4690,10 +4686,10 @@ fn narsets_rebuke_exiles_the_creature_it_damaged_and_adds_three_mana() {
     cast_funded(&mut s, "Narset's Rebuke", "RRRRR");
     s.choose_target(Target::Permanent(giant));
     resolve_top(&mut s);
-    assert!(card_in(&s, card, ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
     bolt(&mut s, giant);
     settle(&mut s);
-    assert!(card_in(&s, card, ZoneType::Exile));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 
     // Target gone: no mana.
     let mut s = five_color_unfunded_setup(&["Narset's Rebuke", "Hill Giant", "Lightning Bolt"]);
@@ -4712,10 +4708,7 @@ fn reputable_merchant_adds_a_counter_when_it_enters_and_when_it_dies() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let merchant = enter_choosing(&mut s, "Reputable Merchant", ogre);
     let on_ogre = |s: &Scenario| counters_of(s, ogre, CounterKind::PlusOnePlusOne);
-    // It may have taken its own counter if the choice was automatic.
-    if on_ogre(&s) == 0 {
-        panic!("entry counter should be on the chosen Ogre");
-    }
+    assert_eq!(on_ogre(&s), 1);
     bolt(&mut s, merchant);
     settle(&mut s);
     assert_eq!(on_ogre(&s), 2);
@@ -4739,7 +4732,7 @@ fn rescue_leopard_loots_when_it_becomes_tapped() {
             assert!(s.take_action_by_type(ActionType::DeclineChoice));
         }
         assert_eq!(hand(&s, 0).len(), cards);
-        assert_eq!(card_in(&s, ogre, ZoneType::Graveyard), discard);
+        assert_eq!(zone_of(&s, ogre) == Some(ZoneType::Graveyard), discard);
         // CR 701.9a: the move is a discard, not just a trip to the graveyard.
         assert_eq!(
             s.game().state.turn.history[0].cards_discarded,
@@ -4789,7 +4782,7 @@ fn riverwalk_technique_tucks_a_nonland_permanent_or_counters_a_noncreature_spell
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         choose_mode(&mut s, end);
         settle(&mut s);
-        assert!(card_in(&s, card, ZoneType::Library));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
         assert_eq!(library_top(&s, 1) == now(&s, card), on_top);
     }
 
@@ -4807,7 +4800,7 @@ fn riverwalk_technique_tucks_a_nonland_permanent_or_counters_a_noncreature_spell
         assert!(s.choose_target(target));
     }
     settle(&mut s);
-    assert!(card_in(&s, divination, ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Graveyard));
     assert_eq!(hand(&s, 0).len(), cards);
 }
 
@@ -4878,7 +4871,7 @@ fn seize_opportunity_lends_two_cards_or_pumps_two_creatures() {
     let unplayed = lands
         .iter()
         .copied()
-        .find(|&card| card_in(&s, card, ZoneType::Exile))
+        .find(|&card| zone_of(&s, card) == Some(ZoneType::Exile))
         .unwrap();
     assert!(!can_play_land(&s, unplayed), "one land a turn");
     s.advance_to_active_step(1, StepKind::Main);
@@ -4911,8 +4904,8 @@ fn sibsig_appraiser_keeps_one_of_two_and_bins_the_other() {
     let kept = now(&s, top[1]);
     select_card(&mut s, kept);
     settle(&mut s);
-    assert!(card_in(&s, top[1], ZoneType::Hand));
-    assert!(card_in(&s, top[0], ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
 }
 
 #[test]
@@ -4959,11 +4952,7 @@ fn stormplain_detainment_forgets_counters_and_equipment_and_ends_tokens() {
     for target_token in [false, true] {
         let mut s = five_color_unfunded_setup(&names);
         let target = if target_token {
-            enter_battlefield(&mut s, "Underfoot Underdogs");
-            while s.game().state.stack_objects.is_empty() {
-                s.pass_priority();
-            }
-            resolve_top(&mut s);
+            resolve_entry(&mut s, "Underfoot Underdogs");
             s.battlefield_permanents_named(0, "Goblin Token")[0]
         } else {
             s.force_permanent_on_battlefield(0, "Gray Ogre")
@@ -4994,7 +4983,7 @@ fn stormplain_detainment_forgets_counters_and_equipment_and_ends_tokens() {
         }
         settle(&mut s);
         assert!(s.game().state.permanents[target].is_none());
-        assert!(card_in(&s, aura_card, ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
         assert_eq!(
             s.game().state.permanents[hammer]
                 .as_ref()
@@ -5032,7 +5021,7 @@ fn sultai_and_temur_devotees_filter_mana_once_a_turn() {
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, elves[0]);
         settle(&mut s);
-        assert!(card_in(&s, elves[0], ZoneType::Battlefield), "{name}");
+        assert_eq!(zone_of(&s, elves[0]), Some(ZoneType::Battlefield), "{name}");
         assert!(!can_cast(&s, elves[1]), "{name} filtered already");
     }
 }
@@ -5086,7 +5075,7 @@ fn temur_tawnyback_loots_and_its_hybrid_pips_take_two_generic() {
     let ogre = now(&s, ogre);
     select_card(&mut s, ogre);
     settle(&mut s);
-    assert!(card_in(&s, ogre, ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
 
 /// Draws with a counter in play; otherwise, or if the draw cannot happen, grows.
@@ -5123,7 +5112,7 @@ fn unburied_earthcarver_eats_another_creature_for_a_counter() {
     let card = card_of(&s, ogre);
     activate(&mut s, carver, 0);
     settle(&mut s);
-    assert!(card_in(&s, card, ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert_eq!(counters_of(&s, carver, CounterKind::PlusOnePlusOne), 1);
 }
 
@@ -5132,11 +5121,7 @@ fn unburied_earthcarver_eats_another_creature_for_a_counter() {
 fn underfoot_underdogs_checks_power_only_until_resolution() {
     for pump_first in [true, false] {
         let mut s = five_color_unfunded_setup(&["Underfoot Underdogs", "Gray Ogre"]);
-        let dogs = enter_battlefield(&mut s, "Underfoot Underdogs");
-        while s.game().state.stack_objects.is_empty() {
-            s.pass_priority();
-        }
-        resolve_top(&mut s);
+        let dogs = resolve_entry(&mut s, "Underfoot Underdogs");
         assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
         clear_summoning_sickness(&mut s, dogs);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -5207,7 +5192,7 @@ fn wingspan_stride_returns_only_while_it_is_still_attached() {
         } else {
             ZoneType::Hand
         };
-        assert!(card_in(&s, stride, zone));
+        assert_eq!(zone_of(&s, stride), Some(zone));
     }
 }
 
@@ -5227,6 +5212,6 @@ fn worthy_cost_needs_a_creature_to_sacrifice_and_exiles() {
         assert!(s.choose_target(Target::Permanent(theirs)));
     }
     settle(&mut s);
-    assert!(card_in(&s, mine, ZoneType::Graveyard));
-    assert!(card_in(&s, card, ZoneType::Exile));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }

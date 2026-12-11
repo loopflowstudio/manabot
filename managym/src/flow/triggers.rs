@@ -231,10 +231,7 @@ impl AdditionalTriggerCounts {
 /// holding the declaration also holds its taps, which attacking does not
 /// cause (CR 508.1f), so batch watchers are never doubled.
 fn is_creature_attacking_event(event: &GameEvent) -> bool {
-    match event {
-        GameEvent::AttackersDeclared { attackers, .. } => !attackers.is_empty(),
-        _ => false,
-    }
+    matches!(event, GameEvent::AttackersDeclared { attackers, .. } if !attackers.is_empty())
 }
 
 impl TriggerSourceSnapshot {
