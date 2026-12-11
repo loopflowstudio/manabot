@@ -2744,7 +2744,7 @@ discard by its controller that turn, including payments and replaced moves.
 (defaulting to `You`) and prompts a single player with cards in hand directly;
 discarding already-selected cards (from `SelectCards` or `EachPlayerChooses`)
 uses `Effect::DiscardCards { what }`, keeping only objects currently in a hand
-(CR 701.9a); and whole-hand discards use `Effect::DiscardHand { who }`, moving
+(CR 701.9a). Whole-hand discards use `Effect::DiscardHand { who }`, which moves
 every selected player's hand together in one event.
 When both players discard, as in Chapter II of The Death of Gwen Stacy,
 they choose privately in active-player order. A player with at most the

@@ -2270,8 +2270,7 @@ rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer
 automatically, so cards need no `Effect::TargetClause` wrapper for a single
 plain player target.
 
-Three discard verbs cover hand-to-graveyard discards (catalog checks reject
-authored `Effect::Move` from `Hand` to `Graveyard`):
+Three discard verbs cover hand-to-graveyard discards:
 
 - `Effect::Discard { who, count }` prompts for plain discards (omit `"who"` for
   `"You"` and `"count"` for `1`).
@@ -2286,14 +2285,10 @@ All three bind their committed discards to `ObjectSelector::CardsThisWay`
 (including cards redirected by a graveyard replacement) and never write `Moved`.
 Because `SelectCards` skips `effects` when nothing is selected, optional
 follow-ups sit directly after `DiscardCards` without an `If(Condition::Moved)`
-wrapper, and counted follow-ups read `CardsThisWay` (catalog checks reject
-`Condition::Moved` and `ObjectSelector::Moved` after `DiscardCards` when no
-`Effect::Move` sits between them):
+wrapper, and counted follow-ups read `CardsThisWay`:
 
 ```jsonc
 // Greasewrench Goblin: discard up to two cards, then draw that many cards.
-// Ability text renders "Discard the chosen cards", CardsThisWay counts every
-// discarded card (even if exiled by a replacement), and declining skips the draw.
 {
   "effect": "SelectCards",
   "from": {"Zone": "Hand"},

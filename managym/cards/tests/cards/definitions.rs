@@ -29,7 +29,7 @@ use managym::state::{
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
 use std::any::Any;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 fn names_a_clause_index(effect: &Effect) -> bool {
@@ -2443,8 +2443,6 @@ fn hand_selection(effect: &Effect) -> Option<(&[Effect], &[Effect])> {
 /// `CardsThisWay` and leaves `Moved` as it was.
 #[derive(Default)]
 struct ChosenFromHand {
-    /// Instructions under a nested selection, which rebinds `Selected`.
-    rebound: HashSet<*const Effect>,
     discarded: bool,
     moves_chosen_to_graveyard: bool,
     reads_stale_moved: bool,
@@ -2452,30 +2450,15 @@ struct ChosenFromHand {
 
 impl Visitor for ChosenFromHand {
     fn node(&mut self, node: &dyn Any) {
-        if let Some(effect) = node.downcast_ref::<Effect>() {
-            if let Effect::SelectObjects {
-                effects,
-                if_declined,
-                ..
-            } = effect
-            {
-                self.rebind(effects);
-                self.rebind(if_declined);
+        match node.downcast_ref::<Effect>() {
+            Some(Effect::DiscardCards { .. }) => self.discarded = true,
+            Some(Effect::Move { what, to, .. }) => {
+                self.discarded = false;
+                self.moves_chosen_to_graveyard |= *to == ZoneType::Graveyard
+                    && matches!(what, ObjectSelector::Selected | ObjectSelector::Unselected);
             }
-            if let Effect::EachPlayerChooses { effects, .. } = effect {
-                self.rebind(effects);
-            }
-            match effect {
-                Effect::DiscardCards { .. } => self.discarded = true,
-                Effect::Move { what, to, .. } => {
-                    self.discarded = false;
-                    self.moves_chosen_to_graveyard |= *to == ZoneType::Graveyard
-                        && matches!(what, ObjectSelector::Selected | ObjectSelector::Unselected)
-                        && !self.rebound.contains(&std::ptr::from_ref(effect));
-                }
-                Effect::Sacrifice { .. } => self.discarded = false,
-                _ => {}
-            }
+            Some(Effect::Sacrifice { .. }) => self.discarded = false,
+            _ => {}
         }
         let reads_moved = matches!(node.downcast_ref::<Condition>(), Some(Condition::Moved))
             || matches!(
@@ -2483,22 +2466,6 @@ impl Visitor for ChosenFromHand {
                 Some(ObjectSelector::Moved)
             );
         self.reads_stale_moved |= self.discarded && reads_moved;
-    }
-}
-
-impl ChosenFromHand {
-    fn rebind(&mut self, effects: &[Effect]) {
-        struct Under<'a>(&'a mut HashSet<*const Effect>);
-        impl Visitor for Under<'_> {
-            fn node(&mut self, node: &dyn Any) {
-                if let Some(effect) = node.downcast_ref::<Effect>() {
-                    self.0.insert(std::ptr::from_ref(effect));
-                }
-            }
-        }
-        for effect in effects {
-            effect.walk(&mut Under(&mut self.rebound));
-        }
     }
 }
 
@@ -2530,9 +2497,7 @@ impl SilentFields {
             }
         }
     }
-}
 
-impl SilentFields {
     fn hand_discards(&mut self, effect: &Effect) {
         if let Effect::Move {
             what,
