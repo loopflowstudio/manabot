@@ -106,7 +106,11 @@ def test_recorded_player_policies_round_trip(policy: str) -> None:
         vector.close()
 
 
-@pytest.mark.filterwarnings("error::DeprecationWarning")
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@pytest.mark.filterwarnings(
+    "error::DeprecationWarning",
+    "ignore:.*the v11 flat policy input is removed:DeprecationWarning",
+)
 @pytest.mark.parametrize(
     ("policy", "player_policies"),
     [

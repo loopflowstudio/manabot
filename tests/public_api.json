@@ -10,16 +10,19 @@
     },
     "manabot.backends.torch.bot": {
       "evaluate_observation": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(scope, space, observation)"
       }
     },
     "manabot.backends.torch.checkpoint": {
       "load_checkpoint": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(path, *, include_belief_binding=..., bucketed_shapes=..., live_tokens=...)"
       },
       "save_checkpoint": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(agent, obs_space, path, *, player_configs, extra=..., belief_schema=...)"
       }
@@ -60,6 +63,7 @@
     },
     "manabot.backends.torch.policy": {
       "ActorCritic": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -169,6 +173,7 @@
         }
       },
       "PolicyInference": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -315,25 +320,31 @@
     },
     "manabot.env.memory_store": {
       "MemoryArchive": {
+        "deprecated": true,
         "kind": "opaque"
       },
       "MemoryCapacities": {
+        "deprecated": true,
         "kind": "type_alias"
       },
       "Prefix": {
+        "deprecated": true,
         "kind": "opaque"
       },
       "archive_memory": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(prefixes, capacities)"
       },
       "restore_memory": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(archive)"
       }
     },
     "manabot.env.observation": {
       "ObservationSpace": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -359,22 +370,27 @@
         }
       },
       "column": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(array, name)"
       },
       "column_names": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(array)"
       },
       "columns": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(array, *names)"
       },
       "encode_policy_batch": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(space, observations, *, blank_decision_memory=...)"
       },
       "width": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(array)"
       }
@@ -446,6 +462,7 @@
         }
       },
       "ModelConfig": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "attention_exclusive": {
@@ -559,6 +576,7 @@
         }
       },
       "ObservationConfig": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -659,9 +677,11 @@
         }
       },
       "POLICY_INPUT_VERSION": {
+        "deprecated": true,
         "kind": "value"
       },
       "PolicyInputVersion": {
+        "deprecated": true,
         "kind": "type_alias"
       },
       "RewardConfig": {
@@ -718,6 +738,7 @@
         }
       },
       "UnsupportedPolicyInput": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -2926,6 +2947,7 @@
         }
       },
       "ObservationArrayLayout": {
+        "deprecated": true,
         "kind": "typed_dict",
         "members": {
           "axes": {
@@ -2963,6 +2985,7 @@
         }
       },
       "ObservationBatch": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "action_counts": {
@@ -3050,6 +3073,7 @@
         }
       },
       "ObservationColumnLayout": {
+        "deprecated": true,
         "kind": "typed_dict",
         "members": {
           "encoding": {
@@ -3079,6 +3103,7 @@
         }
       },
       "ObservationLayout": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -3123,6 +3148,7 @@
         }
       },
       "ObservationLimits": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -3178,6 +3204,7 @@
         }
       },
       "ObservationRead": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "game_id": {
@@ -3198,6 +3225,7 @@
         }
       },
       "ObservationValueLayout": {
+        "deprecated": true,
         "kind": "typed_dict",
         "members": {
           "encoding": {
@@ -3831,6 +3859,7 @@
             "kind": "property"
           },
           "encode_active_batch": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self)"
           },
@@ -3856,10 +3885,12 @@
             "signature": "(self)"
           },
           "set_observation_layout": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, layout, action_overflow=...)"
           },
           "step_active_batch": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, actions)"
           }
@@ -4369,10 +4400,12 @@
             "signature": "(self)"
           },
           "decision_memory_counts": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self)"
           },
           "decision_memory_cursors": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self)"
           },
@@ -4413,10 +4446,12 @@
             "signature": "(self)"
           },
           "observation_rows": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self)"
           },
           "observations_for_players": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, players)"
           },
@@ -4456,6 +4491,7 @@
             "signature": "(self, weights)"
           },
           "set_observation_layout": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, state, layout, action_overflow=...)"
           },
@@ -4500,6 +4536,7 @@
             "signature": "(self, actions, active, recover_capacity=...)"
           },
           "step_observation_batch": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, actions, layout, action_overflow=...)"
           },
@@ -4616,6 +4653,7 @@
         "signature": "(name)"
       },
       "decision_memory_names": {
+        "deprecated": true,
         "kind": "function",
         "signature": "()"
       },
@@ -4624,6 +4662,7 @@
         "signature": "(names)"
       },
       "encode_observation_batch": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(envs, layout, action_overflow=...)"
       },
@@ -4635,6 +4674,7 @@
         "signature": "()"
       },
       "observation_layout": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(*, policy_history=..., decision_memory=...)"
       },
@@ -4647,6 +4687,7 @@
         "signature": "(count, capacity, action_overflow=...)"
       },
       "record_vocabulary": {
+        "deprecated": true,
         "kind": "function",
         "signature": "()"
       },
@@ -4667,6 +4708,7 @@
         "signature": "()"
       },
       "unrepresentable_state": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(obs)"
       },

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from manabot.env.decision_memory import MEMORY_FIELDS, MEMORY_WIDTHS
-from manabot.env.observation import column, column_names
+from manabot.env.observation import v11_column, v11_column_names
 from manabot.env.shared_effects import NUMBER_TOKEN_KINDS
 from manabot.policy.readings import signed_log
 from managym.decision_memory import (
@@ -29,64 +29,64 @@ if TYPE_CHECKING:
 
 
 def _span(array: str, first: str, last: str) -> slice:
-    return slice(column(array, first), column(array, last) + 1)
+    return slice(v11_column(array, first), v11_column(array, last) + 1)
 
 
 # Native columns of the four memory tables, by name.
 _RECORDS, _DETAILS, _REFERENCES, _MEMBERS = MEMORY_FIELDS
 # Ordinal, count, turn, first and last: five 16-bit word pairs.
 _RECORD_TEMPORAL = _span(_RECORDS, "ordinal_high", "last_low")
-_RECORD_PHASE = column(_RECORDS, "phase")
-_RECORD_STEP = column(_RECORDS, "step")
+_RECORD_PHASE = v11_column(_RECORDS, "phase")
+_RECORD_STEP = v11_column(_RECORDS, "step")
 _RECORD_PHASE_STEP = _span(_RECORDS, "phase", "step")
-_RECORD_KIND = column(_RECORDS, "kind_high")
-_RECORD_MEMBER_OFFSET = column(_RECORDS, "member_offset")
+_RECORD_KIND = v11_column(_RECORDS, "kind_high")
+_RECORD_MEMBER_OFFSET = v11_column(_RECORDS, "member_offset")
 # Mana, response and choice member counts.
 _RECORD_COUNTS = _span(_RECORDS, "mana_count", "choice_count")
-_RECORD_CHOOSER = column(_RECORDS, "chooser_role")
-_RECORD_VALID = column(_RECORDS, "valid")
+_RECORD_CHOOSER = v11_column(_RECORDS, "chooser_role")
+_RECORD_VALID = v11_column(_RECORDS, "valid")
 # Life, hand and board context of both seats: word pairs.
 _RECORD_CONTEXT = _span(_RECORDS, "life_viewer_high", "board_opponent_battle_low")
 # Each selector's presence flag, followed by its value's two words.
 _RECORD_SELECTORS = tuple(
-    column(_RECORDS, f"{name}_present")
+    v11_column(_RECORDS, f"{name}_present")
     for name in ("choice_kind", "mode", "ability", "name")
 )
 _RECORD_NUMBERED_SELECTORS = (
-    column(_RECORDS, "mode_present"),
-    column(_RECORDS, "ability_present"),
+    v11_column(_RECORDS, "mode_present"),
+    v11_column(_RECORDS, "ability_present"),
 )
-_RECORD_CHOICE_PRESENT = column(_RECORDS, "choice_kind_present")
+_RECORD_CHOICE_PRESENT = v11_column(_RECORDS, "choice_kind_present")
 _RECORD_CHOICE_KIND = _span(_RECORDS, "choice_kind_high", "choice_kind_low")
-_RECORD_NAME = column(_RECORDS, "name_high")
-_RECORD_DECLARED_PRESENT = column(_RECORDS, "declared_present")
-_RECORD_DECLARED = column(_RECORDS, "declared")
+_RECORD_NAME = v11_column(_RECORDS, "name_high")
+_RECORD_DECLARED_PRESENT = v11_column(_RECORDS, "declared_present")
+_RECORD_DECLARED = v11_column(_RECORDS, "declared")
 _RECORD_DECLARATION = _span(_RECORDS, "declared_present", "declared")
 _RECORD_DECLARATION_COLUMNS = (_RECORD_DECLARED_PRESENT, _RECORD_DECLARED)
 # Every 16-bit word column.
 _RECORD_WORDS = [
-    column(_RECORDS, name)
-    for name in column_names(_RECORDS)
+    v11_column(_RECORDS, name)
+    for name in v11_column_names(_RECORDS)
     if name.endswith(("_high", "_low"))
 ]
-_REFERENCE_ROLE = column(_REFERENCES, "role")
-_REFERENCE_DEFINITION = column(_REFERENCES, "definition")
+_REFERENCE_ROLE = v11_column(_REFERENCES, "role")
+_REFERENCE_DEFINITION = v11_column(_REFERENCES, "definition")
 _REFERENCE_WORDS = _span(_REFERENCES, "power_high", "toughness_low")
 # Tapped, ready, attacking and blocking flags.
 _REFERENCE_FLAGS = _span(_REFERENCES, "tapped", "blocking")
-_REFERENCE_DETAIL_OFFSET = column(_REFERENCES, "detail_offset")
-_REFERENCE_DETAIL_COUNT = column(_REFERENCES, "detail_count")
-_REFERENCE_VALID = column(_REFERENCES, "valid")
-_REFERENCE_DEFINITION_ONLY = column(_REFERENCES, "definition_only")
-_DETAIL_FIELD = column(_DETAILS, "field")
-_DETAIL_TOKEN_KIND = column(_DETAILS, "token_kind")
-_DETAIL_VALUE_HIGH = column(_DETAILS, "value_high")
-_DETAIL_VALUE_LOW = column(_DETAILS, "value_low")
+_REFERENCE_DETAIL_OFFSET = v11_column(_REFERENCES, "detail_offset")
+_REFERENCE_DETAIL_COUNT = v11_column(_REFERENCES, "detail_count")
+_REFERENCE_VALID = v11_column(_REFERENCES, "valid")
+_REFERENCE_DEFINITION_ONLY = v11_column(_REFERENCES, "definition_only")
+_DETAIL_FIELD = v11_column(_DETAILS, "field")
+_DETAIL_TOKEN_KIND = v11_column(_DETAILS, "token_kind")
+_DETAIL_VALUE_HIGH = v11_column(_DETAILS, "value_high")
+_DETAIL_VALUE_LOW = v11_column(_DETAILS, "value_low")
 _DETAIL_VALUE = _span(_DETAILS, "value_high", "value_low")
-_DETAIL_ORDINAL = column(_DETAILS, "ordinal")
-_DETAIL_VALID = column(_DETAILS, "valid")
-_MEMBER_REFERENCE = column(_MEMBERS, "reference")
-_MEMBER_ORDINAL = column(_MEMBERS, "ordinal")
+_DETAIL_ORDINAL = v11_column(_DETAILS, "ordinal")
+_DETAIL_VALID = v11_column(_DETAILS, "valid")
+_MEMBER_REFERENCE = v11_column(_MEMBERS, "reference")
+_MEMBER_ORDINAL = v11_column(_MEMBERS, "ordinal")
 
 
 @dataclass(frozen=True)
@@ -169,7 +169,9 @@ class MemoryRows[A](MemoryFeatures[A]):
     fold: MemoryFold[A] | None = None
 
 
-def memory_lengths(obs: Mapping[str, np.ndarray], row: int) -> tuple[int, int, int, int]:
+def memory_lengths(
+    obs: Mapping[str, np.ndarray], row: int
+) -> tuple[int, int, int, int]:
     headers, details, references = (obs[key][row] for key in MEMORY_FIELDS[:3])
     return (
         int(headers[:, _RECORD_VALID].sum()),

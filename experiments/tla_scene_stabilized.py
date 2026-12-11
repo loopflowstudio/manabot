@@ -105,7 +105,7 @@ def settings(config: Config) -> SelfPlay:
             or base.learning.learning_rate_max,
         }
     )
-    return base.model_copy(update={"learning": learning})
+    return base.model_copy(update={"learning": learning, "checkpoint_weights": "raw"})
 
 
 def train(config: Config) -> None:
@@ -192,6 +192,7 @@ def training_jobs(
             config=tla_trophy.preset_config(preset, Config, scene=scene, **overrides),
             smoke=tla_trophy.smoke_config(Config, scene=scene, **overrides),
             revision=revision,
+            resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
         )
 
     if stage == "probe":

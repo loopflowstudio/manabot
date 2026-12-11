@@ -5,14 +5,14 @@ entries:
   - id: gpu-packing-defaults
     path: experiments/reports/gpu_packing_bench.md
     use_when: Choosing a GPU rental, slot packing, or `--rent` flag for training
-    summary: Default to packed RunPod L40S (4-6 slots, 49.5k g/$) or RTX PRO 6000 Blackwell G4 (6-8 slots, 118.8k g/h); never rent L4 for new tla-v3 runs.
+    summary: Default to packed RunPod RTX PRO 6000 Blackwell G4 (6-8 slots, 118.8k g/h) or L40S (4-6 slots, 49.5k g/$); never rent L4 for new tla-v4 runs.
     tags: [gpu, rent, l40s, g4, blackwell, l4, packing, cost, training]
 
   - id: tla-trial-template
     path: experiments/tla_trial_template.py
     use_when: Creating a new TLA self-play experiment with training_jobs, eval_jobs, and report
-    summary: Canonical template for standing tla-v3 (w384l8) trials with tla_trophy.Config, control_evaluations, control_report, and --rent l40s launch command.
-    tags: [experiment, template, tla, tla-v3, etude, training_jobs, eval_jobs, report]
+    summary: Canonical template for standing tla-v4 (Scene W384L12_P6) trials with tla_trophy.Config, control_evaluations, control_report, and shared GPU resources.
+    tags: [experiment, template, tla, tla-v4, scene, etude, training_jobs, eval_jobs, report]
 
   - id: experiment-ledger
     path: experiments/ledger.tsv
@@ -22,9 +22,9 @@ entries:
 
   - id: standing-tla-recipe
     path: manabot/recipes/tla_trophy.py
-    use_when: Inspecting or overriding standing tla-v3 model/learning defaults (w384l8, bf16, epochs=1, minibatch_rows=256)
-    summary: Authoritative tla-v3 recipe builder, Config, preset_config, smoke_config, and training_job helpers.
-    tags: [recipe, tla, tla-v3, w384l8, minibatch_rows, training]
+    use_when: Inspecting or overriding standing tla-v4 Scene defaults (W384L12_P6, W256L12_P6, EMA export, bf16, epochs=1, minibatch_rows=256)
+    summary: Authoritative tla-v4 recipe builder, W384L12_P6 / W256L12_P6 presets, training_resources, Config, preset_config, smoke_config, and training_job helpers (plus deprecated scene=None v11 path).
+    tags: [recipe, tla, tla-v4, scene, w384l12, w256l12, minibatch_rows, training]
 
   - id: experiment-file-tests
     path: tests/eval/test_experiment_files.py
@@ -53,8 +53,8 @@ entries:
   - id: run-record-schema
     path: manabot/training/state/run_record.py
     use_when: Reading or writing training run config.json or attempts/*.json records
-    summary: Run directories store attempts/<start_update>.json and config.json with top-level settings.{model, observation, learning}.
-    tags: [run_record, config.json, training, checkpoint, schema]
+    summary: Run directories store attempts/<start_update>.json and config.json with top-level settings.{scene, decisions, learning} (Scene) or settings.{model, observation, learning} (v11).
+    tags: [run_record, config.json, training, checkpoint, schema, decisions]
 
   - id: rust-extension-builds
     path: managym/AGENTS.md

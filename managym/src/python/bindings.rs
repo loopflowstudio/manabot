@@ -5022,8 +5022,12 @@ fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> 
 /// State in `obs` the policy input cannot represent, if any (see
 /// `observation_encoder::unrepresentable_state`); every encoder refuses it.
 #[pyfunction]
-fn unrepresentable_state(obs: PyObservation) -> Option<String> {
-    crate::agent::observation_encoder::unrepresentable_state(&Observation::from(obs))
+fn unrepresentable_state(py: Python<'_>, obs: PyObservation) -> PyResult<Option<String>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "unrepresentable_state")?;
+    Ok(crate::agent::observation_encoder::unrepresentable_state(
+        &Observation::from(obs),
+    ))
 }
 
 fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::AuthoredSetup> {
@@ -5148,8 +5152,10 @@ type RecordNameRow = (&'static str, String, i32, Option<u16>, Option<i32>);
 /// Every name the fact and shared-effect encoders hash; the token is the
 /// learning token card text uses for the same concept, or `None`.
 #[pyfunction]
-fn record_vocabulary() -> Vec<RecordNameRow> {
-    crate::agent::record_vocabulary::record_names()
+fn record_vocabulary(py: Python<'_>) -> PyResult<Vec<RecordNameRow>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "record_vocabulary")?;
+    Ok(crate::agent::record_vocabulary::record_names()
         .into_iter()
         .map(|name| {
             (
@@ -5160,7 +5166,7 @@ fn record_vocabulary() -> Vec<RecordNameRow> {
                 name.token.map(|(_, value)| value),
             )
         })
-        .collect()
+        .collect())
 }
 
 /// Runtime program tokens, as (kind, name, value).
@@ -5174,8 +5180,10 @@ fn runtime_tokens() -> Vec<(u16, String, i32)> {
 
 /// Decision-memory names and their stable hashes in the token namespace.
 #[pyfunction]
-fn decision_memory_names() -> Vec<(String, i32)> {
-    crate::agent::decision_memory::decision_memory_names()
+fn decision_memory_names(py: Python<'_>) -> PyResult<Vec<(String, i32)>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "decision_memory_names")?;
+    Ok(crate::agent::decision_memory::decision_memory_names())
 }
 
 /// The world pool by its public name (`"world"`, the only pool).
