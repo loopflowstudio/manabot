@@ -3073,6 +3073,17 @@ fn counters_description(count: u16, kind: Option<CounterKind>) -> String {
     }
 }
 
+/// The one object a cost takes from a selector's candidates: "a creature you
+/// control", never the "each" an effect over the same selector would read.
+fn one_paid_object(triggering: TriggerText, what: &ObjectSelector) -> String {
+    let text = selector_description(triggering, what);
+    match text.strip_prefix("each ") {
+        Some(rest) if rest.starts_with("other ") => format!("an{rest}"),
+        Some(rest) => with_indefinite_article(rest),
+        None => text,
+    }
+}
+
 /// A cost as printed before an ability's colon or after "Ward—" (CR 118,
 /// 602.1a): "{T}", "Pay 2 life", "Sacrifice another creature".
 /// [`payment_description`] is the noun phrase read after "pays".
@@ -3136,7 +3147,13 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::RemoveCounters { from, kind, count } => format!(
             "Remove {} from {}",
             counters_description(*count, *kind),
-            selector_description(triggering, from)
+            match from {
+                // Several counters may come from several objects.
+                ObjectSelector::Each { .. } if *count > 1 => {
+                    format!("among {}", describe_selector(triggering, from, true))
+                }
+                _ => one_paid_object(triggering, from),
+            }
         ),
         PaymentCost::RemoveCountersX { kind } => format!(
             "Remove any number of {} counters from this",
@@ -3146,7 +3163,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             format!("Put {} on this", counters_description(*count, Some(*kind)))
         }
         PaymentCost::Exile { what } => {
-            format!("Exile {}", selector_description(triggering, what))
+            format!("Exile {}", one_paid_object(triggering, what))
         }
         PaymentCost::ExileFromGraveyard { predicate, count } => match count {
             1 => format!("Exile {} from your graveyard", card(predicate)),
@@ -4893,6 +4910,40 @@ mod tests {
             "Exhaust — Waterbend {3}, {T}, [−2], Pay 2 life, Sacrifice another permanent: \
              Draw 1 cards. This ability costs {1} less to activate. X can't be 0. \
              This ability can't be copied. Activate only once each turn"
+        );
+    }
+
+    #[test]
+    fn a_cost_paid_from_among_many_never_reads_as_each() {
+        let printed = |name: &str| {
+            use crate::state::walk::{Visitor, Walk};
+            struct Costs(Vec<String>);
+            impl Visitor for Costs {
+                fn node(&mut self, node: &dyn std::any::Any) {
+                    if let Some(
+                        cost @ (PaymentCost::Exile { .. } | PaymentCost::RemoveCounters { .. }),
+                    ) = node.downcast_ref()
+                    {
+                        self.0.push(printed_cost_description(cost));
+                    }
+                }
+            }
+            let mut costs = Costs(Vec::new());
+            default_content_pack()
+                .definitions()
+                .find(|definition| definition.printed.name == name)
+                .unwrap()
+                .printed
+                .walk(&mut costs);
+            costs.0.join("; ")
+        };
+        assert_eq!(
+            printed("Dollhouse of Horrors"),
+            "Exile a creature card in your graveyard"
+        );
+        assert_eq!(
+            printed("Hopeful Initiate"),
+            "Remove 2 +1/+1 counters from among creatures you control"
         );
     }
 
