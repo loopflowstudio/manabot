@@ -1129,9 +1129,9 @@ pub enum Condition {
     },
     /// "if you've cast a [predicate] spell this turn", read from the
     /// turn's recorded casts as each spell was cast.
+    #[serde(serialize_with = "serialize_cast_this_turn")]
     CastThisTurn {
         #[author(default = Actor::You)]
-        #[serde(skip_serializing_if = "Actor::is_you")]
         who: Actor,
         #[author(flatten)]
         spell: CardPredicate,
@@ -1288,6 +1288,28 @@ pub enum Condition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
     },
+}
+
+/// "You've cast" serializes as its predicate alone, so definitions keep their
+/// identity; only another caster is named beside it.
+fn serialize_cast_this_turn<S: serde::Serializer>(
+    who: &Actor,
+    spell: &CardPredicate,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct CastBy<'a> {
+        who: &'a Actor,
+        spell: &'a CardPredicate,
+    }
+
+    if who.is_you() {
+        spell.serialize(serializer)
+    } else {
+        CastBy { who, spell }.serialize(serializer)
+    }
 }
 
 impl TriggerCondition {
