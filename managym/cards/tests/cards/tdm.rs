@@ -29,8 +29,9 @@ use managym::agent::observation::Observation;
 use managym::flow::combat::AttackTarget;
 use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
+use managym::state::ability::{Ability, Effect, Per, TriggerCondition, TriggerSubject};
 use managym::state::card::{CardType, Keyword, Restriction, StaticAbility, StaticScope};
-use managym::state::effect::{EffectDuration, Modification};
+use managym::state::effect::{Affected, EffectDuration, Modification};
 use managym::state::game_object::{AttachmentTarget, ObjectId, PermanentId, Target};
 use managym::state::permanent::{CounterKind, ValueChoice};
 use managym::state::{
@@ -3669,6 +3670,61 @@ fn windcrag_siege_mardu_ignores_tapping_and_covers_decayed() {
     assert_eq!(stacked_triggers(&mut s), 2);
 }
 
+/// CR 508.1f, 603.2d: attacking doesn't cause the tap, so a batch tap watcher
+/// sharing the declaration's commit triggers once.
+#[test]
+fn windcrag_siege_mardu_does_not_double_a_batch_tap_trigger() {
+    let mut s = five_color_unfunded_setup(&["Windcrag Siege", "Rewrite History", "Gray Ogre"]);
+    siege(&mut s, 0, "Windcrag Siege", "Mardu");
+    s.force_permanent_on_battlefield(0, "Rewrite History");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    declare(&mut s, ogre);
+    assert_eq!(stacked_triggers(&mut s), 1);
+}
+
+/// CR 603.2d: an extra occurrence never exceeds "only once each turn". No
+/// admitted card prints that limit on an attack trigger, so one is granted.
+#[test]
+fn windcrag_siege_mardu_respects_a_once_each_turn_attack_trigger() {
+    let mut s = five_color_unfunded_setup(&["Windcrag Siege", "Gray Ogre"]);
+    siege(&mut s, 0, "Windcrag Siege", "Mardu");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Object(object)],
+        Modification::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::OnceEachTurn {
+                condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(3)].into(),
+        })),
+        EffectDuration::EndOfTurn,
+    );
+    declare(&mut s, ogre);
+    assert_eq!(stacked_triggers(&mut s), 1);
+}
+
+/// CR 603.2d, 603.7: a delayed trigger is not an ability of a permanent, so
+/// the Siege leaves Roads Go Ever, Ever On's chapter IV watcher at one.
+#[test]
+fn windcrag_siege_mardu_does_not_double_a_delayed_attack_trigger() {
+    let mut s =
+        five_color_unfunded_setup(&["Windcrag Siege", "Roads Go Ever, Ever On", "Gray Ogre"]);
+    siege(&mut s, 0, "Windcrag Siege", "Mardu");
+    let saga = enter_saga(&mut s, "Roads Go Ever, Ever On");
+    settle(&mut s);
+    to_chapter(&mut s, saga, 4);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    declare(&mut s, ogre);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.game().state.pending_triggers.is_empty());
+    assert_eq!(stacked_triggers(&mut s), 1);
+}
+
 /// Player 0's Saga entering through the zone-change authority, with chapter I
 /// waiting at its first choice or resolved.
 fn enter_saga(s: &mut Scenario, name: &str) -> PermanentId {
@@ -4684,6 +4740,11 @@ fn rescue_leopard_loots_when_it_becomes_tapped() {
         }
         assert_eq!(hand(&s, 0).len(), cards);
         assert_eq!(card_in(&s, ogre, ZoneType::Graveyard), discard);
+        // CR 701.9a: the move is a discard, not just a trip to the graveyard.
+        assert_eq!(
+            s.game().state.turn.history[0].cards_discarded,
+            u16::from(discard)
+        );
     }
 }
 

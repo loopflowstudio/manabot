@@ -227,11 +227,12 @@ impl AdditionalTriggerCounts {
 }
 
 /// Whether `event` declares creatures as attackers (CR 508.1m). A creature
-/// put onto the battlefield attacking never "attacks" (CR 508.4).
+/// put onto the battlefield attacking never "attacks" (CR 508.4). A batch
+/// holding the declaration also holds its taps, which attacking does not
+/// cause (CR 508.1f), so batch watchers are never doubled.
 fn is_creature_attacking_event(event: &GameEvent) -> bool {
     match event {
         GameEvent::AttackersDeclared { attackers, .. } => !attackers.is_empty(),
-        GameEvent::Simultaneous { events } => events.iter().any(is_creature_attacking_event),
         _ => false,
     }
 }
