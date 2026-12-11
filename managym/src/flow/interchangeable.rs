@@ -1007,6 +1007,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Bent { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::FacedDilemma { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }

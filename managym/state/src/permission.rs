@@ -268,10 +268,13 @@ pub enum PlayKeyword {
     /// Harmonize (CR 702.180a): cast from the graveyard, optionally tapping a
     /// creature to reduce the generic cost by its power.
     Harmonize,
+    /// Beam me up (CR 702.196a): cast from the graveyard for an alternative
+    /// cost that returns a creature you control to its owner's hand.
+    BeamMeUp,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -283,6 +286,7 @@ impl PlayKeyword {
         Self::Warp,
         Self::Evoke,
         Self::Harmonize,
+        Self::BeamMeUp,
     ];
 }
 
@@ -360,6 +364,9 @@ pub enum PlayCost {
     /// "Pay life equal to its mana value rather than pay its mana cost"
     /// (CR 118.9, 119.4). Additional costs and cost increases still apply.
     PayLifeManaValue,
+    /// Beam me up (CR 702.196a): this mana and a creature you control
+    /// returned to its owner's hand, in place of its mana cost.
+    BeamMeUp(ManaCost),
 }
 
 impl PlayCost {
@@ -369,7 +376,8 @@ impl PlayCost {
 
     /// The non-mana cost this alternative pays with its mana.
     pub fn nonmana(&self) -> Option<crate::ability::PaymentCost> {
-        matches!(self, Self::Sneak(_)).then(crate::card::AlternativeCost::sneak_return)
+        matches!(self, Self::Sneak(_) | Self::BeamMeUp(_))
+            .then(crate::card::AlternativeCost::creature_return)
     }
 }
 

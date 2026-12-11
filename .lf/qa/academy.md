@@ -12,6 +12,7 @@
 - Keep temporary databases, logs, and `ETUDE_HOME` under `.runs/`. Send `SIGINT` to the Python server PID (not an outer `uv` wrapper; `nohup` ignores `SIGINT`, so stop those with `SIGTERM`, and use a pty or direct child process when testing graceful shutdown).
 - After Rust edits, rebuild and atomically install `managym/_managym*.so` before starting the server (see `managym/AGENTS.md#rust-commands-and-bindings`).
 
+- A `passive` villain casts nothing, so give your own deck the targets; a 40-card deck runs out around turn 30, which ends a script with no offers.
 - Reach a deep decision with a `/ws/play` script (`new_game` with `{card: count}` decks and `villain_type: "passive"`, then `command` offers by label), then open `/?game=<id>` to click it.
 - Combat is a draft with no `action-option`: when `[data-testid=combat-draft][data-kind=attackers]` shows, click your `.board [data-testid=board-card]`s, then `primary-action`.
 - To click a prepared board headlessly, pass `config.seed`, then run a `chromium` script from `@playwright/test` on `/?game=<id>`; keep it inside `academy/ui/` while running (module resolution) and click `[data-testid=action-option]`. No Chrome extension needed.

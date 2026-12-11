@@ -7,6 +7,7 @@ at ordinary action capacity.
 """
 
 from dataclasses import dataclass, replace
+import itertools
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -193,10 +194,12 @@ def test_catalog_naming_groups_then_names_with_private_text(
 
     leaf = naming_root.clone_env()
     path = _name_path(leaf, "Fire Lord Sozin")
-    assert len(path) == 1
+    parent = naming_root.clone_env()
+    for index in path[:-1]:
+        parent.step(index)
+    first, last = _acting(parent).action_space.actions[path[-1]].name_group
     raw = leaf.observation_for_player(0)
     reference = _acting_input(leaf, space)
-    first, last = groups[path[0]]
     assert [a.name_index for a in raw.action_space.actions] == list(
         range(first, last + 1)
     )
@@ -578,26 +581,32 @@ def test_catalog_naming_vector_rows_match_scalar_and_clear_after_choice(
     catalog = managym.naming_catalog()
     assert _published(vector, space)["name_candidates"][0, :, 3].max() == len(catalog)
     assert not _published(vector, space)["name_candidates"][0, :, :2].any()
-    # Group prompt, then leaf prompt, then the private search without names.
-    for stage in ("group", "leaf"):
+    # Every group prompt, then the leaf prompt, then the private search without
+    # names. The number of group levels follows the size of the catalog.
+    row = [c.name for c in catalog].index("Gray Ogre")
+    for depth in itertools.count():
         published = _published(vector, space)
         for key, expected in observation_arrays(space, raw).items():
             np.testing.assert_allclose(
-                published[key][0], expected, atol=1e-6, err_msg=f"{stage}:{key}"
+                published[key][0], expected, atol=1e-6, err_msg=f"{depth}:{key}"
             )
         index = next(
-            i
-            for i, action in enumerate(raw.action_space.actions)
-            if action.description == "Name Gray Ogre"
-            or (
-                action.name_group is not None
-                and action.name_group[0]
-                <= [c.name for c in catalog].index("Gray Ogre")
-                <= action.name_group[1]
-            )
+            (
+                i
+                for i, action in enumerate(raw.action_space.actions)
+                if action.name_index == row
+                or (
+                    action.name_group is not None
+                    and action.name_group[0] <= row <= action.name_group[1]
+                )
+            ),
+            None,
         )
+        if index is None:
+            break
         raw = scalar.step(index)[0]
         vector.step_into_buffers([index])
+    assert depth >= 2
     assert not _published(vector, space)["name_candidates"].any()
     published = _published(vector, space)
     for key, expected in observation_arrays(space, raw).items():
