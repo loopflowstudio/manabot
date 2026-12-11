@@ -1318,6 +1318,10 @@ impl ManaCost {
     /// Remove the next owed pip (colored/colorless, then hybrid, then generic),
     /// returning the 6-bit mask of mana types that can pay it and the remainder.
     pub fn pop_next_pip(&self) -> Option<(ManaTypeSet, ManaCost)> {
+        debug_assert!(
+            self.monocolored_hybrid().is_empty(),
+            "monocolored hybrid pips must be announced before payment"
+        );
         let mut remaining = self.clone();
         let allowed = if let Some(pip) = remaining.cost[..6].iter().position(|n| *n > 0) {
             remaining.cost[pip] -= 1;
@@ -1801,6 +1805,10 @@ impl Mana {
     /// colored pip takes its own color first, which never costs a unit a
     /// hybrid or generic pip could have used instead.
     pub fn spendable_units(&self, cost: &ManaCost) -> u16 {
+        debug_assert!(
+            cost.monocolored_hybrid().is_empty(),
+            "monocolored hybrid pips must be announced before payment"
+        );
         fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> u16 {
             let Some((pip, rest)) = pips.split_first() else {
                 return available
@@ -1843,6 +1851,10 @@ impl Mana {
 
     /// Color feasibility only; this never chooses which class is spent.
     pub fn can_pay(&self, cost: &ManaCost) -> bool {
+        debug_assert!(
+            cost.monocolored_hybrid().is_empty(),
+            "monocolored hybrid pips must be announced before payment"
+        );
         fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> bool {
             let Some((pip, rest)) = pips.split_first() else {
                 return available.iter().map(|n| u16::from(*n)).sum::<u16>() >= generic;

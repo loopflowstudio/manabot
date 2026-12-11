@@ -197,22 +197,34 @@ pub(crate) struct TriggerSourceSnapshot {
 }
 
 /// Extra occurrences of a source's triggers: every cause, plus those only a
-/// creature dying adds (CR 603.2d).
+/// creature dying or attacking adds (CR 603.2d). Every captured source carries
+/// one, so the counts stay narrow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AdditionalTriggerCounts {
-    any: usize,
-    on_creature_dies: usize,
+    any: u16,
+    on_creature_dies: u16,
+    on_creature_attacks: u16,
 }
 
 impl AdditionalTriggerCounts {
-    pub(crate) fn for_event(self, creature_dies: bool) -> usize {
-        self.any
-            + if creature_dies {
-                self.on_creature_dies
-            } else {
-                0
-            }
+    pub(crate) fn for_event(self, creature_dies: bool, creature_attacks: bool) -> usize {
+        let mut times = usize::from(self.any);
+        if creature_dies {
+            times += usize::from(self.on_creature_dies);
+        }
+        if creature_attacks {
+            times += usize::from(self.on_creature_attacks);
+        }
+        times
     }
+}
+
+/// Whether `event` declares creatures as attackers (CR 508.1m). A creature
+/// put onto the battlefield attacking never "attacks" (CR 508.4). A batch
+/// holding the declaration also holds its taps, which attacking does not
+/// cause (CR 508.1f), so batch watchers are never doubled.
+fn is_creature_attacking_event(event: &GameEvent) -> bool {
+    matches!(event, GameEvent::AttackersDeclared { attackers, .. } if !attackers.is_empty())
 }
 
 impl TriggerSourceSnapshot {
@@ -2365,9 +2377,10 @@ impl Game {
         owner: TriggerOwner,
         event: &GameEvent,
     ) -> usize {
-        self.additional_trigger_counts(source)
-            .for_event(self.is_creature_dying_event(event))
-            + self.additional_enter_times(source, condition, owner, event)
+        self.additional_trigger_counts(source).for_event(
+            self.is_creature_dying_event(event),
+            is_creature_attacking_event(event),
+        ) + self.additional_enter_times(source, condition, owner, event)
     }
 
     /// Extra occurrences for permanents entering the battlefield (CR 603.2d):
@@ -2480,12 +2493,14 @@ impl Game {
             return counts;
         }
         self.for_each_covering_additional_trigger(source, |_, additional| {
-            match &additional.on {
-                None => counts.any += 1,
-                Some(AdditionalTriggerEvent::CreatureDies) => counts.on_creature_dies += 1,
+            let count = match &additional.on {
+                None => &mut counts.any,
+                Some(AdditionalTriggerEvent::CreatureDies) => &mut counts.on_creature_dies,
+                Some(AdditionalTriggerEvent::CreatureAttacks) => &mut counts.on_creature_attacks,
                 // Decided per entering permanent when the event is checked.
-                Some(AdditionalTriggerEvent::Enters(_)) => {}
-            }
+                Some(AdditionalTriggerEvent::Enters(_)) => return,
+            };
+            *count = count.saturating_add(1);
         });
         counts
     }
@@ -2910,7 +2925,9 @@ impl Game {
             };
             let object = lki.object;
             // CR 603.2d: doublers cover keyword triggers too.
-            let extra = self.current_additional_trigger_counts(&lki.into()).any;
+            let extra = self
+                .current_additional_trigger_counts(&lki.into())
+                .for_event(false, true);
             let Ability::Triggered {
                 condition, program, ..
             } = Ability::decayed();

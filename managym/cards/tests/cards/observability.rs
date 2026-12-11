@@ -2035,6 +2035,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
         Condition::SourceClassLevel(_) => "Condition::SourceClassLevel",
         Condition::SourceClassLevelAtLeast(_) => "Condition::SourceClassLevelAtLeast",
+        Condition::SourceChosenAnchorWord(_) => "Condition::SourceChosenAnchorWord",
     }
 }
 
@@ -2142,6 +2143,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::Moved,
         Condition::WonFlip,
         Condition::CountersPut,
+        Condition::SourceChosenAnchorWord("Abzan".into()),
     ]
 }
 

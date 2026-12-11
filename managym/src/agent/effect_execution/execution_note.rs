@@ -290,7 +290,8 @@ impl ExecutionNote for ValueChoice {
             ValueChoice::Color(color) => color.note(),
             ValueChoice::CreatureType(name)
             | ValueChoice::CardName(name)
-            | ValueChoice::BasicLandType(name) => name.clone(),
+            | ValueChoice::BasicLandType(name)
+            | ValueChoice::AnchorWord(name) => name.clone(),
             ValueChoice::CardType(card) => card.note(),
             ValueChoice::Opponent(player) => player.note(),
             ValueChoice::Number(number) => number.to_string(),

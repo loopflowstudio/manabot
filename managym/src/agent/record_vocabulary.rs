@@ -421,7 +421,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Number(1),
         Parity(Parity::Odd),
         CardType(CardType::Artifact),
-        BasicLandType("Island".into());
+        BasicLandType("Island".into()),
+        AnchorWord("Abzan".into());
         // Chosen objects are permanent relations, never an answer value.
         omit Objects
     );
@@ -443,6 +444,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LifeToPay,
         Parity,
         Riot,
+        AnchorWord(vec!["Abzan".into()]),
     );
     witnesses!(out, CardType;
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,

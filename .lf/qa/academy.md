@@ -15,6 +15,7 @@
 - Priority passes through to your next turn, so an "until your next turn" effect shows on the board only if you hold your land drop and cast first.
 - A `passive` villain casts nothing, so give your own deck the targets; a 40-card deck runs out around turn 30, which ends a script with no offers.
 - Reach a deep decision with a `/ws/play` script (`new_game` with `{card: count}` decks and `villain_type: "passive"`, then `command` offers by label), then open `/?game=<id>` to click it.
+- Surveil and library order use `arrange-panel`: press each `arrange-unplaced` card's button (surveil then `arrange-bucket-keep`; ordering has no buckets), then `arrange-confirm`.
 - Combat is a draft with no `action-option`: when `[data-testid=combat-draft][data-kind=attackers]` shows, click your `.board [data-testid=board-card]`s, then `primary-action`.
 - To click a prepared board headlessly, pass `config.seed`, then run a `chromium` script from `@playwright/test` on `/?game=<id>`; keep it inside `academy/ui/` while running (module resolution) and click `[data-testid=action-option]`. No Chrome extension needed.
 - Recent moves play back after a load or a Command, so the board and offers lag; press Escape before reading either. A script with no browser build uses `ACADEMY_STATIC_BUILD=1 npm run build` plus `ACADEMY_FRONTEND_BUILD`.

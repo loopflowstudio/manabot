@@ -1,10 +1,16 @@
-//! Star Trek first cohort: dilemma observers, beam me up payments, discounts
-//! counting differently named lands, and Officers stationing Spacecraft.
+//! Star Trek: dilemma observers, beam me up payments, discounts counting
+//! differently named lands, Officers stationing Spacecraft, team statics,
+//! batched triggers, searches for namesakes and attack restrictions.
 use super::{
-    actions, first_action, hob, msh::choose, msh_connive::cast, until, Action, ActionSpaceKind,
-    Env, Recipe, Seat, State,
+    actions, before_resolution, combat, first_action, follow, hob, msh::choose, msh_connive::cast,
+    until, Action, ActionSpaceKind, Env, Recipe, Seat, State,
 };
-use managym::state::mana::Mana;
+use managym::state::{
+    card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
+    game_object::PermanentId,
+    mana::Mana,
+    permanent::CounterKind,
+};
 
 const BEAM: [&str; 6] = [
     "Pattern Buffer Preservation",
@@ -14,6 +20,7 @@ const BEAM: [&str; 6] = [
     "Energize",
     "Transporter Malfunction",
 ];
+const AUTOMATONS: &str = "Andromedan Automatons";
 const LANDS: [&str; 4] = ["Forest", "Island", "Swamp", "Mountain"];
 const PLANETS: [&str; 10] = [
     "Andoria",
@@ -49,6 +56,38 @@ pub(super) const STATES: &[State] = &[
         "trk-station-crew",
         "N Spacecraft and N Officers at priority; every ship can be stationed by any of them",
     ),
+    State::new(
+        "trk-artifact-anthems",
+        "N Assault Drones each pumping N Borg tokens and one another",
+    ),
+    State::new(
+        "trk-counter-trample",
+        "N Dominion Supervisors grant trample to N creatures with counters; declare attackers",
+    ),
+    State::new(
+        "trk-landfall",
+        "N Xindi Surveyors and N Planetary Patrols see a land enter",
+    ),
+    State::new(
+        "trk-survivalists",
+        "Pyroclasm kills N Gray Ogres beside N Battle-Scarred Survivalists that each trigger once",
+    ),
+    State::new(
+        "trk-automatons",
+        "Andromedan Automatons searches a library with N namesakes",
+    ),
+    State::new(
+        "trk-common-goal",
+        "Common Goal chooses two of N own creatures and one of N opposing ones",
+    ),
+    State::new(
+        "trk-lone-sehlats",
+        "N Pet Sehlats, which can't attack alone, declare attackers",
+    ),
+    State::new(
+        "trk-forced-partner",
+        "N Gray Ogres and a Pet Sehlat that must attack declare attackers; only the last can be its partner",
+    ),
 ];
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
@@ -79,6 +118,37 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             own.cycle(&["Class-F Shuttlecraft"], n - 1);
             own.battlefield.extend(hob::vanilla_creatures(n));
         }
+        "trk-artifact-anthems" => {
+            own.add("Assault Drone", n);
+            own.cycle(&["token.borg"], n);
+        }
+        "trk-counter-trample" => {
+            own.add("Dominion Supervisor", n);
+            own.add("Gray Ogre", n);
+        }
+        "trk-landfall" => {
+            own.add("Xindi Surveyors", n);
+            own.add("Planetary Patrol", n);
+        }
+        "trk-survivalists" => {
+            own.add("Battle-Scarred Survivalist", n);
+            own.add("Gray Ogre", n);
+            own.hand.push("Pyroclasm".into());
+        }
+        "trk-automatons" => {
+            own.hand.push(AUTOMATONS.into());
+            own.library_top = vec![AUTOMATONS.into(); n];
+        }
+        "trk-common-goal" => {
+            own.hand.push("Common Goal".into());
+            own.battlefield.extend(hob::vanilla_creatures(n));
+            opponent.battlefield.extend(hob::vanilla_creatures(n));
+        }
+        "trk-lone-sehlats" => own.add("Pet Sehlat", n),
+        "trk-forced-partner" => {
+            own.add("Gray Ogre", n);
+            own.add("Pet Sehlat", 1);
+        }
         _ => unreachable!(),
     }
     opponent.add("Gray Ogre", 2);
@@ -89,13 +159,39 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
 
 pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     let state = &mut *env.fixture_game_mut().state;
-    if recipe.state == "trk-dilemma-observers" {
+    if matches!(
+        recipe.state.as_str(),
+        "trk-dilemma-observers" | "trk-survivalists" | "trk-automatons" | "trk-common-goal"
+    ) {
         state.players[0]
             .mana_pool
             .add(&Mana::parse("WWUUBBRRGG"), None);
     }
-    for p in state.permanents.iter_mut().flatten() {
+    for id in 0..state.permanents.len() {
+        let Some(p) = &mut state.permanents[PermanentId(id)] else {
+            continue;
+        };
         p.without_continuous_control = false;
+        let object = p.object;
+        let name = state[object].name.clone();
+        let counted = match recipe.state.as_str() {
+            "trk-counter-trample" => name == "Gray Ogre",
+            "trk-survivalists" => name == "Battle-Scarred Survivalist",
+            _ => false,
+        };
+        if counted {
+            let p = state.permanents[PermanentId(id)].as_mut().unwrap();
+            p.change_counters(CounterKind::PlusOnePlusOne, 2);
+        }
+        if recipe.state == "trk-forced-partner" && name == "Pet Sehlat" {
+            state[object]
+                .statics
+                .push(StaticAbility::Restriction(StaticRestriction {
+                    kind: Restriction::AttacksEachCombat,
+                    scope: StaticScope::This,
+                    unless: None,
+                }));
+        }
     }
 }
 
@@ -130,6 +226,50 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             let index = first_action(&mut env, "activate").unwrap();
             env.step(index as i64).unwrap();
             points.push(("payment".into(), env));
+        }
+        "trk-artifact-anthems" => {}
+        "trk-counter-trample" | "trk-lone-sehlats" | "trk-forced-partner" => {
+            let mut attack = combat(root, false).unwrap();
+            points.push(("attack".into(), attack.fork().unwrap()));
+            // Keep declining while the declaration still offers a choice.
+            while actions(&mut attack).len() > 1
+                && attack.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker)
+            {
+                points.retain(|(label, _): &(String, Env)| label != "last-attacker");
+                points.push(("last-attacker".into(), attack.fork().unwrap()));
+                choose(&mut attack, |a| {
+                    matches!(a, Action::DeclareAttacker { attack: None, .. })
+                });
+            }
+        }
+        "trk-landfall" => {
+            points.push(("triggers".into(), follow(root, &[("land", 0)])));
+        }
+        "trk-survivalists" => {
+            cast(&mut env, "Pyroclasm");
+            let env = before_resolution(env, false);
+            points.push(("resolution".into(), env.fork().unwrap()));
+            points.push(("triggers".into(), follow(&env, &[("resolve", 0)])));
+        }
+        "trk-automatons" => {
+            cast(&mut env, AUTOMATONS);
+            let mut env = until(env, "search", |e| {
+                actions(e)
+                    .iter()
+                    .any(|a| matches!(a, Action::PayCost { .. }))
+            });
+            points.push(("may".into(), env.fork().unwrap()));
+            choose(&mut env, |a| matches!(a, Action::PayCost { .. }));
+            points.push(("search".into(), env));
+        }
+        "trk-common-goal" => {
+            cast(&mut env, "Common Goal");
+            for label in ["first-source", "second-source", "target"] {
+                points.push((label.into(), env.fork().unwrap()));
+                choose(&mut env, |a| matches!(a, Action::ChooseTarget { .. }));
+            }
+            let env = before_resolution(env, false);
+            points.push(("resolution".into(), env));
         }
         _ => unreachable!(),
     }

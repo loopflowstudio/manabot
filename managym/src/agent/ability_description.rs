@@ -1440,6 +1440,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::SourceAttacking => "it's attacking".into(),
         Condition::SourceSaddled => "this is saddled".into(),
         Condition::SourceClassLevel(level) => format!("this Class is level {level}"),
+        Condition::SourceChosenAnchorWord(word) => format!("{word} was chosen"),
         Condition::SourceClassLevelAtLeast(level) => {
             format!("this Class is level {level} or greater")
         }
@@ -3684,7 +3685,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let names = if *distinct_names { " with different names" } else { "" };
             let wanted = format!("{}{names}{mv} from {}", predicate_text, selector_description(triggering, from));
             let count = value_description(triggering, max);
-            let choice = if *min == SELECT_EXACTLY_MAX { format!("as many {wanted} as {count}") } else { format!("{min}–{count} {wanted}") };
+            // A search bounded by the library's own size is "any number".
+            let any_number = matches!(from, ObjectSelector::Zone(ZoneType::Library))
+                && matches!(max, EffectValue::Objects { of, .. } if **of == *from);
+            let choice = if any_number { format!("any number of {wanted}") } else if *min == SELECT_EXACTLY_MAX { format!("as many {wanted} as {count}") } else { format!("{min}–{count} {wanted}") };
             format!("Choose {choice}: {}. If none chosen: {}", effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
         TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
@@ -4937,6 +4941,16 @@ pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
         ValueChoiceKind::LifeToPay => "Choose an amount of life to pay".into(),
         ValueChoiceKind::Parity => "Choose odd or even".into(),
         ValueChoiceKind::Riot => "Choose a +1/+1 counter or haste".into(),
+        ValueChoiceKind::AnchorWord(words) => match words.as_slice() {
+            [] => "Choose an anchor word".into(),
+            [only] => format!("Choose {only}"),
+            [first, second] => format!("Choose {first} or {second}"),
+            many => format!(
+                "Choose {}, or {}",
+                many[..many.len() - 1].join(", "),
+                many[many.len() - 1]
+            ),
+        },
     }
 }
 
@@ -5129,6 +5143,21 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn searching_up_to_the_whole_library_reads_as_any_number() {
+        let face = &default_content_pack()
+            .definitions()
+            .find(|row| row.registry_name() == "Andromedan Automatons")
+            .unwrap()
+            .printed;
+        let rule = face.abilities[0].trigger_rule();
+        let text = trigger_description(Some(face), &face.name, rule, None, 0, 0);
+        assert!(
+            text.contains("any number of cards named Andromedan Automatons from your library"),
+            "{text}"
+        );
     }
 
     #[test]

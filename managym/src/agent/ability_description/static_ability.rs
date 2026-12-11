@@ -263,6 +263,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 Some(AdditionalTriggerEvent::CreatureDies) => {
                     format!("a creature dying causes {ability} to trigger")
                 }
+                Some(AdditionalTriggerEvent::CreatureAttacks) => {
+                    format!("a creature attacking causes {ability} to trigger")
+                }
                 Some(AdditionalTriggerEvent::Enters(entering)) => format!(
                     "{} entering causes {ability} to trigger",
                     scope_subject(entering).0

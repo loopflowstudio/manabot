@@ -99,6 +99,8 @@ fn walk_values(
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
                 let bindings = match (parent, key.as_str()) {
+                    // Each recipient reads its own amount (CR 701.10b).
+                    ("ApplyContinuous", "modification") => Needs::RESOLUTION.union(Needs::AFFECTED),
                     // Ward's price is read by the ward trigger as it resolves.
                     (_, "Ward") => Needs::RESOLUTION,
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
@@ -2088,10 +2090,18 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 _ => false,
             };
         }
+        if let Some(increase) = change.get("Increase") {
+            // A tax on a target is the spell's own, earned once.
+            let targeted = own
+                && matching
+                && increase.get("Generic").is_some()
+                && target.is_some_and(|target| target["Matching"].get("per_counter").is_none());
+            return !own_ability
+                && (targeted || (target.is_none() && (own || spells || activated.is_some())));
+        }
         target.is_none()
             && !own_ability
-            && ((change.get("Increase").is_some() && (own || spells || activated.is_some()))
-                || (change.get("Loyalty").is_some() && activated.is_some() && !equip)
+            && ((change.get("Loyalty").is_some() && activated.is_some() && !equip)
                 || (equip
                     && change.get("Alternative").is_some_and(|mana| {
                         // The catalog uses one distinct alternative, a complete waiver.
@@ -2180,7 +2190,8 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
             .if_targets(CostTarget::Matching {
                 whose: Default::default(),
                 predicate: CardPredicate::creature(),
-                per_counter: None,
+                // A target tax is earned once, never per counter.
+                per_counter: Some(managym::state::permanent::CounterKind::PlusOnePlusOne),
             })
             .into()],
         activated_abilities: vec![ActivatedAbilityDefinition {
@@ -2626,6 +2637,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Splinter Twin",
             "Stadium Headliner",
             "Systems Override",
+            "Test of Priorities",
             "The Fire Crystal",
             "Unexpected Request",
             "Venerated Stormsinger",
@@ -2643,6 +2655,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
+            "Rediscover the Way",
             "Rimefire Torque",
             "Summon: Brynhildr",
             "Summon: Brynhildr",
@@ -2696,6 +2709,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Summon: Leviathan",
             "The Clone Saga",
             "The Last Ronin",
+            "Thunder of Unity",
+            "Thunder of Unity",
             "Wall of Tears",
         ],
     ),

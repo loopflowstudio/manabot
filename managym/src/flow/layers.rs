@@ -1311,6 +1311,8 @@ impl ReadSet {
             | Condition::SourceSaddled { .. }
             | Condition::SourceClassLevel { .. }
             | Condition::SourceClassLevelAtLeast { .. }
+            // Fixed on entry; adds no dynamic dependency.
+            | Condition::SourceChosenAnchorWord { .. }
             | Condition::TriggeringHadCounters { .. }
             | Condition::TriggeringMatches { .. }
             | Condition::CardsThisWayMatch { .. }

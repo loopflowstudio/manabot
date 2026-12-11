@@ -45,7 +45,6 @@ use crate::{
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
-        permanent::ValueChoice,
         stack_object::{CopiableSpell, Departed, SpellLki, StackObject},
     },
 };
@@ -1274,11 +1273,7 @@ impl<'a> Projection<'a> {
         // preserving the same defaults instead of repeating six zero values
         // for every member of a simultaneous token group.
         if let Some(choice) = &entry.chosen {
-            self.field_tokens("chosen on entry", choice);
-            self.note(|| match choice {
-                ValueChoice::CardName(name) => format!("chosen on entry: {name}"),
-                _ => format!("chosen on entry: {}", choice.note()),
-            });
+            self.field("chosen on entry", choice);
         }
         if let Some(cause) = entry.discard {
             use crate::flow::proposed_event::DiscardCause;
@@ -2415,7 +2410,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             }
             out.field_with_note(
                 "entry choice",
-                &(question.kind, scope.start, scope.end),
+                &(&question.kind, scope.start, scope.end),
                 || {
                     let kind = question.kind.note();
                     format!("{kind} (options {} to {})", scope.start + 1, scope.end)
