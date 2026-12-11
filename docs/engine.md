@@ -3077,6 +3077,11 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   as row validation does not enforce keyword-specific terms. [Twinned Vision](../managym/cards/data/fra.json) ·
   [Drogskol Infantry](../managym/cards/data/vow.json) ·
   [Spider-Islanders and Oscorp Industries](../managym/cards/data/spm.json)
+- **Beam me up** (CR 702.196) has the same shape: `"keyword": "BeamMeUp"` with
+  `"face": "FrontOnly"`, `"cost": {"BeamMeUp": ...}` and `"leave_stack": "Exile"`.
+  The cost includes returning a creature you control, which
+  `Restriction::CantBeBeamedUp` forbids for that payment only.
+  [Marooned and Boarding Action](../managym/cards/data/trk.json)
 - **Granted flashback.** Set
   `"terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"}`
   on `Effect::GrantPlay` to grant flashback at the spell's mana cost. The
