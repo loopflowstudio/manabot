@@ -32,8 +32,8 @@ use crate::{
         binding::ObjectBinding,
         card::{CardDefId, CardType, PrintedCharacteristics, StaticAbility, StaticScope},
         game_object::{
-            AbilitySource, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
-            Target, Timestamp,
+            AbilitySource, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId, Target,
+            Timestamp,
         },
         permanent::CounterKind,
         stack_object::{Departed, StackObject, TriggeredAbilityOnStack},
