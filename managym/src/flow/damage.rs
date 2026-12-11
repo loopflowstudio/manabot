@@ -1,7 +1,7 @@
 // damage.rs
 // Damage application, life changes, and cleanup.
 
-use super::history_reads::PlayerHistoryFact;
+use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::{
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
@@ -277,6 +277,9 @@ impl Game {
         if let Some(source) = source {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_damage_dealt(permanent);
+                if self.pool_history_reads.reads(HistoryReads::SOURCE_DAMAGE) {
+                    self.state.record_damage_ever_dealt(permanent);
+                }
             }
         }
         if let Some(source) = source.filter(|_| combat) {

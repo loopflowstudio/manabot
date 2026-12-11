@@ -135,6 +135,7 @@ scene_words!(TextTerm {
     CounterPutThisTurn => field("counter_put_this_turn"),
     DealtCombatDamage => field("dealt_combat_damage"),
     DealtDamageThisTurn => field("dealt_damage_this_turn"),
+    HasDealtDamage => field("has_dealt_damage"),
     DiscardedThisTurn => field("discarded_this_turn"),
     EffectiveCharacteristics => field("effective_characteristics"),
     EffectiveColors => field("effective_colors"),

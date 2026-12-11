@@ -944,7 +944,9 @@ impl ReadSet {
             )
             | None => 0,
             // Candidate power is read below; the source's is not layered here.
-            Some(SourceRelation::PowerGreaterThanSource) => POWER,
+            Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource) => {
+                POWER
+            }
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };
         if p.named.is_some() {
@@ -1197,6 +1199,7 @@ impl ReadSet {
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
             ObjectProperty::Counters(_)
             | ObjectProperty::TotalCounters
+            | ObjectProperty::CounterKinds
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
             | ObjectProperty::AnnouncedX
@@ -1205,7 +1208,9 @@ impl ReadSet {
         };
         self.state.counters |= matches!(
             property,
-            ObjectProperty::Counters(_) | ObjectProperty::TotalCounters
+            ObjectProperty::Counters(_)
+                | ObjectProperty::TotalCounters
+                | ObjectProperty::CounterKinds
         );
         self.fields |= fields;
         if changes_on_delve {
@@ -1276,7 +1281,8 @@ impl ReadSet {
             | Condition::DealtCombatDamageBy { .. }
             | Condition::PerformedThisTurn { .. }
             | Condition::FirstOfTurn(_)
-            | Condition::SourceDealtCombatDamage => self.condition_history(condition),
+            | Condition::SourceDealtCombatDamage
+            | Condition::SourceDealtDamage => self.condition_history(condition),
             Condition::PutCounterOnSourceThisTurn { .. } => {
                 self.state.counters = true;
                 self.condition_history(condition);
@@ -3149,6 +3155,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                         ObjectProperty::TotalCounters => {
                             PropertyValue::Number(eval.input.permanent(id).counters.total())
                         }
+                        ObjectProperty::CounterKinds => {
+                            PropertyValue::counter_kinds(&eval.input.permanent(id).counters)
+                        }
                         ObjectProperty::Keywords(listed) => PropertyValue::keywords(
                             eval.view(id).keyword_abilities(
                                 eval.statics(id).iter().map(|entry| &entry.ability),
@@ -3871,7 +3880,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             )
                         })
                 }
-                Condition::SourceSaddled | Condition::SourceDealtCombatDamage => return false,
+                Condition::SourceSaddled
+                | Condition::SourceDealtCombatDamage
+                | Condition::SourceDealtDamage => return false,
                 Condition::PaidToward(toward) => {
                     return entry
                         .permanent

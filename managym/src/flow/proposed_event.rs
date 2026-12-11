@@ -5309,7 +5309,14 @@ impl Game {
                 history.plus_one_counters_put_on_creatures += count.unsigned_abs();
             }
         }
+        let mut first_this_turn = false;
         if let Some(object) = self.permanent_object(permanent) {
+            first_this_turn = self
+                .state
+                .turn
+                .counters_put_entries(object)
+                .next()
+                .is_none();
             self.state.record_counter_put(object, by, kind);
         }
         self.emit(GameEvent::CountersPut {
@@ -5319,6 +5326,7 @@ impl Game {
             total,
             by,
             trained: training && kind == CounterKind::PlusOnePlusOne,
+            first_this_turn,
         });
     }
 

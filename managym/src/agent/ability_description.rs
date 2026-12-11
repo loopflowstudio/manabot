@@ -566,11 +566,12 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 suffix
             )
         }
-        TriggerCondition::PutsCountersOn { who, kind, subject, .. } => format!(
-            "Whenever {} one or more {}counters on {}",
+        TriggerCondition::PutsCountersOn { who, kind, subject, first_this_turn, .. } => format!(
+            "Whenever {} one or more {}counters on {}{}",
             actor_does(*who, "put", "puts"),
             kind.map_or_else(String::new, |kind| format!("{} ", counter_description(kind))),
-            subject_description(subject, attached)
+            subject_description(subject, attached),
+            if *first_this_turn { " for the first time this turn" } else { "" }
         ),
         TriggerCondition::ActivatesAbility {
             who,
@@ -1369,6 +1370,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             with_indefinite_article(&predicate_description(source, "creature"))
         ),
         Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
+        Condition::SourceDealtDamage => "this permanent has dealt damage".into(),
         Condition::AllOf(conditions) => conditions
             .iter()
             .map(|condition| condition_text_in(triggering, condition))
@@ -1707,6 +1709,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 }
                 SourceRelation::PowerGreaterThanSource => {
                     "with power greater than this permanent's power"
+                }
+                SourceRelation::PowerLessThanSource => {
+                    "with power less than this permanent's power"
                 }
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
@@ -2144,6 +2149,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::EachPlayer => "each player".into(),
         PlayerSelector::TriggeringPlayer => "that player".into(),
         PlayerSelector::TriggeringPlayersOpponents => "each of that player's opponents".into(),
+        PlayerSelector::DamagedThisWay => "each player dealt damage this way".into(),
         PlayerSelector::Accepting => "each player who accepts".into(),
         PlayerSelector::Declining => "each player who doesn't".into(),
         PlayerSelector::TargetOwner => "its owner".into(),
@@ -2612,6 +2618,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     format!("number of {} counters", counter_description(*kind))
                 }
                 ObjectProperty::TotalCounters => "number of counters".into(),
+                ObjectProperty::CounterKinds => "kinds of counters".into(),
                 ObjectProperty::CardTypes => "card types".into(),
             };
             let is_set = matches!(
@@ -2621,6 +2628,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     | ObjectProperty::CardTypes
                     | ObjectProperty::Keywords(_)
                     | ObjectProperty::Subtypes(_)
+                    | ObjectProperty::CounterKinds
             );
             let count = if is_set { "number of " } else { "" };
             match aggregate {
@@ -2999,6 +3007,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::DiscardAtRandom => "a card discarded at random".into(),
+        PaymentCost::DiscardHand => "your hand discarded".into(),
         PaymentCost::Reveal(predicate) => {
             format!("Reveal {}", predicate_description(predicate, "card"))
         }
@@ -3136,6 +3145,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::Discard => "Discard a card".into(),
         PaymentCost::DiscardMatching(predicate) => format!("Discard {}", card(predicate)),
         PaymentCost::DiscardAtRandom => "Discard a card at random".into(),
+        PaymentCost::DiscardHand => "Discard your hand".into(),
         PaymentCost::Reveal(predicate) => format!("Reveal {} from your hand", card(predicate)),
         PaymentCost::ExileFromHand(predicate) => {
             format!("Exile {} from your hand", card(predicate))
@@ -3949,9 +3959,14 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             "{}{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
             x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
-            if matches!(event, DelayedEvent::Dies) { "When " } else { "" },
+            if matches!(event, DelayedEvent::Dies | DelayedEvent::DiesUnderControl(_)) { "When " } else { "" },
             match event {
                 DelayedEvent::Dies => "that creature dies".into(),
+                DelayedEvent::DiesUnderControl(actor) => match actor {
+                    Actor::You => "that creature dies under your control".into(),
+                    Actor::Opponent => "that creature dies under an opponent's control".into(),
+                    Actor::AnyPlayer => "that creature dies".into(),
+                },
                 DelayedEvent::Whenever(condition) => condition_description(condition, ""),
                 DelayedEvent::OnYourNextTurn(condition) => {
                     format!("{} on your next turn", condition_description(condition, ""))
@@ -5780,6 +5795,7 @@ mod tests {
             (
                 TriggerCondition::PutsCountersOn {
                     players: false,
+                    first_this_turn: false,
                     who: Actor::Opponent,
                     kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::any(CardPredicate::creature()),
@@ -5790,6 +5806,7 @@ mod tests {
             (
                 TriggerCondition::PutsCountersOn {
                     players: false,
+                    first_this_turn: false,
                     who: Actor::You,
                     kind: None,
                     subject: TriggerSubject::you_control(CardPredicate {

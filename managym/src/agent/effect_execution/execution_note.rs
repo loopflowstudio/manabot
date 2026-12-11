@@ -526,6 +526,7 @@ impl ExecutionNote for CostComponent {
                 purpose(*toward)
             ),
             Self::Discard => "discard a card".into(),
+            Self::DiscardHand => "discard your hand".into(),
             Self::DiscardAtRandom => "discard a card at random".into(),
             Self::AnyOf(branches) => {
                 let branches: Vec<_> = branches.iter().map(|parts| parts.note()).collect();

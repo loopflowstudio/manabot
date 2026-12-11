@@ -135,6 +135,8 @@ pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAct
 pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "X",
     "connive",
+    "power as it left the graveyard",
+    "toughness as it left the graveyard",
     "conniving creature",
     "ability",
     "activation source",
@@ -2183,6 +2185,10 @@ fn project_frame(
             out.lki(lki, Some(departure));
         }
     }
+    for departed in effect.departed_pt.iter() {
+        out.field("power as it left the graveyard", &departed.power);
+        out.field("toughness as it left the graveyard", &departed.toughness);
+    }
     out.objects("this way", &effect.this_way);
     out.objects("damaged", &effect.damaged);
     out.objects("created", &effect.created);
@@ -2203,6 +2209,9 @@ fn project_frame(
     }
     if effect.accepting.iter().any(|&accepted| accepted) {
         out.field("players accepting", &effect.accepting);
+    }
+    if effect.damaged_players.iter().any(|&damaged| damaged) {
+        out.field("damaged player", &effect.damaged_players);
     }
     if effect.cards_drawn != 0 {
         out.field("cards drawn this way", &effect.cards_drawn);

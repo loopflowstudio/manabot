@@ -608,6 +608,12 @@ impl Game {
                 }
                 if card.dealt_combat_damage_this_turn {
                     permanent.history.record_dealt_combat();
+                    if game
+                        .pool_history_reads
+                        .reads(super::history_reads::HistoryReads::SOURCE_DAMAGE)
+                    {
+                        permanent.history.record_dealt_ever();
+                    }
                 }
                 if card.attacked_this_turn {
                     game.state.turn.record_attack(object);

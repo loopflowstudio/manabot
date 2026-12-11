@@ -314,6 +314,7 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
                 ]
             }
             HistoryReads::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
+            HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
             HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
             HistoryReads::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],
