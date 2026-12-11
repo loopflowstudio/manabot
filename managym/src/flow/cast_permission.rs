@@ -189,9 +189,7 @@ impl PlayPermission<'_> {
             PlayCost::Mana(cost)
             | PlayCost::Miracle(cost)
             | PlayCost::Sneak(Some(cost))
-            | PlayCost::BeamMeUp(cost) => {
-                Some(cost.clone())
-            }
+            | PlayCost::BeamMeUp(cost) => Some(cost.clone()),
             PlayCost::Sneak(None) => spell.sneak_cost().cloned(),
             PlayCost::WaterbendManaValue => {
                 if let Self::Grant(grant) = self {
