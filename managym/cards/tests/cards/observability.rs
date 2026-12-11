@@ -460,6 +460,18 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             true,
             Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
         ),
+        (
+            true,
+            Modification::replacement(ReplacementEffect::ModifyCounters {
+                controlled_by: Actor::You,
+                effects_only: false,
+                kind: None,
+                predicate: CardPredicate::default(),
+                multiplier: 1,
+                additional: 1,
+                who: Actor::AnyPlayer,
+            }),
+        ),
         (true, Modification::DamageCantBePrevented(DamageKind::Any)),
         (true, Modification::NothingCanBeCountered),
         (true, Modification::EachCreatureAttacksAndAvoidsController),

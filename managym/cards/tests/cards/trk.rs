@@ -4682,6 +4682,8 @@ fn brad_boimler_adds_one_of_each_kind_for_the_turn() {
     s.game_mut().scenario_refresh_priority().unwrap();
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let seen = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+    assert!(seen.contains("If one or more counters would be put on permanents they control"));
 
     transfer_symbiont(&mut s, 0, ogre);
     assert_eq!(plus_ones(&s, ogre), 3);

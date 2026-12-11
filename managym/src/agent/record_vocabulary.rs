@@ -165,6 +165,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
             "EntersWithCounters"
                 | "ExileInstead"
                 | "GraveyardInstead"
+                | "ModifyCounters"
                 | "ModifyDamage"
                 | "MultiplyTokens"
                 | "Skip"

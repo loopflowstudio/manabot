@@ -113,7 +113,7 @@ NATIVELY_DESCRIBED = frozenset(
     """AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan Copy
     EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm GrantStatic
     GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
-    ModifyDamage MultiplyTokens Regenerate SetChosenColor SetColors SetName
+    ModifyCounters ModifyDamage MultiplyTokens Regenerate SetChosenColor SetColors SetName
     SetTypes StateBasedActionDoesntApply""".split()
 )
 
