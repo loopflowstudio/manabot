@@ -1742,8 +1742,10 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
+            beamed = item.cast_with == "BeamMeUp"
             if item.cast_with:
-                details.append(f"cast with {item.cast_with.lower()}")
+                keyword = "beam me up" if beamed else item.cast_with.lower()
+                details.append(f"cast with {keyword}")
             if item.sneak_defender is not None:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"
@@ -1751,7 +1753,10 @@ class _Renderer:
             if item.from_prepared:
                 details.append("prepare spell")
             if item.flashback:
-                details.append("cast with flashback (exiled as it leaves the stack)")
+                exiled = "exiled as it leaves the stack"
+                details.append(
+                    exiled if beamed else f"cast with flashback ({exiled})"
+                )
             if item.chosen_creature_type:
                 details.append(f"chosen {item.chosen_creature_type}")
             if targets:

@@ -449,6 +449,8 @@ export interface StackEntryView {
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** A spell cast with beam me up, likewise exiled as it leaves the stack. */
+  beamed_up?: boolean;
   /** The creature type chosen as the spell was cast. */
   chosen_creature_type?: string | null;
 }

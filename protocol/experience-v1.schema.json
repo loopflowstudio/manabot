@@ -2437,7 +2437,8 @@
         "cant_attack",
         "cant_become_untapped",
         "min_blockers",
-        "cant_have_counters_put_on_it"
+        "cant_have_counters_put_on_it",
+        "cant_be_beamed_up"
       ]
     },
     "PlayerControlView": {
@@ -2538,6 +2539,12 @@
           "minimum": 0
         },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "dilemmas_faced": {
+          "description": "Dilemmas this player faced (CR 700.17).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3978,6 +3985,10 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "beamed_up": {
+          "description": "A spell cast with beam me up, likewise exiled as it leaves the stack.",
+          "type": "boolean"
         },
         "chosen_creature_type": {
           "description": "The creature type chosen as the spell was cast.",

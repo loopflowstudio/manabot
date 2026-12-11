@@ -927,6 +927,9 @@ pub struct StackEntryView {
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
+    /// A spell cast with beam me up, likewise exiled as it leaves the stack.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beamed_up: bool,
     /// The creature type chosen as the spell was cast.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,
