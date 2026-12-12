@@ -1649,6 +1649,16 @@
           "maximum": 255,
           "minimum": 0
         },
+        "colors": {
+          "description": "Effective colors when a layer changes the copiable colors. An empty list means colorless.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "combat_damage_to_players": {
           "type": "array",
           "items": {

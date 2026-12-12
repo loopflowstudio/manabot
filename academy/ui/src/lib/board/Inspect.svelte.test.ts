@@ -33,3 +33,12 @@ it.each([
   expect(accessibleName).toBeDefined();
   expect(accessibleName?.includes('drawn this turn')).toBe(visible);
 });
+
+it('reads effective permanent colors in inspection and the accessible name', () => {
+  const props = { name: card.name, permanent: { ...permanent, colors: ['Blue', 'Red'] } };
+  const inspection = render(Inspect, { props: { ...props, text: '' } }).body;
+  const board = render(BoardCard, { props: { ...props, width: 64 } }).body;
+
+  expect(inspection).toContain('Colors: Blue, Red');
+  expect(board.match(/aria-label="Forest[^"]*"/)?.[0]).toContain('Colors: Blue, Red');
+});

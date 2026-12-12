@@ -8,14 +8,16 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 import pytest
 
+from manabot.verify.text_observation import priority_root
 from managym.academy.presentation import PresentationProjector
 from managym.decision_group import DecisionCard
 from managym.experience import (
     LegacyCardView,
+    LegacyPermanentView,
     PresentationEvent,
     ProtocolV1ConformanceBundle,
 )
-from managym.experience_projection import decision_surface_view
+from managym.experience_projection import decision_surface_view, serialize_observation
 from tests.fixtures.representation import sylvan_library_draw_root
 
 PROTOCOL_DIR = Path(__file__).parents[2] / "protocol"
@@ -414,3 +416,24 @@ def test_drawn_this_turn_is_optional_and_private_on_the_academy_board() -> None:
         assert (
             "drawn_this_turn" in projection.model_dump()
         ) == projection.drawn_this_turn
+
+
+@pytest.mark.parametrize("colors", [None, [], ["Blue", "Red"]])
+def test_permanent_color_projection_preserves_empty_overrides(colors):
+    env = priority_root((), ("Forest",))
+    viewer = env.current_agent_index()
+    observation = env._decision_board(viewer)
+    (forest,) = observation.agent_permanents
+    forest.colors = colors
+    observation.agent_permanents = [forest]
+
+    (projected,) = serialize_observation(observation)["agent"]["battlefield"]
+    RUST_VALIDATOR.evolve(schema={"$ref": "#/$defs/LegacyPermanentView"}).validate(
+        projected
+    )
+    row = LegacyPermanentView.model_validate(projected).model_dump(mode="json")
+    if colors is None:
+        assert "colors" not in projected
+        assert "colors" not in row
+    else:
+        assert projected["colors"] == row["colors"] == colors
