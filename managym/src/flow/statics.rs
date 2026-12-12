@@ -638,6 +638,7 @@ pub(super) struct LayerBoard {
     /// See [`EvaluatedBoard::global_added_colors`](super::layers::EvaluatedBoard).
     pub(super) global_added_colors: u8,
     has_layer_effects: bool,
+    pub(super) has_layers_before_power: bool,
     pub(super) static_kinds: StaticKinds,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
@@ -1203,6 +1204,7 @@ impl Game {
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
                 global_added_colors: evaluated.global_added_colors,
+                has_layers_before_power: evaluated.has_layers_before_power,
                 has_layer_effects: evaluated.has_layer_effects,
                 static_kinds,
                 objects,

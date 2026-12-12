@@ -931,12 +931,15 @@ impl Game {
             } else {
                 HistoryReads::definition(definition)
             };
+            let previous = self.pool_history_reads;
             self.pool_history_reads.include(reads);
+            if previous != self.pool_history_reads {
+                // Layer finalization consults the pool for granted abilities' history reads.
+                self.state.invalidate_all();
+            }
             self.pool_morph_or_suspend |= printed.may_morph_or_suspend();
         }
-        self.state.objects.push(object);
-        self.state.object_to_permanent.push(None);
-        self.state.zones.allocate()
+        self.state.allocate_unzoned_object(object)
     }
 
     /// A spell copy starts in its creation zone at incarnation zero. Capture its

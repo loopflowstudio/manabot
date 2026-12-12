@@ -2155,6 +2155,18 @@ impl TrackedState {
 
     // Zone changes feed the derivations that read the zones they touch.
 
+    /// Append an unzoned token or spell copy. Layer inputs change when it enters a zone.
+    pub(super) fn allocate_unzoned_object(
+        &mut self,
+        object: crate::state::game_object::Object,
+    ) -> ObjectId {
+        self.note_write();
+        self.transients_checked = false;
+        self.state.objects.push(object);
+        self.state.object_to_permanent.push(None);
+        self.state.zones.allocate()
+    }
+
     /// Mint the appearance `object` becomes in `holder`'s `to_zone` (CR
     /// 400.7) and return it: the slot's next generation, with the row's
     /// base and entry values consumed together. Characteristics read the
@@ -2245,7 +2257,7 @@ impl Deref for TrackedState {
 }
 
 impl TrackedState {
-    fn invalidate_all(&mut self) {
+    pub(super) fn invalidate_all(&mut self) {
         self.board_features.take();
         self.transients_checked = false;
         self.graveyard_triggers_absent.set(false);

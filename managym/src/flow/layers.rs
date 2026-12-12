@@ -450,6 +450,7 @@ pub(super) struct EvaluatedBoard<'a> {
     /// (CR 613.6).
     pub global_added_colors: u8,
     pub has_layer_effects: bool,
+    pub has_layers_before_power: bool,
     pub command_static_sources: [Vec<ObjectId>; 2],
     /// Reads of every node except those in `keyword_reads`.
     pub reads: StateReads,
@@ -590,6 +591,20 @@ impl EnteringPermanent {
         game.with_predicate_source(Asker::Source(source), predicate, |asker| {
             self.predicate_view(view).matches(predicate, asker.as_ref())
         })
+    }
+
+    /// A power/toughness effect cannot change a simple entrant's card types.
+    pub(super) fn unmodified_types(&self, game: &Game, moment: EntryMoment) -> Option<CardTypes> {
+        if !self.record.statics.is_empty()
+            || self.entry_modifications.is_some()
+            || !self.permanent.counters.is_empty()
+            || game.layer_board().has_layers_before_power
+        {
+            return None;
+        }
+        let types = self.record.types;
+        debug_assert_eq!(types, game.entering_characteristics(self, moment).types);
+        Some(types)
     }
 
     /// With no layer effects on the battlefield or this entrant, its layer
@@ -2580,6 +2595,7 @@ pub(super) fn evaluate_board<T>(
         pool_history_reads: game.pool_history_reads,
         removes_abilities,
         global_added_colors,
+        has_layers_before_power: active_layers & !Layer::Ability.after_mask() != 0,
         has_layer_effects: active_layers != 0 || has_pt_counters,
         command_static_sources,
         reads,

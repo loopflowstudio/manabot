@@ -1631,6 +1631,14 @@ impl<'a> ProspectiveEntry<'a> {
     }
 
     fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
+        if predicate.only_card_types() {
+            if let Some(types) = self
+                .permanent()
+                .and_then(|p| p.unmodified_types(self.game, EntryMoment::Replacement))
+            {
+                return predicate.matches_card_types(|ty| types.types.contains(&ty));
+            }
+        }
         self.replacement_view()
             .is_some_and(|(permanent, view)| permanent.matches(self.game, predicate, source, view))
     }
@@ -1653,6 +1661,9 @@ impl<'a> ProspectiveEntry<'a> {
 
     fn arrives_as_creature(&self) -> bool {
         self.permanent().is_some_and(|permanent| {
+            if let Some(types) = permanent.unmodified_types(self.game, EntryMoment::Arrival) {
+                return types.types.contains(&CardType::Creature);
+            }
             self.game
                 .entering_characteristics(permanent, EntryMoment::Arrival)
                 .is_creature()

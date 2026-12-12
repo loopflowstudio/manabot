@@ -8104,6 +8104,36 @@ fn kira_lets_you_choose_a_planeswalker_as_the_defender_of_an_entering_creature()
         .any(|&(_, defender)| defender == Some(AttackTarget::Permanent(walker_object))));
 }
 
+#[test]
+fn kira_soldiers_choose_separate_defenders_before_either_enters() {
+    let mut s = five_color_setup(&[
+        "Kira Nerys, Firebrand",
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+        "Fire Nation Attacks",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    declare(&mut s, &at_opponent(&[ogre]));
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Fire Nation Attacks");
+    for defender in [Target::Permanent(walker), Target::Player(PlayerId(1))] {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.battlefield_permanents_named(0, "Soldier Token").is_empty());
+        assert!(s.choose_target(defender));
+    }
+    let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
+    assert_eq!(soldiers.len(), 2);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    let defenders: Vec<_> = soldiers.iter().map(|id| combat.defender(*id)).collect();
+    assert!(defenders.contains(&Some(AttackTarget::Player(PlayerId(1)))));
+    assert!(defenders.contains(&Some(AttackTarget::Permanent(card_of(&s, walker)))));
+}
+
 fn city_board() -> (Scenario, PermanentId, PermanentId, PermanentId, PermanentId) {
     let mut s = five_color_setup(&["The City on the Edge of Forever", "Gray Ogre", "Meteorite"]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
