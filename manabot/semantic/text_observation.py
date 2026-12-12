@@ -1285,6 +1285,8 @@ class _Renderer:
                 optional += "; put into the graveyard this turn"
             if card.discarded_this_turn:
                 optional += "; discarded this turn"
+            if card.drawn_this_turn:
+                optional += "; drawn this turn"
             for kind, count in sorted(card.counters.items()):
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:

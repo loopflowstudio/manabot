@@ -1477,6 +1477,9 @@
           "discarded_this_turn": {
             "kind": "attribute"
           },
+          "drawn_this_turn": {
+            "kind": "attribute"
+          },
           "face_down": {
             "kind": "attribute"
           },
