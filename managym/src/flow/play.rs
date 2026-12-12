@@ -4020,23 +4020,20 @@ impl Game {
         source: ActivationSource,
         ability_index: usize,
         ability: &EffectiveActivation,
-    ) -> RangeInclusive<i32> {
+    ) -> Option<RangeInclusive<i32>> {
         let permanent = match source {
             ActivationSource::Permanent(permanent) => permanent,
             // A card in hand or graveyard (cycling {X}) has no counters to
             // bound X; only its payable cost does.
             ActivationSource::Card(_) => {
-                return i32::from(ability.x_min)..=i32::from(u8::MAX);
+                return Some(i32::from(ability.x_min)..=i32::from(u8::MAX));
             }
         };
-        let Some(source) = self
+        let source = self
             .state
             .permanents
             .get(permanent.0)
-            .and_then(Option::as_ref)
-        else {
-            return 1..=0;
-        };
+            .and_then(Option::as_ref)?;
         let mut least = i32::from(ability.x_min);
         let mut most = if ability.loyalty_cost() == Some(crate::state::card::LoyaltyCost::MinusX) {
             let adjustment = self.loyalty_cost_adjustment(
@@ -4092,9 +4089,9 @@ impl Game {
                 0,
             )
         {
-            return 1..=0;
+            return None;
         }
-        least..=most
+        (least <= most).then_some(least..=most)
     }
 
     /// Payability is monotone in mana X, but target requirements can leave gaps.
@@ -4106,13 +4103,19 @@ impl Game {
         ability: &'a EffectiveActivation,
         candidates: RangeInclusive<i32>,
     ) -> impl Iterator<Item = (i32, Cow<'a, EffectiveActivation>)> + 'a {
-        let bounds = self.activation_x_bounds(player, source, ability_index, ability);
-        let first = (*bounds.start()).max(*candidates.start());
-        let last = (*bounds.end()).min(*candidates.end());
+        let range = self
+            .activation_x_bounds(player, source, ability_index, ability)
+            .and_then(|bounds| {
+                let first = (*bounds.start()).max(*candidates.start());
+                let last = (*bounds.end()).min(*candidates.end());
+                (first <= last).then_some(first..=last)
+            });
         let has_targets = ability.has_target_requirements();
-        let board = (ability.mana_cost.x > 0).then(|| self.layer_board());
+        let board = (range.is_some() && ability.mana_cost.x > 0).then(|| self.layer_board());
         let gaps = ability.sacrifices_mana_value_x();
-        (first..=last)
+        range
+            .into_iter()
+            .flatten()
             .map(move |x| {
                 let counted = ability.with_announced_x(x);
                 let Some(board) = &board else {
