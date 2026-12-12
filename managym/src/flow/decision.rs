@@ -2689,7 +2689,7 @@ impl Game {
                                         rebound: (self.state[object].is_card()
                                             && cast_from == Some(ZoneType::Hand)
                                             && self.state[object].owner == frame.controller
-                                            && self.state[object].keywords.has(crate::state::card::Keyword::Rebound))
+                                            && self.spell_keywords(object, frame.controller).has(crate::state::card::Keyword::Rebound))
                                         .then_some(crate::flow::proposed_event::Rebound::Resolving),
                                         ..Default::default()
                                     },
