@@ -4123,6 +4123,69 @@ mod tests {
     }
 
     #[test]
+    fn painters_servant_colors_face_down_permanents_from_the_visible_baseline() {
+        use crate::{
+            flow::proposed_event::EntryFace,
+            state::{mana::Color, permanent::ValueChoice},
+        };
+
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "viewer",
+                    BTreeMap::from([
+                        ("Painter's Servant".into(), 8),
+                        ("Gray Ogre".into(), 8),
+                        ("Mountain".into(), 8),
+                    ]),
+                ),
+                PlayerConfig::new("opponent", BTreeMap::from([("Island".into(), 24)])),
+            ],
+            7,
+            true,
+        );
+        for name in ["Gray Ogre", "Mountain"] {
+            let object = [ZoneType::Hand, ZoneType::Library]
+                .into_iter()
+                .flat_map(|zone| game.state.zones.zone_objects(zone, player).iter())
+                .copied()
+                .find(|&id| game.state[id].name == name)
+                .unwrap();
+            let _ = game
+                .move_object_with_entry(
+                    game.latest_appearance(object).unwrap(),
+                    ZoneType::Battlefield,
+                    ZoneEntry {
+                        face: EntryFace::FaceDown,
+                        ..ZoneEntry::default()
+                    },
+                )
+                .unwrap();
+        }
+        let assert_face_down_colors = |game: &Game, expected: Option<Vec<String>>| {
+            let observation = Observation::public(game);
+            let hidden: Vec<_> = observation
+                .agent_permanents
+                .iter()
+                .filter(|p| p.face_down)
+                .collect();
+            assert_eq!(hidden.len(), 2);
+            for permanent in hidden {
+                assert_eq!(permanent.colors, expected);
+            }
+        };
+        assert_face_down_colors(&game, None);
+
+        let servant = game
+            .scenario_force_battlefield(player, "Painter's Servant", true)
+            .unwrap();
+        game.state.permanents[servant].as_mut().unwrap().chosen =
+            Some(ValueChoice::Color(Color::Red).into());
+        assert_face_down_colors(&game, Some(vec!["Red".into()]));
+    }
+
+    #[test]
     fn graveyard_lessons_count_each_card_once_during_a_pending_entry() {
         use crate::{
             agent::env::{Env, RestoreOptions},

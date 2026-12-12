@@ -371,3 +371,93 @@ test('a Curse enchanting the opponent and a can\'t-attack-alone creature read on
   await wholeChips(page);
   await page.screenshot({ path: testInfo.outputPath('enchanting.png') });
 });
+
+test("Painter's Servant paints the battlefield until it dies", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(SETUP);
+  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
+  await page.getByText('Import decklist files', { exact: true }).click();
+  await page.getByLabel('Use imported decks for the next game').check();
+  for (const [side, deck] of [
+    ['Your', "12 Mountain\n4 Painter's Servant\n4 Raging Goblin\n4 Lightning Bolt"],
+    ['Opponent', '20 Plains'],
+  ]) {
+    await page.getByLabel(`${side} deck file`, { exact: true }).setInputFiles({
+      name: `${side.toLowerCase()}.txt`, mimeType: 'text/plain', buffer: Buffer.from(deck),
+    });
+  }
+  await page.getByRole('button', { name: 'Check decklists', exact: true }).click();
+  await expect(page.getByText(/Ready — development-v1/)).toBeVisible();
+  await page.getByLabel('Deal mode').selectOption('repeat');
+  await page.getByLabel('Seed', { exact: true }).fill('0');
+  await page.getByTestId('opponent-select').selectOption('passive');
+  await page.getByRole('button', { name: 'Start game', exact: true }).first().click();
+
+  const offer = (text: string | RegExp) => page.getByTestId('action-option').filter({ hasText: text }).first();
+  const field = (name: string) => page.locator(`button.field[data-card-name="${name}"]`);
+  const primary = page.getByTestId('primary-action');
+  const stack = (name: string) => page.getByTestId('stack-entry').filter({ hasText: name });
+  const mountain = field('Mountain').first();
+  const goblin = field('Raging Goblin');
+  const servant = field("Painter's Servant");
+  const colorChip = (card: typeof mountain) => card.locator('.chip[title^="Colors:"]');
+  const inspect = page.getByTestId('card-preview');
+
+  await offer('Keep hand').click();
+  await offer('Play Mountain').click();
+  await offer('Cast Raging Goblin').click();
+  await expect(goblin).toBeVisible();
+  await expect(colorChip(field('Mountain'))).toHaveCount(0);
+  await expect(colorChip(goblin)).toHaveCount(0);
+
+  const game = page.getByTestId('game');
+  const board = page.locator('main');
+  async function playMountainOn(turn: number) {
+    for (let decision = 0; decision < 12; decision++) {
+      await expect(game).toHaveAttribute('data-live', 'true');
+      if (await game.getAttribute('data-turn') === String(turn)) break;
+      const revision = await board.getAttribute('data-frame-revision');
+      await primary.click({ timeout: 5_000 });
+      await expect(board).not.toHaveAttribute('data-frame-revision', revision!);
+    }
+    await expect(game).toHaveAttribute('data-turn', String(turn));
+    await offer('Play Mountain').click({ timeout: 5_000 });
+    await expect(offer('Play Mountain')).toHaveCount(0);
+  }
+  await playMountainOn(3);
+  await offer("Cast Painter's Servant").click();
+  await offer(/\bBlue\b/).click({ timeout: 5_000 });
+  await expect(game).toHaveAttribute('data-live', 'true');
+
+  for (const [card, label, colors] of [
+    [mountain, 'Blue', 'Blue'],
+    [goblin, 'Blue/Red', 'Blue, Red'],
+    [servant, 'Blue', 'Blue'],
+  ] as const) {
+    await expect(colorChip(card)).toHaveText(label);
+    await expect(card).toHaveAccessibleName(new RegExp(`Colors: ${colors}`));
+    await card.hover();
+    await expect(inspect).toContainText(`Colors: ${colors}`);
+  }
+  await expect(inspect).toContainText('chosen color Blue');
+  await wholeChips(page);
+
+  const boltInHand = page.locator('.ribbon-card button[data-card-name="Lightning Bolt"]').first();
+  await boltInHand.hover();
+  await expect(inspect).toContainText('Colors: Blue, Red');
+
+  // Leave red mana and another Bolt available so the response window stays open.
+  await playMountainOn(5);
+  await offer('Cast Lightning Bolt').click();
+  await offer("Target Painter's Servant").click();
+  const boltOnStack = stack('Lightning Bolt');
+  await expect(boltOnStack.getByTestId('stack-targets')).toContainText("Painter's Servant");
+  await expect(boltOnStack.getByTestId('stack-provenance')).toHaveText('colors Blue/Red');
+  await expect(primary).toContainText('Pass priority');
+  await primary.click();
+  await expect(servant).toHaveCount(0);
+  await expect(colorChip(field('Mountain'))).toHaveCount(0);
+  await expect(colorChip(goblin)).toHaveCount(0);
+});

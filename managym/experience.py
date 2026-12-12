@@ -588,6 +588,10 @@ class RestrictionView(ProtocolModel):
 
 
 class LegacyPermanentView(ProtocolModel):
+    # Effective colors when a layer changes the copiable colors. An empty list means colorless.
+    colors: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     definition_key: str | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

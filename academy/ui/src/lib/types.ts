@@ -154,6 +154,8 @@ export interface RestrictionView {
 }
 
 export interface PermanentState {
+  /** Effective colors when a layer changes the copiable colors. An empty list means colorless. */
+  colors?: string[] | null;
   definition_key?: string;
   printed_loyalty?: number | null;
   loyalty_activated_this_turn?: boolean;

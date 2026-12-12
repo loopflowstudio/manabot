@@ -68,6 +68,22 @@ describe('effective battlefield state', () => {
     expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared']);
   });
 
+  it('packs effective colors before counters and keeps the full reading', () => {
+    expect(board(creature({ colors: null }))).toEqual([]);
+    expect(board(creature({ colors: [] })).map(badgeReading)).toEqual(['Colorless']);
+    expect(board(creature({ colors: ['Blue'] })).map(b => b.label)).toEqual(['Blue']);
+
+    const [badge, counter] = board(creature({ colors: ['Blue', 'Red'], plus1_counters: 1, effects: [
+      { modification: 'SetColors', duration: 'EndOfTurn', source: 'Color spell', timestamp: 1 },
+      { modification: 'AddChosenColor', duration: 'EndOfTurn', source: 'Color spell', timestamp: 2 },
+      { modification: 'AddKeywords', duration: 'EndOfTurn', source: 'Other spell', timestamp: 3 },
+    ] }));
+    expect(counter.kind).toBe('counter');
+    expect(badge.label).toBe('Blue/Red');
+    expect(badgeReading(badge)).toBe('Colors: Blue, Red · Color spell, until end of turn');
+    expect(fitBadges([badge], [3], text => text.length).rows[0][0].label).toBe('U/R');
+  });
+
   it('shows how long Old Fat Spider prevents damage', () => {
     const p = creature({ effects: [{ modification: 'PreventDamageDealtBy',
       duration: 'WhileSourceOnBattlefield', source: "Old Fat Spider Can't See Me", timestamp: 1 }] });
