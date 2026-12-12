@@ -441,3 +441,8 @@ Boards from this cohort that can scale copies, triggers, replacements, or choice
 - Built `PendingChoice::ActivationUnattach` + `ActivatedTargeting.spent` + `begin_payment_pinning` (42df01914), plus `sld.json` Captain America and `sld::` tests (passing; mana cost must be WUBRG order `{W}{U}{R}`).
 - Remaining for Captain America: MV-0 / Aura-only / rollback / lost-target tests; printings, Scryfall fixtures, rulings ledger refresh; Python text_observation + Academy check; viewer JSON for the pin (`spent` is serde(skip)).
 - Next: Slice 2 (Ephemerate, Storm).
+
+## Pass 5 result
+- Added Aura-only Throw test (sld::, 3 pass). MV-0 Equipment test skipped: no printed MV-0 Equipment card exists (only tokens), the `min` filter is covered by the MV>=clause.min candidate code.
+- Still open for Captain America: rollback/lost-target tests, handoff checks (printings, Scryfall fixture, rulings ledger for `sld`, Python text_observation/Academy), viewer JSON for pin (`spent` stays serde(skip); Equipment visible as attached until payment).
+- Next: Slice 2 (Ephemerate, Storm); run Captain America handoff checks together with the final slice.
