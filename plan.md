@@ -516,3 +516,6 @@ Updated by `card-review` (Pass 1, built review of Slices 1–3 against Task `32f
 ### Pass 18
 - Done: Scene projects non-printed `StaticAbility::Landwalk` (scene/mod.rs effective_characteristics); `--lib scene` 67 pass. Review target 1 remainder (Observation/text_observation/badges) still open.
 - Next: review targets 2 (Unattach spent serialization, component_offers, CR 601.2h timing), 3 (Storm migration), 4, 5, then Slices 4-8 (40 MAR cards).
+
+## Pass 19 result
+- `cargo test -p managym-engine --lib scene` 67/67 pass on 11df58b9f. Next: (b) scene unit test for PendingChoice::Pay Unattach, (c) project announced Unattach in decision_view.rs read_activation via DecisionProgram field, (d) Storm migration, (e) Dauthi rulings reclass, (f) external-engine tests, (g) slices 4-8.
