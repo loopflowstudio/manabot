@@ -1,15 +1,8 @@
-"""Printed card faces by name, for the table's card frames.
+"""Printed card faces by definition key or name, for the table's card frames.
 
-`card_faces(names)` answers, for each requested name, what a
-printed card shows besides its name, art and rules text: the mana cost in
-symbols, its colours, the type line, the printed keywords and printed
-power/toughness. The engine's definitions take precedence over faces imported
-from Arena card tables. A permanent's
-current power, toughness and continuous effects stay in the frame's projection,
-and the browser asks only for names a viewer already sees, as with card art.
-
-`name_match(name, request)` is the one decision of which definition a name
-means, shared by faces, art images and art credits (`card_art`).
+Faces, art images and art credits share the same catalog lookup. The engine's
+definitions take precedence over faces imported from Arena card tables. A
+permanent's current power, toughness and effects stay in the frame projection.
 """
 
 from __future__ import annotations
@@ -160,12 +153,9 @@ def shared_face(matches: list[CardFace]) -> CardFace:
     )
 
 
-# What a name is asked for. A deck entry (`card`) names the one card of that
-# name (deck entries are never tokens). Anything else (`object`) names
-# whatever a viewer sees by that label: a card, a token, or a copy of either,
-# which takes the copied name (CR 707.2), so neither a name nor a token flag
-# picks one definition when several share the name.
-type NameRequest = Literal["card", "object"]
+# A `key` identifies one catalog definition. `card` names a deck entry and
+# `object` names any visible card, token or copy sharing the label.
+type CardRequest = Literal["card", "object", "key"]
 
 
 class NameMatch(NamedTuple):
@@ -225,9 +215,14 @@ class CatalogDefinition(NamedTuple):
     match: NameMatch
 
 
+class CatalogIndex(NamedTuple):
+    by_label: dict[str, list[CatalogDefinition]]
+    by_key: dict[str, CatalogDefinition]
+
+
 @cache
-def definitions_by_label() -> dict[str, list[CatalogDefinition]]:
-    """Every definition by the label a viewer sees it under.
+def catalog_index() -> CatalogIndex:
+    """Index the same definitions by viewer-facing label and stable key.
 
     The pool (`content_pool`) and the face table (`card_definitions_json`)
     join on `card_def_id`, the face table's index. Labels are pool registry
@@ -236,23 +231,38 @@ def definitions_by_label() -> dict[str, list[CatalogDefinition]]:
     meld results never are).
     """
     faces = json.loads(managym.card_definitions_json())
-    out: dict[str, list[CatalogDefinition]] = {}
+    index = CatalogIndex(by_label={}, by_key={})
     for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]:
         definition = CatalogDefinition(
             deck_entry=row["kind"] == "card" and not row["fixture"],
             match=NameMatch(face(faces[row["card_def_id"]]), row["scryfall_id"]),
         )
-        out.setdefault(row["registry_name"], []).append(definition)
+        index.by_label.setdefault(row["registry_name"], []).append(definition)
+        if row["key"] is not None:
+            index.by_key[row["key"]] = definition
     # Older recordings use the bare subtype. A current catalog label takes precedence.
     _, renames = managym.catalog_token_renames()
     for space, old, new in renames:
-        if space == "name" and new is not None and new in out:
-            out.setdefault(old, out[new])
-    return out
+        if space == "name" and new is not None and new in index.by_label:
+            index.by_label.setdefault(old, index.by_label[new])
+    return index
 
 
-def name_match(name: str, request: NameRequest) -> NameMatch | None:
-    """The one match decision behind faces, art and credits.
+def definitions_by_label() -> dict[str, list[CatalogDefinition]]:
+    return catalog_index().by_label
+
+
+def definitions_by_key() -> dict[str, CatalogDefinition]:
+    return catalog_index().by_key
+
+
+def definition_match(key: str) -> NameMatch | None:
+    definition = definitions_by_key().get(key)
+    return definition.match if definition is not None else None
+
+
+def name_match(name: str, request: Literal["card", "object"]) -> NameMatch | None:
+    """Resolve a name used for faces, art or credits.
 
     A `card` request gets the deck entry of that name, never a back face or
     token. An `object` request gets the definition when only one carries the
@@ -280,26 +290,33 @@ def names_by_slug() -> dict[str, str]:
 
 
 def card_matches(
-    keys: Iterable[str],
-    request: NameRequest,
+    targets: Iterable[str],
+    request: CardRequest,
     catalog: Path | None,
     *,
     by_slug: bool = False,
 ) -> dict[str, NameMatch]:
-    """Resolve engine labels first, then load the remaining imported faces together."""
+    """Resolve exact keys or engine labels, batching imported label lookups."""
+    if request == "key":
+        return {
+            key: match
+            for key in dict.fromkeys(targets)
+            if (match := definition_match(key)) is not None
+        }
+
     matches: dict[str, NameMatch] = {}
     missing: list[str] = []
-    for key in dict.fromkeys(keys):
-        name = names_by_slug().get(key) if by_slug else key
+    for target in dict.fromkeys(targets):
+        name = names_by_slug().get(target) if by_slug else target
         if name is None or name not in definitions_by_label():
-            missing.append(key)
+            missing.append(target)
         elif (match := name_match(name, request)) is not None:
-            matches[key] = match
+            matches[target] = match
     return matches | imported_matches(catalog, missing, by_slug=by_slug)
 
 
 def card_faces(
-    names: list[str], request: NameRequest = "object", *, catalog: Path | None = None
+    names: list[str], request: CardRequest = "object", *, catalog: Path | None = None
 ) -> dict[str, CardFace]:
     return {
         name: match.face

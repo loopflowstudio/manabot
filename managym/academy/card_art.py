@@ -1,11 +1,10 @@
 """Same-origin Scryfall art, cached by printing identity with procedural fallback.
 
-Which printing a name shows is `card_faces.name_match`'s decision, so a token
-and a card sharing a name never borrow each other's art or credit.
+Art and credits resolve the same catalog definition as printed faces.
 
 Only explicit requests fetch art; catalog enumeration never warms the cache.
-Credits are returned for requested names only, so another viewer's cached cards
-cannot disclose their game. One lock serializes cold requests and atomic writes.
+Credits are scoped to requested keys or names. One lock serializes cold
+requests and atomic writes.
 """
 
 from collections.abc import Callable
@@ -21,7 +20,7 @@ from urllib.request import Request, urlopen
 
 import managym
 from managym.academy.card_faces import (
-    NameRequest,
+    CardRequest,
     art_slug,
     card_matches,
 )
@@ -41,7 +40,7 @@ REQUEST_SPACING_SECONDS = 0.1  # Scryfall asks for 50-100 ms between requests.
 
 
 def printing(
-    slug: str, request: NameRequest, catalog: Path | None = None
+    slug: str, request: CardRequest, catalog: Path | None = None
 ) -> str | None:
     match = card_matches([slug], request, catalog, by_slug=True).get(slug)
     return match.printing if match else None
@@ -93,7 +92,7 @@ class CardArt:
         self,
         slug: str,
         kind: Literal["art", "full"],
-        request: NameRequest = "object",
+        request: CardRequest = "object",
         *,
         catalog: Path | None = None,
     ) -> Path | None:
@@ -114,21 +113,22 @@ class CardArt:
 
     def credits(
         self,
-        names: list[str],
-        request: NameRequest = "object",
+        targets: list[str],
+        request: CardRequest = "object",
         *,
         catalog: Path | None = None,
     ) -> dict[str, ArtCredit]:
-        """Credits already cached for these names, matched as `image` matches
-        them so a credit names only art that was shown; never a cache-wide
-        listing."""
+        """Credits already cached for the requested names or definition keys."""
         result: dict[str, ArtCredit] = {}
         if not self.enabled:
             return result
-        slugs = {name: art_slug(name) for name in names}
-        matches = card_matches(slugs.values(), request, catalog, by_slug=True)
-        for name, slug in slugs.items():
-            match = matches.get(slug)
+        lookups = {
+            target: target if request == "key" else art_slug(target)
+            for target in targets
+        }
+        matches = card_matches(lookups.values(), request, catalog, by_slug=True)
+        for target, lookup in lookups.items():
+            match = matches.get(lookup)
             if match is None or match.printing is None:
                 continue
             path = self.directory / f"{match.printing}.json"
@@ -136,7 +136,7 @@ class CardArt:
                 continue
             body = json.loads(path.read_text())
             if all(isinstance(body.get(key), str) for key in ArtCredit.__annotations__):
-                result[name] = ArtCredit(
+                result[target] = ArtCredit(
                     artist=body["artist"],
                     source=body["source"],
                     copyright=body["copyright"],

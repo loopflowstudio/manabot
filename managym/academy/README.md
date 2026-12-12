@@ -126,8 +126,8 @@ credits by key with `of=key` / `keys=`:
 
 ```http
 GET /api/card-faces?names=token.monk_1_1_w_prowess&names=token.monk&of=key
--> {"token.monk_1_1_w_prowess": {"cost": "", "colors": ["W"], "type_line": "Token Creature — Monk", "keywords": ["prowess"], "power": 1, "toughness": 1},
-    "token.monk": {"cost": "", "colors": ["R"], "type_line": "Token Creature — Monk", "keywords": ["prowess"], "power": 1, "toughness": 1}}
+-> {"token.monk_1_1_w_prowess": {"cost": "", "colors": ["W"], "type_line": "Token Creature — Monk", "keywords": [], "power": 1, "toughness": 1},
+    "token.monk": {"cost": "", "colors": ["R"], "type_line": "Token Creature — Monk", "keywords": [], "power": 1, "toughness": 1}}
 
 GET /api/card-art/art/token.monk_1_1_w_prowess.jpg?of=key   -> 200 image/jpeg
 GET /api/card-art/art/token.monk.jpg?of=key                 -> 200 image/jpeg
@@ -136,8 +136,9 @@ GET /api/card-art/credits?keys=token.monk_1_1_w_prowess&keys=token.monk
     "token.monk": {"artist": "...", "source": "...", "copyright": "..."}}
 ```
 
-The server resolves each key through the content pool to its Scryfall id,
-fetches the image and its credit on first view into `ACADEMY_CARD_ART_DIR`
+The live battlefield supplies triggered keywords such as Prowess in
+`keyword_abilities`. The server resolves each key through the content pool to
+its Scryfall id and fetches the image and its credit on first view into `ACADEMY_CARD_ART_DIR`
 (default `~/.cache/managym/card-art`) as `<scryfall_id>-<kind>.jpg` and
 `<scryfall_id>.json`, and serves it same-origin under `/api/card-art/`; the
 browser never contacts Scryfall. Credits answer each `keys`, `names`, or

@@ -39,7 +39,7 @@ from starlette.websockets import WebSocketState
 import managym
 from managym._managym import _observation_for_player_with_events
 from managym.academy.card_art import card_art
-from managym.academy.card_faces import CardFace, NameRequest, card_faces
+from managym.academy.card_faces import CardFace, CardRequest, card_faces
 from managym.bots import BotDecision, BotPolicy, FlatSearchPolicy, choose_bot
 from managym.decision import (
     Command as SemanticCommand,
@@ -3400,21 +3400,24 @@ async def play_socket(websocket: WebSocket) -> None:
 
 @app.get("/api/card-art/credits")
 def card_art_credits(
-    names: list[str] = Query(default=[]), cards: list[str] = Query(default=[])
+    names: list[str] = Query(default=[]),
+    cards: list[str] = Query(default=[]),
+    keys: list[str] = Query(default=[]),
 ) -> Response:
-    """Credits for art shown: `names` as seen on objects, `cards` as deck entries."""
+    """Credits for object names, deck entry names and exact definition keys."""
     art = card_art()
     catalog = trace_store.TRACES_DIR / "play.sqlite"
-    found = art.credits(names[:1024], "object", catalog=catalog) | art.credits(
-        cards[:1024], "card", catalog=catalog
+    found = (
+        art.credits(names[:1024], "object", catalog=catalog)
+        | art.credits(cards[:1024], "card", catalog=catalog)
+        | art.credits(keys[:1024], "key")
     )
     return JSONResponse(found, headers={"Cache-Control": "no-store"})
 
 
 IMMUTABLE = "public, max-age=31536000, immutable"
-# Which printing a name shows can change with the catalog (a token renamed, a
-# name gaining a second definition), so the browser asks again each time and
-# gets 304 while the image is unchanged.
+# Catalog printings can change, so the browser revalidates and gets 304 while
+# the image is unchanged.
 REVALIDATE = "no-cache"
 
 
@@ -3434,10 +3437,9 @@ def _art_response(
 
 @app.get("/api/card-faces")
 def get_card_faces(
-    names: list[str] = Query(default=[]), of: NameRequest = "object"
+    names: list[str] = Query(default=[]), of: CardRequest = "object"
 ) -> dict[str, CardFace]:
-    """Printed cost, type line and keywords for names the viewer already sees,
-    as deck entries (`of=card`) or as objects on the table (`of=object`)."""
+    """Printed faces by object name, deck entry name or exact definition key."""
     return card_faces(names[:1024], of, catalog=trace_store.TRACES_DIR / "play.sqlite")
 
 
@@ -3451,7 +3453,7 @@ def card_image(
     request: Request,
     kind: Literal["art", "full"],
     slug: str,
-    of: NameRequest = "object",
+    of: CardRequest = "object",
 ) -> Response:
     path = card_art().image(
         slug, kind, of, catalog=trace_store.TRACES_DIR / "play.sqlite"
