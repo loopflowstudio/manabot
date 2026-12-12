@@ -460,3 +460,8 @@ Rebound + Ephemerate committed, test green. Next: rebound tests (decline, counte
 - Pass 11: Storm done (Keyword::Storm, NextSpellHasStorm, SpellOnStack.storm, sld.storm_force_of_nature + 3 tests, committed). Next: next slice per plan after Slice 2; deferred handoff checks (printings/Scryfall/rulings, Python/Academy), `--lib retarget`, Ephemerate scryfall_id.
 - Pass 12: decision only. Slice 2 complete. Next: Slice 3 (Shadow/Fear/Landwalk, Void exile replacement, ShareAbilities; mh2.dauthi_voidwalker, rav.concerted_effort, lea.lord_of_atlantis). Handoff checks still deferred.
 - Pass 13: Slice 3 part 1 committed (Shadow/Fear/Landwalk, CounterKind::Void, GraveyardInstead.counter, off_battlefield with_counter, dauthi_voidwalker, lord_of_atlantis + tests). Remaining: Effect::ShareAbilities + rav.concerted_effort, cr_examples 509.1b #1 / 702.1c #1 -> tested, consumer projections check (`cargo test -p managym-engine --lib record_vocabulary`, observability filter for Landwalk/ShareAbilities). Deferred as before.
+
+## Pass 15 (Slice 3 part 2)
+- Done: `Effect::ShareAbilities`, `rav.concerted_effort` + test, cr_examples 509.1b/702.1c tested, observability witnesses (ShareAbilities, Landwalk via granted statics, NextSpellHasStorm, Void via ALL), rules_tests GraveyardInstead.counter fix. Observability, catalog, cr_examples, record_vocabulary pass.
+- Not covered: fear-is-shared case in Concerted Effort test (no printed-fear card).
+- Remaining (final slice): handoff checks (printings, Scryfall incl. Ephemerate/Storm/Concerted IDs, rulings ledger, Python/Academy), retarget lib test, Captain America edges, printed-Storm test, heuristic combat awareness of shadow/fear/landwalk, scene/text_observation spot check of Landwalk.
