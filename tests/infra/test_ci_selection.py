@@ -350,6 +350,16 @@ def workflow_job_blocks(workflow_text: str) -> dict[str, str]:
     return {job: "\n".join(lines) for job, lines in blocks.items()}
 
 
+def test_rust_job_runs_clippy_before_the_suite() -> None:
+    rust = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())["rust"]
+    before_suite = rust[: rust.index("scripts/verify_plan.py rust-suite")]
+    assert "components: rustfmt, clippy" in before_suite
+    assert (
+        "run: cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets"
+        in before_suite
+    )
+
+
 def test_rust_job_checks_suite_junit_and_uploads_both_reports() -> None:
     rust = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())["rust"]
     producer, uploads = rust.split("      - name: Upload Rust test timings\n")

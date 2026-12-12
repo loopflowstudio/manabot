@@ -216,7 +216,7 @@ subprocesses, including benchmarks, debugging and demos.
 cd managym
 export CARGO_BUILD_JOBS=2
 cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --workspace --all-targets --all-features
 cargo nextest run --test-threads 2   # or cargo test -- --test-threads 2
 ```
 
@@ -244,7 +244,8 @@ enough. `cargo nextest run` runs every binary's tests in parallel, where
 per-test limit (`managym/.config/nextest.toml`). Select a binary while iterating
 (`cargo nextest run --test-threads 2 -E 'binary(rules_tests)'`). On a shared
 host, finish one checkout's builds and tests, including Maturin wheel builds,
-before starting the other checkout's checks. `--all-features` builds the PyO3
+before starting the other checkout's checks. Clippy uses its default lint levels, so correctness
+errors fail CI and warnings remain advisory. `--all-features` builds the PyO3
 bindings. If the default `python3` is newer than PyO3 supports, set
 `PYO3_PYTHON=../.venv/bin/python`. A failure of
 `cargo test --all-features` for missing Python dev/link symbols is environment
@@ -603,7 +604,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The ordinary suite and feature-gated targets bypass the `ci` profile's default filter and keep its timeouts. |
+| Rust Tests | Formatting, Clippy, and debug nextest in `managym/`, including `semantic_conformance_tests`. The ordinary suite and feature-gated targets bypass the `ci` profile's default filter and keep its timeouts. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay contracts, drift gates, play, recovery, game records and card art) |
