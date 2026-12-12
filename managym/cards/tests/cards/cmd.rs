@@ -155,7 +155,9 @@ fn chaos_warp_reveals_the_top_card_after_the_token_is_shuffled_away() {
 fn chaos_warp_leaves_a_revealed_nonpermanent_card_on_top() {
     let s = chaos_warp_a_token_over("Lightning Bolt");
     assert_eq!(s.zone_size(0, ZoneType::Library), 1);
-    assert!(s.battlefield_permanents_named(0, "Lightning Bolt").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Lightning Bolt")
+        .is_empty());
 }
 
 /// A Chaos Warp target that became illegal (hexproof) before resolution makes

@@ -3,9 +3,9 @@
 use crate::support::{
     game::{five_color_setup, until_end_of_turn},
     inspect::permanent_named,
-    play::{settle,
-        activate_first, play_and_settle, select_card, settle_targeting_opponent, spend_colorless,
-        target_opponent,
+    play::{
+        activate_first, play_and_settle, select_card, settle, settle_targeting_opponent,
+        spend_colorless, target_opponent,
     },
 };
 use managym::state::{
@@ -772,7 +772,9 @@ fn massacre_girl_triggers_once_per_simultaneous_death() {
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let _ = elves;
     play_and_settle(&mut s, "Massacre Girl");
-    assert!(s.battlefield_permanents_named(1, "Llanowar Elves").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
     assert!(s.game().state.permanents[giant].is_none());
 }
 

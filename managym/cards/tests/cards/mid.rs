@@ -376,3 +376,18 @@ fn unnatural_growth_doubles_your_creatures_at_the_beginning_of_combat() {
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
     assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
 }
+
+/// Each Unnatural Growth applies independently: two copies take a 2/2 to 4/4
+/// and then to 8/8 at the same beginning of combat.
+#[test]
+fn unnatural_growth_two_copies_double_independently() {
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Unnatural Growth", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Unnatural Growth");
+    s.force_permanent_on_battlefield(0, "Unnatural Growth");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (8, 8));
+}

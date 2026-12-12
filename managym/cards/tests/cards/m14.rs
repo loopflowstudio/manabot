@@ -317,7 +317,9 @@ fn archangel_of_thune_grows_the_team_on_life_gain() {
 /// combat damage together trigger Archangel of Thune twice.
 #[test]
 fn archangel_of_thune_triggers_once_per_lifelinking_creature() {
-    use crate::support::{game::clear_summoning_sickness, inspect::counters, play::attack_with_group};
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::counters, play::attack_with_group,
+    };
     let mut s = five_color_setup(&["Archangel of Thune", "Healer's Hawk"]);
     let angel = s.force_permanent_on_battlefield(0, "Archangel of Thune");
     let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
@@ -350,7 +352,9 @@ fn archangel_of_thune_triggers_once_when_one_lifelinker_damages_two_blockers() {
             .action_space()
             .actions
             .iter()
-            .position(|a| matches!(a, Action::DeclareBlocker { attacker: Some(at), .. } if *at == angel))
+            .position(
+                |a| matches!(a, Action::DeclareBlocker { attacker: Some(at), .. } if *at == angel),
+            )
             .expect("each hawk blocks the Angel");
         s.step_action(block);
     }

@@ -778,3 +778,22 @@ fn seize_the_day_can_target_an_untapped_creature() {
     assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
     assert_eq!(s.game().state.turn.additional_combats.len(), 1);
 }
+
+/// CR 608.2b: if the target creature is gone, Seize the Day does not resolve,
+/// so it adds neither a combat phase nor a main phase.
+#[test]
+fn seize_the_day_fizzles_without_extra_phases_when_its_target_is_illegal() {
+    use crate::support::{
+        game::move_card,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Seize the Day", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Seize the Day");
+    spend_colorless(&mut s);
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Exile);
+    settle(&mut s);
+    assert!(s.game().state.turn.additional_combats.is_empty());
+}
