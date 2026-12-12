@@ -48,17 +48,6 @@ use crate::{
     },
 };
 
-/// The prospective entry and the permanent share these copiable values.
-static MANIFESTED: std::sync::LazyLock<std::sync::Arc<PrintedCharacteristics>> =
-    std::sync::LazyLock::new(|| {
-        std::sync::Arc::new(PrintedCharacteristics {
-            types: crate::state::card::CardTypes::new([crate::state::card::CardType::Creature]),
-            power: Some(2),
-            toughness: Some(2),
-            ..Default::default()
-        })
-    });
-
 /// What makes a permanent transform (CR 701.27). Daybound and nightbound
 /// permanents transform only with day and night (CR 702.145).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,7 +70,7 @@ impl ZoneEntry {
     ) -> Permanent {
         let mut permanent = Permanent::new(id, object_id, object);
         permanent.chosen = self.chosen.map(std::sync::Arc::new);
-        permanent.entered_face_down = self.face == EntryFace::Manifested;
+        permanent.entered_face_down = self.face == EntryFace::FaceDown;
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
         permanent.without_continuous_control = without_continuous_control;
@@ -97,7 +86,10 @@ impl ZoneEntry {
             EntryFace::ModalBack | EntryFace::Transformed if !object.is_transformed() => {
                 show_back_face(object);
             }
-            EntryFace::Manifested => object.turn_face_down(MANIFESTED.clone()),
+            // A face-down spell's profile has already turned it face down.
+            EntryFace::FaceDown if !object.is_face_down() => {
+                object.turn_face_down(PrintedCharacteristics::face_down().clone());
+            }
             EntryFace::Melded { result, .. } if !self.entry_copy => {
                 let row = default_content_pack()
                     .definition(result)
@@ -669,6 +661,12 @@ impl Game {
         self.capture_drawing = None;
         let drawn = drawn?;
         let nth_this_turn = self.state.record_draw(player);
+        if self
+            .history_reads()
+            .reads(super::history_reads::HistoryReads::DRAWN)
+        {
+            self.state.record_drawn_card(drawn.arrival.id());
+        }
         self.emit(GameEvent::CardDrawn {
             player,
             nth_this_turn,
@@ -746,6 +744,27 @@ impl Game {
             ZoneEntry {
                 tapped: true,
                 attack_target: Some(target),
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Create an Aura token already attached to `host` (CR 303.7), absent if
+    /// it can't legally enchant it.
+    pub fn create_token_attached(
+        &mut self,
+        key: &str,
+        controller: PlayerId,
+        host: PermanentId,
+    ) -> Option<PermanentId> {
+        let attached_to = self
+            .permanent_object(host)
+            .map(crate::state::game_object::AttachmentTarget::Permanent)?;
+        self.create_token_with_entry(
+            key,
+            controller,
+            ZoneEntry {
+                attached_to: Some(attached_to),
                 ..Default::default()
             },
         )
@@ -861,6 +880,7 @@ impl Game {
                 HistoryReads::definition(definition)
             };
             self.pool_history_reads.include(reads);
+            self.pool_morph_or_suspend |= printed.may_morph_or_suspend();
         }
         self.state.objects.push(object);
         self.state.object_to_permanent.push(None);
@@ -1450,7 +1470,7 @@ impl Game {
     ) -> Option<&PrintedCharacteristics> {
         let object = self.state.entry_object(object);
         let face: &PrintedCharacteristics = match entry.face {
-            EntryFace::Manifested => &MANIFESTED,
+            EntryFace::FaceDown => PrintedCharacteristics::face_down(),
             _ if entry.entry_copy => object,
             EntryFace::Front => object,
             EntryFace::ModalBack => {

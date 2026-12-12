@@ -22,5 +22,93 @@
       }
     ],
     "text_box": "Prevent all combat damage that would be dealt this turn."
+  },
+  {
+    "key": "leg.sylvan_library",
+    "scryfall_id": "f486df00-7c4a-4ff0-bb0b-c8b5432ac742",
+    "name": "Sylvan Library",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Draw", "whose": "You"},
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {"effect": "DrawCards", "count": 2},
+                  {
+                    "effect": "SelectCards",
+                    "from": "DrawnThisTurn",
+                    "min": 2,
+                    "max": 2,
+                    "effects": [
+                      {
+                        "effect": "SelectCards",
+                        "from": "Selected",
+                        "min": 1,
+                        "max": 1,
+                        "effects": [
+                          {
+                            "effect": "If",
+                            "condition": {
+                              "if": "Compare",
+                              "left": {"value": "Objects", "of": "Selected"},
+                              "op": "Ge",
+                              "right": 1
+                            },
+                            "then": [
+                              {
+                                "effect": "OptionalPayment",
+                                "cost": {"Life": 4},
+                                "if_declined": [
+                                  {
+                                    "effect": "Move",
+                                    "library_end": "Top",
+                                    "what": "Selected",
+                                    "to": "Library"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "effect": "If",
+                            "condition": {
+                              "if": "Compare",
+                              "left": {"value": "Objects", "of": "Unselected"},
+                              "op": "Ge",
+                              "right": 1
+                            },
+                            "then": [
+                              {
+                                "effect": "OptionalPayment",
+                                "cost": {"Life": 4},
+                                "if_declined": [
+                                  {
+                                    "effect": "Move",
+                                    "library_end": "Top",
+                                    "what": "Unselected",
+                                    "to": "Library"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library."
   }
 ]

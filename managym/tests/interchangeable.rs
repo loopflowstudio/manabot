@@ -1503,6 +1503,7 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
         | Action::CastSpell { object, .. }
         | Action::ActivateCardAbility { object, .. }
         | Action::Foretell { object, .. }
+        | Action::Suspend { object, .. }
         | Action::TurnFaceUp { object, .. }
         | Action::ScryCard { object, .. }
         | Action::LearnTakeLesson { object, .. }

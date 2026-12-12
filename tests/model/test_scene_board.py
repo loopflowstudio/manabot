@@ -151,6 +151,41 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
 
 
 @torch.no_grad()
+def test_suspend_is_offered_and_leaves_a_public_card_with_time_counters() -> None:
+    lands = ("Swamp", "Swamp", "Swamp", "Swamp")
+    env = priority_root(("Living End",), lands, mana_floats="all")
+    chooser = env.decision_observation().agent.player_index
+    for land in lands:
+        choose(env, f"({land})")
+
+    scene = observe(env)
+    (offer,) = [
+        offer
+        for offer in offer_edges(scene)
+        if literal_parts(offer)[0].word == word("variant", "Action::Suspend")
+    ]
+    labels = choices(env)
+    assert labels[offer.offered].endswith("Suspend Living End")
+    env.step(ScenePolicy(32, 4).eval().prepare(scene).actions[offer.offered])
+    while not any(c.name == "Living End" for c in _exiled(env, chooser)):
+        env.step(0)
+    (card,) = _exiled(env, 1 - chooser, opponent=True)
+    assert card.name == "Living End"
+    (own,) = [
+        c
+        for c in env.observation_for_player(chooser).agent_cards
+        if c.zone == managym.ZoneEnum.EXILE
+    ]
+    assert own.counters == {"time": 3}
+
+
+def _exiled(env: managym.Env, viewer: int, *, opponent: bool = False) -> list:
+    observation = env.observation_for_player(viewer)
+    cards = observation.opponent_cards if opponent else observation.agent_cards
+    return [c.characteristics for c in cards if c.zone == managym.ZoneEnum.EXILE]
+
+
+@torch.no_grad()
 def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
     cast_costs = {"Sozin's Comet": 3, "Dwarven Reinforcements": 2}
     lands = ("Mountain", "Mountain", "Forest")

@@ -799,3 +799,32 @@ fn loran_cannot_activate_while_the_only_opponent_has_hexproof() {
         Action::ActivateAbility { permanent, .. } if *permanent == loran
     )));
 }
+
+#[test]
+fn awaken_the_woods_makes_x_summoning_sick_forest_dryad_land_creatures() {
+    use crate::support::play::{cast_owned, choose_mode, settle, spend_colorless};
+    let mut s = five_color_setup(&["Awaken the Woods"]);
+    cast_owned(&mut s, "Awaken the Woods");
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Forest Dryad Token")
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn brotherhoods_end_damage_mode_hits_every_creature_but_spares_the_big_one() {
+    use crate::support::play::{cast_owned, choose_mode, settle, spend_colorless};
+    let mut s = five_color_setup(&["Brotherhood's End", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast_owned(&mut s, "Brotherhood's End");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}

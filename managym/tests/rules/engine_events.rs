@@ -131,6 +131,7 @@ fn attack_trigger_creates_tapped_and_attacking_token() {
                 tapped_and_attacking: true,
                 tapped: false,
                 base_pt: None,
+                attach_to: None,
             }]
             .into(),
         },

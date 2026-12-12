@@ -33,6 +33,7 @@ use crate::support::{
 };
 use managym::flow::zones::TransformCause;
 use managym::state::ability::DamageKind;
+use managym::state::card::TextSwap;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -1307,14 +1308,14 @@ fn azula_spends_any_mana_on_the_cost_after_reductions_and_kicker() {
     s.set_player_mana_pool(0, "2");
     assert_eq!(
         crate::support::play::cast_profiles(&mut s, retrieval),
-        [SpellProfile::Front, SpellProfile::Cleaved]
+        [SpellProfile::Front, SpellProfile::Swapped(TextSwap::Cleave)]
     );
     let mut normal = s.clone();
     crate::support::play::cast_profile(&mut normal, retrieval, SpellProfile::Front);
     assert!(!offered_targets(&normal).contains(&Target::Permanent(theirs)));
     assert!(normal.choose_target(Target::Permanent(ours)));
     assert_eq!(top_spell(&normal).spent.mana().len(), 1);
-    crate::support::play::cast_profile(&mut s, retrieval, SpellProfile::Cleaved);
+    crate::support::play::cast_profile(&mut s, retrieval, SpellProfile::Swapped(TextSwap::Cleave));
     assert!(s.choose_target(Target::Permanent(theirs)));
     assert_eq!(top_spell(&s).spent.mana().len(), 2);
     settle(&mut s);

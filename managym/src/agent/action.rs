@@ -75,6 +75,13 @@ pub enum Action {
         object: ObjectId,
         ability_index: usize,
     },
+    /// The suspend special action (CR 702.62a, 116.2f): pay the suspend
+    /// cost and exile this card face up from hand with its time counters.
+    Suspend {
+        player: PlayerId,
+        #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+    },
     /// The foretell special action (CR 702.143a): pay {2} and exile this
     /// card from hand face down. Same action type as `ActivateCardAbility`
     /// (a card ability functioning from hand); its focus is the card.
@@ -175,6 +182,7 @@ impl Action {
             | Action::ActivateCardAbility { player, .. }
             | Action::TurnFaceUp { player, .. }
             | Action::Foretell { player, .. }
+            | Action::Suspend { player, .. }
             | Action::PassPriority { player, .. }
             | Action::DeclareAttacker { player, .. }
             | Action::DeclareBlocker { player, .. }
@@ -206,6 +214,7 @@ impl Action {
             Action::CastSpell { .. } => ActionType::PriorityCastSpell,
             Action::ActivateAbility { .. }
             | Action::ActivateCardAbility { .. }
+            | Action::Suspend { .. }
             | Action::TurnFaceUp { .. }
             | Action::Foretell { .. } => ActionType::PriorityActivateAbility,
             Action::PassPriority { .. } => ActionType::PriorityPassPriority,

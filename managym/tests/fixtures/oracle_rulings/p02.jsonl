@@ -1,1 +1,2 @@
+{"card":"p02.sleight_of_hand","published_at":"2023-09-01","ruling_hash":"7a7ca9dab477","status":"tested","summary":"If your library contains only one card, put it in your hand.","test":"cards::sos::stress_dream_and_visionarys_dance_take_the_only_library_card"}
 {"card":"p02.temporal_manipulation","published_at":"2022-12-08","ruling_hash":"68b8923bdb96","status":"tested","test":"cards::p02::temporal_manipulation_takes_the_next_turn_and_newer_extra_turns_go_first","summary":"Extra turns created after the same turn are taken newest first."}

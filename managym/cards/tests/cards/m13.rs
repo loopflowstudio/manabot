@@ -2,6 +2,7 @@
 use crate::support::inspect::card_of;
 use crate::support::play::spend_colorless;
 use managym::state::ability::PaymentCost;
+use managym::state::card::TextSwap;
 use managym::state::game_object::PlayerId;
 use managym::state::permission::LeaveStack;
 use managym::state::zone::ZoneType;
@@ -411,7 +412,7 @@ fn omniscience_preserves_sacrifices_and_fixes_printed_x_at_zero() {
         .actions
         .iter()
         .any(|action| matches!(action,
-            Action::CastSpell { object, profile: SpellProfile::Cleaved, route: None, .. }
+            Action::CastSpell { object, profile: SpellProfile::Swapped(TextSwap::Cleave), route: None, .. }
                 if *object == path
         )));
     assert!(s
@@ -461,4 +462,21 @@ fn omniscience_gives_its_caster_the_first_free_cast_but_keeps_normal_timing() {
     assert!(!can_cast(&end_step, sorcery));
     cast_card(&mut s, sorcery);
     assert_eq!(top_spell(&s).spent.total(), 0);
+}
+
+#[test]
+fn archaeomancer_returns_an_instant_or_sorcery_from_the_graveyard() {
+    use crate::support::play::{cast_owned, settle};
+    let mut s = crate::support::game::five_color_setup(&["Archaeomancer", "Deduce"]);
+    let deduce = crate::support::game::plant_in_graveyard(&mut s, 0, "Deduce");
+    cast_owned(&mut s, "Archaeomancer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    if s.choose_target(managym::state::game_object::Target::GraveyardCard(deduce)) {
+        settle(&mut s);
+    }
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, deduce),
+        Some(ZoneType::Hand)
+    );
 }

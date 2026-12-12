@@ -1,0 +1,1 @@
+{"card":"arn.library_of_alexandria","published_at":"2004-10-04","ruling_hash":"52449a663eba","status":"tested","summary":"The seven-card requirement is checked only on announcement, so several Libraries can be tapped in response to each other.","test":"cards::arn::library_of_alexandria_ability_can_be_answered_by_a_second_library_at_seven_cards"}

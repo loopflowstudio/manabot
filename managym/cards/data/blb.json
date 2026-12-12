@@ -90,6 +90,15 @@
     "text_box": "As an additional cost to cast this spell, forage or pay {B}. (To forage, exile three cards from your graveyard or sacrifice a Food.)\nDestroy target creature or planeswalker."
   },
   {
+    "key": "blb.hop_to_it",
+    "scryfall_id": "684614e3-5454-4e68-87da-a2027b6af6d7",
+    "name": "Hop to It",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.rabbit", "count": 3}],
+    "text_box": "Create three 1/1 white Rabbit creature tokens."
+  },
+  {
     "key": "blb.lunar_convocation",
     "scryfall_id": "a9ee50d4-c878-457b-964d-29c039ce9852",
     "name": "Lunar Convocation",
@@ -141,6 +150,25 @@
     "text_box": "At the beginning of your end step, if you gained life this turn, each opponent loses 1 life.\nAt the beginning of your end step, if you gained and lost life this turn, create a 1/1 black Bat creature token with flying.\n{1}{B}, Pay 2 life: Draw a card."
   },
   {
+    "key": "blb.repel_calamity",
+    "scryfall_id": "d068192a-6270-4981-819d-4945fa4a2b83",
+    "name": "Repel Calamity",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"min_power": 4}, {"min_toughness": 4}],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target creature with power or toughness 4 or greater."
+  },
+  {
     "key": "blb.savor",
     "scryfall_id": "1397f689-dca1-4d35-864b-92c5606afb9a",
     "name": "Savor",
@@ -156,6 +184,27 @@
       {"effect": "CreateToken", "token": "token.food", "count": 1}
     ],
     "text_box": "Target creature gets -2/-2 until end of turn. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "blb.stargaze",
+    "scryfall_id": "777fc599-8de7-44d2-8fdd-9bddf5948a0c",
+    "name": "Stargaze",
+    "mana_cost": "{X}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": {"value": "Arithmetic", "op": "Mul", "left": 2, "right": "X"}},
+        "min": 99,
+        "max": "X",
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+        ]
+      },
+      {"effect": "LoseLife", "player": "You", "amount": "X"}
+    ],
+    "text_box": "Look at twice X cards from the top of your library. Put X cards from among them into your hand and the rest into your graveyard. You lose X life."
   },
   {
     "key": "blb.three_tree_mascot",

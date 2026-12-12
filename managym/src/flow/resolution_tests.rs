@@ -5,6 +5,7 @@ use crate::state::ability::Actor;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TriggerSubject;
 use crate::state::ability::TurnStep;
+use crate::state::card::TextSwap;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::state::stack_object::TargetAnswers;
@@ -4868,6 +4869,7 @@ fn top_exiles_shift_known_library_below_the_exiled_prefix() {
     game.run_frame(EffectFrame::new(
         you,
         vec![Effect::ExileUntil {
+            max_mana_value: None,
             player: PlayerSelector::You,
             until: Box::new(ExileStop::Card(CardPredicate::creature())),
             effects: vec![],
@@ -6912,7 +6914,7 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
         let cleaved = Action::CastSpell {
             player,
             object,
-            profile: SpellProfile::Cleaved,
+            profile: SpellProfile::Swapped(TextSwap::Cleave),
             route: None,
         };
         assert!(space.actions.contains(&front));
@@ -6927,7 +6929,7 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
             if free {
                 SpellProfile::Front
             } else {
-                SpellProfile::Cleaved
+                SpellProfile::Swapped(TextSwap::Cleave)
             }
         );
         assert_eq!(
@@ -9007,7 +9009,7 @@ fn pending_manifest_entry(owner: PlayerId, controller: PlayerId, name: &str) -> 
     let mut counters = Counters::default();
     counters.change(CounterKind::PlusOnePlusOne, 1);
     let entry = ZoneEntry {
-        face: EntryFace::Manifested,
+        face: EntryFace::FaceDown,
         controller: Some(controller),
         counters,
         ..Default::default()
@@ -9132,7 +9134,7 @@ fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
             object,
             ZoneType::Battlefield,
             ZoneEntry {
-                face: EntryFace::Manifested,
+                face: EntryFace::FaceDown,
                 library_departure: crate::flow::proposed_event::LibraryDeparture::Top,
                 counters,
                 ..Default::default()
@@ -9231,7 +9233,7 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
     ));
     assert!(game.hides_face_down_exile(exiled, viewer));
     assert!(!game.sees_printing(exiled, viewer));
-    for face in [EntryFace::Front, EntryFace::Manifested] {
+    for face in [EntryFace::Front, EntryFace::FaceDown] {
         let mut source = game.clone();
         let mut counters = Counters::default();
         counters.change(CounterKind::PlusOnePlusOne, 1);

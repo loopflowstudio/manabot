@@ -1,0 +1,12 @@
+[
+  {
+    "key": "exo.culling_the_weak",
+    "scryfall_id": "50c33f18-0a5c-4e46-ab0d-6e450915594f",
+    "name": "Culling the Weak",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "spell_effects": [{"effect": "AddMana", "mana": "{B}{B}{B}{B}"}],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}."
+  }
+]

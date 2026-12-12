@@ -372,6 +372,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::Expend(_)
         | TriggerCondition::YouCastThis
         | TriggerCondition::SpellTargetsOnlyThis { .. } => EventKinds::of(EventKind::SpellCast),
+        TriggerCondition::CopiesSpell { .. } => EventKinds::of(EventKind::SpellCopied),
         TriggerCondition::Dies {
             per: Per::Batch, ..
         }
@@ -4313,6 +4314,20 @@ impl Game {
                 },
                 GameEvent::PlayerCountersPut { kind: put, by, .. },
             ) => kind.is_none_or(|kind| kind == *put) && who.includes(source_controller, *by),
+            (
+                TriggerCondition::CopiesSpell { who, predicate },
+                GameEvent::SpellCopied {
+                    object_id: object,
+                    controller,
+                },
+            ) => {
+                who.includes(source_controller, *controller)
+                    && self.object_matches_predicate(
+                        *object,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+            }
             (
                 TriggerCondition::Casts {
                     who,

@@ -562,6 +562,16 @@ impl Game {
             .collect()
     }
 
+    /// Whether a granted "hexproof from [quality]" shields `player` from
+    /// this source (CR 702.11d). The caller asks only for opponents' sources.
+    pub(super) fn player_hexproof_from(&self, player: PlayerId, source: &TargetingSource) -> bool {
+        self.player_effects(player).any(|effect| {
+            matches!(&effect.modification, Modification::GrantStatic(ability)
+                if matches!(**ability, StaticAbility::HexproofFrom(quality)
+                    if source.matches(quality)))
+        })
+    }
+
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
         self.player_effects(player)
             .any(|effect| &effect.modification == modification)

@@ -242,3 +242,28 @@ fn undercity_sewers_enters_tapped_surveils_and_taps_for_blue_or_black() {
         crate::support::play::settle(s)
     });
 }
+
+#[test]
+fn deduce_draws_then_investigates() {
+    let mut s = five_color_setup(&["Deduce"]);
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast_owned(&mut s, "Deduce");
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
+
+#[test]
+fn pick_your_poison_flying_mode_only_takes_a_flyer() {
+    use crate::support::play::{choose_mode, spend_colorless};
+    let mut s = five_color_setup(&["Pick Your Poison", "Gray Ogre", "Wind Drake"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Wind Drake");
+    cast_owned(&mut s, "Pick Your Poison");
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Wind Drake").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}

@@ -1207,8 +1207,13 @@ impl Object {
 
     /// Show an inset spell while keeping the underlying card for its next move.
     pub fn show_inset(&mut self, profile: SpellProfile) {
-        if !profile.is_front() {
-            let spell = Arc::clone(self.inset_definition(profile).expect("offered inset spell"));
+        if profile.is_front() {
+            return;
+        }
+        let spell = Arc::clone(self.inset_definition(profile).expect("offered inset spell"));
+        if profile == SpellProfile::FaceDown {
+            self.turn_face_down(spell);
+        } else {
             self.show_over_backing(self.definition_id, spell);
         }
     }

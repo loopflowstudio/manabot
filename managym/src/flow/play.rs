@@ -66,6 +66,11 @@ fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
     chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
 }
 
+/// A mode's place in [`CastChoices::priced_modes`].
+fn mode_bit(mode: usize) -> u8 {
+    1 << mode
+}
+
 /// Another alternative cost may still be chosen (CR 118.9a). Replacing a
 /// printed X fixes it at zero, so a cast with X announced cannot switch.
 fn permits_alternative_cost(cast: CastChoices, spell: &PrintedCharacteristics) -> bool {
@@ -211,12 +216,15 @@ impl CastChoices {
         }
     }
 
-    /// Select the spell face and, for the cleaved face, its alternative cost
-    /// (CR 702.148a). `None` when the cast already took another alternative.
+    /// Select the spell face and, for changed or face-down text, the
+    /// alternative cost that comes with it (CR 702.37c, 702.96a, 702.148a). `None` when the cast already took another alternative.
     pub(crate) fn with_profile(self, profile: SpellProfile) -> Option<Self> {
         let cast = Self { profile, ..self };
         match profile {
-            SpellProfile::Cleaved => cast.choose_alternative(CastAlternative::Cleave),
+            SpellProfile::Swapped(keyword) => {
+                cast.choose_alternative(CastAlternative::TextSwap(keyword))
+            }
+            SpellProfile::FaceDown => cast.choose_alternative(CastAlternative::FaceDown),
             _ => Some(cast),
         }
     }
@@ -350,7 +358,7 @@ impl CastOffer {
         profile: SpellProfile,
     ) -> Option<CastChoices> {
         let spell = crate::cards::content_pack::spell_face(object, profile)?;
-        // A free cast already has an alternative cost and cannot be cleaved (CR 118.9a).
+        // A free cast already has an alternative cost and take changed text (CR 118.9a).
         let cast = CastChoices::default().with_profile(profile)?;
         let cast = match &self.cost {
             PlayCost::Normal | PlayCost::OwnManaCost => cast,
@@ -444,7 +452,7 @@ impl Game {
         let free_cast = self.free_cast_offered(player, object, cast);
         if cast.route.is_none()
             && !cast.flash_surcharge
-            && profile != SpellProfile::Cleaved
+            && !matches!(profile, SpellProfile::Swapped(_) | SpellProfile::FaceDown)
             && !free_cast
         {
             return None;
@@ -798,7 +806,7 @@ impl Game {
     }
 
     /// Fix the cost required by the face and the route. Refuse a cost-replacing
-    /// permission on a cleaved face, which already takes an alternative.
+    /// permission on changed text, which already takes an alternative.
     fn play_terms_cast(profile: SpellProfile, terms: Option<&PlayTerms>) -> Option<CastChoices> {
         let cast = CastChoices::default().with_profile(profile)?;
         match terms.map(|terms| &terms.cost) {
@@ -1059,9 +1067,12 @@ impl Game {
         match cast.alternative {
             Some(CastAlternative::Free) => Some(ManaCost::default()),
             Some(CastAlternative::Mana(mana)) => Some(mana.cost()),
-            // CR 702.148a: the cleave cost replaces the mana cost wherever
-            // the card is cast from; face admission refuses other alternatives.
-            Some(CastAlternative::Cleave) => spell.cleave_cost().cloned(),
+            // CR 702.96a, 702.148a: the keyword's cost replaces the mana cost
+            // wherever the card is cast from; face admission refuses other
+            // alternatives.
+            Some(CastAlternative::TextSwap(keyword)) => spell.text_swap_cost(keyword).cloned(),
+            // CR 702.37c, 708.4: casting face down costs {3}.
+            Some(CastAlternative::FaceDown) => Some(ManaCost::parse("{3}")),
             Some(CastAlternative::Cost(index)) => self
                 .alternative_costs(object, cast)
                 .get(index)
@@ -1262,12 +1273,12 @@ impl Game {
                 cost = cost.plus(replicate);
             }
         }
-        if let Some(tier) = cast.tiered_mode.and_then(|mode| {
-            card_ref
-                .spell_modes()
-                .and_then(|rule| rule.costs.get(usize::from(mode)))
-        }) {
-            cost = cost.plus(tier);
+        if let Some(rule) = card_ref.spell_modes() {
+            for (mode, price) in rule.costs.iter().enumerate() {
+                if cast.priced_modes & mode_bit(mode) != 0 {
+                    cost = cost.plus(price);
+                }
+            }
         }
         Some(cost)
     }
@@ -1579,13 +1590,14 @@ impl Game {
         if moves == Some(Some(true)) {
             return self.payable_announced_cost(player, object, cast, targets);
         }
-        if cast.tiered_mode.is_none() {
+        if cast.priced_modes == 0 {
             if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
                 if !rule.costs.is_empty() {
-                    // CR 702.183: the cast is possible when some bullet has
+                    // CR 702.172a, 702.183a: at least one priced bullet is
+                    // chosen, so the cast is possible when some bullet has
                     // targets and a payable total.
                     return (0..rule.modes.len()).find_map(|mode| {
-                        self.payable_tier_cost(player, object, cast, mode, targets)
+                        self.payable_mode_cost(player, object, cast, mode, targets)
                     });
                 }
             }
@@ -1666,7 +1678,8 @@ impl Game {
         cost
     }
 
-    fn payable_tier_cost(
+    /// The total with `mode`'s cost added to those already chosen.
+    fn payable_mode_cost(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -1677,11 +1690,11 @@ impl Game {
         if targets.is_none() && !self.mode_has_targets(player, object, cast, mode) {
             return None;
         }
-        let tier = CastChoices {
-            tiered_mode: Some(mode as u8),
+        let added = CastChoices {
+            priced_modes: cast.priced_modes | mode_bit(mode),
             ..cast
         };
-        self.payable_spell_cost(player, object, tier, targets)
+        self.payable_spell_cost(player, object, added, targets)
     }
 
     fn payable_spell_cost_where_it_is(
@@ -2221,7 +2234,7 @@ impl Game {
             self.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
         if self.spell_priced_by_targets(object, cast)
             || self.cast_harmonizes(object, cast)
-            || (cast.tiered_mode.is_none()
+            || (cast.priced_modes == 0
                 && cast
                     .spell(&self.state[object])
                     .spell_modes()
@@ -2389,7 +2402,7 @@ impl Game {
             let priced_by_mode = !rule.costs.is_empty()
                 && rule.up_to.is_none()
                 && rule.when_kicked.is_none()
-                && cast.tiered_mode.is_none()
+                && cast.priced_modes == 0
                 && self.spell_cost_reads_cast_move(player, object) != Some(true);
             if !priced_by_mode
                 && matches!(
@@ -2471,7 +2484,7 @@ impl Game {
         spell: &PrintedCharacteristics,
     ) -> bool {
         permits_alternative_cost(cast, spell)
-            && !cost.is_cleave()
+            && cost.text_swap().is_none()
             && cost
                 .condition()
                 .is_none_or(|condition| self.check_static_condition(condition, player))
@@ -2695,7 +2708,7 @@ impl Game {
     ) -> Vec<AlternativeCost> {
         let mut costs = Vec::new();
         let mut visit = |cost: &AlternativeCost| {
-            if !cost.is_cleave() && !costs.contains(cost) {
+            if cost.text_swap().is_none() && !costs.contains(cost) {
                 costs.push(cost.clone());
             }
         };
@@ -2934,7 +2947,7 @@ impl Game {
         if rule.costs.is_empty() {
             self.mode_has_targets(player, object, cast, mode)
         } else {
-            self.payable_tier_cost(player, object, cast, mode, None)
+            self.payable_mode_cost(player, object, cast, mode, None)
                 .is_some()
         }
     }
@@ -3486,12 +3499,12 @@ impl Game {
         };
         if let Action::ChooseMode { mode, .. } = action {
             chosen_modes.push(*mode);
-            let tiered = cast
+            let priced = cast
                 .spell(&self.state[object])
                 .spell_modes()
                 .is_some_and(|rule| !rule.costs.is_empty());
             let cast = CastChoices {
-                tiered_mode: tiered.then_some(*mode as u8),
+                priced_modes: cast.priced_modes | if priced { mode_bit(*mode) } else { 0 },
                 ..cast
             };
             self.advance_spell_modes(player, object, cast, chosen_modes)
@@ -4642,12 +4655,14 @@ impl Game {
 #[cfg(test)]
 mod alternative_cost_tests {
     use super::*;
+    use crate::state::card::TextSwap;
 
-    const ALL: [CastAlternative; 5] = [
+    const ALL: [CastAlternative; 6] = [
         CastAlternative::Free,
         CastAlternative::Permission,
         CastAlternative::Warp,
-        CastAlternative::Cleave,
+        CastAlternative::TextSwap(TextSwap::Cleave),
+        CastAlternative::FaceDown,
         CastAlternative::Cost(0),
     ];
 
@@ -4664,12 +4679,12 @@ mod alternative_cost_tests {
         }
         assert!(CastChoices::default()
             .without_mana_cost()
-            .and_then(|cast| cast.with_profile(SpellProfile::Cleaved))
+            .and_then(|cast| cast.with_profile(SpellProfile::Swapped(TextSwap::Cleave)))
             .is_none());
         assert!(CastChoices::default()
             .without_mana_cost()
             .unwrap()
-            .with_profile(SpellProfile::Cleaved)
+            .with_profile(SpellProfile::Swapped(TextSwap::Cleave))
             .is_none());
     }
 

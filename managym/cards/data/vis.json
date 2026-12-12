@@ -69,5 +69,23 @@
       {"effect": "DrawCards", "who": "EachOpponent", "count": "X"}
     ],
     "text_box": "Each player draws X cards."
+  },
+  {
+    "key": "vis.vampiric_tutor",
+    "scryfall_id": "0a07cba3-2e8d-48ec-a6f8-4d2edfcd833d",
+    "name": "Vampiric Tutor",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "max": 1,
+        "effects": [{"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Search your library for a card, then shuffle and put that card on top. You lose 2 life."
   }
 ]

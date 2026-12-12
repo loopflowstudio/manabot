@@ -80,6 +80,50 @@
     "text_box": "{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn."
   },
   {
+    "key": "frf.shamanic_revelation",
+    "scryfall_id": "5c7f2c73-26d8-42a6-acde-2c5a2f4e21a1",
+    "name": "Shamanic Revelation",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DrawCards",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        }
+      },
+      {
+        "effect": "GainLife",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Mul",
+          "left": 4,
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "min_power": 4,
+                "card_type": "Creature"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Draw a card for each creature you control.\nFerocious — You gain 4 life for each creature you control with power 4 or greater."
+  },
+  {
     "key": "frf.valorous_stance",
     "scryfall_id": "65998e94-15a0-41f1-8288-730b957f81df",
     "name": "Valorous Stance",
