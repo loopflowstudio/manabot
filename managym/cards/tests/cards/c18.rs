@@ -173,3 +173,39 @@ fn yuriko_ninjutsu_is_available_at_combat_damage() {
         Action::ActivateCardAbility { object, .. } if *object == yuriko
     )));
 }
+
+/// Yuriko enters attacking but was never declared as an attacker, so
+/// "whenever you attack" and "whenever a creature attacks" abilities do not
+/// fire for it: Adeline's Human count stays at the one made on declaration.
+#[test]
+fn yuriko_ninjutsu_does_not_trigger_attack_abilities() {
+    let mut s = combat_priority_setup(&[YURIKO, "Serra Angel", "Adeline, Resplendent Cathar"]);
+    s.force_permanent_on_battlefield(0, "Adeline, Resplendent Cathar");
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Human Token").len(), 1);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let yuriko = ninjutsu(&mut s);
+    activate_card(&mut s, yuriko, 0);
+    let returned = s.game().permanent_object(angel).unwrap();
+    crate::support::play::select_card(&mut s, returned);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let ninja = s.battlefield_permanents_named(0, YURIKO)[0];
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .defender(ninja)
+        .is_some());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Token").len(),
+        1,
+        "no second attack trigger"
+    );
+}
