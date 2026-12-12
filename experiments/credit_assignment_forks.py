@@ -14,13 +14,13 @@ Colab G4 (`colab-g4-s8`, `max_hours=11.9`; fallback `colab-l4-4x-s2`):
    to measure Main 1 / Main 2 / opponent-turn cast timing and Scene
    `advantage_scale` constants before queuing fixed-selection forks.
 3. Nine warm-Adam forks (`+400` updates, `u400 -> u800`, EMA export):
-   Two unchanged controls (`fork-control-a`, `fork-control-b`), raw own-turn
-   (`fork-round-raw`), fixed-selection own-turn (`0.50`, `0.00`, `0.10`),
-   action-type stratification (`fork-strat`), longer critic trace (`fork-v095`),
+   Two unchanged controls (`w160-control-a`, `w160-control-b`), raw own-turn
+   (`w160-round-raw`), fixed-selection own-turn (`0.50`, `0.00`, `0.10`),
+   action-type stratification (`w160-strat`), longer critic trace (`w160-v095`),
    and fixed-selection phase-segment (`0.70`).
 4. Local $0 scoring on M4 Max MLX (`ETUDE_EVAL_WORKERS=1`):
    Held-out TLA deals vs `native-v4` (64-deal curve, 128-deal endpoint) and
-   head-to-head vs `fork-control-a` (64 deals at u200, 128 deals at u400), plus
+   head-to-head vs `w160-control-a` (64 deals at u200, 128 deals at u400), plus
    fixed-parent timing KL (`timing_drift.play`) in Main 1, Main 2, and
    opponent-turn priority windows.
 """
@@ -128,8 +128,8 @@ PARENT_POLICY: CheckpointRecord | None = CheckpointRecord(
     ),
 )
 
-CONTROL = "fork-control-a"
-AA_CONTROL = "fork-control-b"
+CONTROL = "w160-control-a"
+AA_CONTROL = "w160-control-b"
 SEED = 67901
 FORK_UPDATES = 400
 FORK_CHECKPOINT_EVERY = 100
@@ -211,7 +211,7 @@ def scaled_trace(clock: Clock, lam: float) -> DampedPolicyLearning:
 
 
 SCALED_ARMS = frozenset(
-    {"fork-round-fixed", "fork-round-000", "fork-round-010", "fork-segment-070"}
+    {"w160-round-fixed", "w160-round-000", "w160-round-010", "w160-segment-070"}
 )
 
 
@@ -221,21 +221,21 @@ def waves() -> dict[str, dict[str, DampedPolicyLearning]]:
         "wave1": {
             CONTROL: BASE_LEARNING,
             AA_CONTROL: BASE_LEARNING,
-            "fork-round-raw": BASE_LEARNING.model_copy(
+            "w160-round-raw": BASE_LEARNING.model_copy(
                 update={"policy_lambda_clock": "own-turn"}
             ),
         },
         "wave2": {
-            "fork-round-fixed": scaled_trace("own-turn", 0.5),
-            "fork-round-000": scaled_trace("own-turn", 0.0),
-            "fork-round-010": scaled_trace("own-turn", 0.1),
-            "fork-strat": BASE_LEARNING.model_copy(
+            "w160-round-fixed": scaled_trace("own-turn", 0.5),
+            "w160-round-000": scaled_trace("own-turn", 0.0),
+            "w160-round-010": scaled_trace("own-turn", 0.1),
+            "w160-strat": BASE_LEARNING.model_copy(
                 update={"filter_stratify": "action_type"}
             ),
-            "fork-v095": BASE_LEARNING.model_copy(update={"value_lambda": 0.95}),
+            "w160-v095": BASE_LEARNING.model_copy(update={"value_lambda": 0.95}),
         },
         "wave3": {
-            "fork-segment-070": scaled_trace("phase-segment", 0.7),
+            "w160-segment-070": scaled_trace("phase-segment", 0.7),
         },
     }
 
@@ -487,7 +487,7 @@ def training_jobs(
 
 
 def seating_name(opponent: str, index: int) -> str:
-    return f"tla-{opponent}-deal-{index + 1}"
+    return f"tla-w160-{opponent}-deal-{index + 1}"
 
 
 def battle_job(
@@ -513,7 +513,7 @@ def battle_job(
                     config=tla_trophy_deals.held_out_deal(index, PRECISION),
                     games=1,
                     seeds="one",
-                    tags=(f"tla-{label}",),
+                    tags=(f"tla-w160-{label}",),
                 )
                 for index in deals
             ),
@@ -557,7 +557,9 @@ def timing_job(
         play=timing_drift.play,
         checkpoints=tuple(checkpoints),
         tournament=Benchmark(
-            name="tla-parent-kl", environment=environment, seatings=tuple(seatings)
+            name="tla-w160-parent-kl",
+            environment=environment,
+            seatings=tuple(seatings),
         ),
         inputs=(corpus,),
         setup=EVAL_SETUP,
@@ -613,7 +615,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     )
     jobs: list[EvalJob] = [
         battle_job(
-            f"tla-{HEURISTIC}-curve",
+            f"tla-w160-{HEURISTIC}-curve",
             battle_env,
             corpus,
             curve_checkpoints,
@@ -625,7 +627,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     if endpoint_checkpoints:
         jobs.append(
             battle_job(
-                f"tla-{HEURISTIC}-endpoint-extra",
+                f"tla-w160-{HEURISTIC}-endpoint-extra",
                 battle_env,
                 corpus,
                 endpoint_checkpoints,
@@ -665,7 +667,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def report() -> Report:
-    heuristic = Matches(tag=f"tla-{HEURISTIC}")
+    heuristic = Matches(tag=f"tla-w160-{HEURISTIC}")
     control = tuple(
         Matches(seating=seating_name(CONTROL, index)) for index in ENDPOINT_DEALS
     )

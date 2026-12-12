@@ -31,17 +31,17 @@ M4 Max MLX. Training forks have not yet run.
   `training_jobs()` blocks fixed-selection arms until `ADVANTAGE_SCALES_CALIBRATED`
   is set from that probe so stale v11 scales cannot be reused silently.
 - **Nine warm-Adam arms (`+400` updates, `u400 -> u800`, EMA export):**
-  - *Wave 1 (noise floor + uncoupled own-turn):* `fork-control-a` (seed 67901),
-    `fork-control-b` (seed 67902, A/A noise floor), and `fork-round-raw`
+  - *Wave 1 (noise floor + uncoupled own-turn):* `w160-control-a` (seed 67901),
+    `w160-control-b` (seed 67902, A/A noise floor), and `w160-round-raw`
     (`policy_lambda_clock="own-turn"`, $\lambda_\pi = 0.50$, driving both credit
     and row selection).
   - *Wave 2 (credit vs selection, stratification, critic trace):*
-    `fork-round-fixed` (`own-turn`, $\lambda_\pi = 0.50$), `fork-round-000`
-    (`own-turn`, $\lambda_\pi = 0.00$), and `fork-round-010` (`own-turn`,
+    `w160-round-fixed` (`own-turn`, $\lambda_\pi = 0.50$), `w160-round-000`
+    (`own-turn`, $\lambda_\pi = 0.00$), and `w160-round-010` (`own-turn`,
     $\lambda_\pi = 0.10$) — all with decoupled `decision-0.50` selection and
-    calibrated Scene `advantage_scale` — plus `fork-strat`
-    (`filter_stratify="action_type"`) and `fork-v095` (`value_lambda=0.95`).
-  - *Wave 3 (phase-segment clock):* `fork-segment-070` (`phase-segment`,
+    calibrated Scene `advantage_scale` — plus `w160-strat`
+    (`filter_stratify="action_type"`) and `w160-v095` (`value_lambda=0.95`).
+  - *Wave 3 (phase-segment clock):* `w160-segment-070` (`phase-segment`,
     $\lambda_\pi = 0.70$, decoupled `decision-0.50` selection, calibrated Scene
     `advantage_scale`).
 - **Control, matching clock, and paired deals:** Equal updates (`+400` updates
@@ -53,15 +53,15 @@ M4 Max MLX. Training forks have not yet run.
     `u100/u200/u300/u400` + 64 extra deals at `u400` (128 crossed deals / 512
     games/arm), recording `behaviour` cast-when-able rates for `main1`, `main2`,
     and `opponent_turn`.
-  - Direct head-to-head vs `fork-control-a`: 64 crossed deals at `u200` and 128
-    crossed deals (512 games/pair) at `u400`, including `fork-control-b` for the
+  - Direct head-to-head vs `w160-control-a`: 64 crossed deals at `u200` and 128
+    crossed deals (512 games/pair) at `u400`, including `w160-control-b` for the
     empirical A/A spread.
   - Fixed-parent timing KL (`timing_drift.play`): 32 held-out TLA deals (128
     parent-driven games) at `u200` and `u400` measuring `KL(fork || parent)`,
     reverse KL, and cast-probability shift in `main1`, `main2`, and
     `opponent_turn`.
   - Optional Real-Game Value Lens (`scripts/run_value_lens.py` on M4 Max MLX)
-    on `fork-v095` and top finalists to check split-half critic GapMSE on
+    on `w160-v095` and top finalists to check split-half critic GapMSE on
     contested held-out roots.
 - **Placement and cost cap:** Colab-only (`colab-g4-s8` preferred,
   `colab-l4-4x-s2` fallback, `max_hours=11.9`, no RunPod). At
@@ -70,11 +70,18 @@ M4 Max MLX. Training forks have not yet run.
   (`$20.25` across 9 forks; `$22.25` max with fallback anchor; hard experiment
   cap `<= $25.00`, expected actual ~$7–$13).
 - **Strongest confounds:** (1) Single training seed per challenger arm (mitigated
-  by the `fork-control-b` A/A noise floor and top-candidate second-seed
+  by the `w160-control-b` A/A noise floor and top-candidate second-seed
   confirmation if a clear winner emerges); (2) `w160l8-p4` is narrower than the
   standing `W384L12_P6` default, so a credit-clock win on `w160l8-p4` must be
   checked for critic-quality dependence before promoting unconditionally;
   (3) TLA-only closed-deck training may differ from multi-set instant density.
+- **Operational notes:**
+  - *2026-12-12:* Historical v11 Wave 1 runs (`fork-control-a@67901`,
+    `fork-control-b@67902`, `fork-round-raw@67901`) and `evals-5c52b635b602`
+    (`tla-parent-kl`) already exist under `credit_assignment_forks` in R2;
+    this Scene `w160l8-p4` screen uses distinct `w160-*` run names and
+    `tla-w160-*` tournament/seating names so Etude never collides with or
+    reuses legacy v11 state.
 - **Decision rule:** Make a best-guess recommendation from the full evidence
   (head-to-head vs both controls, `native-v4` curve, Main 1 / Main 2 /
   opponent-turn timing behavior, training stability, and wall-time cost) without

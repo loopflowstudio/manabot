@@ -153,15 +153,15 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         if forks.PARENT_LEARNER is None
         else dict.fromkeys(
             (
-                "fork-control-a",
-                "fork-control-b",
-                "fork-round-raw",
-                "fork-round-fixed",
-                "fork-round-000",
-                "fork-round-010",
-                "fork-strat",
-                "fork-v095",
-                "fork-segment-070",
+                "w160-control-a",
+                "w160-control-b",
+                "w160-round-raw",
+                "w160-round-fixed",
+                "w160-round-000",
+                "w160-round-010",
+                "w160-strat",
+                "w160-v095",
+                "w160-segment-070",
             ),
             1,
         ),
@@ -1042,7 +1042,7 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
     assert [job.name for job in wave1] == [
         forks.CONTROL,
         forks.AA_CONTROL,
-        "fork-round-raw",
+        "w160-round-raw",
     ]
     with pytest.raises(ValueError, match="Scene-calibrated ADVANTAGE_SCALES"):
         forks.training_jobs(state=ready_state, wave="wave2")
@@ -1058,15 +1058,15 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
 
     wave2 = forks.training_jobs(state=ready_state, wave="wave2")
     traces = {job.name: job.config.learning for job in wave2}
-    for name, decay in (("fork-round-000", 0.0), ("fork-round-010", 0.1)):
+    for name, decay in (("w160-round-000", 0.0), ("w160-round-010", 0.1)):
         trace = traces[name]
         assert (trace.policy_lambda_clock, trace.policy_lambda) == ("own-turn", decay)
         assert (trace.selection_lambda_clock, trace.selection_lambda) == (
             "decision",
             0.5,
         )
-    assert traces["fork-strat"].filter_stratify == "action_type"
-    assert traces["fork-v095"].value_lambda == 0.95
+    assert traces["w160-strat"].filter_stratify == "action_type"
+    assert traces["w160-v095"].value_lambda == 0.95
 
     all_forks = forks.training_jobs(state=ready_state)
     assert len(all_forks) == 9
@@ -1075,10 +1075,10 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
         job.max_usd or Decimal() for job in all_forks
     ) <= Decimal("25.00")
     arm_scales = {
-        "fork-round-fixed": 0.65,
-        "fork-round-000": 0.78,
-        "fork-round-010": 0.76,
-        "fork-segment-070": 0.74,
+        "w160-round-fixed": 0.65,
+        "w160-round-000": 0.78,
+        "w160-round-010": 0.76,
+        "w160-segment-070": 0.74,
     }
     for job in all_forks:
         config = job.config
@@ -1120,13 +1120,13 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
         seed=forks.PARENT_SEED,
     )
     control = _finished_run(
-        tmp_path, (0, 100, 200, 300, 400), name="control", job="fork-control-a"
+        tmp_path, (0, 100, 200, 300, 400), name="control", job="w160-control-a"
     )
     aa = _finished_run(
-        tmp_path, (0, 100, 200), name="aa", job="fork-control-b", seed=67902
+        tmp_path, (0, 100, 200), name="aa", job="w160-control-b", seed=67902
     )
     extended = _finished_run(
-        tmp_path, (100, 200, 400, 450), name="continued", job="fork-round-000"
+        tmp_path, (100, 200, 400, 450), name="continued", job="w160-round-000"
     )
     # A learner checkpoint can follow the final policy at the same update.
     learner = extended.checkpoints[-1].model_copy(
@@ -1164,7 +1164,7 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
         ("continued", 450),
     }
 
-    curve = next(job for job in jobs if job.name == "tla-native-v4-curve")
+    curve = next(job for job in jobs if job.name == "tla-w160-native-v4-curve")
     assert curve.play_batch is tla_trophy_deals.play_batch
     assert {(c.run, c.at["updates"]) for c in curve.checkpoints} == expected_curve
     assert all(c.role == "policy" for c in curve.checkpoints)
@@ -1182,14 +1182,14 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
         row.match.players[1].config["version"] == "native-v4" for row in schedule
     )
 
-    extra = next(job for job in jobs if job.name == "tla-native-v4-endpoint-extra")
+    extra = next(job for job in jobs if job.name == "tla-w160-native-v4-endpoint-extra")
     assert {(c.run, c.at["updates"]) for c in extra.checkpoints} == expected_endpoint
     assert len(extra.tournament.seatings) == 64
 
-    matches = [job for job in jobs if job.name.startswith("tla-fork-control-a-")]
+    matches = [job for job in jobs if job.name.startswith("tla-w160-control-a-")]
     assert [job.name for job in matches] == [
-        "tla-fork-control-a-u200",
-        "tla-fork-control-a-u400",
+        "tla-w160-control-a-u200",
+        "tla-w160-control-a-u400",
     ]
     assert len(matches[0].tournament.seatings) == 64
     assert len(matches[1].tournament.seatings) == 128
@@ -1199,7 +1199,7 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
         for candidate in job.checkpoints:
             assert seat.checkpoint.at["updates"] == candidate.at["updates"]
 
-    timing = next(job for job in jobs if job.name == "tla-parent-kl")
+    timing = next(job for job in jobs if job.name == "tla-w160-parent-kl")
     assert timing.play is play_timing_drift
     assert len(timing.tournament.seatings) == 32
     expected_timing = {
