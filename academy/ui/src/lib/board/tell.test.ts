@@ -53,6 +53,24 @@ describe('tell', () => {
     expect(tell(revealed, EMPTY, PLAYERS)[1].ref).toEqual({ of: 'card', target: name });
   });
 
+  it('names milled cards and links their exact printings', () => {
+    const objects = [{ entity: 81, incarnation: 2 }, { entity: 82, incarnation: 3 }];
+    const milled = event(1, { kind: 'milled', player: 0, objects }, {
+      labels: {
+        objects: { '81:2': 'Grizzly Bears', '82:3': 'Forest' },
+        object_keys: { '81:2': 'lea.grizzly_bears', '82:3': 'lea.forest' },
+      },
+    });
+    const segments = tell(milled, EMPTY, PLAYERS);
+    expect(segmentText(segments)).toBe('You milled Grizzly Bears and Forest');
+    expect(segments.flatMap(segment => segment.ref ?? [])).toEqual([
+      { of: 'key', target: 'lea.grizzly_bears' },
+      { of: 'key', target: 'lea.forest' },
+    ]);
+    const unlabeled = event(2, { kind: 'milled', player: 0, objects: objects.slice(0, 1) });
+    expect(segmentText(tell(unlabeled, EMPTY, PLAYERS))).toBe('You milled a card');
+  });
+
   it('names who missed an optional mill and uses singular grammar', () => {
     const skipped = event(1, { kind: 'mill_skipped', player: 1, count: 1 });
     expect(segmentText(tell(skipped, EMPTY, PLAYERS)))

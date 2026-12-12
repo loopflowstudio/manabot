@@ -109,6 +109,7 @@ UNION_VARIANTS = {
         "LandPlayedPresentation",
         "DrewPresentation",
         "MillSkippedPresentation",
+        "MilledPresentation",
         "DiscardedPresentation",
         "RevealedPresentation",
         "ActivatedPresentation",
@@ -213,6 +214,67 @@ def test_projected_skipped_mill_keeps_its_resolution_cause():
     assert skipped["cause"] == resolution["seq"]
     assert skipped["group"] == resolution["group"]
     assert "rule" not in skipped
+
+
+def test_projected_mill_coalesces_by_player_and_preserves_trigger_cause():
+    def fact(fact_id, kind, cause=None, labels=None):
+        return {
+            "id": fact_id,
+            "cause": cause,
+            "rule": None,
+            "position": 0,
+            "lines": [{"kind": kind, "labels": labels or {}}],
+        }
+
+    facts = [fact(12, {"kind": "resolved", "stack": 3})]
+    for entity, player, name, key in [
+        (13, 1, "Grizzly Bears", "lea.grizzly_bears"),
+        (14, 1, "Forest", "lea.forest"),
+        (15, 0, "Swamp", "lea.swamp"),
+    ]:
+        ref = f"{entity}:2"
+        facts.append(
+            fact(
+                entity,
+                {
+                    "kind": "milled",
+                    "player": player,
+                    "objects": [{"entity": entity, "incarnation": 2}],
+                },
+                cause=12,
+                labels={"objects": {ref: name}, "object_keys": {ref: key}},
+            )
+        )
+    facts.append(
+        fact(
+            16,
+            {
+                "kind": "triggered",
+                "source": {"entity": 1, "incarnation": 0},
+                "controller": 1,
+                "stack": 7,
+            },
+            cause=14,
+        )
+    )
+
+    resolve, active_mill, other_mill, trigger = PresentationProjector().project(
+        json.dumps(facts), from_revision=1, to_revision=2, caused_by=None
+    )
+    for event in (active_mill, other_mill):
+        PresentationEvent.model_validate(event)
+        assert event["cause"] == resolve["seq"]
+        assert event["group"] == resolve["group"]
+    assert [event["kind"]["player"] for event in (active_mill, other_mill)] == [1, 0]
+    assert active_mill["kind"]["objects"] == [
+        {"entity": 13, "incarnation": 2},
+        {"entity": 14, "incarnation": 2},
+    ]
+    assert active_mill["labels"]["object_keys"] == {
+        "13:2": "lea.grizzly_bears",
+        "14:2": "lea.forest",
+    }
+    assert trigger["cause"] == active_mill["seq"]
 
 
 @pytest.mark.parametrize("second_key", ["token.monk_1_1_w_prowess", "token.monk"])

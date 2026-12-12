@@ -2849,6 +2849,9 @@ impl Game {
                 _ => None,
             };
             let departure_controller = departing_lki.as_ref().map(|lki| lki.controller);
+            if let Some(sink) = self.presentation.as_deref_mut() {
+                sink.milling = matches!(batch.binding, EventBinding::Milled);
+            }
             let mut result = self.commit_proposed_event(
                 event,
                 appearance,
@@ -2856,6 +2859,9 @@ impl Game {
                 departing_lki,
                 &mut followups,
             );
+            if let Some(sink) = self.presentation.as_deref_mut() {
+                sink.milling = false;
+            }
             if let Some((departed, controller)) = result.departed().zip(departure_controller) {
                 // CR 700.4: a battlefield object dies if it arrives in a graveyard.
                 if let Some(arrival) = result
