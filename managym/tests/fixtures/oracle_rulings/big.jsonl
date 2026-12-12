@@ -1,0 +1,2 @@
+{"card": "big.simulacrum_synthesizer", "published_at": "2024-04-12", "ruling_hash": "c5b0ebd14e14", "status": "tested", "summary": "The Construct counts itself, so it is at least 1/1.", "test": "cards::big::simulacrum_synthesizer_makes_constructs_for_big_artifacts_only"}
+{"card": "big.simulacrum_synthesizer", "published_at": "2024-04-12", "ruling_hash": "f85f71a66564", "status": "tested", "summary": "X in an artifact's mana cost is 0 for its mana value on the battlefield.", "test": "cards::big::simulacrum_synthesizer_reads_x_as_zero_for_an_artifact_cast_with_x"}

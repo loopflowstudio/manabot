@@ -1078,3 +1078,51 @@ fn extinction_event_treats_a_noncopy_token_as_mana_value_zero() {
     assert!(s.battlefield_permanents_named(0, "Goblin Token").is_empty());
     assert!(s.game().state.permanents[odd].is_some());
 }
+
+/// Reconnaissance Mission triggers once per creature that deals combat damage
+/// to a player, and each resolution asks again whether to draw.
+#[test]
+fn reconnaissance_mission_triggers_per_creature_and_the_draw_is_optional_each_time() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::{attack_with_group, choose_mode},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Reconnaissance Mission", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Reconnaissance Mission");
+    let ogres = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+    ];
+    for ogre in ogres {
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            break;
+        }
+        s.pass_priority();
+    }
+    attack_with_group(&mut s, &ogres);
+    let before = hand(&s, 0).len();
+    let mut asked = Vec::new();
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            // Draw the first time, decline the second.
+            let take = asked.is_empty();
+            asked.push(take);
+            choose_mode(&mut s, usize::from(!take));
+        } else if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else if s.life(1) < 20 && asked.len() == 2 {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(asked, [true, false], "one optional draw per creature");
+    s.assert_life(1, 16);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}

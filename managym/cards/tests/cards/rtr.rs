@@ -393,3 +393,50 @@ fn sundering_growth_fizzles_without_populating_when_its_target_is_illegal() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
 }
+
+/// Populating a token that is itself a copy of another creature copies that
+/// creature (CR 707.2), and the new token's "enters with" counters and enters
+/// trigger work as for any permanent that enters (CR 614.1c, CR 603.6a).
+#[test]
+fn sundering_growth_populates_a_token_copy_of_a_creature_and_it_enters_normally() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Sundering Growth",
+        "Devastating Onslaught",
+        "Dockworker Drone",
+        "Sol Ring",
+    ]);
+    let drone = s.force_permanent_on_battlefield(0, "Dockworker Drone");
+    let onslaught = force_new_card_in_hand(&mut s, 0, "Devastating Onslaught");
+    cast_card(&mut s, onslaught);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(drone)));
+    settle(&mut s);
+    let drones = s.battlefield_permanents_named(0, "Dockworker Drone");
+    assert_eq!(drones.len(), 2);
+    let token = *drones.iter().find(|&&id| id != drone).unwrap();
+    let token_counters = counters_of(&s, token, CounterKind::PlusOnePlusOne);
+    assert!(token_counters >= 1);
+
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let growth = force_new_card_in_hand(&mut s, 0, "Sundering Growth");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let drones = s.battlefield_permanents_named(0, "Dockworker Drone");
+    assert_eq!(drones.len(), 3);
+    let populated = *drones
+        .iter()
+        .find(|&&id| id != drone && id != token)
+        .unwrap();
+    assert!(!s.game().state[crate::support::inspect::card_of(&s, populated)].is_card());
+    assert_eq!(
+        counters_of(&s, populated, CounterKind::PlusOnePlusOne),
+        token_counters
+    );
+}

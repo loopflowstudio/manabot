@@ -1269,3 +1269,41 @@ fn escape_to_the_wilds_exiles_five_and_allows_an_extra_land() {
     crate::support::play::play_land(&mut s, "Forest");
     assert!(can_play_land(&s, second), "an additional land this turn");
 }
+
+/// Escape to the Wilds grants permission to play the exiled cards, not a new
+/// timing: a land still needs a land play, and an unplayed card stays exiled.
+#[test]
+fn escape_to_the_wilds_keeps_normal_timing_and_unplayed_cards_stay_exiled() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{can_play_land, zone_of},
+        play::{cast, play_land, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Escape to the Wilds", "Forest"]);
+    cast(&mut s, "Escape to the Wilds");
+    settle(&mut s);
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .to_vec();
+    assert_eq!(exiled.len(), 5);
+    let land = exiled
+        .iter()
+        .copied()
+        .find(|&c| can_play_land(&s, c))
+        .expect("a land among the top five");
+    // Escape grants one extra land play this turn; spend both.
+    let hand_land = force_new_card_in_hand(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    play_land(&mut s, "Forest");
+    let _ = hand_land;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    play_land(&mut s, "Forest");
+    // No land play remains, so the exiled land cannot be played.
+    assert!(!can_play_land(&s, land));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
+}
