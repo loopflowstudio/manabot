@@ -385,6 +385,7 @@
               "mana_spent_casting": 3
             },
             "spells_cast": 1,
+            "cast_in_earlier_turn": true,
             "hand": [
               {
                 "text_box": "Whenever Gran-Gran becomes tapped, draw a card, then discard a card.\nNoncreature spells you cast cost {1} less to cast as long as there are three or more Lesson cards in your graveyard.",
@@ -1285,7 +1286,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "9fc4ce0532186016fdbd2e46178f881306f7e71b55a030ebdc60050a28132073"
+        "frame_hash": "74e6885c14b69bc5a382b6e4cba2e8f9f13380276eb217d7a64602de16a676e5"
       }
     },
     "LEARN": {
@@ -2004,6 +2005,7 @@
               "nonland_permanents_left": 1,
               "permanents_returned_to_hand": 1
             },
+            "cast_in_earlier_turn": true,
             "hand": [],
             "graveyard": [],
             "exile": [],
@@ -2294,7 +2296,7 @@
           "version": "2.0.0",
           "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
         },
-        "frame_hash": "2188eb0615ed79e13ac7870f04e75ffeb527fd63b0f2739c326ba7d2374e22ee"
+        "frame_hash": "b74d5676ca12eba2f82a1ced7b9dea3c87bc5ed835f719d10c2a551db80899bb"
       }
     },
     "DISCARD": {
@@ -3183,6 +3185,7 @@
             "sideboard_counts": {},
             "remaining_sideboard_counts": {},
             "spells_cast_last_turn": 1,
+            "cast_in_earlier_turn": true,
             "hand": [
               {
                 "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature dies, it deals 1 damage to you. Create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
@@ -3561,7 +3564,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "341354f7a173f526c39cfbe2b4d7b37638e3372cd059aaaf19788f556d445778"
+        "frame_hash": "da6bae0cef23f5ecd8bf0011412f97e18d26209c182a5c74c0bddc6ef45ed168"
       }
     },
     "PAY_OR_NOT": {
@@ -4063,6 +4066,7 @@
               "mana_spent_casting": 1
             },
             "spells_cast": 1,
+            "cast_in_earlier_turn": true,
             "hand": [
               {
                 "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
@@ -4736,7 +4740,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "94f1aad833c1dd3c6c03ed95005b87733b1f4ab33176df0da9cdfae3eb0f2cf7"
+        "frame_hash": "a020efdcba40a1a9f4ff33112ef539deddc837c026bb14fc2ae0e33c72933c0c"
       }
     }
   },
