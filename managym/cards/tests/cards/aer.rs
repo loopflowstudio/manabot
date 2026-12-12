@@ -313,12 +313,9 @@ fn cast_mechanized_production(
 
 #[test]
 fn mechanized_production_copies_the_enchanted_artifact_each_upkeep() {
-    use managym::flow::turn::StepKind;
     let mut s = five_color_setup(&["Mechanized Production", "Sol Ring"]);
     let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
-    cast_mechanized_production(&mut s, ring);
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_to_active_step(0, StepKind::Upkeep);
+    mechanized_production_at_upkeep(&mut s, ring);
     settle(&mut s);
     let rings = s.battlefield_permanents_named(0, "Sol Ring");
     assert_eq!(rings.len(), 2);
@@ -329,11 +326,11 @@ fn mechanized_production_copies_the_enchanted_artifact_each_upkeep() {
 fn mechanized_production_wins_with_eight_artifacts_of_one_name() {
     use managym::flow::turn::StepKind;
     let mut s = five_color_setup(&["Mechanized Production", "Sol Ring"]);
-    let mut rings = vec![s.force_permanent_on_battlefield(0, "Sol Ring")];
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
     for _ in 0..3 {
-        rings.push(s.force_permanent_on_battlefield(0, "Sol Ring"));
+        s.force_permanent_on_battlefield(0, "Sol Ring");
     }
-    cast_mechanized_production(&mut s, rings[0]);
+    cast_mechanized_production(&mut s, ring);
     let mut upkeeps = 0;
     while !s.game().is_game_over() && upkeeps < 6 {
         s.advance_to_active_step(1, StepKind::Main);
@@ -412,8 +409,9 @@ fn mechanized_production_still_checks_for_a_win_after_its_artifact_dies() {
     for _ in 0..8 {
         s.force_permanent_on_battlefield(0, "Sol Ring");
     }
-    let production = mechanized_production_on(&mut s, hart);
-    mechanized_production_upkeep_after(&mut s);
+    mechanized_production_at_upkeep(&mut s, hart);
+    let aura = s.battlefield_permanents_named(0, "Mechanized Production")[0];
+    let production = card_of(&s, aura);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     bolt(&mut s, hart);
     assert!(s
@@ -428,22 +426,6 @@ fn mechanized_production_still_checks_for_a_win_after_its_artifact_dies() {
         .battlefield_permanents_named(0, "Burnished Hart")
         .is_empty());
     assert!(s.game().is_game_over());
-    let _ = card_of;
-}
-
-fn mechanized_production_on(
-    s: &mut crate::support::game::Scenario,
-    host: managym::state::game_object::PermanentId,
-) -> managym::state::game_object::ObjectId {
-    cast_mechanized_production(s, host);
-    let id = s.battlefield_permanents_named(0, "Mechanized Production")[0];
-    crate::support::inspect::card_of(s, id)
-}
-
-fn mechanized_production_upkeep_after(s: &mut crate::support::game::Scenario) {
-    use managym::flow::turn::StepKind;
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_to_active_step(0, StepKind::Upkeep);
 }
 
 /// When the Aura and its artifact leave together, the token is a copy of the
@@ -454,8 +436,7 @@ fn mechanized_production_copies_the_last_known_artifact_when_both_leave_together
     use managym::state::card::{SpellProfile, TextSwap};
     let mut s = five_color_setup(&["Mechanized Production", "Sol Ring", "Cyclonic Rift"]);
     let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
-    mechanized_production_on(&mut s, ring);
-    mechanized_production_upkeep_after(&mut s);
+    mechanized_production_at_upkeep(&mut s, ring);
     s.pass_priority();
     let rift = crate::support::game::force_new_card_in_hand(&mut s, 1, "Cyclonic Rift");
     s.set_player_mana_pool(1, "5UU");
