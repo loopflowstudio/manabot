@@ -275,3 +275,17 @@ fn storm_grant_counts_an_opponents_spell() {
     // The bolt plus a copy per earlier spell, one of them the opponent's.
     s.assert_life(1, 8);
 }
+
+/// CR 702.40b: a spell with multiple instances of storm triggers once for
+/// each; two grants on one spell copy it twice per earlier spell.
+#[test]
+fn storm_grants_stack_on_the_same_spell() {
+    let mut s = five_color_setup(&["Lightning Bolt", "Mountain"]);
+    bolt_opponent(&mut s);
+    s.assert_life(1, 17);
+    storm_grant(&mut s);
+    storm_grant(&mut s);
+    bolt_opponent(&mut s);
+    // The bolt and two copies.
+    s.assert_life(1, 8);
+}
