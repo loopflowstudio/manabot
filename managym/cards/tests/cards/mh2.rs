@@ -634,6 +634,37 @@ mod ragavan {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 
+    /// Ruling 2021-06-18: a Clone copying a dashed Ragavan isn't dashed
+    /// itself, so it stays on the battlefield at the end step.
+    #[test]
+    fn a_copy_of_a_dashed_ragavan_is_not_dashed() {
+        let mut s = five_color_setup(&[RAGAVAN, "Clone"]);
+        let card = cast(&mut s, true);
+        let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+        let clone = force_new_card_in_hand(&mut s, 0, "Clone");
+        cast_card(&mut s, clone);
+        spend_colorless(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ragavan)));
+        // The copy is legendary too (CR 704.5j): keep the copy, so the dash
+        // return trigger's object is gone and nothing returns the copy.
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+        let copy = crate::support::inspect::permanent_of(&s, clone).unwrap();
+        let copy_object = crate::support::inspect::card_of(&s, copy);
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { object, .. } if *object == copy_object))
+            .unwrap();
+        s.step_action(index);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
+    }
+
     /// Casting for {R} neither grants haste nor returns it.
     #[test]
     fn normally_cast_ragavan_is_summoning_sick_and_stays() {
