@@ -89,6 +89,56 @@
     "text_box": "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate."
   },
   {
+    "key": "mh2.dauthi_voidwalker",
+    "scryfall_id": "dce5db87-4a78-4b8d-b5c2-918ccd1ba4e3",
+    "name": "Dauthi Voidwalker",
+    "mana_cost": "{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Dauthi", "Rogue"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["shadow"],
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"whose": {"owned_by": "Opponent"}, "predicate": {}}},
+        "to": "Exile",
+        "counter": "void"
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {
+              "select": "Each",
+              "clause": {"zones": ["Exile"], "whose": {"owned_by": "Opponent"}, "with_counter": "void"}
+            },
+            "predicate": {},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {
+                "effect": "GrantPlay",
+                "what": "Selected",
+                "until": "ThisTurn",
+                "terms": {"play_lands": true, "cost": "WithoutPayingManaCost"}
+              }
+            ],
+            "if_declined": []
+          }
+        ]
+      }
+    ],
+    "text_box": "Shadow (This creature can block or be blocked by only creatures with shadow.)\nIf a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.\n{T}, Sacrifice this creature: Choose an exiled card an opponent owns with a void counter on it. You may play it this turn without paying its mana cost."
+  },
+  {
     "key": "mh2.power_depot",
     "scryfall_id": "032eba04-0a63-4823-85e1-64861330a8d7",
     "name": "Power Depot",

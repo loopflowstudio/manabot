@@ -184,6 +184,7 @@ impl BoardArithmeticProfile {
             | AnyNumberInDeck
             | HexproofFrom(_)
             | Protection(_)
+            | Landwalk(_)
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
             | CastSpellsAsThoughFlash { .. }

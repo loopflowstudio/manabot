@@ -35,6 +35,7 @@ pub(super) fn exile_instead_of_graveyard() -> Result<Program, SceneReadError> {
     program(&ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::This,
         to: ReplacementZone::Exile,
+        counter: None,
     })
 }
 

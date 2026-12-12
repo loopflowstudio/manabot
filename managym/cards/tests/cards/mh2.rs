@@ -557,3 +557,113 @@ fn prismatic_ending_exiles_a_permanent_up_to_the_colors_spent() {
         .battlefield_permanents_named(1, "Llanowar Elves")
         .is_empty());
 }
+
+/// The blockers offered at least one attacker when `attacker` attacks.
+fn legal_blocks(
+    s: &mut crate::support::game::Scenario,
+    attacker: managym::state::game_object::PermanentId,
+) -> Vec<(managym::state::game_object::PermanentId, Vec<managym::state::game_object::PermanentId>)> {
+    let mut blocks = crate::support::cards::blocks_against(s, attacker);
+    blocks.retain(|(_, offered)| !offered.is_empty());
+    blocks
+}
+
+/// CR 702.28b: shadow blocks and is blocked only across shadow.
+#[test]
+fn cr_702_28b_shadow_creatures_block_and_are_blocked_only_by_shadow() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let shadow_attacker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    assert!(legal_blocks(&mut s.clone(), shadow_attacker).is_empty());
+
+    let shadow_blocker = s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+    assert_eq!(
+        legal_blocks(&mut s, shadow_attacker),
+        [(shadow_blocker, vec![shadow_attacker])]
+    );
+
+    // A shadow creature can't block a creature without shadow.
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(legal_blocks(&mut s, attacker).is_empty());
+    let _ = ogre;
+}
+
+/// CR 509.1b example: shadow plus flying needs a blocker with both.
+#[test]
+fn cr_509_1b_shadow_and_flying_need_a_blocker_with_both() {
+    use crate::support::game::{five_color_setup, until_end_of_turn};
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    until_end_of_turn(&mut s, attacker, Modification::AddKeywords(Keywords::of(&[Keyword::Flying])));
+    let shadow = s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+    assert!(legal_blocks(&mut s.clone(), attacker).is_empty());
+    until_end_of_turn(&mut s, shadow, Modification::AddKeywords(Keywords::of(&[Keyword::Reach])));
+    assert_eq!(legal_blocks(&mut s, attacker), [(shadow, vec![attacker])]);
+}
+
+/// CR 702.36b: fear is blocked only by artifact and/or black creatures.
+#[test]
+fn cr_702_36b_fear_is_blocked_only_by_black_or_artifact_creatures() {
+    use crate::support::game::{five_color_setup, until_end_of_turn};
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Vile Entomber", "Bear Cub"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(&mut s, attacker, Modification::AddKeywords(Keywords::of(&[Keyword::Fear])));
+    s.force_permanent_on_battlefield(1, "Bear Cub");
+    assert!(legal_blocks(&mut s.clone(), attacker).is_empty());
+    let black = s.force_permanent_on_battlefield(1, "Vile Entomber");
+    assert_eq!(legal_blocks(&mut s, attacker), [(black, vec![attacker])]);
+}
+
+/// Dauthi Voidwalker exiles opponents' cards with void counters (never
+/// tokens or its controller's cards), and any Voidwalker can play one free.
+#[test]
+fn dauthi_voidwalker_exiles_opponent_cards_with_void_counters_and_plays_one_free() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, bolt, castable, settle},
+    };
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Gray Ogre", "Bear Cub", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    let mine = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(0)).len(),
+        2,
+        "own card (and the Bolt) go to the graveyard"
+    );
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, theirs);
+    settle(&mut s);
+    let exile = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).to_vec();
+    let [exiled] = exile[..] else {
+        panic!("expected the Ogre in exile, got {exile:?}");
+    };
+    assert_eq!(s.game().state.object_counters[&exiled].get(CounterKind::Void), 1);
+    assert!(s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(1)).is_empty());
+
+    // A second Voidwalker plays the card; the marker lives on the card.
+    let walker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    clear_summoning_sickness(&mut s, walker);
+    assert!(!castable(&mut s, exiled));
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert!(castable(&mut s, exiled));
+}

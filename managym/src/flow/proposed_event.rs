@@ -4982,7 +4982,11 @@ impl Game {
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
-                ReplacementEffect::GraveyardInstead { to: redirect, .. },
+                ReplacementEffect::GraveyardInstead {
+                    to: redirect,
+                    counter,
+                    ..
+                },
             ) => {
                 *to = match *redirect {
                     ReplacementZone::Exile => ZoneType::Exile,
@@ -4995,6 +4999,9 @@ impl Game {
                     }
                 };
                 *entry = entry.for_zone(*to);
+                if let Some(counter) = counter {
+                    entry.counters.change(*counter, 1);
+                }
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
@@ -7699,6 +7706,7 @@ mod tests {
         game.state[emblem].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::all_cards(CardPredicate::creature()),
             to: ReplacementZone::Exile,
+            counter: None,
         }];
         assert_eq!(arrivals(&game), [false, true]);
         game.state.permanents[mountain]
@@ -7940,6 +7948,7 @@ mod tests {
         game.state[source_object].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::all_cards(CardPredicate::default()),
             to: ReplacementZone::Exile,
+            counter: None,
         }];
         assert_eq!(
             game.collect_replacements(&to_graveyard(ogre_object, ZoneType::Battlefield), None)
@@ -7957,6 +7966,7 @@ mod tests {
         game.state[source_object].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::cards_or_tokens_owned_by(Actor::You),
             to: ReplacementZone::Exile,
+            counter: None,
         }];
         assert_eq!(
             game.collect_replacements(&to_graveyard(ogre_object, ZoneType::Battlefield), None)

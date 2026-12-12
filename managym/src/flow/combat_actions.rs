@@ -1137,6 +1137,35 @@ impl Game {
         {
             return false;
         }
+        // CR 702.28b: shadow blocks and is blocked only across shadow.
+        if attacker_keywords.has(Keyword::Shadow) != blocker_keywords.has(Keyword::Shadow) {
+            return false;
+        }
+        // CR 702.36b.
+        if attacker_keywords.has(Keyword::Fear)
+            && !(blocker_view.types.is_artifact()
+                || blocker_view.colors.contains(&managym_state::mana::Color::Black))
+        {
+            return false;
+        }
+        // CR 702.14c: the defending player controls a matching land.
+        let defender = self.live_permanent(blocker_id).controller;
+        for ability in attacker_view.static_abilities.iter() {
+            let StaticAbility::Landwalk(quality) = ability else {
+                continue;
+            };
+            if self.iter_battlefield_permanents(defender).any(|land| {
+                board.view(land).types.is_land()
+                    && self.permanent_matches_predicate_on_board(
+                        land,
+                        quality,
+                        Asker::Rules,
+                        board,
+                    )
+            }) {
+                return false;
+            }
+        }
 
         true
     }

@@ -324,6 +324,32 @@
     "text_box": "{T}: Add {G}."
   },
   {
+    "key": "lea.lord_of_atlantis",
+    "scryfall_id": "210c4a90-fc7a-4c76-aeaa-20a005e45386",
+    "name": "Lord of Atlantis",
+    "mana_cost": "{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "predicate": {"card_type": "Creature", "subtype": "Merfolk"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"GrantStatic": {"static": "Landwalk", "subtype": "Island"}}
+        ]
+      }
+    ],
+    "text_box": "Other Merfolk get +1/+1 and have islandwalk. (They can't be blocked as long as defending player controls an Island.)"
+  },
+  {
     "key": "lea.mind_twist",
     "scryfall_id": "eee9e106-a248-49d2-b8c8-6bbcd56ce739",
     "name": "Mind Twist",

@@ -269,6 +269,7 @@ fn teval_thrill_discards_hill_giant_then_delves_it() {
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::cards_or_tokens_owned_by(Actor::Opponent),
             to: ReplacementZone::Exile,
+            counter: None,
         });
     assert!(
         !castable(&mut s, thrill),

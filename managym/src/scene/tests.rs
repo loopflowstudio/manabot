@@ -1685,6 +1685,7 @@ fn scene_carries_mana_classes_and_timed_cast_and_death_restrictions() {
     let exile = Modification::Replacement(Box::new(ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::ThisPermanent,
         to: ReplacementZone::Exile,
+        counter: None,
     }));
     let affected = game.affected_permanent(ogre).unwrap();
     game.apply_continuous(

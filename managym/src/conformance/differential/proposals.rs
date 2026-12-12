@@ -473,6 +473,7 @@ mod tests {
         .map(|to| ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
             to,
+            counter: None,
         })
     }
 

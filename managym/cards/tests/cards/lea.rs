@@ -1687,3 +1687,32 @@ fn armageddon_destroys_every_land_on_both_sides() {
     assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
     assert!(permanent_of(&s, card_of(&s, ogre)).is_some());
 }
+
+/// Lord of Atlantis gives other Merfolk of either player +1/+1 and
+/// islandwalk (CR 702.14c): unblockable only against an Island controller.
+#[test]
+fn lord_of_atlantis_gives_other_merfolk_islandwalk_against_an_island_controller() {
+    use crate::support::cards::blocks_against;
+
+    let setup = |land: &str| {
+        let mut s = five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre", land]);
+        let lord = s.force_permanent_on_battlefield(0, "Lord of Atlantis");
+        let merfolk = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, land);
+        (s, lord, merfolk, ogre)
+    };
+    let offered = |s: &mut Scenario, attacker| {
+        let mut blocks = blocks_against(s, attacker);
+        blocks.retain(|(_, offered)| !offered.is_empty());
+        blocks
+    };
+
+    let (mut s, lord, merfolk, _) = setup("Island");
+    assert_eq!(s.game().characteristics(merfolk).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(lord).pt(), (2, 2));
+    assert!(offered(&mut s, merfolk).is_empty());
+
+    let (mut s, _, merfolk, ogre) = setup("Mountain");
+    assert_eq!(offered(&mut s, merfolk), [(ogre, vec![merfolk])]);
+}

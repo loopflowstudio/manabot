@@ -168,6 +168,7 @@ fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
             game.state[emblem].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::all_cards(CardPredicate::creature()),
                 to,
+                counter: None,
             }];
         }
         let card = game.library_from_top(OWNER).next().unwrap();

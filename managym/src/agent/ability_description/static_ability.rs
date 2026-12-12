@@ -54,6 +54,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::Protection(quality) => {
             format!("Protection from {}", protection_quality(*quality))
         }
+        StaticAbility::Landwalk(predicate) => {
+            format!("{}walk", predicate_description(predicate, "land"))
+        }
         StaticAbility::PlayerHas {
             who,
             modification,

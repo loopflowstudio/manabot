@@ -155,6 +155,8 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Suspend
         | Keyword::Rebound
         | Keyword::Storm
+        | Keyword::Shadow
+        | Keyword::Fear
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -2333,6 +2335,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "gran_gran_reduction_threshold_noncreature_and_generic_floor",
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
+        StaticAbility::Landwalk(_) => witnessed("StaticAbility::Landwalk", Seen::Via("its learning tokens and the legal blocks"), "Lord of Atlantis", "lea", "lord_of_atlantis_gives_other_merfolk_islandwalk_against_an_island_controller"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
         StaticAbility::PlayerHas { .. } => witnessed("StaticAbility::PlayerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
         StaticAbility::SpellsCantBeCountered(_) => witnessed("StaticAbility::SpellsCantBeCountered", Seen::Via("its learning tokens and the legal actions"), "Sphinx of the Final Word", "ogw", "sphinx_keeps_its_controllers_instant_on_the_stack"),
@@ -2692,6 +2695,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         .into(),
         StaticAbility::HexproofFrom(managym::state::card::SourceQuality::Color(Color::Black)),
         StaticAbility::Protection(managym::state::card::SourceQuality::Everything),
+        StaticAbility::Landwalk(CardPredicate::subtype("Island")),
         StaticAbility::controller_has(Modification::Hexproof),
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,

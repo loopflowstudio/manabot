@@ -532,6 +532,12 @@ macro_rules! for_each_keyword {
             /// CR 702.40a — When this spell is cast, it is copied for each other
             /// spell cast before it this turn.
             Storm => storm,
+            /// CR 702.28b — Can be blocked only by creatures with shadow, and
+            /// can block only creatures with shadow.
+            Shadow => shadow,
+            /// CR 702.36b — Can't be blocked except by artifact creatures
+            /// and/or black creatures.
+            Fear => fear,
         }
     };
 }
@@ -1126,6 +1132,7 @@ impl ReplacementEffect {
         Self::GraveyardInstead {
             what: GraveyardMover::ThisPermanent,
             to: ReplacementZone::Exile,
+            counter: None,
         }
     }
 
@@ -1672,6 +1679,10 @@ pub enum ReplacementEffect {
     GraveyardInstead {
         what: GraveyardMover,
         to: ReplacementZone,
+        /// "Exile it with a [counter] on it instead" (CR 122.1): the moved
+        /// card enters its new zone with this counter.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        counter: Option<crate::permanent::CounterKind>,
     },
     /// "If it would [leave], exile it instead": replaces a departure from the
     /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
@@ -3486,6 +3497,9 @@ pub enum StaticAbility {
     AnyNumberInDeck,
     HexproofFrom(SourceQuality),
     Protection(SourceQuality),
+    /// CR 702.14 — Can't be blocked while the defending player controls a
+    /// land matching the predicate (`[type]walk`).
+    Landwalk(CardPredicate),
     /// Each matching player has this rule while `condition` holds for the
     /// source's controller ("During your turn, your opponents can't cast spells").
     PlayerHas {
@@ -3707,7 +3721,7 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::KeepMarkedDamage | Self::Protection(_) => AbilityRating::Application,
+            Self::KeepMarkedDamage | Self::Protection(_) | Self::Landwalk(_) => AbilityRating::Application,
             Self::PlayerHas { modification, .. } => match modification.as_ref() {
                 Modification::GrantStatic(ability) => ability.coverage_rating(),
                 _ => AbilityRating::Listed,

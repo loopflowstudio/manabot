@@ -850,7 +850,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             linked: true,
             gain_life: 2,
         },
-        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile },
+        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None },
         ExileInstead,
         ExileOnResolve { counter: CounterKind::Dream },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile, yours: false, optional: false },
