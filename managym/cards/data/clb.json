@@ -25,7 +25,7 @@
         }
       }
     ],
-    "text_box": "Flying\nWhenever Ancient Copper Dragon deals combat damage to a player, roll a d20. You create a number of Treasure tokens equal to the result."
+    "text_box": "Flying\nWhenever this creature deals combat damage to a player, roll a d20. You create a number of Treasure tokens equal to the result."
   },
   {
     "key": "clb.carnelian_orb_of_dragonkind",

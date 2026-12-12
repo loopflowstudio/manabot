@@ -348,7 +348,7 @@
         }
       }
     ],
-    "text_box": "Whenever Ragavan, Nimble Pilferer deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"
+    "text_box": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"
   },
   {
     "key": "mh2.tireless_provisioner",

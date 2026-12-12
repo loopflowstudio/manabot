@@ -308,12 +308,12 @@
   },
   {
     "key": "bro.gix_yawgmoth_praetor",
-    "scryfall_id": "135c5948-4c95-4f24-b648-eda55ab637c8",
+    "scryfall_id": "2c76f7e0-37e7-4e87-93a3-a25ba0674645",
     "name": "Gix, Yawgmoth Praetor",
     "mana_cost": "{1}{B}{B}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
-    "subtypes": ["Phyrexian", "Human", "Praetor"],
+    "subtypes": ["Phyrexian", "Praetor"],
     "power": 3,
     "toughness": 3,
     "abilities": [

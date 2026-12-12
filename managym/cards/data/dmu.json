@@ -221,7 +221,7 @@
         ]
       }
     ],
-    "text_box": "Legendary creatures you control get +X/+X, where X is the number of legendary creatures you control.\nWhenever you cast a legendary spell from your hand, exile cards from the top of your library until you exile a legendary card with lesser mana value. You may cast that card without paying its mana cost. Put the exiled cards not cast this way on the bottom of your library in a random order."
+    "text_box": "Legendary creatures you control get +X/+X, where X is the number of legendary creatures you control.\nWhenever you cast a legendary spell from your hand, exile cards from the top of your library until you exile a legendary nonland card with lesser mana value. You may cast that card without paying its mana cost. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "dmu.leaf_crowned_visionary",

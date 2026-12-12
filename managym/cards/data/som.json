@@ -94,7 +94,7 @@
         "otherwise": [{"effect": "DealDamage", "amount": 2, "what": {"ClauseTarget": 0}}]
       }
     ],
-    "text_box": "Galvanic Blast deals 2 damage to any target.\nMetalcraft — Galvanic Blast deals 4 damage to that permanent or player instead if you control three or more artifacts."
+    "text_box": "Galvanic Blast deals 2 damage to any target.\nMetalcraft — Galvanic Blast deals 4 damage instead if you control three or more artifacts."
   },
   {
     "key": "som.genesis_wave",
