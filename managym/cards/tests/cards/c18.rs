@@ -213,6 +213,46 @@ fn yuriko_ninjutsu_is_available_at_combat_damage() {
     )));
 }
 
+/// CR 702.49a: ninjutsu is still available at end of combat.
+#[test]
+fn yuriko_ninjutsu_is_available_at_end_of_combat() {
+    let (mut s, _angel) = unblocked_angel();
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    let yuriko = ninjutsu(&mut s);
+    assert!(s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateCardAbility { object, .. } if *object == yuriko
+    )));
+}
+
+/// CR 702.49a: ninjutsu can be used again in the same combat, returning the
+/// attacking Yuriko to hand for a second copy (Forge/XMage `testMultipleUsage`).
+#[test]
+fn yuriko_ninjutsu_can_be_used_twice_in_one_combat() {
+    let (mut s, angel) = unblocked_angel();
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let first = ninjutsu(&mut s);
+    activate_card(&mut s, first, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[angel].is_none(), "Angel returned");
+    let second = ninjutsu(&mut s);
+    activate_card(&mut s, second, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let on_field = s.battlefield_permanents_named(0, YURIKO);
+    assert_eq!(on_field.len(), 1);
+    assert!(tapped(&s, on_field[0]));
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .defender(on_field[0])
+        .is_some());
+}
+
 /// Yuriko enters attacking but was never declared as an attacker, so
 /// "whenever you attack" and "whenever a creature attacks" abilities do not
 /// fire for it: Adeline's Human count stays at the one made on declaration.
