@@ -1515,6 +1515,7 @@ impl<'a> ReferenceCensus<'a> {
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,
+            counters_moved: _,
             countered: _,
             applied_replacements,
             this_way,
@@ -1742,6 +1743,7 @@ impl<'a> ReferenceCensus<'a> {
         match binding {
             EventBinding::None
             | EventBinding::CountersPut
+            | EventBinding::CountersMoved
             | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Milled

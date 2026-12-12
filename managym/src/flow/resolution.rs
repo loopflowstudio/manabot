@@ -897,6 +897,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::LifeLostThisWay => frame.life_lost,
             EffectValue::CardsDrawnThisWay => frame.cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.counters_removed,
+            EffectValue::CountersMovedThisWay => frame.counters_moved,
             EffectValue::CoinsHeads => frame.heads,
             EffectValue::CounteredThisWay => frame.countered,
             EffectValue::StationAmount => frame
@@ -2968,6 +2969,7 @@ impl Game {
                 // CR 122.5 & CR 609.3: moving removes up to the available
                 // counters from `from` and puts that many onto `to` in one
                 // event batch so replacements and triggers apply to both.
+                frame.counters_moved = 0;
                 let requested = self.effect_value(count, frame);
                 if requested <= 0 {
                     return None;
@@ -3044,7 +3046,7 @@ impl Game {
                         by: Some(frame.controller),
                     },
                 ];
-                frame.batch = Some(self.event_batch(EventBinding::None, events));
+                frame.batch = Some(self.event_batch(EventBinding::CountersMoved, events));
                 None
             }
             Effect::Sacrifice {

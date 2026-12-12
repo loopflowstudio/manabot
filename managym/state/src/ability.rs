@@ -3006,6 +3006,8 @@ pub enum EffectValue {
     /// Counters actually removed by this scope's `RemoveCounters`
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
+    /// Counters actually moved by this scope's latest `MoveCounters` (CR 122.5).
+    CountersMovedThisWay,
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     CoinsHeads,
     /// Spells and abilities actually countered by this scope's latest
@@ -8874,6 +8876,7 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
+            | Self::CountersMovedThisWay
             | Self::CoinsHeads
             | Self::CounteredThisWay
             | Self::TargetDivision
@@ -8916,6 +8919,7 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
+            | Self::CountersMovedThisWay
             | Self::CoinsHeads
             | Self::CounteredThisWay
             | Self::StationAmount => Needs::FRAME,

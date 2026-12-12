@@ -394,6 +394,9 @@ pub struct EffectFrame {
     /// instructions; a child scope starts its own count.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub counters_removed: i32,
+    /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub counters_moved: i32,
     /// Spells and abilities the scope's latest `Counter` actually countered.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub countered: i32,
@@ -618,6 +621,7 @@ impl EffectFrame {
             life_lost: 0,
             cards_drawn: 0,
             counters_removed: 0,
+            counters_moved: 0,
             countered: 0,
             applied_replacements: None,
             chosen_value: None,
@@ -2822,6 +2826,19 @@ impl Game {
                         }
                     }
                 }
+            }
+            EventBinding::CountersMoved => {
+                frame.counters_moved = batch
+                    .events
+                    .iter()
+                    .zip(results)
+                    .filter_map(|(event, result)| match event.event {
+                        ProposedEvent::CounterChange { delta, .. } if result.committed && delta < 0 => {
+                            Some(-delta)
+                        }
+                        _ => None,
+                    })
+                    .sum();
             }
             EventBinding::None
             | EventBinding::Deaths

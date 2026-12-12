@@ -1440,6 +1440,9 @@ pub(crate) enum EventBinding {
     /// A `PutCounters` instruction: `Condition::CountersPut` reads whether any
     /// counter was placed.
     CountersPut,
+    /// A `MoveCounters` instruction (CR 122.5): `EffectValue::CountersMovedThisWay`
+    /// reads the counters actually removed from the source.
+    CountersMoved,
     Moved {
         linked: Option<(
             crate::state::ability::LinkedAbilitySource,

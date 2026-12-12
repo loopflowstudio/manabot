@@ -2270,6 +2270,9 @@ fn project_frame(
     if effect.counters_removed != 0 {
         out.field("counters removed this way", &effect.counters_removed);
     }
+    if effect.counters_moved != 0 {
+        out.field("counters moved this way", &effect.counters_moved);
+    }
     if effect.countered != 0 {
         out.field("countered this way", &effect.countered);
     }

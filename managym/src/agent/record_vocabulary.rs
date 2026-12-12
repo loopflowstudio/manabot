@@ -637,6 +637,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, EventBinding;
         None,
         CountersPut,
+        CountersMoved,
         ThisWay,
         Surveil,
         Connive,

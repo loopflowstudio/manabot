@@ -707,6 +707,7 @@ impl ExecutionNote for EventBinding {
         match self {
             EventBinding::None => "nothing".into(),
             EventBinding::CountersPut => "the counters put".into(),
+            EventBinding::CountersMoved => "the counters moved".into(),
             EventBinding::Moved {
                 linked,
                 shuffle,
