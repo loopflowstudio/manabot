@@ -49,11 +49,8 @@ payments before publishing the next decision.
   `managym.AgentError` from `Env.step`). In isolated vector stepping
   (`step_isolated_into_buffers`), only the failing slot is poisoned while
   sibling slots finish and return normally.
-- Before the single-action check, actions that differ only in which of several
-  game-indistinguishable objects (or, for an opponent's hidden draw history,
-  chooser-indistinguishable hand copies) they name fold into one offer, so a
-  choice among identical copies — such as discarding one card from two identical
-  unpinned cards in hand — collapses to one action and is skipped as forced
+- The engine folds interchangeable objects before checking for a forced choice.
+  Discarding one of two identical unpinned cards can therefore skip the prompt
   ([indistinguishable objects](../managym/README.md#indistinguishable-objects)).
 - Every decision count in these docs excludes forced choices. Decisions per
   game and learner decisions both mean real choices.
@@ -65,16 +62,6 @@ payments before publishing the next decision.
 
 The engine derives the chooser from the legal actions before folding and
 stores it in the published decision.
-
-From `publish_folded_action_space` in [`managym/src/flow/tick.rs`](../managym/src/flow/tick.rs):
-
-```rust
-self.decision_epoch = self
-    .decision_epoch
-    .checked_add(1)
-    .expect("decision epoch exhausted");
-action_space.player = self.action_space_chooser(&action_space);
-```
 
 - `Action::player()` (and `Decision::player()`) say whose rules decision it is; `decision_controller`
   resolves who controls that player's choices, which matters for effects that
@@ -247,10 +234,7 @@ as a draw this turn (CR 121.1) and the viewer shares its owner's information.
 Closed decklists record every draw. Open decklists record draws when a roster
 card such as Sylvan Library reads draw history. Opening-hand cards, cards that
 leave and return (CR 400.7), and draws from earlier turns read as false. Action
-and target folding apply the chooser's `shares_information` boundary to
-`drawn_this_turn`, so a chooser who does not share the owner's information sees
-one folded offer across held and drawn copies in a revealed hand (acting on the
-first-emitted copy while `Game::interchangeable` keeps them distinct).
+and target folding use the same visibility rule.
 Observation JSON and Experience v1 omit the field when false. Older captures
 default to false. Semantic text marks recorded draws with `drawn this turn`.
 Frozen v11 policy inputs omit this field.

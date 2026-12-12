@@ -3797,14 +3797,9 @@ fn drawn_this_turn_does_not_split_revealed_hand_discard_offers() {
     game.scenario_force_battlefield(owner, "Sylvan Library", true)
         .unwrap();
     hand_card(&mut game, viewer, "Duress");
-    let held = hand_card(&mut game, owner, "Fancy Footwork");
-    while let Some(top) = game.state.zones.top(ZoneType::Library, owner) {
-        if game.state[top].definition_id == game.state[held].definition_id {
-            break;
-        }
-        game.move_object(top, ZoneType::Exile);
+    for _ in 0..2 {
+        hand_card(&mut game, owner, "Fancy Footwork");
     }
-    game.draw_cards(owner, 1);
     let mut copies = game
         .state
         .zones
@@ -3812,6 +3807,7 @@ fn drawn_this_turn_does_not_split_revealed_hand_discard_offers() {
         .to_vec();
     copies.sort_unstable();
     let [survivor, alias] = copies.try_into().unwrap();
+    game.state.turn.drawn_this_turn.push(alias);
     let mut owner_priority = game.clone();
     *owner_priority.state.mana_pool_mut(owner) = Mana::parse("WWW").into();
     owner_priority.create_token("token.ally", owner).unwrap();
