@@ -463,6 +463,21 @@ fn purphoros_pump_gives_creatures_you_control_plus_one_power() {
     );
 }
 
+/// 700.5 / 2013-09-15: the God is a creature card in every zone but the
+/// battlefield, whatever the devotion.
+#[test]
+fn purphoros_is_a_creature_card_in_hand_and_graveyard() {
+    use crate::support::game::{force_new_card_in_hand, move_card};
+    let mut s = five_color_setup(&["Purphoros, God of the Forge"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Purphoros, God of the Forge");
+    let is_creature = |s: &Scenario, id: managym::state::game_object::ObjectId| {
+        s.game().state[id].types.types.contains(&CardType::Creature)
+    };
+    assert!(is_creature(&s, card));
+    let card = move_card(&mut s, card, ZoneType::Graveyard);
+    assert!(is_creature(&s, card));
+}
+
 #[test]
 fn purphoros_leaves_combat_when_devotion_drops_below_five() {
     use crate::support::{
