@@ -65,9 +65,9 @@ impl Projection<'_> {
             }
             if zone == ZoneType::Hand {
                 runtime_facts::drawn_card_programs(
-                    &game.state.turn,
+                    game,
+                    self.viewer,
                     object,
-                    self.reads,
                     &mut self.nodes[node].programs,
                 );
             }

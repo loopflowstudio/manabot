@@ -3618,6 +3618,121 @@ fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
     }
 }
 
+#[test]
+fn drawn_this_turn_splits_hand_twins_only_with_recorded_history() {
+    let owner = PlayerId(0);
+    for reader in [false, true] {
+        let roster_card = if reader { "Sylvan Library" } else { "Island" };
+        let mut game = priority_fixture_with_decklists(&[roster_card], DecklistMode::Open);
+        let held = hand_card(&mut game, owner, "Island");
+        let top = game.state.zones.top(ZoneType::Library, owner).unwrap();
+        if game.state[top].definition_id != game.state[held].definition_id {
+            game.move_object(top, ZoneType::Exile);
+        }
+        game.draw_cards(owner, 1);
+        // Leave both Islands unbound by land-play offers so Scene can fold them.
+        game.state.turn.lands_played = 1;
+        game.refresh_priority_actions(owner);
+
+        let obs = Observation::for_player(&game, owner);
+        let hand: Vec<_> = obs
+            .agent_cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Hand)
+            .collect();
+        assert_eq!(hand.len(), 2);
+        assert_eq!(
+            hand.iter().filter(|c| c.drawn_this_turn).count(),
+            usize::from(reader)
+        );
+        let json = obs.to_json();
+        assert_eq!(
+            json.matches("\"drawn_this_turn\":true").count(),
+            usize::from(reader)
+        );
+        assert_eq!(
+            crate::agent::observation_json::parse(&json)
+                .unwrap()
+                .agent_cards,
+            obs.agent_cards
+        );
+
+        for card_frames in [false, true] {
+            let scene = admitted_scene(&game, card_frames);
+            let hand: Vec<_> = scene.nodes.iter().filter(|node| {
+                matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Hand as i32 + 1)
+            }).collect();
+            assert_eq!(hand.len(), if reader { 2 } else { 1 });
+            assert_eq!(hand.iter().map(|node| node.count).sum::<f32>(), 2.);
+            assert_eq!(
+                hand.iter()
+                    .filter(|node| node
+                        .programs
+                        .contains(&vec![TextTerm::DrawnThisTurn.word()]))
+                    .count(),
+                usize::from(reader)
+            );
+        }
+    }
+}
+
+#[test]
+fn drawn_this_turn_stays_private_in_a_revealed_hand_and_expires() {
+    use crate::{flow::turn::PlayerControl, state::ability::PlayerControlDuration};
+
+    let [viewer, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Telepathy"]);
+    game.scenario_force_battlefield(viewer, "Telepathy", true)
+        .unwrap();
+    game.draw_cards(owner, 1);
+    let drawn = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+    let has_fact = |game: &mut Game, seat, expected| {
+        game.refresh_priority_actions(seat);
+        let obs = Observation::for_player(game, seat);
+        let cards = if seat == owner {
+            &obs.agent_cards
+        } else {
+            &obs.opponent_cards
+        };
+        let card = cards
+            .iter()
+            .find(|card| card.zone == ZoneType::Hand)
+            .unwrap();
+        assert_eq!(card.drawn_this_turn, expected);
+        for card_frames in [false, true] {
+            let scene = admitted_scene(game, card_frames);
+            let card = scene.nodes.iter().find(|node| {
+                matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Hand as i32 + 1)
+            }).unwrap();
+            assert_eq!(
+                card.programs
+                    .contains(&vec![TextTerm::DrawnThisTurn.word()]),
+                expected
+            );
+        }
+    };
+    has_fact(&mut game, owner, true);
+    has_fact(&mut game, viewer, false);
+    game.state.turn.player_controls.push(PlayerControl {
+        player: owner,
+        controller: viewer,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+    });
+    has_fact(&mut game, viewer, true);
+    game.state.turn.player_controls.clear();
+
+    let mut bounced = game.clone();
+    let exiled = bounced.move_object(drawn, ZoneType::Exile);
+    bounced.move_object(exiled, ZoneType::Hand);
+    has_fact(&mut bounced, owner, false);
+    let turn_number = game.state.turn.turn_number;
+    while game.state.turn.turn_number == turn_number {
+        game.state.turn.advance_step();
+    }
+    has_fact(&mut game, owner, false);
+}
+
 /// CR 702.82a: devour is a choice made as the creature enters.
 #[test]
 fn scene_admits_a_devour_choice() {

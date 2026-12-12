@@ -53,14 +53,14 @@ pub(super) fn graveyard_card_programs(
 }
 
 pub(super) fn drawn_card_programs(
-    turn: &TurnState,
+    game: &Game,
+    viewer: PlayerId,
     object: ObjectId,
-    reads: HistoryReads,
     programs: &mut Vec<Program>,
 ) {
     flag(
         programs,
-        reads.reads(HistoryReads::DRAWN) && turn.drawn_this_turn.contains(&object),
+        game.drawn_this_turn(viewer, object),
         TextTerm::DrawnThisTurn,
     );
 }

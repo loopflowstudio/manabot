@@ -1336,6 +1336,9 @@ class Card:
     put_into_graveyard_this_turn: bool
     # A graveyard card discarded into the graveyard this turn.
     discarded_this_turn: bool
+    # A recorded draw still in hand this turn, visible to viewers who share the owner's information.
+    # Open decklists record draws only when a card in the roster reads draw history.
+    drawn_this_turn: bool
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
     chosen_creature_type: Optional[str]
