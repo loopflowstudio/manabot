@@ -1012,3 +1012,63 @@ fn inspired_ultimatum_resolves_unless_every_target_is_illegal() {
         }
     }
 }
+
+/// Winota triggers for each attacking non-Human, not for a Human attacker;
+/// the Human found among the top six enters tapped and attacking with
+/// indestructible, and the other five go to the bottom.
+#[test]
+fn winota_puts_a_human_from_the_top_six_onto_the_battlefield_attacking() {
+    use crate::support::play::{attack_with, select_card};
+    use managym::flow::turn::StepKind;
+    use managym::state::{card::Keyword, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Winota, Joiner of Forces",
+        "Gray Ogre",
+        "Tymna the Weaver",
+        "Craw Wurm",
+    ]);
+    let winota = s.force_permanent_on_battlefield(0, "Winota, Joiner of Forces");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, winota);
+    clear_summoning_sickness(&mut s, ogre);
+    let pinned = crate::support::game::pin_top(&mut s, &["Craw Wurm", "Tymna the Weaver"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let offered = offered_cards(&s);
+    assert_eq!(
+        offered,
+        vec![now(&s, pinned[1])],
+        "only the Human is offered"
+    );
+    select_card(&mut s, offered[0]);
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
+    let tymna = permanent_named(&s, "Tymna the Weaver");
+    assert!(tapped(&s, tymna));
+    assert!(keywords(&s, tymna).has(Keyword::Indestructible));
+}
+
+#[test]
+fn winota_ignores_a_human_attacker() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Winota, Joiner of Forces", "Tymna the Weaver"]);
+    let winota = s.force_permanent_on_battlefield(0, "Winota, Joiner of Forces");
+    clear_summoning_sickness(&mut s, winota);
+    let pinned = crate::support::game::pin_top(&mut s, &["Tymna the Weaver"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, winota);
+    s.pass_priority();
+    assert!(offered_cards(&s).is_empty());
+    assert_eq!(
+        zone_of(&s, pinned[0]),
+        Some(managym::state::zone::ZoneType::Library)
+    );
+}
