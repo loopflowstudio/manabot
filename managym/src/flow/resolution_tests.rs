@@ -4486,6 +4486,51 @@ fn choose_one_drops_an_unaffordable_mill_and_keeps_the_other_options() {
 }
 
 #[test]
+fn optional_effect_stage_follows_live_take_or_decline_choices() {
+    use super::EffectFrame;
+
+    let you = PlayerId(0);
+    for (effect, stage) in [
+        (
+            Effect::May {
+                effects: vec![Effect::mill(1)],
+            },
+            "optional_effect",
+        ),
+        (Effect::MayExileTriggeringWithSource, "optional_effect"),
+        (
+            Effect::RemoveCounters {
+                from: ObjectSelector::Remembered,
+                count: 1.into(),
+                optional: true,
+                chosen: None,
+            },
+            "optional_effect",
+        ),
+        (
+            Effect::ChooseOne {
+                options: vec![vec![], vec![Effect::gain_life(2)]],
+            },
+            "resolution_mode",
+        ),
+    ] {
+        let (mut game, first, second) = fixture(you);
+        let object = game.permanent_object(first).unwrap();
+        let other = game.permanent_object(second).unwrap();
+        let graveyard = game.move_object(other, ZoneType::Graveyard);
+        game.change_counters(first, CounterKind::PlusOnePlusOne, 1);
+        let mut frame = EffectFrame::new(you, vec![effect]);
+        frame.context = Some(Target::GraveyardCard(graveyard));
+        frame.remember_exact(object);
+
+        game.run_frame(frame);
+        game.tick().unwrap();
+        assert_eq!(game.decision_context(you).unwrap().stage, stage);
+        assert_eq!(game.action_space().unwrap().actions.len(), 2);
+    }
+}
+
+#[test]
 fn manifest_dread_preserves_known_library_below_top_two_and_hides_choice() {
     use super::EffectFrame;
     let you = PlayerId(0);

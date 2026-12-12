@@ -1205,9 +1205,13 @@ impl Game {
                     "name_card",
                     "Choose a card name from this group of the installed naming vocabulary.",
                 ),
-                Decision::ChooseOption { .. } => {
-                    ("resolution_mode", "Choose a mode for the resolving effect.")
-                }
+                Decision::ChooseOption { options, .. } => match options.as_slice() {
+                    [take, decline] if !take.is_empty() && decline.is_empty() => (
+                        "optional_effect",
+                        "Choose whether to take the optional effect.",
+                    ),
+                    _ => ("resolution_mode", "Choose a mode for the resolving effect."),
+                },
                 Decision::Discard { .. } => (
                     "discard",
                     "Choose a card to discard, or decline when offered.",

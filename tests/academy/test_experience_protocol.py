@@ -8,6 +8,7 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 import pytest
 
+from managym.academy.presentation import PresentationProjector
 from managym.experience import ProtocolV1ConformanceBundle
 
 PROTOCOL_DIR = Path(__file__).parents[2] / "protocol"
@@ -98,6 +99,7 @@ UNION_VARIANTS = {
         "TurnStartedPresentation",
         "LandPlayedPresentation",
         "DrewPresentation",
+        "MillSkippedPresentation",
         "DiscardedPresentation",
         "RevealedPresentation",
         "ActivatedPresentation",
@@ -171,6 +173,37 @@ def test_python_representation_round_trips_shared_non_empty_fixture():
         "emphasized",
         "critical",
     }
+
+
+def test_projected_skipped_mill_keeps_its_resolution_cause():
+    facts = [
+        {
+            "id": 12,
+            "cause": None,
+            "rule": None,
+            "position": 0,
+            "lines": [{"kind": {"kind": "resolved", "stack": 3}, "labels": {}}],
+        },
+        {
+            "id": 13,
+            "cause": 12,
+            "rule": None,
+            "position": 0,
+            "lines": [
+                {
+                    "kind": {"kind": "mill_skipped", "player": 0, "count": 2},
+                    "labels": {},
+                }
+            ],
+        },
+    ]
+    resolution, skipped = PresentationProjector().project(
+        json.dumps(facts), from_revision=1, to_revision=2, caused_by=None
+    )
+    assert skipped["kind"] == {"kind": "mill_skipped", "player": 0, "count": 2}
+    assert skipped["cause"] == resolution["seq"]
+    assert skipped["group"] == resolution["group"]
+    assert "rule" not in skipped
 
 
 def test_python_fields_and_requiredness_match_rust_generated_schema():

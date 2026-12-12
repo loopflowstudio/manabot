@@ -1079,7 +1079,11 @@ impl TargetAudit {
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
                 }
+                Effect::May { effects } => children("effects", effects),
                 Effect::ChooseOne { options } => {
+                    if options.len() == 2 && options.iter().any(Vec::is_empty) {
+                        self.reject(&path, "single-branch optional effects must use May");
+                    }
                     body.as_object_mut().unwrap().remove("options");
                     for (i, effects) in options.iter().enumerate() {
                         for (j, effect) in effects.iter().enumerate() {

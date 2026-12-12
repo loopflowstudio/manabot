@@ -3119,6 +3119,33 @@
           ]
         },
         {
+          "description": "An optional mill skipped because the library was too short (CR 701.17b).",
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "mill_skipped"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "count"
+          ]
+        },
+        {
           "description": "Cards a player discarded (CR 701.9a), named as the graveyard objects\nthey became.",
           "type": "object",
           "properties": {

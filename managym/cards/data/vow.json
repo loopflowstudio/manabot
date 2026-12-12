@@ -429,11 +429,8 @@
               "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
               "if_declined": [
                 {
-                  "effect": "ChooseOne",
-                  "options": [
-                    [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}],
-                    []
-                  ]
+                  "effect": "May",
+                  "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}]
                 }
               ]
             }
@@ -2401,9 +2398,7 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-          "program": [
-            {"effect": "ChooseOne", "options": [[{"effect": "MillCards", "count": 2}], []]}
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 2}]}]
         }
       },
       {
@@ -5225,26 +5220,23 @@
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {
-                      "source_relation": "SharesNoLandTypeWithYourLands",
-                      "supertype": "basic",
-                      "card_type": "Land"
-                    },
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Battlefield"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {
+                    "source_relation": "SharesNoLandTypeWithYourLands",
+                    "supertype": "basic",
+                    "card_type": "Land"
+                  },
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -8737,35 +8729,32 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "ApplyContinuous",
-                    "affected": "This",
-                    "modification": "BecomeCreature",
-                    "duration": "EndOfTurn"
-                  },
-                  {
-                    "effect": "ApplyContinuous",
-                    "affected": "This",
-                    "modification": {"SetCreatureTypes": ["Vampire"]},
-                    "duration": "EndOfTurn"
-                  },
-                  {
-                    "effect": "ApplyContinuous",
-                    "affected": "This",
-                    "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
-                    "duration": "EndOfTurn"
-                  },
-                  {
-                    "effect": "ApplyContinuous",
-                    "affected": "This",
-                    "modification": {"AddKeywords": ["haste"]},
-                    "duration": "EndOfTurn"
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": "BecomeCreature",
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"SetCreatureTypes": ["Vampire"]},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
               ]
             }
           ]
@@ -11495,22 +11484,19 @@
           "condition": {"when": "Dies", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"named": "Wretched Throng"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"named": "Wretched Throng"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]

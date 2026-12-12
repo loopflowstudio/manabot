@@ -101,6 +101,8 @@ describe('promptLine', () => {
     const line = (frame: ExperienceFrame): string => promptLine(frame, boardView(frame, PLAYERS));
     expect(line(modal('payment'))).toBe('Choose what the tap pays for Appeal to Eirdu');
     expect(line(modal('mode'))).toBe('Choose a mode for Appeal to Eirdu');
+    expect(line(modal('optional_effect'))).toBe('Take the optional effect, or decline (Appeal to Eirdu)');
+    expect(line(modal('each_player_may'))).toBe('Take the optional effect, or decline (Appeal to Eirdu)');
     expect(line(modal('mana_color'))).toBe('Choose the mana to add');
     expect(line(modal('assign_combat_damage'))).toBe('Assign combat damage');
     expect(line(modal('choose_creature_type'))).toBe('Choose a creature type');

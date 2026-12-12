@@ -1078,6 +1078,7 @@ effect_variants! {
     RevealLibraryTop,
     PutTopCardsInHand,
     Learn,
+    May,
     ChooseOne,
     DiscardCards,
     CounterUnlessPays,
@@ -1416,6 +1417,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 duration: EffectDuration::EndOfTurn,
             }],
         },
+        Effect::May { effects: draw() },
         Effect::ChooseOne {
             options: vec![draw(), vec![Effect::discard()]],
         },

@@ -2276,35 +2276,32 @@
               },
               "then": [
                 {
-                  "effect": "ChooseOne",
-                  "options": [
-                    [
-                      {
-                        "effect": "SelectCards",
-                        "from": {
-                          "select": "Each",
-                          "clause": {
-                            "zones": ["Battlefield"],
-                            "whose": {"controlled_by": "You"},
-                            "with_counter": "plus_one_plus_one",
-                            "card_type": "Creature"
-                          }
+                  "effect": "May",
+                  "effects": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "with_counter": "plus_one_plus_one",
+                          "card_type": "Creature"
+                        }
+                      },
+                      "min": 2,
+                      "max": 2,
+                      "effects": [
+                        {
+                          "effect": "RemoveCounters",
+                          "from": "Selected",
+                          "count": 1,
+                          "chosen": "plus_one_plus_one"
                         },
-                        "min": 2,
-                        "max": 2,
-                        "effects": [
-                          {
-                            "effect": "RemoveCounters",
-                            "from": "Selected",
-                            "count": 1,
-                            "chosen": "plus_one_plus_one"
-                          },
-                          {"effect": "DrawCards", "count": 1},
-                          {"effect": "CreateToken", "token": "token.robot_2_2", "count": 1}
-                        ]
-                      }
-                    ],
-                    []
+                        {"effect": "DrawCards", "count": 1},
+                        {"effect": "CreateToken", "token": "token.robot_2_2", "count": 1}
+                      ]
+                    }
                   ]
                 }
               ]
@@ -7906,10 +7903,7 @@
             "per": "Object"
           },
           "program": [
-            {
-              "effect": "ChooseOne",
-              "options": [[{"effect": "DrawCards", "count": "TriggeringAmount"}], []]
-            }
+            {"effect": "May", "effects": [{"effect": "DrawCards", "count": "TriggeringAmount"}]}
           ]
         }
       }

@@ -72,6 +72,7 @@ const tsPresentationKinds = [
   },
   { kind: 'destroyed', objects: [{ entity: 77, incarnation: 0 }] },
   { kind: 'died', objects: [{ entity: 77, incarnation: 0 }] },
+  { kind: 'mill_skipped', player: 0, count: 2 },
 ] as const satisfies readonly PresentationKind[];
 
 function definition(name: string): SchemaNode {
