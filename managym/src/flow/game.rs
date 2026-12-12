@@ -343,14 +343,30 @@ impl GameState {
     /// Whether `object` is a card its owner holds outside the game (CR 400.11):
     /// in their sideboard and in no zone.
     pub fn is_outside_game(&self, object: ObjectId) -> bool {
-        self.zones.zone_of(object).is_none()
-            && self.zones.is_latest(object)
+        self.zones.zone_of(object).is_none() && self.unzoned_object(object).is_ok()
+    }
+
+    #[cold]
+    fn unzoned_object(
+        &self,
+        object: ObjectId,
+    ) -> Result<&crate::state::game_object::Object, ObjectLookupError> {
+        let value = self
+            .objects
+            .get(object.slot())
+            .ok_or(ObjectLookupError::Missing)?;
+        if self.zones.is_latest(object)
             && self.card_id(object).is_some_and(|card| {
                 self.zones.object_of(card) == object
                     && self.players[self.cards[card].owner.0]
                         .sideboard
                         .contains(&card)
             })
+        {
+            Ok(value)
+        } else {
+            Err(ObjectLookupError::Stale)
+        }
     }
 
     /// Read one appearance, rejecting departed objects even when their
@@ -360,14 +376,12 @@ impl GameState {
         &self,
         object: ObjectId,
     ) -> Result<&crate::state::game_object::Object, ObjectLookupError> {
-        let value = self
-            .objects
-            .get(object.slot())
-            .ok_or(ObjectLookupError::Missing)?;
-        if self.zones.zone_of(object).is_none() && !self.is_outside_game(object) {
-            return Err(ObjectLookupError::Stale);
+        if self.zones.zone_of(object).is_none() {
+            return self.unzoned_object(object);
         }
-        Ok(value)
+        self.objects
+            .get(object.slot())
+            .ok_or(ObjectLookupError::Missing)
     }
 
     /// Zone-entry authority may inspect an allocated row before it is in a
