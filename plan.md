@@ -471,3 +471,8 @@ Rebound + Ephemerate committed, test green. Next: rebound tests (decline, counte
 - Passing: oracle_rulings, mechanic_rulings, cr_citations, conformance_tests, catalog, printings::, state_edit, judge_qa_census check.
 - Deferred (env lacks `etude`, shared venv resolves to main checkout): pytest test_check_scryfall/test_card_coverage_audit, text_observation, input_scales.
 - Remaining: Captain America rollback/lost-target tests (sld.rs); heuristic landwalk (needs defender lands; may skip); scene/text_observation spot check of Landwalk; full `observability` run.
+
+### Pass 17 (final slice, part 2)
+- Done: Captain America rollback (assert_exact_restore) + lost-target tests in sld.rs; full `observability` (115) green.
+- Skipped: heuristic landwalk (needs defender lands; not cheap). Landwalk projection already witnessed in observability via granted statics.
+- Deferred to CI/etude machine: pytest test_check_scryfall, test_card_coverage_audit, text_observation, input_scales.
