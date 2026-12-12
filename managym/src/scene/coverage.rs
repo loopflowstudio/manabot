@@ -138,6 +138,7 @@ coverage!(PERMANENT, PermanentData {
     attacked_permanent => Edge(EdgeKind::Attacks),
     abilities_lost => Term(TextTerm::AbilitiesLost),
     remaining_activated_abilities => Program,
+    remaining_activations => Derived("remaining_activated_abilities programs"),
     hexproof_from => Program,
     protection_from => Program,
     face_down => Column("face_down"),

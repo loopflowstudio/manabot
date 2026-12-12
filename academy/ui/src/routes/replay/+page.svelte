@@ -28,7 +28,7 @@
   import {
     activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyMoveMarks, humanSeatAt, moveAt, moveMarks, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, type Perspective,
   } from '$lib/board/replay';
-  import { analysisStatus, byEvent, keyMoments, scoreName, type AgentLine, type Analysis, type AnalysisChoices } from '$lib/analysis';
+  import { analysisStatus, byEvent, firstChoice, keyMoments, scoreName, type AgentLine, type Analysis, type AnalysisChoices } from '$lib/analysis';
   import { agreement, duration, estimateArc, numberRows, playOrDraw, seatColumnLabel, type GameNumbers } from '$lib/numbers';
   import { createReplayStore } from '$lib/replay.svelte';
   import { createPresentationPlayer } from '$lib/presentation.svelte';
@@ -128,11 +128,11 @@
   const analysis = $derived(analyses?.find(item => item.id === analysisChoice) ?? analyses?.at(-1) ?? null);
   const analysed = $derived(byEvent(analysis));
   const analysisName = $derived(analysis ? shortName(analysis.policy.name) : '');
-  const analysisScale = $derived.by(() => {
-    const name = scoreName(analysis?.decisions[0]?.semantic ?? null);
-    if (!analysis || !name) return null;
-    return `${analysisName}'s ${name.toLowerCase()} (%) from your seat · ${analysis.decisions.length} of ${analysis.total} decisions`;
-  });
+  const agreed = $derived(analysis ? agreement(analysis) : null);
+  const analysisScoreName = $derived(scoreName(analysis?.decisions.find(decision => firstChoice(decision) !== null)?.semantic ?? null)?.toLowerCase());
+  const analysisScale = $derived(analysis && analysisScoreName && agreed
+    ? `${analysisName}'s ${analysisScoreName} (%) from your seat · ${agreed.of} of ${analysis.total} decisions`
+    : null);
   const analysedHere = $derived(current?.kind === 'choice' && current.event !== undefined ? analysed.get(current.event) ?? null : null);
   const evidence = $derived(!branched && current?.decision && recorded
     ? analysedHere ? analysedEvidence(recorded, analysedHere, current.decision.offer_id, analysisName) : offerEvidence(recorded, current.outputs, current.decision.offer_id)
@@ -143,7 +143,6 @@
   let numbers = $state.raw<GameNumbers | null>(null);
   const numbersFirstSeat = $derived<0 | 1>(seatSwaps.length ? 0 : heroSeat);
   const numbersRows = $derived(numbers ? numberRows(numbers, numbersFirstSeat) : []);
-  const agreed = $derived(analysis ? agreement(analysis) : null);
   const arc = $derived(analysis ? estimateArc(analysis, seatSwaps) : null);
 
   async function loadNumbers(id: string): Promise<void> {
@@ -242,6 +241,7 @@
     const { end, winner } = line.line;
     if (end === 'turn') return 'to the end of the next turn';
     if (end === 'limit') return 'until its length limit';
+    if (end === 'capacity') return 'until the board exceeded policy capacity';
     const lineSeat = humanSeatAt(startingHeroSeat, seatSwaps, line.line.event);
     return winner === null ? 'to a draw' : winner === lineSeat ? 'to a win for your seat' : `to a win for ${saidOf(1 - heroSeat)}`;
   });
@@ -255,7 +255,7 @@
 
   async function seeLine(): Promise<void> {
     const id = index?.id;
-    if (!id || !analysis || !analysedHere || !recorded) return;
+    if (!id || !analysis || !analysedHere || firstChoice(analysedHere) === null || !recorded) return;
     const base = recorded;
     const from = replayStore.selected;
     replayStore.pause(); lineBusy = true; analysisError = '';
@@ -507,9 +507,10 @@
   {:else if current}
     {#if current.description}<p class="type-caption text-ink-2" data-testid="position-description">After · {current.description}</p>{/if}
     {#if momentHere}<p class="type-caption text-ink-2" data-testid="key-moment">Key moment · {momentHere.reason}</p>{/if}
-    {#if analysedHere || playOnHref}
+    {@const canSeeLine = analysedHere !== null && firstChoice(analysedHere) !== null}
+    {#if canSeeLine || playOnHref}
       <p class="analysis-actions">
-        {#if analysedHere && analysis}
+        {#if canSeeLine}
           <button class="btn btn-secondary btn-sm" data-testid="see-line" disabled={lineBusy || replayStore.busy} onclick={() => void seeLine()}>{lineBusy ? 'Playing its line…' : 'See its line'}</button>
         {/if}
         {#if playOnHref}
@@ -582,7 +583,7 @@
           {:else}<p class="text-ink-3">Counts need the build that recorded this game.</p>{/if}
           {#if analysis && agreed}
             <p data-testid="agreement">Decisions with a choice: {agreed.of} · chose as {analysisName} would: {agreed.same} of {agreed.of}</p>
-            {#if arc && analysisScale}<p class="text-ink-2" data-testid="estimate-arc">{analysisName}'s {scoreName(analysis.decisions[0]?.semantic ?? null)?.toLowerCase()} from your seat: {arc.start} at the start · {arc.peak} at its highest · {arc.end} at the end</p>{/if}
+            {#if arc && analysisScale}<p class="text-ink-2" data-testid="estimate-arc">{analysisName}'s {analysisScoreName} from your seat: {arc.start} at the start · {arc.peak} at its highest · {arc.end} at the end</p>{/if}
           {/if}
         </section>
       {/if}

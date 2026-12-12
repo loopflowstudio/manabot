@@ -1,12 +1,29 @@
 import { describe, expect, it } from 'vitest';
 
-import { LIVE_ANALYSIS_OFF, followShown, keyMoments, nextLiveAnalysis, type AnalysedDecision, type Analysis } from './analysis';
+import { LIVE_ANALYSIS_OFF, analysisStatus, followShown, keyMoments, nextLiveAnalysis, type AnalysedDecision, type Analysis } from './analysis';
+import { agreement } from './numbers';
 
 function decided(event: number, played: number, probabilities: number[], value: number): AnalysedDecision {
   return { event, played, annotation: { probabilities, value }, semantic: 'signed_outcome', after: probabilities.map(() => null) };
 }
 const analysis = (decisions: AnalysedDecision[]): Analysis => ({
   id: 'a', seat: 0, policy: { name: 'Reader' } as Analysis['policy'], status: 'complete', reason: null, total: decisions.length, created_at: '', decisions,
+});
+
+describe('analysis status at board capacity', () => {
+  it('counts unread decisions on completion and keeps walk progress while running or stopped', () => {
+    const read = decided(2, 0, [0.8, 0.2], -0.6);
+    const unread = { event: 5, played: 0, annotation: { probabilities: null, value: null }, semantic: null, after: [null, null] };
+    const recovered = decided(9, 0, [0.9, 0.1], 0.8);
+    const partial = analysis([read, unread, recovered]);
+
+    expect(analysisStatus(analysis([read, recovered]))).toBeNull();
+    expect(analysisStatus(partial)).toBe("Read 2 of 3 decisions (1 beyond this policy's board capacity)");
+    expect(analysisStatus({ ...partial, status: 'running', total: 4 })).toBe('Analysing 3 of 4');
+    expect(analysisStatus({ ...partial, status: 'stopped', total: 4, reason: 'Stopped here' })).toBe('Analysis stopped after 3 of 4 decisions: Stopped here');
+    expect(agreement(partial)).toEqual({ same: 2, of: 2 });
+    expect(keyMoments(partial)).toEqual([]);
+  });
 });
 
 describe('key moments', () => {

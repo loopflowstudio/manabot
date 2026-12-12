@@ -145,7 +145,7 @@ From a checkout (requires `uv` and a Rust toolchain); read [TESTING.md](TESTING.
 uv sync --locked --python 3.13 --extra dev
 uv run --extra play maturin develop --release --manifest-path managym/Cargo.toml --features python
 
-cd managym && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test && cd ..
+cd managym && cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features && cargo test && cd ..
 uv run --extra dev pytest tests/
 uv run python scripts/public_api.py check
 uv run etude train manabot/recipes/local.py

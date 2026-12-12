@@ -4,14 +4,16 @@ use permanent::{Detail, ScalarDetail};
 
 use crate::cards::names::NameOption;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
-use crate::permanent_details::{activation_label, remaining_activations};
+use crate::permanent_details::remaining_activations;
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::{LeaveStack, PlayKeyword};
 use crate::{
+    agent::ability_description::activated_ability_description,
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     agent::observation_encoder::representable,
     cards::content_pack::default_content_pack,
+    cards::tokens::public_activation,
     flow::{
         cast_permission::PlayRoute,
         decision::Decision,
@@ -2075,6 +2077,10 @@ impl Observation {
             ..=AbilityKey::activated(permanent.object, face, usize::MAX);
         let (exhausted_abilities, power_up_activations) =
             characteristics.spent_activation_counts(permanent, face);
+        let remaining_activations: Vec<_> = remaining_activations(characteristics)
+            .iter()
+            .map(|activation| public_activation(&activation.ability))
+            .collect();
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
@@ -2240,10 +2246,11 @@ impl Observation {
                 })
                 .collect(),
             abilities_lost: characteristics.abilities_lost,
-            remaining_activated_abilities: remaining_activations(&characteristics)
+            remaining_activated_abilities: remaining_activations
                 .iter()
-                .map(activation_label)
+                .map(activated_ability_description)
                 .collect(),
+            remaining_activations,
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
