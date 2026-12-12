@@ -1409,6 +1409,7 @@ class Permanent:
     object_id: int | None
     owner_id: int
     is_token: bool
+    # Effective colors when a layer changes the copiable colors. An empty list means colorless.
     colors: list[str] | None
     keyword_counter_timestamps: dict[str, int]
     back_face_up: bool | None

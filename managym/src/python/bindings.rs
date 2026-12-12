@@ -1900,6 +1900,7 @@ impl PyPermanent {
     fn mana_value(&self) -> u8 {
         self.data.mana_value()
     }
+    /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
     #[getter]
     fn colors(&self) -> Option<Vec<String>> {
         self.data.colors.clone()
