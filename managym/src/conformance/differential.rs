@@ -254,6 +254,8 @@ impl HistoryFold {
                         u16::from(from == Some(ZoneType::Graveyard));
                     history[owner.0].cards_put_into_exile += u16::from(to == ZoneType::Exile);
                 }
+                history[owner.0].permanents_returned_to_hand +=
+                    u16::from(left && to == ZoneType::Hand);
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((
                         object_id,
