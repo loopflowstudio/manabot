@@ -43,6 +43,7 @@ fn consuming_aberration_mills_opponents_until_a_land_and_grows() {
         play::{cast_card, settle},
     };
     use managym::{
+        experience::{PlayerId as Seat, PresentationKind},
         flow::turn::StepKind,
         state::{game_object::PlayerId, zone::ZoneType},
     };
@@ -56,12 +57,30 @@ fn consuming_aberration_mills_opponents_until_a_land_and_grows() {
     let revealed = pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Plains", "Island"]);
     let graveyard = s.game().state.zones.size(ZoneType::Graveyard, PlayerId(0));
     let spell = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    s.game_mut().enable_presentation();
     cast_card(&mut s, spell);
     settle(&mut s);
     for object in &revealed[..3] {
         assert_eq!(zone_of(&s, *object), Some(ZoneType::Graveyard));
     }
     assert_eq!(zone_of(&s, revealed[3]), Some(ZoneType::Library));
+    let facts = s.game().presentation_facts(PlayerId(1));
+    let milled: Vec<_> = facts
+        .iter()
+        .flat_map(|fact| &fact.lines)
+        .filter_map(|line| match &line.kind {
+            PresentationKind::Milled { player, objects } => {
+                assert_eq!(*player, Seat(0));
+                let [object] = objects.as_slice() else {
+                    panic!("expected a fact for one card");
+                };
+                let key = format!("{}:{}", object.entity, object.incarnation);
+                Some(line.labels.objects[&key].as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(milled, ["Gray Ogre", "Gray Ogre", "Plains"]);
     let graveyard = graveyard + 3;
     assert_eq!(
         s.game().state.zones.size(ZoneType::Graveyard, PlayerId(0)),

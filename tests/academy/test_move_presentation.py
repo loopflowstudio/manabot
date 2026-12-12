@@ -1,5 +1,5 @@
-"""Land plays, discards and reveals reach the person's presentation track as the public
-objects they became, so the table can tell and point at every move."""
+"""Land plays, discards, mills and reveals reach the person's presentation track
+as the public objects they became, so the table can tell and point at every move."""
 
 from pathlib import Path
 from typing import Any
@@ -41,6 +41,48 @@ def test_land_plays_and_discards_name_the_objects_on_the_table(
     assert {
         graveyard.get(obj["entity"]) for kind in discards for obj in kind["objects"]
     } == {"Island"}
+
+
+def test_the_opponents_milled_cards_are_named_on_one_graveyard_line(
+    tmp_path: Path,
+) -> None:
+    game = server.GameSession(tmp_path)
+    game.new_game(
+        {
+            "hero_deck": {"Island": 20},
+            "villain_deck": {"Swamp": 12, "Undead Butler": 8},
+            "villain_type": "random",
+            "seed": 5,
+            "auto_pass": False,
+        }
+    )
+    play_passing(
+        game,
+        60,
+        stop_when=lambda: any(
+            event["kind"]["kind"] == "milled" for event in game.presentation_events
+        ),
+    )
+
+    events = {event["seq"]: event for event in game.presentation_events}
+    (mill,) = [event for event in events.values() if event["kind"]["kind"] == "milled"]
+    resolution = events[mill["cause"]]
+    assert resolution["kind"]["kind"] == "ability_resolved"
+    assert resolution["labels"]["stacks"][str(resolution["kind"]["stack"])] == (
+        "Undead Butler"
+    )
+    opponent = game.current_message()["recovery"]["frame"]["projection"]["opponent"]
+    assert mill["kind"]["player"] == opponent["player_index"]
+    graveyard = {card["id"]: card["name"] for card in opponent["graveyard"]}
+    objects = mill["kind"]["objects"]
+    assert len(objects) == len({obj["entity"] for obj in objects}) == 3
+    printing_keys = {"Swamp": "lea.swamp", "Undead Butler": "vow.undead_butler"}
+    labels = mill["labels"]
+    for obj in objects:
+        key = f"{obj['entity']}:{obj['incarnation']}"
+        name = graveyard[obj["entity"]]
+        assert labels["objects"][key] == name
+        assert labels["object_keys"][key] == printing_keys[name]
 
 
 def test_the_opponent_s_reveals_are_told_and_named_in_the_log(

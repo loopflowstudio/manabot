@@ -1139,6 +1139,12 @@ class MillSkippedPresentation(ProtocolModel):
     count: UInt32
 
 
+class MilledPresentation(ProtocolModel):
+    kind: Literal["milled"]
+    player: UInt8
+    objects: list[ObjectRenderId]
+
+
 class DiscardedPresentation(ProtocolModel):
     kind: Literal["discarded"]
     objects: list[ObjectRenderId]
@@ -1261,6 +1267,7 @@ PresentationKind: TypeAlias = Annotated[
     | LandPlayedPresentation
     | DrewPresentation
     | MillSkippedPresentation
+    | MilledPresentation
     | DiscardedPresentation
     | RevealedPresentation
     | ActivatedPresentation

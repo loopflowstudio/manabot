@@ -432,6 +432,7 @@ fn take_up_the_shield_adds_counter_lifelink_and_indestructible() {
     cast(&mut s, "Take Up the Shield");
     assert!(s.choose_target(Target::Permanent(ogre)));
     pay_rest(&mut s);
+    eprintln!("PRE {}", s.game().state.stack_objects.len());
     resolve_top(&mut s);
     let chars = s.game().characteristics(ogre);
     assert_eq!(chars.pt(), (3, 3));
@@ -572,4 +573,137 @@ fn leaf_crowned_visionary_trigger_pays_after_it_left_the_battlefield() {
         1,
         "the Elf spell is still pending"
     );
+}
+
+/// Casting a legendary spell from hand exiles until a legendary card of
+/// lesser mana value, casts it free, and bottoms the other exiled cards;
+/// legendary creatures get +X/+X for the legendary creatures controlled.
+#[test]
+fn jodah_casts_a_lesser_legendary_card_free_and_pumps_legends() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{now, offered_cards, zone_of};
+    use crate::support::play::{cast_card, select_card, settle};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Venser, Shaper Savant",
+        "Tymna the Weaver",
+        "Craw Wurm",
+        "Gray Ogre",
+    ]);
+    let jodah = s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    let pinned = pin_top(&mut s, &["Craw Wurm", "Tymna the Weaver"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, venser);
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    // Mana value 4 skips the nonlegendary Wurm and finds the mana value 3 Tymna.
+    let offered = offered_cards(&s);
+    assert_eq!(offered, vec![now(&s, pinned[1])]);
+    select_card(&mut s, offered[0]);
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
+    // Tymna resolves before Venser, whose enter trigger then bounces the Ogre.
+    for _ in 0..6 {
+        if s.choose_target(Target::Permanent(ogre)) {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    // Jodah, Venser and Tymna: three legends, so 5/5 becomes 8/8.
+    assert_eq!(s.game().characteristics(jodah).power, 8);
+}
+
+/// Jodah's exile-until finds a legendary card of lesser mana value; declining
+/// the free cast leaves that card in exile (ruling 2022-09-09).
+#[test]
+fn jodah_declined_cast_leaves_the_legendary_card_in_exile() {
+    use crate::support::game::{force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{now, offered_cards, zone_of};
+    use crate::support::play::{cast_card, choose};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Venser, Shaper Savant",
+        "Tymna the Weaver",
+    ]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    let pinned = pin_top(&mut s, &["Tymna the Weaver"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, venser);
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(offered_cards(&s), vec![now(&s, pinned[0])]);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Exile));
+}
+
+/// With no legendary nonland card of lesser mana value, the whole library is
+/// exiled and then returns as the library (ruling 2022-09-09).
+#[test]
+fn jodah_with_no_legendary_card_exiles_then_restores_the_library() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast_card, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Jodah, the Unifier", "Venser, Shaper Savant", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    let library = s.zone_size(0, ZoneType::Library);
+    assert!(library > 0);
+    cast_card(&mut s, venser);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0, "exiled cards returned");
+    assert_eq!(s.zone_size(0, ZoneType::Library), library);
+}
+
+/// The mana value of the spell that triggered Jodah comes only from its mana
+/// cost: Ragavan dashed for {1}{R} is still mana value 1, so the mana value 1
+/// Basri is not "lesser" and the library comes back untouched (ruling
+/// 2022-09-09).
+#[test]
+fn jodah_trigger_uses_printed_mana_value_of_a_dashed_spell() {
+    use crate::support::game::{force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{offered_cards, zone_of};
+    use crate::support::play::{cast_card, choose, resolve_everything, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Ragavan, Nimble Pilferer",
+        "Basri, Tomorrow's Champion",
+    ]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    let pinned = pin_top(&mut s, &["Basri, Tomorrow's Champion"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    cast_card(&mut s, ragavan);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(
+        offered_cards(&s).is_empty(),
+        "no legendary card of mana value 0"
+    );
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
 }

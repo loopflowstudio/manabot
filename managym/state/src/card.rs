@@ -2414,6 +2414,7 @@ impl ActivatedAbilityDefinition {
                     | PaymentCost::SacrificeManaValueX(_)
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
+                    | PaymentCost::DiscardX
             ) || matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         })
     }
@@ -2442,6 +2443,13 @@ impl ActivatedAbilityDefinition {
         })
     }
 
+    /// Whether an announced X is the number of cards discarded.
+    pub fn discards_x(&self) -> bool {
+        self.costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::DiscardX))
+    }
+
     /// This ability once X is announced: each X-counted cost is the fixed
     /// cost of X objects (CR 107.1c). `None` when no cost counts X.
     pub fn with_announced_x(&self, x: i32) -> Option<Self> {
@@ -2456,6 +2464,16 @@ impl ActivatedAbilityDefinition {
                 || !matches!(cost, PaymentCost::TapX(_))
                     && !matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         });
+        if let Some(at) = announced
+            .costs
+            .iter()
+            .position(|cost| matches!(cost, PaymentCost::DiscardX))
+        {
+            announced.costs.splice(
+                at..=at,
+                std::iter::repeat_n(PaymentCost::Discard, usize::from(count)),
+            );
+        }
         for cost in &mut announced.costs {
             match cost {
                 PaymentCost::SacrificeX(sacrifice) => {
@@ -3089,6 +3107,11 @@ pub struct ActivatedAbilityDefinition {
     /// This activation is cycling or a typecycling variant (CR 702.29).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cycling: bool,
+    /// This activation is a ninjutsu ability (CR 702.49a): it returns an
+    /// unblocked attacker you control and puts its source onto the battlefield
+    /// attacking the same defender.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ninjutsu: bool,
     /// This activation is an equip ability (CR 702.6a), which effects such as
     /// "equip abilities you activate cost less" read. Other abilities that
     /// attach their source are not.
@@ -3590,6 +3613,9 @@ pub enum StaticAbility {
     /// while `condition` holds as the spell is announced (CR 601.3b).
     CastSpellsAsThoughFlash {
         predicate: CardPredicate,
+        /// "Creature cards you own have flash": only cards the controller owns.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        owned: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -3854,6 +3880,7 @@ impl StaticAbility {
     pub fn cast_as_though_flash(predicate: CardPredicate) -> Self {
         Self::CastSpellsAsThoughFlash {
             predicate,
+            owned: false,
             condition: None,
         }
     }
@@ -4082,6 +4109,10 @@ pub enum AlternativeCost {
     },
     /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
     Evoke(ManaCost),
+    /// Dash (CR 702.109a): "You may cast this spell for [cost]." The creature
+    /// has haste and returns to its owner's hand at the next end step; the engine
+    /// grants both when the dashed spell resolves (`schedule_dash_return`).
+    Dash(ManaCost),
     /// Sneak (CR 702.190a): "You may cast this spell for [cost] if you also
     /// return an unblocked attacker you control to its owner's hand during
     /// the declare blockers step." Not a yes-or-no choice: the cast is
@@ -4156,6 +4187,7 @@ impl AlternativeCost {
         match self {
             Self::Pay { cost, .. } => cost.mana().unwrap_or_default(),
             Self::Evoke(cost)
+            | Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
@@ -4253,6 +4285,7 @@ impl AlternativeCost {
         match self {
             Self::Sneak(_) => Some(PlayKeyword::Sneak),
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
+            Self::Dash(_) => Some(PlayKeyword::Dash),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4263,6 +4296,7 @@ impl AlternativeCost {
         match self {
             Self::Pay { cost, .. } => cost.may_spend_mana(),
             Self::Evoke(cost)
+            | Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)

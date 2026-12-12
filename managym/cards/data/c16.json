@@ -177,5 +177,98 @@
       }
     ],
     "text_box": "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner (You can have two commanders if both have partner.)"
+  },
+  {
+    "key": "c16.tymna_the_weaver",
+    "scryfall_id": "bc7cbe9b-324e-42b8-94e2-36e91cb32163",
+    "name": "Tymna the Weaver",
+    "mana_cost": "{1}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "TurnHistory",
+                  "who": "EachOpponent",
+                  "count": "CombatDamageTaken"
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Life": 1},
+                  "if_paid": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)"
+  },
+  {
+    "key": "c16.vial_smasher_the_fierce",
+    "scryfall_id": "722b1e02-2268-4e02-8d09-9b337da2a844",
+    "notes": [
+      "In a two-player game the random opponent is the only opponent; the damage recipient is chosen on resolution without targeting, so hexproof, shroud and ward do not stop it (CR 608.2d, 115.10a).",
+      "An opponent with no planeswalker leaves one recipient, so there is no prompt."
+    ],
+    "name": "Vial Smasher the Fierce",
+    "mana_cost": "{1}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Berserker"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent", "nth": 1},
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "DealDamage",
+                    "amount": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                    "what": {"Players": "EachOpponent"}
+                  }
+                ],
+                [
+                  {
+                    "effect": "DealDamage",
+                    "amount": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                    "what": {
+                      "select": "Chosen",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Planeswalker"
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast your first spell each turn, choose an opponent at random. Vial Smasher deals damage equal to that spell's mana value to that player or a planeswalker that player controls.\nPartner (You can have two commanders if both have partner.)"
   }
 ]

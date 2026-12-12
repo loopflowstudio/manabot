@@ -928,6 +928,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::CountersRemovedThisWay => frame.counters_removed,
             EffectValue::CountersMovedThisWay => frame.counters_moved,
             EffectValue::CoinsHeads => frame.heads,
+            EffectValue::DieResult => frame.die_result,
             EffectValue::CounteredThisWay => frame.countered,
             EffectValue::StationAmount => frame
                 .spent
@@ -1539,6 +1540,30 @@ impl Game {
             effects: DelayedEffects::new(vec![Effect::MayCast(Box::new(
                 CastWindow::new(CastFrom::Objects(ObjectSelector::This)).free(),
             ))]),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+        });
+    }
+
+    /// CR 702.109a: the exact permanent the dashed spell becomes returns to
+    /// its owner's hand at the beginning of the next end step. The delayed
+    /// trigger exists independently of the permanent's abilities.
+    pub(super) fn schedule_dash_return(&mut self, entered: ObjectId, controller: PlayerId) {
+        use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+        self.add_delayed_trigger(DelayedTrigger {
+            departed: None,
+            remembered: Vec::new(),
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
+            controller,
+            source_identity: AbilitySource::new(entered, Some(entered)),
+            effects: DelayedEffects::new(vec![Effect::move_to(
+                ObjectSelector::This,
+                ZoneType::Hand,
+            )]),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
@@ -2292,20 +2317,7 @@ impl Game {
         frame: &EffectFrame,
         mut options: Vec<Vec<Effect>>,
     ) -> Option<Decision> {
-        // CR 701.17b: a player can't choose to mill more cards than their library holds.
-        options.retain(|option| {
-            let Some(Effect::MillCards { count, player }) = option.first() else {
-                return true;
-            };
-            let count = self.effect_value(count, frame).max(0) as u32;
-            let short = self
-                .selected_players(player, frame)
-                .find(|&player| count as usize > self.state.zones.size(ZoneType::Library, player));
-            if let Some(player) = short {
-                self.presentation_mill_skipped(player, count);
-            }
-            short.is_none()
-        });
+        options.retain(|option| self.can_choose(option, frame));
         options
             .iter()
             .any(|option| !option.is_empty())
@@ -2313,6 +2325,46 @@ impl Game {
                 player: frame.controller,
                 options,
             })
+    }
+
+    fn can_choose(&mut self, option: &[Effect], frame: &EffectFrame) -> bool {
+        let Some(first) = option.first() else {
+            return true;
+        };
+        // CR 608.2d: an option whose resolution choice has nobody to pick
+        // does nothing, so it is not offered.
+        if let Some((clause, except, optional)) = first.chosen() {
+            let excluded = self
+                .excluded_objects(except, frame)
+                .filter_map(|object| self.state.permanent_of(object))
+                .collect();
+            let decision = Decision::ChooseObject {
+                player: frame.controller,
+                clause: clause.clone(),
+                excluded,
+                optional,
+                effect: Box::new(first.clone()),
+            };
+            // An optional pick may be declined, and later effects of the
+            // option still resolve, so only a lone mandatory pick is dropped.
+            return optional
+                || option.len() > 1
+                || !self
+                    .choice_candidates(&decision, Asker::Frame(frame))
+                    .is_empty();
+        }
+        // CR 701.17b: a player can't choose to mill more cards than their library holds.
+        let Effect::MillCards { count, player } = first else {
+            return true;
+        };
+        let count = self.effect_value(count, frame).max(0) as u32;
+        let short = self
+            .selected_players(player, frame)
+            .find(|&player| count as usize > self.state.zones.size(ZoneType::Library, player));
+        if let Some(player) = short {
+            self.presentation_mill_skipped(player, count);
+        }
+        short.is_none()
     }
 
     /// The players a selector names as the effect resolves; a target player
@@ -3291,6 +3343,7 @@ impl Game {
                     })
                 });
                 let library_top_departure = what.is_library_top();
+                let ninja_defender = frame.spent.returned_attack_target();
                 let mut events = Vec::new();
                 let mut reordered = Vec::new();
                 let reads_departed_pt = reads_power_or_toughness(&frame.queue);
@@ -3347,6 +3400,15 @@ impl Game {
                     };
                     let entry = if *to == ZoneType::Battlefield {
                         ZoneEntry {
+                            // CR 702.49a: ninjutsu enters attacking the returned
+                            // creature's defender, if it is still attackable.
+                            attack_target: ninja_defender.filter(|&defender| {
+                                *attacking
+                                    && self.state.combat.is_some()
+                                    && self
+                                        .attack_targets(frame.controller)
+                                        .any(|target| target == defender)
+                            }),
                             tapped: *tapped,
                             face: if *transformed {
                                 EntryFace::Transformed
@@ -3386,16 +3448,20 @@ impl Game {
                             shuffle: *to == ZoneType::Library && library_end.is_none(),
                             library_end: *library_end,
                             reveal: *to == ZoneType::Hand && !unrevealed,
-                            attacking: (*attacking && *to == ZoneType::Battlefield)
-                                .then(|| match attacking_player {
-                                    None => Some(crate::flow::proposed_event::AttackingDestination::AnyDefender),
-                                    // An unresolved player means the arrival is
-                                    // not attacking (CR 506.3b).
-                                    Some(selector) => self
-                                        .selected_player(selector, frame)
-                                        .map(crate::flow::proposed_event::AttackingDestination::Player),
-                                })
-                                .flatten(),
+                            attacking: (*attacking
+                                && *to == ZoneType::Battlefield
+                                && ninja_defender.is_none())
+                            .then(|| match attacking_player {
+                                None => Some(
+                                    crate::flow::proposed_event::AttackingDestination::AnyDefender,
+                                ),
+                                // An unresolved player means the arrival is
+                                // not attacking (CR 506.3b).
+                                Some(selector) => self
+                                    .selected_player(selector, frame)
+                                    .map(crate::flow::proposed_event::AttackingDestination::Player),
+                            })
+                            .flatten(),
                         },
                         events,
                     ),
@@ -5923,6 +5989,16 @@ impl Game {
                         public: *public,
                     }
                 })
+            }
+            Effect::RollDie { sides } => {
+                let result = self.state.rng_mut().gen_range(1..=*sides);
+                self.emit(GameEvent::DieRolled {
+                    player: frame.controller,
+                    sides: *sides,
+                    result,
+                });
+                frame.die_result = i32::from(result);
+                None
             }
             Effect::FlipCoins { count } => {
                 frame.heads = self.flip_coins(frame.controller, *count);

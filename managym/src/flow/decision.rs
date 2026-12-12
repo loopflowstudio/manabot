@@ -463,6 +463,9 @@ pub struct EffectFrame {
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
+    /// The scope's latest die roll result (CR 706.2).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub die_result: i32,
     /// Whether the scope's latest `PutCounters` placed a counter on any
     /// permanent or player (`Condition::CountersPut`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -635,6 +638,7 @@ impl EffectFrame {
             selected_revealed: false,
             selected_library_top: false,
             heads: 0,
+            die_result: 0,
             counters_put: false,
             counters_put_on: Vec::new(),
             iterating_colors: false,
@@ -2731,6 +2735,12 @@ impl Game {
                                 .was_cast_with(crate::state::permission::PlayKeyword::Warp)
                             {
                                 self.schedule_warp_exile(entered, frame.controller);
+                            }
+                            if frame
+                                .spent
+                                .was_cast_with(crate::state::permission::PlayKeyword::Dash)
+                            {
+                                self.schedule_dash_return(entered, frame.controller);
                             }
                             // A keyword the spell gained from mana spent
                             // on it lasts the turn on the permanent.
@@ -5630,6 +5640,7 @@ impl Game {
         // (Drannith Magistrate).
         if offer.remaining == Some(0)
             || self.nonmana_priority_locked(player)
+            || self.casts_only_as_sorcery(player)
             || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
                 && self.casts_only_from_hand(player))
         {

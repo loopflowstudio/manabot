@@ -1298,6 +1298,12 @@ pub enum PresentationKind {
         player: PlayerId,
         count: u32,
     },
+    /// Cards a player milled (CR 701.17a), named as the graveyard objects
+    /// they became.
+    Milled {
+        player: PlayerId,
+        objects: Vec<ObjectRenderId>,
+    },
     /// Cards a player discarded (CR 701.9a), named as the graveyard objects
     /// they became.
     Discarded {

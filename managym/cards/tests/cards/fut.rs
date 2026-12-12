@@ -1038,3 +1038,80 @@ fn imprisoned_in_the_moon_on_a_magus_land_leaves_only_colorless() {
         ["{T}: Add {C}"]
     );
 }
+
+/// Venser's enter trigger returns a spell from the stack to its owner's hand.
+#[test]
+fn venser_bounces_a_spell_on_the_stack() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::{top_spell, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = response_priority_setup(&["Lightning Bolt", "Venser, Shaper Savant"]);
+    s.game_mut().skip_trivial = false;
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt = top_spell(&s).object;
+    cast(&mut s, "Venser, Shaper Savant");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+}
+
+/// Venser bounces a permanent to its owner's hand.
+#[test]
+fn venser_bounces_a_permanent() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Venser, Shaper Savant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_object = s.game().permanent_object(ogre).unwrap();
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, venser);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, ogre_object)),
+        Some(ZoneType::Hand)
+    );
+}
+
+/// CR 702.34a: a flashback spell returned to hand is exiled instead.
+#[test]
+fn venser_bouncing_a_flashback_spell_exiles_it() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{now, top_spell, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Venser, Shaper Savant", "Think Twice"]);
+    let twice = plant_in_graveyard(&mut s, 0, "Think Twice");
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2U");
+    let twice_now = now(&s, twice);
+    cast_card(&mut s, twice_now);
+    // Flashback payment asks which mana to spend.
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        crate::support::play::choose_mode(&mut s, 0);
+    }
+    let spell = top_spell(&s).object;
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, venser);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, twice)), Some(ZoneType::Exile));
+}

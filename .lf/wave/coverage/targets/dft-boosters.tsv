@@ -21,6 +21,7 @@ d8e1e9ba-708c-4f54-abc3-817004a2f2ac	1	Basri, Tomorrow's Champion
 64e29bfc-9313-4e8c-808c-bc27f6b018a6	1	Bloodfell Caves
 e97f9c2b-b41e-4f36-9245-77c0ac125647	1	Bloodghast
 45429b2c-be3b-4b2e-9bab-a059ccbda8cd	1	Blossoming Sands
+3984e5f6-8643-4104-aa9c-18d474e07801	1	Bone Miser
 48296cc0-0141-47c6-9ec8-ada6171fee6f	1	Boom Scholar
 cb3edb86-ddd5-461c-98b5-ffb4df437a39	1	Boommobile
 cec10abd-2a2d-4d89-9ecc-ea50c2ac1538	1	Boosted Sloop
@@ -41,8 +42,11 @@ b46bac37-5b45-4be5-93d0-76e48dbd9f74	1	Camera Launcher
 46c99d67-8307-4af0-afd0-377714806614	1	Captain Howler, Sea Scourge
 a9d60d80-bcef-45e0-8ded-d70bd3c2780f	1	Caradora, Heart of Alacria
 98a61659-9882-417c-9c16-16ebb26f9037	1	Carrion Cruiser
+7c520355-1ab8-4d6d-9a29-0f63d6b60024	1	Cavalier of Dawn
+f61680da-606e-4d16-b0a0-361aa5210901	1	Chandra's Ignition
 30bb01c1-9253-4251-80e7-fb8236b3d858	1	Chandra, Spark Hunter
 acac15c8-877d-49d4-9b42-90181c05a684	1	Chitin Gravestalker
+ec3d4466-547c-4e02-b1b5-a156ec4637e9	1	Chrome Mox
 a08580da-e5aa-424b-86bf-d4535f3480d1	1	Clamorous Ironclad
 c86bac69-96d6-4b9f-87e4-2d7faecaa112	1	Cloudspire Captain
 65d8b481-ebe9-4029-98a8-dd4693340bff	1	Cloudspire Coordinator
@@ -85,6 +89,7 @@ d4e4c8a5-e97b-4295-a403-d17834f73502	1	Foul Roads
 e7d4e952-d7b9-489d-a9a7-c61d08bf17cc	1	Fuel the Flames
 3c2f87eb-b0f4-4578-b143-6fba313a82ec	1	Full Throttle
 04dcda3b-3401-4523-8b97-b700a14feb36	1	Gallant Strike
+d211c03a-03cd-40c5-b7c8-ada352fd01a6	1	Galvanic Blast
 7c98626b-ba97-4d1e-9be7-291480ae8d22	1	Gas Guzzler
 3b601721-90ca-45d3-9a3a-19c719799bfa	1	Gastal Blockbuster
 26c09127-8225-4ba2-9f97-f5558b1c41b5	1	Gastal Raider
@@ -131,6 +136,7 @@ ecef9e3d-dce8-405f-bba3-14732444258f	1	Lightshield Parry
 17fae94e-558f-449a-b30c-e3c37a068b79	1	Lightwheel Enhancements
 f9dce026-2653-4793-b949-357b08a936ea	1	Locust Spray
 68c7e459-0932-4644-a3c0-9a1eae1db7a3	1	Loot, the Pathfinder
+7714af0e-41d9-4609-967f-27233b46055f	1	Lord of the Undead
 1139ee31-cb6e-4ae6-a08b-252c46b2db97	1	Lotusguard Disciple
 970f26d4-c916-444a-a2d2-4c1f5bb5556b	1	Loxodon Surveyor
 7e60a641-1f2d-45ff-b3f2-d389be938b22	1	Lumbering Worldwagon
@@ -161,6 +167,7 @@ a9e3e8b0-4276-419d-9326-be56af3c41be	1	Ooze Patrol
 b01649b8-b0b5-4cf6-aea7-291f3407859e	1	Oviya, Automech Artisan
 1acb289f-fb7f-4d83-aaef-4e7b9462c593	1	Pacesetter Paragon
 e02fff6b-9ee4-474f-97fc-d70d4bc8001b	1	Pactdoll Terror
+7e52e91b-70e6-4f26-a5d4-b8e33d1debbf	1	Pathbreaker Ibex
 22196948-9f30-4fcd-b43b-c7f81a0f4f36	1	Pedal to the Metal
 cff7499a-44b0-4a2a-b96c-ed2cafb1a90d	1	Perilous Snare
 49bfecc3-6258-454e-a8fd-fc49098a0898	1	Pit Automaton
@@ -212,6 +219,7 @@ d37f858e-03c8-4594-9b92-cd03699a1591	1	Scoured Barrens
 2343ebff-edf4-4132-ad9e-7800f8014072	1	Skycrash
 92d28545-4403-4c24-8547-efab4dde6a53	1	Skyseer's Chariot
 5da8b86a-a7be-4fb5-9a45-a47d5cb4b372	1	Skyserpent Seeker
+50b14338-9318-4327-a1dd-c0ef38903cc4	1	Skysovereign, Consul Flagship
 2f920bf2-6a49-47c2-be3c-9787c377673b	1	Skystreak Engineer
 5482ddb1-7f7d-492a-aa3d-67c037062cc3	1	Slick Imitator
 8f7479e6-b2bd-46b1-96ad-34deb43565c1	1	Spectacular Pileup
@@ -237,6 +245,7 @@ a202276b-1f1b-4277-95ee-26877a204f5e	1	Sunbillow Verge
 c9fb22b4-dc22-4291-91f2-89c07cee7569	1	The Speed Demon
 8aab9181-c306-471a-8061-9a7a7654dab5	1	Thopter Fabricator
 ec96cde2-f1e6-495c-94e2-3e8ae79e556c	1	Thornwood Falls
+cce9bbff-82dc-4b2f-addd-d6715588de20	1	Thoughtcast
 d9b6656d-d71f-4359-bf6f-b76089741e29	1	Thunderhead Gunner
 817464d8-1e2d-4e12-96f8-5c7ec9b3e681	1	Thundering Broodwagon
 899007b5-6a07-4491-9104-bb537106b07d	1	Thunderous Velocipede
@@ -261,6 +270,7 @@ fa123b21-518a-4f1d-9629-c44576d45f21	1	Veloheart Bike
 c6e0574c-3e2b-4c40-b17a-05bce3d49309	1	Wastewood Verge
 6c540822-4ceb-4ebf-b777-da172ada3f1b	1	Waxen Shapethief
 48a1d55e-0b71-4724-ab2a-6d2c87e86b5b	1	Webstrike Elite
+152b91c9-cc07-4ca8-944f-9bc2242a2283	1	Whir of Invention
 730d02c7-2f8a-47d3-99f0-e4ada7f6255c	1	Wickerfolk Indomitable
 36fbc8ba-bb4c-4e5e-9031-78c36e376851	1	Wild Roads
 c52eaa87-9251-4a47-83fd-04e582ade612	1	Willowrush Verge

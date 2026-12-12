@@ -221,3 +221,173 @@ fn thirst_for_knowledge_discards_one_artifact_or_two_cards_including_two_artifac
         .count();
     assert_eq!(gone, 2);
 }
+
+/// Imprint: Chrome Mox exiles a nonartifact, nonland card from hand, and `{T}`
+/// adds a color of the exiled card (CR 607.2a). A multicolor card offers each
+/// of its colors.
+#[test]
+fn chrome_mox_adds_a_color_of_the_imprinted_card() {
+    use crate::support::{
+        game::{
+            clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup,
+            force_new_card_in_hand,
+        },
+        inspect::{tapped, zone_of},
+        play::{select_card, settle, tap_for_mana},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Chrome Mox", "Gray Ogre", "Plains", "Serra Angel"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Chrome Mox");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Plains");
+    force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    let mox = enters_battlefield_with_triggers(&mut s, 0, "Chrome Mox");
+    for _ in 0..4 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let ogre = crate::support::inspect::find_owned_card_off_battlefield(&s, 0, "Gray Ogre");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, ogre)),
+        Some(ZoneType::Exile)
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, mox);
+    assert!(tapped(&s, mox));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &managym::state::mana::Mana::parse("R")
+    );
+}
+
+/// Declining the imprint leaves Chrome Mox with nothing to add, and it never
+/// adds `{C}` (rulings 2025-02-07).
+#[test]
+fn chrome_mox_without_an_imprint_adds_no_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        play::settle,
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_unfunded_setup(&["Chrome Mox", "Gray Ogre"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let mox = enters_battlefield_with_triggers(&mut s, 0, "Chrome Mox");
+    settle(&mut s);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::TapForMana { permanent, .. } | Action::ActivateAbility { permanent, .. } if *permanent == mox)));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// Chrome Mox on the battlefield imprinting `imprint`, with one spell of each
+/// color in hand; report which of `spells` the Mox alone can pay for.
+fn chrome_mox_pays_for(imprint: &str, spells: &[&str]) -> Vec<bool> {
+    use crate::support::{
+        game::{
+            clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup,
+            force_new_card_in_hand,
+        },
+        inspect::find_owned_card_off_battlefield,
+        play::{castable, select_card, settle},
+    };
+
+    let mut names = vec!["Chrome Mox", imprint];
+    names.extend_from_slice(spells);
+    let mut s = five_color_unfunded_setup(&names);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Chrome Mox");
+    force_new_card_in_hand(&mut s, 0, imprint);
+    for spell in spells {
+        force_new_card_in_hand(&mut s, 0, spell);
+    }
+    enters_battlefield_with_triggers(&mut s, 0, "Chrome Mox");
+    for _ in 0..4 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let card = find_owned_card_off_battlefield(&s, 0, imprint);
+    select_card(&mut s, card);
+    settle(&mut s);
+    spells
+        .iter()
+        .map(|spell| {
+            let id = find_owned_card_off_battlefield(&s, 0, spell);
+            castable(&mut s, id)
+        })
+        .collect()
+}
+
+/// A multicolored imprint lets the Mox pay for either of its colors, one color
+/// per activation, and no other (ruling 2025-02-07).
+#[test]
+fn chrome_mox_multicolor_imprint_pays_for_each_of_its_colors() {
+    let spells = ["Lightning Bolt", "Savannah Lions", "Giant Growth"];
+    assert_eq!(
+        chrome_mox_pays_for("Swiftblade Vindicator", &spells),
+        [true, true, false]
+    );
+}
+
+/// A colorless imprint gives the Mox no color to add, and it never adds {C}
+/// to pay even a generic cost (ruling 2025-02-07).
+#[test]
+fn chrome_mox_colorless_imprint_never_adds_colorless_mana() {
+    let spells = ["Lightning Bolt", "Sol Ring"];
+    assert_eq!(
+        chrome_mox_pays_for("Changeling Wayfinder", &spells),
+        [false, false]
+    );
+}
+
+/// Affinity for artifacts reduces only generic mana: {U} always remains.
+#[test]
+fn thoughtcast_costs_one_less_per_artifact_but_never_less_than_blue() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable_with_pool,
+    };
+
+    for (artifacts, pool, castable) in [
+        (0, "3U", false),
+        (0, "4U", true),
+        (2, "1U", false),
+        (2, "2U", true),
+        (4, "U", true),
+        (6, "U", true),
+        (6, "", false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Thoughtcast", "Sol Ring"]);
+        for _ in 0..artifacts {
+            let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+            s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Thoughtcast");
+        assert_eq!(
+            castable_with_pool(&mut s, pool, card),
+            castable,
+            "{artifacts} artifacts, pool {pool:?}"
+        );
+    }
+}

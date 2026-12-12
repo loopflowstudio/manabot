@@ -280,6 +280,9 @@ pub enum PlayKeyword {
     Warp,
     /// Evoke (CR 702.74a): the spell was cast for its evoke cost.
     Evoke,
+    /// Dash (CR 702.109a): the spell was cast for its dash cost, so a
+    /// creature has haste and returns to its owner's hand at the next end step.
+    Dash,
     /// Harmonize (CR 702.180a): cast from the graveyard, optionally tapping a
     /// creature to reduce the generic cost by its power.
     Harmonize,
@@ -292,7 +295,7 @@ pub enum PlayKeyword {
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -303,6 +306,7 @@ impl PlayKeyword {
         Self::Escape,
         Self::Warp,
         Self::Evoke,
+        Self::Dash,
         Self::Harmonize,
         Self::BeamMeUp,
         Self::Suspend,

@@ -345,6 +345,11 @@ export function tell(
       const cards = kind.count === 1 ? 'a card' : `${kind.count} cards`;
       return [txt(`${who} couldn't mill ${cards} · not enough cards in library`)];
     }
+    case 'milled': {
+      const who = subjectName(kind.player, players);
+      const cards = joinSegments(kind.objects.map(id => obj(id, 'a card')));
+      return [txt(`${who} milled `), ...cards];
+    }
     case 'discarded': {
       const who = subjectName(kind.player, players);
       const cards = joinSegments(kind.objects.map(id => obj(id, 'a card')));

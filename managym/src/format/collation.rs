@@ -432,7 +432,9 @@ mod tests {
                 .pack_size()
         };
         assert_eq!((size("vow", false), size("vow", true)), (15, 14));
-        for set in ["fdn", "fin", "fra", "hob", "msh", "spm", "tla", "tmt"] {
+        for set in [
+            "dft", "fdn", "fin", "fra", "hob", "msh", "spm", "tla", "tmt",
+        ] {
             assert_eq!(size(set, true), 14, "{set}");
         }
     }
@@ -533,7 +535,10 @@ mod tests {
     fn sets_lists_only_sets_that_open() {
         assert_eq!(
             BoosterCollation::sets(),
-            ["ecl", "eoe", "fdn", "fra", "hob", "msh", "sos", "tdm", "tla", "tmt", "vow"]
+            [
+                "dft", "ecl", "eoe", "fdn", "fin", "fra", "hob", "msh", "sos", "tdm", "tla", "tmt",
+                "vow"
+            ]
         );
     }
 
@@ -548,12 +553,12 @@ mod tests {
                 .iter()
                 .all(|(name, n)| pool.cards()[name.as_str()] == *n));
         }
-        assert_eq!(pack_names("fin", true, 1, 2).unwrap().len(), 2);
+        assert_eq!(pack_names("msh", true, 1, 2).unwrap().len(), 2);
     }
 
     #[test]
     fn incomplete_and_unknown_sets_are_rejected() {
-        let error = BoosterCollation::of_set("fin", true)
+        let error = BoosterCollation::of_set("msh", true)
             .unwrap_err()
             .to_string();
         assert!(error.contains("without a definition"), "{error}");

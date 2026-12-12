@@ -137,6 +137,8 @@ pub enum CounterKind {
     Tower,
     /// No rules meaning of its own; Peace in Our Time counts and wins on it.
     Peace,
+    /// No rules meaning of its own; Strixhaven Stadium counts it.
+    Point,
     /// No rules meaning of its own; Dauthi Voidwalker puts it on the cards it
     /// exiles and plays one that has it.
     Void,
@@ -204,6 +206,7 @@ impl CounterKind {
             CounterKind::Promotion => "promotion",
             CounterKind::Tower => "tower",
             CounterKind::Peace => "peace",
+            CounterKind::Point => "point",
             CounterKind::Void => "void",
         }
     }
@@ -302,6 +305,7 @@ impl CounterKind {
         CounterKind::Promotion,
         CounterKind::Tower,
         CounterKind::Peace,
+        CounterKind::Point,
         CounterKind::Void,
     ];
 }

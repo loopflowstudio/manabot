@@ -557,3 +557,89 @@ fn rhythm_of_the_wild_protected_creature_spell_can_still_be_targeted_by_a_counte
     assert_eq!(hand(&s, 0).len(), cards + 1, "Fight Crime still draws");
     permanent_named(&s, "Gray Ogre");
 }
+
+/// Light Up the Stage exiles two cards and lets you play them.
+#[test]
+fn light_up_the_stage_exiles_the_top_two_cards_and_grants_play() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{can_play_land, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Light Up the Stage", "Forest"]);
+    let top = pin_library_top(&mut s, 0, &["Forest", "Forest"]);
+    cast(&mut s, "Light Up the Stage");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+    assert!(can_play_land(&s, top[0]));
+}
+
+/// Spectacle (CR 702.137a): Light Up the Stage costs {R} once an opponent
+/// lost life this turn, and not before.
+#[test]
+fn light_up_the_stage_spectacle_needs_an_opponent_to_have_lost_life() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&["Light Up the Stage", "Lightning Bolt"]);
+    let light = force_new_card_in_hand(&mut s, 0, "Light Up the Stage");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    assert!(
+        !castable(&mut s, light),
+        "{{R}} alone is not enough before the Bolt"
+    );
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    s.set_player_mana_pool(0, "R");
+    assert!(
+        castable(&mut s, light),
+        "spectacle {{R}} after the opponent lost life"
+    );
+}
+
+/// CR 601.2f: the total cost starts from the spectacle cost, then adds cost
+/// increases (Thalia taxes noncreature spells {1}). Spectacle also leaves the
+/// timing alone: Light Up the Stage is a sorcery even once an opponent lost life.
+#[test]
+fn light_up_the_stage_spectacle_total_cost_and_timing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, castable_with_pool, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&[
+        "Light Up the Stage",
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let light = force_new_card_in_hand(&mut s, 0, "Light Up the Stage");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert!(
+        !castable_with_pool(&mut s, "R", light),
+        "spectacle {{R}} plus Thalia's {{1}} is {{1}}{{R}}"
+    );
+    assert!(castable_with_pool(&mut s, "1R", light));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "1R");
+    assert!(
+        !castable(&mut s, light),
+        "a sorcery stays sorcery-speed with spectacle"
+    );
+}

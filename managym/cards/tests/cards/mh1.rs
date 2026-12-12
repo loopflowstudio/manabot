@@ -961,3 +961,196 @@ fn force_of_vigor_pitches_a_green_card_on_the_opponents_turn() {
         .battlefield_permanents_named(1, "Privileged Position")
         .is_empty());
 }
+
+/// Ranger-Captain tutors a creature with mana value 1 or less; sacrificing it
+/// stops opponents casting noncreature spells this turn.
+#[test]
+fn ranger_captain_tutors_a_cheap_creature_and_sacrifice_locks_noncreature_spells() {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        inspect::{offered_cards, zone_of},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Ranger-Captain of Eos",
+        "Delver of Secrets",
+        "Lightning Bolt",
+    ]);
+    let captain = put_onto_battlefield(&mut s, 0, "Ranger-Captain of Eos");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let offered = offered_cards(&s);
+    assert!(offered
+        .iter()
+        .all(|c| s.game().state[*c].name == "Delver of Secrets"));
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand));
+    crate::support::play::activate_first(&mut s, captain);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .all(|p| s.game().state[p.object].name != "Ranger-Captain of Eos"));
+}
+
+/// Urza creates a Construct that is +1/+1 per artifact (itself included), and
+/// tapping an untapped artifact makes {U}.
+#[test]
+fn urza_makes_a_construct_and_taps_artifacts_for_blue() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, settle};
+    let mut s = five_color_setup(&["Urza, Lord High Artificer", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let urza = force_new_card_in_hand(&mut s, 0, "Urza, Lord High Artificer");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, urza);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Construct Token");
+    assert_eq!(tokens.len(), 1);
+    // Sol Ring and the Construct itself are artifacts.
+    let c = s.game().characteristics(tokens[0]);
+    assert_eq!((c.power, c.toughness), (2, 2));
+}
+
+/// Urza's `{5}` ability exiles the top card of the library and lets you play
+/// it this turn without paying its mana cost.
+#[test]
+fn urza_five_exiles_the_top_card_and_plays_it_free() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::can_play_land;
+    use crate::support::play::{activate_first, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Urza, Lord High Artificer", "Forest"]);
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    clear_summoning_sickness(&mut s, urza);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "5");
+    activate_first(&mut s, urza);
+    settle(&mut s);
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0))
+        .to_vec();
+    assert_eq!(exiled.len(), 1, "the shuffled library's top card is exiled");
+    let card = exiled[0];
+    assert!(
+        s.game().state[card].types.is_land() == can_play_land(&s, card),
+        "a land may be played from exile; a spell is cast instead"
+    );
+}
+
+/// Urza's mana ability taps an artifact as a cost without {T}, so an artifact
+/// creature that arrived this turn can pay for a {U} spell.
+#[test]
+fn urza_taps_a_summoning_sick_artifact_creature_for_blue() {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, tap_for_mana};
+    let mut s = five_color_unfunded_setup(&["Urza, Lord High Artificer", "Opt", "Juggernaut"]);
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    let bird = s.force_permanent_on_battlefield(0, "Juggernaut");
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    assert!(
+        s.game().state.permanents[bird]
+            .as_ref()
+            .unwrap()
+            .without_continuous_control,
+        "Juggernaut has not been controlled since the turn began"
+    );
+    cast_card(&mut s, opt);
+    tap_for_mana(&mut s, urza);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            managym::agent::action::Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    let bird_object = s.game().state.permanents[bird].as_ref().unwrap().object;
+    assert!(
+        offered.contains(&bird_object),
+        "the arrived Juggernaut is offered as the artifact to tap"
+    );
+    crate::support::play::select_card(&mut s, bird_object);
+    assert!(s.game().state.permanents[bird].as_ref().unwrap().tapped);
+}
+
+/// Urza's `{5}` grant keeps the normal timing rules (a land still needs a land
+/// drop) and the card stays in exile once the turn ends unplayed.
+#[test]
+fn urza_five_grant_keeps_timing_and_leaves_an_unplayed_card_in_exile() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::{can_play_land, zone_of};
+    use crate::support::play::{activate_first, play_land, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Urza, Lord High Artificer", "Forest"]);
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    clear_summoning_sickness(&mut s, urza);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    play_land(&mut s, "Forest");
+    s.set_player_mana_pool(0, "5");
+    activate_first(&mut s, urza);
+    settle(&mut s);
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0))
+        .to_vec();
+    assert_eq!(exiled.len(), 1);
+    let card = exiled[0];
+    assert!(
+        s.game().state[card].types.is_land(),
+        "the deck is all Forests"
+    );
+    assert!(
+        !can_play_land(&s, card),
+        "the land drop is already used; the grant does not add one"
+    );
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!can_play_land(&s, card), "the grant lasted only this turn");
+}
+
+/// 2019-06-14: opponents may cast spells in response to Ranger-Captain's
+/// sacrifice ability, and are locked out once it has resolved.
+#[test]
+fn ranger_captain_sacrifice_lets_opponents_respond_before_the_lock_applies() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, put_onto_battlefield},
+        play::{activate_first, castable, settle},
+    };
+    let mut s = five_color_setup(&[
+        "Ranger-Captain of Eos",
+        "Lightning Bolt",
+        "Delver of Secrets",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let captain = put_onto_battlefield(&mut s, 0, "Ranger-Captain of Eos");
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    activate_first(&mut s, captain);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "R");
+    assert!(
+        castable(&mut s, bolt),
+        "the opponent holds priority with the ability on the stack and may respond"
+    );
+    s.pass_priority();
+    settle(&mut s);
+    s.set_player_mana_pool(1, "R");
+    assert!(
+        !castable(&mut s, bolt),
+        "after resolution noncreature spells are locked out"
+    );
+}

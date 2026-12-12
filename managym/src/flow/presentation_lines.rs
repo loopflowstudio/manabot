@@ -540,6 +540,7 @@ impl Game {
             Proliferated { .. } => return vec![],
             FacedDilemma { .. } => return vec![],
             CoinFlipped { .. } => return vec![],
+            DieRolled { .. } => return vec![],
             Connived { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
@@ -594,7 +595,9 @@ impl Game {
                         && self.presentation.as_ref().and_then(|sink| sink.land_play)
                             == Some(*departed);
                     let discarded = (*from, *to) == (ZoneType::Hand, ZoneType::Graveyard);
-                    if !played && !discarded {
+                    let milled = (*from, *to) == (ZoneType::Library, ZoneType::Graveyard)
+                        && self.presentation.as_ref().is_some_and(|sink| sink.milling);
+                    if !played && !discarded && !milled {
                         return vec![];
                     }
                     let Some(object) = self.named_object(*object_id, viewer, &mut labels) else {
@@ -603,6 +606,11 @@ impl Game {
                     if played {
                         Kind::LandPlayed {
                             object,
+                            player: seat(*controller),
+                        }
+                    } else if milled {
+                        Kind::Milled {
+                            objects: vec![object],
                             player: seat(*controller),
                         }
                     } else {

@@ -3022,7 +3022,10 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
     let doubler_obj = card_of(&doubled, doubler);
     doubled.game_mut().state[doubler_obj]
         .replacement_effects
-        .push(ReplacementEffect::MultiplyTokens { multiplier: 2 });
+        .push(ReplacementEffect::MultiplyTokens {
+            controlled_by: managym::state::ability::Actor::You,
+            multiplier: 2,
+        });
     doubled.game_mut().state.permanents[aug]
         .as_mut()
         .unwrap()

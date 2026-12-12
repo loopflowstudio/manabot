@@ -25,7 +25,7 @@ from manabot.recipes.tla_trophy_pools import (
 )
 import managym
 
-Population = Literal["FDN", "VOW", "FRA", "TLA", "FIN", "TMT", "MSH", "HOB", "SPM"]
+Population = Literal["FDN", "VOW", "FRA", "TLA", "FIN", "DFT", "TMT", "MSH", "HOB", "SPM"]
 POPULATIONS: tuple[Population, ...] = get_args(Population)
 
 

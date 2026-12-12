@@ -1438,8 +1438,22 @@ impl Game {
                 // A wholly optional once-per-turn ability stops triggering
                 // after its option is taken. Unlike "triggers only once,"
                 // matching the event does not itself spend the use.
-                let once_on_use = matches!(program, Program::Effects(effects)
-                    if matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]));
+                // A target clause around the option (Carpet of Flowers) keeps the
+                // limit: no target is chosen for a trigger that cannot happen.
+                // The option may sit under a target clause and an `If` that
+                // keeps a zero-sized use from being offered.
+                fn is_once_on_use(effects: &[Effect]) -> bool {
+                    match effects {
+                        [Effect::MayOnceEachTurn { .. }] => true,
+                        [Effect::TargetClause { effects, .. }] => is_once_on_use(effects),
+                        [Effect::If {
+                            then, otherwise, ..
+                        }] => otherwise.is_empty() && is_once_on_use(then),
+                        _ => false,
+                    }
+                }
+                let once_on_use =
+                    matches!(program, Program::Effects(effects) if is_once_on_use(effects));
                 if (once || once_on_use) && self.once_each_turn_spent(key) {
                     continue;
                 }
@@ -1831,6 +1845,16 @@ impl Game {
                                 .iter()
                                 .filter(|&&other| destination(other) == target)
                                 .count()
+                                >= usize::from(n)
+                        }
+                        AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
+                            let defending = |id| match destination(id) {
+                                AttackTarget::Player(p) => p == source_controller,
+                                AttackTarget::Permanent(object) => {
+                                    self.source_controller(object) == Some(source_controller)
+                                }
+                            };
+                            attackers.iter().filter(|&&other| defending(other)).count()
                                 >= usize::from(n)
                         }
                         AttackSize::WithGreaterPower => training_attackers

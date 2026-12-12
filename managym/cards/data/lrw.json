@@ -82,6 +82,50 @@
     "text_box": "Changeling (This card is every creature type.)\nExile target creature. Its controller creates a 1/1 colorless Shapeshifter creature token with changeling."
   },
   {
+    "key": "lrw.cryptic_command",
+    "scryfall_id": "829e3d6e-5d7c-4cc4-a7a6-7cbf5a7442ba",
+    "name": "Cryptic Command",
+    "mana_cost": "{1}{U}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ],
+          [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ],
+          [{"effect": "DrawCards", "count": 1}]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Counter target spell.\n• Return target permanent to its owner's hand.\n• Tap all creatures your opponents control.\n• Draw a card."
+  },
+  {
     "key": "lrw.dolmen_gate",
     "scryfall_id": "fdcbf10e-32f2-41c5-a7a2-5f24662892d2",
     "name": "Dolmen Gate",

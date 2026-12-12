@@ -9308,16 +9308,40 @@ fn cruel_witness_surveils_on_noncreature_spells() {
 
 #[test]
 fn cruel_witness_can_leave_the_surveilled_card_on_top() {
-    let mut s = five_color_setup(&["Cruel Witness", "Lightning Bolt"]);
-    s.force_permanent_on_battlefield(0, "Cruel Witness");
-    let top = pin_top(&mut s, &["Forest", "Island"]);
-    cast(&mut s, "Lightning Bolt");
-    target_opponent(&mut s);
-    resolve_top(&mut s);
-    assert!(offered_cards(&s).contains(&top[0]));
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    settle(&mut s);
-    assert_eq!(library_top(&s, 0), top[0]);
+    use managym::experience::LookAction;
+
+    for put_in_graveyard in [false, true] {
+        let mut s = five_color_setup(&["Cruel Witness", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Cruel Witness");
+        let top = pin_top(&mut s, &["Forest", "Island"]);
+        s.game_mut().enable_presentation();
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        resolve_top(&mut s);
+        assert!(offered_cards(&s).contains(&top[0]));
+        if put_in_graveyard {
+            select_card(&mut s, top[0]);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        if put_in_graveyard {
+            assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Graveyard));
+            assert_eq!(library_top(&s, 0), top[1]);
+        } else {
+            assert_eq!(library_top(&s, 0), top[0]);
+        }
+        let facts = s.game().presentation_facts(PlayerId(0));
+        let lines = || facts.iter().flat_map(|fact| &fact.lines);
+        assert!(lines().any(|line| matches!(
+            line.kind,
+            PresentationKind::Looked {
+                action: LookAction::Surveil,
+                ..
+            }
+        )));
+        assert!(!lines().any(|line| matches!(line.kind, PresentationKind::Milled { .. })));
+    }
 }
 
 #[test]
@@ -14117,19 +14141,126 @@ fn crawling_infestation_does_not_see_creatures_destroyed_with_it() {
 /// creature cards makes an Insect.
 #[test]
 fn crawling_infestation_may_mill_two_at_upkeep() {
-    for mill in [true, false] {
-        let mut s = five_color_setup(&["Crawling Infestation", "Gray Ogre", "Hill Giant"]);
+    use managym::experience::PlayerId as Seat;
+
+    for (mill, redirected) in [(true, false), (false, false), (true, true)] {
+        let mut s = five_color_setup(&[
+            "Crawling Infestation",
+            "Gray Ogre",
+            "Hill Giant",
+            "Dryad Militant",
+            "Lightning Bolt",
+        ]);
         s.force_permanent_on_battlefield(0, "Crawling Infestation");
+        if redirected {
+            s.force_permanent_on_battlefield(0, "Dryad Militant");
+        }
         s.advance_to_active_step(1, StepKind::Main);
-        let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        let cards = if redirected {
+            ["Lightning Bolt", "Lightning Bolt"]
+        } else {
+            ["Gray Ogre", "Hill Giant"]
+        };
+        let top = pin_top(&mut s, &cards);
         s.advance_to_active_step(0, StepKind::Upkeep);
+        s.game_mut().enable_presentation();
         pass_until(&mut s, ActionSpaceKind::Modal);
         choose_mode(&mut s, if mill { 0 } else { 1 });
         settle(&mut s);
-        let zone = zone_of(&s, now(&s, top[1]));
-        assert_eq!(zone == Some(ZoneType::Graveyard), mill);
-        assert_eq!(tokens_named(&s, 0, "Insect Token"), usize::from(mill));
+
+        let expected_zone = if redirected {
+            ZoneType::Exile
+        } else if mill {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Library
+        };
+        let successful = mill && !redirected;
+        assert_eq!(zone_of(&s, now(&s, top[1])), Some(expected_zone));
+        assert_eq!(tokens_named(&s, 0, "Insect Token"), usize::from(successful));
+
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let facts = s.game().presentation_facts(viewer);
+            let milled: Vec<_> = facts
+                .iter()
+                .flat_map(|fact| fact.lines.iter().map(move |line| (fact, line)))
+                .filter_map(|(fact, line)| match &line.kind {
+                    PresentationKind::Milled {
+                        player: Seat(0),
+                        objects,
+                    } => {
+                        let [object] = objects.as_slice() else {
+                            panic!("expected a fact for one card");
+                        };
+                        let key = format!("{}:{}", object.entity, object.incarnation);
+                        assert!(line.labels.object_keys.contains_key(&key));
+                        assert!(facts.iter().any(|parent| {
+                            Some(parent.id) == fact.cause
+                                && parent.lines.iter().any(|line| {
+                                    matches!(line.kind, PresentationKind::AbilityResolved { .. })
+                                })
+                        }));
+                        Some((fact.id, line.labels.objects[&key].as_str()))
+                    }
+                    PresentationKind::Milled { .. } => {
+                        panic!("mill attributed to the wrong player")
+                    }
+                    _ => None,
+                })
+                .collect();
+            if successful {
+                assert_eq!(
+                    milled.iter().map(|(_, name)| *name).collect::<Vec<_>>(),
+                    cards
+                );
+                assert!(facts.iter().any(|fact| {
+                    milled.iter().any(|(id, _)| fact.cause == Some(*id))
+                        && fact
+                            .lines
+                            .iter()
+                            .any(|line| matches!(line.kind, PresentationKind::Triggered { .. }))
+                }));
+            } else {
+                assert!(milled.is_empty());
+            }
+            let exiled = facts
+                .iter()
+                .flat_map(|fact| &fact.lines)
+                .filter(|line| matches!(line.kind, PresentationKind::Exiled { .. }))
+                .count();
+            assert_eq!(exiled, if redirected { 2 } else { 0 });
+        }
     }
+}
+
+#[test]
+fn crawling_infestation_tells_a_shuffled_replacement_and_the_card_actually_milled() {
+    let mut s = five_color_setup(&["Crawling Infestation", "Progenitus", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Crawling Infestation");
+    s.advance_to_active_step(1, StepKind::Main);
+    let top = pin_top(&mut s, &["Progenitus", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().enable_presentation();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Graveyard));
+
+    let facts = s.game().presentation_facts(PlayerId(1));
+    let lines = || facts.iter().flat_map(|fact| &fact.lines);
+    let milled: Vec<_> = lines()
+        .filter_map(|line| match line.kind {
+            PresentationKind::Milled { .. } => Some(&line.labels.objects),
+            _ => None,
+        })
+        .flat_map(|objects| objects.values().map(String::as_str))
+        .collect();
+    assert_eq!(milled, ["Gray Ogre"]);
+    assert!(lines().any(|line| matches!(
+        &line.kind,
+        PresentationKind::Revealed { cards, .. } if cards == &["Progenitus"]
+    )));
 }
 
 /// Dawnhart Disciple grows when another Human enters under its
@@ -14733,7 +14864,7 @@ fn undying_malice_returns_the_owners_card_tapped_with_a_counter_once() {
 /// CR 701.17b: "you may mill two" isn't offered with fewer than two cards.
 #[test]
 fn crawling_infestation_offers_no_mill_from_a_short_library() {
-    use managym::experience::{PlayerId as Seat, PresentationKind};
+    use managym::experience::PlayerId as Seat;
 
     for library in [0, 1, 2] {
         let mut s = five_color_setup(&["Crawling Infestation"]);
@@ -14745,6 +14876,10 @@ fn crawling_infestation_offers_no_mill_from_a_short_library() {
         resolve_top(&mut s);
         for viewer in [PlayerId(0), PlayerId(1)] {
             let facts = s.game().presentation_facts(viewer);
+            assert!(!facts
+                .iter()
+                .flat_map(|fact| &fact.lines)
+                .any(|line| { matches!(line.kind, PresentationKind::Milled { .. }) }));
             let skipped: Vec<_> = facts
                 .iter()
                 .filter(|fact| {

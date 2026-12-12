@@ -1,5 +1,33 @@
 [
   {
+    "key": "war.bolass_citadel",
+    "scryfall_id": "d2124603-d20e-40eb-97f0-a66323397ac2",
+    "name": "Bolas's Citadel",
+    "mana_cost": "{3}{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "count": 10, "predicate": {"none_of": [{"card_type": "Land"}]}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 10}]
+      }
+    ],
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"play_lands": true, "cost": "PayLifeManaValue"}
+      }
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may play lands and cast spells from the top of your library. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.\n{T}, Sacrifice ten nonland permanents: Each opponent loses 10 life."
+  },
+  {
     "key": "war.bolt_bend",
     "scryfall_id": "39b35408-3728-4e1b-9f58-b0775df914d6",
     "name": "Bolt Bend",

@@ -25,7 +25,7 @@
             }
           },
           "program": [
-            {"effect": "CreateToken", "token": "token.construct_artifact_count", "count": 1}
+            {"effect": "CreateToken", "token": "token.construct_0_0_artifacts", "count": 1}
           ]
         }
       }

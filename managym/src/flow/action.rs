@@ -451,6 +451,9 @@ impl Game {
                         AlternativeCost::Evoke(cost) => {
                             format!("Evoke {}", cost_description(cost))
                         }
+                        AlternativeCost::Dash(cost) => {
+                            format!("Dash {}", cost_description(cost))
+                        }
                         AlternativeCost::Sneak(cost) => format!(
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)

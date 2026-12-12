@@ -423,6 +423,7 @@ impl Game {
             self.queue_suspend_upkeep();
         }
         match step {
+            StepKind::Untap => self.begin_untap_step(active),
             StepKind::BeginningOfCombat => {
                 // CR 507.1 — Beginning of combat creates/refreshes combat state.
                 self.state.combat = Some(Box::default());
@@ -443,6 +444,21 @@ impl Game {
             }
             _ => {}
         }
+    }
+
+    fn begin_untap_step(&mut self, active: PlayerId) {
+        // "Until your next turn" ends as the turn begins. Reconcile daybound
+        // and nightbound permanents as they phase in (CR 502.1), then process
+        // their transform events before the day/night check can turn them
+        // back (CR 502.2, 603.2).
+        self.end_until_your_next_turn_effects(active);
+        self.refresh_control();
+        self.presentation_cut();
+        self.phase_in(active);
+        self.sync_day_night();
+        self.process_game_events();
+        self.check_day_night_at_untap();
+        self.mark_permanents_not_summoning_sick(active);
     }
 
     fn on_step_end(&mut self, step: StepKind) {
@@ -493,13 +509,6 @@ impl Game {
     ) -> Option<ActionSpace> {
         match step {
             StepKind::Untap => {
-                // CR 502.2 — Active player untaps permanents they control.
-                // "Until your next turn" ends as the turn begins, and their
-                // phased-out permanents phase in first (CR 502.1), before
-                // the day/night check (CR 502.2). A daybound or nightbound
-                // permanent phasing in is reconciled before that check, and
-                // its turning over is matched against the face it turned to
-                // before the check can turn it back (CR 603.2).
                 let active = self.active_player();
                 // CR 502.3 — Each choice not to untap comes before the
                 // permanents untap, one question at a time: either answer
@@ -507,14 +516,6 @@ impl Game {
                 if let Some(space) = self.ask_next_may_not_untap(active) {
                     return Some(space);
                 }
-                self.end_until_your_next_turn_effects(active);
-                self.refresh_control();
-                self.presentation_cut();
-                self.phase_in(active);
-                self.sync_day_night();
-                self.process_game_events();
-                self.check_day_night_at_untap();
-                self.mark_permanents_not_summoning_sick(active);
                 self.untap_all_permanents(active);
                 self.end_controllers_next_untap_step(active);
                 self.untap_during_other_untap_steps(active);

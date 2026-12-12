@@ -1,9 +1,9 @@
 //! Theros card behavior, including all four categories of "any target".
 
 use crate::support::{
-    game::{five_color_setup, set_counters, until_end_of_turn},
+    game::{five_color_setup, set_counters, until_end_of_turn, Scenario},
     inspect::{assert_choice_contract, card_of, counters_of, offered_targets, zone_of},
-    play::{cast, settle},
+    play::{activate, cast, settle},
 };
 use managym::flow::turn::StepKind;
 use managym::state::{
@@ -409,4 +409,181 @@ fn ordeal_of_nylea_searches_when_sacrificed_to_gaius() {
     select_card(&mut s, land);
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+}
+
+fn purphoros_is_creature(s: &Scenario, id: PermanentId) -> bool {
+    s.game().characteristics(id).is_creature()
+}
+
+#[test]
+fn purphoros_is_a_creature_only_at_five_devotion_to_red() {
+    let mut s = five_color_setup(&[
+        "Purphoros, God of the Forge",
+        "Redcap Gutter-Dweller",
+        "Strongbox Raider",
+    ]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    // CR 700.5: Purphoros' own {R} counts once; devotion 1 < 5.
+    assert!(!purphoros_is_creature(&s, god));
+    assert!(s
+        .game()
+        .characteristics(god)
+        .types
+        .types
+        .contains(&CardType::Enchantment));
+    // {2}{R}{R} twice more makes devotion 1 + 2 + 2 = 5 (CR 613.1d).
+    s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    assert!(!purphoros_is_creature(&s, god));
+    s.force_permanent_on_battlefield(0, "Strongbox Raider");
+    assert!(purphoros_is_creature(&s, god));
+    assert_eq!(s.game().characteristics(god).pt(), (6, 5));
+}
+
+#[test]
+fn purphoros_deals_two_to_each_opponent_for_each_other_creature_entering() {
+    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Wall of Stone"]);
+    s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    cast(&mut s, "Wall of Stone");
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.life(0), 20);
+}
+
+#[test]
+fn purphoros_pump_gives_creatures_you_control_plus_one_power() {
+    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Redcap Gutter-Dweller"]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    let other = s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    let before = s.game().characteristics(other).pt();
+    activate(&mut s, god, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(other).pt(),
+        (before.0 + 1, before.1)
+    );
+}
+
+/// 700.5 / 2013-09-15: the God is a creature card in every zone but the
+/// battlefield, whatever the devotion.
+#[test]
+fn purphoros_is_a_creature_card_in_hand_and_graveyard() {
+    use crate::support::game::{force_new_card_in_hand, move_card};
+    let mut s = five_color_setup(&["Purphoros, God of the Forge"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Purphoros, God of the Forge");
+    let is_creature = |s: &Scenario, id: managym::state::game_object::ObjectId| {
+        s.game().state[id].types.types.contains(&CardType::Creature)
+    };
+    assert!(is_creature(&s, card));
+    let card = move_card(&mut s, card, ZoneType::Graveyard);
+    assert!(is_creature(&s, card));
+}
+
+#[test]
+fn purphoros_leaves_combat_when_devotion_drops_below_five() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        play::attack_with,
+    };
+    let mut s = five_color_setup(&[
+        "Purphoros, God of the Forge",
+        "Redcap Gutter-Dweller",
+        "Strongbox Raider",
+    ]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    let raider = s.force_permanent_on_battlefield(0, "Strongbox Raider");
+    clear_summoning_sickness(&mut s, god);
+    assert!(purphoros_is_creature(&s, god));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, god);
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attackers()
+        .any(|a| a == god));
+    // CR 506.4: it stops being a creature, so it is removed from combat.
+    let raider_card = card_of(&s, raider);
+    move_card(&mut s, raider_card, ZoneType::Graveyard);
+    s.pass_priority();
+    assert!(!purphoros_is_creature(&s, god));
+    let combat = s.game().state.combat.as_ref();
+    assert!(combat.is_none_or(|c| !c.attackers().any(|a| a == god)));
+    assert!(!s.game().state.permanents[god].as_ref().unwrap().attacking);
+}
+
+/// 2020-01-24: counters put on a God stay on it while it is not a creature.
+#[test]
+fn purphoros_keeps_counters_while_it_is_not_a_creature() {
+    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Redcap Gutter-Dweller"]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    set_counters(&mut s, god, CounterKind::PlusOnePlusOne, 2);
+    assert!(!purphoros_is_creature(&s, god));
+    assert_eq!(counters_of(&s, god, CounterKind::PlusOnePlusOne), 2);
+    s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    assert!(purphoros_is_creature(&s, god));
+    assert_eq!(s.game().characteristics(god).pt(), (8, 7));
+}
+
+/// 2020-01-24: losing all abilities does not stop the God ceasing to be a
+/// creature below five devotion.
+#[test]
+fn purphoros_without_abilities_still_stops_being_a_creature() {
+    let mut s = five_color_setup(&["Purphoros, God of the Forge"]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    until_end_of_turn(&mut s, god, Modification::LoseAllAbilities);
+    assert!(!purphoros_is_creature(&s, god));
+}
+
+/// 2020-01-24: devotion, counting the entering God's own {R}, decides whether
+/// it entered as a creature for "whenever another creature enters" triggers.
+#[test]
+fn purphoros_entering_as_a_creature_triggers_another_purphoros() {
+    for (extra, damage) in [(Some("Monastery Swiftspear"), 2), (None, 0)] {
+        let mut s = five_color_setup(&[
+            "Purphoros, God of the Forge",
+            "Wall of Stone",
+            "Monastery Swiftspear",
+        ]);
+        s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+        s.force_permanent_on_battlefield(0, "Wall of Stone");
+        if let Some(extra) = extra {
+            s.force_permanent_on_battlefield(0, extra);
+        }
+        // Devotion before the second God enters is 3 or 4; its own {R}
+        // reaches five only with Monastery Swiftspear.
+        cast(&mut s, "Purphoros, God of the Forge");
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - damage, "{extra:?}");
+    }
+}
+
+/// 2020-01-24: devotion as the God enters decides whether replacement effects
+/// for entering creatures apply to it (Authority of the Consuls).
+#[test]
+#[ignore = "024b90: devotion ignores the entering God in the prospective entry view"]
+fn purphoros_enters_tapped_only_when_devotion_makes_it_a_creature() {
+    use crate::support::inspect::tapped;
+    for (extra, expect_tapped) in [
+        ("Redcap Gutter-Dweller", true),
+        ("Monastery Swiftspear", false),
+    ] {
+        let mut s = five_color_setup(&[
+            "Purphoros, God of the Forge",
+            "Wall of Stone",
+            "Redcap Gutter-Dweller",
+            "Monastery Swiftspear",
+            "Authority of the Consuls",
+        ]);
+        s.force_permanent_on_battlefield(1, "Authority of the Consuls");
+        s.force_permanent_on_battlefield(0, "Wall of Stone");
+        s.force_permanent_on_battlefield(0, extra);
+        cast(&mut s, "Purphoros, God of the Forge");
+        settle(&mut s);
+        let god = s.battlefield_permanents_named(0, "Purphoros, God of the Forge")[0];
+        assert_eq!(tapped(&s, god), expect_tapped, "{extra}");
+    }
 }

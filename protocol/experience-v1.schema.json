@@ -3183,6 +3183,34 @@
           ]
         },
         {
+          "description": "Cards a player milled (CR 701.17a), named as the graveyard objects\nthey became.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "milled"
+            },
+            "objects": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObjectRenderId"
+              }
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "objects"
+          ]
+        },
+        {
           "description": "Cards a player discarded (CR 701.9a), named as the graveyard objects\nthey became.",
           "type": "object",
           "properties": {

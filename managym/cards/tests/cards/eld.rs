@@ -1031,6 +1031,7 @@ fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
         game::{clear_summoning_sickness, move_card, pin_library_top},
         inspect::card_of,
     };
+    use managym::experience::PresentationKind;
 
     let mut s = five_color_setup(&[
         "Syr Konrad, the Grim",
@@ -1062,8 +1063,19 @@ fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
     };
     let ogre = pin_library_top(&mut s, 0, &["Gray Ogre", "Island"])[0];
     let killer = pin_library_top(&mut s, 1, &["Giant Killer", "Island"])[0];
+    s.game_mut().enable_presentation();
     mill(&mut s);
     check(&mut s, 2, "creature cards milled from both libraries");
+    let facts = s.game().presentation_facts(PlayerId(0));
+    let seats: Vec<_> = facts
+        .iter()
+        .flat_map(|fact| &fact.lines)
+        .filter_map(|line| match line.kind {
+            PresentationKind::Milled { player, .. } => Some(player.0),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seats, [0, 1]);
     mill(&mut s);
     check(&mut s, 0, "land cards milled");
 

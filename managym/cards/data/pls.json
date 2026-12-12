@@ -40,6 +40,47 @@
     "text_box": "Search your library for a creature card, reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "pls.lord_of_the_undead",
+    "scryfall_id": "0a7f50f4-37a0-476e-8655-edba228aafd6",
+    "name": "Lord of the Undead",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "subtype": "Zombie"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "predicate": {"card_type": "Creature", "subtype": "Zombie"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Zombie creatures get +1/+1.\n{1}{B}, {T}: Return target Zombie card from your graveyard to your hand."
+  },
+  {
     "key": "pls.meteor_crater",
     "scryfall_id": "043a2299-1cfc-4732-a10a-58c773b9992c",
     "name": "Meteor Crater",

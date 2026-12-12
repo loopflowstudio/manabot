@@ -123,7 +123,7 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         }
         "mar-synth" => {
             own.add("Simulacrum Synthesizer", n);
-            own.cycle(&["token.construct_artifact_count"], n);
+            own.cycle(&["token.construct_0_0_artifacts"], n);
             "Cultivator's Caravan"
         }
         "mar-spree" => {
