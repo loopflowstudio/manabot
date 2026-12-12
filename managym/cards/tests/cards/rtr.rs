@@ -308,6 +308,40 @@ fn sundering_growth_against(artifact: &str, tokens: bool) -> crate::support::gam
     s
 }
 
+/// The populated token copies only the original's copiable values: it enters
+/// untapped, without counters, and is not enlarged by the original's
+/// non-copy effects (CR 707.2, CR 701.36a).
+#[test]
+fn sundering_growth_populate_copies_only_copiable_values_of_the_token() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Sundering Growth", "Dragon Fodder", "Sol Ring"]);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "1R");
+    crate::support::play::cast_card(&mut s, fodder);
+    settle(&mut s);
+    let originals = s.battlefield_permanents_named(0, "Goblin Token");
+    for &id in &originals {
+        let p = s.game_mut().state.permanents[id].as_mut().unwrap();
+        p.tapped = true;
+        p.change_counters(CounterKind::PlusOnePlusOne, 2);
+    }
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let growth = force_new_card_in_hand(&mut s, 0, "Sundering Growth");
+    s.set_player_mana_pool(0, "GW");
+    crate::support::play::cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let all = s.battlefield_permanents_named(0, "Goblin Token");
+    let copies: Vec<_> = all.iter().filter(|id| !originals.contains(id)).collect();
+    assert_eq!(copies.len(), 1);
+    let copy = *copies[0];
+    assert!(!s.game().state.permanents[copy].as_ref().unwrap().tapped);
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.game().characteristics(copy).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(originals[0]).pt(), (3, 3));
+}
+
 /// A legal but indestructible target is not destroyed, and the spell still
 /// populates: the copy is another Goblin token, not the Bear Cub.
 #[test]
