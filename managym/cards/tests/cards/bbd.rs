@@ -3,24 +3,18 @@
 use crate::support::{
     game::{clear_summoning_sickness, combat_priority_setup},
     inspect::tapped,
-    play::{activate_first, attack_with, choose, settle},
+    play::{activate_first, attack_with, choose, pass_until, settle},
 };
-use managym::{agent::action::Action, flow::turn::StepKind};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
+};
 
 const NAJEELA: &str = "Najeela, the Blade-Blossom";
 
 /// Pass priority until Najeela's "you may" is offered, then take it.
 fn accept_trigger(s: &mut crate::support::game::Scenario) {
-    for _ in 0..4 {
-        if s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-        {
-            break;
-        }
-        s.pass_priority();
-    }
+    pass_until(s, ActionSpaceKind::PayOrNot);
     choose(s, |a| matches!(a, Action::PayCost { .. }));
 }
 
