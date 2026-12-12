@@ -773,7 +773,10 @@ fn mangara_draws_for_each_opponents_second_spell_only() {
 fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() {
     for (at_planeswalker, drawn) in [(vec![false, true], 1), (vec![false, false], 1)] {
         let (mut s, ogres, hand) = mangara_declared(&at_planeswalker);
-        assert!(!s.game().state.stack_objects.is_empty(), "trigger is on the stack");
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "trigger is on the stack"
+        );
         for ogre in ogres {
             let card = card_of(&s, ogre);
             move_card(&mut s, card, ZoneType::Graveyard);
@@ -805,7 +808,11 @@ fn mangara_resolves_and_passes_priority_before_the_triggering_spell() {
             settle(&mut s);
         }
     }
-    assert_eq!(s.game().state.stack_objects.len(), 2, "the spell and the trigger above it");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the spell and the trigger above it"
+    );
     // Pass until the trigger resolves; the second Ogre spell is still on the stack.
     for _ in 0..4 {
         if s.zone_size(0, ZoneType::Hand) == hand + 1 {
@@ -813,7 +820,11 @@ fn mangara_resolves_and_passes_priority_before_the_triggering_spell() {
         }
         s.pass_priority();
     }
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "drew from the trigger");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "drew from the trigger"
+    );
     assert_eq!(s.game().state.stack_objects.len(), 1, "the spell remains");
     assert_eq!(
         s.action_space().kind,

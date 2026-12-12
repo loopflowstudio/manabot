@@ -255,5 +255,9 @@ fn mizzixs_mastery_copies_may_be_cast_in_either_order() {
     select_card(&mut s, remaining[0]);
     assert!(s.choose_target(managym::state::game_object::Target::Player(PlayerId(1))));
     settle(&mut s);
-    assert_eq!(s.life(1), 20 - 3 - 2, "Lightning Bolt and Shock both resolved");
+    assert_eq!(
+        s.life(1),
+        20 - 3 - 2,
+        "Lightning Bolt and Shock both resolved"
+    );
 }
