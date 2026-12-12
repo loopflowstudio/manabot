@@ -1,0 +1,140 @@
+//! Tests for cards filed in `data/c18.json`, in card order.
+
+use crate::support::{
+    game::{
+        clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand, put_onto_battlefield,
+        set_counters,
+    },
+    inspect::{tapped, zone_of},
+    play::{activate_card, attack_with, castable, choose, settle},
+};
+use managym::{
+    agent::action::Action,
+    flow::turn::StepKind,
+    state::{game_object::AttackTarget, permanent::CounterKind, zone::ZoneType},
+};
+
+const YURIKO: &str = "Yuriko, the Tiger's Shadow";
+
+/// Put Yuriko in hand with {U}{B} up and an unblocked Serra Angel attacking.
+fn unblocked_angel() -> (crate::support::game::Scenario, managym::state::game_object::PermanentId)
+{
+    let mut s = combat_priority_setup(&[YURIKO, "Serra Angel", "Gray Ogre", "Ajani Resolute"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    (s, angel)
+}
+
+fn ninjutsu(s: &mut crate::support::game::Scenario) -> managym::state::game_object::ObjectId {
+    let yuriko = force_new_card_in_hand(s, 0, YURIKO);
+    s.set_player_mana_pool(0, "UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    yuriko
+}
+
+/// CR 702.49a: ninjutsu returns an unblocked attacker and puts Yuriko onto the
+/// battlefield tapped and attacking the same defender.
+#[test]
+fn yuriko_ninjutsu_replaces_an_unblocked_attacker() {
+    let (mut s, angel) = unblocked_angel();
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let defender = s.game().state.combat.as_ref().unwrap().defender(angel);
+    let yuriko = ninjutsu(&mut s);
+    activate_card(&mut s, yuriko, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let on_field = s.battlefield_permanents_named(0, YURIKO);
+    assert_eq!(on_field.len(), 1, "Yuriko entered");
+    assert!(tapped(&s, on_field[0]));
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert_eq!(combat.defender(on_field[0]), defender);
+    assert!(s.game().state.permanents[angel].is_none(), "Angel returned");
+}
+
+/// CR 702.49a: a blocked attacker can't be returned, so ninjutsu is unavailable.
+#[test]
+fn yuriko_ninjutsu_needs_an_unblocked_attacker() {
+    let mut s = combat_priority_setup(&[YURIKO, "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    let yuriko = ninjutsu(&mut s);
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a,
+            Action::ActivateCardAbility { object, .. } if *object == yuriko
+        )),
+        "its only attacker is blocked"
+    );
+    assert!(!castable(&mut s, yuriko));
+}
+
+/// CR 702.49a: it can't be activated before blockers are declared.
+#[test]
+fn yuriko_ninjutsu_is_unavailable_with_no_attackers() {
+    let mut s = combat_priority_setup(&[YURIKO, "Gray Ogre"]);
+    let yuriko = ninjutsu(&mut s);
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateCardAbility { object, .. } if *object == yuriko
+    )));
+}
+
+/// CR 508.4a: Yuriko enters attacking the returned creature's planeswalker.
+#[test]
+fn yuriko_ninjutsu_attacks_the_same_planeswalker() {
+    let mut s = combat_priority_setup(&[YURIKO, "Serra Angel", "Ajani Resolute"]);
+    let walker = put_onto_battlefield(&mut s, 1, "Ajani Resolute");
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. } if *permanent == angel && *obj == walker_object),
+    );
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let yuriko = ninjutsu(&mut s);
+    activate_card(&mut s, yuriko, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let ninja = s.battlefield_permanents_named(0, YURIKO)[0];
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().defender(ninja),
+        Some(AttackTarget::Permanent(walker_object))
+    );
+}
+
+/// CR 508.4a: if the defender is gone by resolution, Yuriko enters tapped but
+/// not attacking.
+#[test]
+fn yuriko_ninjutsu_does_not_attack_a_planeswalker_that_left() {
+    let mut s = combat_priority_setup(&[YURIKO, "Serra Angel", "Ajani Resolute"]);
+    let walker = put_onto_battlefield(&mut s, 1, "Ajani Resolute");
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. } if *permanent == angel && *obj == walker_object),
+    );
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let yuriko = ninjutsu(&mut s);
+    activate_card(&mut s, yuriko, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    set_counters(&mut s, walker, CounterKind::Loyalty, 0);
+    settle(&mut s);
+    let ninja = s.battlefield_permanents_named(0, YURIKO)[0];
+    assert!(tapped(&s, ninja));
+    assert_eq!(s.game().state.combat.as_ref().unwrap().defender(ninja), None);
+    assert_eq!(zone_of(&s, yuriko), Some(ZoneType::Battlefield));
+}

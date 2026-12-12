@@ -1420,7 +1420,7 @@ impl Game {
     ) -> Vec<ObjectId> {
         match component {
             CostComponent::Sacrifice(cost, toward) | CostComponent::ReturnToHand(cost, toward) => {
-                let sneak = self.is_sneak_return(component, source);
+                let sneak = self.returns_unblocked_attacker(component, source);
                 let how = component.object_cost_how();
                 self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
@@ -1997,7 +1997,7 @@ impl Game {
         let sneak = payment
             .owed
             .first()
-            .is_some_and(|component| self.is_sneak_return(component, source));
+            .is_some_and(|component| self.returns_unblocked_attacker(component, source));
         let excluded = match payment.operation {
             Operation::Activation {
                 source: ActivationSource::Permanent(id),
@@ -2018,11 +2018,14 @@ impl Game {
         toward != Toward::BeamMeUp || !self.has_restriction(permanent, Restriction::CantBeBeamedUp)
     }
 
-    fn is_sneak_return(&self, component: &CostComponent, source: Option<ObjectId>) -> bool {
-        matches!(
-            component,
-            CostComponent::ReturnToHand(_, Toward::Alternative)
-        ) && source.is_some_and(|spell| self.is_sneak_cast(spell))
+    fn returns_unblocked_attacker(&self, component: &CostComponent, source: Option<ObjectId>) -> bool {
+        match component {
+            CostComponent::ReturnToHand(_, Toward::Ninjutsu) => true,
+            CostComponent::ReturnToHand(_, Toward::Alternative) => {
+                source.is_some_and(|spell| self.is_sneak_cast(spell))
+            }
+            _ => false,
+        }
     }
 
     /// Whether the spell on the stack was cast with its sneak cost, not
@@ -2478,7 +2481,13 @@ impl Game {
                     .costs
                     .iter()
                     .filter(|cost| !ActivatedAbilityDefinition::pays_at_named_step(cost))
-                    .flat_map(CostComponent::resolving)
+                    .flat_map(|cost| {
+                        if ability.ninjutsu {
+                            CostComponent::resolving_toward(cost, Toward::Ninjutsu)
+                        } else {
+                            CostComponent::resolving(cost)
+                        }
+                    })
                 {
                     match component {
                         CostComponent::Mana { cost: extra, .. } => cost = cost.plus(&extra),
@@ -2958,12 +2967,24 @@ impl Game {
                 // CR 702.190b: the returned attacker's defender is the one
                 // the sneak spell enters attacking; it leaves combat on return.
                 let source = self.payment_source_object(&payment.operation);
-                if let Some(spell) = source.filter(|_| self.is_sneak_return(&component, source)) {
+                if let Some(spell) = source.filter(|_| {
+                    matches!(component, CostComponent::ReturnToHand(_, Toward::Alternative))
+                        && self.returns_unblocked_attacker(&component, source)
+                }) {
                     let defender = self
                         .state
                         .permanent_of(object)
                         .and_then(|id| self.state.combat.as_ref()?.defender(id));
                     self.announced_spell_mut(spell)?.sneak_defender = defender;
+                }
+                if matches!(component, CostComponent::ReturnToHand(_, Toward::Ninjutsu)) {
+                    // CR 702.49a: the ability puts its source onto the
+                    // battlefield attacking the returned creature's defender.
+                    let defender = self
+                        .state
+                        .permanent_of(object)
+                        .and_then(|id| self.state.combat.as_ref()?.defender(id));
+                    payment.receipt.attack_target_returned(defender);
                 }
                 // Like a sacrifice, a permanent chosen for exile leaves only
                 // once mana abilities are done, so it may tap for this cost

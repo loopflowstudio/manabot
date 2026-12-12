@@ -4474,6 +4474,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         cost_modifications,
         zone,
         cycling,
+        ninjutsu,
         equip,
         mana_cost,
         waterbend,
@@ -4499,6 +4500,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         (*power_up, "Power-up — "),
         (*equip, "Equip — "),
         (*cycling, "Cycling — "),
+        (*ninjutsu, "Ninjutsu — "),
     ]
     .into_iter()
     .filter_map(|(applies, label)| applies.then_some(label))
@@ -5144,6 +5146,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::Conspire => "conspire",
         Toward::Harmonize => "harmonize",
         Toward::BeamMeUp => "beam me up",
+        Toward::Ninjutsu => "ninjutsu",
     }
 }
 

@@ -3009,6 +3009,11 @@ pub struct ActivatedAbilityDefinition {
     /// This activation is cycling or a typecycling variant (CR 702.29).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cycling: bool,
+    /// This activation is a ninjutsu ability (CR 702.49a): it returns an
+    /// unblocked attacker you control and puts its source onto the battlefield
+    /// attacking the same defender.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ninjutsu: bool,
     /// This activation is an equip ability (CR 702.6a), which effects such as
     /// "equip abilities you activate cost less" read. Other abilities that
     /// attach their source are not.

@@ -3091,6 +3091,7 @@ impl Game {
                     })
                 });
                 let library_top_departure = what.is_library_top();
+                let ninja_defender = frame.spent.returned_attack_target();
                 let mut events = Vec::new();
                 let mut reordered = Vec::new();
                 let reads_departed_pt = reads_power_or_toughness(&frame.queue);
@@ -3147,6 +3148,15 @@ impl Game {
                     };
                     let entry = if *to == ZoneType::Battlefield {
                         ZoneEntry {
+                            // CR 702.49a: ninjutsu enters attacking the returned
+                            // creature's defender, if it is still attackable.
+                            attack_target: ninja_defender.filter(|&defender| {
+                                *attacking
+                                    && self.state.combat.is_some()
+                                    && self
+                                        .attack_targets(frame.controller)
+                                        .any(|target| target == defender)
+                            }),
                             tapped: *tapped,
                             face: if *transformed {
                                 EntryFace::Transformed
@@ -3186,7 +3196,9 @@ impl Game {
                             shuffle: *to == ZoneType::Library && library_end.is_none(),
                             library_end: *library_end,
                             reveal: *to == ZoneType::Hand && !unrevealed,
-                            attacking: (*attacking && *to == ZoneType::Battlefield)
+                            attacking: (*attacking
+                                && *to == ZoneType::Battlefield
+                                && ninja_defender.is_none())
                                 .then(|| match attacking_player {
                                     None => Some(crate::flow::proposed_event::AttackingDestination::AnyDefender),
                                     // An unresolved player means the arrival is
