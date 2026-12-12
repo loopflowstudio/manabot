@@ -2660,6 +2660,23 @@ impl ActivatedAbilityDefinition {
         self.pays_inline() && self.taps_source() && !self.mana_tap_needs_decision()
     }
 
+    /// The fixed, unrestricted mana from a battlefield `{T}` activation with
+    /// no other costs or effects, such as intrinsic mana under CR 305.6.
+    pub fn plain_mana_tap(&self) -> Option<&Mana> {
+        let [effect] = self.effects.as_slice() else {
+            return None;
+        };
+        if !self.is_simple_mana_tap()
+            || self.modal
+            || !self.restrictions.is_none()
+            || self.costs.len() != 1
+            || !self.cost_modifications.is_empty()
+        {
+            return None;
+        }
+        fixed_mana_output(effect).filter(|mana| mana.classes().is_empty())
+    }
+
     /// For a mana ability with {T}, an extra cost, limited use or side
     /// effect requires the player to choose the activation explicitly.
     pub fn mana_tap_needs_decision(&self) -> bool {
@@ -5254,6 +5271,48 @@ pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
         }],
         text_box: format!("{{T}}: Add {{{}}}.", color.symbol()).into(),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn plain_mana_tap_requires_only_a_tap_and_unrestricted_fixed_mana() {
+    use crate::mana::ManaRestriction;
+
+    let plain = |effect| ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![effect],
+        ..Default::default()
+    };
+    for output in ["R", "C", "CC"].map(Mana::parse) {
+        assert_eq!(
+            plain(Effect::add_mana(output.clone())).plain_mana_tap(),
+            Some(&output)
+        );
+    }
+
+    let red = plain(Effect::add_mana(Mana::parse("R")));
+    for ability in [
+        plain(Effect::mana_choice(["R", "G"].map(Mana::parse))),
+        plain(Effect::add_mana(Mana::restricted_to(
+            ManaRestriction::only(["Ally"], []),
+            [0, 0, 0, 0, 1, 0],
+        ))),
+        plain(Effect::draw_cards(EffectValue::Fixed(1))),
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("1"),
+            ..red.clone()
+        },
+        ActivatedAbilityDefinition {
+            restrictions: ActivationRestrictions {
+                condition: Some(Box::new(Condition::UnspentManaAtLeast { count: 1 })),
+                ..Default::default()
+            },
+            ..red.clone()
+        },
+        ActivatedAbilityDefinition { modal: true, ..red },
+    ] {
+        assert_eq!(ability.plain_mana_tap(), None);
     }
 }
 

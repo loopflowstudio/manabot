@@ -2132,13 +2132,21 @@ different follow-ups may need incompatible spending remainders: the score is
 not a count of playable cards or a global optimum. Single-use abilities with
 the paid cost are excluded, including another source's equal-cost ability.
 
-Further ties prefer basic lands, other lands, lands with activated abilities,
-other permanents, then creatures; within those tiers, colorless output is
-preferred. The class search stops after 1024 arithmetic checks and keeps a
-payable candidate. Payments with saved obligations only receive surplus
-pruning. If fixed sources cannot pay, the planner may also select the color
-of a simple tap activation such as Kyoshi Village and removes surplus taps
-(keeping creatures, utility lands and dual lands untapped ahead of basics).
+Ties among fixed sources favor basic lands, other lands, utility lands, other
+permanents, then creatures. Within each tier, colorless output comes first.
+A land whose only battlefield activation taps for fixed, unrestricted mana
+with no extra cost or effect keeps its basic or nonbasic tier. For example,
+Magus of the Moon puts Dark Depths in the ordinary nonbasic tier (applied in
+engine choice-tap surplus pruning and built-in heuristic fixed taps; engine
+fixed-source selection currently reads `mana_abilities` only). A second
+mana option or any other battlefield activation puts a noncreature land in
+the utility tier.
+
+The class search stops after 1024 arithmetic checks and keeps a payable
+candidate. Payments with saved obligations only receive surplus pruning.
+If fixed sources cannot pay, the planner can choose the output of a simple
+tap activation such as Kyoshi Village and use the same tiers to prune
+surplus taps.
 The preview shows that source and its output. In manual payment mode, sacrifices, life payments and abilities with other
 effects remain explicit payment choices. Native spending choices determine
 the exact mana receipt. Source preference has no setting.

@@ -46,11 +46,10 @@ pub(super) fn fixed_mana_output(p: &PermanentData) -> Option<ManaOutput> {
     let mana = if p.abilities_lost {
         let mut abilities = battlefield_activations(p).filter(|a| a.is_mana_ability());
         let ability = abilities.next()?;
-        if abilities.next().is_some() || !ability.is_simple_mana_tap() {
+        if abilities.next().is_some() {
             return None;
         }
-        let [mana] = <[ManaOutput; 1]>::try_from(ability.mana_choices()?).ok()?;
-        mana
+        ability.plain_mana_tap()?.clone()
     } else {
         let [ability] = profile(p.registry_key, 0)?
             .printed
