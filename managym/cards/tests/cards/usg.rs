@@ -519,3 +519,24 @@ fn show_and_tell_chooses_on_resolution_in_turn_order_and_enters_simultaneously()
     assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, theirs), Some(ZoneType::Battlefield));
 }
+
+/// CR 303.4f: an Aura put onto the battlefield without being cast needs a legal
+/// object already on the battlefield; a creature entering with it does not count.
+#[test]
+fn show_and_tell_leaves_an_aura_in_hand_when_nothing_on_the_battlefield_can_be_enchanted() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Show and Tell", "Pacifism", "Gray Ogre"]);
+    let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, aura);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+}

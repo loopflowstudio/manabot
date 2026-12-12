@@ -34,10 +34,8 @@ _OTHER_PATHS: dict[Population, str] = {
     "FDN": "experiments/data/mtg540/pools-v1/corpus.json",
     "TLA": TLA_POOLS,
 }
-# MSH and SPM have no booster collation yet; their trophy decks also play MAR
-# bonus cards.
+# SPM has no booster collation yet; its trophy decks also play MAR bonus cards.
 _UNCOLLATED: dict[Population, tuple[str, ...]] = {
-    "MSH": ("msh", "mar"),
     "SPM": ("spm", "mar"),
 }
 
