@@ -162,7 +162,10 @@ fn dont_move_ignores_a_creature_that_enters_tapped() {
     assert_eq!(named(&s, 0, "Diregraf Ghoul"), 1);
 }
 
-fn rex_attacks_wall(s: &mut crate::support::game::Scenario, rex: managym::state::game_object::PermanentId) {
+fn rex_attacks_wall(
+    s: &mut crate::support::game::Scenario,
+    rex: managym::state::game_object::PermanentId,
+) {
     clear_summoning_sickness(s, rex);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(s, rex);
@@ -200,7 +203,11 @@ fn ravenous_tyrannosaurus_with_deathtouch_sends_all_but_one_damage_to_the_contro
 /// becomes 15 + 3, not 18 - 5).
 #[test]
 fn ravenous_tyrannosaurus_excess_is_split_before_fiery_emancipation_triples() {
-    let mut s = cohort(&["Ravenous Tyrannosaurus", "Wall of Stone", "Fiery Emancipation"]);
+    let mut s = cohort(&[
+        "Ravenous Tyrannosaurus",
+        "Wall of Stone",
+        "Fiery Emancipation",
+    ]);
     s.force_permanent_on_battlefield(0, "Fiery Emancipation");
     let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
     s.game_mut().state.permanents[wall].as_mut().unwrap().damage = 3;

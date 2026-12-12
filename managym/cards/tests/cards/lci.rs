@@ -523,7 +523,11 @@ fn roaming_throne_doubles_a_dies_trigger_when_both_die_together() {
     let before = hand(&s);
     spend_colorless(&mut s);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Summit Sentinel").is_empty());
-    assert!(s.battlefield_permanents_named(0, "Roaming Throne").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Summit Sentinel")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Roaming Throne")
+        .is_empty());
     assert_eq!(hand(&s), before + 2);
 }

@@ -191,7 +191,10 @@ fn fury_of_the_horde_outside_a_main_phase_only_untaps_attackers() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
     let bystander = s.force_permanent_on_battlefield(0, "High Fae Trickster");
-    s.game_mut().state.permanents[bystander].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[bystander]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, ogre);
     assert!(tapped(&s, ogre));

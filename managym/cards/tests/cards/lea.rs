@@ -1750,3 +1750,16 @@ fn lord_of_atlantis_pumps_the_opponents_merfolk_and_islandwalk_sees_nonbasic_isl
     blocks.retain(|(_, offered)| !offered.is_empty());
     assert!(blocks.is_empty());
 }
+
+/// CR 702.14a: the granted islandwalk is observed as one word, "Islandwalk",
+/// on every affected Merfolk and on nothing else.
+#[test]
+fn lord_of_atlantis_islandwalk_is_observed_as_one_word() {
+    use crate::support::inspect::observed;
+    let mut s = five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Lord of Atlantis");
+    let merfolk = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(observed(&s, merfolk).landwalk, ["Islandwalk"]);
+    assert!(observed(&s, ogre).landwalk.is_empty());
+}
