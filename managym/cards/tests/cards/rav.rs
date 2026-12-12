@@ -848,3 +848,39 @@ fn concerted_effort_shares_listed_abilities_individually_at_both_upkeeps() {
     assert!(keywords(&s, a).has(Keyword::Flying));
     assert!(!keywords(&s, late).has(Keyword::Flying));
 }
+
+/// Concerted Effort's shared abilities, including fear, last "until end of
+/// turn" (CR 514.2): they are gone once cleanup ends the turn.
+#[test]
+fn concerted_effort_shared_fear_expires_at_cleanup() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, keywords},
+        play::resolve_everything,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::card::{Keyword, Keywords},
+    };
+
+    let mut s = five_color_setup(&["Concerted Effort", "Gray Ogre", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Concerted Effort");
+    let fearful = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let plain = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let object = card_of(&s, fearful);
+    s.game_mut().state[object].keywords = Keywords::of(&[Keyword::Fear]);
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert!(keywords(&s, plain).has(Keyword::Fear), "fear is shared");
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(
+        !keywords(&s, plain).has(Keyword::Fear),
+        "expired at cleanup"
+    );
+    assert!(
+        keywords(&s, fearful).has(Keyword::Fear),
+        "printed fear stays"
+    );
+}
