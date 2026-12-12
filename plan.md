@@ -519,3 +519,6 @@ Updated by `card-review` (Pass 1, built review of Slices 1–3 against Task `32f
 
 ## Pass 19 result
 - `cargo test -p managym-engine --lib scene` 67/67 pass on 11df58b9f. Next: (b) scene unit test for PendingChoice::Pay Unattach, (c) project announced Unattach in decision_view.rs read_activation via DecisionProgram field, (d) Storm migration, (e) Dauthi rulings reclass, (f) external-engine tests, (g) slices 4-8.
+
+### Pass 20
+(b) done: scene test `scene_keeps_announced_unattach_attached_until_payment` (managym/src/scene/tests.rs) passes. Next: (c) project announced Unattach in decision_view.rs `read_activation` via DecisionProgram field; then (d)–(g).
