@@ -1307,6 +1307,23 @@ mod teferi {
     }
 
     #[test]
+    fn opposing_teferis_restrict_both_players_to_sorcery_timing() {
+        let mut s = with_teferi(&["Think Twice"]);
+        let rival = s.force_permanent_on_battlefield(1, "Teferi, Mage of Zhalfir");
+        clear_summoning_sickness(&mut s, rival);
+        force_lands(&mut s, 0, "Island", 2);
+        force_lands(&mut s, 1, "Island", 2);
+        let mine = force_new_card_in_hand(&mut s, 0, "Think Twice");
+        let theirs = force_new_card_in_hand(&mut s, 1, "Think Twice");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.pass_priority();
+        assert!(!castable(&mut s, mine), "the rival Teferi restricts me too");
+        assert!(!castable(&mut s, theirs));
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(castable(&mut s, mine), "my own main phase is sorcery timing");
+    }
+
+    #[test]
     fn without_teferi_a_creature_card_waits_for_sorcery_timing() {
         let mut s = five_color_setup(&["Gray Ogre"]);
         force_lands(&mut s, 0, "Mountain", 3);
