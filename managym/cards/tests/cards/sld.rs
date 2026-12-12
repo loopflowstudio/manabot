@@ -289,3 +289,43 @@ fn storm_grants_stack_on_the_same_spell() {
     // The bolt and two copies.
     s.assert_life(1, 8);
 }
+
+/// CR 702.40a, 608.2b: the storm trigger is independent of its spell, so
+/// countering the original before the trigger resolves still yields the
+/// copies (made from last known information), and they resolve.
+#[test]
+fn storm_grant_copies_survive_the_original_being_countered() {
+    use crate::support::game::move_from_library;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Lightning Bolt", "Mountain", "Counterspell"]);
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    bolt_opponent(&mut s);
+    s.assert_life(1, 17);
+    storm_grant(&mut s);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == counter),
+    );
+    let target = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|a| match a {
+            Action::ChooseTarget {
+                target: t @ Target::StackSpell(_),
+                ..
+            } => Some(*t),
+            _ => None,
+        })
+        .expect("Counterspell can target the bolt");
+    assert!(s.choose_target(target));
+    settle(&mut s);
+    // The original bolt was countered; the storm copy still hit for 3.
+    s.assert_life(1, 14);
+}
