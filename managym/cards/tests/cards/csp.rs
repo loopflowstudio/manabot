@@ -113,3 +113,46 @@ fn dark_depths_retriggers_after_a_counter_but_cannot_sacrifice_a_departed_land()
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Marit Lage").is_empty());
 }
+
+/// Fury of the Horde pitches two red cards (CR 118.9) and adds an additional
+/// combat followed by a main phase after this main phase (CR 500.8).
+#[test]
+fn fury_of_the_horde_exiles_two_red_cards_for_an_extra_combat() {
+    use crate::support::game::{clear_hand, five_color_unfunded_setup, move_to_hand};
+    use crate::support::inspect::{offer_labels, zone_of};
+    use crate::support::play::{cast_card, choose, select_card, settle};
+    use managym::agent::action::Action;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Fury of the Horde", "Gray Ogre", "Hill Giant"]);
+    clear_hand(&mut s, 0);
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    let first = move_to_hand(&mut s, "Gray Ogre");
+    let second = move_to_hand(&mut s, "Hill Giant");
+    cast_card(&mut s, fury);
+    if offer_labels(&s).iter().any(|l| l.contains("exile")) {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    select_card(&mut s, first);
+    select_card(&mut s, second);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
+    let turn = &s.game().state.turn;
+    assert_eq!(turn.additional_combats.len(), 1);
+    assert!(turn.additional_combats[0].followed_by_main);
+}
+
+#[test]
+fn fury_of_the_horde_cannot_pitch_with_fewer_than_two_other_red_cards() {
+    use crate::support::game::{clear_hand, five_color_unfunded_setup, move_to_hand};
+    use crate::support::play::castable;
+
+    let mut s = five_color_unfunded_setup(&["Fury of the Horde", "Gray Ogre", "Llanowar Elves"]);
+    clear_hand(&mut s, 0);
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    move_to_hand(&mut s, "Gray Ogre");
+    move_to_hand(&mut s, "Llanowar Elves");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, fury));
+}

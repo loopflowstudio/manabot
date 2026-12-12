@@ -1567,6 +1567,7 @@ impl Game {
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
         let mut sacrifices = Vec::new();
+        let mut hand_exiles = Vec::new();
         let each = parts.all(|part| match part.borrow() {
             CostComponent::Discard => self.discard_candidates(player, reserved).next().is_some(),
             CostComponent::DiscardMatching(predicate) => {
@@ -1589,12 +1590,17 @@ impl Game {
                         .collect();
                     sacrifices.extend(std::iter::repeat_n(candidates, cost.count));
                 }
+                if let CostComponent::ExileFromHand(predicate) = part {
+                    hand_exiles.push(self.hand_exile_objects(player, Some(source), predicate));
+                }
                 self.can_pay_component(player, Some(source), &frame, part, &receipt)
             }
         });
         // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
-        // need different permanents.
+        // need different permanents; likewise two exile-from-hand costs need
+        // different cards (CR 118.3).
         each && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
+            && (hand_exiles.len() < 2 || every_slot_fills(&hand_exiles))
     }
 
     /// Record one legal object payment and return whether this completes

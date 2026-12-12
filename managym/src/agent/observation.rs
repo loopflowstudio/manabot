@@ -1026,7 +1026,7 @@ impl ContinuousEffectData {
                     modification
                 };
                 data.amount = match effect.as_ref() {
-                    ReplacementEffect::MultiplyTokens { multiplier } => Some(*multiplier),
+                    ReplacementEffect::MultiplyTokens { multiplier, .. } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {
                         count: EffectValue::Fixed(n),
                         ..

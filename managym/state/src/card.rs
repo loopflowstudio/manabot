@@ -1880,6 +1880,10 @@ pub enum ReplacementEffect {
     /// Replace a logical creation under your control, before any token enters
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.
     MultiplyTokens {
+        /// Whose tokens: "under your control" (default) or any player's.
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        controlled_by: Actor,
         multiplier: i32,
     },
     /// "If one or more tokens that are creatures would be created under your

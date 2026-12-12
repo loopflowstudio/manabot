@@ -70,5 +70,30 @@
       }
     ],
     "text_box": "Counter target red or green spell."
+  },
+  {
+    "key": "csp.fury_of_the_horde",
+    "scryfall_id": "f3223ef9-787a-40ac-8ab2-79ac75664aa2",
+    "name": "Fury of the Horde",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Sorcery"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"All": [{"cost": "ExileFromHand", "colors_any": ["Red"]}, {"cost": "ExileFromHand", "colors_any": ["Red"]}]}
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature", "attacked_this_turn": true}
+        }
+      },
+      {"effect": "AdditionalCombatPhase", "followed_by_main": true}
+    ],
+    "text_box": "You may exile two red cards from your hand rather than pay this spell's mana cost.\nUntap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase."
   }
 ]

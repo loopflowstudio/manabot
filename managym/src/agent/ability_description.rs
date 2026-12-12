@@ -5149,12 +5149,16 @@ fn continuous_replacement_description(
             "if one or more counters would be put on {} {control}, each gets that many plus {additional} of each of those kinds of counters instead",
             predicate_description(predicate, "permanents")
         )),
-        ReplacementEffect::MultiplyTokens { multiplier } => {
+        ReplacementEffect::MultiplyTokens {
+            multiplier,
+            controlled_by,
+        } => {
             let times = match multiplier {
                 2 => "twice".to_string(),
                 n => format!("{n} times"),
             };
             let whose = match affected {
+                _ if !controlled_by.is_you() => "any player's".to_string(),
                 ObjectSelector::Players(PlayerSelector::You) => "your".to_string(),
                 _ => format!("{subject}'s"),
             };

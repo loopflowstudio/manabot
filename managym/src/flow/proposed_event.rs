@@ -1104,7 +1104,7 @@ impl ReplacementCandidate {
                 with: TokenReplacement::CopyOfAttached,
                 ..
             } => "Create copies of the enchanted permanent instead".into(),
-            ReplacementEffect::MultiplyTokens { multiplier } => {
+            ReplacementEffect::MultiplyTokens { multiplier, .. } => {
                 format!("Create {multiplier} times as many tokens")
             }
             ReplacementEffect::AddTokens { token, count, .. } => {
@@ -1805,9 +1805,10 @@ fn duplicate_fold_key(
             multiplier: *multiplier,
             additional: *additional,
         }),
-        (ProposedEvent::CreateTokens { .. }, ReplacementEffect::MultiplyTokens { multiplier }) => {
-            Some(DuplicateFoldKey::Tokens((*multiplier).max(0)))
-        }
+        (
+            ProposedEvent::CreateTokens { .. },
+            ReplacementEffect::MultiplyTokens { multiplier, .. },
+        ) => Some(DuplicateFoldKey::Tokens((*multiplier).max(0))),
         (
             ProposedEvent::CounterChange { .. },
             ReplacementEffect::ModifyCounters {
@@ -4333,8 +4334,11 @@ impl Game {
                 added,
                 ..
             } if *count > 0 => {
-                let applies = |source, _, effect: &ReplacementEffect| match effect {
-                    ReplacementEffect::MultiplyTokens { .. } => true,
+                let applies = |source, you, effect: &ReplacementEffect| match effect {
+                    ReplacementEffect::MultiplyTokens { controlled_by, .. } => {
+                        controlled_by.includes(you, *controller)
+                    }
+                    _ if you != *controller => false,
                     ReplacementEffect::ReplaceTokenCreation {
                         with: TokenReplacement::CopyOfAttached,
                         ..
@@ -4351,7 +4355,7 @@ impl Game {
                         }),
                     _ => false,
                 };
-                let mut out: Vec<_> = self.matching_replacements(Some(*controller), &applies).collect();
+                let mut out: Vec<_> = self.matching_replacements(None, &applies).collect();
                 if self.state.effects.has_replacement() {
                     out.extend(matching_records(
                         self.player_effects(*controller),
@@ -5355,7 +5359,7 @@ impl Game {
             }
             (
                 ProposedEvent::CreateTokens { count, added, .. },
-                ReplacementEffect::MultiplyTokens { multiplier },
+                ReplacementEffect::MultiplyTokens { multiplier, .. },
             ) => {
                 *count = count.saturating_mul(*multiplier).max(0);
                 for (_, extra) in added.as_deref_mut().into_iter().flatten() {
@@ -7244,7 +7248,10 @@ mod tests {
     #[test]
     fn token_multipliers_fold_equal_and_keep_non_commuting_adds() {
         use crate::state::predicate::CardPredicate;
-        let multiply = |multiplier| ReplacementEffect::MultiplyTokens { multiplier };
+        let multiply = |multiplier| ReplacementEffect::MultiplyTokens {
+            controlled_by: Actor::You,
+            multiplier,
+        };
         let add = || ReplacementEffect::AddTokens {
             predicate: CardPredicate::default(),
             token: "token.soldier".into(),
@@ -7438,7 +7445,10 @@ mod tests {
         let object = game.permanent_object(ogre).unwrap();
         let (_, batch) = token_fixture(vec![]);
         let event = batch.events[0].event.clone();
-        let multiply = || ReplacementEffect::MultiplyTokens { multiplier: 2 };
+        let multiply = || ReplacementEffect::MultiplyTokens {
+            controlled_by: Actor::You,
+            multiplier: 2,
+        };
         let replace = ReplacementEffect::ReplaceTokenCreation {
             predicate: CardPredicate::default(),
             with: crate::state::card::TokenReplacement::Token("token.soldier".into()),

@@ -909,7 +909,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             controlled_by: managym_state::ability::Actor::You,
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer
         },
-        MultiplyTokens { multiplier: 2 },
+        MultiplyTokens { controlled_by: Actor::You, multiplier: 2 },
         Regenerate,
         ShieldDestruction,
         DestroyInstead { whose, predicate: Box::new(creature()), another: true, remove: CounterKind::PlusOnePlusOne },

@@ -6661,8 +6661,10 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
             .scenario_force_battlefield(player, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
-        game.state[object].replacement_effects =
-            vec![ReplacementEffect::MultiplyTokens { multiplier }];
+        game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            controlled_by: Actor::You,
+            multiplier,
+        }];
     }
     counter_replacement_drivers(&mut game, player);
     let mut frame = EffectFrame::new(
@@ -9041,8 +9043,10 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
             .scenario_force_battlefield(player, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
-        game.state[object].replacement_effects =
-            vec![ReplacementEffect::MultiplyTokens { multiplier }];
+        game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            controlled_by: Actor::You,
+            multiplier,
+        }];
     }
     let card = *game
         .state

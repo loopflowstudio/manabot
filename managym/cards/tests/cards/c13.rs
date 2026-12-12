@@ -26,3 +26,50 @@ fn foundations_permanent_angel_of_finality() {
     assert_eq!(zone_of(&s, own), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
 }
+
+/// Primal Vigor doubles tokens and +1/+1 counters for every player, not only
+/// its controller (CR 614.1a).
+#[test]
+fn primal_vigor_doubles_tokens_for_any_player() {
+    use crate::support::{game::five_color_setup, play::play_and_settle};
+    let mut s = five_color_setup(&["Primal Vigor", "Dragon Fodder"]);
+    s.force_permanent_on_battlefield(1, "Primal Vigor");
+    play_and_settle(&mut s, "Dragon Fodder");
+    crate::assert_creature_tokens(
+        &s,
+        "Goblin",
+        4,
+        (1, 1),
+        &[managym::state::mana::Color::Red],
+        &[],
+    );
+}
+
+#[test]
+fn primal_vigor_doubles_plus_one_counters_but_not_other_kinds() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{activate, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Primal Vigor", "Nesting Grounds", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Primal Vigor");
+    let grounds = s.force_permanent_on_battlefield(0, "Nesting Grounds");
+    let from = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let to = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, from, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, grounds, 0);
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::game_object::Target;
+    for t in [from, to] {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(t)));
+        }
+    }
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, from, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, to, CounterKind::PlusOnePlusOne), 2);
+}

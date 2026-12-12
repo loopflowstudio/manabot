@@ -28,5 +28,25 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, exile target player's graveyard."
+  },
+  {
+    "key": "c13.primal_vigor",
+    "scryfall_id": "dafea0d1-6986-46b3-affc-1337ef564947",
+    "name": "Primal Vigor",
+    "mana_cost": "{4}{G}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {"replace": "MultiplyTokens", "controlled_by": "AnyPlayer", "multiplier": 2},
+      {
+        "replace": "ModifyCounters",
+        "controlled_by": "AnyPlayer",
+        "effects_only": false,
+        "kind": "plus_one_plus_one",
+        "predicate": {"card_type": "Creature"},
+        "multiplier": 2,
+        "additional": 0
+      }
+    ],
+    "text_box": "If one or more tokens would be created, twice that many of those tokens are created instead.\nIf one or more +1/+1 counters would be put on a creature, twice that many +1/+1 counters are put on that creature instead."
   }
 ]

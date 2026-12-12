@@ -123,7 +123,10 @@ fn cr_122_1_final_act_exiles_graveyards_and_strips_opponent_counters_only() {
     settle(&mut s);
     assert_eq!(zone_of(&s, grave), Some(ZoneType::Exile));
     assert!(s.game().state.players[1].counters.is_empty());
-    assert_eq!(s.game().state.players[0].counters.get(CounterKind::Poison), 2);
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Poison),
+        2
+    );
     // Creatures were not a chosen mode.
     assert_eq!(permanent_named(&s, "Llanowar Elves"), elves);
     assert!(s.game().permanent_object(ogre).is_some());
