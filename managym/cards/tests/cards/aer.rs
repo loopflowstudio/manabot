@@ -341,6 +341,9 @@ fn mechanized_production_wins_with_eight_artifacts_of_one_name() {
         settle(&mut s);
         upkeeps += 1;
     }
+    // Four Sol Rings plus one token per upkeep: the fourth upkeep makes the
+    // eighth, and the same resolution wins ("Then if you control eight...").
     assert!(s.game().is_game_over());
-    assert!(s.battlefield_permanents_named(0, "Sol Ring").len() >= 8);
+    assert_eq!(upkeeps, 4);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 8);
 }

@@ -431,3 +431,41 @@ fn roaming_throne_doubles_triggers_of_other_creatures_of_the_chosen_type() {
         .count();
     assert_eq!(last, after);
 }
+
+/// A triggered mana ability of another chosen-type creature triggers an
+/// additional time (CR 603.2d, 605.1b); two Thrones make it three.
+#[test]
+fn roaming_throne_doubles_a_triggered_mana_ability_of_the_chosen_type() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, cast, choose_entry_value, choose_mode, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&[
+        "Roaming Throne",
+        "Roaming Throne",
+        "Badgermole Cub",
+        "Hermitic Herbalist",
+    ]);
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Badger");
+    s.force_permanent_on_battlefield(0, "Badgermole Cub");
+    s.allow_priority_floats();
+    let green = |s: &crate::support::game::Scenario| s.game().state.players[0].mana_pool.mana[4];
+    let tap_herbalist = |s: &mut crate::support::game::Scenario| {
+        let herbalist = s.force_permanent_on_battlefield(0, "Hermitic Herbalist");
+        clear_summoning_sickness(s, herbalist);
+        let before = green(s);
+        activate(s, herbalist, 0);
+        choose_mode(s, 1);
+        green(s) - before
+    };
+    // The Cub's {G} triggers once, plus once for the Throne.
+    assert_eq!(tap_herbalist(&mut s), 2, "one Throne");
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Badger");
+    assert_eq!(tap_herbalist(&mut s), 3, "two Thrones stack (d485ecd70243)");
+}

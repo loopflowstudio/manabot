@@ -2621,6 +2621,23 @@ impl Game {
             .unwrap_or_else(|| self.current_additional_trigger_counts(source))
     }
 
+    /// How many extra times a triggered mana ability of `permanent` triggers
+    /// (CR 603.2d, 605.1b): causes that name no event, since a triggered mana
+    /// ability's event is a permanent being tapped for mana.
+    pub(super) fn additional_mana_triggers(&self, permanent: PermanentId) -> usize {
+        let object = self.live_permanent(permanent).object;
+        let source = TriggerSourceSnapshot {
+            object,
+            controller: self.live_permanent(permanent).controller,
+            definition: self.copiable_object(object).definition_id,
+            lki: None,
+            live: None,
+            discarded: false,
+            additional_triggers: None,
+        };
+        usize::from(self.current_additional_trigger_counts(&source).any)
+    }
+
     fn current_additional_trigger_counts(
         &self,
         source: &TriggerSourceSnapshot,

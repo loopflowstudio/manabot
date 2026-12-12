@@ -467,7 +467,10 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::NoManaCost),
         (
             true,
-            Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
+            Modification::replacement(ReplacementEffect::MultiplyTokens {
+                multiplier: 2,
+                controlled_by: Actor::You,
+            }),
         ),
         (
             true,
@@ -2106,6 +2109,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
+        Condition::SourceDamagedCreatureThisTurn => "Condition::SourceDamagedCreatureThisTurn",
         Condition::AttackedThisTurn(_) => "Condition::AttackedThisTurn",
         Condition::AttackedThisCombat(_) => "Condition::AttackedThisCombat",
         Condition::AttackingYou(_) => "Condition::AttackingYou",
@@ -2177,6 +2181,7 @@ fn condition_witnesses() -> Vec<Condition> {
             predicate: CardPredicate::creature(),
         },
         Condition::UnspentManaAtLeast { count: 3 },
+        Condition::SourceDamagedCreatureThisTurn,
         Condition::attacked_this_turn(),
         Condition::AttackedThisCombat(CardPredicate::creature()),
         Condition::AttackingYou(CardPredicate::creature()),

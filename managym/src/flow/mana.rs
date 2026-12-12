@@ -7744,15 +7744,18 @@ impl Game {
                         }
                         output => Cow::Borrowed(output),
                     };
-                    triggers.push(ManaTrigger {
-                        source,
-                        controller: PlayerId(seat),
-                        printed_index: Some(index),
-                        who: ability.who,
-                        only_for,
-                        predicate: &ability.predicate,
-                        output,
-                    });
+                    let times = 1 + self.additional_mana_triggers(id);
+                    for _ in 0..times {
+                        triggers.push(ManaTrigger {
+                            source,
+                            controller: PlayerId(seat),
+                            printed_index: Some(index),
+                            who: ability.who,
+                            only_for,
+                            predicate: &ability.predicate,
+                            output: output.clone(),
+                        });
+                    }
                 }
             }
         }

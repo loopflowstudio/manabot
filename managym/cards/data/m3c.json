@@ -93,7 +93,7 @@
               "to": "Exile"
             }
           ],
-          [{"effect": "RemoveAllPlayerCounters", "who": "EachOpponent"}]
+          [{"effect": "RemoveAllCounters", "from": {"Players": "EachOpponent"}}]
         ],
         "min": 1,
         "up_to": 5

@@ -3456,31 +3456,38 @@ impl Game {
                     Some(kind) => std::slice::from_ref(kind),
                     None => &CounterKind::ALL[..],
                 };
-                for id in self.selected_permanents(from, frame) {
-                    for &kind in kinds {
-                        let count = self.state.permanents[id]
-                            .as_ref()
-                            .map_or(0, |permanent| permanent.counter_count(kind));
-                        if count > 0 {
-                            self.change_counters(id, kind, -count);
+                for affected in self.resolve_affected(from, frame) {
+                    match affected {
+                        Affected::Object(object) => {
+                            let Ok(id) = self.lookup_current_permanent(object) else {
+                                continue;
+                            };
+                            for &kind in kinds {
+                                let count = self.state.permanents[id]
+                                    .as_ref()
+                                    .map_or(0, |permanent| permanent.counter_count(kind));
+                                if count > 0 {
+                                    self.change_counters(id, kind, -count);
+                                }
+                            }
                         }
-                    }
-                }
-                None
-            }
-            Effect::RemoveAllPlayerCounters { who } => {
-                let players: Vec<PlayerId> = self.selected_players(who, frame).collect();
-                for player in players {
-                    for &kind in &CounterKind::ALL[..] {
-                        let count = self.state.players[player.0].counters.get(kind);
-                        if count > 0 {
-                            self.apply_immediate_event(ProposedEvent::PlayerCounterChange {
-                                player,
-                                kind,
-                                delta: -count,
-                                by: None,
-                            });
+                        // Players hold counters too (CR 122.1: poison, energy, ...).
+                        Affected::Player(player) => {
+                            for &kind in kinds {
+                                let count = self.state.players[player.0].counters.get(kind);
+                                if count > 0 {
+                                    self.apply_immediate_event(
+                                        ProposedEvent::PlayerCounterChange {
+                                            player,
+                                            kind,
+                                            delta: -count,
+                                            by: None,
+                                        },
+                                    );
+                                }
+                            }
                         }
+                        _ => {}
                     }
                 }
                 None

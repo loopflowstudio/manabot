@@ -3789,7 +3789,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
         Untap { what } => format!("Untap {}", selector_description(triggering, what)),
-        RemoveAllPlayerCounters { who } => format!("{} loses all counters", player_description(triggering, who)),
         RemoveAllCounters { from, kind: None } => format!("Remove all counters from {}", selector_description(triggering, from)),
         RemoveAllCounters { from, kind: Some(kind) } => format!("Remove all {} counters from {}", counter_description(*kind), selector_description(triggering, from)),
         RemoveCounters { count, optional, chosen: None, from } => format!(

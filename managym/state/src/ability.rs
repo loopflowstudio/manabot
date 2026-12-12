@@ -4611,16 +4611,12 @@ pub enum Effect {
         what: ObjectSelector,
     },
     /// Remove every counter, or every counter of `kind` ("remove those
-    /// bloodline counters"), from each permanent `from` names.
+    /// bloodline counters"), from each permanent or player (CR 122.1) `from`
+    /// names.
     RemoveAllCounters {
         from: ObjectSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
-    },
-    /// Each player `who` names loses every counter they have (CR 122.1:
-    /// poison, energy, experience, ...).
-    RemoveAllPlayerCounters {
-        who: PlayerSelector,
     },
     /// Create a token that's a copy of each object `of` names (CR 707.2,
     /// 111.1): the source (`This`), the target, or every permanent of an
@@ -7002,7 +6998,6 @@ impl Effect {
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
-            | Self::RemoveAllPlayerCounters { .. }
             | Self::CreateTokenCopy { .. }
             | Self::ExchangeLifeTotals { .. }
             | Self::RevealTopCrossLoseLife { .. }
@@ -7175,7 +7170,6 @@ impl Effect {
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
-            | Self::RemoveAllPlayerCounters { .. }
             | Self::OptionalPayment { .. }
             | Self::CumulativeUpkeep { .. }
             | Self::ExchangeLifeTotals { .. }
@@ -7358,7 +7352,6 @@ impl Effect {
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
-            | Self::RemoveAllPlayerCounters { .. }
             | Self::CreateTokenCopy { .. }
             | Self::BecomeCopy { .. }
             | Self::CumulativeUpkeep { .. }
@@ -7616,7 +7609,6 @@ impl Effect {
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
-            | Self::RemoveAllPlayerCounters { .. }
             | Self::Discard { .. } => None,
         }
     }
@@ -7684,7 +7676,6 @@ impl Effect {
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
-            | Self::RemoveAllPlayerCounters { .. }
             | Self::CreateTokenCopy { .. }
             | Self::BecomeCopy { .. }
             | Self::OptionalPayment { .. }
@@ -7981,7 +7972,6 @@ impl Effect {
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
-            | Self::RemoveAllPlayerCounters { .. }
             | Self::CreateTokenCopy { .. }
             | Self::BecomeCopy { .. }
             | Self::CumulativeUpkeep { .. }

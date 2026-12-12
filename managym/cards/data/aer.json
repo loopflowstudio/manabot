@@ -96,23 +96,23 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-          "program": [{"effect": "CreateTokenCopy", "of": "Attached"}]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-          "intervening_if": {
-            "if": "Compare",
-            "left": {"value": "MostPermanentsSharingName", "card_type": "Artifact"},
-            "op": "Ge",
-            "right": 8
-          },
-          "program": ["WinGame"]
+          "program": [
+            {"effect": "CreateTokenCopy", "of": "Attached"},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "MostPermanentsSharingName", "card_type": "Artifact"},
+                "op": "Ge",
+                "right": 8
+              },
+              "then": ["WinGame"]
+            }
+          ]
         }
       }
     ],
-    "text_box": "Enchant artifact you control\nAt the beginning of your upkeep, create a token that's a copy of enchanted artifact.\nAt the beginning of your upkeep, if you control eight or more artifacts with the same name, you win the game."
+    "text_box": "Enchant artifact you control\nAt the beginning of your upkeep, create a token that's a copy of enchanted artifact. Then if you control eight or more artifacts with the same name as one another, you win the game."
   },
   {
     "key": "aer.metallic_mimic",
