@@ -2622,6 +2622,7 @@ mod tests {
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
+            drawn_this_turn: false,
             counters: Default::default(),
         }
     }

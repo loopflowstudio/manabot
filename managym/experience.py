@@ -493,6 +493,7 @@ class LegacyCardView(ProtocolModel):
     mana_value: Int32
     types: LegacyCardTypesView
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
+    drawn_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     cast_permissions: list[LegacyCastPermissionView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

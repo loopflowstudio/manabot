@@ -65,7 +65,7 @@ from managym.experience_projection import (
     serialize_observation,
 )
 from tests.fixtures.observation_rows import observation_arrays
-from tests.fixtures.representation import advance_to_next_turn
+from tests.fixtures.representation import advance_to_next_turn, sylvan_library_draw_root
 
 
 def test_every_native_decision_code_has_a_label() -> None:
@@ -1432,6 +1432,25 @@ def test_face_down_card_text_appears_only_when_present() -> None:
     assert "face down" in line
 
 
+def test_drawn_this_turn_reaches_python_json_and_semantic_text() -> None:
+    env = sylvan_library_draw_root()
+    decision = capture_text_decision(env)
+    obs = _viewer_observation(decision)
+    hand = [card for card in obs.agent_cards if card.zone == managym.ZoneEnum.HAND]
+    [held] = [card for card in hand if not card.drawn_this_turn]
+    assert sum(card.drawn_this_turn for card in hand) == 3
+    assert (
+        sum(
+            "; drawn this turn;" in line
+            for line in decision.text.splitlines()
+            if "; zone hand;" in line
+        )
+        == 3
+    )
+    held.drawn_this_turn = True
+    assert held.drawn_this_turn
+
+
 def test_put_into_graveyard_this_turn_text_distinguishes_arrival_origin() -> None:
     env = priority_root(("Gray Ogre",), ())
     decision = capture_text_decision(env)
@@ -1946,6 +1965,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "from_battlefield_this_turn": "put into the graveyard from the battlefield this turn",
         "put_into_graveyard_this_turn": "put into the graveyard this turn",
         "discarded_this_turn": "discarded this turn",
+        "drawn_this_turn": "drawn this turn",
         "counters": "stash counters",
         "chosen_creature_type": "chosen creature type",
     },

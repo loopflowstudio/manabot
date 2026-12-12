@@ -764,7 +764,10 @@ effects with their provenance — deduplicating static and continuous `MinBlocke
 rules with the same threshold — permanent status and designations such as
 `Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, power-up
 activations, and ability loss). For example, a creature
-enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. Older recordings without
+enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. A recorded draw appears as
+`Drawn this turn` in inspection and in the card’s accessible name. Revealing
+a hand with Duress shows the cards’ identities while keeping draw history
+private. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
 `ClassLevel` records with their provenance) and granted Firebending, and omit

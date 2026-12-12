@@ -1416,7 +1416,13 @@ pub(crate) fn project_with_offer_limit(
         writer_graph_changed: view.has_outside_game,
         card_frames,
     };
-    stack_objects(game, &mut scene, view.cards, &view.remembered_library);
+    stack_objects(
+        game,
+        viewer,
+        &mut scene,
+        view.cards,
+        &view.remembered_library,
+    );
     Ok(scene)
 }
 
@@ -1424,6 +1430,7 @@ pub(crate) fn project_with_offer_limit(
 /// equivalence class may still have one member named by a published offer.
 fn stack_objects(
     game: &Game,
+    viewer: PlayerId,
     view: &mut Scene,
     objects: HashMap<ObjectId, usize>,
     remembered_library: &[usize],
@@ -1445,7 +1452,7 @@ fn stack_objects(
         .collect();
     candidates.sort_unstable_by_key(|&(_, row)| row);
     let objects: Vec<_> = candidates.iter().map(|&(object, _)| object).collect();
-    let Some(reps) = game.interchangeable_object_reps(&objects) else {
+    let Some(reps) = game.interchangeable_object_reps(&objects, viewer) else {
         return;
     };
     let mut removed = vec![false; view.nodes.len()];
