@@ -182,6 +182,38 @@
     "text_box": "Draw three cards. Then discard two cards unless you discard an artifact card."
   },
   {
+    "key": "mrd.thoughtcast",
+    "scryfall_id": "efb965a7-877a-4302-b507-25b0a9e32d9b",
+    "name": "Thoughtcast",
+    "mana_cost": "{4}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nDraw two cards."
+  },
+  {
     "key": "mrd.viridian_joiner",
     "scryfall_id": "b50679df-bf82-4bb2-9fe3-8ebd7a9decde",
     "name": "Viridian Joiner",

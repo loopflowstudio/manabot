@@ -278,3 +278,32 @@ fn meteor_crater_adds_a_color_among_your_permanents() {
     s.force_permanent_on_battlefield(0, "Llanowar Elves");
     assert_eq!(offered(&s), [Mana::parse("R"), Mana::parse("G")]);
 }
+
+/// Lord of the Undead pumps other Zombies only, so two Lords pump each other
+/// but not themselves; its ability returns a Zombie card to hand.
+#[test]
+fn lord_of_the_undead_pumps_other_zombies_and_returns_a_zombie() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate_first, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Lord of the Undead", "Death Baron", "Gray Ogre"]);
+    let lord = s.force_permanent_on_battlefield(0, "Lord of the Undead");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let power = |s: &crate::support::game::Scenario, id| s.game().characteristics(id).power;
+    assert_eq!(power(&s, lord), 2, "does not pump itself");
+    assert_eq!(power(&s, ogre), 2, "Ogre is not a Zombie");
+    let baron = s.force_permanent_on_battlefield(0, "Death Baron");
+    assert_eq!(power(&s, baron), 3, "Baron is a Zombie");
+    assert_eq!(power(&s, lord), 3, "Baron's Zombie bonus applies to Lord");
+
+    let card = force_new_card_in_hand(&mut s, 0, "Death Baron");
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    crate::support::game::clear_summoning_sickness(&mut s, lord);
+    s.set_player_mana_pool(0, "1B");
+    activate_first(&mut s, lord);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}

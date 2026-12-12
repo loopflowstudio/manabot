@@ -293,3 +293,34 @@ fn chrome_mox_without_an_imprint_adds_no_mana() {
         .any(|a| matches!(a, Action::TapForMana { permanent, .. } | Action::ActivateAbility { permanent, .. } if *permanent == mox)));
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }
+
+/// Affinity for artifacts reduces only generic mana: {U} always remains.
+#[test]
+fn thoughtcast_costs_one_less_per_artifact_but_never_less_than_blue() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable_with_pool,
+    };
+
+    for (artifacts, pool, castable) in [
+        (0, "3U", false),
+        (0, "4U", true),
+        (2, "1U", false),
+        (2, "2U", true),
+        (4, "U", true),
+        (6, "U", true),
+        (6, "", false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Thoughtcast", "Sol Ring"]);
+        for _ in 0..artifacts {
+            let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+            s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Thoughtcast");
+        assert_eq!(
+            castable_with_pool(&mut s, pool, card),
+            castable,
+            "{artifacts} artifacts, pool {pool:?}"
+        );
+    }
+}

@@ -996,3 +996,22 @@ fn genesis_wave_reveals_its_short_library_and_can_put_a_land_onto_the_battlefiel
     assert_eq!(zone_of(&s, instant), Some(ZoneType::Graveyard));
     assert!(!s.game().is_game_over());
 }
+
+/// Galvanic Blast reads metalcraft on resolution: 2 damage below three
+/// artifacts, 4 at three, to any target.
+#[test]
+fn galvanic_blast_deals_four_only_with_three_artifacts() {
+    use crate::support::play::target_opponent;
+    for (artifacts, damage) in [(0, 2), (2, 2), (3, 4)] {
+        let mut s = five_color_setup(&["Galvanic Blast", "Sol Ring"]);
+        for _ in 0..artifacts {
+            s.force_permanent_on_battlefield(0, "Sol Ring");
+        }
+        s.set_player_mana_pool(0, "R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Galvanic Blast");
+        cast_card(&mut s, spell);
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 20 - damage);
+    }
+}
