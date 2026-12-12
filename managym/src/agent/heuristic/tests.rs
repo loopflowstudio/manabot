@@ -1149,6 +1149,177 @@ fn heuristic_manual_mana_tap_shares_autotapper_followup_and_reluctance() {
     assert_eq!(choose(&obs), 1);
 }
 
+fn mana_fixture(names: &[&str]) -> (Env, PlayerId) {
+    let mut deck = BTreeMap::from([("Plains".into(), 24)]);
+    deck.extend(names.iter().map(|name| ((*name).to_owned(), 1)));
+    let mut env = Env::new(42, true, false);
+    env.reset(vec![
+        PlayerConfig::new("a", deck.clone()),
+        PlayerConfig::new("b", deck),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    let player = game.active_player();
+    game.state.turn.current_phase = 1;
+    game.state.turn.current_step = 0;
+    game.state.priority.holder = player;
+    game.scenario_clear_hand(player);
+    (env, player)
+}
+
+#[test]
+fn heuristic_surviving_mana_casts_with_magus_of_the_moon() {
+    use crate::state::mana::Color;
+
+    let (mut env, player) = mana_fixture(&["Magus of the Moon", "Dark Depths", "Raging Goblin"]);
+    let game = env.fixture_game_mut();
+    for name in ["Magus of the Moon", "Dark Depths"] {
+        game.scenario_force_battlefield(player, name, true).unwrap();
+    }
+    game.scenario_force_card_in_hand(player, "Raging Goblin")
+        .unwrap();
+    game.refresh_priority_actions(player);
+
+    let view = env.decision_view(player.0).unwrap();
+    let obs = env.observation_for_player(player.0).unwrap();
+    for permanents in [&view.board.agent_permanents, &obs.agent_permanents] {
+        let visible = mana::Mana::visible([0; 6], permanents);
+        assert_eq!(visible.total, 1);
+        assert_eq!(visible.color_capacity(Color::Red), 1);
+    }
+    let cast = Heuristic::default()
+        .select_action_from_view(&view, None)
+        .unwrap();
+    assert_eq!(view.offers[cast].action_type, Action::PriorityCastSpell);
+    assert_eq!(choose(&obs), cast);
+    env.step(cast as i64).unwrap();
+}
+
+#[test]
+fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{EffectValue, PaymentCost},
+            mana::{Color, ManaCost},
+            player::ManaFloats,
+        },
+    };
+
+    let (mut env, player) = mana_fixture(&[
+        "Mountain",
+        "Gray Ogre",
+        "Imprisoned in the Moon",
+        "Lightning Bolt",
+    ]);
+    let game = env.fixture_game_mut();
+    // Keep both legal sources offered even when either can cover the whole cost.
+    game.mana_floats[player.0] = ManaFloats::Usable;
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let aura = game
+        .scenario_force_battlefield(player, "Imprisoned in the Moon", true)
+        .unwrap();
+    assert!(game.attach_permanent_to(aura, ogre));
+    game.scenario_force_card_in_hand(player, "Lightning Bolt")
+        .unwrap();
+    game.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::OptionalPayment {
+            cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
+            if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            if_declined: Vec::new(),
+        }],
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let payment = env.decision_view(player.0).unwrap();
+    let ogre = payment
+        .board
+        .agent_permanents
+        .iter()
+        .find(|p| p.abilities_lost)
+        .unwrap();
+    assert_eq!(mana::permanent_mana_colors(ogre), Color::Colorless.bit());
+    assert_eq!(
+        payment.offers.iter().filter(|a| a.is_mana_ability).count(),
+        2
+    );
+    let tap = Heuristic::default()
+        .select_action_from_view(&payment, None)
+        .unwrap();
+    assert!(payment.offers[tap].is_mana_ability, "{:?}", payment.offers);
+    assert_eq!(payment.offers[tap].focus, [ogre.id]);
+    env.step(tap as i64).unwrap();
+}
+
+#[test]
+fn heuristic_surviving_mana_respects_honest_work_summoning_sickness() {
+    use crate::state::mana::Color;
+
+    for ready in [false, true] {
+        let (mut env, player) = mana_fixture(&["Honest Work", "Llanowar Elves"]);
+        let game = env.fixture_game_mut();
+        let elf = game
+            .scenario_force_battlefield(player, "Llanowar Elves", ready)
+            .unwrap();
+        let aura = game
+            .scenario_force_battlefield(player, "Honest Work", true)
+            .unwrap();
+        assert!(game.attach_permanent_to(aura, elf));
+        game.refresh_priority_actions(player);
+
+        let view = env.decision_view(player.0).unwrap();
+        let merchant = view
+            .board
+            .agent_permanents
+            .iter()
+            .find(|p| p.abilities_lost)
+            .unwrap();
+        assert_eq!(
+            mana::permanent_mana_colors(merchant),
+            Color::Colorless.bit()
+        );
+        assert_eq!(mana::fixed_mana_output(merchant).is_some(), ready);
+        let visible = mana::Mana::visible(view.board.agent.mana, &view.board.agent_permanents);
+        assert_eq!(visible.color_capacity(Color::Colorless), i32::from(ready));
+    }
+}
+
+#[test]
+fn heuristic_surviving_mana_counts_a_modal_land_once_and_an_empty_land_zero() {
+    use crate::state::{
+        ability::PaymentCost,
+        card::ActivatedAbilityDefinition,
+        mana::{Color, Mana},
+        payment::How,
+    };
+
+    let mut land = PermanentData {
+        abilities_lost: true,
+        registry_key: definition("Forest"),
+        ..Default::default()
+    };
+    land.card_types.is_land = true;
+    let visible = |p: &PermanentData| mana::Mana::visible([0; 6], std::slice::from_ref(p));
+    assert_eq!(visible(&land).total, 0);
+
+    land.remaining_activations.push(ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::mana_choice([Mana::parse("R"), Mana::parse("U")])],
+        ..Default::default()
+    });
+    assert!(mana::fixed_mana_output(&land).is_none());
+    let visible = visible(&land);
+    assert_eq!(visible.total, 1);
+    assert_eq!(visible.color_capacity(Color::Red), 1);
+    assert_eq!(visible.color_capacity(Color::Blue), 1);
+}
+
 #[test]
 fn heuristic_refuses_an_observation_that_lost_its_holder() {
     let obs = initial_observation();

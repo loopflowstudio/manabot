@@ -845,8 +845,10 @@ battlefield, stack and turn state.
 Closed decklists and control effects follow the chooser's native visibility.
 Opponent hand counts and open mana inform combat risk. Public card definitions
 supply profiles for the front, Adventure, Omen and back-face casts. Face-down
-permanents have no profile, and losing abilities suppresses printed-ability
-value.
+permanents have no profile. When a permanent loses its abilities (CR 613.1f),
+the heuristic counts only its surviving mana abilities for cast planning,
+payment and valuation. For example, Dark Depths supplies red under Magus of
+the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless.
 
 **How `native-v4` chooses.**
 
