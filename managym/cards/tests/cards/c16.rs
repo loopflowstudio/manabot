@@ -501,6 +501,33 @@ fn vial_smasher_trigger_resolves_before_the_spell() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Stack));
 }
 
+/// The trigger is not limited to the opponent's own turn: an opponent's
+/// first spell cast during Vial Smasher's controller's turn still triggers it.
+#[test]
+fn vial_smasher_triggers_on_a_spell_cast_during_its_controllers_turn() {
+    use crate::support::game::force_new_card_in_hand;
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Vial Smasher the Fierce", "Hill Giant", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Vial Smasher the Fierce");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let (life, life0) = (s.life(1), s.life(0));
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::CastSpell { object, .. } if *object == bolt))
+        .expect("seat 1 may respond with Lightning Bolt on seat 0's turn");
+    s.step_action(i);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 1, "Smasher deals the Bolt's mana value");
+    assert_eq!(s.life(0), life0 - 3, "the Bolt resolved too");
+}
+
 /// Tymna's second-main trigger offers no payment when no opponent was dealt
 /// combat damage this turn.
 #[test]
