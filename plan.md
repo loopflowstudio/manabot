@@ -531,3 +531,6 @@ Tightening `scene_keeps_announced_unattach_attached_until_payment` to require `A
 
 ### Pass 22 result
 Unattach projection (c) done: `read_activation`/targeting set `program.remembered` from `paid_as(How::Unattached)`, Scene emits `Selected` edge; test covers ActivationUnattach, ActivatedTarget, DivideAmount, stack. scene:: 67/67. Next: (d) Storm migration, (e) Dauthi rulings reclass, (f) external-engine tests, (g) slices 4-8 (remaining 40 MAR cards + MSH closure).
+
+### Pass 23 result
+Storm migration (d) done, commit "Author printed Storm cards as Keyword::Storm": scg/tsp/cmd use `keywords:["storm"]`; tests green. Left tdm.stormscale_scion (frozen, CopySpell Keep) and sos Elder Dragon (TriggeredGrant) untouched. Not done: spell_keywords effective read at play.rs/decision.rs:2692. Next: (e) Dauthi rulings reclass, (f) external-engine tests, (g) slices 4-8.
