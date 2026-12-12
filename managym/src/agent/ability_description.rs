@@ -1609,6 +1609,8 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         counters,
         in_combat,
         attacking_alone,
+        blocking,
+        blocked,
         token,
         with_counter,
         attacking,
@@ -1871,6 +1873,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *attacking_alone {
         terms.insert(0, "attacking alone".into());
+    }
+    if *blocked {
+        terms.insert(0, "blocked".into());
+    }
+    if *blocking {
+        terms.insert(0, "blocking".into());
     }
     if *in_combat {
         terms.insert(0, "attacking or blocking".into());

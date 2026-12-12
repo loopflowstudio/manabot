@@ -1,5 +1,26 @@
 [
   {
+    "key": "arb.fight_to_the_death",
+    "scryfall_id": "5552ca9b-0245-4f91-9646-a5b5443863a2",
+    "name": "Fight to the Death",
+    "mana_cost": "{W}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "card_type": "Creature",
+            "any_of": [{"blocking": true}, {"blocked": true}]
+          }
+        }
+      }
+    ],
+    "text_box": "Destroy all blocking creatures and all blocked creatures."
+  },
+  {
     "key": "arb.maelstrom_pulse",
     "scryfall_id": "eb651c3a-cb27-4b73-8eb6-b87d65211097",
     "name": "Maelstrom Pulse",

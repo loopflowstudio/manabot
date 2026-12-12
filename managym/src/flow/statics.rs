@@ -2379,6 +2379,27 @@ impl Game {
         })
     }
 
+    /// Whether the permanent is recorded as a blocking creature (CR 509.1g).
+    pub(crate) fn is_blocking_creature(&self, id: PermanentId) -> bool {
+        self.state
+            .combat
+            .as_deref()
+            .is_some_and(|combat| combat.is_blocking(id))
+    }
+
+    /// Whether the permanent is an attacking creature that has been blocked
+    /// (CR 509.1h), whether or not any blocker remains.
+    pub(crate) fn is_blocked_attacker(&self, id: PermanentId) -> bool {
+        self.state.permanents[id]
+            .as_ref()
+            .is_some_and(|permanent| permanent.attacking)
+            && self
+                .state
+                .combat
+                .as_deref()
+                .is_some_and(|combat| combat.is_blocked(id))
+    }
+
     /// Whether the permanent is attacking or blocking (CR 506.4).
     pub(crate) fn permanent_in_combat(&self, permanent_id: PermanentId) -> bool {
         self.state.permanents[permanent_id]

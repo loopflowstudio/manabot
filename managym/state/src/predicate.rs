@@ -281,6 +281,14 @@ pub struct CardPredicate {
     /// Battlefield-only, like `in_combat`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacking_alone: bool,
+    /// "blocking" (CR 506.4, 509.1g): a creature recorded as blocking,
+    /// including one whose attacker left combat. Battlefield-only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub blocking: bool,
+    /// "blocked" (CR 509.1h): an attacking creature that has been blocked,
+    /// even after every blocker left combat. Battlefield-only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub token: bool,
     /// "with a [kind] counter on it": a permanent, or one as it last
@@ -469,6 +477,8 @@ impl CardPredicate {
                 counters: CounterPresence::Unconstrained,
                 in_combat: false,
                 attacking_alone: false,
+                blocking: false,
+                blocked: false,
                 token: false,
                 with_counter: None,
                 attacking: false,
@@ -882,6 +892,8 @@ impl CardPredicate {
                 && p.counters != CounterPresence::Present
                 && !p.attacking
                 && !p.attacking_alone
+                && !p.blocking
+                && !p.blocked
                 && !p.attacked_this_turn
                 && !p.dealt_damage_this_turn
                 && !p.has_dealt_damage_this_turn

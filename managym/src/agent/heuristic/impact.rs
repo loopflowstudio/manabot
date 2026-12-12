@@ -1147,6 +1147,8 @@ fn observed_predicate_atoms(
         counters,
         in_combat,
         attacking_alone,
+        blocking,
+        blocked,
         token,
         with_counter,
         attacking,
@@ -1192,6 +1194,8 @@ fn observed_predicate_atoms(
         || *modified
         || max_power_plus_toughness.is_some()
         || *attacking_alone
+        || *blocking
+        || *blocked
         || source_relation.is_some()
         || subtype.is_some()
         || !subtypes_any.is_empty()
@@ -1221,6 +1225,8 @@ fn observed_predicate_atoms(
             && keyword.is_none()
             && !in_combat
             && !attacking_alone
+            && !blocking
+            && !blocked
             && !token
             && !attacking
             && !attacked_this_turn
