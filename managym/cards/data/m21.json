@@ -13,7 +13,7 @@
         "transform": "Triple"
       }
     ],
-    "text_box": "If a source you control would deal damage to a permanent or player, it deals triple that damage instead."
+    "text_box": "If a source you control would deal damage to a permanent or player, it deals triple that damage to that permanent or player instead."
   },
   {
     "key": "m21.garruks_uprising",
