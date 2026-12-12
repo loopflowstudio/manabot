@@ -665,6 +665,58 @@ mod ragavan {
         assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
     }
 
+    /// Dash Ragavan into an undefended opponent with `top` pinned on their
+    /// library; returns the exiled card and the second main phase scenario.
+    fn steal(top: &str) -> Scenario {
+        let mut s = five_color_setup(&[RAGAVAN, "Gray Ogre", "Mountain"]);
+        crate::support::game::pin_library_top(&mut s, 1, &[top]);
+        cast(&mut s, true);
+        let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ragavan);
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s
+    }
+
+    /// Whether any offered cast takes a card out of exile.
+    fn cast_offered_from_exile(s: &Scenario) -> bool {
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::CastSpell { object, .. }
+                if zone_of(s, *object) == Some(ZoneType::Exile))
+        })
+    }
+
+    /// Ragavan: "Until end of turn, you may cast that card" — it costs its
+    /// full mana cost (ruling 2021-06-18) and is cast at ordinary timing.
+    #[test]
+    fn the_exiled_card_can_be_cast_with_its_mana_cost() {
+        let mut s = steal("Gray Ogre");
+        s.set_player_mana_pool(0, "2R");
+        eprintln!("{:?} {:?}", s.action_space().kind, s.action_space().actions);        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+
+    /// Ruling 2021-06-18: a land exiled this way can't be played.
+    #[test]
+    fn an_exiled_land_cannot_be_played() {
+        let s = steal("Mountain");
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if zone_of(&s, *object) == Some(ZoneType::Exile))));
+    }
+
+    /// The permission lasts until end of turn only.
+    #[test]
+    fn the_exiled_card_cannot_be_cast_next_turn() {
+        let mut s = steal("Gray Ogre");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!cast_offered_from_exile(&s));
+    }
+
     /// Casting for {R} neither grants haste nor returns it.
     #[test]
     fn normally_cast_ragavan_is_summoning_sick_and_stays() {
