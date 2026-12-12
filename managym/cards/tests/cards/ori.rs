@@ -1242,3 +1242,19 @@ fn chandras_ignition_fizzles_when_its_target_has_left_the_battlefield() {
     assert!(s.game().state.permanents[theirs].is_some());
     s.assert_life(1, 20);
 }
+
+/// 2025-02-07: the chosen creature is the damage source, not Chandra's
+/// Ignition, so its lifelink gains life for each damage it deals.
+#[test]
+fn chandras_ignition_damage_is_dealt_by_the_chosen_creature_with_its_lifelink() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Chandra's Ignition", "Bishop's Soldier", "Gray Ogre"]);
+    let soldier = s.force_permanent_on_battlefield(0, "Bishop's Soldier");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Chandra's Ignition");
+    spend_colorless(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(soldier)));
+    settle(&mut s);
+    s.assert_life(1, 20 - 2);
+    s.assert_life(0, 20 + 4);
+}

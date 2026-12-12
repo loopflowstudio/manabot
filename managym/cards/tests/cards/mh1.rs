@@ -867,3 +867,29 @@ fn urza_five_grant_keeps_timing_and_leaves_an_unplayed_card_in_exile() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert!(!can_play_land(&s, card), "the grant lasted only this turn");
 }
+
+/// 2019-06-14: opponents may cast spells in response to Ranger-Captain's
+/// sacrifice ability, and are locked out once it has resolved.
+#[test]
+fn ranger_captain_sacrifice_lets_opponents_respond_before_the_lock_applies() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, put_onto_battlefield},
+        play::{activate_first, castable, settle},
+    };
+    let mut s = five_color_setup(&["Ranger-Captain of Eos", "Lightning Bolt", "Delver of Secrets"]);
+    s.game_mut().skip_trivial = false;
+    let captain = put_onto_battlefield(&mut s, 0, "Ranger-Captain of Eos");
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    activate_first(&mut s, captain);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "R");
+    assert!(
+        castable(&mut s, bolt),
+        "the opponent holds priority with the ability on the stack and may respond"
+    );
+    s.pass_priority();
+    settle(&mut s);
+    s.set_player_mana_pool(1, "R");
+    assert!(!castable(&mut s, bolt), "after resolution noncreature spells are locked out");
+}
