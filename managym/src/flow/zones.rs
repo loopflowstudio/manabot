@@ -476,7 +476,10 @@ impl Game {
     /// to leaves a record that it doesn't untap this step. A permanent that
     /// can't untap, or whose stun counter would be removed instead, asks
     /// nothing.
-    pub(crate) fn ask_next_may_not_untap(&mut self, player: PlayerId) -> Option<crate::agent::action::ActionSpace> {
+    pub(crate) fn ask_next_may_not_untap(
+        &mut self,
+        player: PlayerId,
+    ) -> Option<crate::agent::action::ActionSpace> {
         use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
@@ -488,9 +491,11 @@ impl Game {
             .layer_views(self.iter_battlefield_permanents(player))
             .filter(|(id, view)| {
                 view.static_abilities.contains(&StaticAbility::MayNotUntap)
-                    && self.state.permanents[*id].as_ref().is_some_and(|permanent| {
-                        permanent.tapped && permanent.counter_count(CounterKind::Stun) == 0
-                    })
+                    && self.state.permanents[*id]
+                        .as_ref()
+                        .is_some_and(|permanent| {
+                            permanent.tapped && permanent.counter_count(CounterKind::Stun) == 0
+                        })
                     && !self.doesnt_untap(*id)
                     && !self.cant_become_untapped(*id)
             })

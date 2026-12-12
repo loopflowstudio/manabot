@@ -586,27 +586,27 @@ fn play_permission_description(play: &StaticPlay) -> String {
         .places()
         .iter()
         .map(|place| match place {
-        PlayScope::ThisCard(zone) => from_zone(*zone, &Actor::You),
-        PlayScope::Zone { zone, owner } => from_zone(*zone, owner),
-        PlayScope::LibraryTop { owner } => {
-            format!("from the top of {} library", possessive(owner))
-        }
-        PlayScope::ExiledWithSource { owner, this_turn } => {
-            let when = if *this_turn { " this turn" } else { "" };
-            let owned = match owner {
-                Actor::You => " that you own",
-                Actor::Opponent => " that your opponents own",
-                Actor::AnyPlayer => "",
-            };
-            format!("from among the cards exiled with this{when}{owned}")
-        }
-        PlayScope::ExiledWithCounter { counter, owner } => format!(
-            "from among {} exiled cards with {} counters on them",
-            possessive(owner),
-            counter_description(*counter)
-        ),
-        PlayScope::OutsideGame => "from outside the game".to_owned(),
-        PlayScope::AnyOf(_) => unreachable!("places are single"),
+            PlayScope::ThisCard(zone) => from_zone(*zone, &Actor::You),
+            PlayScope::Zone { zone, owner } => from_zone(*zone, owner),
+            PlayScope::LibraryTop { owner } => {
+                format!("from the top of {} library", possessive(owner))
+            }
+            PlayScope::ExiledWithSource { owner, this_turn } => {
+                let when = if *this_turn { " this turn" } else { "" };
+                let owned = match owner {
+                    Actor::You => " that you own",
+                    Actor::Opponent => " that your opponents own",
+                    Actor::AnyPlayer => "",
+                };
+                format!("from among the cards exiled with this{when}{owned}")
+            }
+            PlayScope::ExiledWithCounter { counter, owner } => format!(
+                "from among {} exiled cards with {} counters on them",
+                possessive(owner),
+                counter_description(*counter)
+            ),
+            PlayScope::OutsideGame => "from outside the game".to_owned(),
+            PlayScope::AnyOf(_) => unreachable!("places are single"),
         })
         .collect::<Vec<_>>()
         .join(" or ");
@@ -679,7 +679,9 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
         PlayCost::PayLifeManaValue => {
             text.push_str(" by paying life equal to its mana value rather than its mana cost");
         }
-        PlayCost::GrantedBeamMeUp => text.push_str(" for its beam me up cost, equal to its mana cost"),
+        PlayCost::GrantedBeamMeUp => {
+            text.push_str(" for its beam me up cost, equal to its mana cost")
+        }
         PlayCost::BeamMeUp(cost) => text.push_str(&format!(
             " for its beam me up cost {}",
             cost_description(cost)

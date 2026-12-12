@@ -582,7 +582,10 @@ impl<'a> GameValueEnv<'a> {
                     Option<(PermanentId, &super::statics::Characteristics)>,
                 ) = &mut |object, _| named.push(object);
                 self.for_each_object(hosts, collect)?;
-                for host in named.into_iter().filter_map(|host| game.state.permanent_of(host)) {
+                for host in named
+                    .into_iter()
+                    .filter_map(|host| game.state.permanent_of(host))
+                {
                     game.attachments(host)
                         .filter_map(|id| game.permanent_object(id))
                         .for_each(|object| visit(object, None));

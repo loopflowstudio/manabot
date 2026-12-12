@@ -1438,7 +1438,10 @@ mod schedule_tests {
         let mut turn = TurnState::new(PlayerId(0));
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
         assert_eq!(turn.extra_turns_begun, [0, 0]);
-        assert_eq!(turn.next_turn_player(&mut TurnSkips::default()), PlayerId(0));
+        assert_eq!(
+            turn.next_turn_player(&mut TurnSkips::default()),
+            PlayerId(0)
+        );
         assert_eq!(turn.extra_turns_begun, [1, 0]);
 
         let mut turn = TurnState::new(PlayerId(0));

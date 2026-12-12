@@ -8123,7 +8123,9 @@ fn kira_soldiers_choose_separate_defenders_before_either_enters() {
     cast(&mut s, "Fire Nation Attacks");
     for defender in [Target::Permanent(walker), Target::Player(PlayerId(1))] {
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        assert!(s.battlefield_permanents_named(0, "Soldier Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Soldier Token")
+            .is_empty());
         assert!(s.choose_target(defender));
     }
     let soldiers = s.battlefield_permanents_named(0, "Soldier Token");

@@ -713,7 +713,9 @@ impl Game {
             .iter()
             .enumerate()
             .any(|(slot, permanent)| {
-                permanent.as_ref().is_some_and(|permanent| !permanent.phased_out)
+                permanent
+                    .as_ref()
+                    .is_some_and(|permanent| !permanent.phased_out)
                     && self.has_restriction(PermanentId(slot), Restriction::CantPhaseIn)
             })
     }

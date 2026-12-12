@@ -252,9 +252,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         ReplacementEffect::Regenerate
         | ReplacementEffect::ShieldDestruction
-        | ReplacementEffect::DestroyInstead { .. } => {
-            FunctionZones::Default
-        }
+        | ReplacementEffect::DestroyInstead { .. } => FunctionZones::Default,
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::AsEntersMove { .. }

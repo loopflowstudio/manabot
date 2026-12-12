@@ -2022,9 +2022,9 @@ impl Game {
         spell: ObjectId,
         cast: super::game::CastChoices,
     ) -> Option<PermanentId> {
-        let granted = self
-            .cast_play_permission(spell, cast)
-            .is_some_and(|play| play.terms().cost == crate::state::permission::PlayCost::GrantedBeamMeUp);
+        let granted = self.cast_play_permission(spell, cast).is_some_and(|play| {
+            play.terms().cost == crate::state::permission::PlayCost::GrantedBeamMeUp
+        });
         match cast.route {
             Some(super::cast_permission::PlayRoute::Static { source, .. }) if granted => {
                 self.state.permanent_of(source)

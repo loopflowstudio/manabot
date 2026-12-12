@@ -398,8 +398,11 @@ impl PlayCost {
 
     /// The non-mana cost this alternative pays with its mana.
     pub fn nonmana(&self) -> Option<crate::ability::PaymentCost> {
-        matches!(self, Self::Sneak(_) | Self::BeamMeUp(_) | Self::GrantedBeamMeUp)
-            .then(crate::card::AlternativeCost::creature_return)
+        matches!(
+            self,
+            Self::Sneak(_) | Self::BeamMeUp(_) | Self::GrantedBeamMeUp
+        )
+        .then(crate::card::AlternativeCost::creature_return)
     }
 }
 

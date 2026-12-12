@@ -2632,7 +2632,9 @@ impl Game {
             .state
             .effects
             .on(source.object)
-            .filter(|effect| effect.modification == crate::state::effect::Modification::TriggersAdditionalTime)
+            .filter(|effect| {
+                effect.modification == crate::state::effect::Modification::TriggersAdditionalTime
+            })
             .count()
             .try_into()
             .unwrap_or(u16::MAX);
@@ -4649,10 +4651,9 @@ impl Game {
     /// The zone a cast spell was cast from, or a moved card came from.
     fn event_origin(&self, event: &GameEvent) -> Option<ZoneType> {
         match event {
-            GameEvent::SpellCast { object_id, .. } => {
-                self.spell_on_stack(*object_id)
-                    .and_then(|spell| spell.cast_from)
-            }
+            GameEvent::SpellCast { object_id, .. } => self
+                .spell_on_stack(*object_id)
+                .and_then(|spell| spell.cast_from),
             GameEvent::CardMoved { from, .. } => *from,
             _ => None,
         }

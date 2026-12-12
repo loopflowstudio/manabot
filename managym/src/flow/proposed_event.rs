@@ -2095,22 +2095,24 @@ impl Game {
                 |_, _, effect| matches!(effect, ReplacementEffect::Regenerate),
             ));
         }
-        out.extend(self.matching_replacements(None, |source, controller, effect| {
-            let ReplacementEffect::DestroyInstead {
-                whose,
-                predicate,
-                another,
-                ..
-            } = effect
-            else {
-                return false;
-            };
-            !(*another && source == object)
-                && whose.matches(controller, permanent.controller, || {
-                    Some(self.state[object].owner)
-                })
-                && self.object_matches_predicate(object, predicate, Asker::Source(source))
-        }));
+        out.extend(
+            self.matching_replacements(None, |source, controller, effect| {
+                let ReplacementEffect::DestroyInstead {
+                    whose,
+                    predicate,
+                    another,
+                    ..
+                } = effect
+                else {
+                    return false;
+                };
+                !(*another && source == object)
+                    && whose.matches(controller, permanent.controller, || {
+                        Some(self.state[object].owner)
+                    })
+                    && self.object_matches_predicate(object, predicate, Asker::Source(source))
+            }),
+        );
         out
     }
 
@@ -3703,16 +3705,16 @@ impl Game {
         // CR 707.9e: a later copy supersedes the earlier copy's extra counters.
         let mut counters: Vec<(CounterKind, i32)> = copied;
         counters.extend(additional_counters.and_then(|(kind, value)| {
-                let frame = entry.replacement_frame(self.entry_controller(*object, entry), *object);
-                let asker = entry
-                    .chosen
-                    .as_ref()
-                    .map_or(Asker::Frame(&frame), |chosen| {
-                        Asker::Entering(*object, chosen)
-                    });
-                let count = self.effect_value_in(value, &frame, None, asker);
-                (count > 0).then_some((*kind, count))
-            }));
+            let frame = entry.replacement_frame(self.entry_controller(*object, entry), *object);
+            let asker = entry
+                .chosen
+                .as_ref()
+                .map_or(Asker::Frame(&frame), |chosen| {
+                    Asker::Entering(*object, chosen)
+                });
+            let count = self.effect_value_in(value, &frame, None, asker);
+            (count > 0).then_some((*kind, count))
+        }));
         pending.copy_counters = (!counters.is_empty()).then(|| counters.into_boxed_slice());
     }
 
@@ -4919,11 +4921,13 @@ impl Game {
         source: ObjectId,
     ) -> bool {
         match condition {
-            Some(crate::state::ability::Condition::CastFrom { zone, owner }) => {
-                entry.spell.as_ref().and_then(|spell| spell.cast_origin()).is_some_and(|from| {
+            Some(crate::state::ability::Condition::CastFrom { zone, owner }) => entry
+                .spell
+                .as_ref()
+                .and_then(|spell| spell.cast_origin())
+                .is_some_and(|from| {
                     self.cast_from_matches(object, controller, from, *zone, *owner)
-                })
-            }
+                }),
             Some(condition) => {
                 let frame = entry.replacement_frame(controller, source);
                 self.check_condition(condition, controller, Some(&frame))

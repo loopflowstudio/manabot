@@ -5388,9 +5388,9 @@ impl Game {
     }
 
     pub(crate) fn outside_game_card(&self, player: PlayerId, object: ObjectId) -> Option<CardId> {
-        self.state
-            .card_id(object)
-            .filter(|card| self.state.is_outside_game(object) && self.state.cards[*card].owner == player)
+        self.state.card_id(object).filter(|card| {
+            self.state.is_outside_game(object) && self.state.cards[*card].owner == player
+        })
     }
 
     /// Playing a card from outside the game makes it one both players have
