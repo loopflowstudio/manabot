@@ -20,6 +20,7 @@ export interface PlannedBlock {
 }
 
 export interface DecisionCard {
+  definition_key?: string;
   item: ObjectRenderId;
   label: string;
 }

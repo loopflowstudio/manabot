@@ -252,6 +252,21 @@ impl Game {
         }
     }
 
+    pub(super) fn observed_definition(
+        &self,
+        object: ObjectId,
+    ) -> Option<&'static ObjectDefinition> {
+        if self.observed_face_down(object) || self.is_face_down_in_exile(object) {
+            return None;
+        }
+        default_content_pack().definition(self.observed_source_definition(object)?)
+    }
+
+    pub(super) fn observed_definition_key(&self, object: ObjectId) -> Option<String> {
+        let definition = self.observed_definition(object)?;
+        (!definition.key.is_empty()).then(|| definition.key.to_owned())
+    }
+
     /// Whether an object is face down now, or was when it left the
     /// battlefield (CR 708.2).
     pub(crate) fn observed_face_down(&self, object: ObjectId) -> bool {

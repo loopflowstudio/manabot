@@ -9746,6 +9746,50 @@ fn lieutenant_commander_data_trades_three_counters_among_creatures_for_a_card() 
 }
 
 #[test]
+fn lieutenant_commander_data_removes_counters_after_bounty_stops_being_a_creature() {
+    const BOUNTY: &str = "H.M.S. Bounty, Unlikely Timeship";
+    for mixed in [false, true] {
+        let mut s = five_color_setup(&["Lieutenant Commander Data", BOUNTY, "Gray Ogre"]);
+        let data = s.force_permanent_on_battlefield(0, "Lieutenant Commander Data");
+        let bounty = s.force_permanent_on_battlefield(0, BOUNTY);
+        let bounty_object = card_of(&s, bounty);
+        set_counters(&mut s, bounty, CounterKind::Charge, 8);
+        let before = hand(&s, 0).len();
+        assert!(s.game().characteristics(bounty).is_creature());
+
+        if mixed {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let ogre_object = card_of(&s, ogre);
+            set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+            set_counters(&mut s, bounty, CounterKind::PlusOnePlusOne, 1);
+            activate(&mut s, data, 0);
+            select_card(&mut s, bounty_object);
+            choose_mode(&mut s, CounterKind::Charge as usize);
+            select_card(&mut s, ogre_object);
+            assert_eq!(offered_cards(&s), vec![bounty_object]);
+        } else {
+            activate(&mut s, data, 0);
+            select_card(&mut s, bounty_object);
+            select_card(&mut s, bounty_object);
+        }
+
+        assert!(!s.game().characteristics(bounty).is_creature());
+        select_card(&mut s, bounty_object);
+        if mixed {
+            choose_mode(&mut s, CounterKind::PlusOnePlusOne as usize);
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        assert_eq!(
+            counters_of(&s, bounty, CounterKind::Charge),
+            if mixed { 7 } else { 5 }
+        );
+        assert_eq!(counters_of(&s, bounty, CounterKind::PlusOnePlusOne), 0);
+    }
+}
+
+#[test]
 fn lieutenant_commander_data_needs_three_counters_among_creatures() {
     let mut s = five_color_setup(&["Lieutenant Commander Data"]);
     let data = s.force_permanent_on_battlefield(0, "Lieutenant Commander Data");

@@ -26,6 +26,33 @@ function event(
 }
 
 describe('tell', () => {
+  it('uses a catalog key for grouped tokens only when all subjects agree', () => {
+    const objects = [{ entity: 81, incarnation: 1 }, { entity: 82, incarnation: 0 }];
+    const created = event(1, { kind: 'token_created', player: 0, objects }, {
+      labels: {
+        objects: { '81:1': 'Monk Token', '82:0': 'Monk Token' },
+        object_keys: { '81:1': 'token.monk', '82:0': 'token.monk' },
+      },
+    });
+    const token = () => tell(created, EMPTY, PLAYERS).find(segment => segment.card);
+    expect(token()?.ref).toEqual({ of: 'key', target: 'token.monk' });
+    created.labels!.object_keys!['81:1'] = 'token.monk_1_1_w_prowess';
+    expect(token()?.ref).toBeUndefined();
+    delete created.labels!.object_keys!['81:1'];
+    expect(token()?.ref).toBeUndefined();
+  });
+
+  it('uses stack label keys and limits revealed names to deck cards', () => {
+    const resolved = event(1, { kind: 'resolved', stack: 90 }, {
+      labels: { stacks: { '90': 'Lightning Bolt' }, stack_keys: { '90': 'm11.lightning_bolt' } },
+    });
+    expect(tell(resolved, EMPTY, PLAYERS)[0].ref).toEqual({ of: 'key', target: 'm11.lightning_bolt' });
+
+    const name = "Ajani's Pridemate";
+    const revealed = event(2, { kind: 'revealed', player: 0, cards: [name] });
+    expect(tell(revealed, EMPTY, PLAYERS)[1].ref).toEqual({ of: 'card', target: name });
+  });
+
   it('names who missed an optional mill and uses singular grammar', () => {
     const skipped = event(1, { kind: 'mill_skipped', player: 1, count: 1 });
     expect(segmentText(tell(skipped, EMPTY, PLAYERS)))

@@ -96,7 +96,7 @@
 {#snippet cardIdentity(card: DecisionCard)}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_static_element_interactions (focus previews the card) -->
   <span class="card-id" tabindex="0" {...hoverCard(card)}>
-    <Thumb name={card.label} />
+    <Thumb name={card.label} object={card} />
     <span class="card-name">{card.label}</span>
   </span>
 {/snippet}

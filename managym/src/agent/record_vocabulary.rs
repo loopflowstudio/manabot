@@ -732,6 +732,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             kind: Some(counter),
             remaining: 1,
             choosing_from: None,
+            eligible: Vec::new(),
         },
         Life(1),
         AddCounters(counter, 1),

@@ -268,18 +268,24 @@ for (const count of [3, 1] as const) {
 }
 
 test('Scry 2 opens ArrangePanel, requires placing both cards, and confirms in one decision_group_command', async ({ page }) => {
+  const name = "Ajani's Pridemate";
+  const key = 'm11.ajanis_pridemate';
+  await page.route('**/api/card-art/**/m11.ajanis_pridemate.jpg?of=key', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+  }));
   const frame = makeFrame(
     20,
     'SCRY',
     'Scry 2',
     [
-      offer(0, 'Put Opt on top', 'SCRY_TOP', [71]),
-      offer(1, 'Put Opt on bottom', 'SCRY_BOTTOM', [71]),
+      offer(0, `Put ${name} on top`, 'SCRY_TOP', [71]),
+      offer(1, `Put ${name} on bottom`, 'SCRY_BOTTOM', [71]),
       offer(2, 'Put Island on top', 'SCRY_TOP', [72]),
       offer(3, 'Put Island on bottom', 'SCRY_BOTTOM', [72]),
     ],
     obs => {
-      obs.agent.inspected = [inspectedCard(71, 'Opt'), inspectedCard(72, 'Island')];
+      obs.agent.inspected = [inspectedCard(72, 'Island')];
     },
   );
   const group: LiveDecisionGroup = {
@@ -288,7 +294,7 @@ test('Scry 2 opens ArrangePanel, requires placing both cards, and confirms in on
     prompt_id: frame.prompt!.id,
     frame_hash: frame.frame_hash,
     kind: 'scry',
-    items: [{ item: rid(71), label: 'Opt' }, { item: rid(72), label: 'Island' }],
+    items: [{ item: rid(71), label: name, definition_key: key }, { item: rid(72), label: 'Island' }],
     committed_top: [],
     committed_bottom: [],
   };
@@ -303,6 +309,11 @@ test('Scry 2 opens ArrangePanel, requires placing both cards, and confirms in on
   const panel = page.getByTestId('arrange-panel');
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('data-group-kind', 'scry');
+  const offeredCard = panel.locator('.card-id').filter({ hasText: name });
+  const art = /m11\.ajanis_pridemate\.jpg\?of=key/;
+  await expect(offeredCard.locator('.thumb')).toHaveCSS('background-image', art);
+  await offeredCard.focus();
+  await expect(page.getByTestId('card-preview').locator('.art')).toHaveCSS('background-image', art);
   // Raw offers are collapsed under "Each card's choice".
   await expect(page.getByTestId('per-creature-choices')).not.toHaveAttribute('open');
   await expect(page.getByTestId('per-creature-choices').locator('summary')).toHaveText("Each card's choice");
@@ -311,8 +322,8 @@ test('Scry 2 opens ArrangePanel, requires placing both cards, and confirms in on
   await expect(confirm).toBeDisabled();
   await expect(confirm).toHaveText(/Place 2 more cards/);
 
-  // Place Opt on bottom, Island on top.
-  await panel.getByRole('button', { name: 'Put Opt on bottom' }).click();
+  // Place Pridemate on bottom, Island on top.
+  await panel.getByRole('button', { name: `Put ${name} on bottom` }).click();
   await expect(confirm).toBeDisabled();
   await expect(confirm).toHaveText(/Place 1 more card/);
 

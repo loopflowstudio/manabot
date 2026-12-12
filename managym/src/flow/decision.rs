@@ -4359,10 +4359,8 @@ impl Game {
                 )
             ) =>
             {
-                if !self
-                    .payment_object_choices(payment, &suspended.frame)
-                    .contains(object)
-                {
+                let candidates = self.payment_object_choices(payment, &suspended.frame);
+                if !candidates.contains(object) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
@@ -4376,6 +4374,7 @@ impl Game {
                     &mut payment.owed[0],
                     &mut payment.receipt,
                     *object,
+                    candidates,
                 ) {
                     self.advance_resolution_payment(payment, suspended.frame);
                 } else {

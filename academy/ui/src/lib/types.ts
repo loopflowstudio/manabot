@@ -925,7 +925,7 @@ export interface PresentationEvent {
   /** The earlier event on this track this one follows from; absent for a root. */
   cause?: number;
   rule?: PresentationRule;
-  labels?: Partial<Pick<PresentationLabels, 'objects' | 'stacks'>>;
+  labels?: Partial<Pick<PresentationLabels, 'objects' | 'stacks' | 'object_keys' | 'stack_keys'>>;
 }
 
 export interface FrameUpdate {
@@ -1176,6 +1176,8 @@ export interface Trace {
 
 /** Viewer-safe names captured from authoritative projections around a beat. */
 export interface PresentationLabels {
+  object_keys?: Record<string, string>;
+  stack_keys?: Record<string, string>;
   objects: Record<string, string>;
   players: Record<string, string>;
   stacks: Record<string, string>;

@@ -744,7 +744,7 @@ describe('the spell being cast', () => {
     const segments: Segment[] = [{ text: `${verb} `, card: null }, { text: name, card: name, subjects: [{ entity, incarnation: 0 }] }];
     return {
       id, seq: null, boardSeq: null, seqs: [], sourceSeq: null, fromRevision: null, actor: 'opponent', who: 'Heuristic', side: 'opponent',
-      castStackId: null, segments, sentenceSegments: segments, sentence: '', isMove: true, children: [], rule: null, subjects: [entity],
+      segments, sentence: '', isMove: true, children: [], rule: null, subjects: [entity],
       count: 1, passes: null, jumpKey: null,
     };
   }

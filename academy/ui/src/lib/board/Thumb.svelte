@@ -1,9 +1,8 @@
 <script lang="ts">
-  /** A small art crop of a named card, for the stack and the recap; decorative beside its name. Without a name it stays blank. */
-  import { cardArt, cardRef } from '$lib/card-art';
-  import type { CardState, PermanentState } from '$lib/types';
+  /** A small art crop of a named card, for the stack and arrangement panels; decorative beside its name. Without a name it stays blank. */
+  import { cardArt, cardRef, type CardObject } from '$lib/card-art';
 
-  let { name, object }: { name: string | null; object?: CardState | PermanentState | null } = $props();
+  let { name, object }: { name: string | null; object?: CardObject | null } = $props();
   const art = $derived(cardArt(cardRef(name, object), name));
 </script>
 
