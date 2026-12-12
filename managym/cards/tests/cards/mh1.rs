@@ -758,6 +758,33 @@ fn ephemerate_rebound_decline_leaves_it_exiled() {
     assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
 }
 
+/// CR 608.2b, 702.88a: Ephemerate whose only target is gone does not
+/// resolve; it goes to the graveyard and never rebounds (XMage ReboundTest).
+#[test]
+fn ephemerate_with_its_target_removed_fizzles_without_rebounding() {
+    let mut s = five_color_setup(&["Ephemerate", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    s.force_card_in_hand(1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    let bolt = find_owned_card(&s, 1, "Lightning Bolt");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    choose(&mut s, casts(bolt));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+}
+
 /// CR 702.88a, 608.2g: a countered Ephemerate never resolves, so it does
 /// not rebound; it goes to the graveyard and nothing triggers at upkeep.
 #[test]

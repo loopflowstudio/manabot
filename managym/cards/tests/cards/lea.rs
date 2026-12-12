@@ -1716,3 +1716,26 @@ fn lord_of_atlantis_gives_other_merfolk_islandwalk_against_an_island_controller(
     let (mut s, _, merfolk, ogre) = setup("Mountain");
     assert_eq!(offered(&mut s, merfolk), [(ogre, vec![merfolk])]);
 }
+
+/// Lord of Atlantis affects other Merfolk of either player, and a nonbasic
+/// Island still enables islandwalk (CR 702.14c, 205.3i).
+#[test]
+fn lord_of_atlantis_pumps_the_opponents_merfolk_and_islandwalk_sees_nonbasic_islands() {
+    use crate::support::cards::blocks_against;
+
+    let mut s = five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre", "Breeding Pool"]);
+    s.force_permanent_on_battlefield(0, "Lord of Atlantis");
+    let theirs = s.force_permanent_on_battlefield(1, "Mindspring Merfolk");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+
+    let mut s = five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre", "Breeding Pool"]);
+    s.force_permanent_on_battlefield(0, "Lord of Atlantis");
+    let merfolk = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+    s.force_permanent_on_battlefield(1, "Breeding Pool");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut blocks = blocks_against(&mut s, merfolk);
+    blocks.retain(|(_, offered)| !offered.is_empty());
+    assert!(blocks.is_empty());
+}
