@@ -221,11 +221,17 @@ pub enum CostComponent {
     /// `None` (Quilled Greatwurm). Each removal commits at once.
     /// `choosing_from` is the object just chosen while its payer names which
     /// of its several kinds to remove.
+    /// `eligible` holds the first object choice list once payment begins.
     RemoveCounters {
         from: ObjectSelector,
         kind: Option<CounterKind>,
         remaining: u16,
         choosing_from: Option<ObjectId>,
+        #[serde(
+            skip_serializing_if = "Vec::is_empty",
+            serialize_with = "crate::state::game_object::exact"
+        )]
+        eligible: Vec<ObjectId>,
     },
     /// "Pay N life" (CR 119.4): an ability's life cost, or a spell's life
     /// paid rather than its other cost.
@@ -447,6 +453,7 @@ impl CostComponent {
                     kind: *kind,
                     remaining: *count,
                     choosing_from: None,
+                    eligible: Vec::new(),
                 }]
             }
             // Fixed to a count once X is announced (`with_announced_x`).
@@ -1457,9 +1464,15 @@ impl Game {
             CostComponent::Tap(cost, _) => {
                 self.tap_cost_objects(player, source, cost, frame).collect()
             }
-            CostComponent::RemoveCounters { from, kind, .. } => self
-                .select(from, frame)
-                .into_iter()
+            CostComponent::RemoveCounters {
+                from,
+                kind,
+                eligible,
+                ..
+            } => self
+                .remove_counter_candidates(from, eligible, frame)
+                .iter()
+                .copied()
                 .filter(|&object| self.removable_kinds(object, *kind).next().is_some())
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
@@ -1592,6 +1605,7 @@ impl Game {
         component: &mut CostComponent,
         receipt: &mut PaymentReceipt,
         object: ObjectId,
+        candidates: Vec<ObjectId>,
     ) -> bool {
         match component {
             CostComponent::Sacrifice(cost, toward) => {
@@ -1619,8 +1633,12 @@ impl Game {
                 kind,
                 remaining,
                 choosing_from,
+                eligible,
                 ..
             } => {
+                if eligible.is_empty() {
+                    *eligible = candidates;
+                }
                 let kind = match *kind {
                     Some(kind) => kind,
                     None => {
@@ -1775,11 +1793,12 @@ impl Game {
                 from,
                 kind,
                 remaining,
+                eligible,
                 ..
             } => {
-                self.select(from, frame)
-                    .into_iter()
-                    .flat_map(|object| self.removable_counters(object, *kind))
+                self.remove_counter_candidates(from, eligible, frame)
+                    .iter()
+                    .flat_map(|&object| self.removable_counters(object, *kind))
                     .map(|(_, count)| u64::from(count.unsigned_abs()))
                     .sum::<u64>()
                     >= u64::from(*remaining)
@@ -2363,6 +2382,19 @@ impl Game {
         }
     }
 
+    fn remove_counter_candidates<'a>(
+        &self,
+        from: &ObjectSelector,
+        eligible: &'a [ObjectId],
+        frame: &EffectFrame,
+    ) -> Cow<'a, [ObjectId]> {
+        if eligible.is_empty() {
+            Cow::Owned(self.select(from, frame))
+        } else {
+            Cow::Borrowed(eligible)
+        }
+    }
+
     /// Only positive counts are stored, in CounterKind order.
     fn removable_counters(
         &self,
@@ -2412,7 +2444,7 @@ impl Game {
         let kind = self
             .removable_kinds(object, *kind)
             .find(|kind| *kind as usize == mode)
-            .ok_or_else(|| AgentError("that creature has no counter of this kind".into()))?;
+            .ok_or_else(|| AgentError("that permanent has no counter of this kind".into()))?;
         self.pending_choice = None;
         if self.remove_cost_counter(object, kind, remaining) {
             payment.owed.remove(0);
@@ -3000,6 +3032,7 @@ impl Game {
             | CostComponent::Choose(_)
             | CostComponent::Unattach(_)
             | CostComponent::Reveal(_)) => {
+                let mut candidates = Vec::new();
                 let payable = match &component {
                     CostComponent::Sacrifice(cost, toward)
                     | CostComponent::ReturnToHand(cost, toward) => permanent.is_some_and(|id| {
@@ -3015,9 +3048,10 @@ impl Game {
                         .next()
                         .is_some()
                     }),
-                    _ => self
-                        .announced_cost_objects(player, &payment, &component)
-                        .contains(&object),
+                    _ => {
+                        candidates = self.announced_cost_objects(player, &payment, &component);
+                        candidates.contains(&object)
+                    }
                 };
                 if !payable {
                     return Err(AgentError("object cannot pay this cost".into()));
@@ -3046,6 +3080,7 @@ impl Game {
                     &mut payment.owed[0],
                     &mut payment.receipt,
                     object,
+                    candidates,
                 ) {
                     payment.owed.remove(0);
                 }

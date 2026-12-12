@@ -655,7 +655,7 @@ impl ExecutionNote for CostComponent {
                 from,
                 kind,
                 remaining,
-                choosing_from: _,
+                ..
             } => {
                 let counters = match kind {
                     Some(kind) => counted_counters(*kind, i64::from(*remaining)),

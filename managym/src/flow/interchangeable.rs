@@ -293,7 +293,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_game(&mut self, game: &Game) {
         if let Some(choice) = &game.pending_choice {
-            self.walk_pending_choice(choice);
+            self.walk_pending_choice(choice, game.state.suspended_decision.is_none());
         }
         self.walk_game_state(&game.state);
     }
@@ -1280,9 +1280,9 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
-    fn walk_pending_choice(&mut self, choice: &PendingChoice) {
+    fn walk_pending_choice(&mut self, choice: &PendingChoice, is_current: bool) {
         match choice {
-            PendingChoice::Pay { player: _, payment } => self.walk_payment(payment),
+            PendingChoice::Pay { player: _, payment } => self.walk_payment(payment, is_current),
             PendingChoice::ActivatedTarget(targeting) => self.walk_activated_targeting(targeting),
             PendingChoice::AnnounceX {
                 player: _,
@@ -1379,7 +1379,7 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
-    fn walk_payment(&mut self, payment: &Payment) {
+    fn walk_payment(&mut self, payment: &Payment, is_current: bool) {
         let Payment {
             operation,
             owed,
@@ -1410,13 +1410,13 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
         }
-        for component in owed {
-            self.walk_cost_component(component);
+        for (index, component) in owed.iter().enumerate() {
+            self.walk_cost_component(component, is_current && index == 0);
         }
         receipt.visit_referenced_objects(|obj| self.mark_object(obj));
     }
 
-    fn walk_cost_component(&mut self, component: &CostComponent) {
+    fn walk_cost_component(&mut self, component: &CostComponent, is_current: bool) {
         match component {
             CostComponent::TapPower { selected, .. } => {
                 for &object in selected {
@@ -1450,7 +1450,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Choose(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
-                    self.walk_cost_component(component);
+                    self.walk_cost_component(component, false);
                 }
             }
             CostComponent::Mana { cost: _, help } => {
@@ -1464,18 +1464,24 @@ impl<'a> ReferenceCensus<'a> {
             }
             CostComponent::TapPays { tapped, options: _ } => self.mark_object(*tapped),
             CostComponent::RemoveCounters {
-                from: _,
-                kind: _,
-                remaining: _,
                 choosing_from,
-            } => self.mark_opt_object(*choosing_from),
+                eligible,
+                ..
+            } => {
+                self.mark_opt_object(*choosing_from);
+                if !is_current || choosing_from.is_some() {
+                    for &object in eligible {
+                        self.mark_object(object);
+                    }
+                }
+            }
             CostComponent::ExileGrantor(object) | CostComponent::TapGrantor(object) => {
                 self.mark_object(*object);
             }
         }
     }
 
-    fn walk_payment_progress(&mut self, progress: &PaymentProgress) {
+    fn walk_payment_progress(&mut self, progress: &PaymentProgress, is_current: bool) {
         let PaymentProgress {
             committed: _,
             waterbend: _,
@@ -1490,8 +1496,8 @@ impl<'a> ReferenceCensus<'a> {
             exiles_countered: _,
         } = progress;
         self.mark_opt_object(*entry);
-        for component in owed {
-            self.walk_cost_component(component);
+        for (index, component) in owed.iter().enumerate() {
+            self.walk_cost_component(component, is_current && index == 0);
         }
         receipt.visit_referenced_objects(|obj| self.mark_object(obj));
         if let Some(key) = spends {
@@ -1649,13 +1655,13 @@ impl<'a> ReferenceCensus<'a> {
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
             FrameCompletion::CostStep { payment, delve } => {
-                self.walk_payment(payment);
+                self.walk_payment(payment, false);
                 if let Some(object) = delve {
                     self.mark_object(*object);
                 }
             }
             FrameCompletion::DiscardDuringResolution(caller) => self.walk_suspended(caller, false),
-            FrameCompletion::Paid { player: _, payment } => self.walk_payment(payment),
+            FrameCompletion::Paid { player: _, payment } => self.walk_payment(payment, false),
             FrameCompletion::Activated {
                 ability,
                 source_after_cost,
@@ -1989,7 +1995,7 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             Decision::Payment(progress) | Decision::Behold(progress) => {
-                self.walk_payment_progress(progress)
+                self.walk_payment_progress(progress, is_current)
             }
             Decision::ManaSpend {
                 player: _,
@@ -1999,9 +2005,11 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 spent.visit_referenced_objects(|obj| self.mark_object(obj));
                 match completion.as_ref() {
-                    SpendCompletion::Announced(payment) => self.walk_payment(payment),
+                    SpendCompletion::Announced(payment) => self.walk_payment(payment, false),
                     SpendCompletion::Upfront(inner) => self.walk_decision(inner, false),
-                    SpendCompletion::Resolution(progress) => self.walk_payment_progress(progress),
+                    SpendCompletion::Resolution(progress) => {
+                        self.walk_payment_progress(progress, false)
+                    }
                     SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
                         self.mark_card(*card)
                     }
