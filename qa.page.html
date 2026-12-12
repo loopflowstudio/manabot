@@ -1,0 +1,14 @@
+<h1>QA: revealed-hand folding vs opponent drawn_this_turn</h1>
+<p>This is an engine-only change with no UI or CLI surface. I drove it through the real engine test paths.</p>
+<h2>Worked</h2>
+<ul>
+<li><code>cargo test --test interchangeable</code>: 38 passed. That includes <code>revealed_hand_folding_hides_opponent_drawn_this_turn</code>, <code>revealed_hand_folded_offer_replays_after_cold_restore</code> and the soundness oracle.</li>
+<li><code>cargo test --lib drawn_this_turn</code>: 4 Scene tests passed.</li>
+<li><code>cargo check -p managym --features python</code>: clean.</li>
+</ul>
+<h2>Not reached</h2>
+<ul>
+<li><code>cargo nextest</code> is not installed here, so I used <code>cargo test</code> with the same filters.</li>
+<li><code>scripts/verify_plan.py run</code> stopped at its Python step because the <code>.venv</code> has no maturin or pytest. The diff is Rust-only, with no Python or API change.</li>
+</ul>
+<h2>Broken</h2><p>Nothing found. I made no fixes.</p>
