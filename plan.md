@@ -457,3 +457,4 @@ Rebound + Ephemerate committed, test green. Next: rebound tests (decline, counte
 ### Pass 10
 - Countered-Ephemerate test added and green (3 ephemerate tests pass). Python/Academy/text_observation have no per-keyword lists (no `conspire` hits), so `rebound` projects generically; nothing to edit. Ephemerate scryfall_id `0fd57894-…` verification deferred to printings/Scryfall refresh handoff.
 - Next: Storm per §3 (`Keyword::Storm`, `Modification::NextSpellHasStorm`, `SpellOnStack.storm`, latch before `turn.casts` in play.rs, cast trigger beside replicate in triggers.rs) + `sld.storm_force_of_nature` tests in `managym/cards/tests/s_z.rs`. Deferred: handoff checks, `--lib retarget`.
+- Pass 11: Storm done (Keyword::Storm, NextSpellHasStorm, SpellOnStack.storm, sld.storm_force_of_nature + 3 tests, committed). Next: next slice per plan after Slice 2; deferred handoff checks (printings/Scryfall/rulings, Python/Academy), `--lib retarget`, Ephemerate scryfall_id.
