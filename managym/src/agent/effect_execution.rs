@@ -2556,34 +2556,42 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             // Only the front component can retain selections made so far.
             // Keep those objects in the visible reference table.
             let mut owed = std::borrow::Cow::Borrowed(progress.owed.as_slice());
-            match progress.current() {
-                Some(CostComponent::TapPower {
-                    power,
-                    toward,
-                    selected,
-                }) if !selected.is_empty() => {
-                    out.object_ids("creatures chosen to tap", selected);
-                    owed.to_mut()[0] = CostComponent::TapPower {
-                        power: *power,
-                        toward: *toward,
-                        selected: Vec::new(),
-                    };
+            for (index, component) in progress.owed.iter().enumerate() {
+                match component {
+                    CostComponent::TapPower {
+                        power,
+                        toward,
+                        selected,
+                    } if index == 0 && !selected.is_empty() => {
+                        out.object_ids("creatures chosen to tap", selected);
+                        owed.to_mut()[index] = CostComponent::TapPower {
+                            power: *power,
+                            toward: *toward,
+                            selected: Vec::new(),
+                        };
+                    }
+                    CostComponent::RemoveCounters {
+                        from,
+                        kind,
+                        remaining,
+                        choosing_from,
+                        eligible,
+                    } if choosing_from.is_some() || !eligible.is_empty() => {
+                        if index == 0 {
+                            if let Some(object) = choosing_from {
+                                out.object_id("permanent chosen for counter removal", *object);
+                            }
+                        }
+                        owed.to_mut()[index] = CostComponent::RemoveCounters {
+                            from: from.clone(),
+                            kind: *kind,
+                            remaining: *remaining,
+                            choosing_from: None,
+                            eligible: Vec::new(),
+                        };
+                    }
+                    _ => {}
                 }
-                Some(CostComponent::RemoveCounters {
-                    from,
-                    kind,
-                    remaining,
-                    choosing_from: Some(object),
-                }) => {
-                    out.object_id("permanent chosen for counter removal", *object);
-                    owed.to_mut()[0] = CostComponent::RemoveCounters {
-                        from: from.clone(),
-                        kind: *kind,
-                        remaining: *remaining,
-                        choosing_from: None,
-                    };
-                }
-                _ => {}
             }
             out.field("remaining payment", &owed);
             out.receipt(&progress.receipt, None, || false);
@@ -3050,6 +3058,7 @@ mod tests {
             kind: Some(kind),
             remaining: 2,
             choosing_from: None,
+            eligible: Vec::new(),
         };
         let notes = [
             CostComponent::Discard,
@@ -3174,12 +3183,14 @@ mod tests {
                     kind: None,
                     remaining: 2,
                     choosing_from: Some(object),
+                    eligible: vec![object],
                 },
                 CostComponent::RemoveCounters {
                     from: ObjectSelector::This,
                     kind: None,
                     remaining: 2,
                     choosing_from: None,
+                    eligible: Vec::new(),
                 },
             ),
         ];
@@ -3208,6 +3219,31 @@ mod tests {
             assert!(visible.object.is_some());
             assert_eq!(frame.effect_execution_references[slot - 1], visible);
         }
+    }
+
+    #[test]
+    fn resolution_counter_removal_hides_eligible_objects_before_object_selection() {
+        use crate::flow::payment::PaymentProgress;
+
+        let game = mountain_game(7);
+        let player = PlayerId(0);
+        let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let project = |eligible| {
+            let decision = Decision::Payment(PaymentProgress::new(
+                player,
+                vec![CostComponent::RemoveCounters {
+                    from: ObjectSelector::This,
+                    kind: None,
+                    remaining: 2,
+                    choosing_from: None,
+                    eligible,
+                }],
+                Vec::new(),
+                Vec::new(),
+            ));
+            projected_frame(&game, |out| project_decision(out, &decision).unwrap()).effect_execution
+        };
+        assert_eq!(project(vec![object]), project(Vec::new()));
     }
 
     fn referenced_definition(frame: &ContinuationFrame, name: &str) -> Option<u32> {

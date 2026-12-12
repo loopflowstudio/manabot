@@ -9,7 +9,12 @@ from pydantic import ValidationError
 import pytest
 
 from managym.academy.presentation import PresentationProjector
-from managym.experience import LegacyCardView, ProtocolV1ConformanceBundle
+from managym.decision_group import DecisionCard
+from managym.experience import (
+    LegacyCardView,
+    PresentationEvent,
+    ProtocolV1ConformanceBundle,
+)
 from managym.experience_projection import decision_surface_view
 from tests.fixtures.representation import sylvan_library_draw_root
 
@@ -208,6 +213,49 @@ def test_projected_skipped_mill_keeps_its_resolution_cause():
     assert "rule" not in skipped
 
 
+@pytest.mark.parametrize("second_key", ["token.monk_1_1_w_prowess", "token.monk"])
+def test_coalesced_token_events_retain_each_definition_key(second_key):
+    keys = {"10:0": "token.monk_1_1_w_prowess", "11:0": second_key}
+    facts = [
+        {
+            "id": entity,
+            "cause": None,
+            "rule": None,
+            "position": 0,
+            "lines": [
+                {
+                    "kind": {
+                        "kind": "token_created",
+                        "player": 0,
+                        "objects": [{"entity": entity, "incarnation": 0}],
+                    },
+                    "labels": {
+                        "objects": {f"{entity}:0": "Monk Token"},
+                        "object_keys": {f"{entity}:0": keys[f"{entity}:0"]},
+                    },
+                }
+            ],
+        }
+        for entity in (10, 11)
+    ]
+    (event,) = PresentationProjector().project(
+        json.dumps(facts), from_revision=1, to_revision=2, caused_by=None
+    )
+    labels = PresentationEvent.model_validate(event).labels
+    assert labels is not None
+    assert labels.object_keys == keys
+    assert labels.objects == dict.fromkeys(keys, "Monk Token")
+
+
+def test_arranged_card_key_round_trips_when_present():
+    offer = {"item": {"entity": 31, "incarnation": 0}, "label": "Ajani's Pridemate"}
+    assert DecisionCard.model_validate(offer).model_dump(mode="json") == offer
+    keyed_offer = {**offer, "definition_key": "m11.ajanis_pridemate"}
+    assert (
+        DecisionCard.model_validate(keyed_offer).model_dump(mode="json") == keyed_offer
+    )
+
+
 def test_python_fields_and_requiredness_match_rust_generated_schema():
     rust_defs = RUST_SCHEMA["$defs"]
     python_defs = PYTHON_SCHEMA["$defs"]
@@ -303,6 +351,12 @@ def test_optional_fields_may_be_absent_or_round_trip_when_present():
     agent["spells_cast_last_turn"] = 2
     frame["projection"]["turn"]["last_turn_player_id"] = 0
 
+    enriched["recovery"]["presentation_tail"][0]["labels"] = {
+        "objects": {"31:0": "Lightning Bolt"},
+        "object_keys": {"31:0": "lea.lightning_bolt"},
+        "stacks": {"4001": "Lightning Bolt"},
+        "stack_keys": {"4001": "lea.lightning_bolt"},
+    }
     RUST_VALIDATOR.validate(enriched)
     bundle = ProtocolV1ConformanceBundle.model_validate(enriched)
     assert bundle.model_dump(mode="json", exclude_unset=True) == enriched

@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from managym.academy import trace as trace_store
+from managym.academy.recording import Recording
 from managym.academy.server import GameSession
+from managym.experience import PresentationEvent
 
 
 def _command_payload(
@@ -90,6 +92,14 @@ def test_bolt_facts_are_identical_in_live_update_and_persisted_replay(tmp_path):
 
     target_id = bolt_events[1]["kind"]["target"]["id"]
     assert bolt_events[4]["kind"]["objects"] == [target_id]
+    target_ref = f"{target_id['entity']}:{target_id['incarnation']}"
+    target_key = bolt_events[1]["labels"]["object_keys"][target_ref]
+    assert target_key.endswith(".gray_ogre")
+    assert bolt_events[4]["labels"]["object_keys"] == {target_ref: target_key}
+    stack = str(bolt_events[2]["kind"]["stack"])
+    spell_key = bolt_events[2]["labels"]["stack_keys"][stack]
+    assert spell_key.endswith(".lightning_bolt")
+    assert bolt_events[1]["labels"]["stack_keys"] == {stack: spell_key}
     battlefield = latest["update"]["frame"]["projection"]["opponent"]["battlefield"]
     assert all(permanent["id"] != target_id["entity"] for permanent in battlefield)
 
@@ -120,6 +130,13 @@ def test_bolt_facts_are_identical_in_live_update_and_persisted_replay(tmp_path):
     persisted = trace_store.load_trace(session.trace_id, tmp_path)
     replay_events = persisted["presentation_tracks"][str(session.human_seat)]
     assert replay_events == live_events
+    recording = Recording(session.trace_id, persisted)
+    for index, table in [(2, "stack_keys"), (4, "object_keys")]:
+        event = PresentationEvent.model_validate(replay_events[index])
+        assert (
+            recording._history_labels(event, session.human_seat)[table]
+            == (replay_events[index]["labels"][table])
+        )
 
 
 def test_recovery_cursor_slices_tail_and_recovers_from_gaps(tmp_path):

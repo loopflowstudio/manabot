@@ -10,6 +10,7 @@ use managym::{
         env::Env,
         player_policy::PlayerPolicy,
     },
+    cards::content_pack::default_content_pack,
     experience::{ObjectRenderId, SubjectRef},
     flow::{
         decision::Decision,
@@ -36,6 +37,14 @@ use crate::support::{
     game::*,
     play::{activate, cast, settle},
 };
+
+fn card_key(name: &str) -> String {
+    let pack = default_content_pack();
+    pack.definition(pack.definition_id(name).unwrap())
+        .unwrap()
+        .key
+        .to_owned()
+}
 
 fn perm_render(game: &Game, permanent: PermanentId) -> ObjectRenderId {
     let permanent = game.state.permanents[permanent]
@@ -608,17 +617,20 @@ fn scry_three_bottom_order_incomplete_refusal_and_mid_group_raw_step() {
             items: vec![
                 DecisionCard {
                     item: c0,
-                    label: "Forest".into()
+                    label: "Forest".into(),
+                    definition_key: Some(card_key("Forest")),
                 },
                 DecisionCard {
                     item: c2,
-                    label: "Island".into()
+                    label: "Island".into(),
+                    definition_key: Some(card_key("Island")),
                 },
             ],
             committed_top: vec![],
             committed_bottom: vec![DecisionCard {
                 item: c1,
-                label: "Mountain".into()
+                label: "Mountain".into(),
+                definition_key: Some(card_key("Mountain")),
             }],
         }
     );
@@ -877,6 +889,7 @@ fn surveil_three_mid_group_raw_step_exposes_committed_graveyard() {
                 &vec![DecisionCard {
                     item: c0,
                     label: "Forest".into(),
+                    definition_key: Some(card_key("Forest")),
                 }]
             );
         }
@@ -1022,6 +1035,7 @@ fn order_library_bottom_two_and_three_cards_including_mid_group_raw_step() {
                 &vec![DecisionCard {
                     item: i,
                     label: "Island".into(),
+                    definition_key: Some(card_key("Island")),
                 }]
             );
         }
@@ -1316,23 +1330,28 @@ fn partition_piles_full_mid_group_threshold_refusal_and_choose_pile_transition()
                 DecisionCard {
                     item: ids[2],
                     label: "Mountain".into(),
+                    definition_key: Some(card_key("Mountain")),
                 },
                 DecisionCard {
                     item: ids[3],
                     label: "Island".into(),
+                    definition_key: Some(card_key("Island")),
                 },
                 DecisionCard {
                     item: ids[4],
                     label: "Swamp".into(),
+                    definition_key: Some(card_key("Swamp")),
                 },
             ],
             committed_face_up: vec![DecisionCard {
                 item: ids[0],
                 label: "Gray Ogre".into(),
+                definition_key: Some(card_key("Gray Ogre")),
             }],
             committed_face_down: vec![DecisionCard {
                 item: ids[1],
                 label: "Forest".into(),
+                definition_key: Some(card_key("Forest")),
             }],
         }
     );

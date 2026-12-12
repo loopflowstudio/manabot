@@ -305,6 +305,8 @@ fn remaining_kinds_searched_looked_sacrificed_and_lost_from_real_games() {
             ) {
                 assert!(line.labels.objects.is_empty());
                 assert!(line.labels.stacks.is_empty());
+                assert!(line.labels.object_keys.is_empty());
+                assert!(line.labels.stack_keys.is_empty());
             }
         }
     }
@@ -628,14 +630,44 @@ fn spell_and_ability_results_exile_destroy_tokens_pump_and_control_change() {
         )),
         "expected Ally token_created in {lines:#?}"
     );
-    assert!(
-        lines.iter().any(|l| matches!(
-            &l.kind,
-            PresentationKind::Died { objects }
-                if objects.len() == 1 && l.labels.objects.values().any(|n| n == "Ally Token")
-        )),
-        "expected Ally token died with label in {lines:#?}"
+    let ally_key = |kind: fn(&PresentationKind) -> bool| {
+        let line = lines
+            .iter()
+            .find(|line| {
+                kind(&line.kind)
+                    && line
+                        .labels
+                        .objects
+                        .values()
+                        .any(|name| name == "Ally Token")
+            })
+            .expect("Ally token event");
+        let (id, _) = line
+            .labels
+            .objects
+            .iter()
+            .find(|(_, name)| *name == "Ally Token")
+            .unwrap();
+        &line.labels.object_keys[id]
+    };
+    let created_key = ally_key(|kind| matches!(kind, PresentationKind::TokenCreated { .. }));
+    assert!(created_key.starts_with("token."));
+    assert_eq!(
+        created_key,
+        ally_key(|kind| matches!(kind, PresentationKind::Died { .. }))
     );
+    for line in &lines {
+        assert!(line
+            .labels
+            .object_keys
+            .keys()
+            .all(|id| line.labels.objects.contains_key(id)));
+        assert!(line
+            .labels
+            .stack_keys
+            .keys()
+            .all(|id| line.labels.stacks.contains_key(id)));
+    }
     assert!(
         lines.iter().any(|l| matches!(
             &l.kind,
@@ -947,11 +979,12 @@ fn illegal_target_fizzles_for_spells_and_abilities_are_separate_from_counterspel
         .expect("expected countered spell fact");
     assert_eq!(countered.rule, None);
     assert_eq!(countered.cause, Some(counter_resolved.id));
-    assert!(countered.lines.iter().any(|l| l
-        .labels
-        .stacks
-        .values()
-        .any(|n| n == "Lightning Bolt")));
+    assert!(countered
+        .lines
+        .iter()
+        .any(|line| line.labels.stacks.iter().any(|(id, name)| {
+            name == "Lightning Bolt" && line.labels.stack_keys.contains_key(id)
+        })));
 
     // 3. Targeted triggered ability fizzles when its target leaves before resolution.
     let mut ability_s = five_color_setup(&["Earth Kingdom Jailer", "Lightning Bolt", "Gray Ogre"]);

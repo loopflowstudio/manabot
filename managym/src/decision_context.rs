@@ -901,7 +901,7 @@ impl Game {
                 ),
                 CostComponent::RemoveCounters { .. } => (
                     "additional_cost",
-                    "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it.",
+                    "Choose which kind of counter to remove from the chosen permanent. Each mode is one counter kind on it.",
                 ),
                 CostComponent::TapPays { .. } => (
                     "payment",

@@ -85,6 +85,8 @@ pub struct PlannedBlock {
 pub struct DecisionCard {
     pub item: ObjectRenderId,
     pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub definition_key: Option<String>,
 }
 
 /// A declarable attacker in the engine's asking order.

@@ -532,6 +532,7 @@ impl<'game> Projection<'game> {
             kind,
             remaining,
             choosing_from,
+            ..
         } = component
         {
             self.ask_term = Some(AskTerm::Counters);
