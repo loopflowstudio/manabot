@@ -812,6 +812,55 @@ fn countered_ephemerate_goes_to_the_graveyard_without_rebounding() {
     assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
 }
 
+/// CR 702.88a: rebound only applies to a spell cast from its owner's hand.
+/// Ephemerate exiled by an opponent's Dauthi Voidwalker and then cast from
+/// exile resolves to the graveyard and arms no upkeep trigger.
+#[test]
+fn ephemerate_cast_from_exile_does_not_rebound() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{cast_card, castable},
+    };
+    let mut s = five_color_setup(&["Ephemerate", "Gray Ogre", "Dauthi Voidwalker"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+    clear_summoning_sickness(&mut s, walker);
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    // Mode 1 is the replacement that leaves a void counter (asserted below).
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    settle(&mut s);
+    let card = now(&s, ephemerate);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game()
+            .state
+            .object_counters
+            .get(&card)
+            .map_or(0, |c| c.get(managym::state::permanent::CounterKind::Void)),
+        1
+    );
+    let their_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "B");
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(their_ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ephemerate)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+}
+
 /// CR 616.1, 702.88a: an opponent's Dauthi Voidwalker and rebound both
 /// replace Ephemerate leaving the stack; the owner picks which applies.
 /// Choosing Dauthi's exile (void counter, no rebound) arms no upkeep trigger.
