@@ -1013,3 +1013,96 @@ fn inalla_copy_of_a_clone_enters_as_what_the_clone_copies() {
     assert_eq!(named(&s, "Delver of Secrets"), 3);
     assert_eq!(named(&s, "Clone"), 0);
 }
+
+/// Inalla's payment is still offered after the triggering Wizard has left the battlefield.
+#[test]
+fn inalla_trigger_can_still_be_paid_after_the_wizard_has_left() {
+    use crate::support::play::{choose, resolve_top};
+    let mut s = five_color_setup(&[
+        "Inalla, Archmage Ritualist",
+        "Delver of Secrets",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delvers = |s: &Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == "Delver of Secrets")
+            .count()
+    };
+    cast(&mut s, "Delver of Secrets");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(delvers(&s), 1);
+    // Inalla's trigger is on the stack; Bolt the Delver in response.
+    cast(&mut s, "Lightning Bolt");
+    let delver = offered_targets(&s)
+        .into_iter()
+        .find(|t| match t {
+            Target::Permanent(p) => {
+                s.game().state[s.game().state.permanents[*p].as_ref().unwrap().object].name
+                    == "Delver of Secrets"
+            }
+            _ => false,
+        })
+        .expect("the Delver is targetable");
+    assert!(s.choose_target(delver));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(
+        delvers(&s),
+        0,
+        "the Delver died before the trigger resolved"
+    );
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(delvers(&s), 1, "the copy of the departed Delver entered");
+}
+
+/// Inalla's trigger for a legendary Wizard still happens when the legend rule
+/// then puts one of the two into the graveyard (CR 704.5j).
+#[test]
+fn inalla_triggers_for_a_legendary_wizard_before_the_legend_rule_acts() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Arcanis the Omnipotent"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let arcanis = |s: &Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == "Arcanis the Omnipotent")
+            .count()
+    };
+    s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
+    cast(&mut s, "Arcanis the Omnipotent");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let mut saw_legend_rule = false;
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::PayOrNot => break,
+            ActionSpaceKind::LegendRule => {
+                saw_legend_rule = true;
+                s.step_action(0);
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    assert!(
+        saw_legend_rule,
+        "the legend rule applied to the second Arcanis"
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(arcanis(&s), 1);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    // The copy is a third legendary Arcanis, so the legend rule acts again.
+    assert!(arcanis(&s) >= 1);
+}

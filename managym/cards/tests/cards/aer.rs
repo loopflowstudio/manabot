@@ -368,8 +368,15 @@ fn whir_of_invention_improvising_an_equipment_taps_neither_its_creature_nor_its_
         |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == hammer),
     );
     assert!(tapped(&s, hammer));
-    assert!(!tapped(&s, ogre), "tapping the Equipment does not tap its creature");
-    assert_eq!(observed(&s, ogre).power, before, "a tapped Equipment still applies");
+    assert!(
+        !tapped(&s, ogre),
+        "tapping the Equipment does not tap its creature"
+    );
+    assert_eq!(
+        observed(&s, ogre).power,
+        before,
+        "a tapped Equipment still applies"
+    );
     let spell = stack_spell_card(&s, "Whir of Invention");
     assert_eq!(s.game().state[spell].mana_value_with_x(1), 4);
 }

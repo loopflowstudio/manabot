@@ -633,7 +633,11 @@ fn jodah_declined_cast_leaves_the_legendary_card_in_exile() {
     use crate::support::play::{cast_card, choose};
     use managym::state::zone::ZoneType;
 
-    let mut s = five_color_setup(&["Jodah, the Unifier", "Venser, Shaper Savant", "Tymna the Weaver"]);
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Venser, Shaper Savant",
+        "Tymna the Weaver",
+    ]);
     s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
     let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
     let pinned = pin_top(&mut s, &["Tymna the Weaver"]);
@@ -696,7 +700,10 @@ fn jodah_trigger_uses_printed_mana_value_of_a_dashed_spell() {
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     spend_colorless(&mut s);
     resolve_everything(&mut s);
-    assert!(offered_cards(&s).is_empty(), "no legendary card of mana value 0");
+    assert!(
+        offered_cards(&s).is_empty(),
+        "no legendary card of mana value 0"
+    );
     assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
     assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
 }
