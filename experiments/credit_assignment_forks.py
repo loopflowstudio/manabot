@@ -729,10 +729,14 @@ def report() -> Report:
         title="Scene credit-assignment clocks and row selection",
         summary=(
             "Nine warm-Adam Scene (w160l8-p4 RMSNorm+SwiGLU) forks from a u400 "
-            "parent comparing turn-aligned, phase-segment, stratified-filter, "
-            "and longer-critic traces against the decision-0.50 default on TLA."
+            "parent on TLA (~$2.94 on Colab G4, $0 local MLX eval): keep the "
+            "standing decision-0.50 / value_lambda=0.80 default. Phase-segment-0.70 "
+            "and action-type stratification tied control H2H (50.00% ± 1.59 pp), "
+            "while uncoupled own-turn-0.50 regressed to 45.12% (Main 2 casting "
+            "collapsed to 11.2%) and value_lambda=0.95 regressed to 46.88%."
         ),
         tier="experiment",
+        verdict="rejected",
         tags=("tla", "scene", "credit-assignment", "training"),
         revisit=(
             "Revisit if a wider Scene backbone (w384l12-p6) or multi-set mix "
