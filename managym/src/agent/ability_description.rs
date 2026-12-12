@@ -2769,6 +2769,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
         EffectValue::CoinsHeads => "the number of coins that came up heads".into(),
+        EffectValue::DieResult => "the result".into(),
         EffectValue::CounteredThisWay => {
             "the number of spells and abilities countered this way".into()
         }
@@ -4181,6 +4182,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddCounterOfEachKind { what } => format!("For each kind of counter on {}, give it another counter of that kind", selector_description(triggering, what)),
         FlipCoins { count: 1 } => "Flip a coin".into(),
         FlipCoins { count } => format!("Flip {count} coins"),
+        RollDie { sides } => format!("Roll a d{sides}"),
         Surveil { count } => format!("Surveil {}", value_description(triggering.targeting_only(), count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),

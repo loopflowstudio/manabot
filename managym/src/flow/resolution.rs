@@ -898,6 +898,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::CardsDrawnThisWay => frame.cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.counters_removed,
             EffectValue::CoinsHeads => frame.heads,
+            EffectValue::DieResult => frame.die_result,
             EffectValue::CounteredThisWay => frame.countered,
             EffectValue::StationAmount => frame
                 .spent
@@ -5700,6 +5701,16 @@ impl Game {
                         public: *public,
                     }
                 })
+            }
+            Effect::RollDie { sides } => {
+                let result = self.state.rng_mut().gen_range(1..=*sides);
+                self.emit(GameEvent::DieRolled {
+                    player: frame.controller,
+                    sides: *sides,
+                    result,
+                });
+                frame.die_result = i32::from(result);
+                None
             }
             Effect::FlipCoins { count } => {
                 frame.heads = self.flip_coins(frame.controller, *count);

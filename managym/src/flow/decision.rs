@@ -460,6 +460,9 @@ pub struct EffectFrame {
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
+    /// The scope's latest die roll result (CR 706.2).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub die_result: i32,
     /// Whether the scope's latest `PutCounters` placed a counter on any
     /// permanent or player (`Condition::CountersPut`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -631,6 +634,7 @@ impl EffectFrame {
             selected_revealed: false,
             selected_library_top: false,
             heads: 0,
+            die_result: 0,
             counters_put: false,
             counters_put_on: Vec::new(),
             iterating_colors: false,

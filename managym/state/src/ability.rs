@@ -3008,6 +3008,8 @@ pub enum EffectValue {
     CountersRemovedThisWay,
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     CoinsHeads,
+    /// The result of the scope's latest die roll (CR 706.2).
+    DieResult,
     /// Spells and abilities actually countered by this scope's latest
     /// `Counter` instruction (CR 701.6a, b).
     CounteredThisWay,
@@ -5337,6 +5339,12 @@ pub enum Effect {
     FlipCoins {
         count: u8,
     },
+    /// The controller rolls a `sides`-sided die (CR 706.2), a fair draw from
+    /// the game's random source. A following `EffectValue::DieResult` reads
+    /// the result.
+    RollDie {
+        sides: u8,
+    },
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
     /// Put the top `count` cards of the controller's library into their
@@ -6992,6 +7000,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopySpell { .. }
@@ -7163,6 +7172,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7343,6 +7353,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7512,6 +7523,7 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7659,6 +7671,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7955,6 +7968,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
@@ -8845,6 +8859,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CoinsHeads
+            | Self::DieResult
             | Self::CounteredThisWay
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
@@ -8887,6 +8902,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CoinsHeads
+            | Self::DieResult
             | Self::CounteredThisWay
             | Self::StationAmount => Needs::FRAME,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,

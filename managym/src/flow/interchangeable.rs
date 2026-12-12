@@ -1047,6 +1047,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Proliferated { .. }
             | GameEvent::FacedDilemma { .. }
             | GameEvent::CoinFlipped { .. }
+            | GameEvent::DieRolled { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }
             | GameEvent::LibrarySearched { .. }
@@ -1515,6 +1516,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_revealed: _,
             selected_library_top: _,
             heads: _,
+            die_result: _,
             counters_put: _,
             counters_put_on: _,
             iterating_colors: _,

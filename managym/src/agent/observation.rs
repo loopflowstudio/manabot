@@ -2882,6 +2882,7 @@ impl Observation {
             | GameEvent::Proliferated { .. }
             | GameEvent::FacedDilemma { .. }
             | GameEvent::CoinFlipped { .. }
+            | GameEvent::DieRolled { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }
             | GameEvent::AttackersDeclared { .. }
