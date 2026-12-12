@@ -15,8 +15,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ApplyContinuous",
-              "affected": {
+              "effect": "Remember",
+              "what": {
                 "select": "Each",
                 "clause": {
                   "zones": ["Battlefield"],
@@ -24,21 +24,17 @@
                   "none_of": [{"card_type": "Creature"}],
                   "card_type": "Artifact"
                 }
-              },
+              }
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Remembered",
               "modification": "BecomeCreature",
               "duration": "EndOfTurn"
             },
             {
               "effect": "ApplyContinuous",
-              "affected": {
-                "select": "Each",
-                "clause": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
-                  "card_type": "Artifact",
-                  "card_types_any": ["Creature"]
-                }
-              },
+              "affected": "Remembered",
               "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
               "duration": "EndOfTurn"
             }

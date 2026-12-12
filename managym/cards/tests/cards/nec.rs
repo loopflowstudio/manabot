@@ -103,8 +103,9 @@ fn release_to_memory_spirits_block_and_are_blocked_by_nonspirits() {
 #[test]
 fn cyberdrive_awakener_animates_noncreature_artifacts() {
     use crate::support::play::{cast, settle, spend_colorless};
-    let mut s = five_color_setup(&["Cyberdrive Awakener", "Sol Ring"]);
+    let mut s = five_color_setup(&["Cyberdrive Awakener", "Sol Ring", "Ice Cream Kitty"]);
     let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let kitty = s.force_permanent_on_battlefield(0, "Ice Cream Kitty");
     s.set_player_mana_pool(0, "5U");
     cast(&mut s, "Cyberdrive Awakener");
     spend_colorless(&mut s);
@@ -116,4 +117,9 @@ fn cyberdrive_awakener_animates_noncreature_artifacts() {
         .contains(&managym::state::card::CardType::Creature));
     assert_eq!((view.power, view.toughness), (4, 4));
     assert!(view.keywords.has(managym::state::card::Keyword::Flying));
+    // An artifact that is already a creature is not "becoming" one, so it
+    // keeps its own 1/3 base power and toughness (CR 613.1d, 613.4b).
+    let kitty_view = s.game().characteristics(kitty);
+    assert_eq!((kitty_view.power, kitty_view.toughness), (1, 3));
+    assert!(kitty_view.keywords.has(managym::state::card::Keyword::Flying));
 }
