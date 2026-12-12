@@ -671,3 +671,32 @@ fn jodah_with_no_legendary_card_exiles_then_restores_the_library() {
     assert_eq!(s.zone_size(0, ZoneType::Exile), 0, "exiled cards returned");
     assert_eq!(s.zone_size(0, ZoneType::Library), library);
 }
+
+/// The mana value of the spell that triggered Jodah comes only from its mana
+/// cost: Ragavan dashed for {1}{R} is still mana value 1, so the mana value 1
+/// Basri is not "lesser" and the library comes back untouched (ruling
+/// 2022-09-09).
+#[test]
+fn jodah_trigger_uses_printed_mana_value_of_a_dashed_spell() {
+    use crate::support::game::{force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{offered_cards, zone_of};
+    use crate::support::play::{cast_card, choose, resolve_everything, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Ragavan, Nimble Pilferer",
+        "Basri, Tomorrow's Champion",
+    ]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    let pinned = pin_top(&mut s, &["Basri, Tomorrow's Champion"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    cast_card(&mut s, ragavan);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(offered_cards(&s).is_empty(), "no legendary card of mana value 0");
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+}
