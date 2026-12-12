@@ -13,8 +13,8 @@ zen.rampaging_baloths	2d3e6549-6cc6-434f-a189-ba3b55e64c34	blc c13 c14 c18 c19 c
 zen.rite_of_replication	fb60739e-1dc3-481d-a056-ad72e665c680	c14 c15 c21 fdn fic mar omb plst soc tdc	zen
 zen.valakut_the_molten_pinnacle	1bc44216-4e06-4f66-89b7-5c327004604e	prm pzen slp tle zne	zen
 zen.vampire_nighthawk	feb244f8-bcb1-44cf-9940-2719221a7309	c13 c17 c20 c21 cmd dci ddk ddp e01 e02 fdn j25 m13 mm3 plst prm scd voc	m13 mm3 zen
-zen.spell_pierce	d64b0848-0193-4025-ba62-63ecd8fb9f50	2x2 dft mb2 mm3 mp2 neo prm sch sld slp slz soa xln	2x2 dft mm3 neo xln zen
-zen.bloodghast	e97f9c2b-b41e-4f36-9245-77c0ac125647	dft ha7 ima lcc pdft plst sld soc	dft ima zen
+zen.spell_pierce	d64b0848-0193-4025-ba62-63ecd8fb9f50	2x2 dft mb2 mm3 mp2 neo prm sch sld slp slz soa xln	2x2 mm3 neo xln zen
+zen.bloodghast	e97f9c2b-b41e-4f36-9245-77c0ac125647	dft ha7 ima lcc pdft plst sld soc	ima zen
 zen.arid_mesa	c5acf2a5-40f4-433d-a74d-1cb56c521464	exp mh2 mm3 pmh2 prm slu spg zne	mh2 mm3 zen
 zen.marsh_flats	dab520d0-20b4-4273-ba6b-eb07f85ea433	exp mh2 mm3 pmh2 prm slu spg zne	mh2 mm3 zen
 zen.misty_rainforest	09dd85aa-47bc-4713-a9b9-8b52ff2285ed	exp mh2 mm3 pmh2 prm slu spg zne	mh2 mm3 zen

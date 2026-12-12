@@ -540,6 +540,7 @@ impl Game {
             Proliferated { .. } => return vec![],
             FacedDilemma { .. } => return vec![],
             CoinFlipped { .. } => return vec![],
+            DieRolled { .. } => return vec![],
             Connived { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),

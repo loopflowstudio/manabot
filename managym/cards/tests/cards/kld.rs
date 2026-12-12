@@ -1553,3 +1553,34 @@ fn inventors_fair_searches_even_if_artifacts_leave() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, found)), Some(ZoneType::Hand));
 }
+
+/// Skysovereign hits an opposing creature on entering (while still a
+/// non-creature Vehicle) and becomes a creature only once crewed with power 3.
+#[test]
+fn skysovereign_shoots_on_entering_and_crews_with_power_three() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, choose, enter_until_target, offers_ability, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+    let mut s = five_color_setup(&["Skysovereign, Consul Flagship", "Gray Ogre", "Hill Giant"]);
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, giant);
+    clear_summoning_sickness(&mut s, ogre);
+    enter_until_target(&mut s, "Skysovereign, Consul Flagship");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[foe].is_none());
+    let ship = s.battlefield_permanents_named(0, "Skysovereign, Consul Flagship")[0];
+    assert!(!s.game().characteristics(ship).is_creature());
+    let crew = s.game().characteristics(ship).activated_abilities.len() - 1;
+    assert!(offers_ability(&mut s, ship, crew));
+    activate(&mut s, ship, crew);
+    let rider = crate::support::inspect::card_of(&s, giant);
+    select_card(&mut s, rider);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert!(s.game().characteristics(ship).is_creature());
+}

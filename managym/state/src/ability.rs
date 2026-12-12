@@ -1197,6 +1197,9 @@ pub enum Condition {
     /// Source question: the ability's source permanent is tapped ("if Katara
     /// is tapped").
     SourceTapped,
+    /// Source question: the ability's source is still the same permanent on
+    /// the battlefield (CR 400.7), not a new object after it left.
+    SourceOnBattlefield,
     /// Source question: the source creature is attacking and no other
     /// creature is (CR 506.5), read from live combat so a partner removed
     /// from combat leaves it attacking alone.
@@ -1240,6 +1243,13 @@ pub enum Condition {
     ObjectsShareCardType {
         of: Box<ObjectSelector>,
     },
+    /// Rechecked as the trigger resolves (CR 603.4): at least this many of
+    /// the attackers it remembers are attacking you and/or planeswalkers you
+    /// control. An attacker that left the battlefield still counts as it was
+    /// declared (CR 603.10a, 2-player: every attacker is at you or your
+    /// planeswalkers); one removed from combat does not (CR 506.4).
+    /// Declaration already judged the same question.
+    RememberedAttackersAtYou(u8),
     /// At least one selected attachment is attached to a permanent allowed by
     /// `host` and matching `predicate`
     /// ("if it's attached to a creature you control").
@@ -1717,6 +1727,7 @@ impl Condition {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
             Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => of.reads(read),
+            Self::RememberedAttackersAtYou(_) => read == ContextRead::Remembered,
             Self::AttachedTo { attachment, .. } => {
                 (attachment.is_this() && read == ContextRead::SourceAttachment)
                     || attachment.reads(read)
@@ -1734,7 +1745,9 @@ impl Condition {
             Self::PaidToward(_) | Self::CastWithKeyword(_) | Self::CastFrom { .. } => {
                 read == ContextRead::SourceCastPayment
             }
-            Self::SourceTapped | Self::SourceMatches(_) => read == ContextRead::SourceLki,
+            Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
+                read == ContextRead::SourceLki
+            }
             Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
             | Self::SourceDealtDamage
@@ -1799,6 +1812,8 @@ impl Condition {
                 predicate,
                 ..
             } => attachment.needs().union(Needs::predicate(predicate)),
+            // The batch rides the trigger itself; declaration judged it first.
+            Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
             Self::Kicked
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
@@ -1806,6 +1821,7 @@ impl Condition {
             | Self::SourceUnprepared
             | Self::SourceHarnessed
             | Self::SourceTapped
+            | Self::SourceOnBattlefield
             | Self::SourceAttackingAlone
             | Self::SourceAttacking
             | Self::SourceSaddled
@@ -2308,6 +2324,9 @@ pub enum AttackSize {
     /// At least this many declared creatures attack the same defender as the
     /// matching attacker ("attacks you with two or more creatures").
     AtLeastAtDefender(u8),
+    /// At least this many declared creatures attack the trigger controller and/or
+    /// planeswalkers they control (CR 508.1b; "attacks you and/or planeswalkers you control").
+    AtLeastAtPlayerAndPlaneswalkers(u8),
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
     /// At least this many declared attackers match the trigger's subject
@@ -2481,6 +2500,10 @@ pub enum ManaTypeSource {
     /// A type a matching permanent its controller controls could produce
     /// (CR 106.7).
     CouldProduce(Box<CardPredicate>),
+    /// A color of a card exiled with this permanent's linked ability
+    /// (CR 607.2a, 106.1a): colorless cards add no type, and the colors are
+    /// read from the cards as they are in exile now.
+    ColorsOfExiledWithSource,
 }
 
 /// Whose control a moved card enters under, when not the resolving player's.
@@ -3028,6 +3051,8 @@ pub enum EffectValue {
     CountersRemovedThisWay,
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     CoinsHeads,
+    /// The result of the scope's latest die roll (CR 706.2).
+    DieResult,
     /// Spells and abilities actually countered by this scope's latest
     /// `Counter` instruction (CR 701.6a, b).
     CounteredThisWay,
@@ -3186,6 +3211,10 @@ pub enum PaymentCost {
     ExileFromGraveyardX {
         predicate: CardPredicate,
     },
+    /// "Discard X cards" (CR 107.1c, 602.2b, 701.9a): the announced X is the
+    /// number discarded, so the cost is X `Discard`s once X is announced. X
+    /// may be zero.
+    DiscardX,
     /// Behold `count` distinct matching cards: choose permanents you control
     /// or reveal cards from your hand (CR 701.4a). With `exile`, each is
     /// exiled as the cost is paid and stays linked to the permanent the spell
@@ -3292,6 +3321,7 @@ impl PaymentCost {
             | Self::SacrificeManaValueX(_)
             | Self::TapX(_)
             | Self::ExileFromGraveyardX { .. }
+            | Self::DiscardX
             | Self::Behold { .. }
             | Self::Blight(_)
             | Self::BlightX { .. }
@@ -3493,6 +3523,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardX { .. }
+            | Self::DiscardX
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
@@ -5357,6 +5388,12 @@ pub enum Effect {
     FlipCoins {
         count: u8,
     },
+    /// The controller rolls a `sides`-sided die (CR 706.2), a fair draw from
+    /// the game's random source. A following `EffectValue::DieResult` reads
+    /// the result.
+    RollDie {
+        sides: u8,
+    },
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
     /// Put the top `count` cards of the controller's library into their
@@ -6624,6 +6661,7 @@ impl PaymentCost {
             | Self::BeholdChosenType { .. }
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardX { .. }
+            | Self::DiscardX
             | Self::ExileFromGraveyardSymbols { .. } => false,
         }
     }
@@ -6651,6 +6689,7 @@ impl PaymentCost {
             | Self::Exile { .. }
             | Self::RemoveCountersX { .. }
             | Self::ExileFromGraveyardX { .. }
+            | Self::DiscardX
             | Self::Behold { .. }
             | Self::Blight(_)
             | Self::BlightX { .. }
@@ -7024,6 +7063,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopySpell { .. }
@@ -7198,6 +7238,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7380,6 +7421,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7551,6 +7593,7 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7699,6 +7742,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7997,6 +8041,7 @@ impl Effect {
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
+            | Self::RollDie { .. }
             | Self::RevealLibraryTop
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
@@ -8889,6 +8934,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CoinsHeads
+            | Self::DieResult
             | Self::CounteredThisWay
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
@@ -8931,6 +8977,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
             | Self::CoinsHeads
+            | Self::DieResult
             | Self::CounteredThisWay
             | Self::StationAmount => Needs::FRAME,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,

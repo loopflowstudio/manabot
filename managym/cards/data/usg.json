@@ -68,6 +68,68 @@
     "text_box": "Enchant creature\nEnchanted creature gets +1/+1 for each Forest you control."
   },
   {
+    "key": "usg.carpet_of_flowers",
+    "scryfall_id": "93abb48a-85f2-432d-8602-0a1d17fbb409",
+    "name": "Carpet of Flowers",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+              {"when": "BeginningOf", "step": "SecondMain", "whose": "You"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {"zones": ["Battlefield"], "subtype": "Island"},
+                        "controller": "TargetPlayer"
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [
+                    {
+                      "effect": "MayOnceEachTurn",
+                      "effects": [
+                        {
+                          "effect": "AddOneColorManaValue",
+                          "amount": {
+                            "value": "Objects",
+                            "of": {
+                              "select": "Each",
+                              "clause": {"zones": ["Battlefield"], "subtype": "Island"},
+                              "controller": "TargetPlayer"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of each of your main phases, if you haven't added mana with this ability this turn, you may add X mana of any one color, where X is the number of Islands target opponent controls."
+  },
+  {
     "key": "usg.chimeric_staff",
     "scryfall_id": "a27c228b-8339-49d1-af0c-05e7d7ba4c9d",
     "name": "Chimeric Staff",

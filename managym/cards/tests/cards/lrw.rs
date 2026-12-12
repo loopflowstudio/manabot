@@ -877,3 +877,47 @@ fn mistbind_clique_losing_abilities_during_its_champion_trigger_returns_nothing(
         .battlefield_permanents_named(0, "Bitterblossom")
         .is_empty());
 }
+
+#[test]
+fn cryptic_command_taps_opposing_creatures_and_draws_without_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Cryptic Command", "Badgermole Cub"]);
+    let bear = s.force_permanent_on_battlefield(1, "Badgermole Cub");
+    cast(&mut s, "Cryptic Command");
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    assert!(tapped(&s, bear), "opposing creature is tapped");
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+}
+
+/// Ruling 2017-11-17: both modes are chosen as Cryptic Command is cast, and
+/// the chosen modes decide which targets it needs (bounce asks for one,
+/// tap-and-draw asks for none).
+#[test]
+fn cryptic_command_chooses_both_modes_on_cast_and_targets_follow_the_modes() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Cryptic Command", "Badgermole Cub"]);
+    let bear = s.force_permanent_on_battlefield(1, "Badgermole Cub");
+    cast(&mut s, "Cryptic Command");
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 3);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "the bounce mode needs a target as the spell is cast"
+    );
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, 1);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+}

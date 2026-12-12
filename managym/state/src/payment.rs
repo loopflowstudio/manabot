@@ -123,6 +123,8 @@ pub enum Toward {
     /// The creature returned to beam up a spell (CR 702.196a), which a
     /// creature that can't be beamed up can't pay (CR 702.196b).
     BeamMeUp,
+    /// The unblocked attacker returned to hand to activate ninjutsu (CR 702.49a).
+    Ninjutsu,
 }
 
 impl Toward {
@@ -173,6 +175,9 @@ struct Paid {
     /// The creature type chosen while paying (CR 601.2b).
     #[serde(skip_serializing_if = "Option::is_none")]
     creature_type: Option<String>,
+    /// The defender of the attacker returned to pay ninjutsu (CR 702.49a).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attack_target: Option<crate::game_object::AttackTarget>,
 }
 
 static NOTHING: Paid = Paid {
@@ -181,6 +186,7 @@ static NOTHING: Paid = Paid {
     life: 0,
     cast_with: None,
     creature_type: None,
+    attack_target: None,
 };
 
 /// What one payment spent: one entry per unit of mana in spend order, the
@@ -222,6 +228,7 @@ impl PaymentReceipt {
             life: _,
             cast_with: _,
             creature_type: _,
+            attack_target: _,
         } = paid;
         for SpentMana {
             color: _,
@@ -279,6 +286,16 @@ impl PaymentReceipt {
             receipt.choose_creature_type(name);
         }
         receipt
+    }
+
+    /// Record the defender the returned attacker was attacking (CR 702.49a).
+    pub fn attack_target_returned(&mut self, target: Option<crate::game_object::AttackTarget>) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).attack_target = target;
+    }
+
+    /// The defender of the attacker returned to pay ninjutsu, if any.
+    pub fn returned_attack_target(&self) -> Option<crate::game_object::AttackTarget> {
+        self.paid().attack_target
     }
 
     /// Record the creature type chosen as a cost was paid.

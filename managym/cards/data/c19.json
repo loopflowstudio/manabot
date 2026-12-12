@@ -1,5 +1,55 @@
 [
   {
+    "key": "c19.bone_miser",
+    "scryfall_id": "a7fa6901-e74f-448c-9d26-99a692092512",
+    "name": "Bone Miser",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {"Matching": {"predicate": {"card_type": "Creature"}}}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {"Matching": {"predicate": {"card_type": "Land"}}}
+          },
+          "program": [{"effect": "AddMana", "mana": "{B}{B}"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {
+              "Matching": {
+                "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]}
+              }
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you discard a creature card, create a 2/2 black Zombie creature token.\nWhenever you discard a land card, add {B}{B}.\nWhenever you discard a noncreature, nonland card, draw a card."
+  },
+  {
     "key": "c19.dockside_extortionist",
     "scryfall_id": "571bc9eb-8d13-4008-86b5-2e348a326d58",
     "name": "Dockside Extortionist",

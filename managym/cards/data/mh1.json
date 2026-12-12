@@ -207,6 +207,57 @@
     "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle."
   },
   {
+    "key": "mh1.ranger_captain_of_eos",
+    "scryfall_id": "af3928b4-813a-4120-8799-de34235d60ac",
+    "name": "Ranger-Captain of Eos",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier", "Ranger"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Creature", "max_mana_value": 1},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "EachOpponent"},
+            "modification": {"CantCast": {"none_of": [{"card_type": "Creature"}]}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a creature card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\nSacrifice this creature: Your opponents can't cast noncreature spells this turn."
+  },
+  {
     "key": "mh1.ravenous_giant",
     "scryfall_id": "52337d8d-e0ee-4229-848d-9bbd989e15b7",
     "name": "Ravenous Giant",
@@ -372,6 +423,48 @@
       }
     ],
     "text_box": "Equipped creature gets +2/+2 and has protection from black and from red.\nWhenever equipped creature deals combat damage to a player, destroy up to one target planeswalker and up to one target artifact.\nEquip {2}"
+  },
+  {
+    "key": "mh1.urza_lord_high_artificer",
+    "scryfall_id": "9e7fb3c0-5159-4d1f-8490-ce4c9a60f567",
+    "name": "Urza, Lord High Artificer",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.construct_0_0_artifacts", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Artifact"}}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{U}"}]
+      },
+      {
+        "mana_cost": "{5}",
+        "effects": [
+          "ShuffleLibrary",
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThisTurn",
+            "terms": {"play_lands": true, "cost": "WithoutPayingManaCost"}
+          }
+        ]
+      }
+    ],
+    "text_box": "When Urza enters, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"\nTap an untapped artifact you control: Add {U}.\n{5}: Shuffle your library, then exile the top card. Until end of turn, you may play that card without paying its mana cost."
   },
   {
     "key": "mh1.winds_of_abandon",

@@ -386,6 +386,57 @@
     "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, you may destroy another target creature. If a creature is destroyed this way, you gain life equal to its toughness."
   },
   {
+    "key": "kld.skysovereign_consul_flagship",
+    "scryfall_id": "1df70ef3-8919-43ac-9317-23548437a181",
+    "name": "Skysovereign, Consul Flagship",
+    "mana_cost": "{5}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_types_any": ["Creature", "Planeswalker"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 3, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhenever Skysovereign enters or attacks, it deals 3 damage to target creature or planeswalker an opponent controls.\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
     "key": "kld.smugglers_copter",
     "scryfall_id": "7832abb5-5107-4603-904e-491b221bd3e3",
     "notes": ["\"If you do\" reads the draw that happened."],

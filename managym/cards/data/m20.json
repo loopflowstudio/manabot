@@ -129,6 +129,70 @@
     "text_box": "Choose up to two target permanent cards in your graveyard that were put there from the battlefield this turn. Return them to the battlefield tapped."
   },
   {
+    "key": "m20.cavalier_of_dawn",
+    "scryfall_id": "f7b1919e-c0c1-4ac7-9061-a337b6fe7273",
+    "name": "Cavalier of Dawn",
+    "mana_cost": "{2}{W}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Knight"],
+    "power": 4,
+    "toughness": 6,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"card_type": "Land"}],
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Destroy", "what": "Target"},
+                {
+                  "effect": "ForPlayer",
+                  "player": "TargetController",
+                  "effects": [{"effect": "CreateToken", "token": "token.golem_3_3", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "any_of": [{"card_type": "Artifact"}, {"card_type": "Enchantment"}]
+              },
+              "to": "Hand"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, destroy up to one target nonland permanent. Its controller creates a 3/3 colorless Golem artifact creature token.\nWhen this creature dies, return target artifact or enchantment card from your graveyard to your hand."
+  },
+  {
     "key": "m20.colossus_hammer",
     "scryfall_id": "fa35b2b5-3e91-4a6c-90b1-8581b4ecaf8b",
     "name": "Colossus Hammer",

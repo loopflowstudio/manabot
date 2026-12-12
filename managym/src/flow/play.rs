@@ -641,6 +641,11 @@ impl Game {
         self.player_has(player, &Modification::CastOnlyFromHand)
     }
 
+    /// Whether `player` can cast spells only at sorcery timing (CR 307.5).
+    pub(crate) fn casts_only_as_sorcery(&self, player: PlayerId) -> bool {
+        self.player_has(player, &Modification::CastOnlyAsSorcery)
+    }
+
     /// Routes opened by the object's zone, in offer order, before testing faces.
     fn play_routes(
         &self,
@@ -4099,6 +4104,8 @@ impl Game {
                 })
                 .map(|(index, _)| self.permanent_mana_value(PermanentId(index)))
                 .max()?
+        } else if ability.discards_x() {
+            self.state.zones.zone_objects(ZoneType::Hand, player).len() as i32
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {
             let source_object = self.permanent_object(permanent);
             self.graveyard_exile_matches(player, source_object, None, predicate)
@@ -4400,6 +4407,16 @@ impl Game {
                 "activation requires a time before attackers".into(),
             ));
         }
+        // CR 702.49a: an unblocked attacker exists only once blockers are
+        // declared (CR 509.1h), so ninjutsu waits for those steps.
+        if ability.ninjutsu
+            && !matches!(
+                self.state.turn.current_step_kind(),
+                StepKind::DeclareBlockers | StepKind::CombatDamage | StepKind::EndOfCombat
+            )
+        {
+            return Err(AgentError("ninjutsu requires an unblocked attacker".into()));
+        }
         if let Some(condition) = &ability.restrictions.condition {
             if !self.check_source_condition(condition, player, source) {
                 return Err(AgentError("activation condition does not hold".into()));
@@ -4641,6 +4658,11 @@ impl Game {
             .live(self.state.object_of(card))
             .ok_or_else(|| AgentError("missing activation source identity".into()))?;
         let source_definition_id = self.state[self.state.object_of(card)].definition_id;
+        if ability.ninjutsu {
+            // CR 702.49a: the ninja is revealed from hand as the ability is put on the stack.
+            let object = self.state.object_of(card);
+            self.reveal_hand_cards(player, &[object]);
+        }
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {

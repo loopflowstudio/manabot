@@ -3291,7 +3291,7 @@ its trigger active — including on stack copies.
   Mutually exclusive replacements for the mana cost:
   `Pay { cost: PaymentCost, condition: Option<Condition> }` (Force of Negation,
   Blasphemous Edict), `Evoke(ManaCost)`, `Sneak(ManaCost)`,
-  `WebSlinging(ManaCost)`, `Cleave(ManaCost)`, and `Overload(ManaCost)`. The
+  `WebSlinging(ManaCost)`, `Dash(ManaCost)`, `Cleave(ManaCost)`, and `Overload(ManaCost)`. The
   last two also change the spell's text (CR 702.148a, 702.96a): the card
   authors that text as `inset: {"Cleave" | "Overload": ...}`, and the offer
   that selects it takes the cost. Battlefield statics grant

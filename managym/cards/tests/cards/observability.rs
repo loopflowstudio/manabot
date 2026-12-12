@@ -435,6 +435,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantGainLife),
         (true, Modification::CantDraw),
         (true, Modification::CastOnlyFromHand),
+        (true, Modification::CastOnlyAsSorcery),
+        permanent(Modification::RemoveTypes(vec![CardType::Creature])),
         (true, Modification::CantCastOrActivateNonmana),
         (true, Modification::FirstCoinFlipWins),
         (true, Modification::ReuseExhaustOnceEachTurn),
@@ -1077,6 +1079,7 @@ effect_variants! {
     AddAnotherCounter,
     RememberChoice,
     FlipCoins,
+    RollDie,
     Surveil,
     RevealLibraryTop,
     PutTopCardsInHand,
@@ -1393,6 +1396,7 @@ fn effect_witnesses() -> Vec<Effect> {
             on: ObjectSelector::This,
         },
         Effect::FlipCoins { count: 1 },
+        Effect::RollDie { sides: 20 },
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
@@ -2135,6 +2139,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceClassLevel(_) => "Condition::SourceClassLevel",
         Condition::SourceClassLevelAtLeast(_) => "Condition::SourceClassLevelAtLeast",
         Condition::SourceChosenAnchorWord(_) => "Condition::SourceChosenAnchorWord",
+        Condition::SourceOnBattlefield => "Condition::SourceOnBattlefield",
+        Condition::RememberedAttackersAtYou(_) => "Condition::RememberedAttackersAtYou",
     }
 }
 
@@ -2252,6 +2258,8 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::WonFlip,
         Condition::CountersPut,
         Condition::SourceChosenAnchorWord("Abzan".into()),
+        Condition::SourceOnBattlefield,
+        Condition::RememberedAttackersAtYou(2),
     ]
 }
 
@@ -2674,6 +2682,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "Lantern Flare",
             "vow",
             "lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile",
+        ),
+        AlternativeCost::Dash(_) => witnessed(
+            "AlternativeCost::Dash",
+            Seen::Actions("a dashed cast is a yes-or-no cast choice; the dashed permanent has haste and returns to hand at the next end step"),
+            "Ragavan, Nimble Pilferer",
+            "mh2",
+            "dashed_ragavan_returns_to_hand_at_the_end_step",
         ),
         AlternativeCost::Overload(_) => witnessed(
             "AlternativeCost::Overload",

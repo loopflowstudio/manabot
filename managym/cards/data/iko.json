@@ -409,5 +409,71 @@
       }
     ],
     "text_box": "{2}, Sacrifice a creature: This enchantment deals 2 damage to any target."
+  },
+  {
+    "key": "iko.winota_joiner_of_forces",
+    "scryfall_id": "5dd13a6c-23d3-44ce-a628-cb1c19d777c4",
+    "name": "Winota, Joiner of Forces",
+    "mana_cost": "{2}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"subtype": "Human"}], "card_type": "Creature"}
+              }
+            },
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 6},
+              "predicate": {"card_type": "Creature", "subtype": "Human"},
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Selected",
+                  "to": "Battlefield",
+                  "tapped": true,
+                  "attacking": true
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Moved",
+                  "modification": {"AddKeywords": ["indestructible"]},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a non-Human creature you control attacks, look at the top six cards of your library. You may put a Human creature card from among them onto the battlefield tapped and attacking. It gains indestructible until end of turn. Put the rest of the cards on the bottom of your library in a random order."
   }
 ]

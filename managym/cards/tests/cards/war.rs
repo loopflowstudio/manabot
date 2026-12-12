@@ -706,3 +706,161 @@ fn dovins_veto_cannot_target_a_creature_spell() {
         assert_eq!(castable(&mut s, veto), ok, "{spell}");
     }
 }
+
+/// Bolas's Citadel casts the top card for life equal to its mana value, and
+/// the next top card becomes available once the first is on the stack.
+#[test]
+fn bolass_citadel_casts_the_top_card_paying_life_and_drains_with_ten_permanents() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, library_top},
+        play::{activate_first, cast_card, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Bolas's Citadel",
+        "Shock",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Forest",
+    ]);
+    let citadel = s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    let [shock, bolt] = pin_top(&mut s, &["Shock", "Lightning Bolt"])
+        .try_into()
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, shock));
+    assert!(!can_cast(&s, bolt));
+    let life = s.life(0);
+    cast_card(&mut s, shock);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(
+        s.life(0),
+        life - 1,
+        "pays life equal to mana value, no mana"
+    );
+    assert_eq!(library_top(&s, 0), bolt);
+
+    // Ten nonland permanents, including the Citadel itself, pay for the drain.
+    for name in ["Gray Ogre", "Hill Giant", "Craw Wurm"] {
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, name);
+        }
+    }
+    s.force_permanent_on_battlefield(0, "Forest");
+    let foe = s.life(1);
+    activate_first(&mut s, citadel);
+    for _ in 0..10 {
+        if s.life(1) < foe {
+            break;
+        }
+        crate::support::play::settle(&mut s);
+    }
+    assert_eq!(s.life(1), foe - 10);
+}
+
+/// CR 118.9a: a spell cast "rather than pay its mana cost" by Bolas's Citadel
+/// cannot also use an alternative cost, so casting Ragavan from the library
+/// never offers Dash, though casting it from hand does.
+#[test]
+fn bolass_citadel_cast_offers_no_alternative_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        play::cast_card,
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Bolas's Citadel", "Ragavan, Nimble Pilferer"]);
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "5RRR");
+    let hand = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    cast_card(&mut s, hand);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot,
+        "Dash from hand"
+    );
+
+    let mut s = five_color_unfunded_setup(&["Bolas's Citadel", "Ragavan, Nimble Pilferer"]);
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    let [top] = pin_top(&mut s, &["Ragavan, Nimble Pilferer"])
+        .try_into()
+        .unwrap();
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "5RRR");
+    cast_card(&mut s, top);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot,
+        "no Dash from library"
+    );
+}
+
+/// Cards cast from the library with Bolas's Citadel keep their timing: with a
+/// spell on the stack the top creature is not castable but a top instant is.
+#[test]
+fn bolass_citadel_cast_keeps_the_top_card_timing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        play::{cast_card, castable},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Bolas's Citadel", "Gray Ogre", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let [ogre] = pin_top(&mut s, &["Gray Ogre"]).try_into().unwrap();
+    assert!(
+        castable(&mut s, ogre),
+        "creature on own main phase, empty stack"
+    );
+    let pending = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, pending);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    assert!(
+        !castable(&mut s, ogre),
+        "creature with a spell on the stack"
+    );
+    let [shock] = pin_top(&mut s, &["Shock"]).try_into().unwrap();
+    assert!(castable(&mut s, shock), "instant with a spell on the stack");
+}
+
+/// Bolas's Citadel may be one of the ten permanents sacrificed to pay for its
+/// own drain ability.
+#[test]
+fn bolass_citadel_sacrifices_itself_to_pay_its_own_cost() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{activate_first, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s =
+        five_color_unfunded_setup(&["Bolas's Citadel", "Gray Ogre", "Hill Giant", "Craw Wurm"]);
+    let citadel = s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    for name in ["Gray Ogre", "Hill Giant", "Craw Wurm"] {
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, name);
+        }
+    }
+    let card = card_of(&s, citadel);
+    let foe = s.life(1);
+    activate_first(&mut s, citadel);
+    for _ in 0..10 {
+        if s.life(1) < foe {
+            break;
+        }
+        settle(&mut s);
+    }
+    assert_eq!(s.life(1), foe - 10);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

@@ -1,5 +1,66 @@
 [
   {
+    "key": "c17.inalla_archmage_ritualist",
+    "scryfall_id": "7c6e803a-451c-4aa6-97a2-400077f32c47",
+    "name": "Inalla, Archmage Ritualist",
+    "mana_cost": "{2}{U}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 4,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "subtype": "Wizard"},
+                "another": true
+              }
+            }
+          },
+          "intervening_if": "SourceOnBattlefield",
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}"},
+              "if_paid": [
+                {"effect": "CreateTokenCopy", "of": "Triggering"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "CreatedThisWay",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "CreatedThisWay",
+                  "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"subtype": "Wizard"}, "count": 5}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "LoseLife", "player": {"Target": {"players": "AnyPlayer"}}, "amount": 7}
+        ]
+      }
+    ],
+    "text_box": "Eminence — Whenever another nontoken Wizard you control enters, if Inalla is in the command zone or on the battlefield, you may pay {1}. If you do, create a token that's a copy of that Wizard. The token gains haste. Exile it at the beginning of the next end step.\nTap five untapped Wizards you control: Target player loses 7 life."
+  },
+  {
     "key": "c17.ramos_dragon_engine",
     "scryfall_id": "2e747ef1-a1ad-4859-a70c-3f935f017310",
     "notes": [

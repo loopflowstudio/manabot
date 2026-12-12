@@ -557,3 +557,251 @@ fn prismatic_ending_exiles_a_permanent_up_to_the_colors_spent() {
         .battlefield_permanents_named(1, "Llanowar Elves")
         .is_empty());
 }
+
+use crate::support::{
+    game::{five_color_setup, force_new_card_in_hand, Scenario},
+    inspect::zone_of,
+    play::{attack_with, cast_card, choose, resolve_everything, spend_colorless},
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
+    state::{game_object::ObjectId, zone::ZoneType},
+};
+
+const RAGAVAN: &str = "Ragavan, Nimble Pilferer";
+
+/// Cast Ragavan in the first main phase, dashing it or not.
+fn cast_ragavan(s: &mut Scenario, dash: bool) -> ObjectId {
+    let card = force_new_card_in_hand(s, 0, RAGAVAN);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_card(s, card);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot,
+        "dash is offered"
+    );
+    choose(s, |a| {
+        if dash {
+            matches!(a, Action::PayCost { .. })
+        } else {
+            matches!(a, Action::Decline { .. })
+        }
+    });
+    spend_colorless(s);
+    resolve_everything(s);
+    card
+}
+
+/// CR 702.109a: the dashed creature has haste, so it attacks the turn it is
+/// cast; the Treasure and exiled card come from its combat damage.
+#[test]
+fn dashed_ragavan_attacks_immediately_and_steals_the_top_card() {
+    let mut s = five_color_setup(&[RAGAVAN, "Gray Ogre"]);
+    let card = cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    let top = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(1))
+        .last()
+        .copied();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ragavan);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(zone_of(&s, top.unwrap()), Some(ZoneType::Exile));
+    let _ = card;
+}
+
+/// CR 702.109a: the dashed creature returns at the beginning of the next
+/// end step.
+#[test]
+fn dashed_ragavan_returns_to_hand_at_the_end_step() {
+    let mut s = five_color_setup(&[RAGAVAN]);
+    let card = cast_ragavan(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, RAGAVAN).len(), 1);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, RAGAVAN).is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+/// CR 702.109a: the return is a delayed trigger created on resolution, so
+/// losing all abilities before the end step doesn't stop it.
+#[test]
+fn dashed_ragavan_that_lost_all_abilities_still_returns() {
+    let mut s = five_color_setup(&[RAGAVAN]);
+    let card = cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ragavan,
+        managym::state::effect::Modification::LoseAllAbilities,
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+/// Ruling 2021-06-18: a creature that left the battlefield before the end
+/// step doesn't return.
+#[test]
+fn dashed_ragavan_that_died_stays_in_the_graveyard() {
+    let mut s = five_color_setup(&[RAGAVAN, "Lightning Bolt"]);
+    let card = cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    crate::support::play::bolt(&mut s, ragavan);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2021-06-18: a Clone copying a dashed Ragavan isn't dashed
+/// itself, so it stays on the battlefield at the end step.
+#[test]
+fn a_copy_of_a_dashed_ragavan_is_not_dashed() {
+    let mut s = five_color_setup(&[RAGAVAN, "Clone"]);
+    let card = cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    let clone = force_new_card_in_hand(&mut s, 0, "Clone");
+    cast_card(&mut s, clone);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ragavan)));
+    // The copy is legendary too (CR 704.5j): keep the copy, so the dash
+    // return trigger's object is gone and nothing returns the copy.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    let copy = crate::support::inspect::permanent_of(&s, clone).unwrap();
+    let copy_object = crate::support::inspect::card_of(&s, copy);
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { object, .. } if *object == copy_object))
+        .unwrap();
+    s.step_action(index);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
+}
+
+/// Dash Ragavan into an undefended opponent with `top` pinned on their
+/// library; returns the exiled card and the second main phase scenario.
+fn steal_with_ragavan(top: &str) -> Scenario {
+    let mut s = five_color_setup(&[RAGAVAN, "Gray Ogre", "Mountain"]);
+    crate::support::game::pin_library_top(&mut s, 1, &[top]);
+    cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ragavan);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s
+}
+
+/// Whether any offered cast takes a card out of exile.
+fn cast_offered_from_exile(s: &Scenario) -> bool {
+    s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::CastSpell { object, .. }
+            if zone_of(s, *object) == Some(ZoneType::Exile))
+    })
+}
+
+/// Ruling 2021-06-18: the exiled card is cast with all costs paid and at
+/// ordinary timing (a creature only in a main phase, never at the end step).
+#[test]
+fn the_exiled_card_can_be_cast_with_its_mana_cost() {
+    let mut s = steal_with_ragavan("Gray Ogre");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !cast_offered_from_exile(&s),
+        "the exiled card still costs its mana cost"
+    );
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(cast_offered_from_exile(&s));
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !cast_offered_from_exile(&s),
+        "a creature keeps sorcery timing"
+    );
+}
+
+/// Ruling 2021-06-18: the Treasure is created even when the defending
+/// player has no card left to exile.
+#[test]
+fn ragavan_creates_a_treasure_when_the_library_is_empty() {
+    let mut s = five_color_setup(&[RAGAVAN, "Gray Ogre"]);
+    crate::support::game::shorten_library(&mut s, 1, 0);
+    cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ragavan);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Ruling 2021-06-18: paying the dash cost is still casting a spell, so it
+/// can be countered and then never reaches the battlefield.
+#[test]
+fn a_dashed_ragavan_is_still_cast_as_a_spell_and_can_be_countered() {
+    use crate::support::cards::counter_pending_spell;
+    let mut s = five_color_setup(&[RAGAVAN, "Counterspell"]);
+    let card = force_new_card_in_hand(&mut s, 0, RAGAVAN);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    counter_pending_spell(&mut s, card, 1);
+    assert!(s.battlefield_permanents_named(0, RAGAVAN).is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2021-06-18: a land exiled this way can't be played.
+#[test]
+fn an_exiled_land_cannot_be_played() {
+    let s = steal_with_ragavan("Mountain");
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if zone_of(&s, *object) == Some(ZoneType::Exile))));
+}
+
+/// The permission lasts until end of turn only.
+#[test]
+fn the_exiled_card_cannot_be_cast_next_turn() {
+    let mut s = steal_with_ragavan("Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!cast_offered_from_exile(&s));
+}
+
+/// Casting for {R} neither grants haste nor returns it.
+#[test]
+fn normally_cast_ragavan_is_summoning_sick_and_stays() {
+    let mut s = five_color_setup(&[RAGAVAN]);
+    cast_ragavan(&mut s, false);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::DeclareAttacker { permanent, .. } if *permanent == ragavan)));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, RAGAVAN).len(), 1);
+}

@@ -231,3 +231,25 @@ fn virus_beetle_gives_the_opponent_a_private_mandatory_discard() {
         assert_eq!(zone_of(&branch, own_card), Some(ZoneType::Hand));
     }
 }
+
+/// Isshin doubles an attack trigger of another permanent its controller has.
+#[test]
+fn isshin_makes_an_attack_trigger_trigger_an_additional_time() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s =
+        five_color_unfunded_setup(&["Isshin, Two Heavens as One", "Ancestor Dragon", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Isshin, Two Heavens as One");
+    s.force_permanent_on_battlefield(0, "Ancestor Dragon");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    clear_summoning_sickness(&mut s, cub);
+    let before = s.life(0);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cub);
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.life(0), before + 2);
+}

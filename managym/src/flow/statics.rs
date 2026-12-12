@@ -486,6 +486,8 @@ pub(crate) struct FlashPermission {
     pub source: ObjectId,
     pub predicate: CardPredicate,
     pub condition: Option<Condition>,
+    /// Only cards the permission's controller owns.
+    pub owned: bool,
 }
 
 /// A player rule a functioning static gives the player it affects ("You
@@ -1029,9 +1031,11 @@ impl Game {
                     }
                     StaticAbility::CastSpellsAsThoughFlash {
                         predicate,
+                        owned,
                         condition,
                     } => permissions.flash_spells.push(FlashPermission {
                         source: object_id,
+                        owned: *owned,
                         predicate: predicate.clone(),
                         condition: condition.clone(),
                     }),
@@ -2669,7 +2673,7 @@ impl Game {
         granted_flash: bool,
     ) -> bool {
         let spell = cast.spell(&self.state[object]);
-        cast.flash_surcharge
+        let instant = cast.flash_surcharge
             || granted_flash
             || self.cast_sneaks(object, cast)
             || spell.is_instant_speed()
@@ -2680,14 +2684,16 @@ impl Game {
                     .flash_spells
                     .iter()
                     .any(|flash| {
-                        cast.matches_spell(
-                            self,
-                            object,
-                            &flash.predicate,
-                            Asker::Source(flash.source),
-                        ) && flash.condition.as_ref().is_none_or(|condition| {
-                            self.check_source_condition(condition, player, flash.source)
-                        })
+                        (!flash.owned || self.state[object].owner == player)
+                            && cast.matches_spell(
+                                self,
+                                object,
+                                &flash.predicate,
+                                Asker::Source(flash.source),
+                            )
+                            && flash.condition.as_ref().is_none_or(|condition| {
+                                self.check_source_condition(condition, player, flash.source)
+                            })
                     }))
             || (spell.types.is_creature() && self.has_next_creature_cast_flash(player))
             || spell.flash_if().is_some_and(|condition| {
@@ -2695,7 +2701,9 @@ impl Game {
                     object,
                     crate::flow::functioning_abilities::FunctionZones::Casting,
                 ) && self.check_static_condition(condition, player)
-            })
+            });
+        // "Can't" beats "can" (CR 101.2): sorcery-only casters get no flash.
+        instant && (spell.types.is_land() || !self.casts_only_as_sorcery(player))
     }
 
     /// Answer a game-state condition for `controller` ("you") alone.
@@ -2896,6 +2904,30 @@ impl Game {
                     })
                 })
             }
+            Condition::RememberedAttackersAtYou(at_least) => frame.is_none_or(|frame| {
+                let at_you = |target| match target {
+                    AttackTarget::Player(player) => player == controller,
+                    AttackTarget::Permanent(object) => {
+                        self.source_controller(object) == Some(controller)
+                    }
+                };
+                let count = frame
+                    .remembered
+                    .iter()
+                    .map(|binding| binding.object)
+                    .filter(|&object| match self.state.permanent_of(object) {
+                        // Departed: its last known combat was the declared one.
+                        None => true,
+                        Some(id) => self.state.combat.as_ref().is_some_and(|combat| {
+                            combat
+                                .attack_targets
+                                .iter()
+                                .any(|&(row, target)| row == id && target.is_some_and(at_you))
+                        }),
+                    })
+                    .count();
+                count >= usize::from(*at_least)
+            }),
             Condition::PermanentLeftThisTurn { who, nonland } => {
                 self.state
                     .turn
@@ -3053,6 +3085,7 @@ impl Game {
             Condition::SourceAttacking => {
                 source_permanent().is_some_and(|permanent| permanent.attacking)
             }
+            Condition::SourceOnBattlefield => source_permanent().is_some(),
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {
