@@ -264,6 +264,23 @@
     "text_box": "Whenever a player sacrifices a permanent, this creature deals 1 damage to any target."
   },
   {
+    "key": "war.narset_s_reversal",
+    "scryfall_id": "63754036-d51e-47bb-925b-564d9dc922ff",
+    "name": "Narset's Reversal",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CopySpell",
+        "what": {"select": "Target", "zones": ["Stack"], "card_types_any": ["Instant", "Sorcery"]},
+        "targets": "Keep"
+      },
+      {"effect": "Move", "what": "Target", "to": "Hand"},
+      {"effect": "ChangeTarget", "what": "CreatedThisWay", "may_keep": true}
+    ],
+    "text_box": "Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy."
+  },
+  {
     "key": "war.paradise_druid",
     "scryfall_id": "6ed8d9e7-cdad-450d-8329-fa653d387a63",
     "name": "Paradise Druid",
@@ -299,22 +316,5 @@
       }
     ],
     "text_box": "This creature has hexproof as long as it's untapped. (It can't be the target of spells or abilities your opponents control.)\n{T}: Add one mana of any color."
-  },
-  {
-    "key": "war.narset_s_reversal",
-    "scryfall_id": "63754036-d51e-47bb-925b-564d9dc922ff",
-    "name": "Narset's Reversal",
-    "mana_cost": "{U}{U}",
-    "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "CopySpell",
-        "what": {"select": "Target", "zones": ["Stack"], "card_types_any": ["Instant", "Sorcery"]},
-        "targets": "Keep"
-      },
-      {"effect": "Move", "what": "Target", "to": "Hand"},
-      {"effect": "ChangeTarget", "what": "CreatedThisWay", "may_keep": true}
-    ],
-    "text_box": "Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy."
   }
 ]

@@ -31,8 +31,14 @@ fn dont_move_destroys_every_tapped_creature_and_spares_untapped_ones() {
     let tapped_ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     let tapped_giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    s.game_mut().state.permanents[tapped_ogre].as_mut().unwrap().tapped = true;
-    s.game_mut().state.permanents[tapped_giant].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[tapped_ogre]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().state.permanents[tapped_giant]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     cast(&mut s, "Don't Move");
     assert_eq!(named(&s, 0, "Gray Ogre"), 0);
     assert_eq!(named(&s, 1, "Hill Giant"), 0);
@@ -66,7 +72,10 @@ fn ravenous_tyrannosaurus_devours_creatures_and_overflows_attack_damage() {
     cast_card(&mut s, card);
     let ogre_card = crate::support::inspect::card_of(&s, ogre);
     for _ in 0..8 {
-        if s.game().decision_context(managym::state::game_object::PlayerId(0)).is_some_and(|c| c.stage == "as_enters_sacrifice") {
+        if s.game()
+            .decision_context(managym::state::game_object::PlayerId(0))
+            .is_some_and(|c| c.stage == "as_enters_sacrifice")
+        {
             select_card(&mut s, ogre_card);
             break;
         }

@@ -235,3 +235,22 @@ fn burgeoning_answers_a_land_play_but_not_a_put_land() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
 }
+
+/// Horn of Greed: whichever player plays a land draws a card; a land put onto
+/// the battlefield by an effect does not count as playing it.
+#[test]
+fn horn_of_greed_draws_for_the_player_who_plays_a_land() {
+    use crate::support::play::play_land;
+
+    let mut s = five_color_setup(&["Horn of Greed", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Horn of Greed");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    play_land(&mut s, "Forest");
+    settle(&mut s);
+    // The land left the hand and a card was drawn.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Forest");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}

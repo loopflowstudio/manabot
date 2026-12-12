@@ -141,5 +141,23 @@
       }
     ],
     "text_box": "Untap all creatures and gain control of them until end of turn. They gain haste until end of turn."
+  },
+  {
+    "key": "ons.steely_resolve",
+    "scryfall_id": "b88c530a-abc3-4cc4-8a48-5b76e1504a3c",
+    "name": "Steely Resolve",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}}
+        },
+        "modifications": [{"AddKeywords": ["shroud"]}]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "As this enchantment enters, choose a creature type.\nCreatures of the chosen type have shroud. (They can't be the targets of spells or abilities.)"
   }
 ]

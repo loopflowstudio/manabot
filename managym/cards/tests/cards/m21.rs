@@ -668,3 +668,29 @@ fn sublime_epiphany_modes_are_unique_and_resolve_in_printed_order() {
         .collect();
     assert_eq!(events, ["counter", "return", "draw"]);
 }
+
+/// Light of Promise grants the enchanted creature a trigger of its own: the
+/// creature's controller gaining life puts that many counters on it.
+#[test]
+fn light_of_promise_puts_counters_on_the_creature_when_its_controller_gains_life() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{attack_with, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Light of Promise", "Healer's Hawk"]);
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    clear_summoning_sickness(&mut s, hawk);
+    cast(&mut s, "Light of Promise");
+    assert!(s.choose_target(Target::Permanent(hawk)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hawk);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    settle(&mut s);
+    // Lifelink gains 1; the Aura's grant adds one +1/+1 counter to the Hawk.
+    assert_eq!(counters(&s, hawk), 1);
+}

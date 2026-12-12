@@ -884,3 +884,19 @@ fn concerted_effort_shared_fear_expires_at_cleanup() {
         "printed fear stays"
     );
 }
+
+/// Privileged Position: other permanents you control have hexproof; the
+/// enchantment itself does not.
+#[test]
+fn privileged_position_grants_hexproof_to_other_permanents_only() {
+    use crate::support::{game::five_color_setup, inspect::keywords};
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Privileged Position", "Gray Ogre"]);
+    let position = s.force_permanent_on_battlefield(0, "Privileged Position");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    assert!(!keywords(&s, position).has(Keyword::Hexproof));
+    assert!(!keywords(&s, theirs).has(Keyword::Hexproof));
+}

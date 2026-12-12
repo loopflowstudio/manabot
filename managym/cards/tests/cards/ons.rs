@@ -239,3 +239,23 @@ fn gratuitous_violence_doubles_combat_damage_to_a_player() {
 fn glory_seeker_is_a_vanilla_two_two() {
     crate::printed_creature_combat("Glory Seeker", 2, 2, &[]);
 }
+
+/// Steely Resolve: creatures of the chosen type on both sides have shroud;
+/// other creatures stay targetable.
+#[test]
+fn steely_resolve_gives_shroud_to_the_chosen_type_on_both_sides() {
+    use crate::support::play::choose_entry_value;
+
+    let mut s = five_color_setup(&["Steely Resolve", "Gray Ogre", "Goblin Sharpshooter"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bears = s.force_permanent_on_battlefield(1, "Goblin Sharpshooter");
+    crate::support::play::cast(&mut s, "Steely Resolve");
+    crate::support::play::spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    choose_entry_value(&mut s, "Ogre");
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Shroud));
+    assert!(keywords(&s, theirs).has(Keyword::Shroud));
+    assert!(!keywords(&s, bears).has(Keyword::Shroud));
+}

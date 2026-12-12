@@ -378,7 +378,13 @@ fn storm_grant_copies_survive_the_original_being_countered() {
 
 /// Black Panther, a land to take counters from and a creature to give them to.
 fn panther_board() -> (Scenario, PermanentId, PermanentId, PermanentId) {
-    let mut s = five_color_setup(&["Black Panther, Wakandan King", "Forest", "Gray Ogre", "Dryad Arbor", "Llanowar Elves"]);
+    let mut s = five_color_setup(&[
+        "Black Panther, Wakandan King",
+        "Forest",
+        "Gray Ogre",
+        "Dryad Arbor",
+        "Llanowar Elves",
+    ]);
     let panther = s.force_permanent_on_battlefield(0, "Black Panther, Wakandan King");
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");

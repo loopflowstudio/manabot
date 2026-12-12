@@ -360,3 +360,19 @@ fn bramble_armor_attaches_as_it_enters() {
         "free, on the opponent's turn"
     );
 }
+
+/// Unnatural Growth doubles each of your creatures' power and toughness at the
+/// beginning of each combat, and two copies double twice.
+#[test]
+fn unnatural_growth_doubles_your_creatures_at_the_beginning_of_combat() {
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Unnatural Growth", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Unnatural Growth");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+}

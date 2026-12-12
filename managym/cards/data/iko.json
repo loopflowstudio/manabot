@@ -335,6 +335,43 @@
     "text_box": "Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.\n{5}{G}{U}: Look at the top five cards of your library. You may put a non-Human creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order."
   },
   {
+    "key": "iko.reconnaissance_mission",
+    "scryfall_id": "ae9f7efa-d125-4f83-825e-172ea099a62a",
+    "name": "Reconnaissance Mission",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "ChooseOne", "options": [[{"effect": "DrawCards", "count": 1}], []]}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever a creature you control deals combat damage to a player, you may draw a card.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
     "key": "iko.ruinous_ultimatum",
     "scryfall_id": "50c1d6ca-7789-46b5-bc89-85cc3915cb85",
     "name": "Ruinous Ultimatum",

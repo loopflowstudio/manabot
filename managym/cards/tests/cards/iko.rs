@@ -1012,3 +1012,23 @@ fn inspired_ultimatum_resolves_unless_every_target_is_illegal() {
         }
     }
 }
+
+/// Reconnaissance Mission: cycling {2} draws a card from hand.
+#[test]
+fn reconnaissance_mission_cycles_for_two() {
+    use crate::support::{game::force_new_card_in_hand, play::choose};
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Reconnaissance Mission", "Forest"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Reconnaissance Mission");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+    );
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

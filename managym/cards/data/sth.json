@@ -45,6 +45,28 @@
     "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target."
   },
   {
+    "key": "sth.horn_of_greed",
+    "scryfall_id": "950660f9-b185-4979-a08b-cce4ec6ce07d",
+    "name": "Horn of Greed",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "PlaysLand"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a player plays a land, that player draws a card."
+  },
+  {
     "key": "sth.intruder_alarm",
     "scryfall_id": "7e55f653-0952-4713-8d43-ca50acff9e3b",
     "name": "Intruder Alarm",

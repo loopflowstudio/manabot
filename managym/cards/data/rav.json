@@ -152,6 +152,21 @@
     "text_box": "({T}: Add {B} or {G}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
   },
   {
+    "key": "rav.privileged_position",
+    "scryfall_id": "f8fa7566-6f7d-4c01-a442-ff7b38684de5",
+    "name": "Privileged Position",
+    "mana_cost": "{2}{G/W}{G/W}{G/W}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}, "another": true}},
+        "modifications": [{"AddKeywords": ["hexproof"]}]
+      }
+    ],
+    "text_box": "({G/W} can be paid with either {G} or {W}.)\nOther permanents you control have hexproof. (They can't be the targets of spells or abilities your opponents control.)"
+  },
+  {
     "key": "rav.sacred_foundry",
     "scryfall_id": "168ef687-5797-4b45-b75b-393d8117cebd",
     "name": "Sacred Foundry",
