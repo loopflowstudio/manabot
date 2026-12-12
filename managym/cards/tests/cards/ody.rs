@@ -764,3 +764,17 @@ fn seize_the_day_untaps_and_adds_a_combat_phase() {
     assert_eq!(turn.additional_combats.len(), 1);
     assert!(turn.additional_combats[0].followed_by_main);
 }
+
+/// Seize the Day can target a creature that is already untapped; the extra
+/// combat and main phase are still added.
+#[test]
+fn seize_the_day_can_target_an_untapped_creature() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Seize the Day", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Seize the Day");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+}

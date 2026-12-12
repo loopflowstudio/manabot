@@ -114,3 +114,46 @@ fn chaos_warp_replaces_the_target_with_the_owners_top_permanent() {
         "the Ogre joined the library and the revealed card left only if it entered"
     );
 }
+
+/// Chaos Warp aimed at a token: the token ceases to exist in the library, so
+/// the revealed card is the only one there. `top` is that card.
+fn chaos_warp_a_token_over(top: &str) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, shorten_library},
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Chaos Warp", "Dragon Fodder", top]);
+    s.set_player_mana_pool(0, "1R");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    cast_card(&mut s, fodder);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    let revealed = force_new_card_in_hand(&mut s, 0, top);
+    let warp = force_new_card_in_hand(&mut s, 0, "Chaos Warp");
+    shorten_library(&mut s, 0, 0);
+    move_card(&mut s, revealed, ZoneType::Library);
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, warp);
+    spend_colorless(&mut s);
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    s
+}
+
+/// A shuffled-in token is the owner's, ceases to exist, and the revealed
+/// permanent card then enters the battlefield (CR 111.7, CR 701.20).
+#[test]
+fn chaos_warp_reveals_the_top_card_after_the_token_is_shuffled_away() {
+    let s = chaos_warp_a_token_over("Sol Ring");
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+}
+
+/// A revealed card that is not a permanent card stays on top of the library.
+#[test]
+fn chaos_warp_leaves_a_revealed_nonpermanent_card_on_top() {
+    let s = chaos_warp_a_token_over("Lightning Bolt");
+    assert_eq!(s.zone_size(0, ZoneType::Library), 1);
+    assert!(s.battlefield_permanents_named(0, "Lightning Bolt").is_empty());
+}
