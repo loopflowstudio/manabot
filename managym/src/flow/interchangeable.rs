@@ -1408,6 +1408,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Behold { .. }
             | CostComponent::BeholdChosenType { .. }
             | CostComponent::Blight(_)
+            | CostComponent::Unattach(_)
             | CostComponent::Choose(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {

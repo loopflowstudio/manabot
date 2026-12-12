@@ -493,6 +493,7 @@ fn how_words(how: How) -> &'static str {
         How::Chosen => "choose",
         How::Blighted => "blight",
         How::Exerted => "exert",
+        How::Unattached => "unattach",
         How::LibraryBottom => "put on the bottom of your library",
     }
 }
@@ -577,6 +578,7 @@ impl ExecutionNote for CostComponent {
             Self::Choose(clause) => clause.note(),
             Self::Reveal(predicate) => format!("reveal: {}", predicate.note()),
             Self::DiscardMatching(predicate) => format!("discard: {}", predicate.note()),
+            Self::Unattach(predicate) => format!("unattach from this: {}", predicate.note()),
             Self::ExileFromHand(predicate) => {
                 format!("exile from your hand: {}", predicate.note())
             }

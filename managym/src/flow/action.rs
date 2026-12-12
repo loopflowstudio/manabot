@@ -530,6 +530,7 @@ impl Game {
                     }
                     CostComponent::Blight(_) => Some(format!("Blight {name}")),
                     CostComponent::Choose(_) => Some(format!("Choose {name}")),
+                    CostComponent::Unattach(_) => Some(format!("Unattach {name}")),
                     CostComponent::AnyOf(_) | CostComponent::BeholdChosenType { .. } => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
@@ -1934,6 +1935,7 @@ impl Game {
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Choose(_)
+            | CostComponent::Unattach(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),

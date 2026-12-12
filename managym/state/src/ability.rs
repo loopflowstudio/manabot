@@ -3114,6 +3114,9 @@ pub enum PaymentCost {
     /// hand, chosen as the cost is paid (Force of Negation). The spell being
     /// cast never pays for itself.
     ExileFromHand(Box<CardPredicate>),
+    /// "Unattach an [predicate] from this permanent" (CR 701.3d): an
+    /// object attached to the source, chosen as the cost is announced.
+    Unattach(Box<CardPredicate>),
     /// Forage (CR 701.61a): exile three cards from your graveyard or
     /// sacrifice a Food, chosen as the cost is paid.
     Forage,
@@ -3255,6 +3258,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::Unattach(_)
             | Self::Forage
             | Self::Sacrifice(_)
             | Self::ReturnToHand(_)
@@ -3461,6 +3465,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::Unattach(_)
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
@@ -6570,6 +6575,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::Unattach(_)
             | Self::Forage
             | Self::Behold { .. }
             | Self::Blight(_)
@@ -6594,6 +6600,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
+            | Self::Unattach(_)
             | Self::Forage
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)

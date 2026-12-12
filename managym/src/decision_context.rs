@@ -817,6 +817,10 @@ impl Game {
                     "additional_cost",
                     "Choose an object this cost names. Nothing happens to it.",
                 ),
+                CostComponent::Unattach(_) => (
+                    "additional_cost",
+                    "Choose a permanent attached to this to unattach as a cost.",
+                ),
                 CostComponent::Blight(count) => (
                     "additional_cost",
                     if *count == 1 {

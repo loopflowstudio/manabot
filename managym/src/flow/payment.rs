@@ -168,6 +168,8 @@ pub enum CostComponent {
     /// Exile a matching card from hand, other than the spell it pays for
     /// (`PaymentCost::ExileFromHand`).
     ExileFromHand(Box<CardPredicate>),
+    /// Unattach a matching permanent from the source (CR 701.3d).
+    Unattach(Box<CardPredicate>),
     /// Sacrifice matching permanents; the second value is the part of the
     /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
@@ -458,6 +460,7 @@ impl CostComponent {
             PaymentCost::ExileFromHand(predicate) => {
                 vec![Self::ExileFromHand(predicate.clone())]
             }
+            PaymentCost::Unattach(predicate) => vec![Self::Unattach(predicate.clone())],
             PaymentCost::Behold {
                 predicate,
                 count,
@@ -1439,6 +1442,18 @@ impl Game {
             CostComponent::ExileFromHand(predicate) => {
                 self.hand_exile_objects(player, source, predicate)
             }
+            CostComponent::Unattach(predicate) => (0..self.state.permanents.len())
+                .map(PermanentId)
+                .filter(|&id| {
+                    self.state.permanents[id]
+                        .as_ref()
+                        .is_some_and(|permanent| permanent.attached_object() == source)
+                })
+                .filter_map(|id| self.permanent_object(id))
+                .filter(|&object| {
+                    self.object_matches_predicate(object, predicate, Asker::if_present(source))
+                })
+                .collect(),
             CostComponent::Tap(cost, _) => {
                 self.tap_cost_objects(player, source, cost, frame).collect()
             }
@@ -1688,6 +1703,15 @@ impl Game {
                 receipt.contribute(object, How::Chosen, Toward::Printed);
                 true
             }
+            CostComponent::Unattach(_) => {
+                receipt.contribute(object, How::Unattached, Toward::Printed);
+                if let Some(id) = self.state.permanent_of(object) {
+                    if let Some(permanent) = self.state.permanents[id].as_mut() {
+                        permanent.attached_to = None;
+                    }
+                }
+                true
+            }
             _ => unreachable!("not an object payment"),
         }
     }
@@ -1735,7 +1759,7 @@ impl Game {
                 .behold_types(player, source, predicate, *count, receipt)
                 .is_empty(),
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
-            CostComponent::Choose(_) => !self
+            CostComponent::Choose(_) | CostComponent::Unattach(_) => !self
                 .cost_objects(player, source, frame, component, receipt)
                 .is_empty(),
             CostComponent::AddCounters(..) => source
@@ -2931,6 +2955,7 @@ impl Game {
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Choose(_)
+            | CostComponent::Unattach(_)
             | CostComponent::Reveal(_)) => {
                 let payable = match &component {
                     CostComponent::Sacrifice(cost, toward)
@@ -3579,7 +3604,7 @@ impl Game {
                                     ZoneType::Exile,
                                     Default::default(),
                                 ),
-                                How::Beheld | How::Blighted | How::Chosen => {
+                                How::Beheld | How::Blighted | How::Chosen | How::Unattached => {
                                     unreachable!("not a source cost")
                                 }
                                 How::Returned => self.zone_move_proposal(

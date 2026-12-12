@@ -68,6 +68,8 @@ pub enum How {
     Chosen,
     /// A card put on the bottom of its owner's library as a cost (CR 118.1).
     LibraryBottom,
+    /// An Equipment unattached from the source to pay a cost (CR 701.3d).
+    Unattached,
 }
 
 /// The part of the cost an object paid.

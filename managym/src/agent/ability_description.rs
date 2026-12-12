@@ -3063,6 +3063,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "exiling {} from your hand",
             with_indefinite_article(&predicate_description(predicate, "card"))
         ),
+        PaymentCost::Unattach(predicate) => format!(
+            "unattaching {} from this permanent",
+            with_indefinite_article(&predicate_description(predicate, "permanent"))
+        ),
         PaymentCost::DiscardMatching(predicate) => {
             format!(
                 "discarding {}",
@@ -3201,6 +3205,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::Reveal(predicate) => format!("Reveal {} from your hand", card(predicate)),
         PaymentCost::ExileFromHand(predicate) => {
             format!("Exile {} from your hand", card(predicate))
+        }
+        PaymentCost::Unattach(predicate) => {
+            format!("Unattach {} from this permanent", card(predicate))
         }
         PaymentCost::Forage => "Forage".into(),
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
@@ -3373,6 +3380,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Chosen => "Choose",
         How::Blighted => "Blight",
         How::Exerted => "Exert",
+        How::Unattached => "Unattach",
         How::LibraryBottom => "Put on the bottom of your library",
     }
 }
