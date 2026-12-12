@@ -1,0 +1,24 @@
+[
+  {
+    "key": "5dn.steelshaper_s_gift",
+    "scryfall_id": "db75b77f-a230-4bad-b697-a40687671842",
+    "name": "Steelshaper's Gift",
+    "mana_cost": "{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"subtype": "Equipment"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for an Equipment card, reveal that card, put it into your hand, then shuffle."
+  }
+]
