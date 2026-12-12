@@ -548,3 +548,17 @@ fn harbinger_of_the_seas_makes_nonbasic_lands_islands() {
     assert_eq!(subtypes(&s, depths), ["Island"]);
     assert_eq!(subtypes(&s, forest), ["Forest"]);
 }
+
+/// Harbinger of the Seas: a nonbasic land loses its other land types and
+/// abilities, but keeps its name and legendary supertype.
+#[test]
+fn harbinger_of_the_seas_keeps_the_name_and_supertype_of_the_lands_it_changes() {
+    let mut s = five_color_setup(&["Harbinger of the Seas", "Dark Depths"]);
+    s.force_permanent_on_battlefield(0, "Harbinger of the Seas");
+    let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+    let characteristics = s.game().characteristics(depths);
+    assert!(characteristics.is_legendary);
+    assert!(!characteristics.name_set);
+    assert!(characteristics.abilities_lost);
+    assert_eq!(s.battlefield_permanents_named(1, "Dark Depths"), [depths]);
+}
