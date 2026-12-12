@@ -138,3 +138,33 @@ fn yuriko_ninjutsu_does_not_attack_a_planeswalker_that_left() {
     assert_eq!(s.game().state.combat.as_ref().unwrap().defender(ninja), None);
     assert_eq!(zone_of(&s, yuriko), Some(ZoneType::Battlefield));
 }
+
+/// Yuriko's trigger: a Ninja dealing combat damage reveals the top card into
+/// hand and each opponent loses life equal to its mana value.
+#[test]
+fn yuriko_trigger_takes_the_top_card_and_drains_its_mana_value() {
+    let (mut s, _angel) = unblocked_angel();
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let yuriko = ninjutsu(&mut s);
+    activate_card(&mut s, yuriko, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let top = crate::support::game::pin_top(&mut s, &["Gray Ogre"])[0];
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+    // 1 combat damage, then 3 life for Gray Ogre's mana value.
+    assert_eq!(s.life(1), 20 - 1 - 3);
+}
+
+/// CR 702.49a: ninjutsu is still available after blockers, during combat damage.
+#[test]
+fn yuriko_ninjutsu_is_available_at_combat_damage() {
+    let (mut s, _angel) = unblocked_angel();
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    let yuriko = ninjutsu(&mut s);
+    assert!(s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateCardAbility { object, .. } if *object == yuriko
+    )));
+}
