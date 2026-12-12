@@ -5776,15 +5776,25 @@ impl Game {
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),
-            Effect::May { effects } => (!effects.is_empty()
-                && self.unaffordable_mill(effects, frame).is_none())
-            .then(|| Decision::ChooseOption {
-                player: frame.controller,
-                options: vec![effects.clone(), Vec::new()],
-            }),
+            Effect::May { effects } => {
+                if let Some((player, count)) = self.unaffordable_mill(effects, frame) {
+                    self.presentation_mill_skipped(player, count);
+                    return None;
+                }
+                (!effects.is_empty()).then(|| Decision::ChooseOption {
+                    player: frame.controller,
+                    options: vec![effects.clone(), Vec::new()],
+                })
+            }
             Effect::ChooseOne { options } => {
                 let mut options = options.clone();
-                options.retain(|option| self.unaffordable_mill(option, frame).is_none());
+                options.retain(|option| {
+                    if let Some((player, count)) = self.unaffordable_mill(option, frame) {
+                        self.presentation_mill_skipped(player, count);
+                        return false;
+                    }
+                    true
+                });
                 // With nothing left but declining, there is nothing to ask.
                 (!options.iter().all(Vec::is_empty)).then(|| Decision::ChooseOption {
                     player: frame.controller,

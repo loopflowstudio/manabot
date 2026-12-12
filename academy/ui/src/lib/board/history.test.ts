@@ -38,6 +38,25 @@ function ev(
 }
 
 describe('buildHistory', () => {
+  it('indents a skipped mill under the trigger that resolved', () => {
+    const events = [
+      ev(1, { kind: 'turn_started', player: 0, turn_number: 3 }),
+      ev(2, { kind: 'triggered', source: { entity: 30, incarnation: 1 }, controller: 0, stack: 90 }, {
+        labels: { stacks: { '90': 'Crawling Infestation' } },
+      }),
+      ev(3, { kind: 'ability_resolved', source: { entity: 30, incarnation: 1 }, stack: 90 }, {
+        labels: { stacks: { '90': 'Crawling Infestation' } },
+      }),
+      ev(4, { kind: 'mill_skipped', player: 0, count: 2 }, { cause: 3, group: 3 }),
+    ];
+
+    const [turn] = buildHistory(events, () => EMPTY, PLAYERS);
+    const [, resolved] = turn.lines;
+    expect(segmentText(resolved.segments)).toBe("Crawling Infestation's trigger resolved");
+    expect(resolved.children.map(child => segmentText(child.segments)))
+      .toEqual(["You couldn't mill 2 cards · not enough cards in library"]);
+  });
+
   it('renders the plan Turn 6 example with folded cast, indented causes, rules, trigger resolution and activation', () => {
     const events: PresentationEvent[] = [
       ev(1, { kind: 'turn_started', player: 1, turn_number: 6 }),

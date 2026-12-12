@@ -12725,7 +12725,10 @@ fn moloid_token_attack_mill_requires_a_card_in_library() {
         },
         play::{attack_with, choose, pass_until, settle},
     };
-    use managym::state::zone::ZoneType;
+    use managym::{
+        experience::{PlayerId as Seat, PresentationKind},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
     for library in [0, 1] {
         let mut s = five_color_setup(&["Mole Man, Moloid Master", "Forest"]);
         put_onto_battlefield(&mut s, 0, "Mole Man, Moloid Master");
@@ -12741,7 +12744,23 @@ fn moloid_token_attack_mill_requires_a_card_in_library() {
         shorten_library(&mut s, 0, library);
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         attack_with(&mut s, moloid);
+        s.game_mut().enable_presentation();
         resolve_top(&mut s);
+        let facts = s.game().presentation_facts(PlayerId(0));
+        assert_eq!(
+            facts
+                .iter()
+                .flat_map(|fact| &fact.lines)
+                .filter(|line| matches!(
+                    line.kind,
+                    PresentationKind::MillSkipped {
+                        player: Seat(0),
+                        count: 1
+                    }
+                ))
+                .count(),
+            usize::from(library == 0)
+        );
         if library == 0 {
             assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
         } else {
