@@ -826,7 +826,11 @@ mod tests {
         plain.colors = Some(vec!["red".into()]);
         assert!(!Fighter::new(&plain).can_block(Fighter::new(&shadow)));
         let mut shadow_blocker = creature(3, 20, 2, 2);
-        shadow_blocker.characteristics.keywords.0.insert(Keyword::Shadow);
+        shadow_blocker
+            .characteristics
+            .keywords
+            .0
+            .insert(Keyword::Shadow);
         assert!(Fighter::new(&shadow_blocker).can_block(Fighter::new(&shadow)));
         assert!(!Fighter::new(&shadow_blocker).can_block(Fighter::new(&plain)));
 

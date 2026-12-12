@@ -132,6 +132,26 @@ fn ravenous_tyrannosaurus_excess_damage_accounts_for_damage_already_marked() {
     assert_eq!(s.game().state.players[1].life, before - 1);
 }
 
+/// CR 120.10: lethal damage ignores indestructible, so an indestructible
+/// creature survives while its controller still takes the excess.
+#[test]
+fn ravenous_tyrannosaurus_excess_damage_ignores_indestructible() {
+    let mut s = cohort(&["Ravenous Tyrannosaurus", "Hazoret, Godseeker"]);
+    let hazoret = s.force_permanent_on_battlefield(1, "Hazoret, Godseeker");
+    let rex = s.force_permanent_on_battlefield(0, "Ravenous Tyrannosaurus");
+    clear_summoning_sickness(&mut s, rex);
+    let before = s.game().state.players[1].life;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rex);
+    for _ in 0..6 {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    // 6 damage to a 5/3: 3 lethal, 3 excess; Hazoret is indestructible.
+    assert!(s.game().state.permanents[hazoret].is_some());
+    assert_eq!(s.game().state.players[1].life, before - 3);
+}
+
 /// A creature that enters tapped never "becomes tapped", so a Don't Move
 /// already in effect leaves it alone.
 #[test]

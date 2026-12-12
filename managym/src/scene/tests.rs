@@ -4757,9 +4757,7 @@ fn scene_keeps_announced_unattach_attached_until_payment() {
     let host = game.state.permanents[captain].as_ref().unwrap().object;
     game.state.permanents[sword].as_mut().unwrap().attached_to =
         Some(AttachmentTarget::Permanent(host));
-    game.state.players[0]
-        .mana_pool
-        .add(&Mana::parse("3"), None);
+    game.state.players[0].mana_pool.add(&Mana::parse("3"), None);
     game.scenario_refresh_priority().unwrap();
     step_offer(
         &mut game,
@@ -4816,10 +4814,15 @@ fn scene_keeps_announced_unattach_attached_until_payment() {
     assert_announced_unattach(&game, "ActivatedTarget");
 
     // Choose two targets to enter PendingChoice::DivideAmount (Buster Sword MV 3).
-    step_offer(
-        &mut game,
-        |a| matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. }),
-    );
+    step_offer(&mut game, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(1)),
+                ..
+            }
+        )
+    });
     step_offer(
         &mut game,
         |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
@@ -4828,7 +4831,9 @@ fn scene_keeps_announced_unattach_attached_until_payment() {
     assert_announced_unattach(&game, "DivideAmount");
 
     // Finish dividing damage; payment completes and unattaches the Equipment.
-    step_offer(&mut game, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
     assert!(game.state.permanents[sword]
         .as_ref()
         .unwrap()

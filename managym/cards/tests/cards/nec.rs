@@ -121,5 +121,7 @@ fn cyberdrive_awakener_animates_noncreature_artifacts() {
     // keeps its own 1/3 base power and toughness (CR 613.1d, 613.4b).
     let kitty_view = s.game().characteristics(kitty);
     assert_eq!((kitty_view.power, kitty_view.toughness), (1, 3));
-    assert!(kitty_view.keywords.has(managym::state::card::Keyword::Flying));
+    assert!(kitty_view
+        .keywords
+        .has(managym::state::card::Keyword::Flying));
 }

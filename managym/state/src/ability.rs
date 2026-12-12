@@ -6907,9 +6907,7 @@ impl Effect {
             | Self::RecordSourceChoice { .. } => read == ContextRead::SourceObject,
             Self::ApplyContinuous { duration, .. }
             | Self::ShareAbilities { duration, .. }
-            | Self::GainControl { duration, .. } => {
-                duration.reads_source(read)
-            }
+            | Self::GainControl { duration, .. } => duration.reads_source(read),
             Self::BecomeCopy { duration, .. } => duration
                 .as_ref()
                 .is_some_and(|duration| duration.reads_source(read)),

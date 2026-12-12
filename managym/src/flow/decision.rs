@@ -2696,7 +2696,9 @@ impl Game {
                                         rebound: (self.state[object].is_card()
                                             && cast_from == Some(ZoneType::Hand)
                                             && self.state[object].owner == frame.controller
-                                            && self.spell_keywords(object, frame.controller).has(crate::state::card::Keyword::Rebound))
+                                            && self
+                                                .spell_keywords(object, frame.controller)
+                                                .has(crate::state::card::Keyword::Rebound))
                                         .then_some(crate::flow::proposed_event::Rebound::Resolving),
                                         ..Default::default()
                                     },
@@ -2836,7 +2838,9 @@ impl Game {
                     .iter()
                     .zip(results)
                     .filter_map(|(event, result)| match event.event {
-                        ProposedEvent::CounterChange { delta, .. } if result.committed && delta < 0 => {
+                        ProposedEvent::CounterChange { delta, .. }
+                            if result.committed && delta < 0 =>
+                        {
                             Some(-delta)
                         }
                         _ => None,

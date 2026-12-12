@@ -106,7 +106,8 @@ impl Game {
         counters
     }
 
-    /// Excess after replacement, measured against each applicable type (CR 120.10).
+    /// Excess after replacement, measured against the greatest lethal amount of
+    /// any applicable type (CR 120.10).
     /// Deathtouch makes one remaining damage lethal (CR 120.4a).
     fn excess_for_damage(
         &self,
@@ -118,23 +119,23 @@ impl Game {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return 0;
         };
-        let mut excess = 0;
+        // The greatest lethal amount among the object's types sets the excess.
+        let mut lethal = 0;
         if view.is_creature() {
             let remaining = (view.toughness - permanent.damage).max(0);
-            let lethal = if deathtouch {
+            lethal = lethal.max(if deathtouch {
                 remaining.min(1)
             } else {
                 remaining
-            };
-            excess = excess.max(amount - lethal);
+            });
         }
         if view.types.is_planeswalker() {
-            excess = excess.max(amount - permanent.counter_count(CounterKind::Loyalty));
+            lethal = lethal.max(permanent.counter_count(CounterKind::Loyalty));
         }
         if view.types.is_battle() {
-            excess = excess.max(amount - permanent.counter_count(CounterKind::Defense));
+            lethal = lethal.max(permanent.counter_count(CounterKind::Defense));
         }
-        excess
+        (amount - lethal).max(0)
     }
 
     /// CR 120.4a: "excess damage is dealt to that permanent's controller
@@ -153,7 +154,8 @@ impl Game {
         let Ok(permanent_id) = self.lookup_current_permanent(object) else {
             return vec![event];
         };
-        let deathtouch = source.is_some_and(|source| self.source_keywords(source).has(Keyword::Deathtouch));
+        let deathtouch =
+            source.is_some_and(|source| self.source_keywords(source).has(Keyword::Deathtouch));
         let view = self.layer_view(permanent_id);
         let excess = self.excess_for_damage(permanent_id, &view, amount, deathtouch);
         let controller = self.state.permanents[permanent_id]

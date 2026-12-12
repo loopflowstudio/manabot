@@ -1160,7 +1160,9 @@ impl Game {
         // CR 702.36b.
         if attacker_keywords.has(Keyword::Fear)
             && !(blocker_view.types.is_artifact()
-                || blocker_view.colors.contains(&managym_state::mana::Color::Black))
+                || blocker_view
+                    .colors
+                    .contains(&managym_state::mana::Color::Black))
         {
             return false;
         }
@@ -1172,12 +1174,7 @@ impl Game {
             };
             if self.iter_battlefield_permanents(defender).any(|land| {
                 board.view(land).types.is_land()
-                    && self.permanent_matches_predicate_on_board(
-                        land,
-                        quality,
-                        Asker::Rules,
-                        board,
-                    )
+                    && self.permanent_matches_predicate_on_board(land, quality, Asker::Rules, board)
             }) {
                 return false;
             }

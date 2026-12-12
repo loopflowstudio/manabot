@@ -214,7 +214,8 @@ impl<'game> Projection<'game> {
         // the node keeps which one was chosen.
         for object in t.spent.paid_as(How::Unattached) {
             if let Some(&equipment) = self.cards.get(&object) {
-                self.context.push((answer(AnswerLabel::Selected), equipment));
+                self.context
+                    .push((answer(AnswerLabel::Selected), equipment));
             }
         }
         let text = Instructions::whole(effects);

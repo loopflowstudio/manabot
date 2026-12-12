@@ -3772,7 +3772,9 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::KeepMarkedDamage | Self::Protection(_) | Self::Landwalk(_) => AbilityRating::Application,
+            Self::KeepMarkedDamage | Self::Protection(_) | Self::Landwalk(_) => {
+                AbilityRating::Application
+            }
             Self::PlayerHas { modification, .. } => match modification.as_ref() {
                 Modification::GrantStatic(ability) => ability.coverage_rating(),
                 _ => AbilityRating::Listed,
