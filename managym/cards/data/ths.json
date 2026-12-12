@@ -135,25 +135,12 @@
     "scryfall_id": "4fdbbec2-e921-4b63-958d-f9ba1e417197",
     "name": "Purphoros, God of the Forge",
     "mana_cost": "{3}{R}",
-    "types": ["Enchantment", "Creature"],
     "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
     "subtypes": ["God"],
     "power": 6,
     "toughness": 5,
     "keywords": ["indestructible"],
-    "statics": [
-      {
-        "static": "Continuous",
-        "scope": "This",
-        "condition": {
-          "if": "Compare",
-          "left": {"value": "Devotion", "who": "You", "colors": ["Red"]},
-          "op": "Lt",
-          "right": 5
-        },
-        "modifications": [{"RemoveTypes": ["Creature"]}]
-      }
-    ],
     "abilities": [
       {
         "Triggered": {
@@ -189,6 +176,19 @@
             "duration": "EndOfTurn"
           }
         ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Devotion", "who": "You", "colors": ["Red"]},
+          "op": "Lt",
+          "right": 5
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
       }
     ],
     "text_box": "Indestructible\nAs long as your devotion to red is less than five, Purphoros isn't a creature.\nWhenever another creature you control enters, Purphoros deals 2 damage to each opponent.\n{2}{R}: Creatures you control get +1/+0 until end of turn."

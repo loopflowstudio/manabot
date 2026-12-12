@@ -294,6 +294,19 @@
     "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That land's controller may search their library for a basic land card, put it onto the battlefield, then shuffle. You may search your library for a basic land card, put it onto the battlefield, then shuffle."
   },
   {
+    "key": "bro.giant_cindermaw",
+    "scryfall_id": "1349465f-d29f-4d4b-a653-f4388574c336",
+    "name": "Giant Cindermaw",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur", "Beast"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "statics": [{"static": "PlayerHas", "who": "AnyPlayer", "modification": "CantGainLife"}],
+    "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nPlayers can't gain life."
+  },
+  {
     "key": "bro.gix_yawgmoth_praetor",
     "scryfall_id": "135c5948-4c95-4f24-b648-eda55ab637c8",
     "name": "Gix, Yawgmoth Praetor",
@@ -346,8 +359,8 @@
                 "effect": "MayCast",
                 "from": {"Objects": "Moved"},
                 "any_number": true,
-                "play_lands": true,
-                "cost": "WithoutPayingManaCost"
+                "cost": "WithoutPayingManaCost",
+                "play_lands": true
               }
             ]
           }
@@ -355,19 +368,6 @@
       }
     ],
     "text_box": "Whenever a creature deals combat damage to one of your opponents, its controller may pay 1 life. If they do, they draw a card.\n{4}{B}{B}{B}, Discard X cards: Exile the top X cards of target opponent's library. You may play lands and cast spells from among cards exiled this way without paying their mana costs."
-  },
-  {
-    "key": "bro.giant_cindermaw",
-    "scryfall_id": "1349465f-d29f-4d4b-a653-f4388574c336",
-    "name": "Giant Cindermaw",
-    "mana_cost": "{2}{R}",
-    "types": ["Creature"],
-    "subtypes": ["Dinosaur", "Beast"],
-    "power": 4,
-    "toughness": 3,
-    "keywords": ["trample"],
-    "statics": [{"static": "PlayerHas", "who": "AnyPlayer", "modification": "CantGainLife"}],
-    "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nPlayers can't gain life."
   },
   {
     "key": "bro.goblin_firebomb",

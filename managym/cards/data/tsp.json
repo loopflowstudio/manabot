@@ -261,6 +261,23 @@
     "text_box": "{T}: Add {C}.\n{T}: Regenerate target Insect, Rat, Spider, or Squirrel. (The next time it would be destroyed this turn, instead tap it, remove it from combat, and heal all damage on it.)"
   },
   {
+    "key": "tsp.teferi_mage_of_zhalfir",
+    "scryfall_id": "2b6cbd55-5adc-4a34-ac45-8531705a7ee1",
+    "name": "Teferi, Mage of Zhalfir",
+    "mana_cost": "{2}{U}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flash"],
+    "statics": [
+      {"static": "CastSpellsAsThoughFlash", "predicate": {"card_type": "Creature"}, "owned": true},
+      {"static": "PlayerHas", "who": "Opponent", "modification": "CastOnlyAsSorcery"}
+    ],
+    "text_box": "Flash\nCreature cards you own that aren't on the battlefield have flash.\nEach opponent can cast spells only any time they could cast a sorcery."
+  },
+  {
     "key": "tsp.terramorphic_expanse",
     "scryfall_id": "fd097ea2-0a1c-44a0-824b-d5373df513fb",
     "name": "Terramorphic Expanse",
@@ -288,27 +305,6 @@
       }
     ],
     "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
-  },
-  {
-    "key": "tsp.teferi_mage_of_zhalfir",
-    "scryfall_id": "2b6cbd55-5adc-4a34-ac45-8531705a7ee1",
-    "name": "Teferi, Mage of Zhalfir",
-    "mana_cost": "{2}{U}{U}{U}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Human", "Wizard"],
-    "power": 3,
-    "toughness": 4,
-    "keywords": ["flash"],
-    "statics": [
-      {
-        "static": "CastSpellsAsThoughFlash",
-        "predicate": {"card_type": "Creature"},
-        "owned": true
-      },
-      {"static": "PlayerHas", "who": "Opponent", "modification": "CastOnlyAsSorcery"}
-    ],
-    "text_box": "Flash\nCreature cards you own that aren't on the battlefield have flash.\nEach opponent can cast spells only any time they could cast a sorcery."
   },
   {
     "key": "tsp.think_twice",

@@ -9,17 +9,6 @@
     "subtypes": ["Human", "Ninja"],
     "power": 1,
     "toughness": 3,
-    "activated_abilities": [
-      {
-        "costs": [{"cost": "ReturnToHand", "predicate": {"card_type": "Creature"}}],
-        "zone": "Hand",
-        "ninjutsu": true,
-        "mana_cost": "{U}{B}",
-        "effects": [
-          {"effect": "Move", "what": "This", "to": "Battlefield", "tapped": true, "attacking": true}
-        ]
-      }
-    ],
     "abilities": [
       {
         "Triggered": {
@@ -44,6 +33,23 @@
             }
           ]
         }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "ReturnToHand", "predicate": {"card_type": "Creature"}}],
+        "zone": "Hand",
+        "ninjutsu": true,
+        "mana_cost": "{U}{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "tapped": true,
+            "attacking": true
+          }
+        ]
       }
     ],
     "text_box": "Commander ninjutsu {U}{B} ({U}{B}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand or the command zone tapped and attacking.)\nWhenever a Ninja you control deals combat damage to a player, reveal the top card of your library and put that card into your hand. Each opponent loses life equal to that card's mana value."

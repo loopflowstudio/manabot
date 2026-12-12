@@ -1180,6 +1180,7 @@ impl TargetAudit {
                 | Effect::AddCounterOfEachKind { .. }
                 | Effect::RememberChoice { .. }
                 | Effect::FlipCoins { .. }
+                | Effect::RollDie { .. }
                 | Effect::RevealLibraryTop
                 | Effect::PutTopCardsInHand { .. }
                 | Effect::CopyTriggeringObject
@@ -2790,6 +2791,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
             "Push the Limit",
+            "Ragavan, Nimble Pilferer",
             "Random Encounter",
             "Reigning Victor",
             "Roll-Roll-Roll-Roll",
