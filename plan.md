@@ -564,3 +564,6 @@ Steelshaper's Gift authored (88c7a6cd1): `data/5dn.json`, `tests/cards/5dn.rs`, 
 
 ### Pass 40 result
 Committed Simulacrum Synthesizer (big, 26322452d), Sword of Fire and Ice (dst), Beast Within (nph) with tests; 5dn test now uses the Sword. Narrow tests green. Ruling witnesses for these and Steelshaper's Gift still to be ledgered in the final slice. Next: Slice 4 (DealDamage.excess_to, ChangeTarget.any_number, EventBinding::CountersMoved, 2-card pitch payment), then remaining composable cards, then handoff checks.
+
+### Pass 41 recon (no code changed)
+Slice 4 not started in code. Findings for next pass: `Effect::MoveCounters` is at `managym/src/flow/resolution.rs:2962` and batches with `EventBinding::None` (line ~3047); model the new binding on `EventBinding::CountersPut` (touch points: `flow/decision.rs:2815`, `flow/statics.rs:3106` `frame.counters_put`, `agent/effect_execution/execution_note.rs:709`, `agent/record_vocabulary.rs:639`, `agent/ability_description.rs:1537`). Start with CountersMoved (smallest, unlocks Black Panther), then excess_to, any_number, and check `PaymentCost::All` of two `ExileFromHand` in `flow/payment.rs` before adding any variant.
