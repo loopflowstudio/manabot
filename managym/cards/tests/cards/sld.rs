@@ -86,6 +86,13 @@ fn captain_america_throw_rolls_back_to_the_announcement() {
             s,
             |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
         );
+        // CR 601.2h: the Equipment is unattached with the cost, not at
+        // announcement.
+        assert!(s.game().state.permanents[sword]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_some());
     });
 }
 

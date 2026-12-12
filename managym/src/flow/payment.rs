@@ -2597,14 +2597,11 @@ impl Game {
         self.begin_payment_pinning(player, operation, None)
     }
 
-    /// Unattach `object` from the source as the cost (CR 701.3d).
+    /// Choose `object` to unattach from the source as the cost (CR 701.3d).
+    /// It stays attached until `complete_announced_payment` pays it (CR
+    /// 601.2h), so mana abilities it grants remain usable in CR 601.2g.
     fn unattach_as_cost(&mut self, object: ObjectId, receipt: &mut PaymentReceipt) {
         receipt.contribute(object, How::Unattached, Toward::Printed);
-        if let Some(id) = self.state.permanent_of(object) {
-            if let Some(permanent) = self.state.permanents[id].as_mut() {
-                permanent.attached_to = None;
-            }
-        }
     }
 
     /// `begin_payment` for an activation whose Equipment to unattach was
@@ -3530,6 +3527,13 @@ impl Game {
             }
         }
         self.commit_announced_taps(&payment)?;
+        for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
+            if let Some(id) = self.state.permanent_of(object) {
+                if let Some(permanent) = self.state.permanents[id].as_mut() {
+                    permanent.attached_to = None;
+                }
+            }
+        }
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
         let tap = payment.owes(&CostComponent::Source(How::Tapped));

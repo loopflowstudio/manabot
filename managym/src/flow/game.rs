@@ -677,7 +677,7 @@ pub struct ActivatedTargeting {
     /// its division reads it (CR 602.2b, 701.3d). It stays attached until
     /// payment; targets and the division read its mana value through this
     /// receipt as `Paid(How::Unattached)`.
-    #[serde(skip)]
+    #[serde(skip_serializing_if = "crate::state::payment::PaymentReceipt::is_empty")]
     pub spent: crate::state::payment::PaymentReceipt,
 }
 
