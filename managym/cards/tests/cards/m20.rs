@@ -1515,3 +1515,16 @@ fn cavalier_of_dawn_gives_the_destroyed_permanents_controller_a_golem_and_recurs
     settle(&mut s);
     assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
 }
+
+/// Ruling: an indestructible target survives, yet its controller still gets the Golem.
+#[test]
+fn cavalier_of_dawn_gives_a_golem_even_when_the_target_is_indestructible() {
+    use crate::support::play::enter_until_target;
+    let mut s = five_color_setup(&["Cavalier of Dawn", "Darksteel Colossus"]);
+    let colossus = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    enter_until_target(&mut s, "Cavalier of Dawn");
+    assert!(s.choose_target(Target::Permanent(colossus)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[colossus].is_some());
+    assert_eq!(s.battlefield_permanents_named(1, "Golem Token").len(), 1);
+}
