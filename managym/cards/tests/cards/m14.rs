@@ -333,6 +333,19 @@ fn archangel_of_thune_triggers_once_per_lifelinking_creature() {
     assert_eq!(counters(&s, hawk), 2);
 }
 
+/// "Gain N life for each X" is one life-gain event (CR 119.9): three Gates make
+/// Archway Angel gain six at once, so Archangel of Thune triggers only once.
+#[test]
+fn archangel_of_thune_triggers_once_for_a_gain_life_for_each_effect() {
+    use crate::support::game::force_lands;
+    let mut s = five_color_setup(&["Archangel of Thune", "Archway Angel", "Azorius Guildgate"]);
+    let angel = s.force_permanent_on_battlefield(0, "Archangel of Thune");
+    force_lands(&mut s, 0, "Azorius Guildgate", 3);
+    enter_and_settle(&mut s, "Archway Angel");
+    s.assert_life(0, 26);
+    assert_eq!(counters(&s, angel), 1);
+}
+
 /// One lifelinking creature dealing damage to several blockers gains life in a
 /// single event, so Archangel of Thune triggers only once.
 #[test]
