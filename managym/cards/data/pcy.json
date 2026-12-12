@@ -25,10 +25,7 @@
                       "effect": "ForPlayer",
                       "player": "TriggeringPlayersOpponents",
                       "effects": [
-                        {
-                          "effect": "ChooseOne",
-                          "options": [[{"effect": "DrawCards", "count": 1}], []]
-                        }
+                        {"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}
                       ]
                     }
                   ]

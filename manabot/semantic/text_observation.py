@@ -128,6 +128,7 @@ _STAGES = frozenset(
         "scry",
         "resolution_payment",
         "resolution_mode",
+        "optional_effect",
         "name_card",
         "choose_creature_type",
         "discard",

@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "contract_id": "manabot.semantic-kernel-conformance.v1",
-  "content_digest": "c2b2bd39b57dcef1cbf97c7f7643c843fdcab13594754e03c510274713b4d4e4",
+  "content_digest": "36611c345748e920aa263ab653f8109fa6dcad388a2bb2d3aa31d793618fb04a",
   "reference": "reference/explicit-step-v1",
   "optimized": "optimized/skip-trivial-v1",
   "limitation": "Both executors share low-level rules/card primitives; this is not a second Comprehensive Rules engine.",
@@ -75,16 +75,16 @@
       "orientation": "sacrifice_left_vs_right",
       "commands": 153,
       "outcome": "terminal",
-      "final_state_hash": "v61:1bc30757a566a5d4bce27f9af4f2ef28d60a088a6af574594a411983596e69a1",
-      "trace_sha256": "fc4f09aa264b191a50ffe53abab3abcfb7c8b20e394db81c037ae3c5f84fd749"
+      "final_state_hash": "v61:ba86c06cb15a0fdc692f9bc02df240e6233921c1b0b85d304758c5d5ad01c1a8",
+      "trace_sha256": "68636d930f49e5ef7e49f7065ee9a00973d0d5936c68f6b80baf5b3ab8388ad0"
     },
     {
       "case_id": "sacrifice-163",
       "orientation": "sacrifice_right_vs_left",
       "commands": 327,
       "outcome": "terminal",
-      "final_state_hash": "v61:49146af348cab610d94ae7d5c7853fa3bd3a084834a91b3ab313c06ede6e7ae6",
-      "trace_sha256": "b154617052e56814962c7c7b72f8b05fb19d80e654ce56b78c84837bedc37334"
+      "final_state_hash": "v61:9976bcf43a043917a97f6a0b1ee511f863878e5a0c0c1457a74403628bddc873",
+      "trace_sha256": "a9c12905ec3b021aab266da998bd3e050b554e4e4e584be9ddff72bc4eebf1d2"
     },
     {
       "case_id": "temur-163",
@@ -107,16 +107,16 @@
       "orientation": "elemental_world_gr_vs_ug",
       "commands": 112,
       "outcome": "terminal",
-      "final_state_hash": "v61:5f12aeb90a1b5399a2e4cb86109eb1698075fa866b24133df9cc2c97a024bb2d",
-      "trace_sha256": "69c78a25257cab1acbf015c4a4214f2164167260db5559a01cd97a28a62de3bb"
+      "final_state_hash": "v61:703b3b56a70fc5d8407af9faa272b7402565cd87de08e20823092ba1231b3fcd",
+      "trace_sha256": "588cd566df117aa39a7a99071ff2a3dde067d8f22975ccb9bc833fb12ed3b2c3"
     },
     {
       "case_id": "elemental-world-ug_vs_gr",
       "orientation": "elemental_world_ug_vs_gr",
       "commands": 200,
       "outcome": "terminal",
-      "final_state_hash": "v61:dbc33fe8dcbea37aef21fb8d919253ef9ea4aea40ef9f4b6c03175cb686b4c87",
-      "trace_sha256": "0a5835b56c65e3b199bc31bd3f1e040ad130d7968a4e2cbbb8130e45b4ef2749"
+      "final_state_hash": "v61:9a610499d3ead1957ec8d5d5a08b3e36dec3311e87ff1546366e06c4fe039a80",
+      "trace_sha256": "103de9552a98534daa499c678d09977d1f5922cd9323eb4720b926d3e8921ed5"
     }
   ],
   "exercised_prompt_kinds": [

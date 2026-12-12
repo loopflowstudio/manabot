@@ -26,6 +26,12 @@ function event(
 }
 
 describe('tell', () => {
+  it('names who missed an optional mill and uses singular grammar', () => {
+    const skipped = event(1, { kind: 'mill_skipped', player: 1, count: 1 });
+    expect(segmentText(tell(skipped, EMPTY, PLAYERS)))
+      .toBe("Heuristic couldn't mill a card · not enough cards in library");
+  });
+
   it('words moves in move form and sentence form, emitting card names as inspectable segments', () => {
     const cast = event(
       1,

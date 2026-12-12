@@ -1370,8 +1370,9 @@ indented under a line are what followed from it: damage, deaths, destruction,
 exile, token creation, power/toughness changes, control changes (and their
 cleanup return), counters, triggers reaching the stack, abilities resolving or
 being countered, cards drawn, discarded, revealed or sacrificed, a library
-searched, a scry or surveil, life gained or lost other than by damage, a player
-losing. An
+searched, a scry or surveil, an optional mill skipped for a short library
+("You couldn't mill 2 cards · not enough cards in library"), life gained or lost
+other than by damage, a player losing. An
 ability names its targets as a spell does. A fact about a card you may not
 see names it by role ("a card", "a permanent"). Tapping for mana is never a line.
 
@@ -2448,7 +2449,7 @@ them is a source of game facts, and none can alter or delay the committed frame.
 | Field | Meaning |
 |---|---|
 | `seq` | Position on this viewer's track. |
-| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `revealed`, `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
+| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
 | `labels` | Optional; omitted on older recordings or when no object or stack entry is cited. Viewer-safe `PresentationLabels` (`objects`, `stacks`) naming only the objects and stack entries this event mentions, at exact incarnation. |
@@ -2462,7 +2463,8 @@ clones omit it, rollback snapshots preserve it, and it is never hashed or
 exposed to a policy. Academy turns it on at setup; with it off the read
 returns nothing. Every committed `GameEvent` is mirrored into it, and the
 engine notes directly what has no event: an activated ability reaching the
-stack, an ability resolving or leaving the stack, a priority pass, and each
+stack, an ability resolving or leaving the stack, an optional mill skipped for
+a short library, a priority pass, and each
 state-based or turn-based action with its rule. Mana abilities are never
 noted. During stack resolution the sink holds the resolution as its active
 cause and carries it across stabilization until state-based actions finish, so

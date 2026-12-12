@@ -31,29 +31,26 @@
         "effects": [
           {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2},
           {
-            "effect": "ChooseOne",
-            "options": [
-              [
-                {
-                  "effect": "ApplyContinuous",
-                  "affected": "This",
-                  "modification": "BecomeCreature",
-                  "duration": "EndOfTurn"
-                },
-                {
-                  "effect": "ApplyContinuous",
-                  "affected": "This",
-                  "modification": {"AddSubtypes": ["Elemental"]},
-                  "duration": "EndOfTurn"
-                },
-                {
-                  "effect": "ApplyContinuous",
-                  "affected": "This",
-                  "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
-                  "duration": "EndOfTurn"
-                }
-              ],
-              []
+            "effect": "May",
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": "BecomeCreature",
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"AddSubtypes": ["Elemental"]},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                "duration": "EndOfTurn"
+              }
             ]
           }
         ]

@@ -713,6 +713,7 @@ export const PRESENTATION_KIND_NAMES = [
   'turn_started',
   'land_played',
   'drew',
+  'mill_skipped',
   'discarded',
   'revealed',
   'activated',
@@ -810,6 +811,7 @@ export type PresentationKind =
       object: ObjectRenderId;
       player: number;
     }
+  | { kind: 'mill_skipped'; player: number; count: number }
   | {
       kind: 'discarded';
       objects: ObjectRenderId[];

@@ -847,13 +847,13 @@ impl Game {
             {
                 effect
             }
-            (None, Some(effect @ Effect::ChooseOne { options }))
+            (None, Some(effect @ Effect::May { effects }))
                 if matches!(
-                    options.as_slice(),
-                    [yes, no] if no.is_empty()
-                        && matches!(yes.as_slice(), [Effect::SelectObjects {
-                            from: ObjectSelector::Zone(ZoneType::Library), ..
-                        }])
+                    effects.as_slice(),
+                    [Effect::SelectObjects {
+                        from: ObjectSelector::Zone(ZoneType::Library),
+                        ..
+                    }]
                 ) =>
             {
                 effect

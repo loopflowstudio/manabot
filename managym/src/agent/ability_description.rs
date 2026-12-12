@@ -3773,8 +3773,17 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SetLifeTotal { who, amount } => format!("The life total of {} becomes {}",player_description(triggering, who),value_description(triggering, amount)),
         RevealTopCrossLoseLife { players } => format!("{} each reveal the top card of their library, then each loses life equal to the mana value of the card the other revealed", player_description(triggering, players)),
         DrainLife { amount } => format!("Each opponent loses {0} life and you gain {0} life",value_description(triggering, amount)),
-        MillCards { count, player: PlayerSelector::You } => format!("Mill {} cards", value_description(triggering, count)),
-        MillCards { count, player } => format!("{} mills {} cards", player_description(triggering, player), value_description(triggering, count)),
+        MillCards { count, player } => {
+            let cards = match count {
+                EffectValue::Fixed(1) => "a card".into(),
+                _ => format!("{} cards", value_description(triggering, count)),
+            };
+            if *player == PlayerSelector::You {
+                format!("Mill {cards}")
+            } else {
+                format!("{} mills {cards}", player_description(triggering, player))
+            }
+        },
         MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(triggering, player), predicate_description(predicate, "card")),
         SelectObjects { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::ZoneOf { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::DiscardCards { what: ObjectSelector::Selected }] && predicate.is_default() => {
             let cards = match max {
@@ -3931,12 +3940,37 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::Owner => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
+        May { effects } if effects.is_empty() => "Do nothing".into(),
+        May { effects } => {
+            let text = effects_description_in(triggering, effects);
+            let non_imperative = matches!(effects.first(),
+                Some(ApplyContinuous { .. } | ForPlayer { .. }))
+                || matches!(effects.first(), Some(MillCards { player, .. }) if *player != PlayerSelector::You)
+                || matches!(text.split_whitespace().next().map(str::to_ascii_lowercase).as_deref(),
+                    Some("target" | "this" | "each" | "that" | "the" | "an" | "a" | "its" |
+                        "it" | "if" | "when" | "whenever" | "for" | "until" | "as" | "do") | None);
+            if non_imperative {
+                format!("You may: {text}")
+            } else if let Some(rest) = text.strip_prefix("You ") {
+                format!("You may {rest}")
+            } else {
+                let mut chars = text.chars();
+                let first = chars.next().unwrap_or_default().to_lowercase();
+                format!("You may {first}{}", chars.as_str())
+            }
+        },
         ChooseOne { options } if any_color_choice(options) => "Add one mana of any color".into(),
         ChooseOne { options } => format!(
             "Choose one — {}",
             options
                 .iter()
-                .map(|option| effects_description_in(triggering, option))
+                .map(|option| {
+                    if options.len() >= 3 && option.is_empty() {
+                        "decline".into()
+                    } else {
+                        effects_description_in(triggering, option)
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join("; or ")
         ),
@@ -6040,6 +6074,25 @@ mod tests {
                 by: Some(ObjectSelector::Triggering),
             }]),
             "It deals 2 damage to each opponent and each creature"
+        );
+    }
+
+    #[test]
+    fn optional_mill_description_uses_singular_and_plural() {
+        for (count, expected) in [(1, "You may mill a card"), (2, "You may mill 2 cards")] {
+            assert_eq!(
+                effects_description(&[Effect::May {
+                    effects: vec![Effect::mill(count)]
+                }]),
+                expected
+            );
+        }
+        assert_eq!(
+            effects_description(&[Effect::MillCards {
+                count: 1.into(),
+                player: PlayerSelector::EachOpponent,
+            }]),
+            "each opponent mills a card"
         );
     }
 

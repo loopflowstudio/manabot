@@ -328,6 +328,11 @@ export function tell(
       const card = kind.object ? obj(kind.object, 'a card') : txt('a card');
       return [txt(`${who} drew `), card, ...ruleClause(event.rule)];
     }
+    case 'mill_skipped': {
+      const who = subjectName(kind.player, players);
+      const cards = kind.count === 1 ? 'a card' : `${kind.count} cards`;
+      return [txt(`${who} couldn't mill ${cards} · not enough cards in library`)];
+    }
     case 'discarded': {
       const who = subjectName(kind.player, players);
       const cards = joinSegments(kind.objects.map(id => obj(id, 'a card')));
