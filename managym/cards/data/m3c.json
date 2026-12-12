@@ -49,5 +49,26 @@
       }
     ],
     "text_box": "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.\nWhenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token."
+  },
+  {
+    "key": "m3c.final_act",
+    "scryfall_id": "3ce94036-a20f-486a-a301-64928dcc0ac7",
+    "name": "Final Act",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "Destroy", "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}}],
+          [{"effect": "Destroy", "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Planeswalker"}}}],
+          [{"effect": "Destroy", "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Battle"}}}],
+          [{"effect": "Move", "what": {"select": "Each", "clause": {"zones": ["Graveyard"]}}, "to": "Exile"}],
+          [{"effect": "RemoveAllPlayerCounters", "who": "EachOpponent"}]
+        ],
+        "min": 1,
+        "up_to": 5
+      }
+    },
+    "text_box": "Choose one or more \u2014\n\u2022 Destroy all creatures.\n\u2022 Destroy all planeswalkers.\n\u2022 Destroy all battles.\n\u2022 Exile all graveyards.\n\u2022 Each opponent loses all counters."
   }
 ]

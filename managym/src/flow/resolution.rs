@@ -3462,6 +3462,23 @@ impl Game {
                 }
                 None
             }
+            Effect::RemoveAllPlayerCounters { who } => {
+                let players: Vec<PlayerId> = self.selected_players(who, frame).collect();
+                for player in players {
+                    for &kind in &CounterKind::ALL[..] {
+                        let count = self.state.players[player.0].counters.get(kind);
+                        if count > 0 {
+                            self.apply_immediate_event(ProposedEvent::PlayerCounterChange {
+                                player,
+                                kind,
+                                delta: -count,
+                                by: None,
+                            });
+                        }
+                    }
+                }
+                None
+            }
             Effect::RemoveCounters {
                 from,
                 count,
