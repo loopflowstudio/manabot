@@ -178,6 +178,13 @@ impl Game {
             .collect()
     }
 
+    pub(super) fn mill_skipped_line(player: PlayerId, count: u32) -> Vec<PresentationLine> {
+        vec![PresentationLabels::default().line(Kind::MillSkipped {
+            player: seat(player),
+            count,
+        })]
+    }
+
     pub(super) fn pass_line(player: PlayerId) -> Vec<PresentationLine> {
         vec![PresentationLabels::default().line(Kind::Passed {
             player: seat(player),

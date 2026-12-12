@@ -36,6 +36,7 @@ CUES: dict[str, tuple[str, int, str | None]] = {
     "damage": ("critical", 700, "damage.fire"),
     "combat_damage": ("critical", 500, "combat.damage"),
     "land_played": ("normal", 400, None),
+    "mill_skipped": ("normal", 450, None),
     "discarded": ("normal", 450, None),
     "revealed": ("normal", 450, None),
     "drew": ("normal", 450, None),

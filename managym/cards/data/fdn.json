@@ -4237,24 +4237,21 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "RevealUntil",
-                    "predicate": {"card_type": "Creature"},
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      {
-                        "effect": "Move",
-                        "library_end": "BottomRandom",
-                        "what": "Unselected",
-                        "to": "Library"
-                      }
-                    ]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "RevealUntil",
+                  "predicate": {"card_type": "Creature"},
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ]
+                }
               ]
             }
           ]

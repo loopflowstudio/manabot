@@ -342,6 +342,14 @@ impl Game {
         sink.push(None, None, None, lines, false);
     }
 
+    pub(super) fn presentation_mill_skipped(&mut self, player: PlayerId, count: u32) {
+        let Some(sink) = self.presentation.as_deref_mut() else {
+            return;
+        };
+        let lines = [PlayerId(0), PlayerId(1)].map(|_| Self::mill_skipped_line(player, count));
+        sink.push_caused(None, None, None, lines);
+    }
+
     pub(crate) fn presentation_resolving(&mut self, stacked: &StackObject) {
         if self.presentation.is_none() {
             return;

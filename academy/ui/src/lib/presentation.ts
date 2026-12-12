@@ -181,6 +181,10 @@ function validatePresentationKind(value: unknown, seq: number): void {
       validateObjectRenderId(value.object, 'kind.object', seq);
       requireInteger(value.player, 'kind.player', seq);
       return;
+    case 'mill_skipped':
+      requireInteger(value.player, 'kind.player', seq);
+      requireInteger(value.count, 'kind.count', seq);
+      return;
     case 'drew':
       requireInteger(value.player, 'kind.player', seq);
       if (value.object !== undefined) validateObjectRenderId(value.object, 'kind.object', seq);
@@ -380,6 +384,7 @@ export function presentationSubjects(event: PresentationEvent): SubjectRef[] {
     case 'ability_resolved': return [object(kind.source), { kind: 'stack', id: kind.stack }];
     case 'counters': return [object(kind.object)];
     case 'day_night': return [];
+    case 'mill_skipped':
     case 'turn_started':
     case 'revealed':
     case 'passed':

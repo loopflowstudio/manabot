@@ -160,9 +160,7 @@
       {
         "Triggered": {
           "condition": {"when": "Casts", "predicate": {"source_relation": "ChosenColor"}},
-          "program": [
-            {"effect": "ChooseOne", "options": [[{"effect": "GainLife", "amount": 1}], []]}
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "GainLife", "amount": 1}]}]
         }
       }
     ],

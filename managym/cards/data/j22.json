@@ -66,19 +66,16 @@
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "MillCards", "count": 4},
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Graveyard"},
-                    "predicate": {"card_type": "Creature", "subtype": "Rat"},
-                    "max": 2,
-                    "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "MillCards", "count": 4},
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Graveyard"},
+                  "predicate": {"card_type": "Creature", "subtype": "Rat"},
+                  "max": 2,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                }
               ]
             }
           ]

@@ -1278,6 +1278,11 @@ pub enum PresentationKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         object: Option<ObjectRenderId>,
     },
+    /// An optional mill skipped because the library was too short (CR 701.17b).
+    MillSkipped {
+        player: PlayerId,
+        count: u32,
+    },
     /// Cards a player discarded (CR 701.9a), named as the graveyard objects
     /// they became.
     Discarded {

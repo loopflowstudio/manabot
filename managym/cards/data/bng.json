@@ -23,18 +23,15 @@
               },
               "then": [
                 {
-                  "effect": "ChooseOne",
-                  "options": [
-                    [
-                      {
-                        "effect": "Move",
-                        "what": {"LibraryTop": 1},
-                        "to": "Battlefield",
-                        "with_counters": [{"kind": "manifestation"}],
-                        "entry_modifications": [{"AddTypes": ["Enchantment"]}]
-                      }
-                    ],
-                    []
+                  "effect": "May",
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": {"LibraryTop": 1},
+                      "to": "Battlefield",
+                      "with_counters": [{"kind": "manifestation"}],
+                      "entry_modifications": [{"AddTypes": ["Enchantment"]}]
+                    }
                   ]
                 }
               ]
