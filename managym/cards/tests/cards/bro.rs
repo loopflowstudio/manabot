@@ -905,7 +905,10 @@ mod gix {
         crate::support::play::choose(&mut s, |a| {
             matches!(a, managym::agent::action::Action::PlayLand { .. })
         });
-        assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), before + 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Mountain").len(),
+            before + 1
+        );
     }
 
     #[test]
@@ -937,6 +940,38 @@ mod gix {
             s.battlefield_permanents_named(0, "Gray Ogre").len(),
             before + 1,
             "the opponent's Gray Ogre was cast for free under Gix's controller"
+        );
+    }
+
+    #[test]
+    fn combat_damage_to_an_opponent_lets_its_controller_pay_one_life_to_draw() {
+        let (mut s, gix) = gix_with_hand(&[], 0);
+        crate::support::game::clear_summoning_sickness(&mut s, gix);
+        let library = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .len();
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, gix);
+        let life = s.life(0);
+        s.advance_until(
+            |sc| !sc.game().state.stack_objects.is_empty(),
+            "Gix's trigger should reach the stack".to_string(),
+        );
+        crate::support::play::resolve_top(&mut s);
+        s.step_action(0);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(s.life(0), life - 1);
+        assert_eq!(
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, PlayerId(0))
+                .len(),
+            library - 1,
+            "paying 1 life drew a card"
         );
     }
 }
