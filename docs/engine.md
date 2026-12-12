@@ -845,8 +845,13 @@ battlefield, stack and turn state.
 Closed decklists and control effects follow the chooser's native visibility.
 Opponent hand counts and open mana inform combat risk. Public card definitions
 supply profiles for the front, Adventure, Omen and back-face casts. Face-down
-permanents have no profile, and losing abilities suppresses printed-ability
-value.
+permanents have no profile. Losing abilities (CR 613.1f) suppresses printed
+abilities, while any surviving activated abilities on a live permanent still
+count for mana accounting and valuation — for example, a nonbasic land turned
+into a Mountain by Magus of the Moon (`{T}: Add {R}`) or a permanent under
+Imprisoned in the Moon (`{T}: Add {C}`) counts as an available mana source for
+cast planning, payment choices, follow-up probing and permanent value, whereas
+a stripped permanent with no surviving mana ability produces no mana.
 
 **How `native-v4` chooses.**
 
