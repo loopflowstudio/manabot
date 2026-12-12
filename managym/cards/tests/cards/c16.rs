@@ -550,3 +550,37 @@ fn tymna_pays_life_to_draw_after_combat_damage() {
     assert_eq!(s.life(0), life - 1);
     assert_eq!(hand(&s, 0).len(), cards + 1);
 }
+
+/// An additional main phase after an additional combat is a second
+/// postcombat main phase, so Tymna's beginning-of-main trigger offers payment
+/// in each of them.
+#[test]
+fn tymna_triggers_in_an_additional_main_phase_after_an_additional_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, pay_rest},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Tymna the Weaver", "Gray Ogre", "Waves of Aggression"]);
+    s.force_permanent_on_battlefield(0, "Tymna the Weaver");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    cast(&mut s, "Waves of Aggression");
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let mut windows = 0;
+    for _ in 0..80 {
+        if s.active_player() != 0 || s.game().is_game_over() {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            windows += 1;
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(windows, 2);
+}
