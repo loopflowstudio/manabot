@@ -356,7 +356,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 TransformAction, ValueChoiceKind,
             },
             cost_modification::{CostModification, CostSubject},
-            effect::{CopyEffect, CopyException, Modification},
+            effect::{CopyEffect, CopyException, EffectDuration, Modification},
             game_object::PlayerId,
             mana::{
                 Mana, ManaClass, ManaCost, ManaExpiry, ManaRestriction, ManaSpending, SpendEffect,
@@ -471,6 +471,20 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         &StaticAbility::AbilitiesCantTarget(SourceQuality::Everything),
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
+    // The untap question offered for "you may choose not to untap" (CR 502.3).
+    register_rules(
+        out,
+        &[
+            Effect::ApplyContinuous {
+                affected: ObjectSelector::This,
+                modification: Modification::Restriction(Restriction::DoesntUntap),
+                duration: EffectDuration::YourNextUntapStep,
+            },
+            Effect::Untap {
+                what: ObjectSelector::This,
+            },
+        ],
+    );
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule, ZeroLife);
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0), Mana(two));
