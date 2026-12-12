@@ -764,12 +764,10 @@ effects with their provenance — deduplicating static and continuous `MinBlocke
 rules with the same threshold — permanent status and designations such as
 `Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, power-up
 activations, and ability loss). For example, a creature
-enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. When you
-inspect a card in your hand drawn this turn — always tracked under closed
-decklists, and under open decklists when a card such as Sylvan Library reads
-draw history — the inspection shows `Drawn this turn` and the card’s accessible
-name includes `drawn this turn`, without adding a chip to the hand card; an
-opponent’s revealed hand (such as from Duress) never shows it. Older recordings without
+enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. A recorded draw appears as
+`Drawn this turn` in inspection and in the card’s accessible name. Revealing
+a hand with Duress shows the cards’ identities while keeping draw history
+private. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
 `ClassLevel` records with their provenance) and granted Firebending, and omit

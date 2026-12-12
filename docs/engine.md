@@ -245,33 +245,14 @@ to the arrival clause. Scene emits `DiscardedThisTurn` when a roster card reads
 it. Frozen v11 policy inputs omit the flag. Academy's `LegacyCardView` omits
 all three graveyard arrival flags. [Scene history gating](#runtime-facts-history-gating-and-coverage)
 
-With Sylvan Library on the battlefield, Alice keeps her opening hand, draws for
-the turn, and resolves Sylvan Library to draw two more cards. Only cards drawn
-this turn qualify for Sylvan Library's choice, and only a viewer who shares
-Alice's information sees which hand cards they are:
-
-| Hand card | Viewer | `drawn_this_turn` | Observation JSON |
-| --- | --- | --- | --- |
-| Card drawn for the turn or by Sylvan Library | Alice (or turn controller) | `true` | `"drawn_this_turn": true` |
-| Opening-hand card, prior-turn draw, or bounced card | Alice | `false` | key omitted |
-| Card drawn this turn while Alice's hand is revealed (e.g. Duress) | Bob | `false` | key omitted |
-| Card drawn this turn in an open-decklist match with no draw-history reader | Alice | `false` | key omitted |
-
-Unlike `discarded_this_turn`, which records every graveyard arrival
-unconditionally, `Card.drawn_this_turn` reports *recorded* draws still in hand
-(CR 121.1): always recorded under closed decklists, and under open decklists
-only when a card in the match roster reads draw history (such as Sylvan
-Library). An absent key in Observation JSON reads as `false`, including in
-older captures. The flag expires at turn change and belongs to that hand
-appearance (CR 400.7), so leaving hand and returning clears it, and opening
-hands or non-draw hand entries never set it. Semantic text appends
-`; drawn this turn`. Scene emits `DrawnThisTurn` for the owner when draw
-history is recorded
-([Scene history gating](#runtime-facts-history-gating-and-coverage)). Frozen
-v11 policy inputs omit the flag. Unlike the three graveyard arrival flags,
-Experience protocol v1 (`LegacyCardView`) and Academy carry `drawn_this_turn`,
-showing `Drawn this turn` in card inspection and accessible card names without
-adding a chip to hand cards.
+A hand card has `Card.drawn_this_turn` when its current appearance was recorded
+as a draw this turn (CR 121.1) and the viewer shares its owner's information.
+Closed decklists record every draw. Open decklists record draws when a roster
+card such as Sylvan Library reads draw history. Opening-hand cards, cards that
+leave and return (CR 400.7), and draws from earlier turns read as false.
+Observation JSON and Experience v1 omit the field when false. Older captures
+default to false. Semantic text marks recorded draws with `drawn this turn`.
+Frozen v11 policy inputs omit this field.
 
 Non-layered permanent status, designations, Class level, and per-permanent
 modal history live directly on `Permanent` rather than as `ContinuousEffect`
@@ -4908,13 +4889,9 @@ permanent's effective abilities.
   from the battlefield also carries `FromBattlefieldThisTurn`. With
   Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
   eligible for Mayhem.
-- With a draw-history reader such as Sylvan Library (or under closed
-  decklists), a card in hand drawn this turn carries `DrawnThisTurn` for its
-  owner (or a turn controller sharing their information), keeping held twins
-  distinct when draw history is recorded. Viewers of a revealed opponent
-  hand see identical copies fold together when their only difference is
-  private draw history. In an open-decklist match with no draw-history reader,
-  `DrawnThisTurn` is omitted and identical copies in hand fold together.
+- A visible `DrawnThisTurn` fact keeps a drawn card distinct from a held copy.
+  In a revealed opponent hand, copies whose only difference is private draw
+  history fold together.
 - A stacked spell carries its nonempty `ManaSpent` receipt if a roster card
   reads mana or colors spent, the decklists are closed, or the spent mana
   grants entry counters, keywords or copy triggers.
