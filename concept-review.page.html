@@ -1,0 +1,235 @@
+<header>
+  <h1>Concept &amp; Card Review — MSH Limited Closure (<code>32f709</code>, Pass 1)</h1>
+  <p>
+    <strong>Area &amp; setup:</strong> MSH Limited bonus-sheet card coverage and engine rules
+    (<code>managym/state/</code>, <code>managym/src/flow/</code>, <code>managym/src/scene/</code>,
+    <code>managym/src/agent/</code>, <code>managym/cards/</code>, <code>manabot/semantic/</code>,
+    <code>academy/ui/</code>), serving one local Rust/Python engine, the Academy browser UI,
+    neural <code>Scene</code>/<code>Observation</code> consumers, and MSH Limited booster/trophy-corpus play.
+  </p>
+  <p>
+    <strong>Verdict:</strong> <code>iterate</code>. Slices 1–3 landed 6 of the 46 MAR bonus-sheet cards
+    (<code>Captain America, First Avenger</code>, <code>Ephemerate</code>, <code>Storm, Force of Nature</code>,
+    <code>Dauthi Voidwalker</code>, <code>Concerted Effort</code>, <code>Lord of Atlantis</code>),
+    leaving <strong>40 cards (Slices 4–7) and all MSH Limited closure gates (Slice 8) unbuilt</strong>,
+    plus five concrete conceptual, contract, and test-coverage defects in Slices 1–3 that must be closed
+    before advancing.
+  </p>
+</header>
+
+<section>
+  <h2>1. Domain vs Code Concepts</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>CR Concept</th>
+        <th>Domain Model</th>
+        <th>Current Code</th>
+        <th>Alignment</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>MSH Limited Closure</strong></td>
+        <td>All 339 cards in <code>msh.json</code> collation admitted, tested, and 100% trophy-pool playable with closure gates enabled.</td>
+        <td>299/339 admitted (6/46 MAR cards built); <code>msh</code> absent from <code>CLOSED_LIMITED_SETS</code>, <code>CLOSED_COLLATIONS</code>, and still in <code>_UNCOLLATED</code>.</td>
+        <td><strong>Unmet (40 cards + gates remaining)</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Landwalk (CR 702.14)</strong></td>
+        <td>Live static evasion ability on a creature (printed or granted by <code>Lord of Atlantis</code> / <code>Concerted Effort</code>), visible to all consumers even after the granting source leaves (CR 611.2c).</td>
+        <td><code>StaticAbility::Landwalk(CardPredicate)</code> exists in layers &amp; <code>combat_actions.rs</code>, but is completely omitted from <code>Scene</code>, <code>Observation</code>, <code>ObservationEncoder</code>, <code>Experience</code>, <code>text_observation.py</code>, and <code>Academy</code>.</td>
+        <td><strong>Broken outward contract</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Storm (CR 702.40)</strong></td>
+        <td>One keyword ability whose instances stack and trigger on cast.</td>
+        <td>Split: <code>Keyword::Storm</code> + <code>SpellOnStack.storm</code> + <code>NextSpellHasStorm</code> added, yet zero catalog cards use <code>Keyword::Storm</code>. All 5 existing Storm cards still hand-author <code>YouCastThis</code> triggers, and <code>play.rs</code> reads raw printed keywords instead of effective spell keywords.</td>
+        <td><strong>Split concept (two spellings)</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Unattach Cost &amp; Early Announcement (CR 701.3d, 601.2d/g/h)</strong></td>
+        <td>Equipment chosen before targets when division reads its MV; stays attached through CR 601.2g mana abilities; unattaches at CR 601.2h; public choice remains visible across target/division decisions; non-division callers pay normally in <code>PendingChoice::Pay</code>.</td>
+        <td>(1) <code>ActivatedTargeting.spent</code> is <code>#[serde(skip)]</code> and omitted from <code>Scene</code>, <code>DecisionView</code>, and <code>state_digest</code>; (2) <code>scene/choices.rs</code> rejects <code>CostComponent::Unattach</code> as an automatic cost; (3) <code>begin_payment_pinning</code> unattaches eagerly before CR 601.2g mana abilities.</td>
+        <td><strong>3 contract / timing bugs</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Rebound (CR 702.88)</strong></td>
+        <td>Stack static self-replacement on resolution (only from owner's hand, non-copy), competing via CR 616.1, creating a one-shot upkeep delayed trigger with resolution <code>MayCast</code> (CR 608.2g).</td>
+        <td>Cleanly wired through <code>proposed_event.rs</code> and <code>schedule_rebound</code>; minor gap: <code>decision.rs</code> reads raw <code>state[object].keywords</code> instead of <code>spell_keywords</code>, and tests omit fizzle, competing replacement, and Phase #6461 post-decline non-castability.</td>
+        <td><strong>Mostly aligned; missing edge tests</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Void Exile Replacement (CR 614.6, 122.1)</strong></td>
+        <td>Exile opponent's nontoken cards going to graveyard with a void counter; card in exile is queryable by counter predicate and playable under normal timing &amp; additional-cost rules.</td>
+        <td><code>CounterKind::Void</code>, <code>GraveyardInstead.counter</code>, and <code>off_battlefield_matcher</code> align cleanly; 2 in-scope rulings misfiled as <code>out-of-scope</code> in <code>mh2.jsonl</code>, and XMage #13089 / stack / discard-trigger witnesses are missing.</td>
+        <td><strong>Aligned code; rulings &amp; test gaps</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Ability Sharing (CR 611.2c, 702.1c)</strong></td>
+        <td>Lock in affected creatures and shared abilities at resolution; distribute protection and landwalk qualities individually.</td>
+        <td><code>Effect::ShareAbilities</code> cleanly reuses <code>AddKeywords</code> and <code>GrantStatic</code>; test only checks opponent's upkeep (not both upkeeps, cleanup expiry, or Fear sharing).</td>
+        <td><strong>Aligned code; test gaps</strong></td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>2. Biggest Mismatch &amp; Recommendation</h2>
+  <p>
+    Two structural mismatches stand out in Slices 1–3: (A) <strong><code>StaticAbility::Landwalk</code> is invisible
+    to every active consumer</strong> (unlike sibling <code>StaticAbility::Protection</code>), and
+    (B) <strong><code>ActivatedTargeting.spent</code> drops a live public decision between successive turns</strong>
+    while <code>Unattach</code> breaks <code>Scene</code> for non-division callers and unattaches before CR 601.2g.
+  </p>
+
+  <h3>Mismatch A: Landwalk stops at the rules engine and vanishes before <code>Scene</code> / <code>Observation</code> / <code>Academy</code></h3>
+  <p>
+    When <code>Lord of Atlantis</code> gives <code>Mindspring Merfolk</code> islandwalk — or when
+    <code>Concerted Effort</code> resolves and leaves the battlefield (ruling #2) — the creature's live
+    <code>StaticAbility::Landwalk</code> is present in <code>Characteristics.static_abilities</code>, but
+    <code>Scene</code>'s <code>effective_characteristics</code> only projects <code>HexproofFrom</code> and
+    <code>Protection</code>. No consumer (<code>Observation</code>, <code>ObservationEncoder</code>, <code>Scene</code>,
+    <code>text_observation.py</code>, or <code>Academy</code>) displays the granted evasion.
+  </p>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current: <code>Scene</code> and <code>Observation</code> project only <code>HexproofFrom</code> &amp; <code>Protection</code></h4>
+      <lf-file path="managym/src/scene/mod.rs" lines="844-854"></lf-file>
+      <lf-file path="managym/src/agent/observation.rs" lines="2215-2235"></lf-file>
+    </div>
+    <div slot="after">
+      <h4>Recommended: Project <code>StaticAbility::Landwalk</code> through the exact same permanent projection pipeline</h4>
+      <pre><code>// managym/src/scene/mod.rs — effective_characteristics
+for ability in &amp;view.static_abilities {
+    if matches!(
+        ability,
+        StaticAbility::HexproofFrom(_)
+            | StaticAbility::Protection(_)
+            | StaticAbility::Landwalk(_)
+    ) &amp;&amp; ((hexproof_from_lost &amp;&amp; matches!(ability, StaticAbility::HexproofFrom(_)))
+        || !printed_abilities.is_some_and(|face| face.statics.contains(ability)))
+    {
+        programs.push(program(ability)?);
+    }
+}
+
+// Plus Observation / ObservationEncoder (FactKind::EffectProgram),
+// Experience, text_observation.py, and Academy badges (checking public_api.py).</code></pre>
+    </div>
+  </lf-component>
+
+  <h3>Mismatch B: <code>Unattach</code> drops public state across decisions, crashes <code>Scene</code> on payment, and runs before CR 601.2g</h3>
+  <p>
+    Walk two successive decisions for Captain America with <code>Buster Sword</code> (MV 3) and
+    <code>Swiftfoot Boots</code> (MV 2) attached:
+  </p>
+  <ol>
+    <li><strong>Decision 1 (<code>ActivationUnattach</code>):</strong> Player picks <code>Buster Sword</code>.</li>
+    <li><strong>Decision 2 (<code>ActivatedTarget</code>):</strong> <code>Buster Sword</code> is still physically attached on the board; <code>ActivatedTargeting.spent</code> is <code>#[serde(skip)]</code> and ignored by <code>decision_view.rs::read_activation</code> and <code>scene/choices.rs::activation_targeting</code>. The viewer, neural policy, and <code>state_digest</code> cannot tell which Equipment is being thrown.</li>
+  </ol>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current: <code>spent</code> skipped in serde, <code>Unattach</code> rejected in <code>Scene</code>, eager unattach before mana</h4>
+      <lf-diff path="managym/src/flow/game.rs" lines="673-682"></lf-diff>
+      <lf-diff path="managym/src/scene/choices.rs" lines="2163-2179"></lf-diff>
+      <lf-diff path="managym/src/flow/payment.rs" lines="2613-2636"></lf-diff>
+    </div>
+    <div slot="after">
+      <h4>Recommended: Preserve announced unattach across decisions, project in <code>Scene</code>, commit at CR 601.2h</h4>
+      <pre><code>// 1. managym/src/flow/game.rs — keep non-empty spent in state_digest
+#[serde(skip_serializing_if = "crate::state::payment::PaymentReceipt::is_empty")]
+pub spent: crate::state::payment::PaymentReceipt,
+
+// 2. managym/src/scene/choices.rs — project announced Unattach in
+// activation_targeting &amp; route CostComponent::Unattach(_) through component_offers
+// with AskTerm::Unattach instead of returning SceneReadError.
+
+// 3. managym/src/flow/payment.rs — follow Harmonize's CR 601.2g/h pattern:
+// record receipt.contribute(object, How::Unattached, Toward::Printed) in
+// begin_payment_pinning, and set permanent.attached_to = None inside
+// complete_announced_payment (after mana abilities in CR 601.2g).</code></pre>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>3. Split Concept: Storm (CR 702.40)</h2>
+  <p>
+    <code>Keyword::Storm</code> and <code>SpellOnStack.storm</code> were added, yet zero cards in the catalog
+    declare <code>"keywords": ["storm"]</code>. Five existing Storm cards (<code>scg.brain_freeze</code>,
+    <code>tsp.empty_the_warrens</code>, <code>cmd.flusterstorm</code>, <code>tdm.stormscale_scion</code>, and
+    the Storm-granting Elder Dragon in <code>managym/cards/data/sos.json</code>) still hand-author explicit
+    <code>YouCastThis</code> triggers, and <code>play.rs</code> checks raw printed keywords instead of effective
+    spell keywords:
+  </p>
+  <lf-diff path="managym/src/flow/play.rs" lines="3729-3747"></lf-diff>
+  <lf-file path="managym/cards/data/scg.json" lines="3-26"></lf-file>
+</section>
+
+<section>
+  <h2>4. Findings &amp; Open Questions</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Finding</th>
+        <th>Disposition</th>
+        <th>Evidence</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1</td>
+        <td><strong>40 MAR cards (Slices 4–7) &amp; MSH Limited closure gates (Slice 8) unbuilt.</strong></td>
+        <td><strong>This work</strong> (blocking; core Task outcome)</td>
+        <td><code>msh.json</code> has 339 cards, 299 admitted via printings, 40 missing; <code>msh</code> not in <code>CLOSED_LIMITED_SETS</code> or <code>CLOSED_COLLATIONS</code>; <code>MSH</code> still in <code>_UNCOLLATED</code>.</td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td><strong><code>StaticAbility::Landwalk</code> invisible in <code>Scene</code>, <code>Observation</code>, <code>text_observation</code>, and <code>Academy</code>.</strong></td>
+        <td><strong>This work</strong> (blocking; outward contract)</td>
+        <td><code>managym/src/scene/mod.rs:844</code>, <code>observation.rs:2215</code>, <code>observation_encoder.rs:1569</code>, <code>text_observation.py:1472</code>, <code>academy/ui/src/lib/board/badges.ts:197</code> all handle <code>Protection</code>/<code>HexproofFrom</code> and omit <code>Landwalk</code>.</td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td><strong><code>Unattach</code> drops announced Equipment between decisions (<code>#[serde(skip)]</code> + no <code>Scene</code>/<code>DecisionView</code> projection), crashes <code>Scene</code> for non-division callers, and unattaches before CR 601.2g mana abilities.</strong></td>
+        <td><strong>This work</strong> (blocking; contract + CR 601.2g/h)</td>
+        <td><code>game.rs:680</code>, <code>scene/choices.rs:206,2174</code>, <code>decision_view.rs:1190</code>, <code>payment.rs:2621-2628</code>.</td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td><strong>Split Storm spelling (<code>Keyword::Storm</code> unused by all 5 existing Storm cards; <code>play.rs</code> ignores granted spell keywords).</strong></td>
+        <td><strong>This work</strong> (blocking; close split unless pinned pilot blocks a specific card)</td>
+        <td><code>play.rs:3743</code>; <code>scg.json:3</code>, <code>tsp.json:35</code>, <code>cmd.json:3</code>, <code>tdm.json:7795</code>, <code>sos.json:5999</code>. Verify <code>test_pinned_pilot.py</code> before migrating <code>tdm</code>/<code>sos</code>; flag trade if frozen.</td>
+      </tr>
+      <tr>
+        <td>5</td>
+        <td><strong>Two in-scope <code>Dauthi Voidwalker</code> rulings misclassified as <code>out-of-scope</code>; discard test misses trigger check.</strong></td>
+        <td><strong>This work</strong> (blocking; rulings integrity)</td>
+        <td><code>managym/tests/fixtures/oracle_rulings/mh2.jsonl</code> hashes <code data-no-check>6379153006f0</code> (CR 601.3 timing) and <code data-no-check>c5b4f2c62227</code> (CR 601.2b/118.9d additional costs); <code>mh2.rs:267</code> never checks a discard trigger fires.</td>
+      </tr>
+      <tr>
+        <td>6</td>
+        <td><strong>Missing external-engine &amp; card-ability tests across Slices 1–3</strong> (Captain America <code>... Catch</code> &amp; payment rollback; Ephemerate Phase #6461, fizzle, competing replacement, non-hand cast + <code>spell_keywords</code>; Storm CR 702.40b, non-matching creature, countered-spell LKI, opponent spell count; Dauthi XMage #13089 &amp; <code>test_FromStack</code>; Lord of Atlantis opponent Merfolk &amp; nonbasic Island; Concerted Effort controller upkeep, cleanup expiry, Fear sharing).</td>
+        <td><strong>This work</strong> (blocking; CR &amp; other-engine fidelity)</td>
+        <td><code>sld.rs</code>, <code>mh1.rs</code>, <code>mh2.rs</code>, <code>lea.rs</code>, <code>rav.rs</code>; <code>decision.rs:2692</code>.</td>
+      </tr>
+      <tr>
+        <td>7</td>
+        <td><strong>Note (deferred):</strong> Combat heuristic skips <code>Landwalk</code>; <code>cr_examples.jsonl</code> <code>702.14d</code> still lists <code>"landwalk"</code> in <code>needs</code> alongside <code>"snow"</code>.</td>
+        <td><strong>Deferred</strong> (low cost; polish / <code>ship-review</code>)</td>
+        <td><code>managym/src/agent/heuristic/combat.rs:113</code>; <code>cr_examples.jsonl:166</code>.</td>
+      </tr>
+      <tr>
+        <td>8</td>
+        <td><strong>Note (Slice 4 simplification):</strong> <code>Effect::ChangeTarget</code> already calls <code>next_retarget</code> on <code>Retargeted::Stack</code>, so verify whether <code>Narset's Reversal</code> needs any new <code>any_number</code> field at all.</td>
+        <td><strong>Note</strong> (simplifies Slice 4)</td>
+        <td><code>managym/src/flow/resolution.rs:3955-3965</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>

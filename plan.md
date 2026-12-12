@@ -476,3 +476,39 @@ Rebound + Ephemerate committed, test green. Next: rebound tests (decline, counte
 - Done: Captain America rollback (assert_exact_restore) + lost-target tests in sld.rs; full `observability` (115) green.
 - Skipped: heuristic landwalk (needs defender lands; not cheap). Landwalk projection already witnessed in observability via granted statics.
 - Deferred to CI/etude machine: pytest test_check_scryfall, test_card_coverage_audit, text_observation, input_scales.
+
+---
+
+## Review targets
+
+Updated by `card-review` (Pass 1, built review of Slices 1–3 against Task `32f709`). Fix the Slices 1–3 contract/concept/test defects below and complete Slices 4–8:
+
+1. **Project `StaticAbility::Landwalk` to every active consumer:**
+   - Emit `StaticAbility::Landwalk(_)` in `managym/src/scene/mod.rs::effective_characteristics` (line 844, beside `HexproofFrom` and `Protection`) so granted landwalk (e.g., `Lord of Atlantis`, `Concerted Effort` after leaving) is visible on the affected creature's `Scene` node.
+   - Project live `landwalk` onto `Observation` (`PermanentData` / `observation_encoder.rs` via `FactKind::EffectProgram`), `Experience`, `manabot/semantic/text_observation.py`, and `academy/ui/src/lib/board/badges.ts` (keep `v11` frozen and verify `uv run --no-project python scripts/public_api.py check` stays patch-clean; if adding a field to `PermanentData` breaks `public_api.py`, project via existing `EffectProgram` facts / scene programs and record the flagged trade).
+2. **Fix the three `Unattach` contract & timing bugs:**
+   - **Public choice visibility & `state_digest`:** Replace `#[serde(skip)]` with `#[serde(skip_serializing_if = "crate::state::payment::PaymentReceipt::is_empty")]` on `ActivatedTargeting.spent` (`managym/src/flow/game.rs:680`), and project the announced `How::Unattached` object in `managym/src/scene/choices.rs::activation_targeting` (`line 206`) and `managym/src/decision_view.rs::read_activation` (`line 1190`) so choosing Equipment A vs B remains observable at `PendingChoice::ActivatedTarget` and `PendingChoice::DivideAmount`.
+   - **Non-division `Scene` support:** Move `CostComponent::Unattach(_)` out of the `"automatic cost published a decision"` error arm (`managym/src/scene/choices.rs:2174`) into `component_offers` using `AskTerm::Unattach`, with a `scene` unit test covering a `PendingChoice::Pay` unattach decision.
+   - **CR 601.2g/h timing:** In `managym/src/flow/payment.rs::begin_payment_pinning` (`lines 2621-2628`), record `receipt.contribute(object, How::Unattached, Toward::Printed)` (matching `Harmonize` at lines 2631-2635) and commit `permanent.attached_to = None` in `complete_announced_payment` (`line 3532`, CR 601.2h) so mana abilities granted by the Equipment stay available in CR 601.2g; extend `captain_america_throw_rolls_back_to_the_announcement` to assert exact restore across target + division + payment.
+3. **Close the Storm concept split (CR 702.40):**
+   - Migrate printed Storm cards (`scg.brain_freeze`, `tsp.empty_the_warrens`, `cmd.flusterstorm`, and—subject to `test_pinned_pilot.py` / conformance receipts—`tdm.stormscale_scion` and the Storm-granting Elder Dragon in `managym/cards/data/sos.json`) onto `Keyword::Storm` (verifying `CopyTriggeringObject` handles permanent spells like `Stormscale Scion`; if migrating `tdm`/`sos` shifts a frozen receipt or pinned pilot, leave the frozen card untouched and record the flagged trade here).
+   - Read effective spell keywords (`spell_keywords`) rather than raw printed keywords in `managym/src/flow/play.rs:3743` (Storm) and `managym/src/flow/decision.rs:2692` (Rebound).
+4. **Fix Dauthi Voidwalker rulings classification (`managym/tests/fixtures/oracle_rulings/mh2.jsonl`):**
+   - Change in-scope rulings `6379153006f0` (CR 601.3 normal timing when playing exiled card) and `c5b4f2c62227` (CR 601.2b/118.9d additional costs / no other alternative costs) from `out-of-scope` to `tested` with real witnesses.
+   - Add a discard-trigger assertion (CR 701.9c) to `dauthi_voidwalker_exiles_cards_an_opponent_discards` (`mh2.rs:267`).
+5. **Close missing external-engine & card-ability test scenarios in Slices 1–3:**
+   - **Captain America (`sld.rs`):** Add tests for `... Catch` (attaching an Equipment you control at beginning of combat without paying equip cost, and legally choosing 0 targets).
+   - **Ephemerate (`mh1.rs`):** Verify Phase #6461 in `ephemerate_rebound_decline_leaves_it_exiled` (not castable later in Main 1 and no trigger on the following upkeep); add tests for all-targets-illegal fizzle (XMage `ReboundTest`), competing graveyard replacement (CR 616.1 vs opponent's `Dauthi Voidwalker` -> choosing Dauthi's exile does NOT arm rebound), and casting from exile/graveyard (no rebound).
+   - **Storm, Force of Nature (`sld.rs`):** Add tests for multiple Storm grants stacking as separate triggers (CR 702.40b), a creature spell not consuming `NextSpellHasStorm`, opponent's prior spell counting + independent copy retargeting, and countering the original storm spell before the storm trigger resolves (XMage `testStormSpellCountered`).
+   - **Dauthi Voidwalker (`mh2.rs`):** Add tests for XMage `#13089` (Dauthi Voidwalker in hand/graveyard does NOT exile opponent's graveyard moves) and XMage `test_FromStack` (opponent's spell resolving or countered goes to exile with a void counter).
+   - **Lord of Atlantis (`lea.rs`):** Add tests for opponent's Merfolk receiving `+1/+1` and islandwalk, and for a nonbasic Island (e.g., `Breeding Pool` / `Steam Vents`) enabling islandwalk.
+   - **Concerted Effort (`rav.rs`):** Test both players' upkeeps (controller's upkeep as well as opponent's), cleanup expiry, and `Fear` sharing.
+6. **Complete Slices 4–7 (remaining 40 MAR bonus-sheet cards) and Slice 8 (MSH Limited closure):**
+   - Implement all 40 missing cards from `managym/cards/src/collation/msh.json` (Slices 4–7), `token.construct_artifact_count`, and the `5dn` digit-leading test module guard (`_5dn`). Note: `Effect::ChangeTarget` (`managym/src/flow/resolution.rs:3955`) already drives `next_retarget` on `Retargeted::Stack`, so check whether `Narset's Reversal` composes without adding a new `any_number` flag.
+   - Populate Oracle rulings ledgers (`rulings_census.py` -> 0 missing, 0 stale), refresh printings & Scryfall snapshots, run `judge_qa_census.py check`, add `"msh"` to `CLOSED_LIMITED_SETS` (`scripts/cards/coverage.py`) and `CLOSED_COLLATIONS` (`managym/cards/tests/cards/scryfall.rs`), remove `"MSH"` from `_UNCOLLATED` (`manabot/recipes/limited_pools.py`), and verify `coverage.py report --set msh --close msh` exits 0 with 339/339 admitted and 100% trophy-pool playability plus `validate_collation --table --set msh` table for the PR body.
+
+## Deferred findings
+
+- **Heuristic landwalk awareness (`managym/src/agent/heuristic/combat.rs`):** Shadow and Fear are handled in `Fighter::can_block`, while Landwalk was skipped because `Fighter` does not inspect defending player's lands. Defer to `ship-review` / separate follow-up unless Limited play reveals misblocks against Islandwalk.
+- **`cr_examples.jsonl` `702.14d` `needs` list:** Remove `"landwalk"` from `needs: ["snow", "landwalk"]` on `702.14d` (row stays `needs: ["snow"]`).
+- **Environment-deferred checks (CI / full dev venv):** `scripts/card_tests.py` (needs `cargo-nextest` on PATH) and Python `pytest` suites (`test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_pinned_pilot.py`, `test_trophy_corpora.py`, `test_pack_collation.py`, requiring rebuilt `_managym*.so` and `etude`).
