@@ -97,3 +97,37 @@ fn ravenous_tyrannosaurus_devours_creatures_and_overflows_attack_damage() {
     assert!(s.game().state.permanents[wall].is_none());
     assert_eq!(s.game().state.players[1].life, before - 1);
 }
+
+/// Devour only sacrifices creatures already on the battlefield: a creature
+/// entering at the same time (here, with Genesis Wave) is not one of them.
+#[test]
+fn ravenous_tyrannosaurus_cannot_devour_a_creature_entering_with_it() {
+    use crate::support::{cards::resolve_genesis_wave_into, game::five_color_unfunded_setup};
+    let mut s = five_color_unfunded_setup(&["Genesis Wave", "Ravenous Tyrannosaurus", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "6GGG");
+    resolve_genesis_wave_into(&mut s, &["Ravenous Tyrannosaurus", "Gray Ogre"], 6);
+    assert_eq!(named(&s, 0, "Gray Ogre"), 1);
+    let rex = s.battlefield_permanents_named(0, "Ravenous Tyrannosaurus")[0];
+    assert_eq!(counters_of(&s, rex, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Lethal damage is toughness minus damage already marked; the target takes
+/// all of the damage and its controller takes the excess, together.
+#[test]
+fn ravenous_tyrannosaurus_excess_damage_accounts_for_damage_already_marked() {
+    let mut s = cohort(&["Ravenous Tyrannosaurus", "Wall of Stone"]);
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    s.game_mut().state.permanents[wall].as_mut().unwrap().damage = 3;
+    let rex = s.force_permanent_on_battlefield(0, "Ravenous Tyrannosaurus");
+    clear_summoning_sickness(&mut s, rex);
+    let before = s.game().state.players[1].life;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rex);
+    for _ in 0..6 {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    // 6 damage to a 0/8 wall with 3 marked: 5 lethal, 1 excess.
+    assert!(s.game().state.permanents[wall].is_none());
+    assert_eq!(s.game().state.players[1].life, before - 1);
+}

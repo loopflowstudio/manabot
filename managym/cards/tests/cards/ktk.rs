@@ -593,3 +593,59 @@ fn dig_through_time_takes_two_of_the_top_seven() {
     assert_eq!(zone_of(&s, top[5]), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
 }
+
+/// Delve pays only the generic {6}: with {U}{U} floating, six graveyard
+/// cards fund Dig Through Time and a seventh stays. Delve changes what is
+/// paid, not the spell's mana value (CR 702.66a, 202.3).
+#[test]
+fn dig_through_time_delve_exiles_at_most_its_generic_cost_and_keeps_mana_value() {
+    use crate::support::game::{five_color_unfunded_setup, plant_in_graveyard};
+    use crate::support::inspect::{can_cast, now};
+    use managym::state::{
+        payment::{How, Toward},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Dig Through Time",
+        "Hill Giant",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Llanowar Elves",
+        "Wall of Stone",
+        "Forest",
+        "Island",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU");
+    let dig = force_new_card_in_hand(&mut s, 0, "Dig Through Time");
+    let names = [
+        "Hill Giant",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Llanowar Elves",
+        "Wall of Stone",
+        "Forest",
+        "Island",
+    ];
+    let graveyard: Vec<_> = names
+        .into_iter()
+        .map(|name| {
+            let card = plant_in_graveyard(&mut s, 0, name);
+            now(&s, card)
+        })
+        .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, dig));
+    cast_card(&mut s, dig);
+    for card in &graveyard[..6] {
+        select_card(&mut s, *card);
+    }
+    let spell = top_spell(&s);
+    assert_eq!(
+        spell.spent.contributed(How::Exiled, Toward::Delve).count(),
+        6
+    );
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 8);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}
