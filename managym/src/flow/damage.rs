@@ -439,16 +439,7 @@ impl Game {
         if let Ok(id) = self.lookup_current_permanent(source) {
             return Some(self.state.permanents[id].as_ref()?.controller);
         }
-        if let Some(controller) = self
-            .spell_on_stack(source)
-            .map(|spell| spell.controller)
-            .or_else(|| {
-                self.state
-                    .spell_lki
-                    .get(&source)
-                    .map(|spell| spell.controller)
-            })
-        {
+        if let Some(controller) = self.spell_controller(source) {
             return Some(controller);
         }
         self.object_lki(source)
