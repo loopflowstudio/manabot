@@ -2136,7 +2136,9 @@ Ties among fixed sources favor basic lands, other lands, utility lands, other
 permanents, then creatures. Within each tier, colorless output comes first.
 A land whose only battlefield activation taps for fixed, unrestricted mana
 with no extra cost or effect keeps its basic or nonbasic tier. For example,
-Magus of the Moon puts Dark Depths in the ordinary nonbasic tier. A second
+Magus of the Moon puts Dark Depths in the ordinary nonbasic tier (applied in
+engine choice-tap surplus pruning and built-in heuristic fixed taps; engine
+fixed-source selection currently reads `mana_abilities` only). A second
 mana option or any other battlefield activation puts a noncreature land in
 the utility tier.
 
