@@ -3,7 +3,7 @@
 use crate::support::inspect::card_of;
 use crate::support::{
     game::{five_color_setup, Scenario},
-    play::{choose, choose_mode, select_card, settle, spend_colorless},
+    play::{cast, choose, choose_mode, select_card, settle, spend_colorless, target_opponent},
 };
 use managym::{
     agent::action::Action,
@@ -51,12 +51,14 @@ fn captain_america_throws_the_chosen_equipment_and_divides_its_mana_value() {
     throw(&mut s, captain);
     let sword_object: ObjectId = card_of(&s, sword);
     select_card(&mut s, sword_object);
-    choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
-    });
-    choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == 1)
-    });
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == 1),
+    );
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     choose_mode(&mut s, 2);
     spend_colorless(&mut s);
@@ -73,9 +75,11 @@ fn captain_america_throws_the_chosen_equipment_and_divides_its_mana_value() {
 fn captain_america_cannot_throw_without_attached_equipment() {
     let (mut s, captain, _) = captain_with_equipment(&[]);
     s.force_permanent_on_battlefield(1, "Hill Giant");
-    assert!(!s.action_space().actions.iter().any(
-        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain)
-    ));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain)));
 }
 
 /// An attached Aura is not Equipment, so it cannot pay Throw's cost.
@@ -83,7 +87,84 @@ fn captain_america_cannot_throw_without_attached_equipment() {
 fn captain_america_cannot_throw_an_attached_aura() {
     let (mut s, captain, _) = captain_with_equipment(&["Pacifism"]);
     s.force_permanent_on_battlefield(1, "Hill Giant");
-    assert!(!s.action_space().actions.iter().any(
-        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain)
-    ));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain)));
+}
+
+fn storm_grant(s: &mut Scenario) {
+    use crate::support::game::player_effect;
+    use managym::state::{
+        effect::{EffectDuration, Modification},
+        predicate::CardPredicate,
+    };
+    let predicate = CardPredicate {
+        card_types_any: vec![
+            managym::state::card::CardType::Instant,
+            managym::state::card::CardType::Sorcery,
+        ]
+        .into(),
+        ..Default::default()
+    };
+    player_effect(
+        s,
+        0,
+        Modification::NextSpellHasStorm(Box::new(predicate)),
+        EffectDuration::EndOfTurn,
+    );
+}
+
+fn bolt_opponent(s: &mut Scenario) {
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    cast(s, "Lightning Bolt");
+    target_opponent(s);
+    settle(s);
+}
+
+/// CR 702.40a, 707.10: storm granted to the next instant copies it once per
+/// spell cast before it this turn; the copy is not itself counted.
+#[test]
+fn storm_grant_copies_the_next_instant_once_per_earlier_spell() {
+    let mut s = five_color_setup(&["Lightning Bolt", "Mountain"]);
+    bolt_opponent(&mut s);
+    s.assert_life(1, 17);
+    storm_grant(&mut s);
+    bolt_opponent(&mut s);
+    // The second bolt and one copy.
+    s.assert_life(1, 11);
+    // The grant is spent: a third bolt is not copied.
+    bolt_opponent(&mut s);
+    s.assert_life(1, 8);
+}
+
+/// With no earlier spell, the granted storm copies nothing.
+#[test]
+fn storm_grant_with_no_earlier_spell_makes_no_copies() {
+    let mut s = five_color_setup(&["Lightning Bolt", "Mountain"]);
+    storm_grant(&mut s);
+    bolt_opponent(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Ceaseless Tempest: combat damage to a player grants storm to the next
+/// instant, which is copied once for the bolt cast before it.
+#[test]
+fn storm_force_of_nature_combat_damage_grants_storm_to_the_next_instant() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Storm, Force of Nature", "Lightning Bolt", "Mountain"]);
+    let storm = s.force_permanent_on_battlefield(0, "Storm, Force of Nature");
+    clear_summoning_sickness(&mut s, storm);
+    bolt_opponent(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, storm);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    s.assert_life(1, 14);
+    bolt_opponent(&mut s);
+    s.assert_life(1, 8);
 }

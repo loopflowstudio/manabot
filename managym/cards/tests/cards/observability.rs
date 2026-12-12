@@ -153,6 +153,8 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Decayed
         | Keyword::Infect
         | Keyword::Suspend
+        | Keyword::Rebound
+        | Keyword::Storm
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),

@@ -529,6 +529,9 @@ macro_rules! for_each_keyword {
             /// CR 702.88a — Cast from hand, this spell is exiled as it
             /// resolves and its owner may cast it free at their next upkeep.
             Rebound => rebound,
+            /// CR 702.40a — When this spell is cast, it is copied for each other
+            /// spell cast before it this turn.
+            Storm => storm,
         }
     };
 }

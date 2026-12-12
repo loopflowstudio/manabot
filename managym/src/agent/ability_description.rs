@@ -4824,6 +4824,10 @@ fn modification_sentence(
                 "the next {spells} {subject} cast can be cast without paying its mana cost{until}"
             )
         }
+        Modification::NextSpellHasStorm(predicate) => {
+            let spells = predicate_description(predicate, "spell");
+            format!("the next {spells} {subject} cast has storm{until}")
+        }
         Modification::CreatureRule(rule) => {
             format!("{subject} {}{until}", creature_rule_description(*rule, false))
         }

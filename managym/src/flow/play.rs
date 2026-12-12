@@ -3715,6 +3715,25 @@ impl Game {
                 1,
             );
         }
+        // CR 702.40a: storm granted by a resolved effect is latched onto the
+        // spell before it joins the turn's cast spells, so it does not count
+        // itself and a later grant can't reach it.
+        let granted_storm: Vec<Timestamp> = self
+            .player_effects(player)
+            .filter_map(|effect| match &effect.modification {
+                Modification::NextSpellHasStorm(predicate)
+                    if cast.matches_spell(self, object, predicate, Asker::Rules) =>
+                {
+                    Some(effect.timestamp)
+                }
+                _ => None,
+            })
+            .collect();
+        let printed_storm = cast.spell(&self.state[object]).keywords.has(Keyword::Storm);
+        let storm = u8::from(printed_storm) + granted_storm.len() as u8;
+        if storm > 0 {
+            self.announced_spell_mut(object)?.storm = storm;
+        }
         self.state.record_cast(
             player,
             crate::flow::turn::RecordedCast {
@@ -3731,6 +3750,7 @@ impl Game {
         // the next matching cast, even when the player paid its mana cost.
         let mut spent = next_spell_costs;
         spent.extend(self.matching_free_cast_grants(player, object, cast));
+        spent.extend(granted_storm);
         if !spent.is_empty() {
             self.end_effects(|effect| {
                 effect.affects_player(player) && spent.contains(&effect.timestamp)

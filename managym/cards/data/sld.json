@@ -4,8 +4,8 @@
     "scryfall_id": "bba7e9c8-c24c-4bd3-b398-fe42b1fcfb5d",
     "name": "Captain America, First Avenger",
     "mana_cost": "{W}{U}{R}",
-    "types": ["Creature"],
     "supertypes": ["Legendary"],
+    "types": ["Creature"],
     "subtypes": ["Human", "Soldier", "Hero"],
     "power": 4,
     "toughness": 4,
@@ -22,7 +22,6 @@
                   "whose": {"controlled_by": "You"},
                   "subtype": "Equipment"
                 },
-                "min": 0,
                 "max": 1
               },
               "effects": [{"effect": "Attach", "attachment": "Targets", "what": "This"}]
@@ -46,7 +45,11 @@
               },
               "min": 1,
               "max": 3,
-              "division": {"value": "Property", "of": {"Paid": "Unattached"}, "property": "ManaValue"}
+              "division": {
+                "value": "Property",
+                "of": {"Paid": "Unattached"},
+                "property": "ManaValue"
+              }
             },
             "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
           }
@@ -54,5 +57,38 @@
       }
     ],
     "text_box": "Throw ... — {3}, Unattach an Equipment from Captain America: He deals damage equal to that Equipment's mana value divided as you choose among one, two, or three targets.\n... Catch — At the beginning of combat on your turn, attach up to one target Equipment you control to Captain America."
+  },
+  {
+    "key": "sld.storm_force_of_nature",
+    "scryfall_id": "6af7766e-7438-4128-a1f2-8b3b3ba3c650",
+    "name": "Storm, Force of Nature",
+    "mana_cost": "{1}{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Mutant", "Hero"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"Players": "You"},
+              "modification": {"NextSpellHasStorm": {"card_types_any": ["Instant", "Sorcery"]}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nCeaseless Tempest — Whenever Storm deals combat damage to a player, the next instant or sorcery spell you cast this turn has storm. (When you cast it, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
   }
 ]

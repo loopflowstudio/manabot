@@ -819,7 +819,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,
-            NextCreatureCastFlash, NextSpellFree, CreatureRule, BlockRestriction,
+            NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
             LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CantCastOrActivateNonmana,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,

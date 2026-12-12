@@ -793,6 +793,7 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             x: _,
             replicate: _,
+            storm: _,
             casualty,
             conspire: _,
             chosen_modes: _,

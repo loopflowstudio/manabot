@@ -183,6 +183,12 @@ pub enum Modification<N = i32> {
     /// without paying its mana cost (World War Hulk). Casting any matching
     /// spell ends every such record, whether or not the cost was waived.
     NextSpellFree(Box<super::predicate::CardPredicate>),
+    /// The next spell the player casts that matches the predicate has storm
+    /// (CR 702.40a; Storm, Force of Nature). The grant is latched onto the
+    /// spell as it is cast, before it joins the turn's cast spells, and casting
+    /// any matching spell ends every such record. Each record is a separate
+    /// instance of storm (CR 702.40c).
+    NextSpellHasStorm(Box<super::predicate::CardPredicate>),
     /// The next spell the player casts that the modifier's subject matches is
     /// priced by it (Don & Raph's affinity). Casting any matching spell ends
     /// every such record, even when the change reduced nothing.
@@ -311,6 +317,7 @@ impl<N> Modification<N> {
             | Self::LoyaltyAtInstantSpeed(_)
             | Self::NextCreatureCastFlash
             | Self::NextSpellFree(_)
+            | Self::NextSpellHasStorm(_)
             | Self::NextSpellCost(_)
             | Self::CreatureRule(_)
             | Self::BlockRestriction(_)
@@ -435,6 +442,7 @@ impl<N> Modification<N> {
             }
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
+            Self::NextSpellHasStorm(p) => Modification::NextSpellHasStorm(p.clone()),
             Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),
             Self::CreatureRule(rule) => Modification::CreatureRule(*rule),
             Self::BlockRestriction(r) => Modification::BlockRestriction(r.clone()),

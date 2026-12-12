@@ -329,6 +329,7 @@ impl BoardArithmeticProfile {
             | SpellCost(_)
             | NextSpellCost(_)
             | NextSpellFree(_)
+            | NextSpellHasStorm(_)
             | CreatureRule(_)
             | BlockRestriction(_)
             | CantCast(_)

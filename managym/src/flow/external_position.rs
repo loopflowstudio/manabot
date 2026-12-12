@@ -1312,6 +1312,7 @@ impl Game {
                         kicked: announced.kicked,
                         x,
                         replicate: 0,
+                        storm: 0,
                         casualty: Vec::new(),
                         conspire: 0,
                         chosen_modes: announced.modes.clone(),

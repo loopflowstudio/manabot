@@ -3100,7 +3100,7 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let (spent, cast_x, replicate, conspire) = self
+        let (spent, cast_x, replicate, conspire, storm) = self
             .spell_on_stack(object)
             .map(|spell| {
                 (
@@ -3108,6 +3108,7 @@ impl Game {
                     spell.x,
                     spell.replicate,
                     spell.conspire,
+                    spell.storm,
                 )
             })
             .unwrap_or_default();
@@ -3203,6 +3204,26 @@ impl Game {
         if replicate > 0 {
             let copies = Effect::Repeat {
                 count: i32::from(replicate).into(),
+                effect: Box::new(Effect::CopyTriggeringObject),
+            };
+            self.enqueue_inline_trigger(
+                source,
+                caster,
+                InlineTrigger::new(
+                    TriggerCarrier::Condition(TriggerCondition::YouCastThis),
+                    vec![copies],
+                ),
+                Some(Target::StackSpell(object)),
+            );
+        }
+        // CR 702.40a, c: each instance of storm triggers separately, copying
+        // the spell once per other spell cast before it this turn.
+        for _ in 0..storm {
+            let copies = Effect::Repeat {
+                count: crate::state::ability::EffectValue::SpellsCastBeforeTriggering {
+                    who: Actor::AnyPlayer,
+                    spells: Box::new(crate::state::predicate::CardPredicate::default()),
+                },
                 effect: Box::new(Effect::CopyTriggeringObject),
             };
             self.enqueue_inline_trigger(

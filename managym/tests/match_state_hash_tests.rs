@@ -381,6 +381,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         kicked: false,
         x: 0,
         replicate: 0,
+        storm: 0,
         casualty: Vec::new(),
         conspire: 0,
         spent: Default::default(),
