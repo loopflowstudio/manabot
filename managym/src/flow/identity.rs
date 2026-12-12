@@ -374,7 +374,14 @@ impl Game {
                 face_down: definition.is_face_down(),
                 chosen: permanent.chosen.clone(),
             }),
-            attached_to: permanent.attached_to,
+            // A host that left in an earlier batch is no longer attached to
+            // (CR 303.4, 704.5m); simultaneous departures still see it.
+            attached_to: permanent.attached_to.filter(|target| match target {
+                crate::state::game_object::AttachmentTarget::Permanent(host) => {
+                    self.lookup_current_permanent(*host).is_ok()
+                }
+                crate::state::game_object::AttachmentTarget::Player(_) => true,
+            }),
             attachments: (!attachments.is_empty()).then(|| Box::new(attachments)),
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,

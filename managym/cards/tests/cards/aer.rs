@@ -424,6 +424,9 @@ fn mechanized_production_still_checks_for_a_win_after_its_artifact_dies() {
         Some(ZoneType::Graveyard)
     );
     settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Burnished Hart")
+        .is_empty());
     assert!(s.game().is_game_over());
     let _ = card_of;
 }
@@ -447,25 +450,16 @@ fn mechanized_production_upkeep_after(s: &mut crate::support::game::Scenario) {
 /// artifact as it last existed (CR 608.2h).
 #[test]
 fn mechanized_production_copies_the_last_known_artifact_when_both_leave_together() {
-    use crate::support::{
-        game::move_to_hand,
-        play::{cast_card, choose_mode},
-    };
-    let mut s = five_color_setup(&[
-        "Mechanized Production",
-        "High Fae Trickster",
-        "Austere Command",
-        "Sol Ring",
-    ]);
+    use crate::support::play::cast_profile;
+    use managym::state::card::{SpellProfile, TextSwap};
+    let mut s = five_color_setup(&["Mechanized Production", "Sol Ring", "Cyclonic Rift"]);
     let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
     mechanized_production_on(&mut s, ring);
-    s.force_permanent_on_battlefield(0, "High Fae Trickster");
     mechanized_production_upkeep_after(&mut s);
-    s.set_player_mana_pool(0, "4WW");
-    let command = move_to_hand(&mut s, "Austere Command");
-    cast_card(&mut s, command);
-    choose_mode(&mut s, 0);
-    choose_mode(&mut s, 1);
+    s.pass_priority();
+    let rift = crate::support::game::force_new_card_in_hand(&mut s, 1, "Cyclonic Rift");
+    s.set_player_mana_pool(1, "5UU");
+    cast_profile(&mut s, rift, SpellProfile::Swapped(TextSwap::Overload));
     settle(&mut s);
     assert!(s
         .battlefield_permanents_named(0, "Mechanized Production")

@@ -10,6 +10,16 @@ use crate::state::card::{
 use crate::state::cost_modification::ActivatedKind;
 use crate::state::permission::{PlayFace, PlayLimit, PlayScope, PlayTerms, StaticPlay};
 
+/// "Islandwalk" for a bare land subtype, else "<predicate> landwalk" (CR 702.14a).
+pub(crate) fn landwalk_description(predicate: &CardPredicate) -> String {
+    if let Some(subtype) = &predicate.subtype {
+        if *predicate == CardPredicate::subtype(subtype) {
+            return format!("{subtype}walk");
+        }
+    }
+    format!("{}walk", predicate_description(predicate, "land"))
+}
+
 pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
     match ability {
         StaticAbility::ActivateAbilitiesAsThoughHaste(predicate) => format!(
@@ -60,9 +70,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::Protection(quality) => {
             format!("Protection from {}", protection_quality(*quality))
         }
-        StaticAbility::Landwalk(predicate) => {
-            format!("{}walk", predicate_description(predicate, "land"))
-        }
+        StaticAbility::Landwalk(predicate) => landwalk_description(predicate),
         StaticAbility::PlayerHas {
             who,
             modification,

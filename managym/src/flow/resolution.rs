@@ -2213,7 +2213,12 @@ impl Game {
     /// (CR 303.4, 608.2h). `None` when neither is known.
     fn attachment_of(&self, source: ObjectId) -> Option<Option<ObjectId>> {
         match self.lookup_current_permanent(source) {
-            Ok(id) => Some(self.state.permanents[id].as_ref()?.attached_object()),
+            Ok(id) => Some(
+                self.state.permanents[id]
+                    .as_ref()?
+                    .attached_object()
+                    .filter(|host| self.lookup_current_permanent(*host).is_ok()),
+            ),
             Err(_) => Some(
                 self.object_lki(source)?
                     .attached_to

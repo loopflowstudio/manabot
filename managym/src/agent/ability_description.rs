@@ -38,7 +38,7 @@ use crate::state::{
 
 mod static_ability;
 pub(crate) use static_ability::{
-    play_terms_description, static_ability_description, ward_description,
+    landwalk_description, play_terms_description, static_ability_description, ward_description,
 };
 
 /// Bindings available when describing a particular occurrence of a trigger.
@@ -5575,6 +5575,20 @@ mod tests {
             describe(ObjectSelector::Players(PlayerSelector::EachOpponent)),
             "Each opponent can't lose the game and their opponents can't win the game until end of turn"
         );
+    }
+
+    /// A bare land subtype reads "Islandwalk" so policy facts keep the subtype
+    /// (CR 702.14a); other qualities keep their land noun.
+    #[test]
+    fn landwalk_names_a_bare_subtype_as_one_word() {
+        assert_eq!(
+            landwalk_description(&CardPredicate::subtype("Island")),
+            "Islandwalk"
+        );
+        assert!(landwalk_description(
+            &CardPredicate::subtype("Island").and_not(CardPredicate::token())
+        )
+        .ends_with("landwalk"));
     }
 
     #[test]

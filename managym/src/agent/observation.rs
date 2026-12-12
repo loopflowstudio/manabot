@@ -2258,10 +2258,9 @@ impl Observation {
                 .static_abilities
                 .iter()
                 .filter_map(|ability| match ability {
-                    crate::state::card::StaticAbility::Landwalk(predicate) => Some(format!(
-                        "{}walk",
-                        crate::agent::ability_description::predicate_description(predicate, "land")
-                    )),
+                    crate::state::card::StaticAbility::Landwalk(predicate) => Some(
+                        crate::agent::ability_description::landwalk_description(predicate),
+                    ),
                     _ => None,
                 })
                 .collect(),
