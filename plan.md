@@ -570,3 +570,6 @@ Slice 4 not started in code. Findings for next pass: `Effect::MoveCounters` is a
 
 ### Pass 42 (CountersMoved) — a925855e9
 Added `EventBinding::CountersMoved`, `EffectFrame.counters_moved`, `EffectValue::CountersMovedThisWay` (sum of committed removals; reset at MoveCounters start). Projected in record_vocabulary, ability_description, execution_note, effect_execution. Engine check + value_tests/record_vocabulary pass. Black Panther card itself and its directed tests not yet authored (sld set file). Next: DealDamage.excess_to, ChangeTarget.any_number, check PaymentCost::All of two ExileFromHand.
+
+### Pass 43 — Black Panther
+Committed Black Panther, Wakandan King (sld.json; scryfall id is the sld printing 3a93a12d; mana cost written `{W}{G}` per build.rs canonical order) with 4 green tests (move-all/life/draw, zero counters, same-object Dryad Arbor, Survey the Realm). Next: DealDamage.excess_to, ChangeTarget.any_number, check PaymentCost::All of two ExileFromHand in flow/payment.rs, then remaining composable cards. Ruling witnesses/handoff checks still deferred.
