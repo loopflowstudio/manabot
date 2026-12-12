@@ -961,8 +961,9 @@ impl VectorEnv {
             || None,
             |slot, env, state| {
                 state.readable()?;
-                let player = players[slot]
-                    .ok_or_else(|| AgentError("active slot missing requested viewer".to_string()))?;
+                let player = players[slot].ok_or_else(|| {
+                    AgentError("active slot missing requested viewer".to_string())
+                })?;
                 let count = if env.current_agent_index() == Some(player) {
                     crate::agent::observation_encoder::policy_action_count(
                         env.action_count()?,

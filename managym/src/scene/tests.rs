@@ -4608,7 +4608,10 @@ fn scene_project_for_player_matches_chooser_and_hides_opponent_hand() {
     let other_card = hand_card(&mut game, other, "Gray Ogre");
     game.publish_action_space(game.priority_action_space(chooser));
 
-    let live = project_with_offer_limit(&game, 64, false).unwrap().admit().unwrap();
+    let live = project_with_offer_limit(&game, 64, false)
+        .unwrap()
+        .admit()
+        .unwrap();
     let acting = project_for_player(&game, chooser, 64, false)
         .unwrap()
         .admit()
@@ -4630,11 +4633,7 @@ fn scene_project_for_player_matches_chooser_and_hides_opponent_hand() {
         .catalog_id()
         .unwrap()
         .0;
-    let gray_ogre = game.state[other_card]
-        .definition_id
-        .catalog_id()
-        .unwrap()
-        .0;
+    let gray_ogre = game.state[other_card].definition_id.catalog_id().unwrap().0;
     let hand_defs: Vec<_> = paused
         .nodes
         .iter()

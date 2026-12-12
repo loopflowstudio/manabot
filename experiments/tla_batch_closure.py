@@ -434,13 +434,18 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
-        title="Scene w256l12-p6 batch closure: exact-quota vs complete-games",
+        title="Exact-quota batch closure on Scene self-play",
         summary=(
-            "Matched active-time (5.0 h) and equal-decision comparison of "
-            "exact-quota (transitions=64 and matched transitions=160) against "
-            "complete-games on Scene w256l12-p6 SwiGLU+RMSNorm with EMA 0.99."
+            "At a matched 5.0 active hours on two seeds, exact-quota (64) beat "
+            "complete-games 56.7% head to head and +5.3 pp vs native-v4, at 1.27x "
+            "decisions/s and ~2 GiB less VRAM. Scene tla-v4 now defaults to it."
         ),
         tier="experiment",
+        verdict="promoted",
+        revisit=(
+            "Repeat at W384L12_P6 or on another set.",
+            "Runs past ~7.5 active hours reach the end of the update-indexed schedule.",
+        ),
         tags=("scene", "training", "tla", "batch-closure"),
         body=markdown_file("reports/tla_batch_closure.md"),
         clock="training_seconds",
