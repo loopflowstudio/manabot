@@ -1,5 +1,21 @@
 [
   {
+    "key": "m21.fiery_emancipation",
+    "scryfall_id": "0b12e4b7-2c45-4795-94d3-901f89b8f290",
+    "name": "Fiery Emancipation",
+    "mana_cost": "{3}{R}{R}{R}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+        "transform": "Triple"
+      }
+    ],
+    "text_box": "If a source you control would deal damage to a permanent or player, it deals triple that damage instead."
+  },
+  {
     "key": "m21.garruks_uprising",
     "scryfall_id": "71a4860a-8bb6-45c0-b00a-b4a42da33ab9",
     "name": "Garruk's Uprising",

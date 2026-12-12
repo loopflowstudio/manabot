@@ -5093,6 +5093,9 @@ fn continuous_replacement_description(
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"
         ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::Triple, .. } => format!(
+            "Damage that would be dealt to {player} or a permanent {control} would be tripled{until}"
+        ),
         ReplacementEffect::EntersWithCounters { kind, count, tapped_if, .. } => format!(
             "{subject} enters with additional {} counters: {}{}",
             kind.name(),

@@ -1047,6 +1047,8 @@ impl Restriction {
 )]
 pub enum DamageTransform {
     Double,
+    /// "It deals triple that damage instead" (CR 614.1a).
+    Triple,
     Add(Box<EffectValue>),
     Prevent(u32),
     PreventAll,
@@ -1106,6 +1108,7 @@ impl DamageTransform {
             | Self::PreventAndAddCounters { .. }
             | Self::PreventNext { .. } => true,
             Self::Double
+            | Self::Triple
             | Self::Add(_)
             | Self::RedirectToSource
             | Self::RedirectToAttached

@@ -694,3 +694,33 @@ fn light_of_promise_puts_counters_on_the_creature_when_its_controller_gains_life
     // Lifelink gains 1; the Aura's grant adds one +1/+1 counter to the Hawk.
     assert_eq!(counters(&s, hawk), 1);
 }
+
+/// Fiery Emancipation triples damage from each source its controller
+/// controls (CR 614.1a), to players and permanents alike, and two copies
+/// compound to nine times.
+#[test]
+fn fiery_emancipation_triples_damage_from_sources_you_control() {
+    for (copies, expected) in [(0, 3), (1, 9), (2, 27)] {
+        let mut s = five_color_setup(&["Fiery Emancipation", "Lightning Strike"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        for _ in 0..copies {
+            s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+        }
+        cast(&mut s, "Lightning Strike");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - expected, "{copies} copies");
+    }
+}
+
+/// Damage from an opponent's sources is not tripled.
+#[test]
+fn fiery_emancipation_leaves_opposing_damage_alone() {
+    let mut s = five_color_setup(&["Fiery Emancipation", "Lightning Strike"]);
+    s.force_permanent_on_battlefield(1, "Fiery Emancipation");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+}

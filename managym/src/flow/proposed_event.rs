@@ -1043,6 +1043,7 @@ impl ReplacementCandidate {
                 DamageTransform::PreventNext { .. } => "Prevent the next damage".into(),
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
+                DamageTransform::Triple => "Triple the damage".into(),
                 DamageTransform::RedirectToSource => "Redirect the damage to this".into(),
                 DamageTransform::RedirectToAttached => {
                     "Redirect the damage to the enchanted creature".into()
@@ -1735,6 +1736,7 @@ enum DuplicateFoldKey {
     PreventAll,
     Regenerate,
     Double,
+    Triple,
     Prevent(u32),
     AddFixed(i32),
     LifeGain {
@@ -1767,6 +1769,7 @@ fn duplicate_fold_key(
             match transform {
                 PreventAll => Some(DuplicateFoldKey::PreventAll),
                 Double => Some(DuplicateFoldKey::Double),
+                Triple => Some(DuplicateFoldKey::Triple),
                 Prevent(amount) => Some(DuplicateFoldKey::Prevent(*amount)),
                 Add(value) => match **value {
                     EffectValue::Fixed(n) => Some(DuplicateFoldKey::AddFixed(n.max(0))),
@@ -1859,6 +1862,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                 Some(RedirectToSource | RedirectToAttached) | None => false,
                 Some(
                     Double
+                    | Triple
                     | Add(_)
                     | Prevent(_)
                     | PreventAll
@@ -5274,6 +5278,7 @@ impl Game {
                     *amount = amount.saturating_sub_unsigned(*prevented).max(0);
                 }
                 DamageTransform::Double => *amount = amount.saturating_mul(2),
+                DamageTransform::Triple => *amount = amount.saturating_mul(3),
                 // Damage reduced to zero is no longer dealt (release notes).
                 DamageTransform::Add(additional) if *amount > 0 => {
                     let source = candidate.identity.source;
