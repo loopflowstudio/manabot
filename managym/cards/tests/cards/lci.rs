@@ -384,3 +384,29 @@ fn bitter_triumph_pays_three_life_when_the_hand_has_nothing_to_discard() {
     assert_eq!(s.life(0), 17);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Roaming Throne makes another chosen-type creature's triggered abilities
+/// trigger an additional time (CR 603.2d); it does not affect other types.
+#[test]
+fn roaming_throne_doubles_triggers_of_other_creatures_of_the_chosen_type() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{cast, choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Roaming Throne", "Wall of Omens", "Gray Ogre"]);
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Wall");
+    let throne = permanent_named(&s, "Roaming Throne");
+    assert!(s.game().characteristics(throne).has_subtype("Wall"));
+    let hand = s.game().state.zone_cards(managym::state::zone::ZoneType::Hand, managym::state::game_object::PlayerId(0)).count();
+    enter_and_settle(&mut s, "Wall of Omens");
+    let after = s.game().state.zone_cards(managym::state::zone::ZoneType::Hand, managym::state::game_object::PlayerId(0)).count();
+    // Wall of Omens entered without a hand slot and drew twice.
+    assert_eq!(after, hand + 2);
+    enter_and_settle(&mut s, "Gray Ogre");
+    let last = s.game().state.zone_cards(managym::state::zone::ZoneType::Hand, managym::state::game_object::PlayerId(0)).count();
+    assert_eq!(last, after);
+}

@@ -118,6 +118,32 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, return up to one other target permanent you control to its owner's hand."
   },
   {
+    "key": "lci.roaming_throne",
+    "scryfall_id": "32fd8b7c-baf3-4d3d-be6f-044a917b11a0",
+    "name": "Roaming Throne",
+    "mana_cost": "{4}",
+    "types": ["Artifact", "Creature"],
+    "subtypes": ["Golem"],
+    "power": 4,
+    "toughness": 4,
+    "statics": [
+      {"Ward": {"Mana": "{2}"}},
+      "HasChosenCreatureType",
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"},
+            "another": true
+          }
+        }
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time."
+  },
+  {
     "key": "lci.self_reflection",
     "scryfall_id": "1242203d-c9b5-4ab6-802e-e222f92291e9",
     "name": "Self-Reflection",
