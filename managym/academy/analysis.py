@@ -589,34 +589,32 @@ class LiveAnalysis:
                 self._send({"history": earlier})
             env = walker.env
             position = len(attempt.trace["events"])
-            read: tuple[int, dict[str, Any]] | None = None
+            reading: dict[str, Any] | None = None
+            shown_event: int | None = None
             while (item := self._queue.get()) is not None:
                 kind, value, revision = item
                 if kind == "step":
                     env.step(value)
                     position += 1
+                    reading = None
                     continue
                 if value != position:
                     continue
-                if read is None or read[0] != value:
+                if reading is None:
                     # One read per decision: a republished prompt (new stops)
                     # is the same decision, and a recurrent policy is asked once.
                     observation = env.observation_for_player(self._seat)
                     annotation, semantic, after = read_decision(
                         env, observation, value, self._seat, runner, seed=self._seed
                     )
-                    read = (
-                        value,
-                        {
-                            "annotation": annotation.model_dump(mode="json"),
-                            "semantic": semantic,
-                            "after": after,
-                        },
-                    )
-                shown_event = value if read[1]["annotation"]["probabilities"] else None
-                self._send(
-                    {"event": value, "revision": revision, **read[1]}, shown_event
-                )
+                    reading = {
+                        "event": value,
+                        "annotation": annotation.model_dump(mode="json"),
+                        "semantic": semantic,
+                        "after": after,
+                    }
+                    shown_event = value if annotation.probabilities else None
+                self._send({**reading, "revision": revision}, shown_event)
         except AnalysisStop as stop:
             self._send({"stopped": str(stop)})
         except Exception as error:  # noqa: BLE001 - a failure stops this analysis only

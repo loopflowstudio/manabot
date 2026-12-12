@@ -1751,19 +1751,9 @@ are read-only in Replay and cannot be forked with **Play on from here**.
 run is saved beside the game, and **Shown** switches between them. Analyses
 are never part of the game's recording or its exports.
 
-Some policies have a fixed board capacity (for example, legacy checkpoints
-capped at 96 permanents per player; Scene checkpoints have no permanent cap).
-If an option would take the board past that capacity, the policy may still
-give the option a probability while leaving its estimate blank.
-When a wide board exceeds a stateless policy's capacity—say, a token flood
-fills 7 of a game's 81 decisions—the analysis still finishes and notes **Read
-74 of 81 decisions (7 beyond this policy's board capacity)**. Stepping onto one
-of those decisions shows **Board beyond Reader's capacity here** with no
-probabilities, no **same** / **differs** mark, and no **See its line**; later
-decisions back within capacity (for instance, after a board wipe) still read
-normally. A recurrent policy, whose hidden state depends on reading every step,
-stops at the first over-capacity decision with a capacity reason while keeping
-all earlier readings.
+Legacy checkpoints can read up to 96 permanents per player. Scene policies
+have no permanent cap. On an unread decision, Replay shows **Board beyond
+Reader's capacity here** and omits the **same** or **differs** mark.
 
 | You see | Why | What to do |
 |---|---|---|
@@ -1808,13 +1798,6 @@ Turning **Show analysis** off stops the marking from your next decision; it
 never unmarks a choice. If you [swap sides mid-game](#swapping-sides-mid-game)
 while it is on, analysis follows you to your new seat and earlier choices keep
 their marks. A game you play without it saves exactly as before.
-
-If a wide board exceeds a stateless policy's capacity while **Show analysis**
-is on, that decision shows **Board beyond Reader's capacity here** with no
-probabilities instead of stopping live analysis; committing a choice there does
-not mark it **analysis shown**, and readings resume automatically once the
-board fits again. A recurrent policy stops with a capacity reason under the
-switch while your game goes on.
 
 | You see | Why | What to do |
 |---|---|---|

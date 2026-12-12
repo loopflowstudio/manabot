@@ -488,29 +488,11 @@ converted back to that seat's perspective; with closed decklists, opponent
 estimates are absent. Terminal offers take the actual game result from the
 clone.
 
-Wide boards that hit `managym.ObservationCapacity` on a fixed-capacity policy
-(such as legacy v11 checkpoints; Scene policies have no permanent limit) are
-recorded as unread facts at the grain where they overflow:
-- **Offer branch (`offer_estimates`)**: if batched encoding raises
-  `ObservationCapacity`, encoding falls back per branch so only overflowing
-  offers get `after[i] = None`, while readable offers keep one batched
-  `evaluate` call and terminal offers keep their game-over results. A readable
-  decision keeps its probabilities for all offers.
-- **Decision (`ask` / `read_decision`)**: for stateless policies
-  (`not runner.base_descriptor.recurrent`), `ask` returns `False` and
-  `read_decision` saves an unread `AnalysedDecision` row
-  (`annotation.probabilities = None`, `annotation.value = None`,
-  `after = [None] * count`), so `len(decisions) == total` on every `complete`
-  analysis and later in-capacity decisions still read. Replay surfaces unread
-  rows in a neutral caption (`Read X of Y decisions (Z beyond this policy's
-  board capacity)`) and omits marks and **See its line** on those rows. For
-  recurrent policies, where a missed step would desynchronize hidden state,
-  `ask` raises `AnalysisStop` naming board capacity.
-- **Line (`agent_line`)**: if a later play-out step hits `ObservationCapacity`
-  from either the analysing runner or the opponent, the line keeps the moves
-  played so far and ends with `AgentLine.end = "capacity"` (distinct from
-  `"limit"` for `MAX_LINE_STEPS`). Requesting a line on an unread decision
-  returns HTTP 409 (`"This decision has no probabilities to follow."`).
+If an offer exceeds a policy's observation capacity, only its estimate is
+blank. Readable offers still share one evaluation. If the decision itself
+exceeds capacity, a stateless policy records an unread row with null
+probabilities, value, semantic and offer estimates, then resumes at the next
+decision. A recurrent policy stops because its state depends on each reading.
 
 Any other runner error or divergence stops the analysis with its reason; saved
 decisions stay. A `running` row whose process is gone reads as stopped.
@@ -522,7 +504,7 @@ analysing policy in the seat and the game's own opponent
 copy and continues with the policy's first choice and the opponent's own
 choice to the end of the next turn (`LINE_TURNS`), the end of the game,
 `MAX_LINE_STEPS` (`end = "limit"`), or board capacity (`end = "capacity"`). A
-recurrent policy is asked at each of its seat's earlier decisions so it has its
+line request for an unread decision returns HTTP 409. A recurrent policy is asked at each of its seat's earlier decisions so it has its
 history (raising `AnalysisStop` if warmup hits capacity). Each step returns the
 seat's own `decision_surface_view`; the opponent's actions are named only for a
 complete game. The line is computed per request in the real game's world and
