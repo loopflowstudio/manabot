@@ -5,25 +5,12 @@
     "name": "Flusterstorm",
     "mana_cost": "{U}",
     "types": ["Instant"],
+    "keywords": ["storm"],
     "spell_effects": [
       {
         "effect": "CounterUnlessPays",
         "what": {"select": "Target", "zones": ["Stack"], "card_types_any": ["Instant", "Sorcery"]},
         "cost": {"Mana": "{1}"}
-      }
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": "YouCastThis",
-          "program": [
-            {
-              "effect": "Repeat",
-              "count": {"value": "SpellsCastBeforeTriggering"},
-              "then": "CopyTriggeringObject"
-            }
-          ]
-        }
       }
     ],
     "text_box": "Counter target instant or sorcery spell unless its controller pays {1}.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"

@@ -37,21 +37,8 @@
     "name": "Empty the Warrens",
     "mana_cost": "{3}{R}",
     "types": ["Sorcery"],
+    "keywords": ["storm"],
     "spell_effects": [{"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 2}],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": "YouCastThis",
-          "program": [
-            {
-              "effect": "Repeat",
-              "count": {"value": "SpellsCastBeforeTriggering"},
-              "then": "CopyTriggeringObject"
-            }
-          ]
-        }
-      }
-    ],
     "text_box": "Create two 1/1 red Goblin creature tokens.\nStorm (When you cast this spell, copy it for each spell cast before it this turn.)"
   },
   {

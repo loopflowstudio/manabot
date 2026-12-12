@@ -5,22 +5,9 @@
     "name": "Brain Freeze",
     "mana_cost": "{1}{U}",
     "types": ["Instant"],
+    "keywords": ["storm"],
     "spell_effects": [
       {"effect": "MillCards", "player": {"Target": {"players": "AnyPlayer"}}, "count": 3}
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": "YouCastThis",
-          "program": [
-            {
-              "effect": "Repeat",
-              "count": {"value": "SpellsCastBeforeTriggering"},
-              "then": "CopyTriggeringObject"
-            }
-          ]
-        }
-      }
     ],
     "text_box": "Target player mills three cards.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
   },
