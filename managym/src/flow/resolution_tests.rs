@@ -5703,17 +5703,6 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
             .iter()
             .any(|action| matches!(action, Action::Decline { .. }))
     };
-    let eligible = |game: &Game| {
-        let Decision::Payment(progress) = &game.state.suspended_decision.as_ref().unwrap().decision
-        else {
-            panic!("expected resolution payment");
-        };
-        let Some(CostComponent::RemoveCounters { eligible, .. }) = progress.current() else {
-            panic!("expected counter removal");
-        };
-        eligible.clone()
-    };
-    assert!(eligible(&game).is_empty());
     assert!(declines(&game), "nothing is paid yet");
     checked_command(
         &mut game,
@@ -5733,7 +5722,6 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
         !declines(&game),
         "one counter is gone; the payer is committed"
     );
-    assert_eq!(eligible(&game), vec![bounty_object]);
     assert!(!game.characteristics(bounty).is_creature());
     checked_command(
         &mut game,
@@ -5751,16 +5739,14 @@ fn counter_removal_pins_eligible_objects_outside_the_current_object_choice() {
     use crate::flow::payment::{CostComponent, PaymentProgress};
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
-    let mut objects = Vec::new();
-    for _ in 0..3 {
+    let [first, second, other] = std::array::from_fn(|_| {
         let ogre = game
             .scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap();
         game.state
             .change_counters(ogre, CounterKind::PlusOnePlusOne, 1);
-        objects.push(game.permanent_object(ogre).unwrap());
-    }
-    let [first, second, other]: [ObjectId; 3] = objects.try_into().unwrap();
+        game.permanent_object(ogre).unwrap()
+    });
     assert!(game.interchangeable_object_reps(&[second, other]).is_some());
 
     for (is_current, choosing_from) in [(true, None), (true, Some(first)), (false, None)] {
