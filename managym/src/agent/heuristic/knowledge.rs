@@ -653,7 +653,7 @@ fn estimate(amount: &EffectValue) -> f32 {
     }
 }
 
-fn mana_bits(mana: &Mana) -> u8 {
+pub(super) fn mana_bits(mana: &Mana) -> u8 {
     Color::MANA_TYPES.iter().fold(0, |bits, color| {
         if mana.mana[*color as usize] != 0 {
             bits | color.bit()

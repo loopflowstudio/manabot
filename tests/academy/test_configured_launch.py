@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
 import pytest
-from websockets.sync.client import ClientConnection, connect
+from starlette.testclient import WebSocketTestSession
 
 from managym.academy import cli, extensions, server
 from managym.academy.launch import (
@@ -53,27 +53,9 @@ def _launch_id(url: str) -> str:
     return parse_qs(urlparse(url).query)["launch"][0]
 
 
-def _play_socket(academy: Academy) -> ClientConnection:
-    return connect(academy.url.replace("http:", "ws:") + "/ws/play")
-
-
-def _start_launch(ws: ClientConnection, launch_id: str) -> dict[str, Any]:
-    ws.send(json.dumps({"type": "new_game", "config": {"launch": launch_id}}))
-    return _settled_reply(ws)
-
-
-def _settled_reply(ws: ClientConnection) -> dict[str, Any]:
-    while True:
-        message: dict[str, Any] = json.loads(ws.recv(timeout=20))
-        if message["type"] == "work_status":
-            continue
-        if (
-            message["type"] == "command_outcome"
-            and message.get("status") == "accepted"
-            and (message.get("work") or {}).get("state") == "running"
-        ):
-            continue
-        return message
+def _start_launch(ws: WebSocketTestSession, launch_id: str) -> dict[str, Any]:
+    ws.send_json({"type": "new_game", "config": {"launch": launch_id}})
+    return settled_message(ws)
 
 
 def test_game_launch_preserves_config_pending_decision_and_identity(
@@ -83,7 +65,7 @@ def test_game_launch_preserves_config_pending_decision_and_identity(
         deck="gw_allies", opponent_deck="ur_lessons", opponent="passive", seed=7
     )
     launch_id = _launch_id(launched.url)
-    with _play_socket(academy) as ws:
+    with TestClient(server.app).websocket_connect("/ws/play") as ws:
         message = _start_launch(ws, launch_id)
         assert message["type"] == "observation", message
         frame = message["recovery"]["frame"]
@@ -100,8 +82,9 @@ def test_game_launch_preserves_config_pending_decision_and_identity(
 
 
 def test_a_launch_starts_one_game_however_often_it_is_opened(
-    academy: Academy,
+    academy: Academy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(server.secrets, "randbits", lambda _bits: 7)
     launched = academy.new_game(
         deck="gw_allies",
         opponent_deck="ur_lessons",
@@ -110,8 +93,9 @@ def test_a_launch_starts_one_game_however_often_it_is_opened(
     )
     launch_id = _launch_id(launched.url)
     games: list[str] = []
+    client = TestClient(server.app)
     for _ in range(2):
-        with _play_socket(academy) as ws:
+        with client.websocket_connect("/ws/play") as ws:
             message = _start_launch(ws, launch_id)
             assert message["type"] == "observation", message
             assert message["launch"] == launch_id
@@ -122,7 +106,7 @@ def test_a_launch_starts_one_game_however_often_it_is_opened(
             session = server.LIVE_GAMES[message["game"]].game
             assert session.trace is not None
             config = session.trace.config
-            assert config.seed is not None
+            assert config.seed == 7
             assert config.seed_was_requested is False
             assert config.hero_deck_name == "gw_allies"
             assert config.villain_deck_name == "ur_lessons"
@@ -142,10 +126,11 @@ def test_a_launch_whose_game_is_over_names_that_game(
         deck=islands, opponent_deck=mountains, opponent="passive", seed=3
     )
     launch_id = _launch_id(launched.url)
-    with _play_socket(academy) as ws:
+    client = TestClient(server.app)
+    with client.websocket_connect("/ws/play") as ws:
         game = _start_launch(ws, launch_id)["game"]
     finish(server.LIVE_GAMES[game].game)
-    with _play_socket(academy) as ws:
+    with client.websocket_connect("/ws/play") as ws:
         refused = _start_launch(ws, launch_id)
     # The browser opens the game's own address, which for a finished game is
     # its Replay; the launch never starts a second game.
@@ -339,7 +324,7 @@ def test_recording_id_rejects_game_selection_after_missing_check(
     academy: Academy,
 ) -> None:
     launch_id = _launch_id(academy.new_game(opponent="passive", seed=7).url)
-    with _play_socket(academy) as ws:
+    with TestClient(server.app).websocket_connect("/ws/play") as ws:
         message = _start_launch(ws, launch_id)
         trace_id = message["game"]
     assert academy.replay(trace_id).url.endswith(f"trace={trace_id}")
@@ -486,11 +471,15 @@ def test_launch_setup_stays_with_initiator_and_shutdown_keeps_history(
     first = _launch_id(
         academy.new_game(opponent="passive", seed=7, decklists="closed").url
     )
-    with _play_socket(academy) as pilot, _play_socket(academy) as other:
+    with (
+        TestClient(server.app) as client,
+        client.websocket_connect("/ws/play") as pilot,
+        client.websocket_connect("/ws/play") as other,
+    ):
         initial = _start_launch(pilot, first)
         # Another tab that resumes the game is not told the launch's setup.
-        other.send(json.dumps({"type": "resume", "game": initial["game"]}))
-        resumed = _settled_reply(other)
+        other.send_json({"type": "resume", "game": initial["game"]})
+        resumed = settled_message(other)
         assert resumed["type"] == "observation", resumed
         assert "launch" not in resumed and "launch_setup" not in resumed
         trace_id = initial["game"]
@@ -508,13 +497,14 @@ def test_a_game_rebuilt_from_its_record_answers_with_no_work_running(
     academy: Academy,
 ) -> None:
     launch = _launch_id(academy.new_game(opponent="passive", seed=7).url)
-    with _play_socket(academy) as pilot:
+    client = TestClient(server.app)
+    with client.websocket_connect("/ws/play") as pilot:
         initial = _start_launch(pilot, launch)
     # As idle eviction and a restart leave it: recorded, and not in memory.
     server.LIVE_GAMES.pop(initial["game"]).game.release()
-    with _play_socket(academy) as returned:
-        returned.send(json.dumps({"type": "resume", "game": initial["game"]}))
-        resumed = _settled_reply(returned)
+    with client.websocket_connect("/ws/play") as returned:
+        returned.send_json({"type": "resume", "game": initial["game"]})
+        resumed = settled_message(returned)
     assert resumed["type"] == "observation", resumed
     assert resumed["game"] == initial["game"]
     # Taking it up advanced its revision, so a Command held from before is stale.
