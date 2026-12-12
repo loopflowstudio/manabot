@@ -3,7 +3,7 @@ dis.loaming_shaman	cf7352bf-3971-4bb7-88b9-65ab9a219289	c15 m20 rvr scd	dis m20 
 dis.macabre_waltz	cf75dbd8-b65a-48d9-b96b-4afb43f336d1	fdn jmp m19 ori plst rvr sir soi	dis jmp m19 ori rvr soi
 dis.trygon_predator	c744b5f4-fbcf-48b8-9d60-5e9c6ac297e0	c15 c20 c21 dsc ema fdn gk2 mma otc plst tsr	dis ema mma tsr
 dis.cytoplast_manipulator	026ef98e-4f0a-4a6d-b74f-d17ac8b10e37	pza	dis
-dis.spell_snare	38877c68-b69b-4ee1-8e8f-5137a184a8f7	bbd ecl mma plst	bbd dis ecl mma
+dis.spell_snare	38877c68-b69b-4ee1-8e8f-5137a184a8f7	bbd ecl mma plst	bbd dis mma
 dis.breeding_pool	20283c4a-f1f0-42f0-bc08-6da87474426b	clu eoe exp gtc peoe prm prna rna rvr sld trk unf	dis gtc rna rvr
-dis.blood_crypt	43985bbc-a0f6-4812-984e-392bc8562633	clu ecl exp pecl plst prm prna rna rtr rvr sld trk unf	dis ecl rna rtr rvr
-dis.hallowed_fountain	f1750962-a87c-49f6-b731-02ae971ac6ea	clu ecl exp pecl prm prna rna rtr rvr sld trk unf	dis ecl rna rtr rvr
+dis.blood_crypt	43985bbc-a0f6-4812-984e-392bc8562633	clu ecl exp pecl plst prm prna rna rtr rvr sld trk unf	dis rna rtr rvr
+dis.hallowed_fountain	f1750962-a87c-49f6-b731-02ae971ac6ea	clu ecl exp pecl prm prna rna rtr rvr sld trk unf	dis rna rtr rvr

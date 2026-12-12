@@ -632,6 +632,8 @@ pub(super) struct LayerBoard {
     pub(super) static_sources: StaticSources,
     /// See [`EvaluatedBoard::removes_abilities`](super::layers::EvaluatedBoard).
     pub(super) removes_abilities: bool,
+    /// See [`EvaluatedBoard::global_added_colors`](super::layers::EvaluatedBoard).
+    pub(super) global_added_colors: u8,
     has_layer_effects: bool,
     pub(super) static_kinds: StaticKinds,
     /// State revisions that invalidate this board. Per-node field reads only
@@ -1197,6 +1199,7 @@ impl Game {
                 restriction_bits,
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
+                global_added_colors: evaluated.global_added_colors,
                 has_layer_effects: evaluated.has_layer_effects,
                 static_kinds,
                 objects,
@@ -1332,6 +1335,32 @@ impl Game {
         f: impl FnOnce(&Characteristics) -> R,
     ) -> R {
         self.with_layer_board(|board| f(board.view(id)))
+    }
+
+    /// Colors every non-battlefield card and spell has in addition to its
+    /// own (Painter's Servant, CR 613.1e).
+    pub(crate) fn global_added_colors(&self) -> u8 {
+        if !self.may_have_board_feature(BoardFeature::GlobalColors) {
+            return 0;
+        }
+        self.with_layer_board(|board| board.global_added_colors)
+    }
+
+    /// Effective colors of a card or spell, or zero when its printing suffices.
+    pub(crate) fn color_override_bits(&self, id: ObjectId, added: u8) -> u8 {
+        if added == 0 {
+            return 0;
+        }
+        let object = &self.state[id];
+        if !object.is_card() && object.kind() != crate::state::game_object::ObjectKind::Copy {
+            return 0;
+        }
+        let printed = object.color_bits();
+        if added & !printed != 0 {
+            added | printed
+        } else {
+            0
+        }
     }
 
     pub(super) fn layer_board(&self) -> Arc<LayerBoard> {
@@ -1732,7 +1761,13 @@ impl Game {
             return self.permanent_matches_predicate(id, predicate, asker);
         }
         self.with_predicate_source(asker, predicate, |source| {
-            let matches = self.off_battlefield_matcher(predicate, source, |id| self.object_pt(id));
+            let added_colors = if predicate.reads_colors() {
+                self.global_added_colors()
+            } else {
+                0
+            };
+            let matches = self
+                .off_battlefield_matcher(predicate, source, added_colors, |id| self.object_pt(id));
             matches(object)
         })
     }
@@ -1917,6 +1952,7 @@ impl Game {
         &'a self,
         predicate: &'a CardPredicate,
         source: Option<PredicateSource<'a>>,
+        added_colors: u8,
         pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
     ) -> impl Fn(ObjectId) -> bool + 'a {
         let reads_mana_value = predicate.reads_mana_value();
@@ -1957,6 +1993,7 @@ impl Game {
                 self.graveyard_arrival(id, reads_arrival),
                 reads_warped && self.is_warped(id),
                 source.as_ref(),
+                added_colors,
             )
         }
     }
@@ -2102,6 +2139,7 @@ impl Game {
                 None,
                 false,
                 source.as_ref(),
+                self.recorded_predicate_colors(object, predicate),
             )
         })
     }
@@ -2115,6 +2153,17 @@ impl Game {
         asker: Asker<'_>,
     ) -> bool {
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
+    }
+
+    /// Departed spells keep their stack colors (CR 608.2h).
+    fn recorded_predicate_colors(&self, object: ObjectId, predicate: &CardPredicate) -> u8 {
+        if !predicate.reads_colors() {
+            return 0;
+        }
+        self.state.spell_lki.get(&object).map_or_else(
+            || self.global_added_colors(),
+            |spell| Color::bits(&spell.colors),
+        )
     }
 
     /// A departed spell uses the profile of that exact stack incarnation.
@@ -2161,7 +2210,12 @@ impl Game {
             .expect("recorded provenance");
         let spell = self.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printed_spell(spell, kind, source.as_ref())
+            predicate.matches_printed_spell(
+                spell,
+                kind,
+                source.as_ref(),
+                self.recorded_predicate_colors(object, predicate),
+            )
         })
     }
 
@@ -3088,7 +3142,7 @@ impl Game {
                 let mut first = [None; Color::COLORS.len()];
                 self.select(of, frame).into_iter().any(|object| {
                     let colors = self.state.permanent_of(object).map_or_else(
-                        || self.state[object].color_bits(),
+                        || self.state[object].color_bits() | self.global_added_colors(),
                         |permanent| Color::bits(&self.layer_view(permanent).colors),
                     );
                     first.iter_mut().zip(Color::COLORS).any(|(seen, color)| {
@@ -3549,6 +3603,26 @@ mod cache_tests {
         );
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn only_a_functioning_all_objects_static_adds_global_colors() {
+        let mut game = scan_fixture();
+        let holder = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        let object = game.permanent_object(holder).unwrap();
+        let add_blue = |scope| {
+            StaticAbility::continuous(
+                scope,
+                None,
+                vec![Modification::AddColors([Color::Blue].into())],
+            )
+        };
+        game.state[object].statics = vec![add_blue(StaticScope::This)];
+        assert_eq!(game.global_added_colors(), 0);
+        game.state[object].statics = vec![add_blue(StaticScope::AllObjects)];
+        assert_eq!(game.global_added_colors(), Color::Blue.bit());
+        game.phase_out([holder]);
+        assert_eq!(game.global_added_colors(), 0);
     }
 
     #[test]

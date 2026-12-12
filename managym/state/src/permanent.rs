@@ -133,6 +133,8 @@ pub enum CounterKind {
     Luck,
     /// No rules meaning of its own; Beckett Mariner counts and removes it.
     Promotion,
+    /// No rules meaning of its own; Helix Pinnacle counts it.
+    Tower,
     /// No rules meaning of its own; Dauthi Voidwalker puts it on the cards it
     /// exiles and plays one that has it.
     Void,
@@ -198,6 +200,7 @@ impl CounterKind {
             CounterKind::Decayed => "decayed",
             CounterKind::Luck => "luck",
             CounterKind::Promotion => "promotion",
+            CounterKind::Tower => "tower",
             CounterKind::Void => "void",
         }
     }
@@ -237,7 +240,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 57] = [
+    pub const ALL: [CounterKind; 58] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -294,6 +297,7 @@ impl CounterKind {
         CounterKind::Decayed,
         CounterKind::Luck,
         CounterKind::Promotion,
+        CounterKind::Tower,
         CounterKind::Void,
     ];
 }

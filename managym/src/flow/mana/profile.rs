@@ -299,6 +299,7 @@ impl BoardArithmeticProfile {
             | SetColors(_)
             | AddColors(_)
             | SetChosenColor
+            | AddChosenColor
             | AddChosenCreatureType
             | GrantEmbalm
             | NoManaCost

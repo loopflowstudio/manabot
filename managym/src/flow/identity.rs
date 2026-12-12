@@ -111,6 +111,16 @@ impl Game {
             .or_else(|| DepartedObject(object).spell_lki(self).cloned())
     }
 
+    pub(super) fn spell_controller(&self, object: ObjectId) -> Option<PlayerId> {
+        self.spell_on_stack(object)
+            .map(|spell| spell.controller)
+            .or_else(|| {
+                DepartedObject(object)
+                    .spell_lki(self)
+                    .map(|spell| spell.controller)
+            })
+    }
+
     /// Remove an object without an arrival and keep physical-copy capture in sync.
     pub(super) fn cease_object(
         &mut self,

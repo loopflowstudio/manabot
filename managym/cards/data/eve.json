@@ -18,6 +18,82 @@
     "text_box": "Vivid — {T}: For each color among permanents you control, add one mana of that color."
   },
   {
+    "key": "eve.helix_pinnacle",
+    "scryfall_id": "9c1121df-b03e-4ad9-8c45-c3b4066e4a39",
+    "name": "Helix Pinnacle",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "keywords": ["shroud"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "This", "property": {"Counters": "tower"}},
+            "op": "Ge",
+            "right": 100
+          },
+          "program": ["WinGame"]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{X}",
+        "effects": [{"effect": "PutCounters", "on": "This", "kind": "tower", "amount": "X"}]
+      }
+    ],
+    "text_box": "Shroud (This enchantment can't be the target of spells or abilities.)\n{X}: Put X tower counters on this enchantment.\nAt the beginning of your upkeep, if there are 100 or more tower counters on this enchantment, you win the game."
+  },
+  {
+    "key": "eve.regal_force",
+    "scryfall_id": "674a694a-22b8-4fb8-b901-91d64564c0db",
+    "name": "Regal Force",
+    "mana_cost": "{4}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "colors_any": ["Green"],
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, draw a card for each green creature you control."
+  },
+  {
+    "key": "eve.slippery_bogle",
+    "scryfall_id": "19714d6c-2bfa-4ee0-aa2f-5ccc196bc5d8",
+    "name": "Slippery Bogle",
+    "mana_cost": "{G/U}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["hexproof"],
+    "text_box": "Hexproof (This creature can't be the target of spells or abilities your opponents control.)"
+  },
+  {
     "key": "eve.waves_of_aggression",
     "scryfall_id": "83d52ba7-ffb3-4c24-85d8-8635ef1880d9",
     "name": "Waves of Aggression",

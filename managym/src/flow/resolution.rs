@@ -139,10 +139,10 @@ fn types_mask(types: &CardTypes) -> u16 {
 }
 
 impl TargetingSource {
-    pub(crate) fn printed(controller: PlayerId, face: &PrintedCharacteristics) -> Self {
+    fn from_face(controller: PlayerId, face: &PrintedCharacteristics, colors: u8) -> Self {
         Self {
             controller,
-            colors: face.color_bits(),
+            colors,
             types: types_mask(&face.types),
             subtypes: SubtypeSet::new(&face.subtypes, face.has_all_creature_types()),
         }
@@ -355,6 +355,7 @@ impl<'a> GameValueEnv<'a> {
                 None,
                 false,
                 None,
+                0,
             )
         })
     }
@@ -958,6 +959,18 @@ fn select_union<T: PartialEq>(
 }
 
 impl Game {
+    pub(super) fn face_targeting_source(
+        &self,
+        controller: PlayerId,
+        face: &PrintedCharacteristics,
+    ) -> TargetingSource {
+        TargetingSource::from_face(
+            controller,
+            face,
+            face.color_bits() | self.global_added_colors(),
+        )
+    }
+
     pub(super) fn targeting_source(
         &self,
         controller: PlayerId,
@@ -969,12 +982,9 @@ impl Game {
             TargetingSource::from_lki(controller, lki)
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
             let printing = self.recorded_spell_printing(source, spell.profile);
-            TargetingSource {
-                colors: Color::bits(&spell.colors),
-                ..TargetingSource::printed(controller, printing)
-            }
+            TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
         } else {
-            TargetingSource::printed(controller, self.state.source_base(source).1)
+            self.face_targeting_source(controller, self.state.source_base(source).1)
         }
     }
 
@@ -1192,19 +1202,35 @@ impl Game {
         object: ObjectId,
         property: ObjectProperty,
     ) -> Option<PropertyValue> {
-        self.card_property_with_pt(object, property, || self.object_pt(object))
+        let added_colors = if property == ObjectProperty::Colors {
+            self.global_added_colors()
+        } else {
+            0
+        };
+        self.card_property_with_pt(object, property, added_colors, || self.object_pt(object))
     }
 
     pub(super) fn card_property_with_pt(
         &self,
         object: ObjectId,
         property: ObjectProperty,
+        added_colors: u8,
         pt: impl FnOnce() -> (i32, i32),
     ) -> Option<PropertyValue> {
         self.state.card_of(object)?;
         // Counters belong to the object, wherever it is (CR 122.1).
         let counters = || self.state.object_counters.get(&object);
         match property {
+            ObjectProperty::Colors => {
+                // CR 613.1e: global effects can add colors outside the battlefield.
+                let mut colors = self.state[object].colors();
+                colors.extend(
+                    crate::state::mana::Color::COLORS
+                        .into_iter()
+                        .filter(|color| added_colors & color.bit() != 0),
+                );
+                return Some(PropertyValue::colors(&colors));
+            }
             ObjectProperty::Counters(kind) => {
                 let count = counters().map_or(0, |counters| counters.get(kind));
                 return Some(PropertyValue::Number(count));
@@ -3082,6 +3108,7 @@ impl Game {
                 with_counters,
                 entry_modifications,
                 linked,
+                optional: _,
                 attach_to,
             } => {
                 // Select before clearing: a `Moved` selector reads the objects
@@ -3225,9 +3252,8 @@ impl Game {
                     self.event_batch(
                         EventBinding::Moved {
                             linked: linked.and_then(|linked| {
-                                self.linked_ability_source(frame).map(|source| {
-                                    (source, linked == LinkedExile::UntilSourceLeaves)
-                                })
+                                self.linked_ability_source(frame)
+                                    .map(|source| (source, linked))
                             }),
                             shuffle: *to == ZoneType::Library && library_end.is_none(),
                             library_end: *library_end,
@@ -5913,6 +5939,7 @@ impl Game {
                             with_counters: Vec::new(),
                             entry_modifications: Vec::new(),
                             linked: None,
+                            optional: false,
                             attacking_player: None,
                             attach_to: None,
                         }]),

@@ -87,7 +87,6 @@ SHEETS = (
     LimitedSheet("stx", "sta", "Mystical Archive", True),
     LimitedSheet("woe", "wot", "Enchanting Tales", True),
     LimitedSheet("dft", "spg", "Special Guests", released_at="2025-02-14"),
-    LimitedSheet("ecl", "spg", "Special Guests", released_at="2026-01-23"),
     LimitedSheet("trk", "sds", "Stardates"),
 )
 

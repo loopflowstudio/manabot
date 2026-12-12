@@ -1235,6 +1235,115 @@ fn lotus_field_makes_three_of_one_color() {
     assert!(!can_cast(&s, charm), "three of one color, not two colors");
 }
 
+/// Risen Reef puts a top-of-library land onto the battlefield tapped when the
+/// player takes it; otherwise the card goes to hand with no second choice, no
+/// reveal and nothing learned by the opponent (ruling 16c75d7c90bf).
+#[test]
+fn risen_reef_puts_a_land_onto_the_battlefield_or_into_hand() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_library_top},
+        inspect::{library_card, now, permanent_of, tapped, zone_of},
+        play::{choose, pass_until, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::event::GameEvent,
+        state::zone::ZoneType,
+    };
+
+    let enter = |top: &str| {
+        let mut s = five_color_setup(&["Risen Reef", "Forest", "Gray Ogre"]);
+        let top = pin_library_top(&mut s, 0, &[top])[0];
+        let reef = library_card(&s, 0, "Risen Reef");
+        move_card(&mut s, reef, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        resolve_top(&mut s);
+        (s, top)
+    };
+    let no_reveal = |s: &crate::support::game::Scenario| {
+        !s.game()
+            .state
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CardRevealed { .. }))
+    };
+
+    let (mut s, top) = enter("Forest");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top);
+    settle(&mut s);
+    let land = permanent_of(&s, now(&s, top)).expect("land entered");
+    assert!(tapped(&s, land));
+
+    let (mut s, top) = enter("Forest");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert!(
+        no_reveal(&s),
+        "the opponent learns nothing about the card: {:?}",
+        s.game().state.events
+    );
+
+    let (mut s, top) = enter("Gray Ogre");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+    assert!(no_reveal(&s), "the opponent learns nothing about the card");
+}
+
+/// With nothing in the library the trigger does nothing.
+#[test]
+fn risen_reef_with_an_empty_library_does_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library, library_card},
+        play::{resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Risen Reef"]);
+    let reef = library_card(&s, 0, "Risen Reef");
+    for card in library(&s, 0) {
+        if card != reef {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    move_card(&mut s, reef, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(library(&s, 0).is_empty());
+}
+
+/// Each Elemental entering triggers every Reef already on the battlefield, so
+/// a second Reef entering triggers both (XMage
+/// `croakingCounterPartCountsForTrigger`): one trigger, then two.
+#[test]
+fn risen_reef_triggers_for_each_elemental_that_enters() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library, pin_library_top},
+        inspect::hand,
+        play::{resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Risen Reef", "Risen Reef", "Gray Ogre"]);
+    pin_library_top(&mut s, 0, &["Gray Ogre"; 3]);
+    let before = hand(&s, 0).len();
+    move_from_library(&mut s, 0, "Risen Reef", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    move_from_library(&mut s, 0, "Risen Reef", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 3);
+}
+
 /// Veil of Summer resolved by seat 0 after seat 1 cast `provocation`.
 fn veiled(provocation: Option<&str>) -> (crate::support::game::Scenario, usize) {
     use crate::support::game::five_color_setup;
