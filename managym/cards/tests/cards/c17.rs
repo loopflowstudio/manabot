@@ -971,6 +971,30 @@ fn inalla_copies_an_entering_wizard_for_one_mana_and_exiles_the_copy() {
     assert_eq!(delvers(&s), 1, "the copy is exiled at the next end step");
 }
 
+/// The haste and the end-step exile are Inalla's own effects on the token, not
+/// part of its copiable values, so a token that loses all abilities is still
+/// exiled at the next end step.
+#[test]
+fn inalla_copy_is_exiled_even_after_losing_all_abilities() {
+    use crate::support::game::until_end_of_turn;
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delvers = |s: &Scenario| s.battlefield_permanents_named(0, "Delver of Secrets");
+    cast(&mut s, "Delver of Secrets");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let original = delvers(&s)[0];
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let copy = *delvers(&s).iter().find(|id| **id != original).unwrap();
+    until_end_of_turn(&mut s, copy, Modification::LoseAllAbilities);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(delvers(&s), vec![original]);
+}
+
 /// CR 603.4: Inalla must still be the same permanent when the trigger
 /// resolves; returned to hand with the trigger on the stack, nothing is copied.
 #[test]

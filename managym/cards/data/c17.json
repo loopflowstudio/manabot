@@ -28,20 +28,20 @@
               "effect": "OptionalPayment",
               "cost": {"Mana": "{1}"},
               "if_paid": [
+                {"effect": "CreateTokenCopy", "of": "Triggering"},
                 {
-                  "effect": "CreateTokenCopy",
-                  "of": "Triggering",
-                  "exceptions": [
-                    {"AddKeywords": ["haste"]},
-                    {
-                      "GrantTriggered": {
-                        "Triggered": {
-                          "condition": {"when": "BeginningOf", "step": "End"},
-                          "program": [{"effect": "Move", "what": "This", "to": "Exile"}]
-                        }
-                      }
-                    }
-                  ]
+                  "effect": "ApplyContinuous",
+                  "affected": "CreatedThisWay",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "CreatedThisWay",
+                  "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
                 }
               ]
             }

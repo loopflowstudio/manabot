@@ -2787,6 +2787,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Ghost of Illyria",
             "Gray and Adira, Forever Joined",
             "Hide on the Ceiling",
+            "Inalla, Archmage Ritualist",
             "Koya, Death from Above",
             "Kykar, Zephyr Awakener",
             "L'Rell, Fierce Visionary",
