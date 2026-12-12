@@ -494,3 +494,36 @@ fn roaming_throne_chooses_targets_separately_for_each_trigger() {
     assert!(tapped(&s, first));
     assert!(tapped(&s, second));
 }
+
+/// CR 603.10a, 603.2d: a leaves-the-battlefield trigger looks back, so a
+/// Roaming Throne that dies simultaneously with another creature of the
+/// chosen type still makes its dies trigger happen an additional time.
+#[test]
+fn roaming_throne_doubles_a_dies_trigger_when_both_die_together() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_entry_value, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Roaming Throne", "Summit Sentinel", "Day of Judgment"]);
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elemental");
+    s.force_permanent_on_battlefield(0, "Summit Sentinel");
+    let hand = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .zone_cards(ZoneType::Hand, PlayerId(0))
+            .count()
+    };
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Day of Judgment");
+    // Day of Judgment leaves the hand before it resolves.
+    let before = hand(&s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Summit Sentinel").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Roaming Throne").is_empty());
+    assert_eq!(hand(&s), before + 2);
+}
