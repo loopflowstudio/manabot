@@ -439,6 +439,9 @@ pub struct CardData {
     pub put_into_graveyard_this_turn: bool,
     /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
     pub discarded_this_turn: bool,
+    /// A recorded draw still in hand this turn, visible to viewers who share the owner's information.
+    /// Open decklists record draws only when a card in the roster reads draw history.
+    pub drawn_this_turn: bool,
     /// Counters on it off the battlefield ("with a stash counter on it"),
     /// by `CounterKind` name.
     pub counters: BTreeMap<String, i32>,
@@ -1601,7 +1604,11 @@ impl Observation {
         let mut obs = Self::project_board::<ScalarDetail>(&visible, expose_actions)?;
         [obs.agent_permanents, obs.opponent_permanents] =
             Self::project_permanents(game, agent_player, Some(agent_player));
-        [obs.agent_cards, obs.opponent_cards] = obs.project_cards(&visible, Self::card_data);
+        [obs.agent_cards, obs.opponent_cards] =
+            obs.project_cards(&visible, |game, id, zone, card| {
+                let drawn = zone == ZoneType::Hand && game.drawn_this_turn(agent_player, id);
+                Self::card_data(game, id, zone, card, drawn)
+            });
         obs.agent_sideboard = visible_sideboard(game, agent_player)
             .map(|card| {
                 let face = game
@@ -2051,7 +2058,7 @@ impl Observation {
         };
         let card = VisibleCard::new(game, id, zone, added_colors);
         player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
-        cards.push(Self::card_data(game, id, zone, card));
+        cards.push(Self::card_data(game, id, zone, card, false));
     }
 
     fn permanent_data<D: Detail>(
@@ -2377,7 +2384,13 @@ impl Observation {
         })
     }
 
-    fn card_data(game: &Game, id: ObjectId, zone: ZoneType, card: VisibleCard) -> CardData {
+    fn card_data(
+        game: &Game,
+        id: ObjectId,
+        zone: ZoneType,
+        card: VisibleCard,
+        drawn_this_turn: bool,
+    ) -> CardData {
         let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
         (characteristics.power, characteristics.toughness) = card.power_toughness;
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
@@ -2396,6 +2409,7 @@ impl Observation {
             from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
             put_into_graveyard_this_turn: card.arrival.is_some(),
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
+            drawn_this_turn,
             counters: card.counters,
             chosen_creature_type: card.chosen_creature_type,
             colors: Self::color_names(card.color_override),

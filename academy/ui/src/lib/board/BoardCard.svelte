@@ -178,6 +178,7 @@
   const enchantingLabel = $derived(enchanting ? `enchanting ${enchanting}` : '');
   const facts = $derived([
     ...badges.map(badgeReading),
+    !permanent && card?.drawn_this_turn ? 'drawn this turn' : '',
     dealt ? `dealt ${dealt} since your last move` : '',
     enchantingLabel,
     paid ? `committed to this cost: ${paid}` : '',

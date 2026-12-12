@@ -76,6 +76,7 @@ pub(crate) type ActionAliases = Option<Box<[(usize, ObjectId)]>>;
 struct ReferenceCensus<'a> {
     game: &'a Game,
     watch: &'a [ObjectId],
+    viewer: Option<PlayerId>,
     /// A missing storage-slot bit rules out every generation in that slot.
     /// Collisions are resolved against the full object identity.
     watched_slots: u64,
@@ -91,10 +92,15 @@ impl<'a> ReferenceCensus<'a> {
         let has_perm_watch = watch
             .iter()
             .any(|&obj| game.state.zones.zone_of(obj) == Some(ZoneType::Battlefield));
-        Self::run_with_perm_flag(game, watch, has_perm_watch)
+        Self::run_with_perm_flag(game, watch, has_perm_watch, None)
     }
 
-    fn run_with_perm_flag(game: &'a Game, watch: &'a [ObjectId], has_perm_watch: bool) -> Self {
+    fn run_with_perm_flag(
+        game: &'a Game,
+        watch: &'a [ObjectId],
+        has_perm_watch: bool,
+        viewer: Option<PlayerId>,
+    ) -> Self {
         let watched_slots = watch.iter().fold(0, |bits, id| bits | Self::slot_bit(*id));
         let mut by_object = Vec::new();
         if watch.len() > FOLD_INLINE {
@@ -110,6 +116,7 @@ impl<'a> ReferenceCensus<'a> {
         let mut census = Self {
             game,
             watch,
+            viewer,
             watched_slots,
             by_object,
             has_perm_watch,
@@ -568,7 +575,15 @@ impl<'a> ReferenceCensus<'a> {
         let reads = self.game.history_reads();
         if !drawn_this_turn.is_empty() && self.game.drawn_this_turn_matters() {
             for &object in drawn_this_turn {
-                self.mark_object(object);
+                // A revealed hand still keeps its draw history private.
+                if self.viewer.is_none_or(|viewer| {
+                    self.game.state.zones.zone_of(object) == Some(ZoneType::Hand)
+                        && self
+                            .game
+                            .shares_information(viewer, self.game.state[object].owner)
+                }) {
+                    self.mark_object(object);
+                }
             }
         }
         if reads.reads(HistoryReads::DAMAGE_PAIRS) {
@@ -3566,7 +3581,7 @@ impl Game {
             return (space, None);
         }
 
-        let Some(rep_of) = self.find_interchangeable_reps(candidates.len(), |i| {
+        let Some(rep_of) = self.find_interchangeable_reps(candidates.len(), None, |i| {
             let (key, _, obj) = candidates[i];
             Some((key, key.1.is_permanent(), obj))
         }) else {
@@ -3637,7 +3652,7 @@ impl Game {
         let buckets: Vec<_> = permanents
             .map(|permanent| permanent.and_then(|id| self.permanent_fingerprint(id)))
             .collect();
-        self.find_interchangeable_reps(buckets.len(), |i| {
+        self.find_interchangeable_reps(buckets.len(), None, |i| {
             buckets[i].map(|(fingerprint, obj)| (fingerprint, true, obj))
         })
     }
@@ -3665,7 +3680,7 @@ impl Game {
                 | Target::ExiledCard(_) => None,
             })
             .collect();
-        let Some(rep_of) = self.find_interchangeable_reps(keys.len(), |i| {
+        let Some(rep_of) = self.find_interchangeable_reps(keys.len(), None, |i| {
             keys[i].map(|(key, obj)| (key, key.is_permanent(), obj))
         }) else {
             return targets;
@@ -3685,6 +3700,7 @@ impl Game {
     pub(crate) fn interchangeable_object_reps(
         &self,
         objects: &[ObjectId],
+        viewer: PlayerId,
     ) -> Option<Representatives> {
         let keys: Vec<_> = objects
             .iter()
@@ -3697,7 +3713,7 @@ impl Game {
                 }
             })
             .collect();
-        self.find_interchangeable_reps(keys.len(), |i| keys[i])
+        self.find_interchangeable_reps(keys.len(), Some(viewer), |i| keys[i])
     }
 
     /// Shared three-stage equivalence pass: cheap key + record grouping,
@@ -3707,6 +3723,7 @@ impl Game {
     fn find_interchangeable_reps<K: Copy + Eq + std::hash::Hash>(
         &self,
         len: usize,
+        viewer: Option<PlayerId>,
         item: impl Fn(usize) -> Option<(K, bool, ObjectId)>,
     ) -> Option<Representatives> {
         // Candidate indices in ascending order, partitioned into runs that
@@ -3779,7 +3796,8 @@ impl Game {
             return None;
         }
 
-        let census = ReferenceCensus::run_with_perm_flag(self, &watch.objects, has_perm_dup);
+        let census =
+            ReferenceCensus::run_with_perm_flag(self, &watch.objects, has_perm_dup, viewer);
         if census.all_named() {
             return None;
         }

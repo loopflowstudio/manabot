@@ -31,6 +31,7 @@ export interface CardState {
   types: CardTypes;
   /** Face down in exile; only views of players who may look at it list it. */
   face_down?: boolean;
+  drawn_this_turn?: boolean;
   /** The permission to play this card from its current zone, when it has one. */
   cast_permission?: CastPermission;
   cast_permissions?: CastPermission[];

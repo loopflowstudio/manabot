@@ -330,6 +330,9 @@ pub struct LegacyCardView {
     /// Foretold and face down in exile; only its owner's views list it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
+    /// A recorded draw visible to this hand card's viewer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drawn_this_turn: bool,
     /// The permission to play this card from its current zone, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cast_permission: Option<LegacyCastPermissionView>,

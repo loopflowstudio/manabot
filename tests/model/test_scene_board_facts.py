@@ -13,6 +13,7 @@ import managym
 from managym._managym import _Scene, _scene as observe
 from managym.decision import Command, DecisionFrame
 from managym.experience_projection import decision_surface_view, definition_names
+from tests.fixtures.representation import sylvan_library_draw_root
 from tests.fixtures.scene_nodes import (
     TOKEN_KINDS,
     about,
@@ -464,3 +465,39 @@ def test_epiphany_distinguishes_a_token_from_its_printing_on_the_board() -> None
     assert original["is_token"] == 0 and token["is_token"] == 1
     assert original["summoning_sick"] == 0 and token["summoning_sick"] == 1
     assert token["is_copy"] == original["is_copy"] == 0
+
+
+@torch.no_grad()
+@BACKEND.runtime.scoped(1, "float32", "cpu")
+def test_scene_policy_reads_drawn_this_turn_in_both_card_layouts() -> None:
+    env = sylvan_library_draw_root()
+    hand = int(managym.ZoneEnum.HAND) + 1
+    drawn = word("field", "drawn_this_turn")
+    for card_frames in (False, True):
+        scene = observe(env, card_frames=card_frames)
+        cards = {
+            index: node
+            for index, node in enumerate(scene.nodes)
+            if node.definition is not None
+            and object_in(node, "card")
+            and columns(scene, index)["zone"] == hand
+        }
+        marked = {index for index, node in cards.items() if [drawn] in node.programs}
+        assert sum(cards[index].count for index in marked) == 3
+        assert (
+            sum(node.count for index, node in cards.items() if index not in marked) == 1
+        )
+
+        policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
+        rows = SceneRows.from_scene(
+            scene, policy.observation_space.settings.max_actions
+        )
+        prepared = on_device(policy.prepare(rows), "cpu")
+        graph, table = prepared.graph, prepared.programs
+        first_words = table.words[
+            table.pool_tokens[table.pool_offsets[graph.node_text]]
+        ]
+        token = policy.vocabulary.catalog.words[drawn]
+        assert set(graph.text_node[first_words == token].tolist()) == marked
+        logits, value = policy.forward_distribution(prepared)
+        assert logits[prepared.legal].isfinite().all() and value.isfinite().all()

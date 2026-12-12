@@ -1741,6 +1741,16 @@ impl PyCard {
     fn set_discarded_this_turn(&mut self, value: bool) {
         self.data.discarded_this_turn = value;
     }
+
+    #[getter]
+    fn drawn_this_turn(&self) -> bool {
+        self.data.drawn_this_turn
+    }
+
+    #[setter]
+    fn set_drawn_this_turn(&mut self, value: bool) {
+        self.data.drawn_this_turn = value;
+    }
     /// The creature type an emblem was created with.
     #[getter]
     fn chosen_creature_type(&self) -> Option<String> {

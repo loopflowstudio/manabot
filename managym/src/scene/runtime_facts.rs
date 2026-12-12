@@ -52,19 +52,6 @@ pub(super) fn graveyard_card_programs(
     flag(programs, discarded, TextTerm::DiscardedThisTurn);
 }
 
-pub(super) fn drawn_card_programs(
-    turn: &TurnState,
-    object: ObjectId,
-    reads: HistoryReads,
-    programs: &mut Vec<Program>,
-) {
-    flag(
-        programs,
-        reads.reads(HistoryReads::DRAWN) && turn.drawn_this_turn.contains(&object),
-        TextTerm::DrawnThisTurn,
-    );
-}
-
 pub(super) fn source_power_program(
     evaluate: impl FnOnce(&EffectValue) -> i32,
 ) -> Result<Program, SceneReadError> {

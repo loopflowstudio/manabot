@@ -53,6 +53,7 @@
   {/if}
   {#if text}<p class="text" data-testid="card-rules-text"><ManaText text={text} size={14} /></p>{/if}
   {#if printedLoyalty != null}<p class="state">Starting loyalty {printedLoyalty}</p>{/if}
+  {#if !permanent && card?.drawn_this_turn}<p class="state">Drawn this turn</p>{/if}
   {#if !permanent}{#each counterTerms(card?.counters) as term (term)}<p class="state">{term}</p>{/each}{/if}
   {#if card?.colors?.length}<p class="state">Colors: {card.colors.join(', ')}</p>{/if}
   {#each castTerms as term}<p class="state">{term}</p>{/each}
