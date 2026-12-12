@@ -156,3 +156,24 @@ fn fury_of_the_horde_cannot_pitch_with_fewer_than_two_other_red_cards() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!castable(&mut s, fury));
 }
+
+/// Pitching two red cards changes the cost, not the timing: a sorcery stays
+/// uncastable during combat (CR 118.9c, 117.1a).
+#[test]
+fn fury_of_the_horde_alternative_cost_keeps_sorcery_timing() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, move_to_hand};
+    use crate::support::play::{attack_with_group, castable, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = combat_priority_setup(&["Fury of the Horde", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    move_to_hand(&mut s, "Hill Giant");
+    move_to_hand(&mut s, "Hill Giant");
+    assert!(castable(&mut s, fury), "main phase with two red cards");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert!(!castable(&mut s, fury), "combat");
+}
