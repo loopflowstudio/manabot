@@ -636,3 +636,6 @@ Remaining: #4 (landwalk: observation_encoder.rs:1570 emits detail "<X>walk" as u
 - Scryfall fixtures refreshed (committed). Primal Vigor: 3/4 rulings witnessed (c13.rs + c13.jsonl). Left: 9d3a994697f7 (tapped-and-attacking tokens doubled; needs Vigor + a tapped-and-attacking token source, see tdm.rs:9390 Elspeth test as template).
 - Still missing (28): aer Mechanized Production x11, arb x4, csp x5, lci x2 (841b633cfe33 independent targets, d485ecd70243 3x), m21 x3, m3c x2, sld wolverine zero-ruling (`sld.none.txt`). Build is slow (~3.5 min cold for `-p managym-cards --test a_c`); run in background and wait with a bash until-loop. Existing reusable tests: csp fury_of_the_horde_* , arb fight_to_the_death_*, m21 fiery_emancipation_*, lci roaming_throne_*, m3c cr_122_1_final_act_*.
 - #7 untouched (collation test, rebuild .so, Python probes).
+
+## Pass 70
+Closed 10 rulings + sld zero-ruling card (18 missing left): arb Fight to the Death (4, new test), csp Fury (4, new timing test), lci d485, aer c642. Remaining 18: c13 9d3a994697f7; aer Mechanized Production x10 (0aa8,0ec0,399e,5d02,8513,9a1f,ae15,bc2a,c725,c757); lci 841b633cfe33; m21 Fiery Emancipation x3; m3c Final Act x2 (d4b5 order, ddb5 counter kinds); csp e81aaae2df9d. Then census/judge_qa/conformance, then #7.
