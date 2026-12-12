@@ -28,6 +28,8 @@ mod atq;
 mod avr;
 #[path = "cards/bfz.rs"]
 mod bfz;
+#[path = "cards/big.rs"]
+mod big;
 #[path = "cards/blb.rs"]
 mod blb;
 #[path = "cards/bng.rs"]

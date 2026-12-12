@@ -1,0 +1,33 @@
+[
+  {
+    "key": "big.simulacrum_synthesizer",
+    "scryfall_id": "aaa05ad1-5cda-4edd-b6bf-562ae3e5011a",
+    "name": "Simulacrum Synthesizer",
+    "mana_cost": "{2}{U}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact", "min_mana_value": 3},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.construct_artifact_count", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this artifact enters, scry 2.\nWhenever another artifact you control with mana value 3 or greater enters, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\""
+  }
+]
