@@ -1,11 +1,11 @@
 //! Tests for cards filed in `src/c15.rs`, in card order.
 
 use crate::support::{
-    game::{five_color_setup, pin_top},
+    game::{five_color_setup, pin_top, until_end_of_turn},
     inspect::tapped,
     play::{cast, choose_mode, settle},
 };
-use managym::state::{game_object::PlayerId, zone::ZoneType};
+use managym::state::{effect::Modification, game_object::PlayerId, zone::ZoneType};
 
 /// Dread Summons has each player mill X cards as one move, and its caster
 /// creates a tapped Zombie for each creature card among them, whoever's
@@ -134,4 +134,18 @@ fn pathbreaker_ibex_pumps_creatures_by_the_greatest_power_and_grants_trample() {
     assert_eq!(s.game().characteristics(ibex).power, 6, "3 + X(3)");
     assert_eq!(s.game().characteristics(ogre).power, 5, "2 + X(3)");
     assert!(keywords(&s, ogre).has(Keyword::Trample));
+}
+
+/// Pathbreaker Ibex: a negative greatest power adds nothing (CR 107.1b).
+#[test]
+fn pathbreaker_ibex_with_negative_greatest_power_adds_nothing() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&["Pathbreaker Ibex"]);
+    let ibex = s.force_permanent_on_battlefield(0, "Pathbreaker Ibex");
+    clear_summoning_sickness(&mut s, ibex);
+    until_end_of_turn(&mut s, ibex, Modification::pump(-5, 0));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ibex);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ibex).power, -2, "3 - 5, no bonus");
 }
