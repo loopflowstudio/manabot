@@ -1548,12 +1548,6 @@ pub(crate) enum DecisionBranch {
 }
 
 impl Decision {
-    pub(crate) fn is_optional_effect(&self) -> bool {
-        matches!(self, Self::ChooseOption { options, .. }
-            if matches!(options.as_slice(), [take, decline]
-                if !take.is_empty() && decline.is_empty()))
-    }
-
     /// Work moved out of the resolution queue while this decision is pending.
     /// Saved decisions in a mana caller chain list their own instructions.
     pub(crate) fn instructions(&self) -> impl Iterator<Item = (DecisionBranch, &[Effect])> {

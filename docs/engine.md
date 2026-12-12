@@ -1856,8 +1856,6 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   ```jsonc
   // Crawling Infestation's upkeep trigger: "You may mill two cards."
-  // Suspends on stage "optional_effect" when your library has 2+ cards;
-  // skips the choice and notes PresentationKind::MillSkipped otherwise (CR 701.17b).
   {
     "effect": "May",
     "effects": [{"effect": "MillCards", "count": 2}]
@@ -1873,22 +1871,15 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   }
   ```
 
-  At resolution, both `Effect::May` and `Effect::ChooseOne` drop any option the
-  chooser cannot legally choose — in particular, an option starting with
-  `Effect::MillCards` when any selected player has fewer cards in their library
-  than the mill count (CR 701.17b), noting `PresentationKind::MillSkipped` on
-  the presentation track when the sink is enabled — before suspending on
-  `Decision::ChooseOption` (`AskTerm::ChooseOne` in Scene, while keeping the
-  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`). Binary
-  take-or-decline `[non_empty, []]` choices emit stage `"optional_effect"`
-  (rendered in Academy as `Take the optional effect, or decline (<source>)`),
-  and multi-branch choices emit `"resolution_mode"`. If no remaining option has
-  any effect (an empty list or only empty decline branches), no decision is
-  offered and resolution continues. An optional mill therefore needs no
-  library-size `If` guard. In rendered ability text, `Effect::May` phrases as
-  `"You may ..."` (`"You may: ..."` for non-imperative inner effects), singular
-  `Effect::MillCards` renders `"Mill a card"` / `"{player} mills a card"`, and
-  a `+1` `ModifyMill` replacement renders `"Mill 1 additional card"`.
+  Both effects suspend on `Decision::ChooseOption` (Scene ask
+  `AskTerm::ChooseOne`, wire action `Action::ChooseMode` in
+  `ActionSpaceKind::Modal`). A nonempty branch followed by an empty decline
+  branch gets stage `optional_effect`. Other choices get `resolution_mode`.
+
+  If a branch starts with `MillCards` and any selected player's library is
+  too short, resolution drops that branch and records `MillSkipped` in
+  presentation history (CR 701.17b). If only empty branches remain or all
+  branches were dropped, resolution continues without asking.
 
   In learning tokens, every `Program` field (spell `spell_effects` as well as
   triggered, delayed, and reflexive `program`) serializes under the `effects`
