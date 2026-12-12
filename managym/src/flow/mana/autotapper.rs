@@ -52,6 +52,7 @@
 //!   `Mana::can_pay`, `is_surplus` without a tail, or pooled-unit spending
 //!   state.
 
+use crate::state::card::ActivatedAbilityDefinition;
 use std::collections::HashSet;
 
 use super::{
@@ -84,19 +85,17 @@ impl PaymentProbe {
     }
 }
 
-/// How reluctantly a fixed source is tapped, the least reluctant first
-/// (`Game::source_reluctance`). No fixed source carries a drawback: a fixed
-/// output is mana only, and abilities with life, damage, sacrifice or other
-/// instructions are activated, never tapped by the automatic payer.
+/// How reluctantly a mana source is tapped, the least reluctant first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Reluctance {
-    /// A basic land with no activated ability that is not a creature.
+    /// A noncreature basic land with at most one way to tap for mana
+    /// and no other battlefield options.
     #[default]
     BasicLand,
-    /// Another land with no activated ability that is not a creature.
+    /// A noncreature nonbasic land with at most one way to tap for mana
+    /// and no other battlefield options.
     Land,
-    /// A noncreature land with an activated ability, which tapping it for
-    /// mana can give up.
+    /// A noncreature land with multiple mana taps or another kind of battlefield activation.
     UtilityLand,
     /// A permanent that is neither a land nor a creature.
     Permanent,
@@ -106,6 +105,27 @@ pub(crate) enum Reluctance {
 
 impl Reluctance {
     const TIERS: usize = 5;
+
+    /// Rank a noncreature land by its battlefield options. Its fixed
+    /// output, if present, counts as one way to tap for mana.
+    pub(crate) fn for_land<'a>(
+        is_basic: bool,
+        has_fixed_output: bool,
+        battlefield_activations: impl IntoIterator<Item = &'a ActivatedAbilityDefinition>,
+    ) -> Self {
+        let mut has_mana_tap = has_fixed_output;
+        for ability in battlefield_activations {
+            if has_mana_tap || ability.plain_mana_tap().is_none() {
+                return Self::UtilityLand;
+            }
+            has_mana_tap = true;
+        }
+        if is_basic {
+            Self::BasicLand
+        } else {
+            Self::Land
+        }
+    }
 }
 
 /// A source's place in the kind preference: its reluctance, then whether its

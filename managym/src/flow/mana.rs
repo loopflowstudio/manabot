@@ -8267,12 +8267,8 @@ impl Game {
     }
 
     /// How reluctantly the smart payer taps each of `model`'s sources, read
-    /// from the layered view: a creature (a land that is currently one
-    /// included), then any other nonland permanent, then a land with an
-    /// activated ability on the battlefield, mana abilities with a choice or
-    /// a cost among them, then a land without the basic supertype, then a
-    /// basic land. Static and triggered abilities do not count: tapping the
-    /// land for mana gives none of them up.
+    /// from the layered view. A land with just a plain mana tap, such as
+    /// intrinsic mana from a land type, keeps its basic or nonbasic tier.
     fn source_reluctance(&self, model: &PaymentModel) -> Vec<autotapper::Reluctance> {
         use autotapper::Reluctance;
         self.with_layer_board(|board| {
@@ -8281,26 +8277,23 @@ impl Game {
                 .iter()
                 .filter_map(|source| {
                     let view = board.get(source.permanent)?;
-                    let basic = || {
-                        self.state[source.object]
-                            .supertypes
-                            .iter()
-                            .any(|supertype| supertype.eq_ignore_ascii_case("basic"))
-                    };
                     Some(if view.is_creature() {
                         Reluctance::Creature
                     } else if !view.is_land() {
                         Reluctance::Permanent
-                    } else if view
-                        .activated_abilities
-                        .iter()
-                        .any(|ability| ability.zone == ActivationZone::Battlefield)
-                    {
-                        Reluctance::UtilityLand
-                    } else if basic() {
-                        Reluctance::BasicLand
                     } else {
-                        Reluctance::Land
+                        let is_basic = self.state[source.object]
+                            .supertypes
+                            .iter()
+                            .any(|supertype| supertype.eq_ignore_ascii_case("basic"));
+                        Reluctance::for_land(
+                            is_basic,
+                            !view.mana_abilities.is_empty(),
+                            view.activated_abilities
+                                .iter()
+                                .filter(|ability| ability.zone == ActivationZone::Battlefield)
+                                .map(|ability| &ability.ability),
+                        )
                     })
                 })
                 .collect()
