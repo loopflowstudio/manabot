@@ -912,6 +912,7 @@ def _shard_eval(
         environment=(
             Variable(name="MANABOT_EVAL_DEVICE", value="cuda"),
             Variable(name="MANABOT_TORCH_COMPILE", value="0"),
+            Variable(name="MANABOT_EVAL_SHARD", value=name),
             Variable(name="OMP_NUM_THREADS", value="1"),
             Variable(name="MKL_NUM_THREADS", value="1"),
         ),
@@ -920,7 +921,7 @@ def _shard_eval(
         max_hours=COLAB_LEASE_HOURS,
         max_usd=EVAL_SHARD_USD,
         max_attempts=4,
-        resources=Resources(vram_gb=6, ram_gb=12, vcpus=4),
+        resources=Resources(vram_gb=5, ram_gb=10, vcpus=2),
     )
 
 
@@ -976,46 +977,63 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 arm: CheckpointPlayer(name=arm, checkpoint=refs[arm]) for arm in ARMS
             }
             deals = ENDPOINT_DEALS if hour == ACTIVE_HOURS else CURVE_DEALS
-            pairs: list[tuple[CheckpointPlayer, CheckpointPlayer | Code]] = [
+            native_pairs: list[tuple[CheckpointPlayer, CheckpointPlayer | Code]] = [
                 (players[arm], native) for arm in ARMS
             ]
-            if hour in H2H_HOURS:
-                pairs.extend(
-                    (
-                        (players["exit-hybrid"], players["pure-rl"]),
-                        (players["exit-pure"], players["pure-rl"]),
-                        (players["exit-hybrid"], players["exit-pure"]),
-                    )
-                )
-            seats = []
-            for first, second in pairs:
-                label = f"{first.name}-vs-{second.name}"
-                seats.extend(
-                    Seating(
-                        name=f"{label}-deal-{i}",
-                        players=(first, second),
-                        config=tla_trophy_deals.held_out_deal(i, "bf16"),
-                        games=1,
-                        tags=(
-                            f"{hour}h-{label}",
-                            f"s{seed}-{hour}h-{label}",
-                            "endpoint-h2h"
-                            if hour == ACTIVE_HOURS and second != native
-                            else f"{hour}h-native"
-                            if second == native
-                            else f"{hour}h-h2h",
-                        ),
-                    )
-                    for i in deals
-                )
-            jobs.append(
-                _shard_eval(
-                    f"small-exit-{hour}h-s{seed}-agents-v1",
-                    seats,
-                    pools=pools,
-                    environment=environment,
-                )
+            h2h_pairs: list[tuple[CheckpointPlayer, CheckpointPlayer | Code]] = (
+                [
+                    (players["exit-hybrid"], players["pure-rl"]),
+                    (players["exit-pure"], players["pure-rl"]),
+                    (players["exit-hybrid"], players["exit-pure"]),
+                ]
+                if hour in H2H_HOURS
+                else []
             )
+            shard_groups: list[
+                tuple[str, list[tuple[CheckpointPlayer, CheckpointPlayer | Code]]]
+            ] = (
+                [
+                    (f"small-exit-{hour}h-native-s{seed}-agents-v1", native_pairs),
+                    (f"small-exit-{hour}h-h2h-s{seed}-agents-v1", h2h_pairs),
+                ]
+                if hour == ACTIVE_HOURS
+                else [
+                    (
+                        f"small-exit-{hour}h-s{seed}-agents-v1",
+                        [*native_pairs, *h2h_pairs],
+                    )
+                ]
+            )
+            for shard_name, pairs in shard_groups:
+                seats = []
+                for first, second in pairs:
+                    label = f"{first.name}-vs-{second.name}"
+                    seats.extend(
+                        Seating(
+                            name=f"{label}-deal-{i}",
+                            players=(first, second),
+                            config=tla_trophy_deals.held_out_deal(i, "bf16"),
+                            games=1,
+                            tags=(
+                                f"{hour}h-{label}",
+                                f"s{seed}-{hour}h-{label}",
+                                "endpoint-h2h"
+                                if hour == ACTIVE_HOURS and second != native
+                                else f"{hour}h-native"
+                                if second == native
+                                else f"{hour}h-h2h",
+                            ),
+                        )
+                        for i in deals
+                    )
+                jobs.append(
+                    _shard_eval(
+                        shard_name,
+                        seats,
+                        pools=pools,
+                        environment=environment,
+                    )
+                )
     return jobs
 
 
