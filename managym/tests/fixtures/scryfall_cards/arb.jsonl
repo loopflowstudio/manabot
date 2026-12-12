@@ -1,1 +1,2 @@
 {"id":"eb651c3a-cb27-4b73-8eb6-b87d65211097","set":"arb","layout":"normal","name":"Maelstrom Pulse","type_line":"Sorcery","mana_cost":"{1}{B}{G}","colors":["B","G"],"oracle_text":"Destroy target nonland permanent and all other permanents with the same name as that permanent.","keywords":[]}
+{"id":"5552ca9b-0245-4f91-9646-a5b5443863a2","set":"arb","layout":"normal","name":"Fight to the Death","type_line":"Instant","mana_cost":"{R}{W}","colors":["R","W"],"oracle_text":"Destroy all blocking creatures and all blocked creatures.","keywords":[]}
