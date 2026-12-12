@@ -247,3 +247,31 @@ fn storm_grant_is_not_consumed_by_a_creature_spell() {
     // The bolt and one copy for the Hill Giant.
     s.assert_life(1, 14);
 }
+
+/// CR 702.40a: storm counts spells cast by any player; an opponent's spell
+/// cast in response earlier this turn adds a copy.
+#[test]
+fn storm_grant_counts_an_opponents_spell() {
+    use crate::support::{game::force_new_card_in_hand, play::target_opponent as _t};
+    let mut s = five_color_setup(&["Lightning Bolt", "Mountain"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    cast(&mut s, "Lightning Bolt");
+    _t(&mut s);
+    // Opponent responds with their own spell before the grant.
+    s.pass_priority();
+    s.force_permanent_on_battlefield(1, "Mountain");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    crate::support::play::cast_card(&mut s, theirs);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 17);
+    s.assert_life(1, 17);
+    storm_grant(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    _t(&mut s);
+    settle(&mut s);
+    // The bolt plus a copy per earlier spell, one of them the opponent's.
+    s.assert_life(1, 8);
+}
