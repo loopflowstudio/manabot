@@ -546,3 +546,4 @@ Dauthi rulings reclass (e) done: 6379153006f0/c5b4f2c62227 now `tested` (mh2.rs 
 ### Pass 27
 - No new tests. Finding: the shared test support has no cast-as-player-1 helper, and the Storm "opponent's spell counts" witness needs one. `cast_as(` appears in soi.rs, m10.rs and msh.rs, so grep those for a pattern to reuse. Do this first next pass.
 - Remaining in (f), unchanged from Pass 26: Storm stacking grants, opponent spell count, countered storm spell; Captain America "...Catch"; Ephemerate+Dauthi/cast-from-exile (mh1.rs); Dauthi #13089/test_FromStack (mh2.rs); Concerted Effort cleanup (rav.rs). Then spell_keywords at play.rs:3743/decision.rs:2692, slices 4-8.
+- Pass 28: Storm opponent-spell witness added (sld.rs, committed); P1 casts via pass_priority + force_new_card_in_hand(s,1,..) + cast_card. Remaining (f): stacking grants, countered storm spell, Captain America Catch, Ephemerate+Dauthi, Dauthi 13089/test_FromStack, Concerted Effort.
