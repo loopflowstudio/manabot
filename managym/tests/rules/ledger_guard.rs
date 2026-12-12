@@ -103,8 +103,13 @@ pub(super) fn registered_modules() -> HashMap<String, TestModule> {
             if module.content.is_some() || !unconditional(&module.attrs) {
                 continue;
             }
-            let name = module.ident;
-            let file = format!("{name}.rs");
+            let name = module.ident.to_string();
+            // Rust modules cannot start with a digit: set `5dn` mounts as `_5dn`.
+            let stem = match name.strip_prefix('_') {
+                Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) => rest,
+                _ => name.as_str(),
+            };
+            let file = format!("{stem}.rs");
             let path = module
                 .attrs
                 .iter()
@@ -117,7 +122,7 @@ pub(super) fn registered_modules() -> HashMap<String, TestModule> {
                 _ => continue,
             };
             modules.insert(
-                format!("{suite}::{name}"),
+                format!("{suite}::{stem}"),
                 TestModule {
                     path: root.with_file_name(relative),
                     source: OnceCell::new(),

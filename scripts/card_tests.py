@@ -171,6 +171,9 @@ def behavior_mounts(source: Path) -> dict[str, Path]:
                 '#[path = "..."] mod <module>; mounts and support imports'
             )
         if module := item["module"]:
+            # Rust modules cannot start with a digit: set `5dn` mounts as `_5dn`.
+            if module[:1] == "_" and module[1:2].isdigit():
+                module = module[1:]
             if module in mounts:
                 raise ValueError(f"{source} mounts {module} twice")
             mounts[module] = (source.parent / item["path"]).resolve()
