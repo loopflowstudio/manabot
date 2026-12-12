@@ -1695,7 +1695,8 @@ fn lord_of_atlantis_gives_other_merfolk_islandwalk_against_an_island_controller(
     use crate::support::cards::blocks_against;
 
     let setup = |land: &str| {
-        let mut s = five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre", land]);
+        let mut s =
+            five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre", land]);
         let lord = s.force_permanent_on_battlefield(0, "Lord of Atlantis");
         let merfolk = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -1723,14 +1724,24 @@ fn lord_of_atlantis_gives_other_merfolk_islandwalk_against_an_island_controller(
 fn lord_of_atlantis_pumps_the_opponents_merfolk_and_islandwalk_sees_nonbasic_islands() {
     use crate::support::cards::blocks_against;
 
-    let mut s = five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre", "Breeding Pool"]);
+    let mut s = five_color_setup(&[
+        "Lord of Atlantis",
+        "Mindspring Merfolk",
+        "Gray Ogre",
+        "Breeding Pool",
+    ]);
     s.force_permanent_on_battlefield(0, "Lord of Atlantis");
     let theirs = s.force_permanent_on_battlefield(1, "Mindspring Merfolk");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
 
-    let mut s = five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre", "Breeding Pool"]);
+    let mut s = five_color_setup(&[
+        "Lord of Atlantis",
+        "Mindspring Merfolk",
+        "Gray Ogre",
+        "Breeding Pool",
+    ]);
     s.force_permanent_on_battlefield(0, "Lord of Atlantis");
     let merfolk = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
     s.force_permanent_on_battlefield(1, "Breeding Pool");

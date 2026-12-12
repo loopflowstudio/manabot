@@ -562,7 +562,10 @@ fn prismatic_ending_exiles_a_permanent_up_to_the_colors_spent() {
 fn legal_blocks(
     s: &mut crate::support::game::Scenario,
     attacker: managym::state::game_object::PermanentId,
-) -> Vec<(managym::state::game_object::PermanentId, Vec<managym::state::game_object::PermanentId>)> {
+) -> Vec<(
+    managym::state::game_object::PermanentId,
+    Vec<managym::state::game_object::PermanentId>,
+)> {
     let mut blocks = crate::support::cards::blocks_against(s, attacker);
     blocks.retain(|(_, offered)| !offered.is_empty());
     blocks
@@ -603,10 +606,18 @@ fn cr_509_1b_shadow_and_flying_need_a_blocker_with_both() {
 
     let mut s = five_color_setup(&["Dauthi Voidwalker"]);
     let attacker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
-    until_end_of_turn(&mut s, attacker, Modification::AddKeywords(Keywords::of(&[Keyword::Flying])));
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+    );
     let shadow = s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
     assert!(legal_blocks(&mut s.clone(), attacker).is_empty());
-    until_end_of_turn(&mut s, shadow, Modification::AddKeywords(Keywords::of(&[Keyword::Reach])));
+    until_end_of_turn(
+        &mut s,
+        shadow,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
+    );
     assert_eq!(legal_blocks(&mut s, attacker), [(shadow, vec![attacker])]);
 }
 
@@ -621,7 +632,11 @@ fn cr_702_36b_fear_is_blocked_only_by_black_or_artifact_creatures() {
 
     let mut s = five_color_setup(&["Gray Ogre", "Vile Entomber", "Bear Cub"]);
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    until_end_of_turn(&mut s, attacker, Modification::AddKeywords(Keywords::of(&[Keyword::Fear])));
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Fear])),
+    );
     s.force_permanent_on_battlefield(1, "Bear Cub");
     assert!(legal_blocks(&mut s.clone(), attacker).is_empty());
     let black = s.force_permanent_on_battlefield(1, "Vile Entomber");
@@ -638,26 +653,48 @@ fn dauthi_voidwalker_exiles_opponent_cards_with_void_counters_and_plays_one_free
     };
     use managym::state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType};
 
-    let mut s = five_color_setup(&["Dauthi Voidwalker", "Gray Ogre", "Bear Cub", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Dauthi Voidwalker",
+        "Gray Ogre",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
     s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
     let mine = s.force_permanent_on_battlefield(0, "Bear Cub");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
     bolt(&mut s, mine);
     settle(&mut s);
     assert_eq!(
-        s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(0)).len(),
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .len(),
         2,
         "own card (and the Bolt) go to the graveyard"
     );
     s.set_player_mana_pool(0, "R");
     bolt(&mut s, theirs);
     settle(&mut s);
-    let exile = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).to_vec();
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
     let [exiled] = exile[..] else {
         panic!("expected the Ogre in exile, got {exile:?}");
     };
-    assert_eq!(s.game().state.object_counters[&exiled].get(CounterKind::Void), 1);
-    assert!(s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(1)).is_empty());
+    assert_eq!(
+        s.game().state.object_counters[&exiled].get(CounterKind::Void),
+        1
+    );
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(1))
+        .is_empty());
 
     // A second Voidwalker plays the card; the marker lives on the card.
     let walker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
@@ -684,7 +721,12 @@ fn dauthi_voidwalker_leaves_dying_tokens_to_cease_in_the_graveyard() {
     bolt(&mut s, bear);
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Bear Token").is_empty());
-    assert!(s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).is_empty());
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .is_empty());
 }
 
 /// Ruling 2021-06-18: a card discarded by an opponent is exiled with a void
@@ -710,12 +752,25 @@ fn dauthi_voidwalker_exiles_cards_an_opponent_discards() {
     }
     spend_colorless(&mut s);
     settle(&mut s);
-    let exile = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).to_vec();
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
     assert_eq!(exile.len(), 1);
-    assert_eq!(s.game().state.object_counters[&exile[0]].get(CounterKind::Void), 1);
+    assert_eq!(
+        s.game().state.object_counters[&exile[0]].get(CounterKind::Void),
+        1
+    );
     // The exiled card was still discarded (CR 701.9c), so discard triggers see it.
     assert_eq!(s.game().state.turn.history[1].cards_discarded, 1);
-    assert!(s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(1)).is_empty());
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(1))
+        .is_empty());
 }
 
 /// Rulings 2021-06-18: playing an exiled card still follows normal timing
@@ -724,12 +779,19 @@ fn dauthi_voidwalker_exiles_cards_an_opponent_discards() {
 fn dauthi_voidwalker_play_permission_keeps_timing_and_additional_costs() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
-        play::{activate, castable, cast, choose_mode, settle, spend_colorless, target_opponent},
+        play::{activate, cast, castable, choose_mode, settle, spend_colorless, target_opponent},
     };
     use managym::agent::action::ActionSpaceKind;
     use managym::state::{game_object::PlayerId, zone::ZoneType};
 
-    let mut s = five_color_setup(&["Dauthi Voidwalker", "Mind Twist", "Thrill of Possibility", "Gray Ogre", "Lightning Bolt", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Dauthi Voidwalker",
+        "Mind Twist",
+        "Thrill of Possibility",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ]);
     let walker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
     clear_summoning_sickness(&mut s, walker);
     force_new_card_in_hand(&mut s, 1, "Thrill of Possibility");
@@ -740,7 +802,12 @@ fn dauthi_voidwalker_play_permission_keeps_timing_and_additional_costs() {
     }
     spend_colorless(&mut s);
     settle(&mut s);
-    let exile = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).to_vec();
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
     let [thrill] = exile[..] else {
         panic!("expected Thrill in exile, got {exile:?}");
     };
@@ -771,7 +838,12 @@ fn dauthi_voidwalker_play_permission_keeps_sorcery_timing() {
     s.set_player_mana_pool(0, "R");
     bolt(&mut s, their_ogre);
     settle(&mut s);
-    let exile = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).to_vec();
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
     let [ogre] = exile[..] else {
         panic!("expected the Ogre in exile, got {exile:?}");
     };
@@ -781,5 +853,8 @@ fn dauthi_voidwalker_play_permission_keeps_sorcery_timing() {
     let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.set_player_mana_pool(0, "R");
     bolt(&mut s, other);
-    assert!(!castable(&mut s, ogre), "a spell on the stack blocks sorcery-speed casting");
+    assert!(
+        !castable(&mut s, ogre),
+        "a spell on the stack blocks sorcery-speed casting"
+    );
 }

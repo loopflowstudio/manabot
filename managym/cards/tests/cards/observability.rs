@@ -4002,17 +4002,17 @@ fn copy_exception_statics(
 }
 
 /// The statics a card's continuous statics grant (Lord of Atlantis's islandwalk).
-fn continuously_granted_statics(
-    ability: &StaticAbility,
-) -> impl Iterator<Item = &StaticAbility> {
+fn continuously_granted_statics(ability: &StaticAbility) -> impl Iterator<Item = &StaticAbility> {
     let modifications = match ability {
         StaticAbility::Continuous(continuous) => &continuous.modifications[..],
         _ => &[],
     };
-    modifications.iter().filter_map(|modification| match modification {
-        Modification::GrantStatic(granted) => Some(&**granted),
-        _ => None,
-    })
+    modifications
+        .iter()
+        .filter_map(|modification| match modification {
+            Modification::GrantStatic(granted) => Some(&**granted),
+            _ => None,
+        })
 }
 
 /// Every variant is witnessed by a real card that prints it, and that card's

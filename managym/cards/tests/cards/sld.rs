@@ -154,6 +154,45 @@ fn captain_america_cannot_throw_an_attached_aura() {
         .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain)));
 }
 
+/// "... Catch" at the beginning of combat on your turn attaches an Equipment
+/// you control to Captain America without paying its equip cost, taking it off
+/// another creature; "up to one" may choose nothing and leave it where it was.
+#[test]
+fn captain_america_catch_attaches_equipment_for_free_or_declines() {
+    use managym::flow::turn::StepKind;
+    for decline in [false, true] {
+        let mut s = five_color_setup(&[
+            "Captain America, First Avenger",
+            "Hill Giant",
+            "Buster Sword",
+        ]);
+        let captain = s.force_permanent_on_battlefield(0, "Captain America, First Avenger");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+        let giant_card = card_of(&s, giant);
+        s.game_mut().state.permanents[sword]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(giant_card));
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        if decline {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            assert!(s.choose_target(Target::Permanent(sword)));
+        }
+        settle(&mut s);
+        let host = s.game().state.permanents[sword]
+            .as_ref()
+            .unwrap()
+            .attached_to;
+        let expected = if decline { giant } else { captain };
+        assert_eq!(
+            host,
+            Some(AttachmentTarget::Permanent(card_of(&s, expected)))
+        );
+    }
+}
+
 fn storm_grant(s: &mut Scenario) {
     use crate::support::game::player_effect;
     use managym::state::{

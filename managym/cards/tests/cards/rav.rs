@@ -773,6 +773,7 @@ fn concerted_effort_shares_listed_abilities_individually_at_both_upkeeps() {
         inspect::{card_of, keywords},
         play::resolve_everything,
     };
+    use managym::state::card::SourceQuality;
     use managym::{
         flow::turn::StepKind,
         state::{
@@ -780,9 +781,14 @@ fn concerted_effort_shares_listed_abilities_individually_at_both_upkeeps() {
             predicate::CardPredicate,
         },
     };
-    use managym::state::card::SourceQuality;
 
-    let mut s = five_color_setup(&["Concerted Effort", "Serra Angel", "Gray Ogre", "Dauthi Voidwalker", "Bear Cub"]);
+    let mut s = five_color_setup(&[
+        "Concerted Effort",
+        "Serra Angel",
+        "Gray Ogre",
+        "Dauthi Voidwalker",
+        "Bear Cub",
+    ]);
     let effort = s.force_permanent_on_battlefield(0, "Concerted Effort");
     let a = s.force_permanent_on_battlefield(0, "Serra Angel");
     let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -792,7 +798,11 @@ fn concerted_effort_shares_listed_abilities_individually_at_both_upkeeps() {
         let object = card_of(s, id);
         s.game_mut().state[object].statics.extend(statics);
     };
-    grant(&mut s, a, vec![StaticAbility::Protection(SourceQuality::Color(Color::Red))]);
+    grant(
+        &mut s,
+        a,
+        vec![StaticAbility::Protection(SourceQuality::Color(Color::Red))],
+    );
     grant(
         &mut s,
         b,
@@ -808,13 +818,27 @@ fn concerted_effort_shares_listed_abilities_individually_at_both_upkeeps() {
     for id in [a, b, c] {
         let view = view(&s, id);
         assert!(view.keywords.has(Keyword::Flying) && view.keywords.has(Keyword::Vigilance));
-        assert!(view.static_abilities.contains(&StaticAbility::Protection(SourceQuality::Color(Color::Red))));
-        assert!(view.static_abilities.contains(&StaticAbility::Protection(SourceQuality::Color(Color::Green))));
-        assert!(view.static_abilities.contains(&StaticAbility::Landwalk(CardPredicate::subtype("Island"))));
+        assert!(view
+            .static_abilities
+            .contains(&StaticAbility::Protection(SourceQuality::Color(Color::Red))));
+        assert!(view
+            .static_abilities
+            .contains(&StaticAbility::Protection(SourceQuality::Color(
+                Color::Green
+            ))));
+        assert!(view
+            .static_abilities
+            .contains(&StaticAbility::Landwalk(CardPredicate::subtype("Island"))));
     }
     assert!(keywords(&s, c).has(Keyword::Shadow), "its own shadow stays");
-    assert!(!keywords(&s, a).has(Keyword::Shadow), "shadow is not on the list");
-    assert!(!keywords(&s, theirs).has(Keyword::Flying), "only its controller's creatures");
+    assert!(
+        !keywords(&s, a).has(Keyword::Shadow),
+        "shadow is not on the list"
+    );
+    assert!(
+        !keywords(&s, theirs).has(Keyword::Flying),
+        "only its controller's creatures"
+    );
 
     // Ruling 2: the grants outlast the enchantment; CR 611.2c: later
     // arrivals do not receive them.
