@@ -1,0 +1,87 @@
+<h1>Concept review: graveyard arrival in Experience v1 and Academy</h1>
+
+<p><strong>Area:</strong> how one rules fact — <em>how this card got into the graveyard this turn</em> — travels from the engine to a person reading an Academy board. <strong>Setup it serves:</strong> one laptop running local Academy against the engine, plus replays of recorded Experience v1 frames. This is a <strong>plan review</strong>: the branch has no code yet, so findings are applied to <code>.lf/scratch/plan.md</code>.</p>
+
+<p><strong>Verdict:</strong> the plan's wire and projection slice is sound. One surface is missing: the graveyard popover, which is where a person actually meets graveyard cards, stays a list of bare names. That is now in the plan. One irreversible choice (wire shape) is recorded for a person.</p>
+
+<h2>Domain vs code concepts</h2>
+
+<p>The domain has one concept: a graveyard card's <em>arrival</em> this turn, which is absent or exactly one of three origins. The engine models it that way.</p>
+
+<lf-file path="managym/state/src/predicate.rs" lines="157-165"></lf-file>
+
+<p>Observation already flattens it into three booleans, and those names are frozen public API (<code>managym.Card</code>, <code>tests/public_api.json</code>, Observation JSON, Scene words, card-data predicates).</p>
+
+<lf-file path="managym/src/agent/observation.rs" lines="2405-2407"></lf-file>
+
+<table>
+  <thead><tr><th>Layer</th><th>Spelling</th><th>Matches domain?</th></tr></thead>
+  <tbody>
+    <tr><td>Engine <code>TurnState::graveyard_arrivals</code></td><td><code>Option&lt;GraveyardArrival&gt;</code></td><td>Yes — one type, four legal states</td></tr>
+    <tr><td>Observation / <code>managym.Card</code></td><td>three bools</td><td>Eight representable states, four legal. Frozen.</td></tr>
+    <tr><td>Experience v1 <code>LegacyCardView</code> (planned)</td><td>three optional bools</td><td>Mirrors <code>managym.Card</code> field for field, like every other field on this view</td></tr>
+    <tr><td>Academy <code>cardTurnTerms</code> (planned)</td><td>one phrase per card</td><td>Folds back to one arrival — but the plan wrote it as three independent conditions</td></tr>
+    <tr><td>Academy graveyard popover</td><td>card name only</td><td><strong>No</strong> — the fact never reaches the list</td></tr>
+  </tbody>
+</table>
+
+<h2>Biggest mismatch: the graveyard list cannot tell the two copies apart</h2>
+
+<p>The scenario in <code>docs/engine.md</code> is two Spider-Islanders in one graveyard: one discarded this turn (castable for Mayhem), one from an earlier turn. The plan put the new fact on <code>Inspect</code> and on <code>BoardCard</code> accessible names, and explicitly excluded the popover markup. But graveyard cards are not drawn as <code>BoardCard</code>s; they are rows in this list:</p>
+
+<lf-file path="academy/ui/src/lib/board/Board.svelte" lines="2218-2230"></lf-file>
+
+<p>Walking it from the viewer's seat: open the graveyard, see <code>Spider-Islanders</code> twice, hover each to learn which is which. With a screen reader in float mode it is worse — the row's name is the card name and the preview is <code>aria-hidden="true"</code> (<code>Board.svelte:2244</code>), so the fact is unreachable. The hand already has the equivalent fact in the card's name (<code>BoardCard.svelte:182</code>, "drawn this turn"); the graveyard's equivalent surface is this row, not the tray.</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <p><strong>Plan as written</strong> — graveyard popover</p>
+    <pre>Your graveyard
+  Spider-Islanders
+  Thrill of Possibility
+  Spider-Islanders</pre>
+    <p>Arrival is visible only after hovering each row; the tray's Mayhem card says "discarded this turn" but nothing ties it to a row.</p>
+  </div>
+  <div slot="after">
+    <p><strong>Proposed</strong> — same list, rows carry <code>cardTurnTerms</code></p>
+    <pre>Your graveyard
+  Spider-Islanders
+  Thrill of Possibility · put into the graveyard this turn
+  Spider-Islanders · discarded this turn</pre>
+    <p>The caption sits inside the row's button, so it is also the accessible name. One helper, three callers: <code>Inspect</code>, <code>BoardCard</code>, popover row.</p>
+  </div>
+</lf-component>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Graveyard popover rows omit the arrival (this work)" recommendation="Fix here">
+  <p>Applied to the plan: the popover exclusion is lifted and each row appends lowercased <code>cardTurnTerms(card)</code> as a muted caption inside its button. Cost: one markup line and one CSS rule in <code>Board.svelte</code>; rows without a term render exactly as today. The same list serves exile, where the helper returns nothing.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. cardTurnTerms should fold to one arrival structurally (this work)" recommendation="Fix here">
+  <p>The plan listed three independent conditions, one of them <code>put &amp;&amp; !from_battlefield &amp;&amp; !discarded</code>. That is the enum re-derived by hand, and it lets an impossible payload print two lines. Applied to the plan: one ordered chain — discarded, else from battlefield, else put — yielding at most one arrival phrase, plus the independent <code>Drawn this turn</code>. This also makes the "single line for discards" assumption in <code>questions.md</code> fall out of the shape instead of a special case.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Wire shape: three bools or one arrival field (irreversible, a person decides)" recommendation="Drop">
+  <p>Experience v1 is strict (<code>deny_unknown_fields</code>) and recorded, so whatever ships stays. The alternative is a single optional <code>graveyard_arrival: "battlefield" | "discarded" | "other"</code>, which makes illegal states unrepresentable on the wire.</p>
+  <p>Recommendation: keep the plan's three bools. <code>LegacyCardView</code> is a field-for-field mirror of <code>managym.Card</code>; an enum here would be a third spelling that the Python projection has to derive from the bools anyway, and it would break the one-name-everywhere property (<code>discarded_this_turn</code> greps the same in card data, Observation JSON, Scene, and Experience). The real split is at Observation, and closing it is a declared public-API break. Recorded in <code>questions.md</code> so the choice is made knowingly before recordings carry the keys.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Observation's three bools vs Option&lt;GraveyardArrival&gt; (separate outcome)" recommendation="File Task">
+  <p>Cost: <code>scripts/public_api.py record --allow-break</code>, Scene word and frozen v10/v11 policy-column review, held for a minor cut. Not worth doing for this change; noted so the next arrival origin (say, milled) does not grow a fourth bool by default.</p>
+</lf-component>
+
+<h2>Checked and fine</h2>
+<ul>
+  <li><strong>Visibility:</strong> arrival is set for every graveyard card regardless of viewer (<code>observation.rs:3905</code>) and graveyards are public, so no redaction rule is needed, unlike <code>drawn_this_turn</code>.</li>
+  <li><strong>Producers:</strong> the only <code>LegacyCardView</code> producers are <code>experience_projection.py</code> and <code>arena_watch.py</code>; Arena omitting the flags is correct (no recorded arrival history).</li>
+  <li><strong>History and scrubbing:</strong> <code>inspected()</code> re-reads the shown stop's board, so a scrubbed stop shows that stop's flags and old recordings show none.</li>
+  <li><strong>Tray <code>offered</code> narrowing:</strong> <code>'zone' in offered</code> correctly picks <code>CardState</code> out of <code>CardObject</code>; passing <code>card=</code> instead would change travel ids. Keep.</li>
+  <li><strong>Cost:</strong> three attribute reads per off-battlefield card per frame in the projection; nothing on the policy path.</li>
+</ul>
+
+<h2>Notes (speculative, no action)</h2>
+<ul>
+  <li>Semantic text prints two clauses for a discard ("put into the graveyard this turn; discarded this turn"); Academy prints one. Different readers, both intentional.</li>
+  <li>A visible chip on the tray card itself was considered and left out: the tray caption already names the Mayhem offer.</li>
+</ul>
