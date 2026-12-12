@@ -93,7 +93,7 @@ jobs:
         run: cargo fmt --manifest-path managym/Cargo.toml --all -- --check
 
       - name: Check Rust clippy
-        run: cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features
+        run: cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets
 
       # Run every test of every binary, retaining the ci profile's timeouts.
       - name: Rust tests

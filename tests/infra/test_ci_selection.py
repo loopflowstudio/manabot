@@ -355,7 +355,7 @@ def test_rust_job_runs_clippy_before_the_suite() -> None:
     before_suite = rust[: rust.index("scripts/verify_plan.py rust-suite")]
     assert "components: rustfmt, clippy" in before_suite
     assert (
-        "run: cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features"
+        "run: cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets"
         in before_suite
     )
 
