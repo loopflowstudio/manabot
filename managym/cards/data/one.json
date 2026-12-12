@@ -33,6 +33,61 @@
     "text_box": "Whenever you put one or more counters on a permanent or player, this enchantment deals that much damage to target opponent, creature an opponent controls, or planeswalker an opponent controls."
   },
   {
+    "key": "one.atraxa_grand_unifier",
+    "scryfall_id": "4a1f905f-1d55-4d02-9d24-e58070793d3f",
+    "name": "Atraxa, Grand Unifier",
+    "mana_cost": "{3}{W}{U}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Angel"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["flying", "vigilance", "deathtouch", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 10},
+              "slots": [
+                {"card_types_any": ["Artifact"]},
+                {"card_types_any": ["Battle"]},
+                {"card_types_any": ["Creature"]},
+                {"card_types_any": ["Enchantment"]},
+                {"card_types_any": ["Instant"]},
+                {"card_types_any": ["Kindred"]},
+                {"card_types_any": ["Land"]},
+                {"card_types_any": ["Planeswalker"]},
+                {"card_types_any": ["Sorcery"]}
+              ],
+              "max": 9,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance, deathtouch, lifelink\nWhen Atraxa, Grand Unifier enters, reveal the top ten cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order. (Artifact, battle, creature, enchantment, instant, kindred, land, planeswalker, and sorcery are card types.)"
+  },
+  {
     "key": "one.blazing_crescendo",
     "scryfall_id": "d6bfc16a-2871-40a4-b279-636b80491a06",
     "name": "Blazing Crescendo",
