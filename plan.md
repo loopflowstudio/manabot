@@ -602,3 +602,8 @@ Reused existing witnesses/prefilled rows for 41 rulings (commit "Reuse existing 
 
 ### Pass 62
 - Fight to the Death done (`CardPredicate.{blocking, blocked}`, CR 509.1g-h; layers.rs matches, ability_description, impact.rs, statics.rs helpers; arb witness passes). Finding: identical permanents fold into one block offer, so witnesses need distinctly named creatures. Remaining: Final Act (m3c), Mechanized Production (aer), Primal Vigor (c13), Wolverine (sld), Roaming Throne (lci), Fury of the Horde (csp), usg Show and Tell witness, rulings, closure flips.
+
+### Pass 63-64
+- Final Act (c80adfbf2): a separate `Effect::RemoveAllPlayerCounters` was added instead of widening `RemoveAllCounters` (departure from the line-252 plan). Engine findings: no Energy/Experience player-counter kind (only Poison); mode selection ends on its own after the chosen modes.
+- Primal Vigor (`MultiplyTokens.controlled_by: Actor`, default You; any-player via ModifyCounters controlled_by AnyPlayer), Fury of the Horde (also fixes `nonmana_parts_payable`: two ExileFromHand parts need distinct hand cards), Mechanized Production (`EffectValue::MostPermanentsSharingName`), Roaming Throne (composes `TriggersAdditionalTime` + `HasChosenCreatureType`), Wolverine (`Condition::SourceDamagedCreatureThisTurn` reads `damage_pairs`). All have directed witnesses green; engine lib tests value_tests/record_vocabulary/proposed_event pass.
+- All 46 + extra cards now authored. Remaining: usg Show and Tell Aura witness, Oracle rulings ledger (`rulings_census.py --dump-missing`), `MANAGYM_CARDS_FORMAT=write` catalog format, refresh_card_fixture.py, flip CLOSED_LIMITED_SETS/CLOSED_COLLATIONS/_UNCOLLATED, `coverage.py report --set msh --close msh` exit 0. pytest/ruff still deferred.
