@@ -370,3 +370,102 @@ fn conquerors_flail_caps_at_five_colors_and_ignores_colorless() {
     s.force_permanent_on_battlefield(0, "Savannah Lions");
     assert_eq!(s.game().characteristics(ogre).power, 7, "no sixth color");
 }
+
+/// Vial Smasher the Fierce's controller (seat 1) with an opponent (seat 0)
+/// who casts Gray Ogre, mana value 3, after `walkers` planeswalkers (each
+/// at 4 loyalty) enter under that opponent.
+fn vial_smasher_scenario(
+    walkers: usize,
+) -> (
+    crate::support::game::Scenario,
+    Vec<managym::state::game_object::PermanentId>,
+) {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Vial Smasher the Fierce",
+        "Gray Ogre",
+        "Hill Giant",
+        "Ajani, Caller of the Pride",
+        "Chandra, Torch of Defiance",
+    ]);
+    s.force_permanent_on_battlefield(1, "Vial Smasher the Fierce");
+    let ids = (0..walkers)
+        .map(|i| {
+            let name = ["Ajani, Caller of the Pride", "Chandra, Torch of Defiance"][i];
+            let id = s.force_permanent_on_battlefield(0, name);
+            set_counters(&mut s, id, CounterKind::Loyalty, 4);
+            id
+        })
+        .collect();
+    (s, ids)
+}
+
+/// With no planeswalker the only recipient is the opponent: damage equal to
+/// the spell's mana value arrives with no prompt, before the spell resolves.
+#[test]
+fn vial_smasher_hits_the_opponent_for_the_spells_mana_value() {
+    let (mut s, _) = vial_smasher_scenario(0);
+    let life = s.life(0);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 3);
+}
+
+/// Only the opponent's first spell each turn triggers it.
+#[test]
+fn vial_smasher_ignores_the_second_spell() {
+    let (mut s, _) = vial_smasher_scenario(0);
+    let life = s.life(0);
+    for name in ["Gray Ogre", "Hill Giant"] {
+        cast(&mut s, name);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    assert_eq!(s.life(0), life - 3);
+}
+
+/// With planeswalkers the controller chooses the player or one of them on
+/// resolution; the unchosen recipients take nothing.
+#[test]
+fn vial_smasher_may_hit_a_planeswalker_instead() {
+    use managym::state::permanent::CounterKind;
+    let (mut s, walkers) = vial_smasher_scenario(2);
+    let life = s.life(0);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    let walker_object = s.game().permanent_object(walkers[1]).unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == walker_object),
+    );
+    assert_eq!(s.life(0), life);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, walkers[0], CounterKind::Loyalty),
+        4
+    );
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, walkers[1], CounterKind::Loyalty),
+        1
+    );
+}
+
+/// Choosing the player with planeswalkers around still reaches the player.
+#[test]
+fn vial_smasher_may_hit_the_player_despite_planeswalkers() {
+    use managym::state::permanent::CounterKind;
+    let (mut s, walkers) = vial_smasher_scenario(1);
+    let life = s.life(0);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(s.life(0), life - 3);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, walkers[0], CounterKind::Loyalty),
+        4
+    );
+}

@@ -2227,7 +2227,28 @@ impl Game {
     /// CR 701.17b: a player given the choice to mill more cards than their
     /// library holds can't choose to. (A mandatory mill mills what it can.)
     fn can_choose(&self, option: &[Effect], frame: &EffectFrame) -> bool {
-        let Some(Effect::MillCards { count, player }) = option.first() else {
+        let Some(first) = option.first() else {
+            return true;
+        };
+        // CR 608.2d: an option whose resolution choice has nobody to pick
+        // does nothing, so it is not offered.
+        if let Some((clause, except, optional)) = first.chosen() {
+            let excluded = self
+                .excluded_objects(except, frame)
+                .filter_map(|object| self.state.permanent_of(object))
+                .collect();
+            let decision = Decision::ChooseObject {
+                player: frame.controller,
+                clause: clause.clone(),
+                excluded,
+                optional,
+                effect: Box::new(first.clone()),
+            };
+            return !self
+                .choice_candidates(&decision, Asker::Frame(frame))
+                .is_empty();
+        }
+        let Effect::MillCards { count, player } = first else {
             return true;
         };
         let count = self.effect_value(count, frame).max(0) as usize;
