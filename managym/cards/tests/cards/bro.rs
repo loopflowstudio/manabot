@@ -11,7 +11,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         card::Keyword,
-        game_object::{PlayerId, Target},
+        game_object::{PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -827,4 +827,185 @@ fn brotherhoods_end_damage_mode_hits_every_creature_but_spares_the_big_one() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+use crate::support::{
+    game::{force_new_card_in_hand, pin_library_top},
+    play::{activate, choose_mode, resolve_top, target_opponent},
+};
+
+fn gix_with_hand(spells: &[&str], hand: usize) -> (Scenario, PermanentId) {
+    let mut names = vec!["Gix, Yawgmoth Praetor"];
+    names.extend_from_slice(spells);
+    let mut s = five_color_setup(&names);
+    let gix = s.force_permanent_on_battlefield(0, "Gix, Yawgmoth Praetor");
+    for _ in 0..hand {
+        force_new_card_in_hand(&mut s, 0, "Plains");
+    }
+    (s, gix)
+}
+
+fn hand_size(s: &Scenario) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, PlayerId(0))
+        .len()
+}
+
+/// Activate for `x`, discarding the first offered cards, and resolve up to
+/// the free-cast window.
+fn activate_for(s: &mut Scenario, gix: PermanentId, x: usize) {
+    activate(s, gix, 0);
+    choose_mode(s, x);
+    target_opponent(s);
+    for _ in 0..x {
+        s.step_action(0);
+    }
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+#[test]
+fn x_cards_are_discarded_and_exiled_from_the_opponents_library() {
+    let (mut s, gix) = gix_with_hand(&["Gray Ogre"], 3);
+    let top = pin_library_top(&mut s, 1, &["Mountain", "Gray Ogre", "Plains"]);
+    activate_for(&mut s, gix, 2);
+    assert_eq!(hand_size(&s), 1, "two of three cards discarded");
+    for card in &top[..2] {
+        assert_ne!(
+            zone_of(&s, *card),
+            Some(ZoneType::Library),
+            "the top two cards left the library"
+        );
+    }
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+}
+
+#[test]
+fn x_zero_is_payable_and_exiles_nothing() {
+    let (mut s, gix) = gix_with_hand(&[], 0);
+    let top = pin_library_top(&mut s, 1, &["Mountain"]);
+    activate(&mut s, gix, 0);
+    choose_mode(&mut s, 0);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+}
+
+#[test]
+fn the_land_is_playable_once_during_resolution() {
+    let (mut s, gix) = gix_with_hand(&[], 2);
+    pin_library_top(&mut s, 1, &["Mountain", "Mountain"]);
+    activate_for(&mut s, gix, 2);
+    let before = s.battlefield_permanents_named(0, "Mountain").len();
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::PlayLand { .. })
+    });
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mountain").len(),
+        before + 1
+    );
+}
+
+#[test]
+fn the_land_is_not_playable_after_the_land_drop_is_used() {
+    let (mut s, gix) = gix_with_hand(&[], 1);
+    crate::support::play::play_land(&mut s, "Plains");
+    pin_library_top(&mut s, 1, &["Mountain"]);
+    activate_for(&mut s, gix, 1);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::PlayLand { .. })),
+        "CR 305.2: the land drop is already spent"
+    );
+}
+
+#[test]
+fn exiled_spell_is_cast_without_paying_its_mana_cost() {
+    let (mut s, gix) = gix_with_hand(&["Gray Ogre"], 1);
+    pin_library_top(&mut s, 1, &["Gray Ogre"]);
+    activate_for(&mut s, gix, 1);
+    let before = s.battlefield_permanents_named(0, "Gray Ogre").len();
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::SelectCard { .. })
+    });
+    resolve_top(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gray Ogre").len(),
+        before + 1,
+        "the opponent's Gray Ogre was cast for free under Gix's controller"
+    );
+}
+
+/// Gix (2022-10-14): a spell with {X} in its cost is cast with X = 0, so
+/// no X is offered and the 0/0 Walker dies as a state-based action.
+#[test]
+fn an_exiled_x_spell_is_cast_with_x_zero() {
+    let (mut s, gix) = gix_with_hand(&["Marketback Walker"], 1);
+    let top = pin_library_top(&mut s, 1, &["Marketback Walker"]);
+    activate_for(&mut s, gix, 1);
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::SelectCard { .. })
+    });
+    resolve_top(&mut s);
+    assert_eq!(
+        zone_of(&s, top[0]),
+        Some(ZoneType::Graveyard),
+        "cast with X = 0, entered as a 0/0, and died"
+    );
+}
+
+/// Teferi, Mage of Zhalfir (2021-03-19): its controller's opponents can't
+/// cast during resolution, so Gix's free cast is skipped.
+#[test]
+fn an_opposing_teferi_locks_out_the_free_cast() {
+    let (mut s, gix) = gix_with_hand(&["Gray Ogre", "Teferi, Mage of Zhalfir"], 1);
+    let rival = s.force_permanent_on_battlefield(1, "Teferi, Mage of Zhalfir");
+    crate::support::game::clear_summoning_sickness(&mut s, rival);
+    pin_library_top(&mut s, 1, &["Gray Ogre"]);
+    activate_for(&mut s, gix, 1);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. })),
+        "no free cast is offered under an opposing Teferi"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+}
+
+#[test]
+fn combat_damage_to_an_opponent_lets_its_controller_pay_one_life_to_draw() {
+    let (mut s, gix) = gix_with_hand(&[], 0);
+    crate::support::game::clear_summoning_sickness(&mut s, gix);
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .len();
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, gix);
+    let life = s.life(0);
+    s.advance_until(
+        |sc| !sc.game().state.stack_objects.is_empty(),
+        "Gix's trigger should reach the stack".to_string(),
+    );
+    crate::support::play::resolve_top(&mut s);
+    s.step_action(0);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.life(0), life - 1);
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .len(),
+        library - 1,
+        "paying 1 life drew a card"
+    );
 }

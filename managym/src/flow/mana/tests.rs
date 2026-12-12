@@ -2359,6 +2359,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Foreboding Statue",
             "Grove of the Burnwillows",
             "Rubble Rouser",
+            "Strixhaven Stadium",
             "Tarnished Citadel",
             "The Great Henge"
         ]

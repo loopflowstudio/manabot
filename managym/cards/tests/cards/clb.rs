@@ -274,3 +274,32 @@ fn carnelian_orb_does_not_give_haste_to_later_dragons() {
     };
     assert!(!crate::support::inspect::keywords(&s, dragon).has(Keyword::Haste));
 }
+
+mod ancient_copper_dragon {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+
+    const DRAGON: &str = "Ancient Copper Dragon";
+
+    /// CR 706.2: the d20 result (1..=20) is the number of Treasures created,
+    /// and the same seed rolls the same result.
+    #[test]
+    fn combat_damage_to_a_player_rolls_a_d20_for_that_many_treasures() {
+        let mut counts = Vec::new();
+        for _ in 0..2 {
+            let mut s = five_color_setup(&[DRAGON]);
+            let dragon = s.force_permanent_on_battlefield(0, DRAGON);
+            clear_summoning_sickness(&mut s, dragon);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, dragon);
+            resolve_everything(&mut s);
+            s.advance_to_active_step(0, StepKind::Main);
+            counts.push(s.battlefield_permanents_named(0, "Treasure Token").len());
+        }
+        assert!((1..=20).contains(&counts[0]), "rolled {}", counts[0]);
+        assert_eq!(counts[0], counts[1]);
+    }
+}

@@ -177,6 +177,36 @@
     "text_box": "Whenever a Gate you control enters, this creature can't be blocked this turn.\nWhenever this creature deals combat damage to a player, draw a card."
   },
   {
+    "key": "rna.light_up_the_stage",
+    "scryfall_id": "9287b848-2aeb-4c70-ac4a-acafb871b7a4",
+    "name": "Light Up the Stage",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"Mana": "{R}"},
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+      {
+        "effect": "GrantPlay",
+        "what": "Moved",
+        "until": "ThroughYourNextTurn",
+        "terms": {"play_lands": true}
+      }
+    ],
+    "text_box": "Spectacle {R} (You may cast this spell for its spectacle cost rather than its mana cost if an opponent lost life this turn.)\nExile the top two cards of your library. Until the end of your next turn, you may play those cards."
+  },
+  {
     "key": "rna.rhythm_of_the_wild",
     "scryfall_id": "84062ce2-fea2-4e06-b83b-7cc597fb2a1b",
     "notes": [

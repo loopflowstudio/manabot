@@ -297,3 +297,95 @@ fn metallic_mimic_counts_a_copy_by_the_types_it_enters_with() {
     assert_eq!(counters(&s, copy), 0);
     assert_eq!(counters(&s, mimic), 0);
 }
+
+/// Whir of Invention: Improvise pays generic only and the search is capped by X.
+#[test]
+fn whir_of_invention_fetches_an_artifact_up_to_x_with_improvise() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{offered_cards, tapped, zone_of},
+        play::{cast_card, castable_with_pool, choose, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Whir of Invention", "Sol Ring", "Glider Staff"]);
+    let rings: Vec<_> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(0, "Sol Ring"))
+        .collect();
+    let whir = force_new_card_in_hand(&mut s, 0, "Whir of Invention");
+    assert!(
+        !castable_with_pool(&mut s, "UU", whir),
+        "UUU is never improvised"
+    );
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, whir);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    // {X}=1 is paid by tapping one artifact to improvise.
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == rings[0]),
+    );
+    assert!(tapped(&s, rings[0]));
+    assert!(!tapped(&s, rings[1]));
+    settle_until_offer(&mut s);
+    let offered = offered_cards(&s);
+    let names: Vec<_> = offered
+        .iter()
+        .map(|o| s.game().state[*o].name.clone())
+        .collect();
+    assert!(
+        names.iter().all(|n| n == "Sol Ring"),
+        "MV <= 1 only: {names:?}"
+    );
+    assert!(!offered.is_empty());
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 3);
+    assert_eq!(zone_of(&s, whir), Some(ZoneType::Graveyard));
+}
+
+/// Whir of Invention rulings 2017-02-09: improvising an Equipment taps only the
+/// Equipment (not its creature), the tapped artifact keeps its static ability,
+/// and improvise leaves the spell's mana value at {X}{U}{U}{U}.
+#[test]
+fn whir_of_invention_improvising_an_equipment_taps_neither_its_creature_nor_its_static() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{observed, stack_spell_card, tapped},
+        play::{cast_card, choose, equip_hammer},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&["Whir of Invention", "Colossus Hammer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    equip_hammer(&mut s, hammer, ogre);
+    let before = observed(&s, ogre).power;
+    let whir = force_new_card_in_hand(&mut s, 0, "Whir of Invention");
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, whir);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == hammer),
+    );
+    assert!(tapped(&s, hammer));
+    assert!(
+        !tapped(&s, ogre),
+        "tapping the Equipment does not tap its creature"
+    );
+    assert_eq!(
+        observed(&s, ogre).power,
+        before,
+        "a tapped Equipment still applies"
+    );
+    let spell = stack_spell_card(&s, "Whir of Invention");
+    assert_eq!(s.game().state[spell].mana_value_with_x(1), 4);
+}
+
+fn settle_until_offer(s: &mut crate::support::game::Scenario) {
+    for _ in 0..4 {
+        if !crate::support::inspect::offered_cards(s).is_empty() {
+            return;
+        }
+        s.pass_priority();
+    }
+}

@@ -4019,6 +4019,19 @@ impl Game {
                     }
                 }
             }
+            ManaTypeSource::ColorsOfExiledWithSource => {
+                if let Some(linked) = self.linked_ability_source(frame) {
+                    let added = self.global_added_colors();
+                    let colors = self.state.exiled_with(linked).fold(0, |colors, object| {
+                        colors | self.state[object].color_bits() | added
+                    });
+                    for color in Color::COLORS {
+                        if colors & color.bit() != 0 {
+                            types.insert(ManaTypeSet::of(color));
+                        }
+                    }
+                }
+            }
             ManaTypeSource::CouldProduce(predicate) => {
                 let sources: Vec<_> = self.with_layer_board(|board| {
                     board

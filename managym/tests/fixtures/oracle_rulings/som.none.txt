@@ -1,1 +1,2 @@
 som.arc_trail
+som.galvanic_blast

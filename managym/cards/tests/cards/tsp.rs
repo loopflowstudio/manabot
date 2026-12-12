@@ -1,11 +1,13 @@
 //! Time Spiral card behavior.
 use crate::support::game::move_card;
+use crate::support::game::{clear_summoning_sickness, force_lands};
 use crate::support::game::{
     five_color_setup, force_new_card_in_hand, player_effect, set_counters, Scenario,
 };
 use crate::support::inspect::{
     card_of, counters_of, mode_labels, now, permanent, permanent_named, zone_of,
 };
+use crate::support::play::castable;
 use crate::support::play::{cast_card, choose, settle, tap_for_mana};
 use managym::agent::action::Action;
 use managym::flow::turn::StepKind;
@@ -1262,4 +1264,133 @@ fn smallpox_costs_each_player_a_life_card_creature_and_land() {
         s.zone_size(1, managym::state::zone::ZoneType::Hand),
         hands[1] - 1
     );
+}
+
+fn with_teferi(spells: &[&str]) -> Scenario {
+    let mut names = vec!["Teferi, Mage of Zhalfir"];
+    names.extend_from_slice(spells);
+    let mut s = five_color_setup(&names);
+    let teferi = s.force_permanent_on_battlefield(0, "Teferi, Mage of Zhalfir");
+    clear_summoning_sickness(&mut s, teferi);
+    s
+}
+
+#[test]
+fn teferi_cr_307_5_opponent_casts_instants_only_at_sorcery_timing() {
+    let mut s = with_teferi(&["Think Twice"]);
+    force_lands(&mut s, 1, "Island", 2);
+    let twice = force_new_card_in_hand(&mut s, 1, "Think Twice");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(
+        !castable(&mut s, twice),
+        "an instant can't be cast on the controller's turn"
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(
+        castable(&mut s, twice),
+        "own main phase with an empty stack is sorcery timing"
+    );
+}
+
+#[test]
+fn teferi_the_controller_is_unrestricted_and_casts_owned_creature_cards_at_instant_speed() {
+    let mut s = with_teferi(&["Gray Ogre", "Think Twice"]);
+    force_lands(&mut s, 0, "Mountain", 3);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(castable(&mut s, ogre), "creature cards you own have flash");
+}
+
+#[test]
+fn teferi_opposing_teferis_restrict_both_players_to_sorcery_timing() {
+    let mut s = with_teferi(&["Think Twice"]);
+    let rival = s.force_permanent_on_battlefield(1, "Teferi, Mage of Zhalfir");
+    clear_summoning_sickness(&mut s, rival);
+    force_lands(&mut s, 0, "Island", 2);
+    force_lands(&mut s, 1, "Island", 2);
+    let mine = force_new_card_in_hand(&mut s, 0, "Think Twice");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Think Twice");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(!castable(&mut s, mine), "the rival Teferi restricts me too");
+    assert!(!castable(&mut s, theirs));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        castable(&mut s, mine),
+        "my own main phase is sorcery timing"
+    );
+}
+
+/// 2021-03-19: the last-counter cast of Suspend happens during resolution,
+/// where an opponent of Teferi can't cast at all; the card stays exiled.
+#[test]
+fn teferi_suspend_cast_on_the_last_counter_is_locked_out_and_the_card_stays_exiled() {
+    let (mut s, card) = ready(&[LIVING_END, "Teferi, Mage of Zhalfir"]);
+    suspend(&mut s);
+    let rival = s.force_permanent_on_battlefield(1, "Teferi, Mage of Zhalfir");
+    clear_summoning_sickness(&mut s, rival);
+    s.advance_until(
+        |s| {
+            assert!(free_cast_offer(s).is_none(), "cast offered under Teferi");
+            time_counters(s, card) == 0
+        },
+        "counters never ran out".into(),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(free_cast_offer(&s).is_none());
+}
+
+/// 2021-03-19: cascade's free cast is a resolution cast, so it is skipped.
+#[test]
+fn teferi_cascade_finds_nothing_castable_under_an_opposing_teferi() {
+    let mut s = five_color_setup(&["Volcanic Torrent", "Hill Giant", "Teferi, Mage of Zhalfir"]);
+    let rival = s.force_permanent_on_battlefield(1, "Teferi, Mage of Zhalfir");
+    clear_summoning_sickness(&mut s, rival);
+    let torrent = crate::support::game::move_to_hand(&mut s, "Volcanic Torrent");
+    let giant = crate::support::game::pin_top(&mut s, &["Hill Giant"])[0];
+    cast_card(&mut s, torrent);
+    crate::support::play::spend_colorless(&mut s);
+    while s.game().state.stack_objects.len() > 1
+        || s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+    {
+        assert!(
+            free_cast_offer(&s).is_none(),
+            "cascade offered a cast under Teferi"
+        );
+        s.pass_priority();
+    }
+    assert_ne!(zone_of(&s, now(&s, giant)), Some(ZoneType::Battlefield));
+    assert_ne!(zone_of(&s, now(&s, giant)), Some(ZoneType::Stack));
+}
+
+#[test]
+fn teferi_without_teferi_a_creature_card_waits_for_sorcery_timing() {
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    force_lands(&mut s, 0, "Mountain", 3);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(!castable(&mut s, ogre));
+}
+
+/// 2021-03-19: split second stops casting, and so stops Teferi's instant-speed
+/// suspend, even though suspending is a special action.
+#[test]
+fn teferi_suspend_is_not_offered_while_a_split_second_spell_is_on_the_stack() {
+    let (mut s, _) = ready(&[LIVING_END, "Teferi, Mage of Zhalfir", "Angel's Grace"]);
+    let teferi = s.force_permanent_on_battlefield(0, "Teferi, Mage of Zhalfir");
+    clear_summoning_sickness(&mut s, teferi);
+    s.set_player_mana_pool(0, "WB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast(&mut s, "Angel's Grace");
+    s.set_player_mana_pool(0, "2BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(suspend_offer(&s), None);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(suspend_offer(&s).is_some());
 }

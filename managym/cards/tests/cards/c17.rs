@@ -2,7 +2,7 @@
 
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, protection,
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, move_card, protection,
         set_counters, Scenario,
     },
     inspect::{card_of, zone_of},
@@ -940,4 +940,253 @@ fn a_players_color_protection_stops_only_matching_sources() {
     let targets = offered_targets(&s);
     assert!(targets.contains(&Target::Player(PlayerId(0))));
     assert!(!targets.contains(&Target::Player(PlayerId(1))));
+}
+
+/// Inalla's trigger copies another nontoken Wizard for {1}; the copy has haste
+/// and is exiled at the next end step. The copy entering does not trigger again.
+#[test]
+fn inalla_copies_an_entering_wizard_for_one_mana_and_exiles_the_copy() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delvers = |s: &Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == "Delver of Secrets")
+            .count()
+    };
+    cast(&mut s, "Delver of Secrets");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(delvers(&s), 1);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(delvers(&s), 2);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(delvers(&s), 1, "the copy is exiled at the next end step");
+}
+
+/// The haste and the end-step exile are Inalla's own effects on the token, not
+/// part of its copiable values, so a token that loses all abilities is still
+/// exiled at the next end step.
+#[test]
+fn inalla_copy_is_exiled_even_after_losing_all_abilities() {
+    use crate::support::game::until_end_of_turn;
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delvers = |s: &Scenario| s.battlefield_permanents_named(0, "Delver of Secrets");
+    cast(&mut s, "Delver of Secrets");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let original = delvers(&s)[0];
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let copy = *delvers(&s).iter().find(|id| **id != original).unwrap();
+    until_end_of_turn(&mut s, copy, Modification::LoseAllAbilities);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(delvers(&s), vec![original]);
+}
+
+/// CR 603.4: Inalla must still be the same permanent when the trigger
+/// resolves; returned to hand with the trigger on the stack, nothing is copied.
+#[test]
+fn inalla_trigger_does_nothing_once_inalla_has_left_the_battlefield() {
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets"]);
+    s.game_mut().skip_trivial = false;
+    let inalla = s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delvers = |s: &Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == "Delver of Secrets")
+            .count()
+    };
+    cast(&mut s, "Delver of Secrets");
+    spend_colorless(&mut s);
+    for _ in 0..10 {
+        if delvers(&s) == 1 && !s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(delvers(&s), 1);
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "trigger on the stack"
+    );
+    let card = card_of(&s, inalla);
+    move_card(&mut s, card, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(delvers(&s), 1, "no copy: Inalla left before resolution");
+}
+
+/// Tapping five Wizards pays for the drain even when they are summoning sick.
+#[test]
+fn inalla_tap_five_wizards_makes_the_target_player_lose_seven() {
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets"]);
+    let inalla = s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Delver of Secrets");
+    }
+    let foe = s.life(1);
+    crate::support::play::activate_first(&mut s, inalla);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), foe - 7);
+}
+
+/// Inalla's copy of a Clone that entered as Delver of Secrets is a Delver, not a Clone.
+#[test]
+fn inalla_copy_of_a_clone_enters_as_what_the_clone_copies() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets", "Clone"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delver = s.force_permanent_on_battlefield(0, "Delver of Secrets");
+    let named = |s: &Scenario, name: &str| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == name)
+            .count()
+    };
+    cast(&mut s, "Clone");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(delver)));
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(named(&s, "Delver of Secrets"), 3);
+    assert_eq!(named(&s, "Clone"), 0);
+}
+
+/// Inalla's payment is still offered after the triggering Wizard has left the battlefield.
+#[test]
+fn inalla_trigger_can_still_be_paid_after_the_wizard_has_left() {
+    use crate::support::play::{choose, resolve_top};
+    let mut s = five_color_setup(&[
+        "Inalla, Archmage Ritualist",
+        "Delver of Secrets",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delvers = |s: &Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == "Delver of Secrets")
+            .count()
+    };
+    cast(&mut s, "Delver of Secrets");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(delvers(&s), 1);
+    // Inalla's trigger is on the stack; Bolt the Delver in response.
+    cast(&mut s, "Lightning Bolt");
+    let delver = offered_targets(&s)
+        .into_iter()
+        .find(|t| match t {
+            Target::Permanent(p) => {
+                s.game().state[s.game().state.permanents[*p].as_ref().unwrap().object].name
+                    == "Delver of Secrets"
+            }
+            _ => false,
+        })
+        .expect("the Delver is targetable");
+    assert!(s.choose_target(delver));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(
+        delvers(&s),
+        0,
+        "the Delver died before the trigger resolved"
+    );
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(delvers(&s), 1, "the copy of the departed Delver entered");
+}
+
+/// Inalla's trigger for a legendary Wizard still happens when the legend rule
+/// then puts one of the two into the graveyard (CR 704.5j).
+#[test]
+fn inalla_triggers_for_a_legendary_wizard_before_the_legend_rule_acts() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Arcanis the Omnipotent"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let arcanis = |s: &Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == "Arcanis the Omnipotent")
+            .count()
+    };
+    s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
+    cast(&mut s, "Arcanis the Omnipotent");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let mut saw_legend_rule = false;
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::PayOrNot => break,
+            ActionSpaceKind::LegendRule => {
+                saw_legend_rule = true;
+                s.step_action(0);
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    assert!(
+        saw_legend_rule,
+        "the legend rule applied to the second Arcanis"
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(arcanis(&s), 1);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    // The copy is a third legendary Arcanis, so the legend rule acts again.
+    assert!(arcanis(&s) >= 1);
+}
+
+/// 2017-08-25: Inalla triggers once for each other nontoken Wizard that
+/// enters at the same time as it.
+#[test]
+fn inalla_triggers_for_each_other_wizard_entering_with_it() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_top};
+    let mut s = five_color_setup(&[
+        "Inalla, Archmage Ritualist",
+        "Delver of Secrets",
+        "Rise of the Dark Realms",
+    ]);
+    s.game_mut().skip_trivial = false;
+    plant_in_graveyard(&mut s, 0, "Inalla, Archmage Ritualist");
+    plant_in_graveyard(&mut s, 0, "Delver of Secrets");
+    plant_in_graveyard(&mut s, 0, "Delver of Secrets");
+    cast(&mut s, "Rise of the Dark Realms");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(
+        s.action_space().actions.len(),
+        2,
+        "one trigger per other Wizard that entered with Inalla"
+    );
 }

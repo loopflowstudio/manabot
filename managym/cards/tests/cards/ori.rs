@@ -1197,3 +1197,64 @@ fn menace_stays_blocked_when_both_declared_blockers_leave_combat() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.assert_life(1, 20);
 }
+
+/// Chandra's Ignition: the chosen creature is the damage source, hits every
+/// other creature and each opponent, and spares itself.
+#[test]
+fn chandras_ignition_damages_each_other_creature_and_opponent_by_power() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Chandra's Ignition", "Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mine = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Chandra's Ignition");
+    spend_colorless(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some(), "source spared");
+    assert!(s.game().state.permanents[mine].is_none());
+    assert!(s.game().state.permanents[theirs].is_none());
+    s.assert_life(1, 20 - 2);
+    s.assert_life(0, 20);
+}
+
+/// 2025-02-07: if the chosen creature is gone when Chandra's Ignition tries to
+/// resolve, the spell fizzles and nothing else is damaged.
+#[test]
+fn chandras_ignition_fizzles_when_its_target_has_left_the_battlefield() {
+    use crate::support::{
+        game::move_card,
+        inspect::card_of,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Chandra's Ignition", "Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mine = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Chandra's Ignition");
+    spend_colorless(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    let object = card_of(&s, ogre);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_some());
+    assert!(s.game().state.permanents[theirs].is_some());
+    s.assert_life(1, 20);
+}
+
+/// 2025-02-07: the chosen creature is the damage source, not Chandra's
+/// Ignition, so its lifelink gains life for each damage it deals.
+#[test]
+fn chandras_ignition_damage_is_dealt_by_the_chosen_creature_with_its_lifelink() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Chandra's Ignition", "Bishop's Soldier", "Gray Ogre"]);
+    let soldier = s.force_permanent_on_battlefield(0, "Bishop's Soldier");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Chandra's Ignition");
+    spend_colorless(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(soldier)));
+    settle(&mut s);
+    s.assert_life(1, 20 - 2);
+    s.assert_life(0, 20 + 4);
+}

@@ -1291,6 +1291,7 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
+            Condition::SourceOnBattlefield | Condition::RememberedAttackersAtYou(_) => {}
             Condition::AttackingYou(predicate) => self.predicate(predicate),
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::AttackedThisTurn(predicate)
@@ -1465,6 +1466,12 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             } => {
                 reads.fields |= COLORS;
                 reads.predicate(predicate);
+            }
+            Effect::AddManaOfType {
+                of: ManaTypeSource::ColorsOfExiledWithSource,
+            } => {
+                // The link rides the graveyard-and-exile revision.
+                reads.zone(ZoneType::Exile);
             }
             Effect::AddManaOfType {
                 of: ManaTypeSource::CouldProduce(predicate),
@@ -1906,7 +1913,9 @@ impl<N> Operation<N> {
                 | Modification::AddChosenCreatureType
                 | Modification::LoseLandTypes
                 | Modification::AllCreatureTypes => SUBTYPES,
-                Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
+                Modification::AddTypes(_)
+                | Modification::RemoveTypes(_)
+                | Modification::BecomeCreature => CARD_TYPES | SUBTYPES,
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
                 Modification::Nonlegendary | Modification::Legendary => SUPERTYPES,
                 Modification::SetColors(_)
@@ -2126,6 +2135,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::LoseLandTypes
         | Modification::AllCreatureTypes
         | Modification::AddTypes(_)
+        | Modification::RemoveTypes(_)
         | Modification::SetTypes { .. }
         | Modification::BecomeCreature
         | Modification::Nonlegendary
@@ -3946,6 +3956,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         if let Some(entry) = source.permanent.and_then(|id| self.input.entry(id)) {
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
+                Condition::SourceOnBattlefield => return true,
                 Condition::SourceUnprepared => return !entry.prepared,
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);
@@ -4579,6 +4590,34 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::AddTypes(types) => {
                     if types.iter().any(|t| !self.view(id).types.types.contains(t)) {
                         self.view_mut(id).types.types.extend(types.iter().copied());
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
+                    }
+                }
+                Modification::RemoveTypes(types) => {
+                    if types.iter().any(|t| self.view(id).types.types.contains(t)) {
+                        let view = self.view_mut(id);
+                        for t in types {
+                            view.types.types.remove(t);
+                        }
+                        let lost_creature = types.contains(&CardType::Creature)
+                            && !view.types.types.contains(&CardType::Kindred);
+                        if lost_creature {
+                            view.creature_types_set |= view.creature_types.is_all()
+                                || view.subtypes.iter().any(|s| is_creature_type(s));
+                            view.details_mut().creature_types = CreatureTypes::default();
+                        }
+                        // CR 205.3d: a subtype goes with the type whose list it is on,
+                        // unless a remaining type shares that list.
+                        let remaining: Vec<CardType> = view.types.types.iter().copied().collect();
+                        let keeps = |subtype: &String| {
+                            !types.iter().any(|t| subtype_corresponds_to(subtype, *t))
+                                || remaining
+                                    .iter()
+                                    .any(|t| subtype_corresponds_to(subtype, *t))
+                        };
+                        let details = view.details_mut();
+                        details.subtypes.retain(keeps);
+                        details.added_subtypes.retain(keeps);
                         self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
