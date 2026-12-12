@@ -71,8 +71,7 @@
         "static": "Continuous",
         "scope": {
           "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"subtype": "Zombie"},
+            "predicate": {"card_type": "Creature", "subtype": "Zombie"},
             "another": true
           }
         },

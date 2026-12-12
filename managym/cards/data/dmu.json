@@ -155,7 +155,7 @@
             {
               "effect": "ExileUntil",
               "player": "You",
-              "until": {"Card": {"supertype": "legendary"}},
+              "until": {"Card": {"supertype": "legendary", "none_of": [{"card_type": "Land"}]}},
               "max_mana_value": {
                 "value": "Arithmetic",
                 "op": "Sub",

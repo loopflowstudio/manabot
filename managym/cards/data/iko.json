@@ -460,6 +460,14 @@
                   "what": "Unselected",
                   "to": "Library"
                 }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
               ]
             }
           ]

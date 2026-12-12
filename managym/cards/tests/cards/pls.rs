@@ -321,3 +321,13 @@ fn two_lords_of_the_undead_pump_each_other_but_not_themselves() {
     assert_eq!(power(&s, first), 3);
     assert_eq!(power(&s, second), 3);
 }
+
+/// "Other Zombie creatures get +1/+1" is not limited to the Lord's controller.
+#[test]
+fn lord_of_the_undead_pumps_opponents_zombies_too() {
+    let mut s = five_color_setup(&["Lord of the Undead", "Death Baron"]);
+    s.force_permanent_on_battlefield(0, "Lord of the Undead");
+    let baron = s.force_permanent_on_battlefield(1, "Death Baron");
+    // Death Baron is 2/2 and pumps only its own controller's Zombies and Skeletons.
+    assert_eq!(s.game().characteristics(baron).power, 3);
+}
