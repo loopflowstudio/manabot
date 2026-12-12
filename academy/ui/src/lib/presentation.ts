@@ -207,6 +207,7 @@ function validatePresentationKind(value: unknown, seq: number): void {
       requireInteger(value.player, 'kind.player', seq);
       if (value.object !== undefined) validateObjectRenderId(value.object, 'kind.object', seq);
       return;
+    case 'milled':
     case 'discarded':
     case 'sacrificed':
     case 'token_created':
@@ -392,6 +393,7 @@ export function presentationSubjects(event: PresentationEvent): SubjectRef[] {
     case 'land_played': return [object(kind.object), { kind: 'player', id: kind.player }];
     case 'control_changed': return [object(kind.object), { kind: 'player', id: kind.controller }];
     case 'drew': return [...(kind.object ? [object(kind.object)] : []), { kind: 'player', id: kind.player }];
+    case 'milled':
     case 'discarded':
     case 'sacrificed':
     case 'token_created': return [...kind.objects.map(object), { kind: 'player', id: kind.player }];
