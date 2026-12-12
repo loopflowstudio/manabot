@@ -719,17 +719,19 @@ fn ephemerate_rebounds_once_then_goes_to_the_graveyard() {
     let ephemerate = cast(&mut s, "Ephemerate");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    let exiled = find_owned_card(&s, 0, "Ephemerate");
-    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
-    let _ = ephemerate;
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert_eq!(zone_of(&s, find_owned_card(&s, 0, "Ephemerate")), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
     s.advance_to_active_step(0, StepKind::Upkeep);
-    choose(&mut s, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    assert_eq!(
-        zone_of(&s, find_owned_card(&s, 0, "Ephemerate")),
-        Some(ZoneType::Graveyard)
-    );
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
 }
