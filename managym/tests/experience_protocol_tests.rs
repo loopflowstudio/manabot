@@ -200,12 +200,8 @@ fn permanent_details_round_trip_alongside_historical_permanents() {
     assert!(from_value::<LegacyPermanentView>(row).is_err());
 }
 
-#[test]
-fn card_definition_key_round_trips_when_present() {
-    use managym::experience::LegacyCardView;
-    use serde_json::{from_value, json, to_value};
-
-    let mut row = json!({
+fn forest_card() -> serde_json::Value {
+    serde_json::json!({
         "id": 8, "registry_key": 3, "name": "Forest", "zone": "HAND",
         "owner_id": 1, "power": 0, "toughness": 0, "mana_value": 0,
         "types": {
@@ -213,13 +209,54 @@ fn card_definition_key_round_trips_when_present() {
             "is_artifact": false, "is_enchantment": false, "is_planeswalker": false,
             "is_battle": false,
         },
-    });
+    })
+}
+
+#[test]
+fn card_definition_key_round_trips_when_present() {
+    use managym::experience::LegacyCardView;
+    use serde_json::{from_value, json, to_value};
+
+    let mut row = forest_card();
     let round_trip = |row: &serde_json::Value| {
         to_value(from_value::<LegacyCardView>(row.clone()).unwrap()).unwrap()
     };
     assert_eq!(round_trip(&row), row);
     row["definition_key"] = json!("lands.forest");
     assert_eq!(round_trip(&row), row);
+}
+
+#[test]
+fn graveyard_arrival_flags_round_trip_and_omit_false() {
+    use managym::experience::LegacyCardView;
+    use serde_json::{from_value, json, to_value};
+
+    let mut card = forest_card();
+    card["zone"] = json!("GRAVEYARD");
+    let round_trip = |row: &serde_json::Value| {
+        to_value(from_value::<LegacyCardView>(row.clone()).unwrap()).unwrap()
+    };
+    let flags = [
+        "put_into_graveyard_this_turn",
+        "from_battlefield_this_turn",
+        "discarded_this_turn",
+    ];
+    let legacy = card.clone();
+    for flag in flags {
+        card[flag] = json!(false);
+    }
+    assert_eq!(round_trip(&card), legacy);
+
+    card = legacy;
+    card[flags[0]] = json!(true);
+    assert_eq!(round_trip(&card), card);
+    for flag in &flags[1..] {
+        let mut with_origin = card.clone();
+        with_origin[*flag] = json!(true);
+        assert_eq!(round_trip(&with_origin), with_origin);
+    }
+    card["unknown_arrival"] = json!(true);
+    assert!(from_value::<LegacyCardView>(card).is_err());
 }
 
 #[test]

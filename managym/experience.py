@@ -494,6 +494,9 @@ class LegacyCardView(ProtocolModel):
     types: LegacyCardTypesView
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     drawn_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    put_into_graveyard_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    from_battlefield_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    discarded_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     cast_permissions: list[LegacyCastPermissionView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

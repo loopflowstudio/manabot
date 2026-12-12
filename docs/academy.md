@@ -665,7 +665,8 @@ mana as mana symbols, with any restriction or expiry written under them and
 wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
 braces, and is never cut off); open a graveyard or
-exile count to list its cards. A player who can be targeted has an
+exile count to list its cards. Graveyard rows distinguish same-named copies
+with captions such as `Spider-Islanders · discarded this turn`. A player who can be targeted has an
 outlined plate. Identical permanents with the same effective abilities, status
 and choices share a pile, its count after the top copy's name ("Forest ×4"; the
 copies beneath show no name of their own). When copies on the board or in hand
@@ -773,7 +774,11 @@ activations, and ability loss). For example, a creature
 enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. A recorded draw appears as
 `Drawn this turn` in inspection and in the card’s accessible name. Revealing
 a hand with Duress shows the cards’ identities while keeping draw history
-private. Older recordings without
+private. A card that entered either graveyard this turn shows one arrival line
+in inspection—`Discarded this turn`, `Put into the graveyard from the
+battlefield this turn`, or `Put into the graveyard this turn`—and uses that phrase
+in the tray card’s accessible name. Earlier turns, historical captures without
+arrival flags, and imported MTG Arena logs omit the line. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
 `ClassLevel` records with their provenance) and granted Firebending, and omit

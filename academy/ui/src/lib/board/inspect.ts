@@ -93,6 +93,17 @@ export function sourceQuality(quality: string): string {
   return SOURCE_CARD_TYPES.has(quality) ? `${quality} sources` : quality;
 }
 
+export function cardTurnTerms(card: Pick<CardState,
+  'drawn_this_turn' | 'discarded_this_turn' | 'from_battlefield_this_turn' | 'put_into_graveyard_this_turn'
+> | null | undefined): string[] {
+  const terms: string[] = [];
+  if (card?.drawn_this_turn) terms.push('Drawn this turn');
+  if (card?.discarded_this_turn) terms.push('Discarded this turn');
+  else if (card?.from_battlefield_this_turn) terms.push('Put into the graveyard from the battlefield this turn');
+  else if (card?.put_into_graveyard_this_turn) terms.push('Put into the graveyard this turn');
+  return terms;
+}
+
 /** Play permissions from the inspected card's viewer projection. */
 export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_permissions'> | null, permanentName: (id: number) => string, playerName: (id: number) => string): string[] {
   const grants = card?.cast_permissions ?? (card?.cast_permission ? [card.cast_permission] : []);

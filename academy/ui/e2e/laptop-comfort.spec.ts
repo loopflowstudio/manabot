@@ -77,8 +77,7 @@ function expectFits(measured: Layout, offers: number): void {
 }
 
 /** Serve one dense frame over the play socket; a Command is answered with a stale-revision rejection. */
-async function denseBoard(page: Page, offers: number): Promise<{ commands: Command[]; frame: ExperienceFrame; resend: () => void }> {
-  const frame = denseFrame();
+async function denseBoard(page: Page, offers: number, frame = denseFrame()): Promise<{ commands: Command[]; frame: ExperienceFrame; resend: () => void }> {
   const mine = frame.projection.agent.battlefield;
   // Many offers over exact visible objects, identical copies included.
   frame.offers = Array.from({ length: offers }, (_, index) => {
@@ -116,6 +115,29 @@ async function denseBoard(page: Page, offers: number): Promise<{ commands: Comma
   await expect(page.getByTestId('game')).toBeVisible();
   return { commands, frame, resend: () => resend() };
 }
+
+test('the graveyard list identifies the copy discarded this turn', async ({ page }) => {
+  await page.setViewportSize(VIEWPORTS[0]);
+  const frame = denseFrame();
+  const player = frame.projection.agent;
+  const [first, second] = player.graveyard;
+  const name = 'Spider-Islanders';
+  player.graveyard = [
+    { ...first, name },
+    { ...second, name, put_into_graveyard_this_turn: true, discarded_this_turn: true },
+  ];
+  player.zone_counts.GRAVEYARD = player.graveyard.length;
+  await denseBoard(page, 4, frame);
+
+  await page.locator('[data-graveyard-side="you"]').getByRole('button').click();
+  const graveyard = page.getByRole('dialog', { name: 'Your graveyard' });
+  await expect(graveyard.getByRole('button', { name, exact: true })).toBeVisible();
+  const discarded = graveyard.getByRole('button', { name: `${name} · discarded this turn`, exact: true });
+  await expect(discarded).toBeVisible();
+  await expect(discarded.locator('small')).toHaveText('· discarded this turn');
+  await discarded.focus();
+  await expect(page.getByTestId('card-preview')).toContainText('Discarded this turn');
+});
 
 test('a frame that repeats the revision keeps what the resting pointer shows', async ({ page }) => {
   await page.setViewportSize(VIEWPORTS[1]);

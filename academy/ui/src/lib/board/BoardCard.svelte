@@ -29,6 +29,7 @@
   import { cardArt, cardRef, type CardObject } from '$lib/card-art';
   import { cardFace, frameColors } from '$lib/card-faces.svelte';
   import { badgeReading, badgesOf, chipWidth, fitBadges } from './badges';
+  import { cardTurnTerms } from './inspect';
   import ManaText from './ManaText.svelte';
   import type { StopDelta } from './beats';
   import type { CardState, PermanentState } from '$lib/types';
@@ -177,9 +178,10 @@
   const art = $derived(cardArt(cardRef(name, object), name));
 
   const enchantingLabel = $derived(enchanting ? `enchanting ${enchanting}` : '');
+  const cardState = $derived(card ?? (offered && 'zone' in offered ? offered : null));
   const facts = $derived([
     ...badges.map(badgeReading),
-    !permanent && card?.drawn_this_turn ? 'drawn this turn' : '',
+    ...(permanent ? [] : cardTurnTerms(cardState).map(term => term.toLowerCase())),
     dealt ? `dealt ${dealt} since your last move` : '',
     enchantingLabel,
     paid ? `committed to this cost: ${paid}` : '',

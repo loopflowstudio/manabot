@@ -42,3 +42,16 @@ it('reads effective permanent colors in inspection and the accessible name', () 
   expect(inspection).toContain('Colors: Blue, Red');
   expect(board.match(/aria-label="Forest[^"]*"/)?.[0]).toContain('Colors: Blue, Red');
 });
+
+it.each([
+  [{ discarded_this_turn: true }, 'Discarded this turn'],
+  [{ from_battlefield_this_turn: true }, 'Put into the graveyard from the battlefield this turn'],
+  [{}, 'Put into the graveyard this turn'],
+] as const)('renders graveyard history for %s in Inspect and the tray accessible name', (origin, term) => {
+  const graveyardCard = { ...card, zone: 'GRAVEYARD', put_into_graveyard_this_turn: true, ...origin };
+  const inspection = render(Inspect, { props: { name: card.name, card: graveyardCard, text: '' } }).body;
+  const tray = render(BoardCard, { props: { name: card.name, offered: graveyardCard, width: 64 } }).body;
+
+  expect(inspection).toContain(`>${term}</p>`);
+  expect(tray.match(/aria-label="Forest[^"]*"/)?.[0]).toContain(term.toLowerCase());
+});

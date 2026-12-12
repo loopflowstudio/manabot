@@ -7,7 +7,7 @@
    */
   import { cardArt, cardRef } from '$lib/card-art';
   import { cardFace } from '$lib/card-faces.svelte';
-  import { counterTerms, labelText, ptProvenance, signed, type InspectSubject } from './inspect';
+  import { cardTurnTerms, counterTerms, labelText, ptProvenance, signed, type InspectSubject } from './inspect';
   import { badgeReading, badgesOf, type Badge } from './badges';
   import Pips from './Pips.svelte';
   import ManaText from './ManaText.svelte';
@@ -53,8 +53,14 @@
   {/if}
   {#if text}<p class="text" data-testid="card-rules-text"><ManaText text={text} size={14} /></p>{/if}
   {#if printedLoyalty != null}<p class="state">Starting loyalty {printedLoyalty}</p>{/if}
-  {#if !permanent && card?.drawn_this_turn}<p class="state">Drawn this turn</p>{/if}
-  {#if !permanent}{#each counterTerms(card?.counters) as term (term)}<p class="state">{term}</p>{/each}{/if}
+  {#if !permanent}
+    {#each cardTurnTerms(card) as term (term)}
+      <p class="state">{term}</p>
+    {/each}
+    {#each counterTerms(card?.counters) as term (term)}
+      <p class="state">{term}</p>
+    {/each}
+  {/if}
   {#if card?.colors?.length}<p class="state">Colors: {card.colors.join(', ')}</p>{/if}
   {#each castTerms as term}<p class="state">{term}</p>{/each}
   {#if pt}

@@ -8,6 +8,7 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 import pytest
 
+from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 from managym.academy.presentation import PresentationProjector
 from managym.decision_group import DecisionCard
@@ -18,7 +19,7 @@ from managym.experience import (
     ProtocolV1ConformanceBundle,
 )
 from managym.experience_projection import decision_surface_view, serialize_observation
-from tests.fixtures.representation import sylvan_library_draw_root
+from tests.fixtures.representation import advance_to_next_turn, sylvan_library_draw_root
 
 PROTOCOL_DIR = Path(__file__).parents[2] / "protocol"
 FIXTURE = json.loads(
@@ -455,6 +456,58 @@ def test_drawn_this_turn_is_optional_and_private_on_the_academy_board() -> None:
         assert (
             "drawn_this_turn" in projection.model_dump()
         ) == projection.drawn_this_turn
+
+
+def test_graveyard_arrival_flags_are_public_and_expire_at_turn_change() -> None:
+    islanders = "Spider-Islanders"
+    thrill = "Thrill of Possibility"
+    env = priority_root(
+        ("Lightning Bolt", thrill, islanders, "Night Nurse, Healer of Heroes"),
+        ("Mountain",) * 5 + (islanders,),
+    )
+    owner = env.current_agent_index()
+    choose(env, "(Lightning Bolt)")
+    choose(env, f"({islanders})")
+    pay(env)
+    for _ in range(2):
+        choose(env, "Pass priority")
+    choose(env, f"({thrill})")
+    choose(env, islanders)
+    pay(env)
+    for _ in range(2):
+        choose(env, "Pass priority")
+
+    assert sum("with mayhem" in label for label in choices(env)) == 1
+    validator = RUST_VALIDATOR.evolve(schema={"$ref": "#/$defs/LegacyCardView"})
+    arrival = "put_into_graveyard_this_turn"
+    death = "from_battlefield_this_turn"
+    discard = "discarded_this_turn"
+    flags = {arrival, death, discard}
+
+    def graveyard(viewer: int) -> dict[int, tuple[str, frozenset[str]]]:
+        side = "agent" if viewer == owner else "opponent"
+        projected = {}
+        for card in decision_surface_view(env, viewer)[side]["graveyard"]:
+            validator.validate(card)
+            model = LegacyCardView.model_validate(card)
+            present = flags.intersection(card)
+            assert present == flags.intersection(model.model_dump())
+            assert all(card[flag] is True for flag in present)
+            projected[card["id"]] = (card["name"], frozenset(present))
+        return projected
+
+    current = graveyard(owner)
+    assert current == graveyard(1 - owner)
+    assert set(current.values()) == {
+        (islanders, frozenset({arrival, discard})),
+        (islanders, frozenset({arrival, death})),
+        (thrill, frozenset({arrival})),
+        ("Lightning Bolt", frozenset({arrival})),
+    }
+
+    advance_to_next_turn(env)
+    expired = {card_id: (name, frozenset()) for card_id, (name, _) in current.items()}
+    assert graveyard(owner) == graveyard(1 - owner) == expired
 
 
 @pytest.mark.parametrize("colors", [None, [], ["Blue", "Red"]])

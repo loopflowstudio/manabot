@@ -66,7 +66,7 @@
   import Field from './Field.svelte';
   import Inspect from './Inspect.svelte';
   import ManaText from './ManaText.svelte';
-  import { inspected, offeredCards, permissionTerms, type InspectChoice, type InspectSelection } from './inspect';
+  import { cardTurnTerms, inspected, offeredCards, permissionTerms, type InspectChoice, type InspectSelection } from './inspect';
   import Lines from './Lines.svelte';
   import { animateDeathTravel, collectDeathMarks, prefersReducedMotion, settle, Travel, type DeathMark } from './motion';
   import { carriedAt, cancel as cancelGesture, dropLabel, IDLE, marqueeBounds, move as moveGesture, overlap, playable, press, promote, release, type ConnectDrag, type Gesture, type OfferTarget } from './drag';
@@ -2221,7 +2221,11 @@
     <ol>
       {#each zoneShown.cards as card (card.id)}
         <li><button type="button" onmouseenter={event => previewCard(card, event.currentTarget)} onmouseleave={() => previewCard(null, null)}
-          onfocus={event => previewCard(card, event.currentTarget)} onblur={() => previewCard(null, null)}>{card.name}</button></li>
+          onfocus={event => previewCard(card, event.currentTarget)} onblur={() => previewCard(null, null)}>
+            {card.name}{#if card.zone === 'GRAVEYARD'}{#each cardTurnTerms(card) as term (term)}
+              <small class="type-caption text-ink-3"> · {term.toLowerCase()}</small>
+            {/each}{/if}
+          </button></li>
       {:else}
         <li class="type-caption text-ink-3">{NO_VISIBLE_ZONE_CARDS}</li>
       {/each}
