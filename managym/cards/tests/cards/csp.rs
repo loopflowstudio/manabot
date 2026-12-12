@@ -177,3 +177,27 @@ fn fury_of_the_horde_alternative_cost_keeps_sorcery_timing() {
     pass_until(&mut s, ActionSpaceKind::Priority);
     assert!(!castable(&mut s, fury), "combat");
 }
+
+/// Outside a main phase Fury of the Horde only untaps the creatures that
+/// attacked; no combat phase is added (CR 500.8).
+#[test]
+fn fury_of_the_horde_outside_a_main_phase_only_untaps_attackers() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, move_to_hand};
+    use crate::support::inspect::tapped;
+    use crate::support::play::{attack_with, cast_card, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = combat_priority_setup(&["Fury of the Horde", "Gray Ogre", "High Fae Trickster"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    assert!(tapped(&s, ogre));
+    s.set_player_mana_pool(0, "5RR");
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    cast_card(&mut s, fury);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+    assert!(s.game().state.turn.additional_combats.is_empty());
+}

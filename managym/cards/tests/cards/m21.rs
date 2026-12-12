@@ -724,3 +724,96 @@ fn fiery_emancipation_leaves_opposing_damage_alone() {
     settle(&mut s);
     assert_eq!(s.life(1), 17);
 }
+
+/// A tripling replacement applies to the damage a trampler assigns, not to the
+/// lethal amount it must assign first (CR 702.19b): a 6/5 trampler blocked by
+/// a 2/2 assigns 2 and 4, dealing 6 and 12.
+#[test]
+fn fiery_emancipation_triples_after_trample_damage_is_assigned() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&["Fiery Emancipation", "Siege Wurm", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    let wurm = s.force_permanent_on_battlefield(0, "Siege Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    s.advance_until(
+        |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::DeclareBlocker,
+        "failed to reach blocks".into(),
+    );
+    s.declare_block();
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    assert_eq!(s.life(1), 20 - 9);
+}
+
+/// Damage divided among targets is divided first and each part tripled
+/// (CR 601.2d, 614): Twin Bolt's 1 and 1 become 3 and 3.
+#[test]
+fn fiery_emancipation_divides_damage_before_tripling() {
+    use crate::support::play::{choose, spend_colorless, target_opponent};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Fiery Emancipation", "Twin Bolt", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Twin Bolt");
+    target_opponent(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    // Three damage on a 3/3 would not kill it; tripled it does.
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+/// The damaged permanent's controller orders tripling against a prevention
+/// shield (CR 616.1): 3 damage is prevented to nothing or tripled to 9 then
+/// shielded down to 6.
+#[test]
+fn fiery_emancipation_and_prevention_apply_in_the_chosen_order() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast_card, choose_mode};
+    use managym::agent::action::Action;
+    use managym::state::{
+        ability::DamageKind,
+        card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
+    };
+    let mut outcomes = Vec::new();
+    for order in 0..2 {
+        let mut s = five_color_setup(&["Fiery Emancipation", "Lightning Bolt", "Siege Wurm"]);
+        s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+        let theirs = s.force_permanent_on_battlefield(1, "Siege Wurm");
+        let object = s.game().state.permanents[theirs].as_ref().unwrap().object;
+        s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
+            kind: DamageKind::Any,
+            transform: DamageTransform::Prevent(3),
+        }];
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        for _ in 0..10 {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|action| matches!(action, Action::ChooseMode { .. }))
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose_mode(&mut s, order);
+        settle(&mut s);
+        outcomes.push(s.game().state.permanents[theirs].is_some());
+    }
+    outcomes.sort_unstable();
+    // Shielding first leaves nothing to triple; tripling first leaves 6 on a 5/5.
+    assert_eq!(outcomes, [false, true]);
+}

@@ -469,3 +469,28 @@ fn roaming_throne_doubles_a_triggered_mana_ability_of_the_chosen_type() {
     choose_entry_value(&mut s, "Badger");
     assert_eq!(tap_herbalist(&mut s), 3, "two Thrones stack (d485ecd70243)");
 }
+
+/// The extra trigger is not a copy: targets are chosen separately for each
+/// instance, so two Utrom Scientists triggers tap two different creatures.
+#[test]
+fn roaming_throne_chooses_targets_separately_for_each_trigger() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_entry_value, enter_until_target, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Roaming Throne", "Utrom Scientists", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Utrom");
+    enter_until_target(&mut s, "Utrom Scientists");
+    assert!(s.choose_target(Target::Permanent(first)));
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(second)));
+    }
+    settle(&mut s);
+    assert!(tapped(&s, first));
+    assert!(tapped(&s, second));
+}

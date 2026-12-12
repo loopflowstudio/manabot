@@ -95,11 +95,7 @@ fn primal_vigor_stacks_multiplicatively() {
 /// A permanent that enters with +1/+1 counters enters with twice as many.
 #[test]
 fn primal_vigor_doubles_enters_with_counters() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::counters_of,
-        play::play_and_settle,
-    };
+    use crate::support::{game::five_color_setup, inspect::counters_of, play::play_and_settle};
     use managym::state::permanent::CounterKind;
     let mut s = five_color_setup(&["Primal Vigor", "Mossborn Hydra"]);
     s.force_permanent_on_battlefield(1, "Primal Vigor");

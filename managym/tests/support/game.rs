@@ -286,12 +286,26 @@ pub fn response_priority_setup(names: &[&str]) -> Scenario {
 /// [`five_color_setup`] without floating mana: tests pay costs from lands
 /// they play.
 pub fn five_color_unfunded_setup(names: &[&str]) -> Scenario {
+    let counted: Vec<(&str, usize)> = names.iter().map(|name| (*name, 4)).collect();
+    five_color_unfunded_setup_counts(&counted)
+}
+
+/// [`five_color_setup`] with an explicit library copy count per card, for
+/// tests that need more than four copies of one name.
+pub fn five_color_setup_counts(counts: &[(&str, usize)]) -> Scenario {
+    let mut s = five_color_unfunded_setup_counts(counts);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    s
+}
+
+fn five_color_unfunded_setup_counts(counts: &[(&str, usize)]) -> Scenario {
     let mut deck: BTreeMap<String, usize> = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
         .into_iter()
         .map(|name| (name.into(), 16))
         .collect();
-    for name in names {
-        deck.insert((*name).into(), 4);
+    for (name, count) in counts {
+        deck.insert((*name).into(), *count);
     }
     let mut s = Scenario::new(deck.clone(), deck, 161);
     s.advance_to_active_step(0, StepKind::Main);
