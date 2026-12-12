@@ -1,3 +1,4 @@
+import { cardRef } from './card-art';
 import type {
   ExperienceFrame,
   ObjectRenderId,
@@ -30,15 +31,37 @@ export function mergePresentationLabels(
 ): PresentationLabels {
   const merged: PresentationLabels = { objects: {}, players: {}, stacks: {} };
   for (const source of sources) {
-    Object.assign(merged.objects, source.objects);
+    for (const table of ['objects', 'stacks'] as const) {
+      const keys = table === 'objects' ? 'object_keys' : 'stack_keys';
+      for (const [id, name] of Object.entries(source[table])) {
+        merged[table][id] = name;
+        const key = source[keys]?.[id];
+        if (key !== undefined) (merged[keys] ??= {})[id] = key;
+        else if (merged[keys]) delete merged[keys][id];
+      }
+    }
     Object.assign(merged.players, source.players);
-    Object.assign(merged.stacks, source.stacks);
   }
   return merged;
 }
 
 export function objectLabelKey(id: ObjectRenderId): string {
   return `${id.entity}:${id.incarnation}`;
+}
+
+function addObjectLabel(
+  labels: PresentationLabels,
+  table: 'objects' | 'stacks',
+  id: string,
+  object: PlayerState['hand'][number] | PlayerState['battlefield'][number],
+  name: string,
+): void {
+  labels[table][id] = name;
+  const ref = cardRef(name, object);
+  if (ref?.of === 'key') {
+    const keys = table === 'objects' ? 'object_keys' : 'stack_keys';
+    (labels[keys] ??= {})[id] = ref.target;
+  }
 }
 
 function addPlayerLabels(
@@ -61,16 +84,16 @@ function addPlayerLabels(
     // Protocol-v1's legacy Observation does not expose incarnation yet. This
     // indexes only incarnation zero; nonzero authoritative refs intentionally
     // remain unnamed rather than being guessed by the client.
-    labels.objects[objectLabelKey({ entity: card.id, incarnation: 0 })] = card.name;
+    addObjectLabel(labels, 'objects', objectLabelKey({ entity: card.id, incarnation: 0 }), card, card.name);
   }
   for (const card of player.stack) {
     // The legacy stack has no separate StackRenderId. This is a display-only
     // compatibility lookup for an authority that reuses the visible card ID.
-    labels.stacks[String(card.id)] = card.name;
+    addObjectLabel(labels, 'stacks', String(card.id), card, card.name);
   }
   for (const permanent of player.battlefield) {
     if (permanent.name) {
-      labels.objects[objectLabelKey({ entity: permanent.id, incarnation: 0 })] = permanent.name;
+      addObjectLabel(labels, 'objects', objectLabelKey({ entity: permanent.id, incarnation: 0 }), permanent, permanent.name);
     }
   }
 }
@@ -90,6 +113,17 @@ export function presentationLabelsFromFrame(frame: ExperienceFrame): Presentatio
 
 function eventCopy(event: PresentationEvent): PresentationEvent {
   return structuredClone(event);
+}
+
+function validEventLabels(labels: unknown): boolean {
+  if (!isRecord(labels)) return false;
+  return Object.entries(labels).every(([table, names]) => {
+    if (!['objects', 'stacks', 'object_keys', 'stack_keys'].includes(table)
+      || !isRecord(names) || Object.values(names).some(name => typeof name !== 'string')) return false;
+    if (table === 'objects' || table === 'stacks') return true;
+    const named = labels[table === 'object_keys' ? 'objects' : 'stacks'];
+    return Object.keys(names).every(id => isRecord(named) && Object.hasOwn(named, id));
+  });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -286,10 +320,7 @@ export function validatePresentationEvents(events: readonly PresentationEvent[])
     if (event.rule !== undefined && !(PRESENTATION_RULES as readonly string[]).includes(event.rule)) {
       throw new Error(`Presentation event ${event.seq} has invalid rule`);
     }
-    if (event.labels !== undefined && (!isRecord(event.labels) || Object.entries(event.labels).some(
-      ([table, names]) => !['objects', 'stacks'].includes(table) || !isRecord(names)
-        || Object.values(names).some(name => typeof name !== 'string'),
-    ))) {
+    if (event.labels !== undefined && !validEventLabels(event.labels)) {
       throw new Error(`Presentation event ${event.seq} has invalid labels`);
     }
     previousSeq = event.seq;
@@ -403,7 +434,12 @@ export function presentationEventLabels(event: PresentationEvent, labels: Presen
     const table = subject.kind === 'object' ? 'objects' : subject.kind === 'player' ? 'players' : 'stacks';
     const key = subject.kind === 'object' ? objectLabelKey(subject.id) : String(subject.id);
     const value = event.labels && table !== 'players' ? event.labels[table]?.[key] : labels[table][key];
-    if (value !== undefined) retained[table][key] = value;
+    if (value === undefined) continue;
+    retained[table][key] = value;
+    if (table === 'players') continue;
+    const keys = table === 'objects' ? 'object_keys' : 'stack_keys';
+    const definition = (event.labels ?? labels)[keys]?.[key];
+    if (definition !== undefined) (retained[keys] ??= {})[key] = definition;
   }
   return retained;
 }

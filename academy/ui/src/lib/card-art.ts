@@ -3,6 +3,7 @@ import type { CardState, PermanentState } from '$lib/types';
 
 export type ArtCredit = { artist: string; source: string; copyright: string };
 export type CardRequest = 'card' | 'object' | 'key';
+export type CardObject = CardState | PermanentState | { definition_key?: string | null; face_down?: boolean };
 export type CardRef = { of: CardRequest; target: string };
 export type ArtCreditRow = { id: string; name: string; credit: ArtCredit };
 
@@ -15,7 +16,7 @@ export const CARD_BACK_URL = '/api/card-art/back.jpg';
 /** Resolve a visible object, or a name retained without its object. */
 export function cardRef(
   name: string | null,
-  object?: CardState | PermanentState | null,
+  object?: CardObject | null,
   kind: 'art' | 'face' = 'art',
 ): CardRef | null {
   if (!name) return null;
