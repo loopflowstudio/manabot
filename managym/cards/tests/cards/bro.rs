@@ -943,6 +943,25 @@ mod gix {
         );
     }
 
+    /// Teferi, Mage of Zhalfir (2021-03-19): its controller's opponents can't
+    /// cast during resolution, so Gix's free cast is skipped.
+    #[test]
+    fn an_opposing_teferi_locks_out_the_free_cast() {
+        let (mut s, gix) = gix_with_hand(&["Gray Ogre", "Teferi, Mage of Zhalfir"], 1);
+        let rival = s.force_permanent_on_battlefield(1, "Teferi, Mage of Zhalfir");
+        crate::support::game::clear_summoning_sickness(&mut s, rival);
+        pin_library_top(&mut s, 1, &["Gray Ogre"]);
+        activate_for(&mut s, gix, 1);
+        assert!(
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. })),
+            "no free cast is offered under an opposing Teferi"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    }
+
     #[test]
     fn combat_damage_to_an_opponent_lets_its_controller_pay_one_life_to_draw() {
         let (mut s, gix) = gix_with_hand(&[], 0);
