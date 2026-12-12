@@ -470,6 +470,37 @@ fn vial_smasher_may_hit_the_player_despite_planeswalkers() {
     );
 }
 
+/// Vial Smasher must already be on the battlefield when the spell is cast: a
+/// spell cast before it entered deals nothing, and the next one is no longer
+/// the turn's first.
+#[test]
+fn vial_smasher_must_be_on_the_battlefield_when_the_spell_is_cast() {
+    let mut s = five_color_setup(&["Vial Smasher the Fierce", "Gray Ogre", "Hill Giant"]);
+    let life = s.life(0);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(1, "Vial Smasher the Fierce");
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), life);
+}
+
+/// Vial Smasher's trigger resolves while the spell that caused it is still
+/// on the stack.
+#[test]
+fn vial_smasher_trigger_resolves_before_the_spell() {
+    let (mut s, _) = vial_smasher_scenario(0);
+    let life = s.life(0);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(s.life(0), life - 3);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Stack));
+}
+
 /// Tymna's second-main trigger offers no payment when no opponent was dealt
 /// combat damage this turn.
 #[test]
