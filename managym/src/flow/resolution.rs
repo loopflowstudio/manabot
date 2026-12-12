@@ -846,6 +846,12 @@ impl ValueEnv for GameValueEnv<'_> {
             .players_for_selector(who, self.controller, self.frame)
     }
 
+    fn most_permanents_sharing_name(&self, predicate: &CardPredicate) -> usize {
+        self.game.with_layer_board(|board| {
+            board.most_permanents_sharing_name(self.game, self.controller, predicate, self.asker)
+        })
+    }
+
     fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize {
         self.game.with_layer_board(|board| {
             board.distinct_permanent_names(

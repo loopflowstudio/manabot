@@ -58,6 +58,8 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         CounteredThisWay => CounteredThisWay, "the number of spells and abilities countered this way";
         DistinctPermanentNames(..) => DistinctPermanentNames(Box::new(CardPredicate::land())),
             "the number of differently named lands you control";
+        MostPermanentsSharingName(..) => MostPermanentsSharingName(Box::new(CardPredicate::land())),
+            "the greatest number of lands you control with the same name";
         PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false },
             "the number of lands that entered the battlefield under your control this turn";
         AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),

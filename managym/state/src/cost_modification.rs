@@ -119,7 +119,8 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
     match value {
         EffectValue::Fixed(_) => false,
         EffectValue::PermanentsEnteredThisTurn { .. } | EffectValue::AttackedThisTurn(_) => false,
-        EffectValue::DistinctPermanentNames(predicate) => {
+        EffectValue::DistinctPermanentNames(predicate)
+        | EffectValue::MostPermanentsSharingName(predicate) => {
             predicate.source_relation.is_some() || zones.contains(&ZoneType::Battlefield)
         }
         EffectValue::Objects { of, in_zone: None } => match of.as_ref() {

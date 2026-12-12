@@ -297,3 +297,50 @@ fn metallic_mimic_counts_a_copy_by_the_types_it_enters_with() {
     assert_eq!(counters(&s, copy), 0);
     assert_eq!(counters(&s, mimic), 0);
 }
+
+/// Mechanized Production copies the enchanted artifact each upkeep, and
+/// wins once eight artifacts share a name (CR 201.2, 707.2).
+fn cast_mechanized_production(
+    s: &mut crate::support::game::Scenario,
+    host: managym::state::game_object::PermanentId,
+) {
+    use crate::support::play::{cast, spend_colorless};
+    cast(s, "Mechanized Production");
+    assert!(s.choose_target(Target::Permanent(host)));
+    spend_colorless(s);
+    settle(s);
+}
+
+#[test]
+fn mechanized_production_copies_the_enchanted_artifact_each_upkeep() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Mechanized Production", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast_mechanized_production(&mut s, ring);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    let rings = s.battlefield_permanents_named(0, "Sol Ring");
+    assert_eq!(rings.len(), 2);
+    assert!(!s.game().is_game_over());
+}
+
+#[test]
+fn mechanized_production_wins_with_eight_artifacts_of_one_name() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Mechanized Production", "Sol Ring"]);
+    let mut rings = vec![s.force_permanent_on_battlefield(0, "Sol Ring")];
+    for _ in 0..3 {
+        rings.push(s.force_permanent_on_battlefield(0, "Sol Ring"));
+    }
+    cast_mechanized_production(&mut s, rings[0]);
+    let mut upkeeps = 0;
+    while !s.game().is_game_over() && upkeeps < 6 {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        upkeeps += 1;
+    }
+    assert!(s.game().is_game_over());
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").len() >= 8);
+}

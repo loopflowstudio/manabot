@@ -3080,6 +3080,9 @@ pub enum EffectValue {
     Devotion { who: PlayerSelector, colors: Colors },
     /// Number of nonempty English names among matching permanents you control.
     DistinctPermanentNames(Box<CardPredicate>),
+    /// The most matching permanents you control that share one name
+    /// (CR 201.2: "eight or more artifacts with the same name").
+    MostPermanentsSharingName(Box<CardPredicate>),
     /// Matching permanents that entered the battlefield under your control
     /// this turn, counting each object once and including ones that left.
     PermanentsEnteredThisTurn {
@@ -8943,6 +8946,7 @@ impl EffectValue {
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
             | Self::DistinctPermanentNames(_)
+            | Self::MostPermanentsSharingName(_)
             | Self::PermanentsEnteredThisTurn { .. }
             | Self::AttackedThisTurn(_) => false,
         }
@@ -8952,9 +8956,9 @@ impl EffectValue {
         use ValueNeeds as Needs;
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
-            Self::DistinctPermanentNames(predicate) | Self::AttackedThisTurn(predicate) => {
-                Needs::predicate(predicate)
-            }
+            Self::DistinctPermanentNames(predicate)
+            | Self::MostPermanentsSharingName(predicate)
+            | Self::AttackedThisTurn(predicate) => Needs::predicate(predicate),
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
                 if *another {

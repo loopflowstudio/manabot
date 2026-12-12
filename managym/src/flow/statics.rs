@@ -112,6 +112,15 @@ pub(super) fn count_distinct_names<'a>(
         .count()
 }
 
+/// The largest number of the nonempty `names` that are equal.
+pub(super) fn most_shared_name<'a>(names: impl Iterator<Item = &'a str>) -> usize {
+    let mut counts = std::collections::BTreeMap::new();
+    for name in names.filter(|n| !n.is_empty()) {
+        *counts.entry(name).or_insert(0usize) += 1;
+    }
+    counts.into_values().max().unwrap_or(0)
+}
+
 /// CoW-shared heap fields of [`Characteristics`] (identity, subtypes,
 /// colors, and ability lists). Kept behind an `Arc` so frequent layer 6/7
 /// keyword, counter, and P/T updates clone only the small flat outer struct.
@@ -728,6 +737,19 @@ impl LayerBoard {
         game.iter_battlefield_permanents(player)
             .filter_map(|id| self.get(id).map(|view| (id, view)))
             .filter(move |&(id, view)| matches_view(game, id, predicate, view, source))
+    }
+
+    pub(super) fn most_permanents_sharing_name(
+        &self,
+        game: &Game,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+    ) -> usize {
+        most_shared_name(
+            self.matching_permanents(game, controller, predicate, asker)
+                .map(|(_, view)| view.name.as_str()),
+        )
     }
 
     pub(super) fn distinct_permanent_names(

@@ -1185,7 +1185,8 @@ impl ReadSet {
             EffectValue::GraveyardsAtLeast { .. } => {
                 self.zone(ZoneType::Graveyard);
             }
-            EffectValue::DistinctPermanentNames(predicate) => {
+            EffectValue::DistinctPermanentNames(predicate)
+            | EffectValue::MostPermanentsSharingName(predicate) => {
                 self.distinct_names(predicate);
             }
             EffectValue::PermanentsEnteredThisTurn { predicate, .. } => {
@@ -3311,6 +3312,11 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         }
     }
 
+    fn most_permanents_sharing_name(&self, predicate: &CardPredicate) -> usize {
+        self.eval
+            .most_permanents_sharing_name(self.controller, predicate, self.source)
+    }
+
     fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize {
         self.eval
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
@@ -3910,6 +3916,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             power.map_or(printed.0, read),
             toughness.map_or(printed.1, read),
         )
+    }
+
+    fn most_permanents_sharing_name(
+        &self,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        source: Option<NodeSource>,
+    ) -> usize {
+        let matching =
+            self.live.iter().copied().filter(|&id| {
+                self.controller(id) == controller && self.matches(id, predicate, source)
+            });
+        super::statics::most_shared_name(matching.map(|id| self.view(id).name.as_str()))
     }
 
     fn distinct_permanent_names(
