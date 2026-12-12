@@ -975,6 +975,7 @@ impl ReplacementCandidate {
                 additional,
                 ..
             } => match (*multiplier, *additional) {
+                (1, 1) => "Mill 1 additional card".into(),
                 (1, additional) => format!("Mill {additional} additional cards"),
                 (multiplier, 0) => format!("Mill {multiplier} times as many cards"),
                 (multiplier, additional) => {

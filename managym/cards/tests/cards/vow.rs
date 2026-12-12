@@ -14731,13 +14731,44 @@ fn undying_malice_returns_the_owners_card_tapped_with_a_counter_once() {
 /// CR 701.17b: "you may mill two" isn't offered with fewer than two cards.
 #[test]
 fn crawling_infestation_offers_no_mill_from_a_short_library() {
+    use managym::experience::{PlayerId as Seat, PresentationKind};
+
     for library in [0, 1, 2] {
         let mut s = five_color_setup(&["Crawling Infestation"]);
         s.force_permanent_on_battlefield(0, "Crawling Infestation");
         s.advance_to_active_step(1, StepKind::Main);
         game::shorten_library(&mut s, 0, library);
         s.advance_to_active_step(0, StepKind::Upkeep);
+        s.game_mut().enable_presentation();
         resolve_top(&mut s);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let facts = s.game().presentation_facts(viewer);
+            let skipped: Vec<_> = facts
+                .iter()
+                .filter(|fact| {
+                    fact.lines
+                        .iter()
+                        .any(|line| matches!(line.kind, PresentationKind::MillSkipped { .. }))
+                })
+                .collect();
+            assert_eq!(skipped.len(), usize::from(library < 2));
+            if let [fact] = skipped.as_slice() {
+                assert_eq!(fact.rule, None);
+                assert!(matches!(
+                    fact.lines[0].kind,
+                    PresentationKind::MillSkipped {
+                        player: Seat(0),
+                        count: 2
+                    }
+                ));
+                assert!(facts.iter().any(|parent| {
+                    Some(parent.id) == fact.cause
+                        && parent.lines.iter().any(|line| {
+                            matches!(line.kind, PresentationKind::AbilityResolved { .. })
+                        })
+                }));
+            }
+        }
         if library < 2 {
             assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
             assert!(s.game().state.stack_objects.is_empty());

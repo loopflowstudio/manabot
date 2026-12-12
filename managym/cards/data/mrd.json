@@ -133,22 +133,19 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"supertype": "basic", "card_type": "Land"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -157,9 +154,7 @@
       {
         "Triggered": {
           "condition": {"when": "Dies", "subject": "This"},
-          "program": [
-            {"effect": "ChooseOne", "options": [[{"effect": "DrawCards", "count": 1}], []]}
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
         }
       }
     ],

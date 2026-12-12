@@ -22,17 +22,14 @@
               },
               "effects": [
                 {
-                  "effect": "ChooseOne",
-                  "options": [
-                    [
-                      {
-                        "effect": "ApplyContinuous",
-                        "affected": "Target",
-                        "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
-                        "duration": "EndOfTurn"
-                      }
-                    ],
-                    []
+                  "effect": "May",
+                  "effects": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                      "duration": "EndOfTurn"
+                    }
                   ]
                 }
               ]

@@ -458,22 +458,19 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "DrawCards", "count": 1},
-                  {
-                    "effect": "If",
-                    "condition": {
-                      "if": "Compare",
-                      "left": "CardsDrawnThisWay",
-                      "op": "Ge",
-                      "right": 1
-                    },
-                    "then": [{"effect": "Discard"}]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CardsDrawnThisWay",
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Discard"}]
+                }
               ]
             }
           ]

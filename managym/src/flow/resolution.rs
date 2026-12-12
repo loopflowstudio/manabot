@@ -2224,9 +2224,22 @@ impl Game {
         })
     }
 
-    /// CR 701.17b: a player given the choice to mill more cards than their
-    /// library holds can't choose to. (A mandatory mill mills what it can.)
-    fn can_choose(&self, option: &[Effect], frame: &EffectFrame) -> bool {
+    fn choose_option(
+        &mut self,
+        frame: &EffectFrame,
+        mut options: Vec<Vec<Effect>>,
+    ) -> Option<Decision> {
+        options.retain(|option| self.can_choose(option, frame));
+        options
+            .iter()
+            .any(|option| !option.is_empty())
+            .then_some(Decision::ChooseOption {
+                player: frame.controller,
+                options,
+            })
+    }
+
+    fn can_choose(&mut self, option: &[Effect], frame: &EffectFrame) -> bool {
         let Some(first) = option.first() else {
             return true;
         };
@@ -2248,12 +2261,18 @@ impl Game {
                 .choice_candidates(&decision, Asker::Frame(frame))
                 .is_empty();
         }
+        // CR 701.17b: a player can't choose to mill more cards than their library holds.
         let Effect::MillCards { count, player } = first else {
             return true;
         };
-        let count = self.effect_value(count, frame).max(0) as usize;
-        self.selected_players(player, frame)
-            .all(|player| count <= self.state.zones.size(ZoneType::Library, player))
+        let count = self.effect_value(count, frame).max(0) as u32;
+        let short = self
+            .selected_players(player, frame)
+            .find(|&player| count as usize > self.state.zones.size(ZoneType::Library, player));
+        if let Some(player) = short {
+            self.presentation_mill_skipped(player, count);
+        }
+        short.is_none()
     }
 
     /// The players a selector names as the effect resolves; a target player
@@ -5819,15 +5838,8 @@ impl Game {
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),
-            Effect::ChooseOne { options } => {
-                let mut options = options.clone();
-                options.retain(|option| self.can_choose(option, frame));
-                // With nothing left but declining, there is nothing to ask.
-                (!options.iter().all(Vec::is_empty)).then(|| Decision::ChooseOption {
-                    player: frame.controller,
-                    options,
-                })
-            }
+            Effect::May { effects } => self.choose_option(frame, vec![effects.clone(), Vec::new()]),
+            Effect::ChooseOne { options } => self.choose_option(frame, options.clone()),
             Effect::CounterUnlessPays {
                 what,
                 cost,

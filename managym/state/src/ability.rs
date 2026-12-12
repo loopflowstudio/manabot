@@ -5542,6 +5542,10 @@ pub enum Effect {
         kind: Option<CounterKind>,
         count: EffectValue,
     },
+    /// The resolving player may perform these instructions.
+    May {
+        effects: Vec<Effect>,
+    },
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -7035,6 +7039,7 @@ impl Effect {
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }
+            | Self::May { .. }
             | Self::ChooseOne { .. } => false,
         }
     }
@@ -7202,6 +7207,7 @@ impl Effect {
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::DiscardCards { .. }
+            | Self::May { .. }
             | Self::ChooseOne { .. } => None,
         }
     }
@@ -7280,6 +7286,7 @@ impl Effect {
             | Self::RevealUntil { effects, .. }
             | Self::ExileUntil { effects, .. }
             | Self::ChooseValue { effects, .. }
+            | Self::May { effects }
             | Self::MayOnceEachTurn { effects } => effects.iter().find_map(f),
             Self::ChooseOne { options } => options.iter().flatten().find_map(f),
             // Delayed and reflexive programs resolve as their own abilities.
@@ -7543,6 +7550,7 @@ impl Effect {
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
             | Self::Learn
+            | Self::May { .. }
             | Self::ChooseOne { .. }
             | Self::AddMana { .. }
             | Self::AddOneColorManaValue { .. }
@@ -7693,6 +7701,7 @@ impl Effect {
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
             | Self::Learn
+            | Self::May { .. }
             | Self::ChooseOne { .. }
             | Self::CounterUnlessPays { .. }
             | Self::Earthbend { .. }
@@ -7988,6 +7997,7 @@ impl Effect {
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
+            | Self::May { .. }
             | Self::ChooseOne { .. }
             | Self::Earthbend { .. }
             | Self::AddMana { .. }

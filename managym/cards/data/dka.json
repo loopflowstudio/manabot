@@ -53,28 +53,25 @@
                 },
                 "effects": [
                   {
-                    "effect": "ChooseOne",
-                    "options": [
-                      [
-                        {"effect": "Destroy", "what": "Target"},
-                        {
-                          "effect": "If",
-                          "condition": {
-                            "if": "Compare",
-                            "left": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"},
-                            "op": "Gt",
-                            "right": 0
-                          },
-                          "then": [
-                            {
-                              "effect": "DealDamage",
-                              "amount": 3,
-                              "what": {"Players": "TargetController"}
-                            }
-                          ]
-                        }
-                      ],
-                      []
+                    "effect": "May",
+                    "effects": [
+                      {"effect": "Destroy", "what": "Target"},
+                      {
+                        "effect": "If",
+                        "condition": {
+                          "if": "Compare",
+                          "left": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"},
+                          "op": "Gt",
+                          "right": 0
+                        },
+                        "then": [
+                          {
+                            "effect": "DealDamage",
+                            "amount": 3,
+                            "what": {"Players": "TargetController"}
+                          }
+                        ]
+                      }
                     ]
                   }
                 ]

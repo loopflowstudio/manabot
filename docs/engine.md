@@ -1559,8 +1559,10 @@ a strict JSON serialization of `managym-state`'s types:
     `unchosen_this_turn`, `when_kicked`, `costs`) are accepted only where the
     engine honors them: spell `Program::Modes` rejects `unchosen` and
     `unchosen_this_turn`, and triggered `Program::Modes` rejects `when_kicked`
-    and `costs`. Resolution-time choices use `Effect::ChooseOne { options }`,
-    which carries no `Modes` header fields.
+    and `costs`. Single-branch optional "you may" instructions use
+    `Effect::May { effects }`, and multi-branch resolution-time choices use
+    `Effect::ChooseOne { options }` (neither carries `Modes` header fields; a
+    two-option `Effect::ChooseOne` with an empty branch is rejected).
   - `Effect::Move.under` accepts `"Owner"` (`EntersUnder::Owner`) or
     `{"Player": <PlayerSelector>}` (`EntersUnder::Player`) and rejects
     `EntersUnder::Player(You)` (omit `"under"` for the resolving controller).
@@ -1843,21 +1845,22 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   }
   ```
 
-  Resolution-time pick-one choices (CR 608.2d, such as Vision Quest choosing
-  library or graveyard during resolution, or optional "you may" instructions
-  modeled as two options with an empty second branch) and choice-of-output mana
-  abilities (CR 605.3b) use `Effect::ChooseOne { options }` instead of
-  `Program::Modes`. At resolution, `Effect::ChooseOne` drops any option the
-  chooser cannot legally choose — in particular, an option starting with
-  `Effect::MillCards` when any selected player has fewer cards in their library
-  than the mill count (CR 701.17b) — before suspending on
-  `Decision::ChooseOption` (`AskTerm::ChooseOne` in Scene, while keeping the
-  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`). If no remaining
-  option has any effect (an empty list or only empty decline branches), no
-  decision is offered and resolution continues. An optional mill therefore needs
-  no library-size `If` guard:
+  Single-branch optional "you may" instructions use `Effect::May { effects }`,
+  while multi-branch resolution-time pick-one choices (CR 608.2d, such as
+  Vision Quest choosing library or graveyard, or a three-way "you may tap or
+  untap" choice) and choice-of-output mana abilities (CR 605.3b) use
+  `Effect::ChooseOne { options }` instead of `Program::Modes`. A two-option
+  `Effect::ChooseOne` with an empty branch is rejected by `--test catalog`.
+  For example, Crawling Infestation's upkeep trigger and a dual-color mana
+  ability are authored as:
 
   ```jsonc
+  // Crawling Infestation's upkeep trigger: "You may mill two cards."
+  {
+    "effect": "May",
+    "effects": [{"effect": "MillCards", "count": 2}]
+  }
+
   // A dual-color mana ability: picks the color when activated/resolved (CR 605.3b).
   {
     "effect": "ChooseOne",
@@ -1868,14 +1871,25 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   }
   ```
 
+  Both effects suspend on `Decision::ChooseOption` (Scene ask
+  `AskTerm::ChooseOne`, wire action `Action::ChooseMode` in
+  `ActionSpaceKind::Modal`). A nonempty branch followed by an empty decline
+  branch gets stage `optional_effect`. Other choices get `resolution_mode`.
+
+  If a branch starts with `MillCards` and any selected player's library is
+  too short, resolution drops that branch and records `MillSkipped` in
+  presentation history (CR 701.17b). If only empty branches remain or all
+  branches were dropped, resolution continues without asking.
+
   In learning tokens, every `Program` field (spell `spell_effects` as well as
   triggered, delayed, and reflexive `program`) serializes under the `effects`
   key: `Program::Effects` emits the bare effect sequence so non-modal catalog
   definitions keep their existing tokens byte-for-byte, while `Program::Modes`
   emits `Program::Modes` (mapped from retired `TriggerProgram::Modes` and
   `Effect::TriggerModes` in
-  [`token_renames.rs`](../managym/src/cards/token_renames.rs)), and
-  `Effect::ChooseOne` inherits the learned token of retired `Effect::Modal`.
+  [`token_renames.rs`](../managym/src/cards/token_renames.rs)),
+  `Effect::ChooseOne` inherits the learned token of retired `Effect::Modal`,
+  and `Effect::May` emits `Effect::May`.
   Projected waiting, placing, stacked, delayed and Scene trigger programs use
   `TriggerRuleBody` (`intervening_if` alongside `program`), emitting a bare
   effect sequence when `intervening_if` is absent and the program is non-modal.

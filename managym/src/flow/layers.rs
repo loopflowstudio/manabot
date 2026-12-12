@@ -1426,6 +1426,11 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                     reads.selector(source);
                 }
             }
+            Effect::May { effects } => {
+                for effect in effects {
+                    effect_reads(reads, effect);
+                }
+            }
             Effect::ChooseOne { options } => {
                 for effect in options.iter().flatten() {
                     effect_reads(reads, effect);
