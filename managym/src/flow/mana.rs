@@ -4573,6 +4573,7 @@ impl Game {
                 what: ObjectSelector::Players(PlayerSelector::You),
                 amount: EffectValue::Fixed(_),
                 by: None,
+                ..
             }]
         ) {
             return None;

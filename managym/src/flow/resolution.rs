@@ -4635,7 +4635,12 @@ impl Game {
                 self.shuffle_library(player);
                 None
             }
-            Effect::DealDamage { amount, what, by } => {
+            Effect::DealDamage {
+                amount,
+                what,
+                by,
+                excess_to_controller,
+            } => {
                 // A skipped or fully prevented instruction damages nothing
                 // "this way"; the batch binding fills in what it committed.
                 frame.damaged.clear();
@@ -4694,6 +4699,12 @@ impl Game {
                             emit(Some(source), Some(source));
                         }
                     }
+                }
+                if *excess_to_controller {
+                    events = events
+                        .into_iter()
+                        .flat_map(|event| self.split_excess_to_controller(event))
+                        .collect();
                 }
                 if !events.is_empty() {
                     frame.batch = Some(self.event_batch(binding, events));

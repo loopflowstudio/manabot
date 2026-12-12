@@ -398,7 +398,7 @@ impl Effects {
                     self.visit(effects, kicked, weight, repeat);
                     self.visit(if_declined, kicked, 0.25 * weight, repeat);
                 }
-                Effect::DealDamage { amount, what, by } => {
+                Effect::DealDamage { amount, what, by, .. } => {
                     let mut hits_each_opponent = false;
                     let mut hits_objects_or_targets = false;
                     visit_recipients(what, &mut |recipient| match recipient {

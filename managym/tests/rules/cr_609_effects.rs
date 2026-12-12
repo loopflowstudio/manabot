@@ -57,6 +57,7 @@ fn player_damage_uses_the_departed_sources_lifelink() {
                     amount: 2.into(),
                     what: ObjectSelector::Players(PlayerSelector::EachOpponent),
                     by,
+                    excess_to_controller: false,
                 }]
                 .into(),
             });
@@ -90,6 +91,30 @@ fn players_selector_union_damages_each_permanent_and_player_once() {
     );
     assert_eq!((s.life(0), s.life(1)), (19, 19));
     assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn excess_damage_goes_to_the_creatures_controller_after_lethal_damage() {
+    // CR 120.4a: lethal is the toughness left after marked damage.
+    for (marked, expected_to_player) in [(0, 4), (1, 5)] {
+        let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = marked;
+        let spell = move_to_hand(&mut s, "Day of Judgment");
+        resolve_spell_with(
+            &mut s,
+            spell,
+            vec![Effect::DealDamage {
+                amount: 6.into(),
+                what: ObjectSelector::each(ObjectClause::creature()),
+                by: None,
+                excess_to_controller: true,
+            }],
+        );
+        assert_eq!(s.life(1), 20 - expected_to_player);
+        assert_eq!(s.life(0), 20);
+        assert!(s.game().state.permanents[ogre].is_none());
+    }
 }
 
 #[test]

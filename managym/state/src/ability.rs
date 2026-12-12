@@ -5131,6 +5131,13 @@ pub enum Effect {
         what: ObjectSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
         by: Option<ObjectSelector>,
+        /// "Excess damage is dealt to that creature's controller instead"
+        /// (CR 120.4a): each creature, planeswalker or battle recipient takes
+        /// at most its lethal amount (CR 120.10, computed before replacement
+        /// and prevention) and the rest goes to its controller in the same
+        /// batch.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        excess_to_controller: bool,
     },
     /// Counter each spell or ability `what` names (CR 701.6): a countered
     /// spell goes to its owner's graveyard (or exile); a countered ability
@@ -8186,6 +8193,7 @@ impl Effect {
             amount: amount.into(),
             what,
             by: None,
+            excess_to_controller: false,
         }
     }
 

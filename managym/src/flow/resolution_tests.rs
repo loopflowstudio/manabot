@@ -1016,6 +1016,7 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                             .property(ObjectProperty::Power, Aggregate::Sum),
                         what: ObjectSelector::ClauseTarget(1),
                         by: Some(ObjectSelector::ClauseTarget(0)),
+                        excess_to_controller: false,
                     },
                     Effect::gain_life(7),
                 ],

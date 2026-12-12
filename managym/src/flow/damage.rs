@@ -137,6 +137,49 @@ impl Game {
         excess
     }
 
+    /// CR 120.4a: "excess damage is dealt to that permanent's controller
+    /// instead". The lethal share is fixed before replacement and prevention
+    /// (CR 120.10) and both shares are proposed in the same batch.
+    pub(crate) fn split_excess_to_controller(&self, event: ProposedEvent) -> Vec<ProposedEvent> {
+        let ProposedEvent::Damage {
+            source,
+            target: ProposedDamageTarget::Object(object),
+            amount,
+            combat,
+        } = event
+        else {
+            return vec![event];
+        };
+        let Ok(permanent_id) = self.lookup_current_permanent(object) else {
+            return vec![event];
+        };
+        let deathtouch = source.is_some_and(|source| self.source_keywords(source).has(Keyword::Deathtouch));
+        let view = self.layer_view(permanent_id);
+        let excess = self.excess_for_damage(permanent_id, &view, amount, deathtouch);
+        let controller = self.state.permanents[permanent_id]
+            .as_ref()
+            .map(|permanent| permanent.controller);
+        let (Some(controller), true) = (controller, excess > 0) else {
+            return vec![event];
+        };
+        let mut events = Vec::with_capacity(2);
+        if amount > excess {
+            events.push(ProposedEvent::Damage {
+                source,
+                target: ProposedDamageTarget::Object(object),
+                amount: amount - excess,
+                combat,
+            });
+        }
+        events.push(ProposedEvent::Damage {
+            source,
+            target: ProposedDamageTarget::Player(controller),
+            amount: excess,
+            combat,
+        });
+        events
+    }
+
     pub(crate) fn commit_damage(
         &mut self,
         source: Option<ObjectId>,

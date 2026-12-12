@@ -4125,17 +4125,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         If { condition, then, otherwise } if otherwise.is_empty() => format!("If {}: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then)),
         If { condition, then, otherwise } => format!("If {}: {}. Otherwise: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then),effects_description_in(triggering, otherwise)),
         RepeatWhile { effects, condition, optional } => format!("{}. If {}, {} this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition), if *optional { "you may repeat" } else { "repeat" }),
-        DealDamage { amount, what, by } => {
+        DealDamage { amount, what, by, excess_to_controller } => {
             let verb = by.as_ref().map_or_else(
                 || "Deal".into(),
                 |by| format!("{} deals", selector_subject(triggering, by)),
             );
             let recipient = selector_description(triggering, what);
+            let excess = if *excess_to_controller { "; excess damage is dealt to that permanent's controller instead" } else { "" };
             match amount {
-                EffectValue::TargetDivision => format!("{verb} divided damage to {recipient}"),
-                EffectValue::Fixed(amount) => format!("{verb} {amount} damage to {recipient}"),
-                EffectValue::X => format!("{verb} X damage to {recipient}"),
-                amount => format!("{verb} X damage to {recipient}, where X is {}", value_description(triggering, amount)),
+                EffectValue::TargetDivision => format!("{verb} divided damage to {recipient}{excess}"),
+                EffectValue::Fixed(amount) => format!("{verb} {amount} damage to {recipient}{excess}"),
+                EffectValue::X => format!("{verb} X damage to {recipient}{excess}"),
+                amount => format!("{verb} X damage to {recipient}, where X is {}{excess}", value_description(triggering, amount)),
             }
         }
         Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_deref())),
@@ -6030,6 +6031,7 @@ mod tests {
                 amount: 2.into(),
                 what,
                 by: Some(ObjectSelector::Triggering),
+                excess_to_controller: false,
             }]),
             "It deals 2 damage to each opponent and each creature"
         );
