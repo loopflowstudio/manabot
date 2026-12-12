@@ -228,22 +228,27 @@ on that permanent. With Wonder Man, Hollywood Hero in play, the first use
 counts even while the ability can still be activated again. Observation JSON and Academy
 omit the count at zero. Semantic text renders a positive count as `power-up abilities activated N`.
 
-If you discard Spider-Islanders to cast Thrill of Possibility, both cards
-are in the graveyard after Thrill resolves. Only the discarded copy qualifies for Mayhem.
+If you discard Spider-Islanders to cast Thrill of Possibility and a creature
+dies in combat that turn, all three cards entered the graveyard this turn, but
+each carries its own arrival flags. Only the discarded Spider-Islanders
+qualifies for Mayhem.
 
-| Graveyard card | `put_into_graveyard_this_turn` | `discarded_this_turn` |
-| --- | --- | --- |
-| Spider-Islanders discarded to pay for Thrill | true | true |
-| Thrill of Possibility after resolution | true | false |
-| Spider-Islanders already there from a prior turn | false | false |
+| Graveyard card | `put_into_graveyard_this_turn` | `from_battlefield_this_turn` | `discarded_this_turn` |
+| --- | --- | --- | --- |
+| Spider-Islanders discarded to pay for Thrill | true | false | true |
+| Creature that died from the battlefield | true | true | false |
+| Thrill of Possibility after resolution | true | false | false |
+| Spider-Islanders already there from a prior turn | false | false | false |
 
-Observation JSON includes `"discarded_this_turn": true` for the discarded copy.
-An absent key reads as false, including in older captures. The flag expires at
-turn change and belongs to that graveyard appearance (CR 400.7). A discard
-redirected to exile never sets it. Semantic text appends `; discarded this turn`
-to the arrival clause. Scene emits `DiscardedThisTurn` when a roster card reads
-it. Frozen v11 policy inputs omit the flag. Academy's `LegacyCardView` omits
-all three graveyard arrival flags. [Scene history gating](#runtime-facts-history-gating-and-coverage)
+Observation JSON and Experience v1 (`LegacyCardView`) include the true graveyard
+arrival flags for both seats (graveyards are public, CR 404.2) and omit them
+when false. An absent key reads as false, including in older captures and
+imported MTG Arena logs. The flags expire at turn change and belong to that
+graveyard appearance (CR 400.7). A discard redirected to exile never sets them.
+Semantic text appends `; discarded this turn` to the arrival clause. Scene emits
+`PutIntoGraveyardThisTurn`, `FromBattlefieldThisTurn`, and `DiscardedThisTurn`
+when a roster card reads them. Frozen v11 policy inputs omit these flags.
+[Scene history gating](#runtime-facts-history-gating-and-coverage)
 
 A hand card has `Card.drawn_this_turn` when its current appearance was recorded
 as a draw this turn (CR 121.1) and the viewer shares its owner's information.
