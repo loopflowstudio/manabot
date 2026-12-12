@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { artCredits, artUrl, cardRef, loadArt, type CardRef } from './card-art';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { artUrl, cardRef, type CardRef } from './card-art';
 import { cardFace, frameColors, type CardFace } from './card-faces.svelte';
 import type { CardState, PermanentState } from './types';
 
@@ -93,26 +93,62 @@ describe('cardFace', () => {
 });
 
 describe('art credits', () => {
-  afterEach(() => { vi.unstubAllGlobals(); });
-
-  it('keeps a named row for each successfully loaded printing of the Monk Token', async () => {
+  beforeEach(() => {
+    vi.resetModules();
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('Image', class {
       onload = () => {};
       set src(_url: string) { queueMicrotask(() => this.onload()); }
     });
-    const credit = (artist: string) => ({ artist, source: 'Scryfall', copyright: 'Wizards' });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('credits one printing once across card, object, and key lookups', async () => {
+    const { artCredits, loadArt } = await import('./card-art');
+    const name = 'Lightning Bolt';
+    const key = 'card.lightning_bolt';
+    const credit = {
+      artist: 'Christopher Rush',
+      source: 'https://scryfall.com/search?q=id%3A0fcb9884-2161-4549-8e79-98d683631722',
+      copyright: 'Wizards',
+    };
+    const fetchCredits = vi.fn(async (_url: string) => Response.json({ [name]: credit, [key]: credit }));
+    vi.stubGlobal('fetch', fetchCredits);
+    const refs: CardRef[] = [
+      { of: 'card', target: name },
+      { of: 'object', target: name },
+      { of: 'key', target: key },
+    ];
+    for (const ref of refs) {
+      expect(await loadArt(artUrl(ref), ref, name)).toBe(true);
+    }
+
+    expect(await artCredits()).toEqual([{ id: JSON.stringify([name, credit.source]), name, credit }]);
+    const query = new URL(fetchCredits.mock.calls[0][0], 'http://academy').searchParams;
+    expect(Object.fromEntries(query)).toEqual({ cards: name, names: name, keys: key });
+  });
+
+  it('keeps a named row for each successfully loaded printing of the Monk Token', async () => {
+    const { artCredits, loadArt } = await import('./card-art');
+    const credit = (artist: string, printing: string) => ({
+      artist,
+      source: `https://scryfall.com/search?q=id%3A${printing}`,
+      copyright: 'Wizards',
+    });
+    const whiteCredit = credit('White Monk artist', '633d2d10-def7-426f-8496-ed6b45684299');
+    const redCredit = credit('Red Monk artist', '388180bd-cc96-4b18-9ddd-18a3f7e06282');
     const fetchCredits = vi.fn(async (_url: string) => Response.json({
-      [whiteMonk.target]: credit('White Monk artist'),
-      [redMonk.target]: credit('Red Monk artist'),
+      [whiteMonk.target]: whiteCredit,
+      [redMonk.target]: redCredit,
     }));
     vi.stubGlobal('fetch', fetchCredits);
+    const name = 'Monk Token';
     for (const ref of [whiteMonk, redMonk]) {
-      expect(await loadArt(artUrl(ref), ref, 'Monk Token')).toBe(true);
+      expect(await loadArt(artUrl(ref), ref, name)).toBe(true);
     }
     expect(await artCredits()).toEqual([
-      { id: 'key:token.monk', name: 'Monk Token', credit: credit('Red Monk artist') },
-      { id: 'key:token.monk_1_1_w_prowess', name: 'Monk Token', credit: credit('White Monk artist') },
+      { id: JSON.stringify([name, redCredit.source]), name, credit: redCredit },
+      { id: JSON.stringify([name, whiteCredit.source]), name, credit: whiteCredit },
     ]);
     const query = new URL(fetchCredits.mock.calls[0][0], 'http://academy').searchParams;
     expect(query.getAll('keys')).toEqual([whiteMonk.target, redMonk.target]);

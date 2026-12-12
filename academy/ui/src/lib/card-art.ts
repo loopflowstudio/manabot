@@ -59,15 +59,19 @@ export function loadArt(url: string, ref?: CardRef, name = ref?.target): Promise
 }
 
 export async function artCredits(): Promise<ArtCreditRow[]> {
-  const refs = [...shown];
+  const refs = [...shown.values()];
   if (!refs.length) return [];
   const params = new URLSearchParams();
-  for (const [, { of, target }] of refs) params.append(creditParams[of], target);
+  for (const { of, target } of refs) params.append(creditParams[of], target);
   const response = await fetch(`/api/card-art/credits?${params}`);
   if (!response.ok) return [];
   const credits = new Map(Object.entries(await response.json() as Record<string, ArtCredit>));
-  return refs.flatMap(([id, { target, name }]) => {
+  const rows = new Map<string, ArtCreditRow>();
+  for (const { target, name } of refs) {
     const credit = credits.get(target);
-    return credit ? [{ id, name, credit }] : [];
-  }).sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+    if (!credit) continue;
+    const id = JSON.stringify([name, credit.source]);
+    rows.set(id, { id, name, credit });
+  }
+  return [...rows.values()].sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
 }
