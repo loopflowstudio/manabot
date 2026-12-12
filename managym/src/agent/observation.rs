@@ -2332,9 +2332,14 @@ impl Observation {
         }
     }
 
-    fn color_names(game: &Game, id: ObjectId, added_colors: u8) -> Option<Vec<String>> {
-        game.globally_added_colors_of(id, added_colors)
-            .map(|colors| colors.iter().map(|c| format!("{c:?}")).collect())
+    fn color_names(bits: u8) -> Option<Vec<String>> {
+        (bits != 0).then(|| {
+            Color::COLORS
+                .into_iter()
+                .filter(|color| bits & color.bit() != 0)
+                .map(|color| format!("{color:?}"))
+                .collect()
+        })
     }
 
     fn card_data(game: &Game, id: ObjectId, zone: ZoneType, card: VisibleCard) -> CardData {
@@ -2358,7 +2363,7 @@ impl Observation {
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             counters: card.counters,
             chosen_creature_type: card.chosen_creature_type,
-            colors: card.colors,
+            colors: Self::color_names(card.color_override),
         }
     }
 
@@ -2561,9 +2566,9 @@ impl Observation {
                 _ => None,
             },
             colors: match stack_object {
-                StackObject::Spell(spell) => {
-                    Self::color_names(game, spell.object, game.global_added_colors())
-                }
+                StackObject::Spell(spell) => Self::color_names(
+                    game.color_override_bits(spell.object, game.global_added_colors()),
+                ),
                 _ => None,
             },
             spell: match stack_object {
@@ -3811,14 +3816,14 @@ pub(super) struct VisibleCard {
     pub arrival: Option<GraveyardArrival>,
     pub counters: BTreeMap<String, i32>,
     pub chosen_creature_type: Option<String>,
-    pub colors: Option<Vec<String>>,
+    pub color_override: u8,
 }
 
 impl VisibleCard {
     fn new(game: &Game, object_id: ObjectId, zone: ZoneType, added_colors: u8) -> Self {
         let object = &game.state[object_id];
         Self {
-            colors: Observation::color_names(game, object_id, added_colors),
+            color_override: game.color_override_bits(object_id, added_colors),
             chosen_creature_type: match object.emblem_choice() {
                 Some(crate::state::permanent::ValueChoice::CreatureType(name)) => {
                     Some(name.clone())

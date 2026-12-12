@@ -216,6 +216,13 @@ fn painters_servant_projects_current_colors_only_for_disclosed_cards() {
     check(&mut game, [painted, painted]);
     game.move_object(object, ZoneType::Graveyard);
     check(&mut game, [&[], &[Color::Red]]);
+    for color in [Color::White, Color::Black, Color::Green] {
+        game.state.permanents[red].as_mut().unwrap().chosen =
+            Some(ValueChoice::Color(color).into());
+        let mut ogre_colors = [Color::Red, color];
+        ogre_colors.sort_unstable();
+        check(&mut game, [&ogre_colors, &[color]]);
+    }
 }
 
 #[test]

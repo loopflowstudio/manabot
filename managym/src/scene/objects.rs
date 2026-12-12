@@ -52,7 +52,7 @@ impl Projection<'_> {
             if let Some(choice) = record.emblem_choice() {
                 emblem_choices.push((node, choice));
             }
-            if let Some(colors) = game.globally_added_colors_of(object, global_colors) {
+            if let Some(colors) = super::effective_colors(game, object, global_colors) {
                 added_colors.push((node, colors));
             }
             if zone == ZoneType::Graveyard {

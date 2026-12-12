@@ -33,7 +33,7 @@ use crate::{
         ability::DayNight,
         card::{Keyword, SourceQuality},
         game_object::ObjectId,
-        mana::ManaRestriction,
+        mana::{Color, ManaRestriction},
         predicate::GraveyardArrival,
         zone::ZoneType,
     },
@@ -626,15 +626,7 @@ pub(super) fn encode_board_rows(
         row[stack::SNEAK_DEFENDER] = link(object.sneak_defender);
         out.write(Table::Stack, 0, slot, &row)?;
     }
-    encode_facts(
-        obs,
-        cards.into_iter().flatten().map(EncodingCard::facts),
-        permanents,
-        &objects,
-        rank,
-        limits.facts,
-        out,
-    )?;
+    encode_facts(obs, cards, permanents, &objects, rank, limits.facts, out)?;
     super::shared_effects::encode_with_ranks(obs, &objects, rank, limits, out)?;
     let continuation_rows = super::continuation::write_rows(
         &obs.continuation,
@@ -890,11 +882,11 @@ pub(super) struct CardFacts<'a> {
     grants: &'a [CastPermissionData],
     counters: &'a BTreeMap<String, i32>,
     chosen_creature_type: Option<&'a str>,
-    colors: Option<&'a [String]>,
 }
 
 pub(super) trait EncodingCard {
     fn facts(&self) -> CardFacts<'_>;
+    fn effective_color_ids(&self) -> impl Iterator<Item = i32>;
     fn columns(&self) -> CardColumns;
 }
 
@@ -904,7 +896,7 @@ pub(super) struct ProjectedCard {
     grants: Vec<CastPermissionData>,
     counters: BTreeMap<String, i32>,
     chosen_creature_type: Option<String>,
-    colors: Option<Vec<String>>,
+    color_override: u8,
 }
 
 impl ProjectedCard {
@@ -945,7 +937,7 @@ impl ProjectedCard {
             grants: card.cast_permissions,
             counters: card.counters,
             chosen_creature_type: card.chosen_creature_type,
-            colors: card.colors,
+            color_override: card.color_override,
         }
     }
 }
@@ -958,8 +950,20 @@ impl EncodingCard for ProjectedCard {
             grants: &self.grants,
             counters: &self.counters,
             chosen_creature_type: self.chosen_creature_type.as_deref(),
-            colors: self.colors.as_deref(),
         }
+    }
+
+    fn effective_color_ids(&self) -> impl Iterator<Item = i32> {
+        [
+            (Color::White, "Color::White"),
+            (Color::Blue, "Color::Blue"),
+            (Color::Black, "Color::Black"),
+            (Color::Red, "Color::Red"),
+            (Color::Green, "Color::Green"),
+        ]
+        .into_iter()
+        .filter(|(color, _)| self.color_override & color.bit() != 0)
+        .map(|(_, name)| name_value(name))
     }
 
     fn columns(&self) -> CardColumns {
@@ -975,8 +979,14 @@ impl EncodingCard for CardData {
             grants: &self.cast_permissions,
             counters: &self.counters,
             chosen_creature_type: self.chosen_creature_type.as_deref(),
-            colors: self.colors.as_deref(),
         }
+    }
+
+    fn effective_color_ids(&self) -> impl Iterator<Item = i32> {
+        self.colors
+            .iter()
+            .flatten()
+            .map(|color| name_value_fmt(format_args!("Color::{color}")))
     }
 
     fn columns(&self) -> CardColumns {
@@ -1254,9 +1264,9 @@ struct Fact {
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
 /// vocabularies, in object order (agent, opponent, agent cards, opponent
 /// cards, agent permanents, opponent permanents).
-fn facts<'a>(
+fn facts(
     obs: &Observation,
-    cards: impl Iterator<Item = CardFacts<'a>> + Clone,
+    cards: [&[impl EncodingCard]; 2],
     battlefield: Battlefield<'_, impl Detail>,
 ) -> Vec<Fact> {
     let mut out = Vec::new();
@@ -1320,12 +1330,12 @@ fn facts<'a>(
         }
     }
     // Counters and open keywords on a visible card off the battlefield.
-    for card in cards.clone() {
+    for encoded in cards.into_iter().flatten() {
+        let card = encoded.facts();
         if let Some(name) = card.chosen_creature_type {
             push(card.id, FactKind::ChosenSubtype, name_value(name), 1);
         }
-        for color in card.colors.into_iter().flatten() {
-            let value = name_value_fmt(format_args!("Color::{color}"));
+        for value in encoded.effective_color_ids() {
             push(card.id, FactKind::EffectiveColor, value, 1);
         }
         for name in card.keywords.open_keywords() {
@@ -1577,7 +1587,11 @@ fn facts<'a>(
             }
         }
     }
-    permission_facts(obs, cards, &mut out);
+    permission_facts(
+        obs,
+        cards.into_iter().flatten().map(EncodingCard::facts),
+        &mut out,
+    );
     // Spend effects and combat expiry: one program per pooled class on its player.
     for player in [&obs.agent, &obs.opponent] {
         for class in &player.pooled_mana_classes {
@@ -1721,9 +1735,9 @@ fn observation_timestamps(
     stamps
 }
 
-fn encode_facts<'a>(
+fn encode_facts(
     obs: &Observation,
-    cards: impl Iterator<Item = CardFacts<'a>> + Clone,
+    cards: [&[impl EncodingCard]; 2],
     permanents: Battlefield<'_, impl Detail>,
     object_to_index: &HashMap<i32, i32>,
     rank: impl Fn(i32) -> Option<i64>,
