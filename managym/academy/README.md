@@ -477,17 +477,24 @@ admits it again. Unfinished played games can be analysed on explicit request
 (Review does not start analysis automatically while a game is unfinished); one
 analysis runs per game per process (`analysis_running`).
 
-At each of the seat's deliberate decisions (automation is skipped) the runner
-is called on the walk's observation and Env, its `BotDecision` kept as a
-`DecisionAnnotation` plus the value semantic, its sampled action discarded.
+At each of the seat's deliberate decisions (automation is skipped) `read_decision`
+calls `ask` on the walk's observation and Env, keeping the `BotDecision` as a
+`DecisionAnnotation` plus the value semantic and discarding its sampled action.
 The walk checks each step's actor and action description, not whole boards.
-Analysis steps each offer on a clone. One history-free `evaluate(batch)`
-call reads the next choosers' observations together. Opponent estimates use a
-world `determinize`d from the analysed seat's view and are converted back to
-that seat's perspective. With closed decklists, opponent estimates are absent.
-Terminal offers take the actual game result from the clone.
+`offer_estimates` steps each offer on a clone and encodes the next choosers'
+observations together for one history-free `evaluate(batch)` call. Opponent
+estimates use a world `determinize`d from the analysed seat's view and are
+converted back to that seat's perspective; with closed decklists, opponent
+estimates are absent. Terminal offers take the actual game result from the
+clone.
 
-A runner error or divergence stops the analysis with its reason; saved
+If an offer exceeds a policy's observation capacity, only its estimate is
+blank. Readable offers still share one evaluation. If the decision itself
+exceeds capacity, a stateless policy records an unread row with null
+probabilities, value, semantic and offer estimates, then resumes at the next
+decision. A recurrent policy stops because its state depends on each reading.
+
+Any other runner error or divergence stops the analysis with its reason; saved
 decisions stay. A `running` row whose process is gone reads as stopped.
 
 `POST /api/traces/{id}/analyses/{analysis}/line {"event": <analysed event>}`
@@ -495,13 +502,14 @@ decisions stay. A `running` row whose process is gone reads as stopped.
 analysing policy in the seat and the game's own opponent
 (`build_villain_policy`) in the other, plays the analysis's first choice on a
 copy and continues with the policy's first choice and the opponent's own
-choice to the end of the next turn (`LINE_TURNS`), the end of the game or
-`MAX_LINE_STEPS`. A recurrent policy is asked at each of its seat's earlier
-decisions so it has its history. Each step returns the seat's own
-`decision_surface_view`; the opponent's actions are named only for a complete
-game. The line is computed per request in the real game's world and never
-saved. Key moments are derived in the client from the analysis
-(`keyMoments`).
+choice to the end of the next turn (`LINE_TURNS`), the end of the game,
+`MAX_LINE_STEPS` (`end = "limit"`), or board capacity (`end = "capacity"`). A
+line request for an unread decision returns HTTP 409. A recurrent policy is asked at each of its seat's earlier decisions so it has its
+history (raising `AnalysisStop` if warmup hits capacity). Each step returns the
+seat's own `decision_surface_view`; the opponent's actions are named only for a
+complete game. The line is computed per request in the real game's world and
+never saved. Key moments are derived in the client from the analysis
+(`keyMoments`), never drawing a "moved" moment across an unread row.
 
 ### Resuming and playing on from a decision
 
@@ -580,13 +588,19 @@ Each reading goes to the active socket as its own
 `{"type": "analysis", "policy", "event", "revision", "annotation", "semantic",
 "after"}` message (or `{"stopped": reason}`), scheduled on the server loop
 without waiting. The client draws it only while its frame's revision matches.
-Once a send completes the event is `shown`, and committing that decision stores
-`analysis_shown: true` on its `TraceEvent`. The field is written only when true,
-so a game played without analysis saves the same row as before. Frames carry
-`analysis: {"policy"}` only while it is shown, so a reload reads the switch.
-`show_analysis {"shown": false}` closes the worker; a new game or a closed
-game closes it too. `GameNumbers.analysis_shown` counts the marked decisions
-and the Review position index exposes `analysis_shown` per choice.
+On a stateless policy, an over-capacity earlier decision during warmup adds no
+`history` point, and an over-capacity live decision publishes an unread reading
+(`annotation.probabilities = None`, `annotation.value = None`,
+`after = [None] * count`) for that revision without stopping; a recurrent
+policy sends `{"stopped": reason}` instead. Once a read send completes the
+event is `shown`, and committing that decision stores `analysis_shown: true` on
+its `TraceEvent`; unread sends never mark the event `shown`, so committing at
+an over-capacity decision leaves `analysis_shown` unset. The field is written
+only when true, so a game played without analysis saves the same row as before.
+Frames carry `analysis: {"policy"}` only while it is shown, so a reload reads
+the switch. `show_analysis {"shown": false}` closes the worker; a new game or a
+closed game closes it too. `GameNumbers.analysis_shown` counts the marked
+decisions and the Review position index exposes `analysis_shown` per choice.
 
 ### Open hands while you play
 

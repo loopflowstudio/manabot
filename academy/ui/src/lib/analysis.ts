@@ -13,7 +13,7 @@ export interface AnalysedDecision {
   event: number;
   /** The offer index you played. */
   played: number;
-  /** Probabilities in the decision's offer order; the value at the decision from your seat. */
+  /** Probabilities in offer order and value from your seat; both null for an unread decision. */
   annotation: { probabilities: number[] | null; value: number | null };
   semantic: string | null;
   /** The 0–1 score from your seat after each offer, in offer order; null where unread. */
@@ -200,11 +200,12 @@ export function markText(mark: DecisionMark): string {
   return `${mark.agreed} of ${mark.of} same`;
 }
 
-/** "Analysing 34 of 81", "Analysis stopped at decision 12: …", or null once complete. */
+/** "Analysing 34 of 81", "Analysis stopped after 12 of 81 decisions", or a capacity caption when complete with unread decisions. */
 export function analysisStatus(analysis: Analysis): string | null {
   if (analysis.status === 'running') return `Analysing ${analysis.decisions.length} of ${analysis.total}`;
   if (analysis.status === 'stopped') return `Analysis stopped after ${analysis.decisions.length} of ${analysis.total} decisions${analysis.reason ? `: ${analysis.reason}` : ''}`;
-  return null;
+  const unread = analysis.decisions.filter(decision => firstChoice(decision) === null).length;
+  return unread ? `Read ${analysis.decisions.length - unread} of ${analysis.total} decisions (${unread} beyond this policy's board capacity)` : null;
 }
 
 // ———————————————— Key moments
@@ -271,6 +272,6 @@ export interface AgentLine {
   /** The offer index the policy chose. */
   offer: number;
   steps: LineStep[];
-  end: 'game_over' | 'turn' | 'limit';
+  end: 'game_over' | 'turn' | 'limit' | 'capacity';
   winner: number | null;
 }

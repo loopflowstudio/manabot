@@ -7,6 +7,10 @@ runner reads the seat's own observation, its probabilities and value are kept
 action that was played, so a decision-memory policy sees the history a bot in
 that seat would have.
 
+When a board exceeds policy capacity, a stateless policy leaves an unread
+decision and the walk continues. A recurrent policy stops because its state
+depends on reading every decision.
+
 Each offer also gets the policy's estimate after it (`AnalysedDecision.after`).
 A policy's value belongs to the seat that chooses, so the estimate is read at
 the next decision after the offer: from the seat itself when it chooses next,
@@ -14,7 +18,7 @@ or from the opponent's view negated when the opponent does. The opponent's view
 is read in a world re-dealt from what the seat knew (`Env.determinize` with the
 seat's perspective), never the real hidden cards; with closed decklists no
 world can be re-dealt and those estimates are absent. An offer that ends the
-game reads its result.
+game reads its result. A branch beyond policy capacity has no estimate.
 
 Scores are on one 0–1 scale from the analysed seat: `signed_outcome` values
 map to expected score ((v + 1) / 2, a draw half a win) and `win_logit` values
@@ -67,7 +71,8 @@ class AnalysedDecision(BaseModel):
     """The policy's reading of one decision: `annotation.probabilities` in the
     decision's offer order and `annotation.value` from the analysed seat;
     `played` the offer that was played; `after[i]` the score after offer `i`
-    (None where it could not be read)."""
+    (None where it could not be read). An over-capacity decision has no
+    probabilities, value, semantic or offer estimates."""
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     event: int
@@ -151,12 +156,19 @@ def ask(
     env: managym.Env,
     observation: managym.Observation,
     event: int,
-) -> None:
-    """Ask `runner` at `event`; AnalysisStop if it fails."""
+) -> bool:
+    """Ask `runner` at `event`; false if a stateless policy exceeds capacity."""
     try:
         runner(env, observation)
+    except managym.ObservationCapacity as error:
+        if runner.base_descriptor.recurrent:
+            raise AnalysisStop(
+                f"The board exceeded this policy's capacity at step {event + 1}: {error}"
+            ) from None
+        return False
     except (ValueError, managym.AgentError) as error:
         raise AnalysisStop(f"The policy failed at step {event + 1}: {error}")
+    return True
 
 
 def read_decision(
@@ -170,14 +182,16 @@ def read_decision(
 ) -> tuple[DecisionAnnotation, str | None, list[float | None]]:
     """The policy's reading of `seat`'s decision at `env`: its annotation, value
     semantic and estimate after each offer. Raises AnalysisStop if it fails."""
-    ask(runner, env, observation, event)
+    count = len(observation.action_space.actions)
+    if not ask(runner, env, observation, event):
+        return DecisionAnnotation(), None, [None] * count
     decision = runner.last_decision
     assert decision is not None
     if not decision.probabilities:
         raise AnalysisStop("This policy gives no probabilities to read.")
     after = offer_estimates(
         env,
-        len(observation.action_space.actions),
+        count,
         seat,
         runner,
         decision.value_semantic,
@@ -268,11 +282,36 @@ def offer_estimates(
     if branches:
         layout = session.observation_layout()
         if isinstance(layout, managym.ObservationLayout):
-            batch = encode_policy_observations(
-                [observation for _, observation in branches], layout
-            )
+            observations = [observation for _, observation in branches]
+            try:
+                batch = encode_policy_observations(observations, layout)
+            except managym.ObservationCapacity:
+                readable = []
+                readable_offers = []
+                for observation, offer in zip(observations, offers, strict=True):
+                    try:
+                        encode_policy_observations([observation], layout)
+                    except managym.ObservationCapacity:
+                        continue
+                    readable.append(observation)
+                    readable_offers.append(offer)
+                if not readable:
+                    return estimates
+                batch = encode_policy_observations(readable, layout)
+                offers = readable_offers
         else:
-            batch = layout.concatenate([layout.encode(world) for world, _ in branches])
+            encoded = []
+            readable_offers = []
+            for (world, _), offer in zip(branches, offers, strict=True):
+                try:
+                    encoded.append(layout.encode(world))
+                except managym.ObservationCapacity:
+                    continue
+                readable_offers.append(offer)
+            if not encoded:
+                return estimates
+            batch = layout.concatenate(encoded)
+            offers = readable_offers
         _, values = session.evaluate(batch)
         for (offer, chooser), value in zip(offers, values, strict=True):
             if (
@@ -529,7 +568,8 @@ class LiveAnalysis:
                     continue
                 event = events[index]
                 if event["actor"] == "hero" and not event.get("auto"):
-                    ask(runner, env, observation, index)
+                    if not ask(runner, env, observation, index):
+                        continue
                     decision = runner.last_decision
                     if decision is not None and decision.value is not None:
                         earlier.append(
@@ -549,31 +589,32 @@ class LiveAnalysis:
                 self._send({"history": earlier})
             env = walker.env
             position = len(attempt.trace["events"])
-            read: tuple[int, dict[str, Any]] | None = None
+            reading: dict[str, Any] | None = None
+            shown_event: int | None = None
             while (item := self._queue.get()) is not None:
                 kind, value, revision = item
                 if kind == "step":
                     env.step(value)
                     position += 1
+                    reading = None
                     continue
                 if value != position:
                     continue
-                if read is None or read[0] != value:
+                if reading is None:
                     # One read per decision: a republished prompt (new stops)
                     # is the same decision, and a recurrent policy is asked once.
                     observation = env.observation_for_player(self._seat)
                     annotation, semantic, after = read_decision(
                         env, observation, value, self._seat, runner, seed=self._seed
                     )
-                    read = (
-                        value,
-                        {
-                            "annotation": annotation.model_dump(mode="json"),
-                            "semantic": semantic,
-                            "after": after,
-                        },
-                    )
-                self._send({"event": value, "revision": revision, **read[1]}, value)
+                    reading = {
+                        "event": value,
+                        "annotation": annotation.model_dump(mode="json"),
+                        "semantic": semantic,
+                        "after": after,
+                    }
+                    shown_event = value if annotation.probabilities else None
+                self._send({**reading, "revision": revision}, shown_event)
         except AnalysisStop as stop:
             self._send({"stopped": str(stop)})
         except Exception as error:  # noqa: BLE001 - a failure stops this analysis only
@@ -602,10 +643,14 @@ class LineStep(BaseModel):
     projection: dict[str, Any]
 
 
+LineEnd = Literal["game_over", "turn", "limit", "capacity"]
+
+
 class AgentLine(BaseModel):
     """What might have followed one decision had the policy chosen: its first
     choice at `event` (`offer`), then the policy in the seat and the game's own
-    opponent in theirs. `end` says why the line stops; `winner` is set when the
+    opponent in theirs. `end` says why the line stops, including `capacity`
+    when either policy cannot read the board; `winner` is set when the
     line ends the game. A sample, not a forecast: the opponent's choices and
     every later card come from one play-out of the real game's world."""
 
@@ -613,7 +658,7 @@ class AgentLine(BaseModel):
     event: int
     offer: int
     steps: list[LineStep]
-    end: Literal["game_over", "turn", "limit"]
+    end: LineEnd
     winner: int | None
 
 
@@ -650,7 +695,12 @@ def agent_line(
             break
         for policy in replayed:
             if policy.seat == int(observation.agent.player_index):
-                policy(walked, observation)
+                try:
+                    policy(walked, observation)
+                except managym.ObservationCapacity as error:
+                    raise AnalysisStop(
+                        f"The board exceeded this policy's capacity at step {index + 1}: {error}"
+                    ) from None
     else:
         raise AnalysisStop(f"Step {decision.event + 1} was not recorded.")
     if int(observation.agent.player_index) != seat:
@@ -659,7 +709,7 @@ def agent_line(
     start = int(observation.turn.turn_number)
     moves: list[LineStep] = []
     action = first
-    end: Literal["game_over", "turn", "limit"] = "limit"
+    end: LineEnd = "limit"
     for _ in range(MAX_LINE_STEPS):
         actor = int(observation.agent.player_index)
         row = academy_actions(observation, seat)[action]
@@ -689,14 +739,18 @@ def agent_line(
         if int(observation.turn.turn_number) > start + LINE_TURNS:
             end = "turn"
             break
-        if chooser == seat:
-            runner(env, observation)
-            chosen = runner.last_decision
-            assert chosen is not None
-            action = first_choice(chosen.probabilities)
-            action = chosen.action if action is None else action
-        else:
-            action = choose_bot(opponent, env, observation).action
+        try:
+            if chooser == seat:
+                runner(env, observation)
+                chosen = runner.last_decision
+                assert chosen is not None
+                action = first_choice(chosen.probabilities)
+                action = chosen.action if action is None else action
+            else:
+                action = choose_bot(opponent, env, observation).action
+        except managym.ObservationCapacity:
+            end = "capacity"
+            break
     winner = env.winner_index() if end == "game_over" else None
     return AgentLine(
         event=decision.event, offer=first, steps=moves, end=end, winner=winner
