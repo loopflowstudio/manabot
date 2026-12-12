@@ -1,3 +1,4 @@
 m10.divination
+m10.goblin_chieftain
 m10.honor_of_the_pure
 m10.runeclaw_bear

@@ -368,6 +368,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
             EventKinds::of(EventKind::PermanentSacrificed)
         }
+        TriggerCondition::Championed { .. } => EventKinds::of(EventKind::PermanentChampioned),
         TriggerCondition::Casts { .. }
         | TriggerCondition::Expend(_)
         | TriggerCondition::YouCastThis
@@ -3864,6 +3865,29 @@ impl Game {
                 }) && self.object_matches_predicate(
                     *object_id,
                     sacrificed,
+                    Asker::Source(source_object),
+                )
+            }
+            (
+                TriggerCondition::Championed { subject, exiled },
+                GameEvent::PermanentChampioned {
+                    champion,
+                    championed,
+                    controller,
+                },
+            ) => {
+                // Matched before the exile moves (CR 603.10a), and only while
+                // the champion is on the battlefield (CR 113.6).
+                self.subject_matches_moved(
+                    subject,
+                    source_object,
+                    source_controller,
+                    source_was_on_battlefield,
+                    (*champion, *controller),
+                    None,
+                ) && self.object_matches_predicate(
+                    *championed,
+                    exiled,
                     Asker::Source(source_object),
                 )
             }

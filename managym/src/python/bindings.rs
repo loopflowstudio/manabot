@@ -1742,6 +1742,15 @@ impl PyCard {
     fn set_chosen_creature_type(&mut self, value: Option<String>) {
         self.data.chosen_creature_type = value;
     }
+    /// Effective colors when a global effect adds one (CR 613.1e).
+    #[getter]
+    fn colors(&self) -> Option<Vec<String>> {
+        self.data.colors.clone()
+    }
+    #[setter]
+    fn set_colors(&mut self, value: Option<Vec<String>>) {
+        self.data.colors = value;
+    }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
     fn counters(&self) -> BTreeMap<String, i32> {
@@ -2777,6 +2786,10 @@ impl PyStackObject {
     #[getter]
     fn chosen_creature_type(&self) -> Option<String> {
         self.data.chosen_creature_type.clone()
+    }
+    #[getter]
+    fn colors(&self) -> Option<Vec<String>> {
+        self.data.colors.clone()
     }
     #[getter]
     fn announced_x(&self) -> Option<i32> {

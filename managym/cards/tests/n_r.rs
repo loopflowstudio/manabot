@@ -38,6 +38,8 @@ mod pls;
 mod pm13;
 #[path = "cards/pm15.rs"]
 mod pm15;
+#[path = "cards/pmor.rs"]
+mod pmor;
 #[path = "cards/por.rs"]
 mod por;
 #[path = "cards/prtr.rs"]

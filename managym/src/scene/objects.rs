@@ -27,6 +27,8 @@ impl Projection<'_> {
         let mut preparations = Vec::new();
         let mut counters = Vec::new();
         let mut emblem_choices = Vec::new();
+        let mut added_colors = Vec::new();
+        let global_colors = game.global_added_colors();
         visit_visible_cards(game, &visible, |object, zone| {
             if matches!(zone, ZoneType::Battlefield | ZoneType::Stack) {
                 return;
@@ -50,6 +52,9 @@ impl Projection<'_> {
             if let Some(choice) = record.emblem_choice() {
                 emblem_choices.push((node, choice));
             }
+            if let Some(colors) = super::effective_colors(game, object, global_colors) {
+                added_colors.push((node, colors));
+            }
             if zone == ZoneType::Graveyard {
                 runtime_facts::graveyard_card_programs(
                     &game.state.turn,
@@ -72,6 +77,12 @@ impl Projection<'_> {
         });
         for (node, choice) in emblem_choices {
             self.entry_answer(node, choice)?;
+        }
+        for (node, colors) in added_colors {
+            self.nodes[node].programs.push(super::fact(
+                super::TextTerm::EffectiveColors,
+                program(&colors)?,
+            ));
         }
         for (node, counters) in counters {
             for counter in counters.iter() {

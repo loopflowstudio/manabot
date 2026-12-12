@@ -33,5 +33,6 @@ cohorts! {
     trk => "trk.rs",
     eoe_closure => "eoe_closure.rs",
     trk_fourth => "trk_fourth.rs",
+    ecl_guests => "ecl_guests.rs",
     sos_bonus => "sos_bonus.rs",
 }

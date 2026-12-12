@@ -300,7 +300,12 @@ impl CastChoices {
         let card = &game.state[object];
         let spell = self.spell(card);
         game.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printed_spell(spell, card.kind(), source.as_ref())
+            predicate.matches_printed_spell(
+                spell,
+                card.kind(),
+                source.as_ref(),
+                game.global_added_colors(),
+            )
         })
     }
 
@@ -343,6 +348,7 @@ impl CastChoices {
                         None,
                         false,
                         source.as_ref(),
+                        game.global_added_colors(),
                     )
                 },
             )
@@ -1152,7 +1158,7 @@ impl Game {
         }
         if cast.conspire > 0 {
             components.push(CostComponent::Tap(
-                Self::conspire_taps(spell, cast.conspire),
+                Self::conspire_taps(spell, cast.conspire, self.global_added_colors()),
                 Toward::Conspire,
             ));
         }
@@ -1170,8 +1176,12 @@ impl Game {
 
     /// Two creatures sharing a color with `spell` for each of `instances`
     /// paid instances of conspire (CR 702.78a).
-    fn conspire_taps(spell: &PrintedCharacteristics, instances: u8) -> crate::state::card::TapCost {
-        let colors = spell.color_bits();
+    fn conspire_taps(
+        spell: &PrintedCharacteristics,
+        instances: u8,
+        added_colors: u8,
+    ) -> crate::state::card::TapCost {
+        let colors = spell.color_bits() | added_colors;
         crate::state::card::TapCost {
             predicate: CardPredicate {
                 colors_any: Color::COLORS
@@ -1189,7 +1199,7 @@ impl Game {
     /// spell shares a color with nothing (CR 105.2c).
     fn conspire_instances(&self, object: ObjectId, cast: CastChoices) -> u8 {
         if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire)
-            || cast.spell(&self.state[object]).color_bits() == 0
+            || (cast.spell(&self.state[object]).color_bits() | self.global_added_colors()) == 0
         {
             return 0;
         }
@@ -1262,6 +1272,7 @@ impl Game {
             spell: SpellSnapshot(Arc::clone(card_ref)),
             from: self.casting_zone(object),
             x: cast.x,
+            added_colors: self.global_added_colors(),
         };
         for component in extra {
             if let CostComponent::Mana { cost: extra, .. } = component {
@@ -4445,7 +4456,7 @@ impl Game {
                 definition.subtypes.iter().map(String::as_str),
                 definition.has_all_creature_types(),
                 &definition.types,
-                definition.color_bits(),
+                definition.color_bits() | self.global_added_colors(),
             ),
             equip: ability.equip,
         };
@@ -4643,7 +4654,7 @@ impl Game {
             requirement,
             AbilitySource::new(object, None),
             None,
-            super::resolution::TargetingSource::printed(player, face),
+            self.face_targeting_source(player, face),
             0,
             PaymentReceipt::none(),
             false,
