@@ -562,3 +562,19 @@ fn harbinger_of_the_seas_keeps_the_name_and_supertype_of_the_lands_it_changes() 
     assert!(characteristics.abilities_lost);
     assert_eq!(s.battlefield_permanents_named(1, "Dark Depths"), [depths]);
 }
+
+/// Harbinger of the Seas losing its abilities does not stop it: subtype changes
+/// apply before ability removal (CR 613.1d, 613.1f), whatever the timestamps.
+#[test]
+fn harbinger_of_the_seas_keeps_making_islands_after_losing_its_abilities() {
+    use managym::state::effect::Modification;
+    let mut s = five_color_setup(&["Harbinger of the Seas", "Dark Depths"]);
+    let harbinger = s.force_permanent_on_battlefield(0, "Harbinger of the Seas");
+    let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+    crate::support::game::until_end_of_turn(&mut s, harbinger, Modification::LoseAllAbilities);
+    let characteristics = s.game().characteristics(depths);
+    assert_eq!(
+        characteristics.subtypes.iter().cloned().collect::<Vec<_>>(),
+        ["Island"]
+    );
+}

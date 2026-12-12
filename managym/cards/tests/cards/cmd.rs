@@ -118,6 +118,12 @@ fn chaos_warp_replaces_the_target_with_the_owners_top_permanent() {
 /// Chaos Warp aimed at a token: the token ceases to exist in the library, so
 /// the revealed card is the only one there. `top` is that card.
 fn chaos_warp_a_token_over(top: &str) -> crate::support::game::Scenario {
+    chaos_warp_a_token_over_with(top, false)
+}
+
+/// `lone`: first sacrifice Dragon Fodder's other token, so no creature is left
+/// for an Aura to enchant.
+fn chaos_warp_a_token_over_with(top: &str, lone: bool) -> crate::support::game::Scenario {
     use crate::support::{
         game::{force_new_card_in_hand, move_card, shorten_library},
         play::{cast_card, spend_colorless},
@@ -128,6 +134,11 @@ fn chaos_warp_a_token_over(top: &str) -> crate::support::game::Scenario {
     cast_card(&mut s, fodder);
     settle(&mut s);
     let token = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    if lone {
+        let other = s.battlefield_permanents_named(0, "Goblin Token")[1];
+        let object = s.game().state.permanents[other].as_ref().unwrap().object;
+        move_card(&mut s, object, ZoneType::Graveyard);
+    }
     let revealed = force_new_card_in_hand(&mut s, 0, top);
     let warp = force_new_card_in_hand(&mut s, 0, "Chaos Warp");
     shorten_library(&mut s, 0, 0);
@@ -158,6 +169,15 @@ fn chaos_warp_leaves_a_revealed_nonpermanent_card_on_top() {
     assert!(s
         .battlefield_permanents_named(0, "Lightning Bolt")
         .is_empty());
+}
+
+/// A revealed permanent card that cannot enter (an Aura with nothing left to
+/// enchant) stays on top of the library.
+#[test]
+fn chaos_warp_leaves_a_revealed_aura_with_nothing_to_enchant_on_top() {
+    let s = chaos_warp_a_token_over_with("Pacifism", true);
+    assert_eq!(s.zone_size(0, ZoneType::Library), 1);
+    assert!(s.battlefield_permanents_named(0, "Pacifism").is_empty());
 }
 
 /// A Chaos Warp target that became illegal (hexproof) before resolution makes

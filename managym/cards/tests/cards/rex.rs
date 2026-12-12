@@ -131,3 +131,13 @@ fn ravenous_tyrannosaurus_excess_damage_accounts_for_damage_already_marked() {
     assert!(s.game().state.permanents[wall].is_none());
     assert_eq!(s.game().state.players[1].life, before - 1);
 }
+
+/// A creature that enters tapped never "becomes tapped", so a Don't Move
+/// already in effect leaves it alone.
+#[test]
+fn dont_move_ignores_a_creature_that_enters_tapped() {
+    let mut s = cohort(&["Don't Move", "Diregraf Ghoul"]);
+    cast(&mut s, "Don't Move");
+    cast(&mut s, "Diregraf Ghoul");
+    assert_eq!(named(&s, 0, "Diregraf Ghoul"), 1);
+}

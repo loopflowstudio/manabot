@@ -315,3 +315,40 @@ fn sword_of_fire_and_ice_grants_protection_from_red_and_blue() {
     let unsummon = move_to_hand(&mut s, "Unsummon");
     assert!(!crate::support::inspect::can_cast(&s, unsummon));
 }
+
+/// A trigger target that became illegal (hexproof) before resolution means the
+/// ability does not resolve: no damage and no card drawn (CR 608.2b).
+#[test]
+fn sword_of_fire_and_ice_draws_nothing_when_its_target_became_illegal() {
+    use crate::support::play::{attack_with, pass_until};
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Sword of Fire and Ice", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Fire and Ice");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    until_end_of_turn(
+        &mut s,
+        giant,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before, "no card drawn");
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+}

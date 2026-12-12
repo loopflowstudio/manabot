@@ -443,11 +443,7 @@ fn three_steps_ahead_with_every_target_illegal_does_nothing_even_for_the_untarge
     assert!(s.game().state.permanents[ogre].is_none());
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert_eq!(zone_of(&s, steps), Some(ZoneType::Graveyard));
-    assert_eq!(
-        s.zone_size(0, ZoneType::Hand),
-        hand,
-        "nothing was drawn"
-    );
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "nothing was drawn");
 }
 
 /// Three Steps Ahead rulings: the token copies what the permanent is copying,
