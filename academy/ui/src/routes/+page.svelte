@@ -441,9 +441,10 @@
   // With analysis read this game, the strip carries the policy's line from
   // your seat, on Review's fixed 0–100 axis.
   const liveScale = $derived.by(() => {
-    const name = scoreName(liveAnalysis.points.find(point => point.semantic !== null)?.semantic ?? null);
+    const read = liveAnalysis.points.filter(point => point.score !== null);
+    const name = scoreName(read[0]?.semantic ?? null);
     if (!name || !liveAnalysis.policy) return null;
-    return `${shortName(liveAnalysis.policy.name)}'s ${name.toLowerCase()} (%) from your seat · ${liveAnalysis.points.length} ${liveAnalysis.points.length === 1 ? 'decision' : 'decisions'} read`;
+    return `${shortName(liveAnalysis.policy.name)}'s ${name.toLowerCase()} (%) from your seat · ${read.length} ${read.length === 1 ? 'decision' : 'decisions'} read`;
   });
   const analysisOffered = $derived(inGame && !demoName && !gameStore.gameOver);
   // Open hands: the bot's hand beside the frame it belongs to. A hand from

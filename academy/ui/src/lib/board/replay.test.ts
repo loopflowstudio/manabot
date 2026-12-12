@@ -374,6 +374,19 @@ describe('an analysis read beside your choices', () => {
     expect(marks[0].differs).toBe(true);
   });
 
+  it('explains the unread decision without marking a policy choice', () => {
+    const evidence = analysedEvidence(frame, {
+      ...decision,
+      annotation: { probabilities: null, value: null },
+      semantic: null,
+      after: frame.offers.map(() => null),
+    }, frame.offers[1].id, 'Reader');
+    expect(evidence.summary).toEqual(["Board beyond Reader's capacity here"]);
+    expect(evidence.first).toBeNull();
+    expect(evidence.probability.size).toBe(0);
+    expect(evidence.estimate.size).toBe(0);
+  });
+
   it('marks each of your moves same or differs, with both estimates', () => {
     const positions = [position('choice', { actor: 0, event: 3 }), position('choice', { actor: 0, event: 5 })];
     const same = { ...decision, event: 5, played: offers - 1 };

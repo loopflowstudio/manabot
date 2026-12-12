@@ -33,6 +33,7 @@ from managym.policy import (
     PolicyRunner,
     PolicyView,
     ValueEstimate,
+    encode_policy_observations,
 )
 from managym.replay import walk
 from managym.search import SearchConfig, search_descriptor
@@ -114,6 +115,36 @@ class RecommendedFactory(ReadingFactory):
 class SearchedFactory(ReadingFactory):
     def describe(self) -> PolicyDescriptor:
         return search_descriptor(super().describe(), SearchConfig(), source="fixture")
+
+
+CAPACITY_DECK = {"Mountain": 10, "Lightning Bolt": 5, "Raging Goblin": 5}
+
+
+class CapacitySession(ReadingSession):
+    def observation_layout(self) -> managym.ObservationLayout:
+        return managym.ObservationLayout(
+            limits=managym.ObservationLimits(permanents_per_player=3)
+        )
+
+    def choose(self, view: PolicyView) -> PolicyDecision:
+        encode_policy_observations([view.observation], self.observation_layout())
+        return replace(
+            super().choose(view),
+            probabilities=(1.0,) + (0.0,) * (len(view.choices) - 1),
+        )
+
+
+@dataclass
+class CapacityFactory(ReadingFactory):
+    recurrent: bool = False
+
+    def describe(self) -> PolicyDescriptor:
+        return replace(super().describe(), recurrent=self.recurrent)
+
+    def load(self, *, seat: int, seed: int) -> CapacitySession:
+        session = CapacitySession(seat)
+        self.sessions.append(session)
+        return session
 
 
 @pytest.fixture
@@ -223,6 +254,61 @@ def wait_complete(client: TestClient, trace_id: str) -> dict[str, Any]:
             return body
         time.sleep(0.05)
     raise AssertionError("analysis did not finish")
+
+
+@pytest.mark.parametrize("recurrent", [False, True])
+def test_replay_analysis_at_board_capacity(
+    tmp_path: Path, registry: PolicyRegistry, recurrent: bool
+) -> None:
+    factory = CapacityFactory(recurrent=recurrent)
+    key = registry.register(factory)
+    finished(tmp_path, hero_deck=CAPACITY_DECK, villain_deck=CAPACITY_DECK)
+    with AttemptStore(tmp_path / "play.sqlite").connect() as db:
+        (trace_id,) = db.execute("SELECT id FROM attempts").fetchone()
+    client = TestClient(server.app)
+    path = f"/api/traces/{trace_id}/analyses"
+    response = client.post(path, json={"policy": key})
+    assert response.status_code == 200, response.text
+    analysis = wait_complete(client, trace_id)["analyses"][-1]
+    if recurrent:
+        assert analysis["status"] == "stopped"
+        assert analysis["decisions"]
+        assert analysis["reason"].startswith(
+            "The board exceeded this policy's capacity at step "
+        )
+        return
+
+    assert analysis["status"] == "complete", analysis["reason"]
+    assert analysis["reason"] is None
+    decisions = analysis["decisions"]
+    assert len(decisions) == analysis["total"]
+    unread = next(d for d in decisions if d["annotation"]["probabilities"] is None)
+    assert unread["annotation"]["value"] is None
+    assert unread["semantic"] is None
+    assert unread["after"] and all(value is None for value in unread["after"])
+    assert any(
+        d["annotation"]["probabilities"]
+        for d in decisions
+        if d["event"] > unread["event"]
+    )
+
+    boundary = next(
+        d
+        for d in decisions
+        if d["annotation"]["probabilities"]
+        and None in d["after"]
+        and any(value is not None for value in d["after"])
+    )
+    assert boundary["annotation"]["value"] == 0.25
+    assert boundary["after"] == [None, 0.625]
+    line_path = f"{path}/{analysis['id']}/line"
+    missing = client.post(line_path, json={"event": unread["event"]})
+    assert missing.status_code == 409
+    assert missing.json()["detail"] == "This decision has no probabilities to follow."
+    line = client.post(line_path, json={"event": boundary["event"]})
+    assert line.status_code == 200, line.text
+    assert line.json()["steps"]
+    assert line.json()["end"] == "capacity"
 
 
 def test_a_game_against_a_scripted_opponent_defaults_to_the_recommended_policy(
@@ -411,6 +497,48 @@ def commit_first(game: server.GameSession, index: int) -> dict[str, Any]:
     )
     assert result["status"] == "accepted"
     return game.current_message()["recovery"]["frame"]
+
+
+def test_live_analysis_recovers_after_board_capacity(
+    tmp_path: Path, registry: PolicyRegistry
+) -> None:
+    key = registry.register(CapacityFactory())
+    game = server.GameSession(tmp_path)
+    game.new_game(
+        {
+            "hero_deck": CAPACITY_DECK,
+            "villain_deck": CAPACITY_DECK,
+            "villain_type": "random",
+            "seed": 11,
+            "auto_pass": False,
+        }
+    )
+    delivered = Delivered()
+    game.show_analysis(True, key, delivered)
+    rng = random.Random(3)
+    unread = False
+    partial = False
+    try:
+        for index in range(30):
+            frame = game.current_message()["recovery"]["frame"]
+            reading = delivered.reading(frame["revision"])
+            play(game, rng, commands=1, tag=f"capacity.{index}")
+            event = game.trace.events[reading["event"]]
+            if reading["annotation"]["probabilities"] is None:
+                assert not event.analysis_shown
+                unread = True
+            else:
+                assert event.analysis_shown
+                partial |= None in reading["after"] and any(
+                    value is not None for value in reading["after"]
+                )
+                if unread:
+                    assert partial
+                    break
+        else:
+            pytest.fail("no readable live decision after exceeding capacity")
+    finally:
+        game.show_analysis(False, None, delivered)
 
 
 def test_shown_analysis_reads_each_decision_live_and_marks_it(
