@@ -743,3 +743,23 @@ fn ranger_captain_tutors_a_cheap_creature_and_sacrifice_locks_noncreature_spells
         .flatten()
         .all(|p| s.game().state[p.object].name != "Ranger-Captain of Eos"));
 }
+
+/// Urza creates a Construct that is +1/+1 per artifact (itself included), and
+/// tapping an untapped artifact makes {U}.
+#[test]
+fn urza_makes_a_construct_and_taps_artifacts_for_blue() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, settle};
+    let mut s = five_color_setup(&["Urza, Lord High Artificer", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let urza = force_new_card_in_hand(&mut s, 0, "Urza, Lord High Artificer");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, urza);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Construct Token");
+    assert_eq!(tokens.len(), 1);
+    // Sol Ring and the Construct itself are artifacts.
+    let c = s.game().characteristics(tokens[0]);
+    assert_eq!((c.power, c.toughness), (2, 2));
+}

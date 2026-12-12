@@ -24,6 +24,8 @@ mod arn;
 mod atq;
 #[path = "cards/avr.rs"]
 mod avr;
+#[path = "cards/bbd.rs"]
+mod bbd;
 #[path = "cards/bfz.rs"]
 mod bfz;
 #[path = "cards/blb.rs"]

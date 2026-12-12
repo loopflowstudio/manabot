@@ -428,6 +428,48 @@
     "text_box": "Equipped creature gets +2/+2 and has protection from black and from red.\nWhenever equipped creature deals combat damage to a player, destroy up to one target planeswalker and up to one target artifact.\nEquip {2}"
   },
   {
+    "key": "mh1.urza_lord_high_artificer",
+    "scryfall_id": "9e7fb3c0-5159-4d1f-8490-ce4c9a60f567",
+    "name": "Urza, Lord High Artificer",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.construct_0_0_artifacts", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Artifact"}}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{U}"}]
+      },
+      {
+        "mana_cost": "{5}",
+        "effects": [
+          "ShuffleLibrary",
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThisTurn",
+            "terms": {"play_lands": true, "cost": "WithoutPayingManaCost"}
+          }
+        ]
+      }
+    ],
+    "text_box": "When Urza enters, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"\nTap an untapped artifact you control: Add {U}.\n{5}: Shuffle your library, then exile the top card. Until end of turn, you may play that card without paying its mana cost."
+  },
+  {
     "key": "mh1.winds_of_abandon",
     "scryfall_id": "3bb17913-fe4d-4acd-9b75-71f5a90f898b",
     "name": "Winds of Abandon",
