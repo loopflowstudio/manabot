@@ -596,3 +596,6 @@ Reused existing witnesses/prefilled rows for 41 rulings (commit "Reuse existing 
 
 ### Pass 60
 - Target 3 done: `Permanent.landwalk` (Observation, json, bindings, pyi, encoder EffectProgram fact, text_observation, Academy types/badges, scene coverage, public_api.json recorded). observability tests pass (115). Python/TS checks deferred (no pytest/ruff locally). Remaining: 5b usg Show and Tell witness, target 6 (8 MAR cards), rulings, closure flips.
+
+### Pass 61
+- Fiery Emancipation done (DamageTransform::Triple; m21 tests pass; committed). Fresh scryfall ids for the rest were fetched via api.scryfall.com by oracle_id (first printings): fight_to_the_death arb 5552ca9b-0245-4f91-9646-a5b5443863a2; final_act m3c 3ce94036-a20f-486a-a301-64928dcc0ac7; fury_of_the_horde csp f3223ef9-787a-40ac-8ab2-79ac75664aa2; mechanized_production aer 235dd8f1-215a-4b0a-9e94-0d0d5a3c730b; primal_vigor c13 dafea0d1-6986-46b3-affc-1337ef564947; roaming_throne lci 32fd8b7c-baf3-4d3d-be6f-044a917b11a0; wolverine sld ebe83332-195e-4ac1-878f-f52eef62ce6a. Not run: record_vocabulary/ability_description tests, catalog format, refresh_card_fixture. Remaining: 7 cards, rulings, closure flips, usg Show and Tell witness.
