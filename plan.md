@@ -561,3 +561,6 @@ Dauthi rulings reclass (e) done: 6379153006f0/c5b4f2c62227 now `tested` (mh2.rs 
 
 ### Pass 39 result
 Steelshaper's Gift authored (88c7a6cd1): `data/5dn.json`, `tests/cards/5dn.rs`, `_5dn` mount in `a_c.rs`; `cargo test -p managym-cards --test a_c -- _5dn::` passes; `card_tests.behavior_mounts` maps `5dn`. `cargo nextest` not installed here, so full `card_tests.py` run is deferred to CI. Next: Simulacrum Synthesizer (`big`), Sword of Fire and Ice (`dst`), Beast Within (`nph`) with ruling witnesses; then Slice 4. Ruling witnesses for Steelshaper's Gift (none testable beyond search/reveal) still to be ledgered in the final slice.
+
+### Pass 40 result
+Committed Simulacrum Synthesizer (big, 26322452d), Sword of Fire and Ice (dst), Beast Within (nph) with tests; 5dn test now uses the Sword. Narrow tests green. Ruling witnesses for these and Steelshaper's Gift still to be ledgered in the final slice. Next: Slice 4 (DealDamage.excess_to, ChangeTarget.any_number, EventBinding::CountersMoved, 2-card pitch payment), then remaining composable cards, then handoff checks.
