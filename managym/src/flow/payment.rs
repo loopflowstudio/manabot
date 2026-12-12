@@ -453,7 +453,8 @@ impl CostComponent {
             | PaymentCost::SacrificeX(_)
             | PaymentCost::SacrificeManaValueX(_)
             | PaymentCost::TapX(_)
-            | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
+            | PaymentCost::ExileFromGraveyardX { .. }
+            | PaymentCost::DiscardX => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::ExileFromHand(predicate) => {
                 vec![Self::ExileFromHand(predicate.clone())]

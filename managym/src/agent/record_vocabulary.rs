@@ -737,6 +737,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SacrificeManaValueX(sacrifice()),
         TapX(tap()),
         ExileFromGraveyardX { predicate: creature() },
+        DiscardX,
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         RemoveCountersX { kind: counter },

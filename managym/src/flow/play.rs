@@ -4082,6 +4082,11 @@ impl Game {
                 })
                 .map(|(index, _)| self.permanent_mana_value(PermanentId(index)))
                 .max()?
+        } else if ability.discards_x() {
+            self.state
+                .zones
+                .zone_objects(ZoneType::Hand, player)
+                .len() as i32
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {
             let source_object = self.permanent_object(permanent);
             self.graveyard_exile_matches(player, source_object, None, predicate)

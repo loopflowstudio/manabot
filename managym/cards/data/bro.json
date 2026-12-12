@@ -294,6 +294,69 @@
     "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That land's controller may search their library for a basic land card, put it onto the battlefield, then shuffle. You may search your library for a basic land card, put it onto the battlefield, then shuffle."
   },
   {
+    "key": "bro.gix_yawgmoth_praetor",
+    "scryfall_id": "135c5948-4c95-4f24-b648-eda55ab637c8",
+    "name": "Gix, Yawgmoth Praetor",
+    "mana_cost": "{1}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Human", "Praetor"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "to": {"Player": "Opponent"}
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringController",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Life": 1},
+                  "if_paid": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": ["DiscardX"],
+        "mana_cost": "{4}{B}{B}{B}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "Move",
+                "what": {"select": "LibraryTopOf", "player": "Target", "count": "X"},
+                "to": "Exile"
+              },
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Moved"},
+                "any_number": true,
+                "play_lands": true,
+                "cost": "WithoutPayingManaCost"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever a creature deals combat damage to one of your opponents, its controller may pay 1 life. If they do, they draw a card.\n{4}{B}{B}{B}, Discard X cards: Exile the top X cards of target opponent's library. You may play lands and cast spells from among cards exiled this way without paying their mana costs."
+  },
+  {
     "key": "bro.giant_cindermaw",
     "scryfall_id": "1349465f-d29f-4d4b-a653-f4388574c336",
     "name": "Giant Cindermaw",

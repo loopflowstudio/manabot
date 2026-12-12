@@ -11,7 +11,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         card::Keyword,
-        game_object::{PlayerId, Target},
+        game_object::{PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -827,4 +827,84 @@ fn brotherhoods_end_damage_mode_hits_every_creature_but_spares_the_big_one() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+mod gix {
+    use super::*;
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        play::{activate, choose_mode, resolve_top, target_opponent},
+    };
+
+    fn gix_with_hand(spells: &[&str], hand: usize) -> (Scenario, PermanentId) {
+        let mut names = vec!["Gix, Yawgmoth Praetor"];
+        names.extend_from_slice(spells);
+        let mut s = five_color_setup(&names);
+        let gix = s.force_permanent_on_battlefield(0, "Gix, Yawgmoth Praetor");
+        for _ in 0..hand {
+            force_new_card_in_hand(&mut s, 0, "Plains");
+        }
+        (s, gix)
+    }
+
+    fn hand_size(s: &Scenario) -> usize {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .len()
+    }
+
+    /// Activate for `x`, discarding the first offered cards, and resolve up to
+    /// the free-cast window.
+    fn activate_for(s: &mut Scenario, gix: PermanentId, x: usize) {
+        activate(s, gix, 0);
+        choose_mode(s, x);
+        target_opponent(s);
+        for _ in 0..x {
+            s.step_action(0);
+        }
+        spend_colorless(s);
+        resolve_top(s);
+    }
+
+    #[test]
+    fn x_cards_are_discarded_and_exiled_from_the_opponents_library() {
+        let (mut s, gix) = gix_with_hand(&["Gray Ogre"], 3);
+        let top = pin_library_top(&mut s, 1, &["Mountain", "Gray Ogre", "Plains"]);
+        activate_for(&mut s, gix, 2);
+        assert_eq!(hand_size(&s), 1, "two of three cards discarded");
+        for card in &top[..2] {
+            assert_ne!(
+                zone_of(&s, *card),
+                Some(ZoneType::Library),
+                "the top two cards left the library"
+            );
+        }
+        assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn x_zero_is_payable_and_exiles_nothing() {
+        let (mut s, gix) = gix_with_hand(&[], 0);
+        let top = pin_library_top(&mut s, 1, &["Mountain"]);
+        activate(&mut s, gix, 0);
+        choose_mode(&mut s, 0);
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn the_land_is_playable_once_during_resolution() {
+        let (mut s, gix) = gix_with_hand(&[], 2);
+        pin_library_top(&mut s, 1, &["Mountain", "Mountain"]);
+        activate_for(&mut s, gix, 2);
+        let before = s.battlefield_permanents_named(0, "Mountain").len();
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::PlayLand { .. })
+        });
+        assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), before + 1);
+    }
 }

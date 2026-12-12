@@ -3168,6 +3168,10 @@ pub enum PaymentCost {
     ExileFromGraveyardX {
         predicate: CardPredicate,
     },
+    /// "Discard X cards" (CR 107.1c, 602.2b, 701.9a): the announced X is the
+    /// number discarded, so the cost is X `Discard`s once X is announced. X
+    /// may be zero.
+    DiscardX,
     /// Behold `count` distinct matching cards: choose permanents you control
     /// or reveal cards from your hand (CR 701.4a). With `exile`, each is
     /// exiled as the cost is paid and stays linked to the permanent the spell
@@ -3274,6 +3278,7 @@ impl PaymentCost {
             | Self::SacrificeManaValueX(_)
             | Self::TapX(_)
             | Self::ExileFromGraveyardX { .. }
+            | Self::DiscardX
             | Self::Behold { .. }
             | Self::Blight(_)
             | Self::BlightX { .. }
@@ -3475,6 +3480,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardX { .. }
+            | Self::DiscardX
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
@@ -6600,6 +6606,7 @@ impl PaymentCost {
             | Self::BeholdChosenType { .. }
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardX { .. }
+            | Self::DiscardX
             | Self::ExileFromGraveyardSymbols { .. } => false,
         }
     }
@@ -6627,6 +6634,7 @@ impl PaymentCost {
             | Self::Exile { .. }
             | Self::RemoveCountersX { .. }
             | Self::ExileFromGraveyardX { .. }
+            | Self::DiscardX
             | Self::Behold { .. }
             | Self::Blight(_)
             | Self::BlightX { .. }

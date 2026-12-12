@@ -3101,6 +3101,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "X {} exiled from your graveyard",
             predicate_description(predicate, "cards")
         ),
+        PaymentCost::DiscardX => "X discarded cards".into(),
         PaymentCost::ReturnToHand(cost) => format!("{} permanents returned to hand", cost.count),
         PaymentCost::RemoveCounters { kind, count, .. } => {
             format!(
@@ -3275,6 +3276,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
                 predicate_description(predicate, "cards")
             ),
         },
+        PaymentCost::DiscardX => "Discard X cards".into(),
         PaymentCost::ExileFromGraveyardX { predicate } => format!(
             "Exile X {} from your graveyard",
             predicate_description(predicate, "cards")

@@ -2354,6 +2354,7 @@ impl ActivatedAbilityDefinition {
                     | PaymentCost::SacrificeManaValueX(_)
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
+                    | PaymentCost::DiscardX
             ) || matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         })
     }
@@ -2382,6 +2383,13 @@ impl ActivatedAbilityDefinition {
         })
     }
 
+    /// Whether an announced X is the number of cards discarded.
+    pub fn discards_x(&self) -> bool {
+        self.costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::DiscardX))
+    }
+
     /// This ability once X is announced: each X-counted cost is the fixed
     /// cost of X objects (CR 107.1c). `None` when no cost counts X.
     pub fn with_announced_x(&self, x: i32) -> Option<Self> {
@@ -2396,6 +2404,16 @@ impl ActivatedAbilityDefinition {
                 || !matches!(cost, PaymentCost::TapX(_))
                     && !matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         });
+        if let Some(at) = announced
+            .costs
+            .iter()
+            .position(|cost| matches!(cost, PaymentCost::DiscardX))
+        {
+            announced.costs.splice(
+                at..=at,
+                std::iter::repeat_n(PaymentCost::Discard, usize::from(count)),
+            );
+        }
         for cost in &mut announced.costs {
             match cost {
                 PaymentCost::SacrificeX(sacrifice) => {
