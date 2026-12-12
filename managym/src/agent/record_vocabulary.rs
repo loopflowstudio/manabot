@@ -786,6 +786,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Modification;
         SetName("Mountain".into()),
         AddTypes(vec![CardType::Creature]),
+        RemoveTypes(vec![CardType::Creature]),
         SetTypes { types: vec![CardType::Creature], subtypes: vec!["Wizard".into()] },
         SetColors(Default::default()),
         AddColors(Default::default()),

@@ -294,6 +294,7 @@ impl BoardArithmeticProfile {
             | SetName(_)
             | SetCreatureTypes(_)
             | AddTypes(_)
+            | RemoveTypes(_)
             | SetTypes { .. }
             | SetColors(_)
             | AddColors(_)

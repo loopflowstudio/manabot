@@ -1878,7 +1878,9 @@ impl<N> Operation<N> {
                 | Modification::AddChosenCreatureType
                 | Modification::LoseLandTypes
                 | Modification::AllCreatureTypes => SUBTYPES,
-                Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
+                Modification::AddTypes(_) | Modification::RemoveTypes(_) | Modification::BecomeCreature => {
+                    CARD_TYPES | SUBTYPES
+                }
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
                 Modification::Nonlegendary | Modification::Legendary => SUPERTYPES,
                 Modification::SetColors(_)
@@ -2098,6 +2100,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::LoseLandTypes
         | Modification::AllCreatureTypes
         | Modification::AddTypes(_)
+        | Modification::RemoveTypes(_)
         | Modification::SetTypes { .. }
         | Modification::BecomeCreature
         | Modification::Nonlegendary
@@ -4550,6 +4553,27 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::AddTypes(types) => {
                     if types.iter().any(|t| !self.view(id).types.types.contains(t)) {
                         self.view_mut(id).types.types.extend(types.iter().copied());
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
+                    }
+                }
+                Modification::RemoveTypes(types) => {
+                    if types.iter().any(|t| self.view(id).types.types.contains(t)) {
+                        let view = self.view_mut(id);
+                        for t in types {
+                            view.types.types.remove(t);
+                        }
+                        let lost_creature = types.contains(&CardType::Creature)
+                            && !view.types.types.contains(&CardType::Kindred);
+                        if lost_creature {
+                            view.creature_types_set |= view.creature_types.is_all()
+                                || view.subtypes.iter().any(|s| is_creature_type(s));
+                            view.details_mut().creature_types = CreatureTypes::default();
+                        }
+                        let details = view.details_mut();
+                        if lost_creature {
+                            details.subtypes.retain(|s| !is_creature_type(s));
+                            details.added_subtypes.retain(|s| !is_creature_type(s));
+                        }
                         self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }

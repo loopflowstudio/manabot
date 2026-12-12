@@ -4620,6 +4620,14 @@ fn modification_sentence(
         Modification::SetCreatureTypes(types) => {
             format!("{subject} becomes {}{until}", types.join(" "))
         }
+        Modification::RemoveTypes(types) => format!(
+            "{subject} isn't {}{until}",
+            types
+                .iter()
+                .map(|t| format!("a {}", card_type(*t)))
+                .collect::<Vec<_>>()
+                .join(" or ")
+        ),
         Modification::AddTypes(types) => format!(
             "{subject} is also {}{until}",
             types

@@ -1,9 +1,9 @@
 //! Theros card behavior, including all four categories of "any target".
 
 use crate::support::{
-    game::{five_color_setup, set_counters, until_end_of_turn},
+    game::{five_color_setup, set_counters, until_end_of_turn, Scenario},
     inspect::{assert_choice_contract, card_of, counters_of, offered_targets, zone_of},
-    play::{cast, settle},
+    play::{activate, cast, settle},
 };
 use managym::flow::turn::StepKind;
 use managym::state::{
@@ -409,4 +409,44 @@ fn ordeal_of_nylea_searches_when_sacrificed_to_gaius() {
     select_card(&mut s, land);
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+}
+
+fn purphoros_is_creature(s: &Scenario, id: PermanentId) -> bool {
+    s.game().characteristics(id).is_creature()
+}
+
+#[test]
+fn purphoros_is_a_creature_only_at_five_devotion_to_red() {
+    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Redcap Gutter-Dweller", "Strongbox Raider"]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    // CR 700.5: Purphoros' own {R} counts once; devotion 1 < 5.
+    assert!(!purphoros_is_creature(&s, god));
+    assert!(s.game().characteristics(god).types.types.contains(&CardType::Enchantment));
+    // {2}{R}{R} twice more makes devotion 1 + 2 + 2 = 5 (CR 613.1d).
+    s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    assert!(!purphoros_is_creature(&s, god));
+    s.force_permanent_on_battlefield(0, "Strongbox Raider");
+    assert!(purphoros_is_creature(&s, god));
+    assert_eq!(s.game().characteristics(god).pt(), (6, 5));
+}
+
+#[test]
+fn purphoros_deals_two_to_each_opponent_for_each_other_creature_entering() {
+    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Wall of Stone"]);
+    s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    cast(&mut s, "Wall of Stone");
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.life(0), 20);
+}
+
+#[test]
+fn purphoros_pump_gives_creatures_you_control_plus_one_power() {
+    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Redcap Gutter-Dweller"]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    let other = s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    let before = s.game().characteristics(other).pt();
+    activate(&mut s, god, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(other).pt(), (before.0 + 1, before.1));
 }

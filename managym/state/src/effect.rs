@@ -79,6 +79,9 @@ pub enum Modification<N = i32> {
     SetCreatureTypes(Vec<String>),
     /// Add card types without replacing existing ones.
     AddTypes(Vec<CardType>),
+    /// Layer 4 (CR 613.1d): the permanent loses these card types ("isn't a
+    /// creature"). Its subtypes of a lost type go with it (CR 205.1a).
+    RemoveTypes(Vec<CardType>),
     /// Replace card types and subtypes ("is a land ...").
     SetTypes {
         types: Vec<CardType>,
@@ -284,6 +287,7 @@ impl<N> Modification<N> {
             | Self::SetName(_)
             | Self::SetCreatureTypes(_)
             | Self::AddTypes(_)
+            | Self::RemoveTypes(_)
             | Self::SetTypes { .. }
             | Self::SetColors(_)
             | Self::AddColors(_)
@@ -394,6 +398,7 @@ impl<N> Modification<N> {
             Self::SetName(name) => Modification::SetName(name.clone()),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
+            Self::RemoveTypes(types) => Modification::RemoveTypes(types.clone()),
             Self::SetTypes { types, subtypes } => Modification::SetTypes {
                 types: types.clone(),
                 subtypes: subtypes.clone(),
