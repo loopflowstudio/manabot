@@ -1340,6 +1340,9 @@ impl Game {
     /// Colors every non-battlefield card and spell has in addition to its
     /// own (Painter's Servant, CR 613.1e).
     pub(crate) fn global_added_colors(&self) -> u8 {
+        if !self.may_have_board_feature(BoardFeature::GlobalColors) {
+            return 0;
+        }
         self.with_layer_board(|board| board.global_added_colors)
     }
 
@@ -3579,6 +3582,26 @@ mod cache_tests {
         );
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn only_a_functioning_all_objects_static_adds_global_colors() {
+        let mut game = scan_fixture();
+        let holder = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        let object = game.permanent_object(holder).unwrap();
+        let add_blue = |scope| {
+            StaticAbility::continuous(
+                scope,
+                None,
+                vec![Modification::AddColors([Color::Blue].into())],
+            )
+        };
+        game.state[object].statics = vec![add_blue(StaticScope::This)];
+        assert_eq!(game.global_added_colors(), 0);
+        game.state[object].statics = vec![add_blue(StaticScope::AllObjects)];
+        assert_eq!(game.global_added_colors(), Color::Blue.bit());
+        game.phase_out([holder]);
+        assert_eq!(game.global_added_colors(), 0);
     }
 
     #[test]

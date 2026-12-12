@@ -2338,11 +2338,13 @@ impl Game {
             colors: {
                 let mut colors = object.colors();
                 let added = self.global_added_colors();
-                colors.extend(
-                    crate::state::mana::Color::COLORS
-                        .into_iter()
-                        .filter(|c| added & c.bit() != 0),
-                );
+                if added != 0 {
+                    colors.extend(
+                        crate::state::mana::Color::COLORS
+                            .into_iter()
+                            .filter(|c| added & c.bit() != 0),
+                    );
+                }
                 colors
             },
             targets: spell.answers.chosen.clone(),
