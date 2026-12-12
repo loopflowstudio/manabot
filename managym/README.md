@@ -2014,9 +2014,11 @@ ancestry and inspection permissions.
 ### Indistinguishable objects
 
 When several legal actions in one decision differ only in which of several
-game-indistinguishable objects they name, the engine offers one action for the
-class and keeps the first in its existing emission order. Every consumer —
-policies, search, Python callers and Academy — sees the shorter action space:
+game-indistinguishable objects — or, for an opponent's hidden draw history,
+chooser-indistinguishable hand copies — they name, the engine offers one action
+for the class and keeps the first in its existing emission order. Every
+consumer — policies, search, Python callers and Academy — sees the shorter
+action space:
 
 - **Hand plays and discards.** Two identical unpinned Forests in hand with a
   land drop open yield one `PlayLand`; two castable copies of the same creature
@@ -2046,7 +2048,13 @@ policies, search, Python callers and Academy — sees the shorter action space:
   fold into one `TapForMana` offer when neither decklist nor sideboard reads
   first-tap-this-turn, and stay separate when Captain America, Living Legend is
   in a player's decklist (even while still in hand) or when the opposing
-  decklist is closed.
+  decklist is closed. For a revealed hand, `drawn_this_turn` follows the
+  chooser's information boundary (`shares_information`): when an opponent
+  controls Sylvan Library and holds one held copy and one drawn-this-turn copy
+  of the same spell during Duress, a chooser who does not share the opponent's
+  information sees one folded `SelectCard` offer (with one alias, or skipped
+  under `skip_trivial` when no other spell matches), whereas the owner — or a
+  player controlling the owner — sees two separate offers.
 
 Two objects in the same zone (or outside-game sideboard entries for
 `LearnTakeLesson`) are interchangeable when all of the following hold:
@@ -2062,22 +2070,27 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **No match-pool reader for differing turn history.** Per-object turn-history
   fields on `Permanent` and `TurnState` — tapped this turn, dealt or taken
   damage this turn, counters put this turn, attacks, crewing, turn of entry,
-  damage pairs, combat-hit sources, graveyard arrivals, and discards —
-  distinguish two otherwise identical objects only when a card in the match's
-  card pool can read that fact. The pool covers both rosters, sideboards, and
-  definitions they can create (named tokens, back faces, and meld results), so
-  a reader still in a hand keeps objects distinct before it is cast without
-  inspecting private hands. Self-only checks (`power_up` reading turn of entry,
-  `Condition::SourceDealtCombatDamage` reading lifetime combat damage, and
-  source-scoped counter checks) additionally check the candidates' shared
-  layered abilities, so a single `power_up` card in the pool does not stop
-  plain lands from folding across turn of entry. Under a closed opposing
-  decklist, every gated history fact counts as read so folded action spaces
-  never depend on hidden rosters; a `hypothesize_decklist` branch uses the same
-  closed-decklist gate throughout its continuation. Always-active legality
-  fields (such as `loyalty_activated_this_turn`, `spent_abilities`,
-  `control_differs_from_entry`, `casts`, and per-turn ability use or
-  resolution counts) remain unconditionally compared.
+  damage pairs, combat-hit sources, graveyard arrivals, discards, and
+  `drawn_this_turn` — distinguish two otherwise identical objects only when a
+  card in the match's card pool can read that fact. The pool covers both
+  rosters, sideboards, and definitions they can create (named tokens, back
+  faces, and meld results), so a reader still in a hand keeps objects distinct
+  before it is cast without inspecting private hands. Self-only checks
+  (`power_up` reading turn of entry, `Condition::SourceDealtCombatDamage`
+  reading lifetime combat damage, and source-scoped counter checks) additionally
+  check the candidates' shared layered abilities, so a single `power_up` card in
+  the pool does not stop plain lands from folding across turn of entry. Under a
+  closed opposing decklist, every gated history fact counts as read so folded
+  action spaces never depend on hidden rosters; a `hypothesize_decklist` branch
+  uses the same closed-decklist gate throughout its continuation. Action and
+  target folding also apply the chooser's `shares_information` boundary
+  (resolved via the decision controller, including under player-control effects)
+  to `drawn_this_turn`, so an opponent's private draw history folds for a
+  chooser who cannot see it while rules-level `Game::interchangeable` still
+  reports the held and drawn copies distinct. Always-active legality fields
+  (such as `loyalty_activated_this_turn`, `spent_abilities`,
+  `control_differs_from_entry`, `casts`, and per-turn ability use or resolution
+  counts) remain unconditionally compared.
 - **No live rules reference.** Neither object is named anywhere in live rules
   state outside its own zone slot, its own record, or the current decision's
   candidate list (already-chosen targets or selections still distinguish them).
@@ -2105,10 +2118,14 @@ Two objects in the same zone (or outside-game sideboard entries for
   versus C then A) and assigning two interchangeable blockers across two
   different attackers in either order remain separate.
 
-Surviving actions keep their relative order, `ActionSpace`'s shape and policy
-input layouts are unchanged, and a space folded to one action is skipped under
-`skip_trivial` like any forced choice (and counts as no choice for loop
-detection). `Offer.aliases` and experience `InteractionOffer.aliases`
+Surviving actions keep their relative order, and choosing a folded offer —
+including lowering an object-bound Command through `Game::action_aliases` or
+clicking a folded alias in Academy — always acts on that class's first-emitted
+copy (even when chooser-scoped folding merges an opponent's held and
+drawn-this-turn copies). `ActionSpace`'s shape and policy input layouts are
+unchanged, and a space folded to one action is skipped under `skip_trivial`
+like any forced choice (and counts as no choice for loop detection).
+`Offer.aliases` and experience `InteractionOffer.aliases`
 (`list[SubjectRef]`, omitted when empty) list live in-zone folded copies only so
 Academy can keep every copy on the board or in hand interactive while sending
 the one canonical Command; outside-game sideboard `LearnTakeLesson` copies stay
