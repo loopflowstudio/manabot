@@ -1539,19 +1539,19 @@ A card is drawn with Academy's own procedural treatment until its image
 arrives, and keeps it when there is none: with art off, without a network
 connection, on face-down permanents, for the few objects that have no printing
 (back faces and unprinted tokens), for ambiguous names in older recordings
-without definition keys, and for bare history entries without a single live
-subject. A failed fetch is tried again after ten minutes. The first view of a
-new deck is therefore slower than later ones; requests to Scryfall are spaced
-100 ms apart.
+without definition keys, and for ambiguous history entries without a shared
+live definition. A failed fetch is tried again after ten minutes. The first
+view of a new deck is therefore slower than later ones; requests to Scryfall
+are spaced 100 ms apart.
 
 Art is requested only for face-up objects and cards your view already shows.
 Face-down permanents and an opponent's closed decklist cause no request, so the
 cache and its timing say nothing about cards you have not seen.
 
 **Card art credits** in the Board's **Settings → View** and on the setup screen
-lists the artist, source and copyright of every printing shown so far — one row
-per printing even when two tokens share a display name. The package itself
-contains no card images, and deleting the cache directory is safe.
+lists the artist and source, with separate credits for distinct printings even
+when two tokens share a display name. The package itself contains no card
+images, and deleting the cache directory is safe.
 
 ### Inspect a replay
 

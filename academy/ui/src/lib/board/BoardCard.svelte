@@ -26,8 +26,8 @@
    * toward its target and tilts a few degrees; a target of something on the
    * stack has a dashed edge in the damage colour.
    */
-  import { artUrl, loadArt } from '$lib/card-art';
-  import { cardFace, frameColors, nameRequest } from '$lib/card-faces.svelte';
+  import { artUrl, cardRef, loadArt } from '$lib/card-art';
+  import { cardFace, frameColors } from '$lib/card-faces.svelte';
   import { badgeReading, badgesOf, chipWidth, fitBadges } from './badges';
   import ManaText from './ManaText.svelte';
   import type { StopDelta } from './beats';
@@ -119,9 +119,8 @@
   const creature = $derived(permanent ? permanent.types?.is_creature ?? permanent.power !== null : card?.types.is_creature ?? false);
   const power = $derived(permanent?.power ?? card?.power ?? null);
   const toughness = $derived(permanent?.toughness ?? card?.toughness ?? null);
-  // A known card in hand is its deck entry; anything else may share its name.
-  const of = $derived(nameRequest(card, permanent));
-  const face = $derived(cardFace(permanent?.copy_of?.name ?? name, of));
+  const object = $derived(permanent ?? card);
+  const face = $derived(cardFace(cardRef(name, object, 'face')));
   // Type comes from the six sizes of DESIGN.md, each with its line height.
   // Battlefield names are 12 px at every size: a crowded row wraps them.
   const LINE: Record<number, number> = { 12: 16, 14: 20 };
@@ -174,12 +173,14 @@
     return `--bar: linear-gradient(90deg, ${stops.join(', ')}); ${ink}`;
   });
 
-  const url = $derived(artUrl(name, 'art', of));
+  const artRef = $derived(cardRef(name, object));
+  const url = $derived(artRef && artUrl(artRef));
   let loaded = $state<string | null>(null);
   $effect(() => {
     const requested = url;
+    if (!requested || !artRef) return;
     let active = true;
-    void loadArt(requested, name, of).then(ok => { if (active && ok) loaded = requested; });
+    void loadArt(requested, artRef, name).then(ok => { if (active && ok) loaded = requested; });
     return () => { active = false; };
   });
   const art = $derived(loaded === url ? url : null);

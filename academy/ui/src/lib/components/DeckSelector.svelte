@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { artUrl, loadArt } from '$lib/card-art';
+  import { artUrl, loadArt, type CardRef } from '$lib/card-art';
   import { CURATED_PACK, ELEMENTAL_WORLD_PACK, JEONG_INCREMENT_PACK } from '$lib/curated-pack';
   import { DECK_CHOICES, type DeckChoice } from '$lib/decks';
   import CardImage from './CardImage.svelte';
@@ -34,8 +34,9 @@
     previewUrl = null;
     if (!name) return;
     let active = true;
-    const url = artUrl(name, 'full', 'card');
-    void loadArt(url, name, 'card').then(loaded => { if (active && loaded) previewUrl = url; });
+    const ref: CardRef = { target: name, of: 'card' };
+    const url = artUrl(ref, 'full');
+    void loadArt(url, ref).then(loaded => { if (active && loaded) previewUrl = url; });
     return () => { active = false; };
   });
 

@@ -144,9 +144,9 @@ its Scryfall id and fetches the image and its credit on first view into `ACADEMY
 browser never contacts Scryfall. Credits answer each `keys`, `names`, or
 `cards` query under the requested string, and the browser labels each key row
 with the name it drew so distinct printings sharing a display name stay
-separate. Deck lists (`of=card`), Arena Watch imports, back faces, bare
-history names, and recordings predating `definition_key` fall back to name
-lookup (`of=object`). The server fetches only keys or names a viewer's frame
+separate. Name lookup covers deck lists (`of=card`) and objects without a key
+(`of=object`), including Arena Watch imports, back faces, bare history names,
+and older recordings. The server fetches only keys or names a viewer's frame
 or deck list already holds and never warms the cache from a decklist, so a
 closed list or face-down permanent causes no request. Unprinted objects
 (returning `204` for art while keeping their printed face) and unknown keys

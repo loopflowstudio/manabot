@@ -269,6 +269,21 @@ describe('where decisions land', () => {
     ]);
   });
 
+  it('separates same-name Monk Tokens by definition and still piles copies of one definition', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    const monk: PermanentState = {
+      id: 1000, name: 'Monk Token', definition_key: 'token.monk_1_1_w_prowess', controller_id: 0,
+      tapped: false, damage: 0, summoning_sick: false, power: 1, toughness: 1,
+      base_power: 1, base_toughness: 1, plus1_counters: 0, is_token: true, keyword_abilities: [{ label: 'Prowess' }],
+    };
+    frame.offers = [];
+    frame.projection.agent.battlefield = [
+      monk, { ...monk, id: 1001, definition_key: 'token.monk' }, { ...monk, id: 1002 },
+    ];
+    const piles = boardView(frame, PLAYERS).you.creatures;
+    expect(piles.map(pile => pile.items.map(item => item.permanent.id))).toEqual([[1000, 1002], [1001]]);
+  });
+
   it('draws an opponent\'s Aura with the creature of yours it enchants', () => {
     const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
     const host = frame.projection.agent.battlefield[0];

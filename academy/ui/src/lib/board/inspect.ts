@@ -1,4 +1,5 @@
 /** Power/toughness provenance and rules text shared by Academy’s inspection surfaces. */
+import { cardRef, type CardRef } from '$lib/card-art';
 import type { CardFace } from '$lib/card-faces.svelte';
 import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState } from '$lib/types';
 import type { HistoryLine, HistoryTurn } from './history';
@@ -146,6 +147,9 @@ export interface InspectSubject {
   text: string | null;
   permanent?: PermanentState;
   card?: CardState;
+  /** Shared lookups for a history line standing for several live objects. */
+  faceRef?: CardRef;
+  artRef?: CardRef | null;
   /** `name` titles a stack ability with no visible source rather than naming a card. */
   ability?: boolean;
 }
@@ -179,7 +183,13 @@ export function subjectInspection(
   const [first] = found;
   if (first && found.length === 1) return objectInspection(first);
   const text = first?.text_box;
-  return { name, text: found.every(object => object?.text_box === text) ? text ?? null : null };
+  const key = first?.definition_key;
+  const result: InspectSubject = { name, text: found.every(object => object?.text_box === text) ? text ?? null : null };
+  if (key && found.every(object => object?.definition_key === key && !object.face_down)) {
+    result.faceRef = { of: 'key', target: key };
+    result.artRef = found.every(object => cardRef(name, object)?.of === 'key') ? result.faceRef : cardRef(name);
+  }
+  return result;
 }
 
 /**
