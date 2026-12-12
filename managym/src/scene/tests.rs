@@ -3777,6 +3777,103 @@ fn drawn_this_turn_does_not_split_revealed_opponent_hand_twins() {
     }
 }
 
+#[test]
+fn drawn_this_turn_does_not_split_revealed_hand_discard_offers() {
+    use crate::agent::action::ActionSpaceKind;
+
+    let [viewer, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&[
+        "Duress",
+        "Swamp",
+        "Telepathy",
+        "Sylvan Library",
+        "Fancy Footwork",
+        "Fancy Footwork",
+    ]);
+    game.scenario_force_battlefield(viewer, "Telepathy", true)
+        .unwrap();
+    game.scenario_force_battlefield(viewer, "Swamp", true)
+        .unwrap();
+    game.scenario_force_battlefield(owner, "Sylvan Library", true)
+        .unwrap();
+    hand_card(&mut game, viewer, "Duress");
+    for _ in 0..2 {
+        hand_card(&mut game, owner, "Fancy Footwork");
+    }
+    let mut copies = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, owner)
+        .to_vec();
+    copies.sort_unstable();
+    let [survivor, alias] = copies.try_into().unwrap();
+    game.state.turn.drawn_this_turn.push(alias);
+    let mut owner_priority = game.clone();
+    *owner_priority.state.mana_pool_mut(owner) = Mana::parse("WWW").into();
+    owner_priority.create_token("token.ally", owner).unwrap();
+    owner_priority.refresh_priority_actions(owner);
+    assert_eq!(
+        owner_priority
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .filter(|action| matches!(action, Action::CastSpell { .. }))
+            .count(),
+        2
+    );
+    let mut cleared = game.clone();
+    cleared.state.turn.drawn_this_turn.clear();
+    for branch in [&mut game, &mut cleared] {
+        branch.scenario_refresh_priority().unwrap();
+        step_offer(branch, |action| matches!(action, Action::CastSpell { .. }));
+        if branch
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::ChooseTarget { .. }))
+        {
+            step_offer(branch, |action| {
+                matches!(action, Action::ChooseTarget { .. })
+            });
+        }
+        for _ in 0..2 {
+            step_offer(branch, |action| {
+                matches!(action, Action::PassPriority { .. })
+            });
+        }
+        let space = branch.action_space().unwrap();
+        assert_eq!(space.kind, ActionSpaceKind::Discard);
+        assert_eq!(
+            space.actions,
+            [Action::SelectCard {
+                player: viewer,
+                object: survivor
+            }]
+        );
+        assert_eq!(
+            branch.resolve_action_index(
+                space,
+                &Action::SelectCard {
+                    player: viewer,
+                    object: alias
+                }
+            ),
+            Some(0)
+        );
+    }
+    assert_eq!(
+        Observation::for_player(&game, viewer),
+        Observation::for_player(&cleared, viewer)
+    );
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        assert_eq!(offers(&scene).count(), 1);
+        assert_eq!(scene, admitted_scene(&cleared, card_frames));
+    }
+}
+
 /// CR 702.82a: devour is a choice made as the creature enters.
 #[test]
 fn scene_admits_a_devour_choice() {

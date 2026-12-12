@@ -1024,6 +1024,267 @@ fn cost_component_sacrifice_and_delve_fold_with_aliases() {
 }
 
 #[test]
+fn revealed_hand_folding_hides_opponent_drawn_this_turn() {
+    use managym::{
+        agent::observation::Observation, flow::turn::PlayerControl,
+        state::ability::PlayerControlDuration,
+    };
+
+    let [viewer, owner] = [PlayerId(0), PlayerId(1)];
+    let entries = [
+        ("Plains", 20),
+        ("Swamp", 12),
+        ("Duress", 8),
+        ("Fancy Footwork", 8),
+        ("Sylvan Library", 8),
+        ("Telepathy", 8),
+    ];
+    let mut base = position_with_skip(&["Swamp"], &entries, "Duress", false);
+    pass_until(&mut base, |game| game.can_cast_sorceries(viewer));
+    base.scenario_clear_hand(owner);
+    base.scenario_force_battlefield(owner, "Sylvan Library", true)
+        .unwrap();
+    base.scenario_force_battlefield(viewer, "Telepathy", true)
+        .unwrap();
+    for _ in 0..2 {
+        base.scenario_force_card_in_hand(owner, "Fancy Footwork")
+            .unwrap();
+    }
+    let mut copies = base
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, owner)
+        .to_vec();
+    copies.sort_unstable();
+    let [survivor, alias] = [copies[0], copies[1]];
+    let resolve_duress = |game: &mut Game| {
+        game.scenario_refresh_priority().unwrap();
+        cast_first(game);
+        try_step_matching(game, |a| matches!(a, Action::ChooseTarget { .. }));
+        try_step_matching(game, |a| matches!(a, Action::PayCost { .. }));
+        pass_until(game, |g| {
+            g.action_space().unwrap().kind == ActionSpaceKind::Discard
+                || g.state.zones.zone_of(survivor) != Some(ZoneType::Hand)
+        });
+    };
+
+    let mut no_history = base.clone();
+    resolve_duress(&mut no_history);
+    assert_eq!(no_history.action_aliases(), &[(0, alias)]);
+    for drawn in [survivor, alias] {
+        let mut game = base.clone();
+        game.state.turn.drawn_this_turn.push(drawn);
+        assert!(!game.interchangeable(survivor, alias));
+        resolve_duress(&mut game);
+        let space = game.action_space().unwrap();
+        assert_eq!(space, no_history.action_space().unwrap());
+        assert_eq!(
+            space.actions,
+            [Action::SelectCard {
+                player: viewer,
+                object: survivor
+            }]
+        );
+        assert_eq!(game.action_aliases(), &[(0, alias)]);
+        assert_eq!(
+            game.decision_offer_aliases(viewer),
+            no_history.decision_offer_aliases(viewer)
+        );
+        assert_eq!(game.decision_offer_aliases(viewer)[0].len(), 1);
+        assert_eq!(
+            Observation::for_player(&game, viewer),
+            Observation::for_player(&no_history, viewer)
+        );
+
+        let mut cleared = no_history.clone();
+        game.step(0).unwrap();
+        cleared.step(0).unwrap();
+        assert_eq!(
+            game.state
+                .zones
+                .zone_objects(ZoneType::Hand, owner)
+                .to_vec(),
+            &[alias]
+        );
+        assert_eq!(
+            Observation::for_player(&game, viewer),
+            Observation::for_player(&cleared, viewer)
+        );
+    }
+
+    for (player, controller) in [(owner, viewer), (viewer, owner)] {
+        let mut controlled = base.clone();
+        controlled.state.turn.drawn_this_turn.push(alias);
+        controlled.state.turn.player_controls.push(PlayerControl {
+            player,
+            controller,
+            duration: PlayerControlDuration::NextTurn,
+            active: true,
+        });
+        resolve_duress(&mut controlled);
+        let space = controlled.action_space().unwrap();
+        assert_eq!(space.player, Some(controller));
+        assert_eq!(space.actions.len(), 2);
+        assert!(controlled.action_aliases().is_empty());
+    }
+
+    base.state.turn.drawn_this_turn.push(alias);
+    base.skip_trivial = true;
+    base.scenario_force_card_in_hand(viewer, "Plains").unwrap();
+    let mut distinct = base.clone();
+    resolve_duress(&mut base);
+    assert_ne!(base.action_space().unwrap().kind, ActionSpaceKind::Discard);
+    assert_eq!(
+        base.state
+            .zones
+            .zone_objects(ZoneType::Hand, owner)
+            .to_vec(),
+        &[alias]
+    );
+    distinct
+        .scenario_force_card_in_hand(owner, "Duress")
+        .unwrap();
+    resolve_duress(&mut distinct);
+    assert_eq!(
+        distinct.action_space().unwrap().kind,
+        ActionSpaceKind::Discard
+    );
+    assert_eq!(distinct.action_space().unwrap().actions.len(), 2);
+    assert_eq!(distinct.action_aliases().len(), 1);
+}
+
+#[test]
+fn revealed_hand_folded_offer_replays_after_cold_restore() {
+    use managym::{
+        agent::env::GameSnapshot,
+        decision::Command,
+        flow::{
+            state_edit::{CardDestination, GameStateEdit},
+            turn::StepKind,
+        },
+    };
+
+    let mut env = Env::new(487, false, false);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new(
+            "chooser",
+            deck(&[
+                ("Island", 20),
+                ("Swamp", 16),
+                ("Duress", 2),
+                ("Ancestral Recall", 2),
+            ]),
+        ),
+        PlayerConfig::new(
+            "owner",
+            deck(&[("Fancy Footwork", 39), ("Sylvan Library", 1)]),
+        ),
+    ]);
+    setup.mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    env.reset(setup).unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+
+    let battlefield = |player, name: &str| GameStateEdit::MoveToBattlefield {
+        player,
+        name: name.into(),
+        zone: None,
+        controller: None,
+        ready: true,
+        tapped: false,
+        attached_to: None,
+    };
+    let hand = |player, name: &str| GameStateEdit::MoveCard {
+        player,
+        name: name.into(),
+        zone: None,
+        to: CardDestination::Hand,
+    };
+    env.edit_game_state(
+        (0..2)
+            .map(|player| GameStateEdit::ClearHand { player })
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    env.edit_game_state([
+        battlefield(0, "Island"),
+        battlefield(0, "Swamp"),
+        battlefield(1, "Sylvan Library"),
+        hand(0, "Ancestral Recall"),
+        hand(1, "Fancy Footwork"),
+    ])
+    .unwrap();
+
+    let step = |env: &mut Env, kind: ActionType| {
+        let obs = env.decision_observation().unwrap();
+        let index = obs
+            .action_space
+            .actions
+            .iter()
+            .position(|offer| {
+                offer.action_type == kind
+                    && (kind != ActionType::ChooseTarget || offer.focus == [obs.opponent.id])
+            })
+            .unwrap_or_else(|| panic!("expected {kind:?} in {:?}", obs.action_space));
+        env.step(index as i64).unwrap();
+    };
+    while env.decision_observation().unwrap().turn.step != StepKind::Main {
+        step(&mut env, ActionType::PriorityPassPriority);
+    }
+    step(&mut env, ActionType::PriorityCastSpell);
+    step(&mut env, ActionType::ChooseTarget);
+    for _ in 0..2 {
+        step(&mut env, ActionType::PriorityPassPriority);
+    }
+
+    env.edit_game_state([hand(0, "Duress")]).unwrap();
+    step(&mut env, ActionType::PriorityCastSpell);
+    if env.decision_observation().unwrap().action_space.actions[0].action_type
+        == ActionType::ChooseTarget
+    {
+        step(&mut env, ActionType::ChooseTarget);
+    }
+    for _ in 0..2 {
+        step(&mut env, ActionType::PriorityPassPriority);
+    }
+    let frame = env.semantic_decision_frame().unwrap();
+    assert_eq!(frame.offers.len(), 1);
+    let observation = env.decision_observation().unwrap();
+    assert_eq!(
+        observation.action_space.action_space_type,
+        ActionSpaceKind::Discard
+    );
+    assert_eq!(
+        observation
+            .opponent_cards
+            .iter()
+            .filter(|card| card.zone == ZoneType::Hand)
+            .count(),
+        4
+    );
+    let command = Command {
+        command_id: "discard-revealed-copy".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[0].id.0,
+        object_preconditions: Vec::new(),
+    };
+    let recorded = serde_json::to_string(&command).unwrap();
+    let snapshot = env.snapshot().unwrap();
+    let mut restored = GameSnapshot::from_replay_json(&snapshot.to_replay_json().unwrap())
+        .unwrap()
+        .restore(RestoreOptions::default())
+        .unwrap();
+    env.execute_semantic_command(&command).unwrap();
+    restored
+        .execute_semantic_command(&serde_json::from_str(&recorded).unwrap())
+        .unwrap();
+    assert_eq!(
+        restored.state_digest().unwrap(),
+        env.state_digest().unwrap()
+    );
+}
+
+#[test]
 fn distinguishing_card_and_selection_cases_stay_separate() {
     let entries = [
         ("Island", 16),

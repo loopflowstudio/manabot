@@ -2014,7 +2014,7 @@ ancestry and inspection permissions.
 ### Indistinguishable objects
 
 When several legal actions in one decision differ only in which of several
-game-indistinguishable objects they name, the engine offers one action for the
+interchangeable objects they name, the engine offers one action for the
 class and keeps the first in its existing emission order. Every consumer —
 policies, search, Python callers and Academy — sees the shorter action space:
 
@@ -2048,6 +2048,13 @@ policies, search, Python callers and Academy — sees the shorter action space:
   in a player's decklist (even while still in hand) or when the opposing
   decklist is closed.
 
+Action and target folding use the chooser’s view of draw history. For example,
+a Duress caster who cannot see which copy was drawn gets one offer for two
+copies of the same spell in the revealed hand. Selecting either copy discards the first in emission
+order. With a draw-history reader such as Sylvan Library, the owner and anyone
+controlling the owner get separate offers for held and drawn copies. The rules
+query `Game::interchangeable` also distinguishes them.
+
 Two objects in the same zone (or outside-game sideboard entries for
 `LearnTakeLesson`) are interchangeable when all of the following hold:
 
@@ -2062,7 +2069,7 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **No match-pool reader for differing turn history.** Per-object turn-history
   fields on `Permanent` and `TurnState` — tapped this turn, dealt or taken
   damage this turn, counters put this turn, attacks, crewing, turn of entry,
-  damage pairs, combat-hit sources, graveyard arrivals, and discards —
+  damage pairs, combat-hit sources, graveyard arrivals, discards, and draws —
   distinguish two otherwise identical objects only when a card in the match's
   card pool can read that fact. The pool covers both rosters, sideboards, and
   definitions they can create (named tokens, back faces, and meld results), so

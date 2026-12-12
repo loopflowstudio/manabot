@@ -49,10 +49,8 @@ payments before publishing the next decision.
   `managym.AgentError` from `Env.step`). In isolated vector stepping
   (`step_isolated_into_buffers`), only the failing slot is poisoned while
   sibling slots finish and return normally.
-- Before the single-action check, actions that differ only in which of several
-  game-indistinguishable objects they name fold into one offer, so a choice
-  among identical copies — such as discarding one card from two identical
-  unpinned cards in hand — collapses to one action and is skipped as forced
+- The engine folds interchangeable objects before checking for a forced choice.
+  Discarding one of two identical unpinned cards can therefore skip the prompt
   ([indistinguishable objects](../managym/README.md#indistinguishable-objects)).
 - Every decision count in these docs excludes forced choices. Decisions per
   game and learner decisions both mean real choices.
@@ -62,22 +60,8 @@ payments before publishing the next decision.
 
 ### Who chooses
 
-The published decision names its chooser once, from the legal actions
-themselves. Nothing downstream remaps it.
-
-From `publish_action_space` in [`managym/src/flow/tick.rs`](../managym/src/flow/tick.rs):
-
-```rust
-self.decision_epoch = self
-    .decision_epoch
-    .checked_add(1)
-    .expect("decision epoch exhausted");
-action_space.player = action_space
-    .actions
-    .first()
-    .map(|action| action.player())
-    .map(|player| self.decision_controller(player));
-```
+The engine derives the chooser from the legal actions before folding and
+stores it in the published decision.
 
 - `Action::player()` (and `Decision::player()`) say whose rules decision it is; `decision_controller`
   resolves who controls that player's choices, which matters for effects that
@@ -249,7 +233,8 @@ A hand card has `Card.drawn_this_turn` when its current appearance was recorded
 as a draw this turn (CR 121.1) and the viewer shares its owner's information.
 Closed decklists record every draw. Open decklists record draws when a roster
 card such as Sylvan Library reads draw history. Opening-hand cards, cards that
-leave and return (CR 400.7), and draws from earlier turns read as false.
+leave and return (CR 400.7), and draws from earlier turns read as false. Action
+and target folding use the same visibility rule.
 Observation JSON and Experience v1 omit the field when false. Older captures
 default to false. Semantic text marks recorded draws with `drawn this turn`.
 Frozen v11 policy inputs omit this field.

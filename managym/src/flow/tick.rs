@@ -111,11 +111,7 @@ impl Game {
             .decision_epoch
             .checked_add(1)
             .expect("decision epoch exhausted");
-        action_space.player = action_space
-            .actions
-            .first()
-            .map(|action| action.player())
-            .map(|player| self.decision_controller(player));
+        action_space.player = self.action_space_chooser(&action_space);
         self.remember_player_information(self.state.suspended_decision.is_some());
         let aliases = if action_space.kind == ActionSpaceKind::GameOver {
             None

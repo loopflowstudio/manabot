@@ -3589,7 +3589,12 @@ impl Game {
             return (space, None);
         }
 
-        let Some(rep_of) = self.find_interchangeable_reps(candidates.len(), None, |i| {
+        let viewer = self.action_space_chooser(&space);
+        debug_assert!(space
+            .actions
+            .iter()
+            .all(|action| { Some(self.decision_controller(action.player())) == viewer }));
+        let Some(rep_of) = self.find_interchangeable_reps(candidates.len(), viewer, |i| {
             let (key, _, obj) = candidates[i];
             Some((key, key.1.is_permanent(), obj))
         }) else {
@@ -3671,6 +3676,7 @@ impl Game {
     pub(crate) fn deduplicate_interchangeable_targets(
         &self,
         mut targets: Vec<Target>,
+        viewer: PlayerId,
     ) -> Vec<Target> {
         if targets.len() < 2 {
             return targets;
@@ -3688,7 +3694,7 @@ impl Game {
                 | Target::ExiledCard(_) => None,
             })
             .collect();
-        let Some(rep_of) = self.find_interchangeable_reps(keys.len(), None, |i| {
+        let Some(rep_of) = self.find_interchangeable_reps(keys.len(), Some(viewer), |i| {
             keys[i].map(|(key, obj)| (key, key.is_permanent(), obj))
         }) else {
             return targets;
