@@ -242,7 +242,8 @@ export function analysedEvidence(frame: ExperienceFrame, decision: AnalysedDecis
   const firstId = first === null ? null : frame.offers[first]?.id ?? null;
   const summary: string[] = [];
   const here = score(decision.annotation.value, decision.semantic);
-  if (here !== null) summary.push(`${policy}'s estimate here: ${Math.round(here * 100)}`);
+  if (first === null) summary.push(`Board beyond ${policy}'s capacity here`);
+  else if (here !== null) summary.push(`${policy}'s estimate here: ${Math.round(here * 100)}`);
   else if (decision.annotation.value !== null) summary.push(`${policy}'s value here: ${decision.annotation.value.toFixed(3)} · ${decision.semantic ?? 'undeclared'}`);
   return { probability, chosen, summary, search: null, provenance: [], estimate, first: firstId, heading: `Analysis by ${policy}` };
 }

@@ -494,7 +494,8 @@ recorded as unread facts at the grain where they overflow:
 - **Offer branch (`offer_estimates`)**: if batched encoding raises
   `ObservationCapacity`, encoding falls back per branch so only overflowing
   offers get `after[i] = None`, while readable offers keep one batched
-  `evaluate` call and terminal offers keep their game-over results.
+  `evaluate` call and terminal offers keep their game-over results. A readable
+  decision keeps its probabilities for all offers.
 - **Decision (`ask` / `read_decision`)**: for stateless policies
   (`not runner.base_descriptor.recurrent`), `ask` returns `False` and
   `read_decision` saves an unread `AnalysedDecision` row

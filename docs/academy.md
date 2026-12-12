@@ -1723,7 +1723,7 @@ policy's does, has none.
 plays the policy's first choice there and carries on: the policy's first choice
 at each of your decisions and your opponent's own choice at theirs, to the end
 of the next turn, the end of the game, its length limit, or **until the board
-outgrew** the policy (keeping every move played up to that point). Decisions
+exceeded policy capacity** (keeping every move played up to that point). Decisions
 the policy could not read do not offer **See its line**. The board shows each
 move from your seat; **Previous** and **Next**, or the arrow keys, step through
 it, and **Return to the game**, or Escape, goes back to the decision. The line
@@ -1753,6 +1753,8 @@ are never part of the game's recording or its exports.
 
 Some policies have a fixed board capacity (for example, legacy checkpoints
 capped at 96 permanents per player; Scene checkpoints have no permanent cap).
+If an option would take the board past that capacity, the policy may still
+give the option a probability while leaving its estimate blank.
 When a wide board exceeds a stateless policy's capacity—say, a token flood
 fills 7 of a game's 81 decisions—the analysis still finishes and notes **Read
 74 of 81 decisions (7 beyond this policy's board capacity)**. Stepping onto one
