@@ -757,3 +757,30 @@ fn ephemerate_rebound_decline_leaves_it_exiled() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
 }
+
+/// CR 702.88a, 608.2g: a countered Ephemerate never resolves, so it does
+/// not rebound; it goes to the graveyard and nothing triggers at upkeep.
+#[test]
+fn countered_ephemerate_goes_to_the_graveyard_without_rebounding() {
+    let mut s = five_color_setup(&["Ephemerate", "Counterspell", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    s.force_card_in_hand(1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    let counterspell = find_owned_card(&s, 1, "Counterspell");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    choose(&mut s, casts(counterspell));
+    assert!(s.choose_target(Target::StackSpell(now(&s, ephemerate))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+}
