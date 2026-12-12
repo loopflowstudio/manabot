@@ -24,6 +24,7 @@ fn group_cards(game: &Game, objects: impl IntoIterator<Item = ObjectId>) -> Vec<
         .map(|object| DecisionCard {
             item: card_render_id(game, object),
             label: game.observed_object_name(object),
+            definition_key: game.observed_definition_key(object),
         })
         .collect()
 }

@@ -3653,6 +3653,20 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "object_keys": {
+          "description": "The catalog definitions whose art and printed face the object labels show.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "stack_keys": {
+          "description": "The catalog definitions whose art and printed face the stack labels show.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false
