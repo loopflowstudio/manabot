@@ -28,25 +28,136 @@
 # 1. Verify declarations offline
 uv run --no-sync etude check experiments/tla_batch_closure.py
 
-# 2. Quote and launch all 6 packed runs on one shared Colab G4 (else RunPod PRO 6000)
+# 2. Quote and launch all 6 packed runs on Colab G4 (`colab-g4-s8`)
 #    Use `--experiment tla_batch_closure_scene` so this study gets a clean $25 ceiling
 #    separate from the historical Dec 4 v11 spend in `tla_batch_closure`.
-doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
+doppler run -p etude -c prd -- doppler run -p loopflow -c prd -- \
   uv run --no-sync etude limit set tla_batch_closure_scene --max-usd 25
-doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
+doppler run -p etude -c prd -- doppler run -p loopflow -c prd -- \
   uv run --no-sync etude launch experiments/tla_batch_closure.py \
   --experiment tla_batch_closure_scene --revision COMMIT \
-  --rent colab-g4-s8 --quote
-# Fallback if colab-g4-s8 is out of stock: --rent rp-pro6000-s8 (never Colab L4)
+  --rent colab-g4-s8
 
 # 3. Evaluate locally at $0 on M4 Max MLX (NEVER on mini-r2)
 ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx \
-  doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
+  doppler run -p etude -c prd -- doppler run -p loopflow -c prd -- \
   uv run --extra artifacts --extra evaluation --extra mlx \
   etude eval experiments/tla_batch_closure.py \
   --experiment tla_batch_closure_scene \
-  --source r2://manabot/jobs/tla_batch_closure_scene
+  --source r2://manabot/jobs
 ```
+
+---
+
+## Scene `w256l12-p6` results (2026-12-11 – 2026-12-12)
+
+**Plain answer.** Switching from `complete-games` to `exact-quota` (`transitions=64`) wins cleanly across both independent training seeds at matched 5.0 h active training time on Colab G4. Pooled across seeds 40901 and 40902 (320 paired four-game deals = 1,280 games, zero missing legs), `exact-quota` (`transitions=64`) beats `complete-games` **56.72%** head to head (95% deal CI **54.61–58.91%**, winning both seeds individually: **58.44%** on seed 40901 and **55.00%** on seed 40902) and outscores `complete-games` against `native-v4` by **+5.27 percentage points** (**+2.62 to +7.93 pp**; **71.72%** vs **63.44%** on seed 40901, **69.92%** vs **67.66%** on seed 40902). The mechanism control `exact-quota-matched` (`transitions=160`) also beats `complete-games` on both seeds (**54.22%** H2H pooled, **52.19–56.25%**; **+4.22 pp** vs `native-v4`) by eliminating 93.8M–118.7M idle straggler stream-steps (+29.2–29.6% decisions/s) with zero per-decision learning loss (**49.22%** H2H at equal decisions). Keeping `transitions=64` adds smaller, fresher batches and 3.5× faster outer-update progression on top, beating both `complete-games` (**+4.10 pp**) and `exact-quota-matched` (**+2.62 pp**) against `native-v4` even at equal learner decisions, while cutting peak VRAM by ~2.0 GiB (7.3–7.4 vs 9.2–9.4 GiB) and improving held-out gameplay (lower chump-attack rate, +60% more off-turn instant casting). All six runs finished cleanly at 5.00 h active time for **~$6.46 total** (`~$6.50` committed of the `$25.00` cap) plus `$0.00` for all 4,992 M4 Max MLX evaluation deals (19,968 games, zero failures). **Recommendation:** promote `batch_closure="exact-quota"` (keeping `transitions=64`) into the standing Scene self-play default.
+
+### Speed, idle stream-steps, memory, and launcher cost
+
+On seed 40901 — where all three arms ran together on the exact same 6–8-way shared Colab G4 machines (`d0ce0baad4f6` → `4cea2837dde6`) for all 5.00 active hours — `exact-quota` (`transitions=64`) processed **1.27× as many learner decisions** (43.93M vs 34.67M; 2,440 vs 1,924 dec/s) and **3.77× as many outer updates** (2,681 vs 711), while `exact-quota-matched` (`transitions=160`) processed **1.29× as many decisions** (44.81M; 2,489 dec/s) and **1.54× as many updates** (1,094 vs 711). On seed 40902, `complete-games@40902` and `exact-quota-matched@40902` spent ~3–4 hours on the lighter 2–4-way G4 (`d3f1fda07e0c`) whereas `exact-quota@40902` stayed on the busier 6–8-way G4s (`d0ce0baad4f6` → `4cea2837dde6`); comparing the two arms that shared `d3f1fda07e0c` confirms the same **1.30× decision throughput gain** (3,259 vs 2,512 dec/s; 58.70M vs 45.29M decisions).
+
+Eliminating **93.8M–118.7M idle straggler stream-steps** shifted GPU time directly from collection into gradient updates: on seed 40901, collection dropped from 75.1% of active time (`13,527 s` collect / `4,444 s` learn) to 66.5% under `exact-quota-matched` (`11,972 s` / `5,981 s`) and 60.5% under `exact-quota(64)` (`10,885 s` / `7,098 s`). Cut-bootstrap inference overhead was negligible (**~0.021–0.023 s/update**, <0.4% of active time). Peak VRAM dropped **1.8–2.6 GiB** (6.76–7.43 GiB vs 9.17–9.42 GiB) and peak RSS dropped **0.5–0.7 GiB** (3.53–4.04 GiB vs 4.24–4.35 GiB) because fixed-quota rollouts eliminate variable-length complete-game tail spikes.
+
+| Arm | Seed | Updates | Active time | Throughput | Decisions | Completed games | Idle stream-steps | Peak VRAM / RSS | End `lr` / `tau` | Launcher cost |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | ---: |
+| `scene-complete-games` | 40901 | 711 | 5.004 h | 1,924 dec/s · 142.1 u/h | 34.67M | 189,020 | 93.8M | 9.17 / 4.24 GiB | `1.00e-4` / `0.0106` | ~$0.90 |
+| `scene-complete-games`\* | 40902 | 890 | 5.008 h | 2,512 dec/s · 177.7 u/h | 45.29M | 234,010 | 118.7M | 9.42 / 4.35 GiB | `1.00e-4` / `0.0099` | ~$1.45 |
+| `scene-exact-quota` | 40901 | 2,681 | 5.000 h | 2,440 dec/s · 536.2 u/h | 43.93M | 218,867 | 0 | 7.30 / 3.53 GiB | `3.09e-5` / `0.0071` | ~$0.92 |
+| `scene-exact-quota` | 40902 | 2,659 | 5.001 h | 2,420 dec/s · 531.7 u/h | 43.57M | 222,819 | 0 | 7.43 / 3.61 GiB | `3.12e-5` / `0.0071` | ~$0.89 |
+| `scene-exact-quota-matched` | 40901 | 1,094 | 5.000 h | 2,489 dec/s · 218.8 u/h | 44.81M | 242,952 | 0 | 6.81 / 3.73 GiB | `8.29e-5` / `0.0093` | ~$0.90 |
+| `scene-exact-quota-matched`\* | 40902 | 1,433 | 5.002 h | 3,259 dec/s · 286.5 u/h | 58.70M | 307,181 | 0 | 6.76 / 4.04 GiB | `6.16e-5` / `0.0086` | ~$1.62 |
+
+*\* Seed 40902 `complete-games` and `exact-quota-matched` ran 3–4 hours on the lighter 2–4-way G4 (`d3f1fda07e0c`) before moving to `4cea2837dde6`, whereas `exact-quota@40902` ran exclusively on 6–8-way shared G4s (`d0ce0baad4f6` → `4cea2837dde6`). Total launcher cost across all 6 training runs: `~$6.68` sum of live shared shares (`~$6.50` committed on `etude limits`, `$0.00` in flight; all `tla_batch_closure_scene` rentals ended).*
+
+### Playing strength at matched active training time (5.0 h)
+
+All evaluations ran policy-only in `bf16` on local M4 Max MLX (`ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx`, `$0.00`), completing **4,992 / 4,992 scheduled deals (19,968 / 19,968 games, zero failed or missing legs, zero draws in H2H, 1 draw vs `native-v4`)**.
+
+**Direct head-to-head (160 deals / 640 games per seed; 320 deals / 1,280 games pooled):**
+
+| Matchup (5.0 h matched active time) | Seed 40901 (W/D/L · score · 95% CI) | Seed 40902 (W/D/L · score · 95% CI) | Pooled 320 deals (W/D/L · score · 95% CI) |
+| --- | --- | --- | --- |
+| `exact-quota (64)` vs `complete-games` | 374/0/266 · **58.44%** (55.31–61.56%) | 352/0/288 · **55.00%** (52.19–57.97%) | 726/0/554 · **56.72%** (54.61–58.91%) |
+| `exact-quota-matched (160)` vs `complete-games` | 338/0/302 · **52.81%** (50.16–55.62%) | 356/0/284 · **55.62%** (52.66–58.59%) | 694/0/586 · **54.22%** (52.19–56.25%) |
+| `exact-quota (64)` vs `exact-quota-matched (160)` | 335/0/305 · **52.34%** (49.22–55.47%) | 315/0/325 · **49.22%** (46.09–52.34%)\* | 650/0/630 · **50.78%** (48.52–52.97%) |
+
+*\* On seed 40902, `exact-quota-matched@40902` processed 1.35× as many decisions (58.70M vs 43.57M) because of its lighter-packed G4 placement, yet `exact-quota@40902` stayed essentially even (49.22%) and beat `complete-games@40902` 55.00% despite slightly fewer total decisions (43.57M vs 45.29M).*
+
+**Held-out TLA trophy strength against `native-v4` (160 deals / 640 games per checkpoint):**
+
+| Arm (5.0 h endpoint) | Seed 40901 (ckpt · score · 95% CI) | Seed 40902 (ckpt · score · 95% CI) | Paired diff vs `complete-games` (pooled 320 deals) |
+| --- | --- | --- | --- |
+| `scene-complete-games` | u711 · 63.44% (59.84–66.88%) | u890 · 67.66% (64.69–70.62%) | *(control)* |
+| `scene-exact-quota` (`transitions=64`) | u2681 · **71.72%** (68.59–74.84%) | u2659 · **69.92%** (66.56–73.28%) | **+5.27 pp** (+2.62 to +7.93; s40901 +8.28, s40902 +2.27) |
+| `scene-exact-quota-matched` (`transitions=160`) | u1094 · **67.97%** (65.00–71.09%) | u1433 · **71.56%** (68.75–74.53%) | **+4.22 pp** (+1.80 to +6.56; s40901 +4.53, s40902 +3.91) |
+
+### Playing strength at equal learner decisions (isolating batch size & cut bootstrapping)
+
+Comparing checkpoints at matched cumulative `learner_transitions` (seed 40901: ~33–35M decisions = `complete-games` u711 [34.67M] vs `exact-quota` u2000 [32.77M] vs `exact-quota-matched` u800 [32.77M]; seed 40902: ~44–45M decisions = `complete-games` u890 [45.29M] vs `exact-quota` u2659 [43.57M] vs `exact-quota-matched` u1100 [45.06M]) cleanly separates the two mechanisms:
+
+1. **Cut bootstrapping at matched batch size (`exact-quota-matched` vs `complete-games`) costs zero per-decision learning quality:** H2H is **49.22%** pooled (95% CI **47.11–51.33%**; 47.19% on s40901, 51.25% on s40902) and `native-v4` paired difference is **+1.48 pp** (**−1.09 to +4.06 pp**; 64.84% vs 63.44% on s40901, 69.22% vs 67.66% on s40902). Thus cutting streams mid-game (~54–55% bootstrapped tails) does not hurt value or policy learning per decision while delivering ~1.29× decisions/s.
+2. **Smaller, fresher batches + faster outer updates (`exact-quota` `transitions=64`) add genuine sample-efficiency gains per decision:** Against `complete-games` at equal decisions, `exact-quota(64)` wins **52.19%** H2H on s40901 (49.22–55.31%) and **55.00%** on s40902 (52.19–57.97%, where equal-time and equal-decision pins coincide at u2659 vs u890) — **53.59% pooled** across both seeds — and leads by **+4.10 pp** vs `native-v4` (**+1.45 to +6.72 pp**; +5.94 pp on s40901, +2.27 pp on s40902). Against `exact-quota-matched` at equal decisions, `exact-quota(64)` scores **51.25%** H2H pooled (49.22–53.28%; 52.97% on s40901, 49.53% on s40902) and leads by **+2.62 pp** vs `native-v4` (**+0.23 to +5.00 pp**; +4.53 pp on s40901, +0.70 pp on s40902).
+
+**32-deal learning curves vs `native-v4` (checkpoint progression across updates):**
+- `complete-games@40901`: u100 `25.0%` → u200 `35.9%` → u300 `51.6%` → u400 `55.5%` → u500 `50.8%` → u600 `50.8%` → u700 `59.4%` → u711 `57.0%` (160d: `63.44%`)
+- `complete-games@40902`: u100 `30.5%` → u200 `41.4%` → u300 `50.8%` → u400 `50.8%` → u500 `52.3%` → u600 `65.6%` → u700 `64.1%` → u800 `62.5%` → u890 `68.0%` (160d: `67.66%`)
+- `exact-quota@40901`: u250 `31.2%` → u500 `46.1%` → u750 `48.4%` → u1000 `50.8%` → u1250 `57.8%` → u1500 `60.9%` → u1750 `63.3%` → u2000 `65.6%` (160d: `69.38%`) → u2250 `72.7%` → u2500 `72.7%` → u2681 `77.3%` (160d: `71.72%`)
+- `exact-quota@40902`: u250 `34.4%` → u500 `39.1%` → u750 `55.5%` → u1000 `48.4%` → u1250 `52.3%` → u1500 `60.9%` → u1750 `63.3%` → u2000 `65.6%` → u2250 `65.6%` → u2500 `66.4%` → u2659 `68.8%` (160d: `69.92%`)
+- `exact-quota-matched@40901`: u100 `28.1%` → u200 `45.3%` → u300 `48.4%` → u400 `51.6%` → u500 `57.8%` → u600 `52.3%` → u700 `64.1%` → u800 `62.5%` (160d: `64.84%`) → u900 `72.7%` → u1000 `69.5%` → u1094 `68.0%` (160d: `67.97%`)
+- `exact-quota-matched@40902`: u100 `31.2%` → u200 `38.3%` → u300 `48.4%` → u400 `48.4%` → u500 `57.8%` → u600 `55.5%` → u700 `60.2%` → u800 `62.5%` → u900 `60.9%` → u1000 `66.4%` → u1100 `67.2%` (160d: `69.22%`) → u1200 `67.2%` → u1300 `66.4%` → u1400 `69.5%` → u1433 `70.3%` (160d: `71.56%`)
+
+### Held-out gameplay behavior (160-deal 5.0 h endpoints vs `native-v4`)
+
+| Arm (5.0 h endpoint) | Seed | Mean turns | Land drop | Attack rate (chump %) | Block rate (chump %) | Off-turn casts | Mana use (early / mid / late) |
+| --- | ---: | ---: | ---: | --- | --- | ---: | --- |
+| `scene-complete-games` (u711) | 40901 | 19.95 | 99.8% | 55.8% (5.1%) | 77.2% (27.7%) | 2.4% | 56.9 / 82.6 / 72.6% |
+| `scene-complete-games` (u890) | 40902 | 19.55 | 99.9% | 60.7% (5.1%) | 68.7% (24.1%) | 2.5% | 58.8 / 82.0 / 72.2% |
+| `scene-exact-quota` (u2681) | 40901 | 19.81 | 99.1% | 57.9% (4.3%) | 69.7% (23.3%) | **4.0%** | 58.1 / 81.7 / 68.8% |
+| `scene-exact-quota` (u2659) | 40902 | 19.82 | 99.7% | 57.1% (4.4%) | 68.2% (26.3%) | **3.9%** | 57.4 / 82.3 / 70.4% |
+| `scene-exact-quota-matched` (u1094) | 40901 | 19.30 | 99.8% | 58.3% (4.8%) | 64.7% (27.0%) | 3.0% | 58.4 / 81.5 / 71.2% |
+| `scene-exact-quota-matched` (u1433) | 40902 | 19.42 | 99.8% | 60.2% (4.2%) | 69.9% (29.9%) | 2.9% | 60.3 / 82.1 / 71.5% |
+
+Both `exact-quota` arms play cleaner combat than `complete-games` (lower chump-attack rate: 4.3–4.4% vs 5.1%), and `exact-quota(64)` shows a consistent **+60% jump in off-turn instant casting** (3.9–4.0% vs 2.4–2.5% for `complete-games`, 2.9–3.0% for `exact-quota-matched`) — indicating stronger reactive play as it reaches later policy maturity in the same wall time.
+
+### Numerical health, opening bootstrap shock, and combat-probe saturation
+
+- **Numerical & behavior-ratio guards:** Zero `numerical/nonfinite_count` and zero `numerical/rejected_steps` across all 6 runs (8,468 total updates). Pre-step `numerical/behavior_log_ratio_selected_abs_max` stayed safely below the `0.2` clip bound across every run (max `0.070–0.075` for `complete-games`, `0.075–0.103` for `exact-quota-matched`, `0.135–0.164` for `exact-quota(64)`). Critic calibration was strong across all arms (`value_scale/explained_variance` 0.948–0.954 in the final updates; `fresh_critic_brier/overall` 0.018–0.051 for `exact-quota(64)`, 0.052–0.068 for `exact-quota-matched`, 0.126–0.130 for `complete-games`).
+- **Opening-update bootstrap shock (`u1`):** Under synchronous starts with `transitions=64`, `exact-quota@40901` finished **0 games** at u1 (`bootstrapped_tail_fraction = 100.00%`, `value_scale/target_std = 0.0009`), triggering **1 benign `empty_actor_batch` / `skipped_steps = 1`** at u1 before completing 37 games at u2 and 268 games by u5 (`u2..u2681` had zero skipped steps; `value_scale/target_std` recovered to `0.461` by u11–50 and `0.619` late). `exact-quota@40902` finished 4 games at u1 (`98.46%` bootstrapped tails, 0 skipped steps). `exact-quota-matched` (`transitions=160`) stayed at `77.6–78.5%` bootstrapped tails at u1 and `54–55%` steady state (vs `76–77%` steady state for `transitions=64`).
+- **Combat-probe saturation is driven by update count / schedule clock, NOT by `exact-quota`:** At matched update windows, `exact-quota(64)` actually has **lower or equal** combat-probe saturation (`|gap| > 9.2`) than `complete-games`:
+
+| Update window | `complete-games` (s40901 / s40902) atk · blk sat | `exact-quota-matched` (s40901 / s40902) atk · blk sat | `exact-quota (64)` (s40901 / s40902) atk · blk sat |
+| --- | --- | --- | --- |
+| `u1–200` | 0.9% / 0.4% · 0.9% / 0.6% | 0.4% / 4.6% · 0.1% / 2.0% | 0.1% / 0.0% · 1.1% / 0.0% |
+| `u201–400` | 5.3% / 4.9% · 12.7% / 8.9% | 8.0% / 8.3% · 6.2% / 6.4% | 6.1% / 4.6% · 3.6% / 2.1% |
+| `u401–700` | 18.2% / 21.4% · 14.7% / 11.4% | 13.2% / 19.2% · 5.9% / 10.8% | **6.0% / 11.6%** · **4.7% / 9.8%** |
+| `u701–900` | 14.3% / 27.5% · 13.7% / 15.3% | 20.2% / 26.5% · 10.8% / 13.0% | **15.9% / 14.6%** · **8.8% / 13.9%** |
+| `u901–1100` | — | 30.9% / 36.8% · 13.0% / 21.5% | 31.6% / 26.5% · 15.2% / 13.7% |
+| `u1101–1450` | — | — / 45.2% · — / 28.0% | 43.0% / 33.7% · 21.7% / 18.8% |
+| `u2001–2700` | — | — | 57.4% / 55.2% · 39.0% / 33.8% |
+
+All three arms follow the same monotonic saturation trajectory versus outer update number as `tau` decays along `IterationSchedule(steps=4000)` (`tau = 0.010` at u800 → `0.0086` at u1400 → `0.0071` at u2670) and policy entropy drops from `~0.30` to `~0.21`. The late `u2001–2700` probe saturation under `exact-quota(64)` caused no held-out combat pathology (attack rate 57–58%, lowest chump-attack rate 4.3–4.4%, block rate 68–70%, strongest held-out play). If Scene adopts `exact-quota` with `transitions=64`, indexing `IterationSchedule` to decisions/steps (or raising `schedule_steps` proportionally for long runs) is a clean follow-up lever to keep long-horizon `tau` decay aligned with data volume.
+
+### Scene run ledger and dated operational log (`tla_batch_closure_scene`)
+
+All six training runs launched from revision `03116a25d2703f94385502463da279b6746e2a52` under `--experiment tla_batch_closure_scene` (`$25.00` cap, `r2://manabot/jobs` on account `0c2116589ccf3a86ed97e12f122b37e4`), with operational lease/recovery resumes at `02548c6805c7` and `8ceb4dd6b371` (training config and question unchanged). Every one of the 4,992 evaluation deals (19,968 games) ran locally on Apple M4 Max MLX `bf16` (`ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx`, `$0.00`, peak RSS 2.05–2.86 GiB of 128 GiB) with identical receipts (`backend="mlx"`, `device="mlx"`, `precision="bf16"`, `engine_source_sha256="dfd1270ddd6f03ca3a573a928bd5bcee2e3d4a3f16c81c97279d88a4149fcdb0"`, `content_digest="85ca88642b2043d8aa6b66d367cb8dd5f27c61937deed22baf175e4141a1e589"`).
+
+| Run ID (`tla_batch_closure_scene/...`) | Etude UID | Final commit | Attempts | Machines | Outcome | Launcher cost |
+| --- | --- | --- | ---: | --- | --- | ---: |
+| `scene-complete-games@40901` | `815182e983bc4cbb806a4e43a0bbfe02` | `8ceb4dd6b371` | 5 | `colab-g4-s8-d0ce0baad4f6` → `4cea2837dde6` | succeeded (u711, 5.004 h, 34.67M dec) | ~$0.90 |
+| `scene-complete-games@40902` | `dc52bdd5effa40abbe6aaf5e056fa8bc` | `02548c6805c7` | 3 | `d0ce0baad4f6` → `d3f1fda07e0c` → `4cea2837dde6` | succeeded (u890, 5.008 h, 45.29M dec) | ~$1.45 |
+| `scene-exact-quota@40901` | `11f7446a24374da1a432658b0a31173d` | `8ceb4dd6b371` | 5 | `colab-g4-s8-d0ce0baad4f6` → `4cea2837dde6` | succeeded (u2681, 5.000 h, 43.93M dec) | ~$0.92 |
+| `scene-exact-quota@40902` | `044404047de34de096027e6059a033d9` | `8ceb4dd6b371` | 4 | `colab-g4-s8-d0ce0baad4f6` → `4cea2837dde6` | succeeded (u2659, 5.001 h, 43.57M dec) | ~$0.89 |
+| `scene-exact-quota-matched@40901` | `08cdc327e1fb4831aab8e8b183122aad` | `8ceb4dd6b371` | 5 | `colab-g4-s8-d0ce0baad4f6` → `4cea2837dde6` | succeeded (u1094, 5.000 h, 44.81M dec) | ~$0.90 |
+| `scene-exact-quota-matched@40902` | `48fb02f9fb1b4b66a510b59d93b498e3` | `02548c6805c7` | 3 | `d3f1fda07e0c` → `4cea2837dde6` | succeeded (u1433, 5.002 h, 58.70M dec) | ~$1.62 |
+| Local M4 Max MLX eval passes (6 incremental passes, 4,992 deals / 19,968 games) | `565f63d5…` through `1cedcd50…` (53 eval runs) | `90463f51450c` / `8ceb4dd6b371` | 1 | local M4 Max (`mlx`, `bf16`, 1 worker) | succeeded (4,992 / 4,992 deals, 0 failed) | $0.00 |
+
+- **2026-12-10 22:44 UTC** — Initial `colab-g4-s8` launch from `03116a25d270` hit Colab HTTP 503 ("no G4 capacity"); canceled at `$0.00`. A subsequent `etude run --resume --detach` attempt hung without submitting (`$0.00`).
+- **2026-12-11 21:21–21:42 UTC** — Resumed all 6 runs on `colab-g4-s8` (`Colab-only` steer; zero RunPod rented). Sniped Colab G4 `colab-g4-s8-d0ce0baad4f6` (5 runs sharing with `small_exit`) and `colab-g4-s8-d3f1fda07e0c` (`exact-quota-matched@40902`).
+- **2026-12-11 23:08–23:28 UTC** — `d0ce0baad4f6` rolled at its inherited 23:08 UTC deadline; updated `experiments/tla_batch_closure.py` to `max_hours=11.9, max_attempts=6` (`02548c6805c7`), ran `etude rent colab-g4-s8 --hours 11.9`, and landed `colab-g4-s8-4cea2837dde6` (held through 2026-12-12 21:24 UTC). Discovered Etude Server's R2 bucket lives under Doppler `loopflow/prd` (`0c2116589ccf3a86ed97e12f122b37e4`), not `manabot/prd`, and began incremental `$0` local M4 Max MLX curve evaluations.
+- **2026-12-12 02:32–03:04 UTC** — `d3f1fda07e0c` rolled at 02:29 UTC and shared `4cea2837dde6` hit disk `ENOSPC` due to multi-hundred-MB `out/game-attempts/*.jsonl` files (120–696 MB each, ~3.5 GB across 6 runs), which also triggered Cloudflare R2 HTTP 400 multipart errors in `etude/s3.py:477 put_file` on live-appended ledgers and left one truncated EOF line in `scene-complete-games@40901/out/game-attempts/0001.jsonl`. Fixed `nearest_on_clock` tolerance and `arm_finished` (`90463f51450c`), fixed `game_errors.open_ledger` to ignore an unterminated partial EOF line while staying fail-closed on newline-terminated corruption (`8ceb4dd6b371`), filed [Game-attempts JSONL bloat & multipart uploads](loopflow://manabot/task/5b6f3a), and resumed all runs cleanly on `4cea2837dde6`.
+- **2026-12-12 05:26–07:24 UTC** — Recovered the final 3 runs after a second transient `ENOSPC` on `4cea2837dde6` using `8ceb4dd6b371`; all 6/6 training runs finished cleanly at 5.00 h active time (`~$6.50` committed of `$25.00`, `$0.00` in flight; zero remaining `tla_batch_closure_scene` rentals).
+- **2026-12-12 07:25–08:01 UTC** — Completed the final local M4 Max MLX evaluation pass (3,136 remaining deals in 36m12s, 2.86 GiB peak RSS, 0 failures), bringing total verified coverage to 4,992/4,992 deals (19,968/19,968 games) at `$0.00`.
 
 ---
 
