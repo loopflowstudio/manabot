@@ -7262,8 +7262,17 @@ fn q_exiled_card(s: &Scenario) -> ObjectId {
         1,
         "exactly one nonland card is exiled: {nonland:?}"
     );
-    let id = nonland[0];
-    id
+    nonland[0]
+}
+
+fn q_main_phase() -> (Scenario, ObjectId) {
+    let mut s = five_color_setup(&["Q, Stacking the Deck", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_and_settle(&mut s, "Q, Stacking the Deck");
+    let card = q_exiled_card(&s);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    (s, card)
 }
 
 fn q_activation_offered(s: &mut Scenario, card: ObjectId) -> bool {
@@ -7276,12 +7285,7 @@ fn q_activation_offered(s: &mut Scenario, card: ObjectId) -> bool {
 
 #[test]
 fn q_gives_the_exiled_card_an_exile_from_hand_activation_on_your_turn() {
-    let mut s = five_color_setup(&["Q, Stacking the Deck", "Gray Ogre"]);
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    enter_and_settle(&mut s, "Q, Stacking the Deck");
-    let card = q_exiled_card(&s);
-    s.advance_to_active_step(0, StepKind::Main);
-    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let (mut s, card) = q_main_phase();
     assert!(
         !q_activation_offered(&mut s, card),
         "empty hand pays nothing"
@@ -7308,16 +7312,10 @@ fn q_activation_ends_when_the_card_leaves_exile() {
 }
 
 #[test]
-fn q_activation_exiles_a_hand_card_and_casts_a_copy_repeatedly() {
-    let mut s = five_color_setup(&["Q, Stacking the Deck", "Gray Ogre"]);
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    enter_and_settle(&mut s, "Q, Stacking the Deck");
-    let card = q_exiled_card(&s);
-    s.advance_to_active_step(0, StepKind::Main);
-    s.game_mut().scenario_clear_hand(PlayerId(0));
+fn q_can_pay_the_activation_cost_twice_from_the_same_exiled_card() {
+    let (mut s, card) = q_main_phase();
     for _ in 0..2 {
         force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-        let before = s.game().state.stack_objects.len();
         activate_card(&mut s, card, 0);
         settle_taking(&mut s);
         assert!(hand(&s, 0).is_empty(), "the hand card paid the cost");
@@ -7325,18 +7323,12 @@ fn q_activation_exiles_a_hand_card_and_casts_a_copy_repeatedly() {
             zone_of(&s, card) == Some(ZoneType::Exile),
             "the original stays exiled for the next use"
         );
-        assert!(s.game().state.stack_objects.len() >= before);
     }
 }
 
 #[test]
 fn q_activation_offers_to_cast_the_copy_and_accepting_casts_it() {
-    let mut s = five_color_setup(&["Q, Stacking the Deck", "Gray Ogre"]);
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    enter_and_settle(&mut s, "Q, Stacking the Deck");
-    let card = q_exiled_card(&s);
-    s.advance_to_active_step(0, StepKind::Main);
-    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let (mut s, card) = q_main_phase();
     force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     activate_card(&mut s, card, 0);
     s.step_action(0); // the hand card exiled as the cost
