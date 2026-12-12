@@ -2138,14 +2138,13 @@ land counts as a utility land when it has any non-plain battlefield activation
 (an extra cost, choice, restriction, side effect, or non-mana ability) or more
 than one way to tap for mana — for example, Secret Tunnel, a dual land, or a
 basic Forest that also gains Swamp. A lone plain unrestricted `{T}: Add` mana
-ability does not promote a land to utility land: paying `{1}` with an
-Imprisoned in the Moon land and Secret Tunnel untapped taps the Imprisoned
-land first, a nonbasic land made a Mountain by Magus of the Moon stays in the
-plain-land tier, and a basic Mountain under Imprisoned in the Moon stays in the
-basic-land tier. The class search stops after 1024 arithmetic checks and keeps a
-payable candidate. Payments with saved obligations only receive surplus
-pruning. If fixed sources cannot pay, the planner may also select the color
-of a simple tap activation such as Kyoshi Village and removes surplus taps
+ability keeps the ordinary land tier. A nonbasic land made a Mountain by
+Magus of the Moon ranks as a nonbasic land, and a basic Mountain enchanted by
+Imprisoned in the Moon ranks as a basic land. The class search stops after
+1024 arithmetic checks and keeps a payable candidate. Payments with saved
+obligations only receive surplus pruning. If fixed sources cannot pay, the
+planner may also select the color of a simple tap activation such as Kyoshi
+Village and removes surplus taps
 (keeping creatures, utility lands and dual lands untapped ahead of basics).
 The preview shows that source and its output. In manual payment mode, sacrifices, life payments and abilities with other
 effects remain explicit payment choices. Native spending choices determine

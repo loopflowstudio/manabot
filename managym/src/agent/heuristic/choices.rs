@@ -370,22 +370,22 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
     })
 }
 
-fn source_reluctance(p: &PermanentData) -> Reluctance {
+pub(super) fn source_reluctance(p: &PermanentData) -> Reluctance {
     if value::is_creature(p) {
         Reluctance::Creature
     } else if !p.card_types.is_land {
         Reluctance::Permanent
-    } else if battlefield_activations(p).next().is_some() {
-        Reluctance::UtilityLand
-    } else if profile(p.registry_key, 0).is_some_and(|prof| {
-        prof.printed
-            .supertypes
-            .iter()
-            .any(|s| s.eq_ignore_ascii_case("basic"))
-    }) {
-        Reluctance::BasicLand
     } else {
-        Reluctance::Land
+        let prof = profile(p.registry_key, 0);
+        let is_basic = prof.is_some_and(|prof| {
+            prof.printed
+                .supertypes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case("basic"))
+        });
+        let has_fixed_output =
+            !p.abilities_lost && prof.is_some_and(|prof| !prof.printed.mana_abilities.is_empty());
+        Reluctance::for_land(is_basic, has_fixed_output, battlefield_activations(p))
     }
 }
 
