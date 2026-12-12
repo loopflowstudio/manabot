@@ -1,0 +1,14 @@
+at: 08f80441aa829f41dc447f0198f4d17e3a768aad
+first:
+  - path: managym/src/experience.rs
+    why: wire schema gains three optional flags
+  - path: managym/experience_projection.py
+    why: emits flags from managym.Card
+  - path: academy/ui/src/lib/board/inspect.ts
+    why: cardTurnTerms phrasing in one place
+  - path: academy/ui/src/lib/board/Inspect.svelte
+  - path: academy/ui/src/lib/board/BoardCard.svelte
+  - path: academy/ui/src/lib/board/Board.svelte
+hide:
+  - path: protocol/experience-v1.schema.json
+    why: regenerated from Rust
