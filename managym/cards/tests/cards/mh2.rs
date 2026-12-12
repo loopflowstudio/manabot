@@ -858,3 +858,84 @@ fn dauthi_voidwalker_play_permission_keeps_sorcery_timing() {
         "a spell on the stack blocks sorcery-speed casting"
     );
 }
+
+/// XMage #13089: Dauthi Voidwalker's replacement functions only on the
+/// battlefield; in hand an opponent's dying creature reaches the graveyard.
+#[test]
+fn dauthi_voidwalker_in_hand_does_not_exile_opponent_cards() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{bolt, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Gray Ogre", "Lightning Bolt"]);
+    force_new_card_in_hand(&mut s, 0, "Dauthi Voidwalker");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(1))
+            .len(),
+        1
+    );
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .is_empty());
+}
+
+/// XMage `test_FromStack`: an opponent's resolving instant is exiled with a
+/// void counter instead of reaching the graveyard (CR 614.6, 122.1).
+#[test]
+fn dauthi_voidwalker_exiles_an_opponents_resolving_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, cast_card, settle, target_opponent},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Lightning Bolt", "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    s.pass_priority();
+    s.force_permanent_on_battlefield(1, "Mountain");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, theirs);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
+    let [exiled] = exile[..] else {
+        panic!("expected their Bolt in exile, got {exile:?}");
+    };
+    assert_eq!(
+        s.game().state.object_counters[&exiled].get(CounterKind::Void),
+        1
+    );
+    // Our own Bolt still goes to our graveyard.
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .len(),
+        1
+    );
+}
