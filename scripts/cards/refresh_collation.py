@@ -41,6 +41,7 @@ URL = "https://mtgjson.com/api/v5/{}.json.gz"
 
 # set -> (paper booster, Arena booster) names in MTGJSON.
 BOOSTERS = {
+    "ecl": ("play", "play-arena"),
     "eoe": ("play", "play-arena"),
     "fdn": ("play", "play-arena"),
     "fin": ("play", "play-arena"),
@@ -74,6 +75,7 @@ FIN_CID_WEIGHT = {"Cid, Timeless Artificer": "Chocobo Racetrack"}
 OVERRIDES: dict[tuple[str, str, str], dict] = {
     (code, label, "common"): {"balance_colors": True}
     for code, label in [
+        ("ecl", "arena"),
         ("eoe", "arena"),
         ("fdn", "arena"),
         ("fin", "arena"),

@@ -22,6 +22,26 @@
     "text_box": "Kithkin spells and Soldier spells you cast cost {1} less to cast."
   },
   {
+    "key": "mor.bitterblossom",
+    "scryfall_id": "8145fed6-6b51-420a-84cf-4ea5e0aa1883",
+    "name": "Bitterblossom",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment", "Kindred"],
+    "subtypes": ["Faerie"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "LoseLife", "player": "You", "amount": 1},
+            {"effect": "CreateToken", "token": "token.faerie_rogue_1_1_b_flying", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, you lose 1 life and create a 1/1 black Faerie Rogue creature token with flying."
+  },
+  {
     "key": "mor.chameleon_colossus",
     "scryfall_id": "5459f1e6-7019-427d-9e2d-e494b3cd52d2",
     "notes": ["CR 107.1b floors the bonus, not the creature's power."],
@@ -65,6 +85,28 @@
     "text_box": "Changeling (This card is every creature type.)\nProtection from black\n{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power."
   },
   {
+    "key": "mor.idyllic_tutor",
+    "scryfall_id": "0a5e7a59-7322-46eb-9903-00131234b310",
+    "name": "Idyllic Tutor",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Enchantment"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for an enchantment card, reveal it, put it into your hand, then shuffle."
+  },
+  {
     "key": "mor.kindled_fury",
     "scryfall_id": "993956c9-30d8-41ee-84c2-c06d0512aea4",
     "name": "Kindled Fury",
@@ -85,6 +127,29 @@
       }
     ],
     "text_box": "Target creature gets +1/+0 and gains first strike until end of turn. (It deals combat damage before creatures without first strike.)"
+  },
+  {
+    "key": "mor.kinsbaile_cavalier",
+    "scryfall_id": "ebe3d840-95af-4664-ace0-625f89f06a41",
+    "name": "Kinsbaile Cavalier",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Knight"}
+          }
+        },
+        "modifications": [{"AddKeywords": ["double_strike"]}]
+      }
+    ],
+    "text_box": "Knight creatures you control have double strike."
   },
   {
     "key": "mor.mutavault",

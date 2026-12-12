@@ -11,7 +11,10 @@ use crate::{
     },
     state::{
         ability::Ability,
-        card::{Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility},
+        card::{
+            Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+            StaticScope,
+        },
         effect::Modification,
         game_object::{Object, PlayerId},
         zone::ZoneType,
@@ -29,6 +32,7 @@ pub(in crate::flow) enum BoardFeature {
     AttackTax = 32,
     SuppressEnters = 64,
     Restriction = 128,
+    GlobalColors = 256,
 }
 
 impl BoardFeature {
@@ -41,6 +45,7 @@ impl BoardFeature {
             Self::AttackTax => board.static_kinds.attack_tax,
             Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
             Self::Restriction => board.restriction_bits != 0,
+            Self::GlobalColors => board.global_added_colors != 0,
             Self::Visibility => {
                 board
                     .play_rules
@@ -56,20 +61,20 @@ impl BoardFeature {
     }
 }
 
-fn keyword_features(keywords: Keywords) -> u8 {
+fn keyword_features(keywords: Keywords) -> u16 {
     let mut bits = 0;
     if keywords.has(Keyword::Storied) {
-        bits |= BoardFeature::Storied as u8;
+        bits |= BoardFeature::Storied as u16;
     }
     if keywords.has(Keyword::Daybound) || keywords.has(Keyword::Nightbound) {
-        bits |= BoardFeature::DayNight as u8;
+        bits |= BoardFeature::DayNight as u16;
     }
     bits
 }
 
-fn replacement_features(effect: &ReplacementEffect) -> u8 {
+fn replacement_features(effect: &ReplacementEffect) -> u16 {
     match effect {
-        ReplacementEffect::Skip { .. } => BoardFeature::Skip as u8,
+        ReplacementEffect::Skip { .. } => BoardFeature::Skip as u16,
         ReplacementEffect::ActiveIf { effect, .. } => replacement_features(effect),
         _ => 0,
     }
@@ -77,7 +82,7 @@ fn replacement_features(effect: &ReplacementEffect) -> u8 {
 
 #[derive(Clone, Copy, Default)]
 pub(in crate::flow) struct BoardFeatures {
-    mechanics: u8,
+    mechanics: u16,
     triggers: EventKinds,
 }
 
@@ -89,12 +94,12 @@ impl BoardFeatures {
 
     fn include_modification<N>(&mut self, modification: &Modification<N>) {
         match modification {
-            Modification::Control => self.mechanics |= BoardFeature::Control as u8,
-            Modification::SeesOpponentsHands => self.mechanics |= BoardFeature::Visibility as u8,
+            Modification::Control => self.mechanics |= BoardFeature::Control as u16,
+            Modification::SeesOpponentsHands => self.mechanics |= BoardFeature::Visibility as u16,
             Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
             Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
             Modification::Copy(_) | Modification::HasAbilitiesOfSource => {
-                self.mechanics = u8::MAX;
+                self.mechanics = u16::MAX;
                 self.triggers = EventKinds::ALL;
             }
             Modification::GrantStatic(ability) => {
@@ -104,7 +109,7 @@ impl BoardFeatures {
                 }
             }
             Modification::GrantTriggered(ability) => self.include_trigger(ability),
-            Modification::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u8,
+            Modification::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u16,
             Modification::Firebending(_) => {
                 self.triggers = self.triggers | EventKinds::of(EventKind::AttackersDeclared)
             }
@@ -120,7 +125,7 @@ impl BoardFeatures {
     fn include_static(&mut self, ability: &StaticAbility) {
         match ability {
             StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
-                self.mechanics |= BoardFeature::Visibility as u8
+                self.mechanics |= BoardFeature::Visibility as u16
             }
             StaticAbility::KeywordGrant(grant) => {
                 self.mechanics |= keyword_features(grant.keywords)
@@ -129,13 +134,21 @@ impl BoardFeatures {
                 self.include_modification(modification)
             }
             StaticAbility::TriggeredGrant(grant) => self.include_trigger(&grant.ability),
-            StaticAbility::AttackTax { .. } => self.mechanics |= BoardFeature::AttackTax as u8,
+            StaticAbility::AttackTax { .. } => self.mechanics |= BoardFeature::AttackTax as u16,
             StaticAbility::SuppressEntersTriggers(_) => {
-                self.mechanics |= BoardFeature::SuppressEnters as u8
+                self.mechanics |= BoardFeature::SuppressEnters as u16
             }
-            StaticAbility::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u8,
+            StaticAbility::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u16,
             StaticAbility::Continuous(effect) => {
                 for modification in &effect.modifications {
+                    if matches!(effect.scope, StaticScope::AllObjects)
+                        && matches!(
+                            modification,
+                            Modification::AddColors(_) | Modification::AddChosenColor
+                        )
+                    {
+                        self.mechanics |= BoardFeature::GlobalColors as u16;
+                    }
                     self.include_modification(modification);
                 }
             }
@@ -176,7 +189,7 @@ impl Game {
     pub(in crate::flow) fn may_have_board_feature(&self, feature: BoardFeature) -> bool {
         #[cfg(debug_assertions)]
         self.validate_derived();
-        let mask = feature as u8;
+        let mask = feature as u16;
         let cached = self.state.board_features.get();
         if cached.is_some_and(|features| features.mechanics & mask == 0) {
             debug_assert!(!self.with_layer_board(|board| feature.on_board(board)));
@@ -219,7 +232,7 @@ impl Game {
         for permanent in self.state.permanents.iter().flatten() {
             board.include(features(&self.state[permanent.object]));
             if permanent.control_differs_from_entry {
-                board.mechanics |= BoardFeature::Control as u8;
+                board.mechanics |= BoardFeature::Control as u16;
             }
         }
         for player in [PlayerId(0), PlayerId(1)] {

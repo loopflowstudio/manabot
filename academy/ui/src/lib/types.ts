@@ -40,6 +40,8 @@ export interface CardState {
   counters?: Record<string, number>;
   /** The creature type an emblem was created with. */
   chosen_creature_type?: string | null;
+  /** Effective colors when a global effect adds one (Painter's Servant). */
+  colors?: string[] | null;
   /** Public continuous effects on it off the battlefield, such as a suspended creature's haste. */
   effects?: ContinuousEffect[];
 }
@@ -463,6 +465,8 @@ export interface StackEntryView {
   cast_with?: string;
   /** The creature type chosen as the spell was cast. */
   chosen_creature_type?: string | null;
+  /** Effective colors when a global effect adds one (Painter's Servant). */
+  colors?: string[] | null;
 }
 
 export interface PlayerControlView {

@@ -1030,6 +1030,14 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_object(*object_id);
                 self.mark_opt_object(*exploiter);
             }
+            GameEvent::PermanentChampioned {
+                champion,
+                championed,
+                controller: _,
+            } => {
+                self.mark_object(*champion);
+                self.mark_object(*championed);
+            }
             GameEvent::CardRevealed { .. }
             | GameEvent::LifeChanged { .. }
             | GameEvent::PlayerCountersPut { .. }

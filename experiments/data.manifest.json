@@ -3218,6 +3218,22 @@
    "sha256": "d6bfc30c56e7331d2874ac7f74861e60444f0657d836cade0e8dc105c7f30143",
    "bytes": 34669057
   },
+  "experiments/data/ecl/corpus-v1/corpus.json": {
+   "sha256": "9aebdce1088b884f5de2c3a5ec2eaf93ba80724ec3c299f8699dcdaea4c0b103",
+   "bytes": 87348544
+  },
+  "experiments/data/ecl/corpus-v1/games.csv.gz": {
+   "sha256": "54b94edb0702dbcf20aa943d0e7da5a7987cf20232864083953e61b95b38ff48",
+   "bytes": 42752573
+  },
+  "experiments/data/ecl/corpus-v1/source.json": {
+   "sha256": "178f7eec12b15be7c2738171bd169940cf854789f9e64e6b5e1a1ad88486a693",
+   "bytes": 500
+  },
+  "experiments/data/ecl/pools-v1/corpus.json": {
+   "sha256": "4e58170a5328fc882f7b2833513c0ec8923b8a3d04504f651f3a1d34432d41fb",
+   "bytes": 13971203
+  },
   "experiments/data/environment-complexity/comparison.analysis.json": {
    "sha256": "c8621a66d064e10c0d8c8532dce6193fc37d336cc2ea593766f8a67160ed757d",
    "bytes": 101333

@@ -577,6 +577,14 @@ pub enum TriggerCondition {
         subject: TriggerSubject,
         sacrificed: CardPredicate,
     },
+    /// "When an [exiled] is championed with [subject]" (CR 702.72c): the
+    /// subject's champion ability exiled a matching permanent, matched as it
+    /// last existed on the battlefield. Functions only while the subject is
+    /// on the battlefield (CR 113.6).
+    Championed {
+        subject: TriggerSubject,
+        exiled: CardPredicate,
+    },
     /// "Whenever [subject] trains" (CR 702.149c): a resolving training
     /// ability put one or more +1/+1 counters on it.
     Trains {
@@ -4097,6 +4105,9 @@ pub enum LinkedExile {
     /// "Until this creature leaves the battlefield": the card returns at
     /// once (no stack) when the source leaves (CR 610.3).
     UntilSourceLeaves,
+    /// Champion (CR 702.72a): exiled with the source like `WithSource`, and
+    /// the exile is also a championing of that permanent (CR 702.72c).
+    Champion,
 }
 
 /// Who chooses the card an `ExileLinked` effect exiles.
@@ -4504,6 +4515,10 @@ pub enum Effect {
         entry_modifications: Vec<Modification<EffectValue>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         linked: Option<LinkedExile>,
+        /// "You may" (CR 608.2d): the resolving player may decline a chosen
+        /// object, as `Sacrifice` and `Attach` do.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
         /// An Aura entering the battlefield enters attached to this player
         /// or permanent ("attached to target opponent", CR 303.4f); when it
         /// cannot legally enchant it, it stays where it is (CR 303.4g).
@@ -7678,7 +7693,9 @@ impl Effect {
         })?;
         let optional = matches!(
             self,
-            Effect::Sacrifice { optional: true, .. } | Effect::Attach { optional: true, .. }
+            Effect::Sacrifice { optional: true, .. }
+                | Effect::Attach { optional: true, .. }
+                | Effect::Move { optional: true, .. }
         );
         Some((clause, except, optional))
     }
@@ -8453,6 +8470,7 @@ impl Effect {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }
@@ -8505,6 +8523,7 @@ impl Effect {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }
@@ -8545,6 +8564,7 @@ impl Effect {
                 with_counters: with_counter.into_iter().map(Into::into).collect(),
                 entry_modifications: Vec::new(),
                 linked: None,
+                optional: false,
                 attacking_player: None,
                 attach_to: None,
             },
@@ -8569,6 +8589,7 @@ impl Effect {
             transformed: false,
             attacking: false,
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
             library_end: None,
@@ -8627,6 +8648,7 @@ impl Effect {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }
@@ -8661,6 +8683,7 @@ impl Effect {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: Some(linked),
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }
@@ -8682,6 +8705,7 @@ impl Effect {
                 with_counters: Vec::new(),
                 entry_modifications: Vec::new(),
                 linked: Some(LinkedExile::WithSource),
+                optional: false,
                 attacking_player: None,
                 attach_to: None,
             },
@@ -9278,6 +9302,7 @@ impl TriggerCondition {
             Self::AnyOf(_)
             | Self::Sacrificed { .. }
             | Self::Exploits { .. }
+            | Self::Championed { .. }
             | Self::Trains { .. }
             | Self::State(_)
             | Self::YouCastThis

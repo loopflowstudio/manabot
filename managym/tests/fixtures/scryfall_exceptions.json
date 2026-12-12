@@ -1,11 +1,4 @@
 {
-  "9ed2d2f3-e1b0-41e0-a29d-31624e5e9004": {
-    "colors": {
-      "engine": ["W"],
-      "scryfall": [],
-      "reason": "Scryfall omits 'W' on thob T 0001 despite the white-framed printed token and The Eagles Are Coming! (hob #205) Oracle text ('create a 4/4 white Bird Soldier creature token with flying')."
-    }
-  },
   "8ea4fc2f-95a4-49d0-b06e-b88d19637737": {
     "power": {
       "engine": "0",

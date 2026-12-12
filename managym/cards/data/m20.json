@@ -435,6 +435,46 @@
     "text_box": "Flying\nWhen this creature enters, create two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "m20.risen_reef",
+    "scryfall_id": "82389aaa-9f32-4169-a71c-1aea5af9e935",
+    "name": "Risen Reef",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Elemental"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 1},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+              ],
+              "if_declined": [
+                {"effect": "Move", "unrevealed": true, "what": "Unselected", "to": "Hand"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand."
+  },
+  {
     "key": "m20.spectral_sailor",
     "scryfall_id": "67483891-36d1-46f2-8b4f-b8b7bd54bdcc",
     "name": "Spectral Sailor",

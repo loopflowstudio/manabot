@@ -45,17 +45,11 @@ OPENED_PACKS = 100_000
 SETS = collated_sets()
 METRICS = ["common", "uncommon", "rare", "mythic", "rare_or_mythic", "basic", "land"]
 
-# TLA's and TMT's files start Pack 1 at pick 1 (13 cards); Packs 2 and 3 start
-# at pick 0 with whole 14-card packs.
-FILTERS = {
-    "tla": {"pack_numbers": [1, 2], "pick_number": 0},
-    "tmt": {"pack_numbers": [1, 2], "pick_number": 0},
-}
-DEFAULT_FILTER = {"pack_numbers": [0], "pick_number": 0}
-
 
 def pack_filter(code: str) -> dict:
-    return FILTERS.get(code, DEFAULT_FILTER)
+    # These drafts first record pack 1 after a pick. Packs 2 and 3 start unopened.
+    packs = [1, 2] if code in {"ecl", "tla", "tmt"} else [0]
+    return {"pack_numbers": packs, "pick_number": 0}
 
 
 def source_url(code: str) -> str:

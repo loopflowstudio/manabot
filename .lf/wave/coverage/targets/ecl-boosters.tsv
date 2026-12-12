@@ -13,6 +13,7 @@ cf9d13e2-bdcc-4c66-95ad-654ef795dbd3	1	Aurora Awakener
 db3ba239-2239-4e9d-ad70-cff32ed24578	1	Bark of Doran
 5a651557-ce08-46ba-aecd-0e4fbfdef3c0	1	Bile-Vial Boggart
 5effb651-f9e0-4c14-8192-bd0e132b8d5d	1	Bitterbloom Bearer
+fb868840-09fa-49b1-85cb-b08ad065e972	1	Bitterblossom
 cf5b1cf9-dcd3-44d1-b8b2-338651ebb2a1	1	Blight Rot
 a294968e-9a7f-4d66-bde0-e775ae5f8197	1	Blighted Blackthorn
 43985bbc-a0f6-4812-984e-392bc8562633	1	Blood Crypt
@@ -62,7 +63,10 @@ a3435757-d049-4aaf-a2cb-897dd4940997	1	Darkness Descends
 d7dddeac-c6ed-4111-ba40-e2830c08d480	1	Deceit
 c892d28c-4a78-4a7f-b8d5-c3663b819c5e	1	Deepchannel Duelist
 812df594-75af-494f-be09-5f9633aca46a	1	Deepway Navigator
+cb814e16-acf7-41d5-a357-1323dcc369f3	1	Devoted Druid
 e76ae81f-729c-4def-ae83-6870a696cbe8	1	Disruptor of Currents
+d53d000f-c92f-4d70-ae60-8be3791da8a2	1	Dolmen Gate
+9b6d3dcf-aa5a-4516-bd48-a0723e86bfd1	1	Door of Destinies
 dd35a377-0865-4b25-bd0f-aaead29a9f0e	1	Doran, Besieged by Time
 f852bc33-e2f8-43be-9e6e-7badd1f894ef	1	Dose of Dawnglow
 70b9497f-0dd6-4b66-9675-57c7041fe3c0	1	Dream Harvest
@@ -83,6 +87,7 @@ e35d7886-8c03-471c-b598-118d7eceddb4	1	Enraged Flamecaster
 b5bc4adf-9105-4901-989c-63612314af5c	1	Evershrike's Gift
 a75445d3-1303-4bb5-89ad-26ea93fecd48	1	Evolving Wilds
 22d059fc-4e47-44b5-9e21-4a56f1dff6a7	1	Explosive Prodigy
+c7d8beb6-472c-4758-9876-e8cbf98f4f72	1	Faerie Macabre
 f474d244-d9be-4580-bf62-f97660e9c1a3	1	Feed the Flames
 fcf796fa-43ae-43d1-a124-776338bc3542	1	Feisty Spikeling
 5d4ea910-3b16-4f98-89be-c1b2cfff4bf0	1	Figure of Fable
@@ -108,6 +113,8 @@ a7b0d897-38c0-4f90-81e8-3c5b8d31a607	1	Glamermite
 78e1beca-840d-47b2-8759-cc31454fdf5a	1	Gloom Ripper
 a848ea46-347d-49c7-85c8-023cf836d0b3	1	Gnarlbark Elm
 060e7187-0c7d-4022-9a1f-36a6f75314ca	1	Goatnap
+368b4052-174e-4458-a6e6-eaf8093aa0fe	1	Goblin Chieftain
+d81285b7-a718-411a-8be3-ecc0cfe0bcb0	1	Goblin Sharpshooter
 79dfe2eb-82b9-4dae-95c8-58fdf9006bc7	1	Goldmeadow Nomad
 9207facd-fbf9-4faa-ac44-6c0bcac81551	1	Goliath Daydreamer
 6d7f7e6e-5076-4af7-afe3-3e500835c4aa	1	Gravelgill Scoundrel
@@ -119,10 +126,13 @@ b7163800-41fc-410a-9650-50ae90842170	1	Gristle Glutton
 322c1c8f-ef8a-4a9f-b9ce-927720bad1d6	1	Gutsplitter Gang
 f1750962-a87c-49f6-b731-02ae971ac6ea	1	Hallowed Fountain
 b93cd38a-1d0c-40e6-aaf1-621a2c88bf46	1	Harmonized Crescendo
+5c80d39e-f3af-4d24-bca0-19f0bd0f5082	1	Heat Shimmer
 cc9523da-f48e-49ab-9989-a4031dafb426	1	Heirloom Auntie
+9ddc5a06-b4e1-459a-9e39-7cd1aa994fe1	1	Helix Pinnacle
 96c2d71e-0fc9-42aa-bc6b-6d0ae3f66f8b	1	Hexing Squelcher
 dd27c5fa-4355-4e5c-8219-b74cfe209da0	1	High Perfect Morcant
 fb9cd9d0-8eea-4aa8-bb9c-bb0aac847421	1	Hovel Hurler
+57c9ff89-dd30-467b-bb3e-499eeea8cb94	1	Idyllic Tutor
 b608288e-1755-4738-b828-9df6998bae8d	1	Illusion Spinners
 b77764fe-bc79-410a-995a-ac392f5b46b8	1	Impolite Entrance
 1c77b4da-b580-4ce9-b127-76de674f5694	1	Iron-Shield Elf
@@ -130,6 +140,7 @@ b77764fe-bc79-410a-995a-ac392f5b46b8	1	Impolite Entrance
 da35de40-6fde-4018-bda8-b0ae91ed872a	1	Kinbinding
 c7ca6371-73bb-4717-a148-0804b8f4c1e6	1	Kindle the Inner Flame
 845d80ee-1cd5-437a-90a5-40dcc657d3aa	1	Kinsbaile Aspirant
+e21ed0d0-26b1-4ffe-971a-babf37f4492c	1	Kinsbaile Cavalier
 fdf0fba8-f335-419c-b96b-e99037727c43	1	Kinscaer Sentry
 3a272fa9-5f28-43a4-95de-10cb511f1b43	1	Kirol, Attentive First-Year
 5c5766f9-befd-4426-9527-d50af0699ca1	1	Kithkeeper
@@ -137,6 +148,7 @@ ed428638-181b-47cb-92f4-379db020e634	1	Kulrath Mystic
 d18ca75c-3572-4851-9580-27bafe10edd6	1	Kulrath Zealot
 ff5502d2-37f5-4ad5-bee2-3a03ec973268	1	Lasting Tarfire
 a107fb84-6874-4964-a729-4425dad98330	1	Lavaleaper
+ef693b9f-11e3-49bf-8387-b8f480b9007a	1	Leaf-Crowned Visionary
 101407b4-e7e8-4aff-84a2-a97947358b88	1	Liminal Hold
 81ff5764-72ce-4b9a-a14f-07413700d935	1	Lluwen, Imperfect Naturalist
 631eb3e9-a3e0-4341-ad2d-e79142ce537d	1	Loch Mare
@@ -144,6 +156,7 @@ f75568a0-33ed-45a0-a885-48a19a5bb58b	1	Lofty Dreams
 c8bf2dce-7bcd-45cb-bf15-f53e24333a01	1	Luminollusk
 ce7582a2-e014-41fb-8753-00d29cffc81a	1	Lys Alana Dignitary
 b5058b5c-0359-42ec-ba9e-ae1371bb9c22	1	Lys Alana Informant
+89c83a6d-f6c8-4984-a888-0db62dfb93b1	1	Manamorphose
 114e1d2c-cefc-4e2a-922e-3b2ceed1871d	1	Maralen, Fae Ascendant
 8229954b-e1ef-4503-8443-2356e2a87663	1	Meanders Guide
 b9fff42d-31cf-4edf-8353-4a3b996bb77b	1	Meek Attack
@@ -152,6 +165,7 @@ d709f396-021f-49eb-adb5-374aa790eaae	1	Merrow Skyswimmer
 81cb888c-c4d3-45a2-a03e-bfd91a2af2be	1	Mirrorform
 353db389-b829-4e66-85d5-6018bc87c3e0	1	Mirrormind Crown
 fe7a4361-561a-4bab-921e-d01bab19dad3	1	Mischievous Sneakling
+d1946f91-0653-4647-b3de-95d78b9597c4	1	Mistbind Clique
 9acfec0d-05a0-4b28-a883-e6863f1cb773	1	Mistmeadow Council
 d0fa43f6-d8f6-4674-b538-6d546b7dcf40	1	Moon-Vigil Adherents
 980affa7-6308-4acd-af64-f804e574a89b	1	Moonglove Extractor
@@ -170,6 +184,7 @@ b49efbe8-e15b-4dc7-82de-970cbce92b79	1	Noggle the Mind
 a0c956dc-d7de-4f11-b76f-7537fbee1731	1	Oko, Lorwyn Liege // Oko, Shadowmoor Scion
 66d4370e-19b9-4680-9b1e-a192537bc002	1	Omni-Changeling
 975ec9a3-6f20-4177-8211-82526e092538	1	Overgrown Tomb
+baf93873-35e6-4bf2-bdcc-78a5206422fb	1	Painter's Servant
 da099c34-74b2-4db8-8583-09bf2c56606f	1	Perfect Intimidation
 e1708ad9-35d4-4243-92ca-ddf9d129aa32	1	Personify
 b0dbfd40-ecc5-493b-976b-bc3f62137fcf	1	Pestered Wellguard
@@ -184,6 +199,7 @@ ffa23c3a-76a8-414f-aa3b-fc09aabd78c5	1	Pummeler for Hire
 854cac11-9a22-4dea-8c1b-c49a4858a754	1	Raiding Schemes
 ce60402c-34cd-44fe-ae1d-4a5404298f5b	1	Reaping Willow
 ebcd198e-7fbd-46e0-a6d9-ff499e541978	1	Reckless Ransacking
+e264ffe3-0252-49d6-b990-dbb3654325a5	1	Regal Force
 162dcfa0-36e4-41cd-8322-08e810ff04d4	1	Reluctant Dounguard
 eda16b31-33db-4ad2-901a-80fbe6273733	1	Requiting Hex
 0d3b6e27-2f8b-42e0-9490-7b134e84bb6b	1	Retched Wretch
@@ -191,6 +207,7 @@ eda16b31-33db-4ad2-901a-80fbe6273733	1	Requiting Hex
 bad84deb-3f2c-46fd-9dcb-4e3ba9732769	1	Rime Chill
 c33e99c6-189e-4dcf-8b6a-64937dbad361	1	Rimefire Torque
 ad99e430-e13f-4819-a2ee-bf3332ef517d	1	Rimekin Recluse
+2ae71e86-4400-4a30-9077-4d57a43e7395	1	Risen Reef
 0bdebad7-a05e-439a-b5a9-241a2d09f943	1	Riverguard's Reflexes
 3dc73517-0767-46ae-bc8d-ee378237a509	1	Rooftop Percher
 290faa28-450e-4797-9a8f-642d8af3f82a	1	Run Away Together
@@ -210,6 +227,7 @@ c63402b2-1f8c-4004-82d8-48ea26bfe3fc	1	Shimmerwilds Growth
 dcf07f38-422f-46c3-aee9-50540b9c9115	1	Silvergill Mentor
 08688903-d9cc-4d57-ba91-14a8523551b9	1	Silvergill Peddler
 60ad7aaa-8ce6-4449-8e8d-4ccf925010db	1	Sizzling Changeling
+f64878c1-1fba-44f7-a24f-d24bef2e03ae	1	Slippery Bogle
 6d972501-4174-4bf0-a26b-2edef31b3a0c	1	Slumbering Walker
 338747e8-bed8-4e60-8b19-5c2b80799477	1	Soul Immolation
 762679dd-4345-43c3-929b-15959443aeb0	1	Soulbright Seeker
@@ -242,6 +260,7 @@ f413a83d-a40d-434c-b20a-4c707c0527fa	1	Temple Garden
 a8cdcaa0-8e25-4c17-b5ce-16f72b535123	1	Thoughtweft Charge
 9dee8c0b-71e0-4a94-b411-78b29b599847	1	Thoughtweft Imbuer
 50dd9e17-6dae-4ff6-8a38-50088c71283f	1	Thoughtweft Lieutenant
+4dc5726e-2f7e-4c2b-9616-c3301d212f78	1	Thousand-Year Elixir
 8bef3511-ceeb-4d57-972a-ab363ecacd5b	1	Timid Shieldbearer
 991f4eec-cf3e-4554-ba88-c44bb0d255f0	1	Tributary Vaulter
 ecc4e230-a546-4cb4-987c-87300060bbe2	1	Trystan's Command
@@ -261,6 +280,7 @@ d0a38e8c-c42c-4c99-8a44-d390ff2511ff	1	Unwelcome Sprite
 915d70ac-46ce-41d0-a137-f17e7aaea87d	1	Wanderbrine Trapper
 6c0f6673-bc24-4c84-b4e7-736283ffd60e	1	Wanderwine Distracter
 7e1da4a1-5922-4a2e-8bbc-25fbcbf20935	1	Wanderwine Farewell
+9ab36915-b600-4970-961a-403f5da0dba1	1	Wanderwine Prophets
 20c3c8ab-e996-462e-a1f6-87421fc3ee55	1	Warren Torchmaster
 63eed1f5-442f-433d-989c-397b88543162	1	Wary Farmer
 dd1a4219-437b-494f-ae0e-1d3181ffcd63	1	Wild Unraveling
