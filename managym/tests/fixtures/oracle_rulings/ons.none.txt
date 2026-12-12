@@ -2,3 +2,4 @@ ons.daunting_defender
 ons.glory_seeker
 ons.goblin_sharpshooter
 ons.gratuitous_violence
+ons.steely_resolve

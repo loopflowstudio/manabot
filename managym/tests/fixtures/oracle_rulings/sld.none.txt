@@ -1,2 +1,4 @@
 sld.captain_america_first_avenger
 sld.storm_force_of_nature
+sld.black_panther_wakandan_king
+sld.iron_man_titan_of_innovation

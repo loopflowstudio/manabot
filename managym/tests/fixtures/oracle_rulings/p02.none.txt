@@ -1,1 +1,2 @@
 p02.bear_cub
+p02.righteous_fury
