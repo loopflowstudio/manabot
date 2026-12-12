@@ -22,3 +22,4 @@ lea.swamp
 lea.unsummon
 lea.wall_of_stone
 lea.war_mammoth
+lea.lord_of_atlantis

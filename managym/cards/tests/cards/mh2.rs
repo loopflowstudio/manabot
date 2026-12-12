@@ -667,3 +667,51 @@ fn dauthi_voidwalker_exiles_opponent_cards_with_void_counters_and_plays_one_free
     settle(&mut s);
     assert!(castable(&mut s, exiled));
 }
+
+/// Ruling 2021-06-18: tokens still die under Dauthi Voidwalker.
+#[test]
+fn dauthi_voidwalker_leaves_dying_tokens_to_cease_in_the_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    s.game_mut().create_token("token.bear_2_2_g", PlayerId(1));
+    let bear = s.battlefield_permanents_named(1, "Bear Token")[0];
+    bolt(&mut s, bear);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Bear Token").is_empty());
+    assert!(s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).is_empty());
+}
+
+/// Ruling 2021-06-18: a card discarded by an opponent is exiled with a void
+/// counter instead of reaching the graveyard (CR 614.6, 122.1).
+#[test]
+fn dauthi_voidwalker_exiles_cards_an_opponent_discards() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, choose_mode, settle, spend_colorless, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Mind Twist", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    for _ in 0..4 {
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    }
+    cast(&mut s, "Mind Twist");
+    choose_mode(&mut s, 1);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let exile = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).to_vec();
+    assert_eq!(exile.len(), 1);
+    assert_eq!(s.game().state.object_counters[&exile[0]].get(CounterKind::Void), 1);
+    assert!(s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(1)).is_empty());
+}
