@@ -1,0 +1,20 @@
+{"action_counts":[3,2,2,2,4,4,4,4],"cap_hits":0,"decisions":8,"digest":14590825307272217729,"median_s":0.124828334,"samples_s":[0.140246041,0.075142333,0.071111667,0.080927875,0.146246042,0.104821459,0.124828334,0.126984375],"score_digest_blake3":"8184bdbb4f067dca2004d212c62897b75a498f0e393d5f7f48e3fdf00265243d","seed":244,"simulations":1600,"total_s":0.870308126,"worst_s":0.146246042}
+{"worst_overall_s":0.146,"total_overall_s":0.870}
+        0.91 real         0.88 user         0.01 sys
+            43040768  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                2226  page reclaims
+                 609  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 133  involuntary context switches
+          8888199034  instructions retired
+          2768403556  cycles elapsed
+            33113024  peak memory footprint

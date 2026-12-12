@@ -1,0 +1,58 @@
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.46
+   Compiling zerocopy v0.8.54
+   Compiling syn v2.0.119
+   Compiling zmij v1.0.23
+   Compiling libc v0.2.186
+   Compiling heck v0.5.0
+   Compiling cfg-if v1.0.4
+   Compiling find-msvc-tools v0.1.9
+   Compiling serde_core v1.0.228
+   Compiling shlex v2.0.1
+   Compiling cc v1.2.67
+   Compiling serde_derive v1.0.228
+   Compiling strum_macros v0.28.0
+   Compiling version_check v0.9.5
+   Compiling generic-array v0.14.7
+   Compiling serde v1.0.228
+   Compiling getrandom v0.2.17
+   Compiling managym-state-derive v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/state/derive)
+   Compiling serde_json v1.0.150
+   Compiling typenum v1.20.1
+   Compiling rand_core v0.6.4
+   Compiling ppv-lite86 v0.2.21
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling rand_chacha v0.3.1
+   Compiling libmimalloc-sys v0.1.49
+   Compiling ref-cast v1.0.25
+   Compiling rand v0.8.7
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling strum v0.28.0
+   Compiling blake3 v1.8.5
+   Compiling ref-cast-impl v1.0.25
+   Compiling serde_derive_internals v0.29.1
+   Compiling smallvec v1.16.4
+   Compiling tinyvec_macros v0.1.1
+   Compiling tinyvec v1.12.0
+   Compiling schemars_derive v1.2.1
+   Compiling managym-state v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/state)
+   Compiling digest v0.10.7
+   Compiling cpufeatures v0.2.17
+   Compiling constant_time_eq v0.4.2
+   Compiling arrayvec v0.7.8
+   Compiling dyn-clone v1.0.20
+   Compiling arrayref v0.3.9
+   Compiling schemars v1.2.1
+   Compiling sha2 v0.10.9
+   Compiling mimalloc v0.1.52
+   Compiling managym-cards v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/cards)
+   Compiling unicode-normalization v0.1.22
+   Compiling ecow v0.3.1
+   Compiling base64 v0.22.1
+   Compiling managym-engine v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/src)
+   Compiling managym-test-support v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/tests/support)
+   Compiling managym v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym)
+    Finished `release` profile [optimized] target(s) in 3m 47s

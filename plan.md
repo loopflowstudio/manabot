@@ -624,3 +624,42 @@ Review targets 1 (stale Aura attached_to LKI: identity.rs/resolution.rs filter d
 - Pass 74: Target 3 done (rex deathtouch + Fiery Emancipation split, csp tax + tapped non-attacker, sld Wolverine regen, lci Throne dies LKI, lea Lord of Atlantis "Islandwalk" observation; c13 witness already existed). 702.14d needs drops landwalk. Extension rebuilt; observability, rules oracle_rulings, conformance, experience protocol, fmt, Python (234), public_api all pass. Deferred to CI: nextest, vitest. Remaining: review/PR.
 
 Compress 682b5b740: Mechanized Production 12/12, printings 4/4, state_edit 26/26, pytest test_check_scryfall + test_card_coverage_audit + test_input_scales 79/79. Other handoff evidence recorded at 19fdb15c2 applies to this test-only cut.
+
+## Card-perf — MAR bonus sheet
+
+Local Mac (mini-heart, Apple arm64), sequential release builds with CARGO_BUILD_JOBS=2, same workspace-default Cargo selection, same rustc, default curated UR Lessons vs GW Allies. Engine head 682b5b740 and merge base 406dbbed5. Base sources came from git archive. Both uninstrumented examples ran under /usr/bin/time -l. Counters include startup. Use CI Engine Budget for paired Linux timing; there was no PR for the branch at measurement time.
+
+| Default benchmark | Base retired instructions | Head retired instructions | Difference | Behavior |
+|---|---:|---:|---:|---|
+| bench_steps | 31,643,230,245 | 32,157,583,190 | +1.625% | Both 119,452 steps, 512 games, zero caps, digest 143573614047661880 |
+| bench_search | 427,053,752,924 | 432,711,552,078 | +1.325% | Identical action counts, score BLAKE3s and trajectory digests on seeds 1/2/3, 6,400/6,912/6,464 simulations, zero caps |
+
+Search trajectory digests by seed: 315857608085864485, 4742163620004439216, 17561986124750677614. Raw JSON and time output in .lf/scratch/{base,head}-bench_{steps,search}.log.
+
+Scope engine-measure to this change: ordinary casts now call spell_keywords for Storm (including the stack, effect records and layer-board access) and walk on-player effects for grants. Block legality now iterates attacker statics looking for landwalk even on attackers without it. Separate their contributions and catalog-startup costs with matched-digest probes before attributing the total. Preserve printed, spent-mana, object and static keyword grants and separately triggered instances. No CR type collapse is proposed.
+
+The instrumented example initially failed E0063 at bench_states/vow.rs for its Kaya fixture. Restored its existing controller-only replacement with Actor::You. The same stale MultiplyTokens constructor is visible in cards/tests/cards/sos.rs (outside the benchmark recipe). Correct that test initializer in the implementation flow before all-target validation.
+
+### MAR stress-state measurements
+
+All default measurement layers completed for all 11 recipes (10 plan shapes). Times below are microseconds, median of three per operation, with setup and forks outside the timer. Massacre Girl sums those medians for each successive trigger resolution. Columns correspond to N = 4, 8, 16, except Vigor uses K = 1, 2, 4. Per-operation counters and digests are in .lf/scratch/full-*.jsonl.
+
+| Recipe | Operation | Small µs | Medium µs | Large µs |
+|---|---|---:|---:|---:|
+| mar-storm | retarget / step:choice | 30.4 | 33.3 | 41.3 |
+| mar-throne | resolution / step:resolve | 33.9 | 32.6 | 48.5 |
+| mar-vigor | resolution-trigger / step:resolve | 21.6 | 26.3 | 58.7 |
+| mar-massacre | resolution-wave- / step:resolve | 111.0 | 240.6 | 743.7 |
+| mar-effort | resolution / step:resolve | 40.1 | 64.5 | 125.0 |
+| mar-captain | priority / step:activate | 15.4 | 20.9 | 33.0 |
+| mar-void | resolution / step:resolve | 22.3 | 28.9 | 42.0 |
+| mar-synth | settled / characteristics | 3.3 | 5.5 | 10.6 |
+| mar-final-act | modes / step:choice | 11.0 | 11.0 | 13.0 |
+| mar-spree | modes / step:choice | 16.9 | 16.9 | 18.5 |
+| mar-show | opponent-hand / step:choice | 21.7 | 22.9 | 26.8 |
+
+The uninstrumented --layers controls also matched. bench_steps rose from 690,651,013 to 702,594,498 instructions with 1,612 steps and digest 1487679319053113147. bench_search rose from 8,888,199,034 to 8,958,308,130 instructions with digest 14590825307272217729.
+
+**Route: optimize.** Massacre Girl's 5/9/17 resolving triggers rebuilt 8/16/32 layer boards. Four times as many starting victims cost 6.7 times as much in those resolution steps. Successive -1/-1 applications necessarily affect 4+3+2+1, 8+…+1 and 16+…+1 surviving victims. Preserve the distinct triggers, priority windows and affected sets. This is a rules-driven component of the growth. Primal Vigor's token-entry source plans equal its required 2/4/16 tokens. Neither result justifies dropping outcomes.
+
+Captain America's priority search took 1.24/2.41/6.78 ms across the three sizes. A branch-specific source of avoidable work is activation_targets_available in targeting.rs: it materializes every legal Equipment just to test if any exists. The actual announcement then enumerates them again. Profile the existence check separately from publishing all choices; short-circuit the former while keeping all choices in the latter. Compare on this exact board, controlling for the existing Equipment mana/target work. The ordinary-game increases above independently warrant engine-measure. No unrelated global optimization or CR representation change is required by these measurements.
