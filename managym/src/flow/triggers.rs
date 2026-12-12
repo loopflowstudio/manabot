@@ -1438,8 +1438,14 @@ impl Game {
                 // A wholly optional once-per-turn ability stops triggering
                 // after its option is taken. Unlike "triggers only once,"
                 // matching the event does not itself spend the use.
+                // A target clause around the option (Carpet of Flowers) keeps the
+                // limit: no target is chosen for a trigger that cannot happen.
                 let once_on_use = matches!(program, Program::Effects(effects)
-                    if matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]));
+                    if match effects.as_slice() {
+                        [Effect::TargetClause { effects, .. }] =>
+                            matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]),
+                        effects => matches!(effects, [Effect::MayOnceEachTurn { .. }]),
+                    });
                 if (once || once_on_use) && self.once_each_turn_spent(key) {
                     continue;
                 }

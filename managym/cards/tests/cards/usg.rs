@@ -451,3 +451,73 @@ fn annul_copy_can_change_to_an_artifact_but_not_to_the_original() {
     assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, dual), Some(ZoneType::Graveyard));
 }
+
+fn pool_total(s: &crate::support::game::Scenario, player: usize) -> u16 {
+    s.game().state.players[player].mana_pool.mana().total()
+}
+
+/// Turn 3 of a game where player 0 has Carpet of Flowers and the opponent
+/// controls `islands` Islands, stopped at the beginning of player 0's first
+/// main phase.
+fn carpet_first_main(islands: usize) -> crate::support::game::Scenario {
+    use crate::support::game::five_color_unfunded_setup;
+    let mut s = five_color_unfunded_setup(&["Carpet of Flowers"]);
+    s.force_permanent_on_battlefield(0, "Carpet of Flowers");
+    for _ in 0..islands {
+        s.force_permanent_on_battlefield(1, "Island");
+    }
+    s.advance_to_active_step(1, StepKind::Draw);
+    s.advance_to_active_step(0, StepKind::Main);
+    s
+}
+
+fn resolve_carpet_trigger(s: &mut crate::support::game::Scenario, accept: bool) {
+    use crate::support::play::{choose, target_opponent};
+    target_opponent(s);
+    s.pass_priority();
+    s.pass_priority();
+    if accept {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        choose(s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    } else {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+}
+
+#[test]
+fn carpet_of_flowers_adds_x_mana_once_and_skips_the_second_main_phase() {
+    let mut s = carpet_first_main(2);
+    resolve_carpet_trigger(&mut s, true);
+    assert_eq!(pool_total(&s, 0), 2);
+    // Mana was added with this ability this turn: it does not trigger again.
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn carpet_of_flowers_declined_first_main_triggers_again_in_the_second() {
+    let mut s = carpet_first_main(3);
+    resolve_carpet_trigger(&mut s, false);
+    assert_eq!(pool_total(&s, 0), 0);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    resolve_carpet_trigger(&mut s, true);
+    assert_eq!(pool_total(&s, 0), 3);
+}
+
+#[test]
+fn carpet_of_flowers_adding_no_mana_does_not_use_it_up() {
+    use crate::support::play::target_opponent;
+    // No Islands: the intervening "if" is the only gate, and nothing triggers
+    // until an Island arrives before the second main phase.
+    let mut s = carpet_first_main(0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.force_permanent_on_battlefield(1, "Island");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    target_opponent(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+}
