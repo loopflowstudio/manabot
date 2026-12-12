@@ -356,3 +356,6 @@ Every WotC ruling from Scryfall bulk rulings is accounted for below (exact hashe
    - **Cards:** Stella Lee + untap engine (e.g. Cerulean Wisps / Minamo) + instant/sorcery spells on stack.
    - **Step:** Priority + `Effect::CopySpell` + target reselection (`ChangeTarget`).
    - **Growth axis:** Stack copy chain depth (`S`) and legal target retargeting choices.
+
+## Pass log
+- Pass 1 (Slice 1 partial): added `Modification::CantCastOrActivate`/`HandRevealed` through effect.rs, observation names (100), record_vocabulary, ability_description, mana payment lock, play.rs lock, reveals_opponent_hand, board_features, python text labels; authored `arb.sen_triplets` (validates, `cargo check -p managym-cards --tests` ok). REMAINING in slice 1: opponent-hand guards (`card.owner == player` for CastOnlyFromHand/outside_hand/cast_outside_hand), action label, directed tests in tests/cards/arb.rs + statics rule test array, refresh_card_fixture.py, rulings/printings. Then Slices 2-6.
