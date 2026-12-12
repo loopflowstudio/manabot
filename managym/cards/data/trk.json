@@ -1045,10 +1045,7 @@
             "effect": "ForPlayer",
             "player": "TargetController",
             "effects": [
-              {
-                "effect": "May",
-                "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
-              }
+              {"effect": "May", "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]}
             ]
           },
           {
