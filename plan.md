@@ -555,3 +555,4 @@ Dauthi rulings reclass (e) done: 6379153006f0/c5b4f2c62227 now `tested` (mh2.rs 
 - Pass 33: Ephemerate cast-from-exile test (mh1.rs, green, committed). Remaining (f): Dauthi 13089/test_FromStack (mh2.rs), Concerted Effort cleanup (rav.rs); then spell_keywords play.rs:3743/decision.rs:2692, slices 4-8.
 - Pass 34: Dauthi #13089 (in hand) and test_FromStack (opponent's resolving spell exiled w/ void counter) witnesses added (mh2.rs, green). Remaining (f): Concerted Effort cleanup (rav.rs); then spell_keywords play.rs:3743/decision.rs:2692, slices 4-8. Handoff checks still deferred.
 - Pass 35: Concerted Effort shared fear + cleanup-expiry witness (rav.rs, green). Remaining (f): spell_keywords play.rs:3743/decision.rs:2692, slices 4-8. Handoff checks deferred.
+- Pass 36: rebound reads spell_keywords (effective); no card grants rebound so no new witness; storm left (grants counted separately). Remaining: slices 4-8.
