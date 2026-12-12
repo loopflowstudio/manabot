@@ -623,3 +623,51 @@ fn jodah_casts_a_lesser_legendary_card_free_and_pumps_legends() {
     // Jodah, Venser and Tymna: three legends, so 5/5 becomes 8/8.
     assert_eq!(s.game().characteristics(jodah).power, 8);
 }
+
+/// Jodah's exile-until finds a legendary card of lesser mana value; declining
+/// the free cast leaves that card in exile (ruling 2022-09-09).
+#[test]
+fn jodah_declined_cast_leaves_the_legendary_card_in_exile() {
+    use crate::support::game::{force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{now, offered_cards, zone_of};
+    use crate::support::play::{cast_card, choose};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Jodah, the Unifier", "Venser, Shaper Savant", "Tymna the Weaver"]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    let pinned = pin_top(&mut s, &["Tymna the Weaver"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, venser);
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(offered_cards(&s), vec![now(&s, pinned[0])]);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Exile));
+}
+
+/// With no legendary nonland card of lesser mana value, the whole library is
+/// exiled and then returns as the library (ruling 2022-09-09).
+#[test]
+fn jodah_with_no_legendary_card_exiles_then_restores_the_library() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast_card, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Jodah, the Unifier", "Venser, Shaper Savant", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    let library = s.zone_size(0, ZoneType::Library);
+    assert!(library > 0);
+    cast_card(&mut s, venser);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0, "exiled cards returned");
+    assert_eq!(s.zone_size(0, ZoneType::Library), library);
+}
