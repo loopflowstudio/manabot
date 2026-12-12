@@ -75,7 +75,7 @@ def test_the_opponents_milled_cards_are_named_on_one_graveyard_line(
     assert mill["kind"]["player"] == opponent["player_index"]
     graveyard = {card["id"]: card["name"] for card in opponent["graveyard"]}
     objects = mill["kind"]["objects"]
-    assert len(objects) == len({obj["entity"] for obj in objects}) == 2
+    assert len(objects) == len({obj["entity"] for obj in objects}) == 3
     printing_keys = {"Swamp": "lea.swamp", "Undead Butler": "vow.undead_butler"}
     labels = mill["labels"]
     for obj in objects:
