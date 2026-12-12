@@ -548,7 +548,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     };
     witnesses!(out, StaticScope;
         Matching { whose, predicate: predicate(), another: true },
-        This, Attached, AttachedToThis(predicate()), SpellsYouControl(creature()),
+        This, Attached, AttachedToThis(predicate()), SpellsYouControl(creature()), AllObjects,
         AttackingYou(creature()), AttackingOpponent(creature()), AttackingEnchantedPlayer,
     );
     witnesses!(out, EntryScope;
@@ -811,6 +811,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetColors(Default::default()),
         AddColors(Default::default()),
         SetChosenColor,
+        AddChosenColor,
         AddChosenCreatureType,
         GrantEmbalm,
         TriggersAdditionalTime,

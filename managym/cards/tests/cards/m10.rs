@@ -272,3 +272,31 @@ fn divination_draws_two_cards() {
 fn runeclaw_bear_is_a_vanilla_two_two() {
     crate::printed_creature_combat("Runeclaw Bear", 2, 2, &[]);
 }
+
+/// Goblin Chieftain has haste itself and gives other Goblin creatures its
+/// controller controls +1/+1 and haste, later entrants included; it never
+/// helps the opponent's Goblins or non-Goblins.
+#[test]
+fn goblin_chieftain_pumps_and_hastes_only_your_other_goblins() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Goblin Chieftain", "Gray Ogre"]);
+    let chief = s.force_permanent_on_battlefield(0, "Goblin Chieftain");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mine = s
+        .game_mut()
+        .create_token("token.goblin_1_1_r", PlayerId(0))
+        .unwrap();
+    let theirs = s
+        .game_mut()
+        .create_token("token.goblin_1_1_r", PlayerId(1))
+        .unwrap();
+    let chars = |s: &crate::support::game::Scenario, id| s.game().characteristics(id);
+    assert_eq!(chars(&s, chief).pt(), (2, 2));
+    assert!(chars(&s, chief).keywords.has(Keyword::Haste));
+    assert_eq!(chars(&s, mine).pt(), (2, 2));
+    assert!(chars(&s, mine).keywords.has(Keyword::Haste));
+    assert_eq!(chars(&s, theirs).pt(), (1, 1));
+    assert!(!chars(&s, theirs).keywords.has(Keyword::Haste));
+    assert_eq!(chars(&s, ogre).pt(), (2, 2));
+    assert!(!chars(&s, ogre).keywords.has(Keyword::Haste));
+}

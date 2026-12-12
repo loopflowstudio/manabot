@@ -189,6 +189,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         TriggerCondition::AnyOf(_)
         | TriggerCondition::Sacrificed { .. }
         | TriggerCondition::Exploits { .. }
+        | TriggerCondition::Championed { .. }
         | TriggerCondition::Trains { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::ChosenPlayerLoses

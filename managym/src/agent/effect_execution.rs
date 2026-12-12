@@ -1630,9 +1630,16 @@ impl<'a> Projection<'a> {
                         self.field("bind moved attacking player", player);
                     }
                 }
-                if let Some((linked_source, returns)) = linked {
+                if let Some((linked_source, linked_exile)) = linked {
                     self.object("linked source", linked_source.creator);
-                    self.field("linked return", returns);
+                    self.field(
+                        "linked return",
+                        &(*linked_exile == crate::state::ability::LinkedExile::UntilSourceLeaves),
+                    );
+                    self.field(
+                        "linked champion",
+                        &(*linked_exile == crate::state::ability::LinkedExile::Champion),
+                    );
                 }
             }
             EventBinding::ExileLinked {

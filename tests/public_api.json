@@ -1468,6 +1468,9 @@
           "chosen_creature_type": {
             "kind": "attribute"
           },
+          "colors": {
+            "kind": "attribute"
+          },
           "counters": {
             "kind": "attribute"
           },
@@ -4093,6 +4096,9 @@
           },
           "chosen_mode": {
             "kind": "attribute"
+          },
+          "colors": {
+            "kind": "property"
           },
           "combat_damage_to_players": {
             "kind": "attribute"

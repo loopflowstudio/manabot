@@ -133,6 +133,44 @@
     "text_box": "Whenever another creature you control dies, draw a card if it was attacking. Otherwise, Garna deals 1 damage to each opponent."
   },
   {
+    "key": "dmu.leaf_crowned_visionary",
+    "scryfall_id": "aa7bd814-9f88-4e01-932d-07ac1abc060e",
+    "name": "Leaf-Crowned Visionary",
+    "mana_cost": "{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"subtype": "Elf"}},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{G}"},
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Elf"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Elves you control get +1/+1.\nWhenever you cast an Elf spell, you may pay {G}. If you do, draw a card."
+  },
+  {
     "key": "dmu.magnigoth_sentry",
     "scryfall_id": "d939d4bc-b7e8-4ee8-b904-68f0bff0fde1",
     "name": "Magnigoth Sentry",

@@ -375,3 +375,96 @@ fn waves_of_aggression_cast_in_combat_only_untaps_attackers() {
         "no phases are added outside a main phase"
     );
 }
+
+/// Slippery Bogle is a `{G/U}` 1/1 Beast with hexproof, castable with either
+/// hybrid color.
+#[test]
+fn slippery_bogle_has_hexproof_and_hybrid_cost() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Slippery Bogle"]);
+    let bogle = s.force_permanent_on_battlefield(0, "Slippery Bogle");
+    let c = s.game().characteristics(bogle);
+    assert_eq!(c.pt(), (1, 1));
+    assert!(c.keywords.has(Keyword::Hexproof));
+}
+
+/// Helix Pinnacle has shroud, and wins the game at its controller's upkeep
+/// only while it holds 100 or more tower counters (checked on trigger and on
+/// resolution, CR 603.4).
+#[test]
+fn helix_pinnacle_wins_at_upkeep_with_a_hundred_tower_counters() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::keywords,
+        play::resolve_top,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind},
+    };
+
+    let setup = |count| {
+        let mut s = five_color_setup(&["Helix Pinnacle"]);
+        let pinnacle = s.force_permanent_on_battlefield(0, "Helix Pinnacle");
+        assert!(keywords(&s, pinnacle).has(Keyword::Shroud));
+        set_counters(&mut s, pinnacle, CounterKind::Tower, count);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s
+    };
+    assert!(setup(99).game().state.stack_objects.is_empty());
+    let mut s = setup(100);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    s.assert_winner(0);
+}
+
+/// The win checks the tower counters again as the trigger resolves (CR 603.4),
+/// and uses last-known information when Helix Pinnacle has left (CR 608.2h).
+#[test]
+fn helix_pinnacle_rechecks_counters_on_resolution_and_uses_last_known_counters() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::card_of,
+        play::resolve_top,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    let setup = || {
+        let mut s = five_color_setup(&["Helix Pinnacle"]);
+        let pinnacle = s.force_permanent_on_battlefield(0, "Helix Pinnacle");
+        set_counters(&mut s, pinnacle, CounterKind::Tower, 100);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        (s, pinnacle)
+    };
+
+    let (mut s, pinnacle) = setup();
+    set_counters(&mut s, pinnacle, CounterKind::Tower, 99);
+    resolve_top(&mut s);
+    assert!(!s.game().is_game_over(), "99 counters at resolution");
+
+    let (mut s, pinnacle) = setup();
+    let object = card_of(&s, pinnacle);
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    s.assert_winner(0);
+}
+
+/// Regal Force draws a card for each green creature its controller controls,
+/// itself included and enemy green creatures excluded.
+#[test]
+fn regal_force_draws_for_each_green_creature_you_control() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Regal Force", "Slippery Bogle", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Slippery Bogle");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Slippery Bogle");
+    let before = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Regal Force");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2);
+}

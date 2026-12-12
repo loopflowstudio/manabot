@@ -1207,6 +1207,16 @@
             "null"
           ]
         },
+        "colors": {
+          "description": "Effective colors when a global effect adds one (CR 613.1e).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "counters": {
           "description": "Counters on the card off the battlefield (\"with a stash counter on it\").",
           "type": "object",
@@ -4068,6 +4078,16 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "colors": {
+          "description": "Effective colors when a global effect adds one (CR 613.1e).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
         },
         "combat_damage_to_players": {
           "type": "array",

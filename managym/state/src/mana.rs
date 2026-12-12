@@ -252,9 +252,15 @@ impl SpendPredicate {
 
     pub fn matches(&self, context: &SpendingContext) -> bool {
         match (self, context) {
-            (Self::Spell(predicate), SpendingContext::Cast { spell, x, .. }) => {
-                spell.matches(predicate, *x)
-            }
+            (
+                Self::Spell(predicate),
+                SpendingContext::Cast {
+                    spell,
+                    x,
+                    added_colors,
+                    ..
+                },
+            ) => spell.matches(predicate, *x, *added_colors),
             (
                 Self::Activated {
                     source,
@@ -616,7 +622,13 @@ pub enum SpendEffect {
 impl SpendEffect {
     /// Whether spending this mana in `context` has its effect.
     pub fn applies(&self, context: &SpendingContext) -> bool {
-        let SpendingContext::Cast { spell, x, .. } = context else {
+        let SpendingContext::Cast {
+            spell,
+            x,
+            added_colors,
+            ..
+        } = context
+        else {
             return false;
         };
         match self {
@@ -626,7 +638,7 @@ impl SpendEffect {
             Self::SpellGainsKeyword {
                 spell: predicate, ..
             }
-            | Self::CopySpell { spell: predicate } => spell.matches(predicate, *x),
+            | Self::CopySpell { spell: predicate } => spell.matches(predicate, *x, *added_colors),
         }
     }
 }
@@ -893,7 +905,7 @@ impl Eq for SpellSnapshot {}
 impl SpellSnapshot {
     /// Match the spell on the stack, where its announced X counts toward its
     /// mana value (CR 202.3e).
-    fn matches(&self, predicate: &CardPredicate, x: u8) -> bool {
+    fn matches(&self, predicate: &CardPredicate, x: u8, added_colors: u8) -> bool {
         let spell = &*self.0;
         predicate.matches_printing_with_source(
             spell,
@@ -906,6 +918,7 @@ impl SpellSnapshot {
             None,
             false,
             None,
+            added_colors,
         )
     }
 }
@@ -946,6 +959,10 @@ pub enum SpendingContext {
         /// The announced value of X. The cost's own symbols already show it.
         #[serde(skip)]
         x: u8,
+        /// Colors a global color addition gives every spell (Painter's
+        /// Servant, CR 613.1e).
+        #[serde(skip)]
+        added_colors: u8,
     },
     Activate {
         zone: ZoneType,
@@ -970,6 +987,7 @@ impl SpendingContext {
             })),
             from: Some(ZoneType::Hand),
             x: 0,
+            added_colors: 0,
         }
     }
 

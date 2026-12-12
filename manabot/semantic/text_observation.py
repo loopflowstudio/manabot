@@ -1300,6 +1300,8 @@ class _Renderer:
                 optional += "; " + self._cast_permission(permission, int(card.zone))
             if card.chosen_creature_type:
                 optional += f"; chosen {card.chosen_creature_type}"
+            if card.colors:
+                optional += f"; colors {', '.join(card.colors)}"
             mana_cost = characteristics.mana_cost
             cost = self._occurrence_cost(mana_cost, card.registry_key)
             lines.append(
@@ -1804,6 +1806,8 @@ class _Renderer:
                 details.append(exiled if beamed else f"cast with flashback ({exiled})")
             if item.chosen_creature_type:
                 details.append(f"chosen {item.chosen_creature_type}")
+            if item.colors:
+                details.append(f"colors {', '.join(item.colors)}")
             if targets:
                 details.append("targets " + ", ".join(targets))
             spell = ""

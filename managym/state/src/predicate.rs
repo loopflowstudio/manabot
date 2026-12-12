@@ -2,6 +2,8 @@
 // Reusable structural predicates over cards, shared by trigger subjects,
 // blocking restrictions, and zone counting (no scattered string compares).
 
+use std::cell::OnceCell;
+
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
 use super::game_object::{ObjectId, ObjectKind, PlayerId};
 use super::mana::{Color, ManaCost};
@@ -741,6 +743,16 @@ impl CardPredicate {
             || self.any_child(Self::reads_graveyard_arrival)
     }
 
+    /// Whether matching reads the object's colors, the only reading a global
+    /// color addition (CR 613.1e) changes.
+    #[inline]
+    pub fn reads_colors(&self) -> bool {
+        !self.colors_any.is_empty()
+            || self.min_colors.is_some()
+            || matches!(self.source_relation, Some(SourceRelation::ChosenColor))
+            || self.any_child(Self::reads_colors)
+    }
+
     #[inline]
     pub fn reads_warped(&self) -> bool {
         self.warped || self.any_child(Self::reads_warped)
@@ -831,6 +843,7 @@ impl CardPredicate {
         spell: &PrintedCharacteristics,
         kind: ObjectKind,
         source: Option<&PredicateSource<'_>>,
+        added_colors: u8,
     ) -> bool {
         self.matches_printing_with_source(
             spell,
@@ -840,6 +853,7 @@ impl CardPredicate {
             None,
             false,
             source,
+            added_colors,
         )
     }
 
@@ -855,9 +869,14 @@ impl CardPredicate {
         arrival: Option<GraveyardArrival>,
         warped: bool,
         source: Option<&PredicateSource<'_>>,
+        added_colors: u8,
     ) -> bool {
         let has_type = |ty| object.types.types.contains(&ty);
-        let has_color = |color: Color| object.color_bits() & color.bit() != 0;
+        // Colors a global color addition gives this object on top of its own
+        // (CR 613.1e; Painter's Servant).
+        let colors = OnceCell::new();
+        let color_bits = || *colors.get_or_init(|| object.color_bits() | added_colors);
+        let has_color = |color: Color| color_bits() & color.bit() != 0;
         self.matches(source, |p| {
             p.with_counter.is_none()
                 && p.counters != CounterPresence::Present
@@ -893,7 +912,7 @@ impl CardPredicate {
                 && p.matches_subtypes(|s| object.has_subtype(s))
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
                 && p.min_colors
-                    .is_none_or(|min| object.color_bits().count_ones() >= u32::from(min))
+                    .is_none_or(|min| color_bits().count_ones() >= u32::from(min))
                 && p.matches_mana_symbols(|| object.mana_cost.as_ref())
                 && p.supertype
                     .as_ref()
@@ -933,7 +952,36 @@ mod tests {
             },
             ..Default::default()
         };
-        predicate.matches_printed_spell(&creature, kind, None)
+        predicate.matches_printed_spell(&creature, kind, None, 0)
+    }
+
+    #[test]
+    fn printed_spell_predicates_share_printed_and_added_colors() {
+        let printing = PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{U}")),
+            ..Default::default()
+        };
+        let source = PredicateSource {
+            name: "Painter's Servant",
+            chosen: Some(&ValueChoice::Color(Color::Red)),
+            exiled_name: None,
+            exiled_card_types: None,
+            legendary_name_you_control: None,
+            power: None,
+            controller: None,
+            object: None,
+        };
+        let predicate = CardPredicate {
+            colors_any: vec![Color::Red],
+            min_colors: Some(2),
+            ..CardPredicate::default().with_source(SourceRelation::ChosenColor)
+        };
+        let matches = |added| {
+            predicate.matches_printed_spell(&printing, ObjectKind::Card, Some(&source), added)
+        };
+        assert!(matches(Color::Red.bit()));
+        assert!(!matches(Color::Blue.bit()));
+        assert!(!matches(Color::Green.bit()));
     }
 
     #[test]
@@ -962,7 +1010,7 @@ mod tests {
                 .map_or(0, |cost| cost.symbols_of(&[Color::Blue].into()));
             assert_eq!(blue_symbols > 0, expected, "{mana_cost:?}");
             assert_eq!(
-                predicate.matches_printed_spell(&printing, ObjectKind::Card, None),
+                predicate.matches_printed_spell(&printing, ObjectKind::Card, None, 0),
                 expected,
                 "{mana_cost:?}"
             );
@@ -1005,7 +1053,7 @@ mod tests {
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
-            p.matches_printed_spell(&printing, ObjectKind::Card, source.as_ref())
+            p.matches_printed_spell(&printing, ObjectKind::Card, source.as_ref(), 0)
         };
         assert!(!matches(CardPredicate::namesake()));
         let chosen = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
@@ -1038,6 +1086,7 @@ mod tests {
                 arrival,
                 false,
                 None,
+                0,
             )
         };
         assert!(!matches(None));
@@ -1107,7 +1156,7 @@ mod tests {
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
-            .matches_printed_spell(&land, ObjectKind::Card, Some(&source));
+            .matches_printed_spell(&land, ObjectKind::Card, Some(&source), 0);
     }
 
     #[test]

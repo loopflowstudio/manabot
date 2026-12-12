@@ -277,3 +277,103 @@ fn mutavault_becomes_a_2_2_with_every_creature_type() {
 fn mutavault_summoning_sickness_binds_once_it_is_a_creature() {
     crate::support::play::manland_summoning_sickness("Mutavault", 0, "1");
 }
+
+/// Kinsbaile Cavalier gives double strike to every Knight creature its
+/// controller controls, itself included, and to nothing else.
+#[test]
+fn kinsbaile_cavalier_gives_your_knights_double_strike() {
+    use crate::support::game::five_color_setup;
+    use managym::state::{card::Keyword, game_object::PlayerId};
+    let mut s = five_color_setup(&["Kinsbaile Cavalier", "Gray Ogre"]);
+    let cavalier = s.force_permanent_on_battlefield(0, "Kinsbaile Cavalier");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let knight = s
+        .game_mut()
+        .create_token("token.knight_2_2_w", PlayerId(0))
+        .unwrap();
+    let enemy = s
+        .game_mut()
+        .create_token("token.knight_2_2_w", PlayerId(1))
+        .unwrap();
+    let ds = |s: &crate::support::game::Scenario, id| {
+        s.game()
+            .characteristics(id)
+            .keywords
+            .has(Keyword::DoubleStrike)
+    };
+    assert!(ds(&s, cavalier));
+    assert!(ds(&s, knight));
+    assert!(!ds(&s, ogre));
+    assert!(!ds(&s, enemy));
+}
+
+/// Bitterblossom is a Kindred Enchantment Faerie that costs 1 life and makes
+/// a 1/1 flying Faerie Rogue at each of its controller's upkeeps.
+#[test]
+fn bitterblossom_costs_life_and_makes_a_faerie_rogue_each_upkeep() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Bitterblossom"]);
+    s.force_permanent_on_battlefield(0, "Bitterblossom");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 19);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Faerie Rogue Token")
+            .len(),
+        1
+    );
+}
+
+/// Bitterblossom's life loss is mandatory and not a cost: at 1 life the
+/// controller still makes the token, then loses the game as a state-based
+/// action (CR 603.4, 704.5a).
+#[test]
+fn bitterblossom_loses_the_last_life_and_still_makes_its_token() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Bitterblossom"]);
+    s.force_permanent_on_battlefield(0, "Bitterblossom");
+    s.game_mut().state.players[0].life = 1;
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Faerie Rogue Token")
+            .len(),
+        1
+    );
+}
+
+/// Idyllic Tutor finds only an enchantment, reveals it to hand, and shuffles.
+#[test]
+fn idyllic_tutor_fetches_an_enchantment() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, offered_cards, zone_of},
+        play::{cast, pass_until, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Idyllic Tutor", "Bitterblossom", "Gray Ogre"]);
+    cast(&mut s, "Idyllic Tutor");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let target = library_card(&s, 0, "Bitterblossom");
+    assert!(offered_cards(&s).contains(&target));
+    assert!(!offered_cards(&s).contains(&library_card(&s, 0, "Gray Ogre")));
+    select_card(&mut s, target);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Hand));
+}
