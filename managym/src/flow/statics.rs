@@ -2673,11 +2673,7 @@ impl Game {
         granted_flash: bool,
     ) -> bool {
         let spell = cast.spell(&self.state[object]);
-        // "Can't" beats "can" (CR 101.2): sorcery-only casters get no flash.
-        if !spell.types.is_land() && self.casts_only_as_sorcery(player) {
-            return false;
-        }
-        cast.flash_surcharge
+        let instant = cast.flash_surcharge
             || granted_flash
             || self.cast_sneaks(object, cast)
             || spell.is_instant_speed()
@@ -2705,7 +2701,9 @@ impl Game {
                     object,
                     crate::flow::functioning_abilities::FunctionZones::Casting,
                 ) && self.check_static_condition(condition, player)
-            })
+            });
+        // "Can't" beats "can" (CR 101.2): sorcery-only casters get no flash.
+        instant && (spell.types.is_land() || !self.casts_only_as_sorcery(player))
     }
 
     /// Answer a game-state condition for `controller` ("you") alone.

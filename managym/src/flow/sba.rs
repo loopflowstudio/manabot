@@ -442,17 +442,23 @@ impl Game {
         let Some(combat) = self.state.combat.as_ref() else {
             return;
         };
-        let mut members: Vec<PermanentId> = combat.attackers().collect();
-        members.extend(combat.attacker_to_blockers.values().flatten().copied());
-        members.extend(combat.orphaned_blockers.iter().copied());
-        if members.is_empty() {
+        let has_members = combat.attackers().next().is_some()
+            || combat.attacker_to_blockers.values().any(|b| !b.is_empty())
+            || !combat.orphaned_blockers.is_empty();
+        if !has_members {
             return;
         }
-        let board = self.layer_board();
-        let departed: Vec<PermanentId> = members
-            .into_iter()
-            .filter(|&id| board.get(id).is_some_and(|view| !view.is_creature()))
-            .collect();
+        let departed: Vec<PermanentId> = self.with_layer_board(|board| {
+            let Some(combat) = self.state.combat.as_ref() else {
+                return Vec::new();
+            };
+            combat
+                .attackers()
+                .chain(combat.attacker_to_blockers.values().flatten().copied())
+                .chain(combat.orphaned_blockers.iter().copied())
+                .filter(|&id| board.get(id).is_some_and(|view| !view.is_creature()))
+                .collect()
+        });
         for id in departed {
             self.remove_permanent_from_combat(id);
         }
