@@ -190,7 +190,8 @@ fn fury_of_the_horde_outside_a_main_phase_only_untaps_attackers() {
     let mut s = combat_priority_setup(&["Fury of the Horde", "Gray Ogre", "High Fae Trickster"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
-    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    let bystander = s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    s.game_mut().state.permanents[bystander].as_mut().unwrap().tapped = true;
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, ogre);
     assert!(tapped(&s, ogre));
@@ -199,5 +200,31 @@ fn fury_of_the_horde_outside_a_main_phase_only_untaps_attackers() {
     cast_card(&mut s, fury);
     settle(&mut s);
     assert!(!tapped(&s, ogre));
+    assert!(tapped(&s, bystander), "only creatures that attacked untap");
     assert!(s.game().state.turn.additional_combats.is_empty());
+}
+
+/// CR 118.9d: an alternative cost does not remove cost increases, so Thalia's
+/// {1} tax is still paid when pitching two red cards.
+#[test]
+fn fury_of_the_horde_still_pays_a_cost_increase_when_pitching() {
+    use crate::support::game::{clear_hand, five_color_unfunded_setup, move_to_hand};
+    use crate::support::play::castable;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Fury of the Horde",
+        "Gray Ogre",
+        "Hill Giant",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    clear_hand(&mut s, 0);
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    move_to_hand(&mut s, "Gray Ogre");
+    move_to_hand(&mut s, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, fury), "the one-mana tax is unpaid");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, fury));
 }
