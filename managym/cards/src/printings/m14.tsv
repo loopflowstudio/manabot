@@ -2,3 +2,4 @@ m14.banisher_priest	9f560b83-32d4-4bb4-a956-8f5db18599db	c20 ddo f14 gn3 j25 moc
 m14.mindsparker	54866c25-b332-46c8-a2c5-1a71b702ddc0	fdn	m14
 m14.primeval_bounty	f633c16d-d943-421c-ad18-af35db9ec9fc	blc clb fdn j25 jmp plst	jmp m14
 m14.rise_of_the_dark_realms	e5223a09-f732-4747-8914-e6546ab0ef4c	fdn fic jmp mkc pfdn sld	jmp m14
+m14.archangel_of_thune	4f2d4538-dc1d-4c09-964b-b0d7c240fb7d	2xm ima mar pio sld	2xm ima m14
