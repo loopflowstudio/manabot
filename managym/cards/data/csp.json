@@ -80,7 +80,12 @@
     "alternative_costs": [
       {
         "Pay": {
-          "cost": {"All": [{"cost": "ExileFromHand", "colors_any": ["Red"]}, {"cost": "ExileFromHand", "colors_any": ["Red"]}]}
+          "cost": {
+            "All": [
+              {"cost": "ExileFromHand", "colors_any": ["Red"]},
+              {"cost": "ExileFromHand", "colors_any": ["Red"]}
+            ]
+          }
         }
       }
     ],

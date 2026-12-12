@@ -74,6 +74,47 @@
     "text_box": "Permanents you control gain hexproof and indestructible until end of turn."
   },
   {
+    "key": "aer.mechanized_production",
+    "scryfall_id": "235dd8f1-215a-4b0a-9e94-0d0d5a3c730b",
+    "name": "Mechanized Production",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Artifact"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "CreateTokenCopy", "of": "Attached"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "MostPermanentsSharingName", "card_type": "Artifact"},
+            "op": "Ge",
+            "right": 8
+          },
+          "program": ["WinGame"]
+        }
+      }
+    ],
+    "text_box": "Enchant artifact you control\nAt the beginning of your upkeep, create a token that's a copy of enchanted artifact.\nAt the beginning of your upkeep, if you control eight or more artifacts with the same name, you win the game."
+  },
+  {
     "key": "aer.metallic_mimic",
     "scryfall_id": "1aa4eba9-9e91-4beb-9296-a18baa73a318",
     "name": "Metallic Mimic",
@@ -122,41 +163,5 @@
       }
     ],
     "text_box": "Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card."
-  },
-  {
-    "key": "aer.mechanized_production",
-    "scryfall_id": "235dd8f1-215a-4b0a-9e94-0d0d5a3c730b",
-    "name": "Mechanized Production",
-    "mana_cost": "{2}{U}{U}",
-    "types": ["Enchantment"],
-    "subtypes": ["Aura"],
-    "spell_effects": [
-      {
-        "effect": "Attach",
-        "attachment": "This",
-        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact", "whose": {"controlled_by": "You"}}
-      }
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-          "program": [{"effect": "CreateTokenCopy", "of": "Attached"}]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-          "intervening_if": {
-            "if": "Compare",
-            "left": {"value": "MostPermanentsSharingName", "card_type": "Artifact"},
-            "op": "Ge",
-            "right": 8
-          },
-          "program": ["WinGame"]
-        }
-      }
-    ],
-    "text_box": "Enchant artifact you control\nAt the beginning of your upkeep, create a token that's a copy of enchanted artifact.\nAt the beginning of your upkeep, if you control eight or more artifacts with the same name, you win the game."
   }
 ]

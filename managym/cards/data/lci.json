@@ -122,7 +122,7 @@
     "scryfall_id": "32fd8b7c-baf3-4d3d-be6f-044a917b11a0",
     "name": "Roaming Throne",
     "mana_cost": "{4}",
-    "types": ["Artifact", "Creature"],
+    "types": ["Creature", "Artifact"],
     "subtypes": ["Golem"],
     "power": 4,
     "toughness": 4,

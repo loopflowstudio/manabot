@@ -271,7 +271,9 @@
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End"},
           "intervening_if": "SourceDamagedCreatureThisTurn",
-          "program": [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}]
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
         }
       }
     ],

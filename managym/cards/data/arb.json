@@ -12,8 +12,8 @@
           "select": "Each",
           "clause": {
             "zones": ["Battlefield"],
-            "card_type": "Creature",
-            "any_of": [{"blocking": true}, {"blocked": true}]
+            "any_of": [{"blocking": true}, {"blocked": true}],
+            "card_type": "Creature"
           }
         }
       }

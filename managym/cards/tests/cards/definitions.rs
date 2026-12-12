@@ -1124,6 +1124,7 @@ impl TargetAudit {
                 | Effect::PhaseOut { .. }
                 | Effect::Untap { .. }
                 | Effect::RemoveAllCounters { .. }
+                | Effect::RemoveAllPlayerCounters { .. }
                 | Effect::CumulativeUpkeep { .. }
                 | Effect::ExchangeLifeTotals { .. }
                 | Effect::SetLifeTotal { .. }

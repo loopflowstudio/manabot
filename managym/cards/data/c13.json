@@ -40,11 +40,9 @@
       {
         "replace": "ModifyCounters",
         "controlled_by": "AnyPlayer",
-        "effects_only": false,
         "kind": "plus_one_plus_one",
         "predicate": {"card_type": "Creature"},
-        "multiplier": 2,
-        "additional": 0
+        "multiplier": 2
       }
     ],
     "text_box": "If one or more tokens would be created, twice that many of those tokens are created instead.\nIf one or more +1/+1 counters would be put on a creature, twice that many +1/+1 counters are put on that creature instead."
