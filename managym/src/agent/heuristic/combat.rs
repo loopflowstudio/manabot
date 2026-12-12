@@ -113,6 +113,12 @@ impl<'a> Fighter<'a> {
             && (!attacker.body.keywords.has(Keyword::Flying)
                 || self.body.keywords.has(Keyword::Flying)
                 || self.body.keywords.has(Keyword::Reach))
+            // CR 702.28b: shadow creatures block and are blocked only by shadow.
+            && attacker.body.keywords.has(Keyword::Shadow) == self.body.keywords.has(Keyword::Shadow)
+            // CR 702.36b: fear is blocked only by artifact and/or black creatures.
+            && (!attacker.body.keywords.has(Keyword::Fear)
+                || self.body.card_types.is_artifact
+                || self.colors & Color::Black.bit() != 0)
     }
 
     fn strikes(self, first: bool) -> bool {
@@ -810,6 +816,30 @@ mod tests {
         let fights = best_blocks(&attacks, &blockers, &defense, &mut 0, |_, _| true);
         assert_eq!(fights[11].blockers[0].body.id, 13);
         assert_eq!(exchange(&fights, &defense).player_damage, 11);
+    }
+
+    #[test]
+    fn heuristic_shadow_and_fear_limit_who_can_block() {
+        let mut shadow = creature(1, 10, 2, 2);
+        shadow.characteristics.keywords.0.insert(Keyword::Shadow);
+        let mut plain = creature(2, 20, 2, 2);
+        plain.colors = Some(vec!["red".into()]);
+        assert!(!Fighter::new(&plain).can_block(Fighter::new(&shadow)));
+        let mut shadow_blocker = creature(3, 20, 2, 2);
+        shadow_blocker.characteristics.keywords.0.insert(Keyword::Shadow);
+        assert!(Fighter::new(&shadow_blocker).can_block(Fighter::new(&shadow)));
+        assert!(!Fighter::new(&shadow_blocker).can_block(Fighter::new(&plain)));
+
+        let mut fear = creature(4, 10, 2, 2);
+        fear.characteristics.keywords.0.insert(Keyword::Fear);
+        assert!(!Fighter::new(&plain).can_block(Fighter::new(&fear)));
+        let mut black = creature(5, 20, 2, 2);
+        black.colors = Some(vec!["black".into()]);
+        assert!(Fighter::new(&black).can_block(Fighter::new(&fear)));
+        let mut artifact = creature(6, 20, 2, 2);
+        artifact.colors = Some(vec![]);
+        artifact.card_types.is_artifact = true;
+        assert!(Fighter::new(&artifact).can_block(Fighter::new(&fear)));
     }
 
     #[test]
