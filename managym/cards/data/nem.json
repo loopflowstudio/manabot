@@ -1,5 +1,23 @@
 [
   {
+    "key": "nem.daze",
+    "scryfall_id": "d03bff25-0d5e-4dcf-8d75-6df846afea3b",
+    "name": "Daze",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {"Pay": {"cost": {"cost": "ReturnToHand", "predicate": {"subtype": "Island"}}}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{1}"}
+      }
+    ],
+    "text_box": "You may return an Island you control to its owner's hand rather than pay this spell's mana cost.\nCounter target spell unless its controller pays {1}."
+  },
+  {
     "key": "nem.terrain_generator",
     "scryfall_id": "e6fe66a2-8e70-414f-bedb-8f1f85f1d2d9",
     "name": "Terrain Generator",

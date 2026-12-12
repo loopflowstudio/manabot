@@ -1,5 +1,35 @@
 [
   {
+    "key": "c14.dualcaster_mage",
+    "scryfall_id": "0b80c8a0-0870-4836-bee1-f4a805d119d6",
+    "name": "Dualcaster Mage",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "card_types_any": ["Instant", "Sorcery"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CopySpell", "what": "Target", "targets": "MayChooseNew"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, copy target instant or sorcery spell. You may choose new targets for the copy."
+  },
+  {
     "key": "c14.jazal_goldmane",
     "scryfall_id": "c410d530-e9fc-4dc0-a4bd-70bd70aaf0c7",
     "name": "Jazal Goldmane",

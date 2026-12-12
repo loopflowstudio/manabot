@@ -1,2 +1,3 @@
 {"card":"vis.man_o_war","published_at":"2019-06-14","ruling_hash":"83a195f7c65d","status":"tested","test":"cards::vis::man_o_war_bounces_a_creature_even_itself","summary":"When Man-o'-War is the only creature, its entry ability targets itself."}
 {"card":"vis.prosperity","published_at":"2004-10-04","ruling_hash":"4ef06e3e15dc","status":"tested","test":"cards::vis::prosperity_draws_the_game_when_both_libraries_run_out","summary":"If both players try to draw from empty libraries during Prosperity, the game is a draw."}
+{"card":"vis.vampiric_tutor","published_at":"2016-06-08","ruling_hash":"25d85e1e5b9f","status":"needs","summary":"Shuffle-and-put-on-top is one action; the second card stays hidden.","needs":["shuffle-then-top-single-action"]}

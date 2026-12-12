@@ -2741,6 +2741,7 @@ impl Game {
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
+            Condition::BeforeCombatDamage => self.state.turn.before_combat_damage_step(),
             Condition::DuringEndStep => {
                 self.state.turn.current_step_kind() == crate::flow::turn::StepKind::End
             }
@@ -2773,9 +2774,11 @@ impl Game {
             Condition::AttackedThisTurn(predicate) if predicate.is_default() => {
                 self.state.turn.history[controller.0].attacked
             }
-            Condition::CastThisTurn(predicate) => self.state.turn.casts.this_turn[controller.0]
-                .iter()
-                .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
+            Condition::CastThisTurn { who, spell } => [PlayerId(0), PlayerId(1)]
+                .into_iter()
+                .filter(|&player| who.includes(controller, player))
+                .flat_map(|player| &self.state.turn.casts.this_turn[player.0])
+                .any(|&cast| self.recorded_cast_matches_predicate(cast, spell, asker)),
             Condition::FirstSpellOfGame => {
                 let casts = &self.state.turn.casts;
                 !casts.cast_in_earlier_turn[controller.0]
@@ -3043,6 +3046,7 @@ impl Game {
                 frame
                     .this_way
                     .iter()
+                    .filter(|object| !frame.hidden_this_way.contains(object))
                     .any(|object| self.recorded_object_matches_predicate(*object, predicate, asker))
             }),
             Condition::AttachedTo {
@@ -3385,7 +3389,10 @@ mod cache_tests {
         #[test]
         fn casting_evicts_only_a_cast_this_turn_reader() {
             use crate::state::{ability::Condition, predicate::CardPredicate};
-            let condition = Condition::CastThisTurn(CardPredicate::noncreature());
+            let condition = Condition::CastThisTurn {
+                who: crate::state::ability::Actor::You,
+                spell: CardPredicate::noncreature(),
+            };
             let reads = HistoryReads::program(&condition);
             assert!(!reads.is_empty());
             let cast = |game: &mut Game| {

@@ -22,6 +22,19 @@
     "text_box": "Counter target noncreature spell. Its controller creates two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "snc.big_score",
+    "scryfall_id": "39d1578f-e2cf-4b93-8204-ed5434feb183",
+    "name": "Big Score",
+    "mana_cost": "{3}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": "Discard"}],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "CreateToken", "token": "token.treasure", "count": 2}
+    ],
+    "text_box": "As an additional cost to cast this spell, discard a card.\nDraw two cards and create two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "snc.fake_your_own_death",
     "scryfall_id": "b4e117a8-3291-4f9a-ab00-c820c8e2aa00",
     "name": "Fake Your Own Death",

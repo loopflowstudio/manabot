@@ -4,6 +4,7 @@ use crate::support::{
     inspect::{card_of, library_card, tapped, zone_of},
     play::{activate, cast_card, command, pay_rest, play_land, resolve_top, tap_for_mana},
 };
+use managym::state::card::TextSwap;
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
@@ -863,7 +864,7 @@ fn melek_copies_the_paid_cleave_profile() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, flare));
     s.set_player_mana_pool(0, "4RW");
-    cast_profile(&mut s, flare, SpellProfile::Cleaved);
+    cast_profile(&mut s, flare, SpellProfile::Swapped(TextSwap::Cleave));
     choose_mode(&mut s, 4);
     assert!(s.choose_target(Target::Permanent(giant)));
     pay_rest(&mut s);
@@ -871,7 +872,7 @@ fn melek_copies_the_paid_cleave_profile() {
     choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     assert_eq!(
         (top_spell(&s).profile, top_spell(&s).x),
-        (SpellProfile::Cleaved, 4)
+        (SpellProfile::Swapped(TextSwap::Cleave), 4)
     );
     assert!(top_spell(&s).spent.is_empty());
     resolve_top(&mut s);

@@ -1,7 +1,11 @@
-"""Printed faces answer only the names asked for, from the engine's definitions."""
+"""Printed faces answer only the names or keys asked for."""
+
+from collections import Counter
+import json
 
 from fastapi.testclient import TestClient
 
+import managym
 from managym.academy import card_faces, server
 
 
@@ -137,24 +141,47 @@ def test_a_card_request_never_answers_a_token() -> None:
     assert seen["Cadet"]["type_line"] == "Token Creature — Wizard Soldier"
 
 
-def test_definitions_join_their_printings_by_definition_id() -> None:
-    """Each Beast Token keeps its own printing and face; an emblem is found by
-    the label a viewer sees though its rules name is empty; a back face is no
-    deck entry."""
-    beasts = card_faces.definitions_by_label()["Beast Token"]
-    printed = {
-        (
-            item.match.face["power"],
-            tuple(item.match.face["keywords"] or []),
-        ): item.match.printing
-        for item in beasts
+def test_ambiguous_objects_resolve_their_own_faces_by_key() -> None:
+    beasts = ["token.beast_3_3_g", "token.beast_4_4_g", "token.beast_4_4_g_trample"]
+    goblins = ["token.goblin_1_1_br", "token.goblin_1_1_r"]
+    ajanis = ["m11.ajanis_pridemate", "token.ajanis_pridemate"]
+    keys = beasts + goblins + ajanis
+    with TestClient(server.app) as client:
+        response = client.get("/api/card-faces", params={"names": keys, "of": "key"})
+    assert response.status_code == 200
+    faces = response.json()
+    assert faces.keys() == set(keys)
+    assert [(faces[key]["power"], faces[key]["keywords"]) for key in beasts] == [
+        (3, []),
+        (4, []),
+        (4, ["trample"]),
+    ]
+    assert [faces[key]["colors"] for key in goblins] == [["B", "R"], ["R"]]
+    assert [faces[key]["cost"] for key in ajanis] == ["{1}{W}", ""]
+
+
+def test_catalog_keys_join_their_own_faces_and_printings() -> None:
+    definitions = managym.content_pool(managym.WORLD_SETUP)["definitions"]
+    labels = Counter(row["registry_name"] for row in definitions)
+    faces = json.loads(managym.card_definitions_json())
+    expected = {}
+    for row in definitions:
+        key = row["key"]
+        if labels[row["registry_name"]] > 1:
+            assert key is not None, row["registry_name"]
+        if key is None:
+            continue
+        assert key not in expected
+        expected[key] = card_faces.NameMatch(
+            card_faces.face(faces[row["card_def_id"]]), row["scryfall_id"]
+        )
+    assert card_faces.card_matches(expected, "key", catalog=None) == expected
+
+
+def test_legacy_names_match_emblems_and_back_faces_as_objects() -> None:
+    labels = ["Emblem — Vivien Reid", "", "Avatar Kuruk"]
+    assert set(card_faces.card_faces(labels)) == {
+        "Emblem — Vivien Reid",
+        "Avatar Kuruk",
     }
-    assert printed == {
-        (3, ()): "d02d5670-fff3-4011-8e45-e6843e4e8988",
-        (4, ()): "ce45e037-5efb-4735-afee-12d7dc3127d1",
-        (4, ("trample",)): "859bda9a-fa90-4ad3-b0c1-6fc62e27c12f",
-    }
-    assert card_faces.name_match("Emblem — Vivien Reid", "object") is not None
-    assert card_faces.name_match("", "object") is None
-    assert card_faces.name_match("Avatar Kuruk", "object") is not None
-    assert card_faces.name_match("Avatar Kuruk", "card") is None
+    assert card_faces.card_faces(labels, "card") == {}

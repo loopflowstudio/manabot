@@ -1,0 +1,42 @@
+[
+  {
+    "key": "cn2.subterranean_tremors",
+    "scryfall_id": "1b9510b8-6601-4116-8713-ff7649c000eb",
+    "name": "Subterranean Tremors",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": "X",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "none_of": [{"keyword": "flying"}],
+            "card_type": "Creature"
+          }
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "Compare", "left": "X", "op": "Ge", "right": 4},
+        "then": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Artifact"}
+            }
+          }
+        ]
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "Compare", "left": "X", "op": "Ge", "right": 8},
+        "then": [{"effect": "CreateToken", "token": "token.lizard_8_8_r", "count": 1}]
+      }
+    ],
+    "text_box": "Subterranean Tremors deals X damage to each creature without flying. If X is 4 or more, destroy all artifacts. If X is 8 or more, create an 8/8 red Lizard creature token."
+  }
+]

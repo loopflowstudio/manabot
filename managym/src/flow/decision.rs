@@ -410,6 +410,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub this_way: Vec<ObjectId>,
+    /// Cards discarded this way into a library unrevealed. They count, but
+    /// have no characteristics for an effect to match (CR 701.9c).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden_this_way: Vec<ObjectId>,
     /// The permanents the latest damage instruction dealt damage to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -619,6 +623,7 @@ impl EffectFrame {
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
+            hidden_this_way: Vec::new(),
             damaged: Vec::new(),
             damaged_players: [false; 2],
             selected: Vec::new(),
@@ -981,6 +986,7 @@ pub enum SpendCompletion {
     Upfront(Box<Decision>),
     Resolution(PaymentProgress),
     Foretell(CardId),
+    Suspend(CardId),
 }
 
 /// What a `ManaChoice` adds mana for.
@@ -2376,6 +2382,7 @@ impl Game {
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
+                        let discarded = batch.discards_into_library(&results);
                         self.bind_event_results(&mut frame, batch, &results);
                         self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
@@ -2383,6 +2390,17 @@ impl Game {
                         // results are already its own.
                         if !followups.is_empty() {
                             frame.batch = Some(self.event_batch(EventBinding::None, followups));
+                        }
+                        // CR 401.4: cards discarded onto one library together
+                        // are ordered by their owner.
+                        if discarded.len() > 1 {
+                            if let Some(decision) =
+                                self.reorder_library_cards(discarded, LibraryEnd::Top, &frame)
+                            {
+                                *self.state.suspended_decision_mut() =
+                                    Some(SuspendedResolution { frame, decision });
+                                return Ok(());
+                            }
                         }
                         if frame.batch.is_some() {
                             continue;
@@ -2752,6 +2770,10 @@ impl Game {
         results: &[EventResult],
     ) {
         let moved = results.iter().flat_map(|result| result.arrivals());
+        let hidden = batch.discards_into_library(results);
+        if !hidden.is_empty() {
+            frame.hidden_this_way = hidden;
+        }
         if matches!(
             batch.binding,
             EventBinding::Moved { .. }

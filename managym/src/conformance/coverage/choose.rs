@@ -929,7 +929,9 @@ impl<'a> Chooser<'a> {
             Action::PlayLand {
                 object, profile, ..
             } => self.score_land(object, profile),
-            Action::Foretell { object, .. } | Action::TurnFaceUp { object, .. }
+            Action::Foretell { object, .. }
+            | Action::Suspend { object, .. }
+            | Action::TurnFaceUp { object, .. }
                 if self.ctx.player && self.ctx.is_card(object) =>
             {
                 self.score_tested_card(false)

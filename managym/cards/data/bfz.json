@@ -1,5 +1,28 @@
 [
   {
+    "key": "bfz.bring_to_light",
+    "scryfall_id": "d25b13a4-6282-4426-8b01-9550f7d52d16",
+    "name": "Bring to Light",
+    "mana_cost": "{3}{U}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_types_any": ["Creature", "Instant", "Sorcery"]},
+        "max_mana_value": "ColorsSpentToCast",
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Exile"},
+          "ShuffleLibrary",
+          {"effect": "MayCast", "from": {"Objects": "Moved"}, "cost": "WithoutPayingManaCost"}
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Converge — Search your library for a creature, instant, or sorcery card with mana value less than or equal to the number of colors of mana spent to cast this spell, exile that card, then shuffle. You may cast that card without paying its mana cost."
+  },
+  {
     "key": "bfz.felidar_cub",
     "scryfall_id": "ea76a183-e15c-4968-b29d-91c074aa8681",
     "name": "Felidar Cub",

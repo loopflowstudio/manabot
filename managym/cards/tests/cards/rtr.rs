@@ -1,11 +1,19 @@
 //! Tests for cards filed in `src/rtr.rs`, in card order.
 
 use crate::support::{
-    game::{clear_summoning_sickness, five_color_unfunded_setup},
-    play::{activate, choose_mode, tapped_dual_land_pays_either_color},
+    game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+    inspect::{offered_targets, top_spell},
+    play::{
+        activate, cast_profile, cast_profiles, choose_mode, settle,
+        tapped_dual_land_pays_either_color,
+    },
 };
 use managym::agent::action::ActionSpaceKind;
-use managym::state::{game_object::PlayerId, mana::Mana};
+use managym::state::{
+    card::{SpellProfile, TextSwap},
+    game_object::{PlayerId, Target},
+    mana::Mana,
+};
 
 /// Return to Ravnica's five Guildgates enter tapped, do nothing else as they
 /// enter, are Gates and pay either of their two colors, and no other.
@@ -219,4 +227,56 @@ fn chromatic_lantern_leaves_land_types_alone() {
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
     let subtypes = s.game().characteristics(mountain).subtypes.clone();
     assert_eq!(subtypes, ["Mountain"]);
+}
+
+/// CR 702.96a: the printed text returns one opposing nonland permanent; the
+/// overload cost changes "target" to "each", so hexproof doesn't help.
+#[test]
+fn cyclonic_rift_overload_returns_each_opposing_nonland_permanent() {
+    for profile in [
+        SpellProfile::Front,
+        SpellProfile::Swapped(TextSwap::Overload),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Cyclonic Rift",
+            "The Terror of Serpent's Pass",
+            "Sol Ring",
+            "Bear Cub",
+            "Island",
+        ]);
+        let scout = s.force_permanent_on_battlefield(1, "The Terror of Serpent's Pass");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let island = s.force_permanent_on_battlefield(1, "Island");
+        let own = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let rift = force_new_card_in_hand(&mut s, 0, "Cyclonic Rift");
+        s.set_player_mana_pool(0, "6U");
+        cast_profile(&mut s, rift, profile);
+        if !profile.is_front() {
+            let spell = top_spell(&s).object;
+            assert_eq!(s.game().state[spell].mana_value_with_x(0), 2);
+            assert!(top_spell(&s).answers.chosen.is_empty());
+        } else {
+            assert_eq!(offered_targets(&s), [Target::Permanent(ring)]);
+            assert!(s.choose_target(Target::Permanent(ring)));
+        }
+        settle(&mut s);
+        let overloaded = !profile.is_front();
+        assert!(s.game().state.permanents[ring].is_none());
+        assert_eq!(s.game().state.permanents[scout].is_none(), overloaded);
+        assert!(s.game().state.permanents[island].is_some());
+        assert!(s.game().state.permanents[own].is_some());
+    }
+}
+
+/// CR 702.96b: an overloaded spell needs no target, so it is offered when the
+/// printed text has none.
+#[test]
+fn cyclonic_rift_overload_is_castable_with_no_legal_target() {
+    let mut s = five_color_unfunded_setup(&["Cyclonic Rift"]);
+    let rift = force_new_card_in_hand(&mut s, 0, "Cyclonic Rift");
+    s.set_player_mana_pool(0, "6U");
+    assert_eq!(
+        cast_profiles(&mut s, rift),
+        [SpellProfile::Swapped(TextSwap::Overload)]
+    );
 }

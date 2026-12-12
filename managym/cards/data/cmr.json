@@ -1,5 +1,150 @@
 [
   {
+    "key": "cmr.akromas_will",
+    "scryfall_id": "c281997b-1566-4469-a14c-6645f81ab023",
+    "name": "Akroma's Will",
+    "mana_cost": "{3}{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["flying", "vigilance", "double_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["lifelink", "indestructible"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "White"}}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "Blue"}}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "Black"}}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "Red"}}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"GrantStatic": {"Protection": {"Color": "Green"}}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Creatures you control gain flying, vigilance, and double strike until end of turn.\n• Creatures you control gain lifelink, indestructible, and protection from each color until end of turn."
+  },
+  {
+    "key": "cmr.jeskas_will",
+    "scryfall_id": "4e91d96d-cc69-439b-b876-a7d57039022c",
+    "name": "Jeska's Will",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}",
+                  "amount": {"value": "Player", "who": "Target", "quantity": "CardsInHand"}
+                }
+              ]
+            }
+          ],
+          [
+            {"effect": "Move", "what": {"LibraryTop": 3}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Add {R} for each card in target opponent's hand.\n• Exile the top three cards of your library. You may play them this turn."
+  },
+  {
     "key": "cmr.sakashima_of_a_thousand_faces",
     "scryfall_id": "714c3a1f-7b30-4ed8-8f38-6176758741fb",
     "notes": ["Partner has no rules effect outside Commander and is not modeled."],

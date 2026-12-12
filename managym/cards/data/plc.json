@@ -1,0 +1,49 @@
+[
+  {
+    "key": "plc.magus_of_the_library",
+    "scryfall_id": "899db99b-df27-4848-a23d-5c645deae450",
+    "name": "Magus of the Library",
+    "mana_cost": "{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+            "op": "Eq",
+            "right": 7
+          }
+        },
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Draw a card. Activate only if you have exactly seven cards in hand."
+  },
+  {
+    "key": "plc.pongify",
+    "scryfall_id": "cce74a84-4441-4f2e-89d8-df0b096790ed",
+    "name": "Pongify",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "cant_regenerate": true
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "CreateToken", "token": "token.ape", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy target creature. It can't be regenerated. Its controller creates a 3/3 green Ape creature token."
+  }
+]

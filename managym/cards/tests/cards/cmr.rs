@@ -553,3 +553,35 @@ fn volcanic_torrent_counts_a_cast_prepared_copy_but_not_a_stack_copy() {
         "inset, Fork, and Torrent only"
     );
 }
+
+#[test]
+fn akromas_will_first_mode_grants_flying_vigilance_and_double_strike() {
+    use crate::support::{
+        inspect::keywords,
+        play::{cast_owned, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = crate::support::game::five_color_setup(&["Akroma's Will", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_owned(&mut s, "Akroma's Will");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for keyword in [Keyword::Flying, Keyword::Vigilance, Keyword::DoubleStrike] {
+        assert!(keywords(&s, ogre).has(keyword));
+    }
+}
+
+#[test]
+fn jeskas_will_exile_mode_exiles_the_top_three_cards() {
+    use crate::support::play::{cast_owned, choose_mode, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = crate::support::game::five_color_setup(&["Jeska's Will"]);
+    cast_owned(&mut s, "Jeska's Will");
+    let library = s.zone_size(0, ZoneType::Library);
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 3);
+}

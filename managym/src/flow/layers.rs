@@ -1271,7 +1271,9 @@ impl ReadSet {
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::AttackedThisTurn(predicate)
             | Condition::AttackedThisCombat(predicate)
-            | Condition::CastThisTurn(predicate)
+            | Condition::CastThisTurn {
+                spell: predicate, ..
+            }
             | Condition::CastAnotherThisTurn(predicate) => {
                 self.condition_history(condition);
                 self.predicate(predicate);
@@ -1307,7 +1309,10 @@ impl ReadSet {
                 }
                 self.fields |= CARD_TYPES;
             }
-            Condition::DuringCombat | Condition::DuringMainPhase | Condition::DuringEndStep => {
+            Condition::DuringCombat
+            | Condition::BeforeCombatDamage
+            | Condition::DuringMainPhase
+            | Condition::DuringEndStep => {
                 self.state.step = true
             }
             // Global and resolution-context conditions: no layer
@@ -4797,6 +4802,8 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::FlashIf(_)
         | StaticAbility::CastOnlyIf(_)
         | StaticAbility::Foretell(_)
+        | StaticAbility::Morph(_)
+        | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::LookAtLibraryTop

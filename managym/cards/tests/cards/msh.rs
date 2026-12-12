@@ -6,6 +6,7 @@ use crate::support::{
     play::{cast_card, choose, choose_mode, resolve_top, settle},
 };
 use managym::state::ability::DamageKind;
+use managym::state::card::TextSwap;
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
@@ -1426,7 +1427,7 @@ fn kang_ban_binds_the_granted_turn_not_kang_or_an_intervening_extra_turn() {
         } else {
             let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
             s.set_player_mana_pool(0, "4UUR");
-            cast_profile(&mut s, gambit, SpellProfile::Cleaved);
+            cast_profile(&mut s, gambit, SpellProfile::Swapped(TextSwap::Cleave));
             resolve_top(&mut s);
             settle(&mut s);
             // Newest extra turn first: Gambit's turn has no ban.
@@ -3600,6 +3601,8 @@ fn connive_counts_nonland_discard_replaced_with_exile() {
         .push(ReplacementEffect::DiscardedInstead {
             by: Actor::AnyPlayer,
             to: ZoneType::Exile,
+            yours: false,
+            optional: false,
         });
     let recruit = enter_and_settle(&mut s, "Red Room Recruit");
     let recruit = permanent_of(&s, recruit).unwrap();

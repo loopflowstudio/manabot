@@ -1,33 +1,54 @@
-/** Same-origin art requests are driven only by names already visible to a viewer. */
+import { readable, type Readable } from 'svelte/store';
+import type { CardState, PermanentState } from '$lib/types';
+
 export type ArtCredit = { artist: string; source: string; copyright: string };
-/**
- * What a name is asked for: a deck entry (`card`) is the card of that name; a
- * thing on the table (`object`) may be a card, a token or a copy of either, so
- * a name several definitions share shows no art. The server decides which.
- */
-export type NameRequest = 'card' | 'object';
+export type CardRequest = 'card' | 'object' | 'key';
+export type CardRef = { of: CardRequest; target: string };
+export type ArtCreditRow = { id: string; name: string; credit: ArtCredit };
+
 const requests = new Map<string, { promise: Promise<boolean>; expires: number }>();
-const shown: Record<NameRequest, Set<string>> = { card: new Set(), object: new Set() };
+const shown = new Map<string, CardRef & { name: string }>();
+const creditParams = { card: 'cards', object: 'names', key: 'keys' } as const;
 
 export const CARD_BACK_URL = '/api/card-art/back.jpg';
 
-export function artUrl(name: string, kind: 'art' | 'full' = 'art', of: NameRequest = 'object'): string {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  // The request kind is part of the URL, so an image cached for one kind is
-  // never reused for the other (or for a URL from before `of` existed).
+/** Resolve a visible object, or a name retained without its object. */
+export function cardRef(
+  name: string | null,
+  object?: CardState | PermanentState | null,
+  kind: 'art' | 'face' = 'art',
+): CardRef | null {
+  if (!name) return null;
+  const permanent = object && 'tapped' in object ? object : null;
+  if (permanent?.face_down) return null;
+  const copyName = permanent?.copy_of?.name;
+  const key = object?.face_down ? undefined : object?.definition_key;
+  if (key && (kind === 'face' || !copyName || name === copyName)) return { of: 'key', target: key };
+  return {
+    of: object && 'zone' in object && object.zone === 'HAND' && !object.face_down ? 'card' : 'object',
+    target: kind === 'face' ? copyName ?? name : name,
+  };
+}
+
+export function artUrl({ target, of }: CardRef, kind: 'art' | 'full' = 'art'): string {
+  const slug = of === 'key' ? encodeURIComponent(target) :
+    target.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return `/api/card-art/${kind}/${slug}.jpg?of=${of}`;
 }
 
-export function loadArt(url: string, name?: string, of: NameRequest = 'object'): Promise<boolean> {
+export function loadArt(url: string, ref?: CardRef, name = ref?.target): Promise<boolean> {
   const existing = requests.get(url);
   if (existing && existing.expires > Date.now()) return existing.promise;
   const entry = { expires: Infinity, promise: Promise.resolve(false) };
   entry.promise = new Promise<boolean>(resolve => {
     const image = new Image();
     image.onload = () => {
-      if (name && !shown[of].has(name)) {
-        shown[of].add(name);
-        window.dispatchEvent(new Event('academy-art-loaded'));
+      if (ref && name) {
+        const id = `${ref.of}:${ref.target}`;
+        if (!shown.has(id)) {
+          shown.set(id, { ...ref, name });
+          window.dispatchEvent(new Event('academy-art-loaded'));
+        }
       }
       resolve(true);
     };
@@ -38,13 +59,30 @@ export function loadArt(url: string, name?: string, of: NameRequest = 'object'):
   return entry.promise;
 }
 
-export async function artCredits(): Promise<[string, ArtCredit][]> {
-  if (!shown.card.size && !shown.object.size) return [];
+/** A board image stays procedural until its current reference loads. */
+export function cardArt(ref: CardRef | null, name: string | null): Readable<string | null> {
+  return readable<string | null>(null, set => {
+    if (!ref || !name || typeof Image === 'undefined') return;
+    const url = artUrl(ref);
+    void loadArt(url, ref, name).then(ok => { if (ok) set(url); });
+  });
+}
+
+export async function artCredits(): Promise<ArtCreditRow[]> {
+  const refs = [...shown.values()];
+  if (!refs.length) return [];
   const params = new URLSearchParams();
-  for (const name of shown.object) params.append('names', name);
-  for (const name of shown.card) params.append('cards', name);
+  for (const { of, target } of refs) params.append(creditParams[of], target);
   const response = await fetch(`/api/card-art/credits?${params}`);
   if (!response.ok) return [];
-  return Object.entries(await response.json() as Record<string, ArtCredit>)
-    .sort(([left], [right]) => left.localeCompare(right));
+  const credits = new Map(Object.entries(await response.json() as Record<string, ArtCredit>));
+  const rows = new Map<string, ArtCreditRow>();
+  for (const { target, name } of refs) {
+    const credit = credits.get(target);
+    if (!credit) continue;
+    const id = JSON.stringify([name, credit.source]);
+    rows.set(id, { id, name, credit });
+  }
+  return [...rows.values()].sort((left, right) =>
+    left.name.localeCompare(right.name) || left.credit.source.localeCompare(right.credit.source));
 }

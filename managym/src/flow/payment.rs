@@ -2730,7 +2730,7 @@ impl Game {
                             Decision::ManaUpfront { activation, .. } => activation.chosen.clone(),
                             _ => return None,
                         },
-                        SpendCompletion::Foretell(_) => return None,
+                        SpendCompletion::Foretell(_) | SpendCompletion::Suspend(_) => return None,
                     };
                     receipt.record_mana(spent.mana().iter().cloned());
                     Some(receipt)

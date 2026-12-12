@@ -1,0 +1,25 @@
+[
+  {
+    "key": "arn.library_of_alexandria",
+    "scryfall_id": "ee266113-34ce-4189-84e7-ee2c86a2722c",
+    "name": "Library of Alexandria",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+            "op": "Eq",
+            "right": 7
+          }
+        },
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Draw a card. Activate only if you have exactly seven cards in hand."
+  }
+]

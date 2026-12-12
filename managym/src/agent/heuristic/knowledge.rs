@@ -456,7 +456,7 @@ impl Effects {
                     self.counter_tax = Some(cost);
                     self.counter_tax_x = x.as_deref();
                 }
-                Effect::Destroy { what } => self.remove(what, Removal::Destroy),
+                Effect::Destroy { what, .. } => self.remove(what, Removal::Destroy),
                 Effect::Airbend { what } => self.remove(what, Removal::Airbend),
                 Effect::OwnerPutsIntoLibrary { .. } | Effect::ExileLinked { .. } => {
                     self.polarity.include(Polarity::Harmful);

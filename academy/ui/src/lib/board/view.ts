@@ -262,7 +262,7 @@ function isLand(permanent: PermanentState): boolean {
 function pileKey(item: PermanentItem): string {
   const p = item.permanent;
   if (item.paid || item.enchanting || item.attached.length || p.attacking || p.first_strike_participant || p.blocking !== undefined || p.effects?.length || p.copy_of) return `#${p.id}`;
-  return JSON.stringify([p.name, p.controller_id, p.power, p.toughness, p.face_down ?? false,
+  return JSON.stringify([p.name, p.definition_key, p.controller_id, p.power, p.toughness, p.face_down ?? false,
     p.summoning_sick, p.printed_loyalty ?? null, badgesOf(p),
     item.offers.map(placed => placed.offer.label)]);
 }

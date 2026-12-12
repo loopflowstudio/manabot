@@ -21,7 +21,7 @@ use crate::{
     cards::content_pack::spell_face,
     flow::{
         decision::{EffectFrame, SpendCompletion},
-        game::Game,
+        game::{CastChoices, Game},
         knowledge::Announcement,
         proposed_event::ZoneEntry,
         statics::{Asker, PlayerPlayRules},
@@ -30,6 +30,7 @@ use crate::{
         card::{CardType, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, ObjectId, PlayerId, PublicId},
         mana::ManaCost,
+        permanent::CounterKind,
         permission::{
             LeaveStack, PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayLimit, PlayScope,
             PlayTerms, StaticPlay,
@@ -435,6 +436,65 @@ impl Game {
             self.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
         }
         self.complete_announcement(Announcement::Foretell);
+        self.state.priority_mut().on_non_pass_action();
+    }
+
+    /// Whether `player` may suspend `card` now (CR 702.62a, 116.2f): a card
+    /// with suspend in their hand that they could begin to cast, with its
+    /// suspend cost available. Mana cost and targets don't matter.
+    /// `locked` is `nonmana_priority_locked(player)`.
+    pub(crate) fn can_suspend(&self, player: PlayerId, card: CardId, locked: bool) -> bool {
+        let object = self.state.object_of(card);
+        let Some((_, cost)) = self.state[object].suspend() else {
+            return false;
+        };
+        let cast = CastChoices::default();
+        !locked
+            && self.state.zones.contains(object, ZoneType::Hand, player)
+            && (self.can_cast_sorceries(player) || self.has_instant_timing(player, object, cast))
+            && !self.cast_source_prohibited(player, object)
+            && self.with_layer_board(|board| {
+                let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+                prohibitions.is_empty()
+                    || self
+                        .check_cast_prohibitions(player, object, cast, prohibitions)
+                        .is_ok()
+            })
+            && self.can_pay_mana_cost(player, cost)
+    }
+
+    /// The suspend special action: pay the suspend cost and exile `card`
+    /// face up with its time counters, without using the stack.
+    pub(crate) fn suspend(&mut self, player: PlayerId, card: CardId) -> Result<(), AgentError> {
+        if !self.can_suspend(player, card, self.nonmana_priority_locked(player)) {
+            return Err(AgentError("card cannot be suspended now".into()));
+        }
+        let object = self.state.object_of(card);
+        let Some((_, cost)) = self.state[object].suspend() else {
+            return Err(AgentError("card has no suspend".into()));
+        };
+        let cost = cost.clone();
+        self.announce(Announcement::Suspend, |game| {
+            game.produce_mana(player, &cost)?;
+            game.begin_mana_spend(
+                player,
+                cost,
+                SpendCompletion::Suspend(card),
+                EffectFrame::new(player, Vec::new()),
+            )
+        })
+    }
+
+    pub(crate) fn complete_suspend(&mut self, card: CardId) {
+        let object = self.state.object_of(card);
+        if let Some((time, _)) = self.state[object].suspend() {
+            let mut entry = ZoneEntry::default();
+            entry.counters.change(CounterKind::Time, i32::from(time));
+            if let Some(appearance) = self.latest_appearance(object) {
+                let _ = self.move_object_with_entry(appearance, ZoneType::Exile, entry);
+            }
+        }
+        self.complete_announcement(Announcement::Suspend);
         self.state.priority_mut().on_non_pass_action();
     }
 

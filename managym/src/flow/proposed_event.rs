@@ -246,8 +246,9 @@ pub(crate) enum EntryFace {
     /// A modal double-faced card played or cast as its back face enters
     /// with that face up (CR 712.9, 712.10). It never transforms.
     ModalBack,
-    /// Manifested: a face-down nameless 2/2 creature (CR 701.40a, 708.2).
-    Manifested,
+    /// A face-down nameless 2/2 creature (CR 708.2a): a manifest
+    /// (CR 701.40a) or a resolving face-down spell (CR 702.37c).
+    FaceDown,
     /// This card and `partner` enter melded as the `result` card
     /// (CR 701.42a, 713.6).
     Melded { partner: CardId, result: CardDefId },
@@ -264,6 +265,7 @@ impl EntryFace {
         match profile {
             SpellProfile::BackFace if card.retained_base().1.modal_back => Self::ModalBack,
             SpellProfile::BackFace => Self::Transformed,
+            SpellProfile::FaceDown => Self::FaceDown,
             _ => Self::Front,
         }
     }
@@ -285,7 +287,7 @@ impl serde::Serialize for EntryFace {
             meld: Option<(CardId, CardDefId)>,
         }
         Keys {
-            manifested: *self == EntryFace::Manifested,
+            manifested: *self == EntryFace::FaceDown,
             transformed: *self == EntryFace::Transformed,
             modal_back: *self == EntryFace::ModalBack,
             meld: match *self {
@@ -321,16 +323,16 @@ impl ZoneEntry {
 
     pub(super) fn manifested(controller: PlayerId) -> Self {
         Self {
-            face: EntryFace::Manifested,
+            face: EntryFace::FaceDown,
             controller: Some(controller),
             ..Default::default()
         }
     }
 
-    /// The entering object shows no printing: a foretold exile or a manifest
-    /// (CR 406.3, 708.2).
+    /// The entering object shows no printing: a foretold exile or a
+    /// face-down permanent (CR 406.3, 708.2).
     pub(crate) fn is_face_down(&self) -> bool {
-        self.face_down || self.face == EntryFace::Manifested
+        self.face_down || self.face == EntryFace::FaceDown || self.profile == SpellProfile::FaceDown
     }
 
     /// Apply entry counters granted by the mana spent to cast this spell and
@@ -505,6 +507,8 @@ pub(crate) enum ProposedEvent {
     Destroy {
         target: ObjectId,
         cause: EventCause,
+        /// CR 701.19c: regeneration shields don't apply to it.
+        cant_regenerate: bool,
     },
     Sacrifice {
         target: ObjectId,
@@ -563,6 +567,7 @@ impl ProposedEvent {
         Self::Destroy {
             target,
             cause: EventCause::Effect,
+            cant_regenerate: false,
         }
     }
 
@@ -640,18 +645,25 @@ impl serde::Serialize for ProposedEvent {
                 variant.serialize_field("delta", delta)?;
                 variant.end()
             }
-            Self::Destroy { target, cause } => {
+            Self::Destroy {
+                target,
+                cause,
+                cant_regenerate,
+            } => {
                 // Recorded effect destructions carry no cause.
                 let caused = *cause != EventCause::Effect;
                 let mut variant = serializer.serialize_struct_variant(
                     "ProposedEvent",
                     2,
                     "Destroy",
-                    1 + usize::from(caused),
+                    1 + usize::from(caused) + usize::from(*cant_regenerate),
                 )?;
                 variant.serialize_field("target", &RecordedExact(target))?;
                 if caused {
                     variant.serialize_field("cause", cause)?;
+                }
+                if *cant_regenerate {
+                    variant.serialize_field("cant_regenerate", cant_regenerate)?;
                 }
                 variant.end()
             }
@@ -1185,6 +1197,21 @@ pub(crate) struct ReflexiveTrigger {
     /// The trigger's amount, such as the damage prevented.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub amount: i32,
+}
+
+impl EventBatch {
+    /// The cards a replaced discard left on top of a library.
+    pub(super) fn discards_into_library(&self, results: &[EventResult]) -> Vec<ObjectId> {
+        self.events
+            .iter()
+            .zip(results)
+            .filter(|(pending, _)| {
+                matches!(&pending.event, ProposedEvent::ZoneMove { to: ZoneType::Library, entry, .. }
+                    if entry.discard.is_some())
+            })
+            .flat_map(|(_, result)| result.arrivals())
+            .collect()
+    }
 }
 
 /// What a damage prevention removes instead (CR 615.1a). `source` owns the
@@ -1960,7 +1987,11 @@ impl Game {
         }
         let mut sacrifice = None;
         match event {
-            ProposedEvent::Destroy { target, cause } => {
+            ProposedEvent::Destroy {
+                target,
+                cause,
+                cant_regenerate,
+            } => {
                 let id = self.lookup_current_permanent(target).ok()?;
                 if self
                     .characteristics(id)
@@ -1969,7 +2000,10 @@ impl Game {
                 {
                     return None;
                 }
-                if self.destruction_replacements(target, cause).is_empty() {
+                if self
+                    .destruction_replacements(target, cause, cant_regenerate)
+                    .is_empty()
+                {
                     event = self.destroyed_move(target)?;
                 }
             }
@@ -2021,6 +2055,7 @@ impl Game {
         &self,
         target: ObjectId,
         cause: EventCause,
+        cant_regenerate: bool,
     ) -> Vec<ReplacementCandidate> {
         let Ok(id) = self.lookup_current_permanent(target) else {
             return Vec::new();
@@ -2038,7 +2073,7 @@ impl Game {
                 ReplacementEffect::ShieldDestruction,
             ));
         }
-        if self.state.effects.has_replacement() {
+        if !cant_regenerate && self.state.effects.has_replacement() {
             out.extend(matching_records(
                 self.state.effects.on(object),
                 |_| Some((object, permanent.controller)),
@@ -2440,6 +2475,24 @@ impl Game {
             .events
             .iter()
             .map(|pending| match &pending.event {
+                ProposedEvent::ZoneMove {
+                    object_id,
+                    from: Some(ZoneType::Stack),
+                    to,
+                    entry,
+                } => {
+                    // CR 708.9: a face-down spell that doesn't resolve onto
+                    // the battlefield is revealed.
+                    let reveals = !pending.suppressed
+                        && *to != ZoneType::Battlefield
+                        && (!to.is_public() || entry.is_face_down())
+                        && self.state[*object_id].is_face_down()
+                        && self.proposal_is_current(&pending.event);
+                    if reveals {
+                        revealed_departures.push(*object_id);
+                    }
+                    (None, reveals)
+                }
                 ProposedEvent::ZoneMove {
                     object_id,
                     from: Some(ZoneType::Battlefield),
@@ -3588,7 +3641,7 @@ impl Game {
         self.state
             .entry_object_mut(*object)
             .become_copy_of_values(source, faces, exceptions);
-        if !matches!(entry.face, EntryFace::Manifested | EntryFace::Melded { .. }) {
+        if !matches!(entry.face, EntryFace::FaceDown | EntryFace::Melded { .. }) {
             entry.face = EntryFace::Front;
         }
         entry.entry_copy = true;
@@ -3867,7 +3920,9 @@ impl Game {
                     what: GraveyardMover::This,
                     ..
                 } => true,
-                ReplacementEffect::DiscardedInstead { by, .. } => {
+                ReplacementEffect::DiscardedInstead {
+                    by, yours: false, ..
+                } => {
                     matches!(discard, Some(DiscardCause::Effect { controller, .. }) if by.includes(face.owner, controller))
                 }
                 _ => false,
@@ -3880,6 +3935,18 @@ impl Game {
             self.functioning_replacements(None),
             self.graveyard_replacement_matcher(object, true),
         ));
+        if let Some(DiscardCause::Effect {
+            controller: causer, ..
+        }) = discard
+        {
+            let discarder = face.owner;
+            out.extend(
+                self.matching_replacements(None, move |_, controller, effect| {
+                    matches!(effect, ReplacementEffect::DiscardedInstead { by, yours: true, .. }
+                    if controller == discarder && by.includes(discarder, causer))
+                }),
+            );
+        }
         out
     }
 
@@ -4144,9 +4211,11 @@ impl Game {
                 to,
                 entry,
             } => self.zone_move_replacements(*object_id, *from, *to, entry, entering),
-            ProposedEvent::Destroy { target, cause } => {
-                self.destruction_replacements(*target, *cause)
-            }
+            ProposedEvent::Destroy {
+                target,
+                cause,
+                cant_regenerate,
+            } => self.destruction_replacements(*target, *cause, *cant_regenerate),
             ProposedEvent::LifeChange { player, delta, .. }
                 if *delta > 0 && self.can_gain_life(*player) =>
             {
@@ -5052,7 +5121,6 @@ impl Game {
                     amount,
                     target,
                     combat,
-                    ..
                 },
                 ReplacementEffect::ModifyDamage { transform, .. },
             ) => match transform {

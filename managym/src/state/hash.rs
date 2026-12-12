@@ -127,6 +127,11 @@ struct CanonicalTurn<'a> {
         skip_serializing_if = "<[_]>::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
+    drawn_this_turn: &'a [ObjectId],
+    #[serde(
+        skip_serializing_if = "<[_]>::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
     entered_this_turn: &'a [(ObjectId, PlayerId)],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -201,6 +206,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
 
             history: turn.history,
             graveyard_arrivals: &turn.graveyard_arrivals,
+            drawn_this_turn: &turn.drawn_this_turn,
             entered_this_turn: &turn.entered_this_turn,
             ability_triggers_this_turn,
             ability_resolutions_this_turn,

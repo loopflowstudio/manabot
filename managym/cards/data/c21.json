@@ -1,0 +1,16 @@
+[
+  {
+    "key": "c21.adrix_and_nev_twincasters",
+    "scryfall_id": "d495e084-92ec-4675-b6aa-8ade2775b796",
+    "name": "Adrix and Nev, Twincasters",
+    "mana_cost": "{2}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "replacement_effects": [{"replace": "MultiplyTokens", "multiplier": 2}],
+    "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead."
+  }
+]

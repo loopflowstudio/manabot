@@ -151,6 +151,10 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             condition_text("spell", condition)
         ),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
+        StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
+        StaticAbility::Suspend { time, cost } => {
+            format!("Suspend {time}—{}", cost_description(cost))
+        }
         StaticAbility::Ward(cost) => ward_description(cost),
         StaticAbility::Vanishing(0) => "Vanishing".into(),
         StaticAbility::Vanishing(counters) => format!("Vanishing {counters}"),
@@ -370,6 +374,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                     format!("have web-slinging {}", cost_description(cost))
                 }
                 AlternativeCost::Cleave(cost) => format!("have cleave {}", cost_description(cost)),
+                AlternativeCost::Overload(cost) => {
+                    format!("have overload {}", cost_description(cost))
+                }
             }
         ),
         StaticAbility::SpellsHaveConspire { predicate } => format!(

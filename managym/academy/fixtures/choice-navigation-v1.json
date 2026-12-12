@@ -391,6 +391,7 @@
                 "text_box": "Whenever Gran-Gran becomes tapped, draw a card, then discard a card.\nNoncreature spells you cast cost {1} less to cast as long as there are three or more Lesson cards in your graveyard.",
                 "id": 17,
                 "registry_key": 3,
+                "definition_key": "tla.gran_gran",
                 "name": "Gran-Gran",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -411,6 +412,7 @@
                 "text_box": "When this creature enters, return target creature to its owner's hand.",
                 "id": 43,
                 "registry_key": 6,
+                "definition_key": "vis.man_o_war",
                 "name": "Man-o'-War",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -431,6 +433,7 @@
                 "text_box": "Flying\nThis creature gets +1/+1 as long as there's a Lesson card in your graveyard.",
                 "id": 8,
                 "registry_key": 1,
+                "definition_key": "tla.first_time_flyer",
                 "name": "First-Time Flyer",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -451,6 +454,7 @@
                 "text_box": "When this creature enters, return target creature to its owner's hand.",
                 "id": 45,
                 "registry_key": 6,
+                "definition_key": "vis.man_o_war",
                 "name": "Man-o'-War",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -473,6 +477,7 @@
             "stack": [],
             "battlefield": [
               {
+                "definition_key": "lea.island",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -497,6 +502,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "tla.gran_gran",
                 "types": {
                   "is_creature": true,
                   "is_land": false,
@@ -521,6 +527,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.island",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -545,6 +552,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "tla.knowledge_seeker",
                 "keyword_grants": {},
                 "types": {
                   "is_creature": true,
@@ -573,6 +581,7 @@
                 ]
               },
               {
+                "definition_key": "m20.brineborn_cutthroat",
                 "keyword_grants": {},
                 "types": {
                   "is_creature": true,
@@ -601,6 +610,7 @@
                 ]
               },
               {
+                "definition_key": "lea.island",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -625,6 +635,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "tla.otter_penguin",
                 "types": {
                   "is_creature": true,
                   "is_land": false,
@@ -649,6 +660,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "tla.first_time_flyer",
                 "keyword_grants": {},
                 "types": {
                   "is_creature": true,
@@ -677,6 +689,7 @@
                 ]
               },
               {
+                "definition_key": "por.wind_drake",
                 "keyword_grants": {},
                 "types": {
                   "is_creature": true,
@@ -705,6 +718,7 @@
                 ]
               },
               {
+                "definition_key": "m20.spectral_sailor",
                 "keyword_grants": {},
                 "types": {
                   "is_creature": true,
@@ -734,6 +748,7 @@
                 ]
               },
               {
+                "definition_key": "lea.island",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -759,6 +774,7 @@
                 "entered_this_turn": true
               },
               {
+                "definition_key": "vis.man_o_war",
                 "types": {
                   "is_creature": true,
                   "is_land": false,
@@ -833,6 +849,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 64,
                 "registry_key": 2,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -853,6 +870,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 71,
                 "registry_key": 2,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -873,6 +891,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 69,
                 "registry_key": 2,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -893,6 +912,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 83,
                 "registry_key": 2,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -913,6 +933,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 110,
                 "registry_key": 2,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -933,6 +954,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 107,
                 "registry_key": 2,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -953,6 +975,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 74,
                 "registry_key": 2,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -973,6 +996,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 94,
                 "registry_key": 2,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -993,6 +1017,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 105,
                 "registry_key": 2,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -1286,7 +1311,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "74e6885c14b69bc5a382b6e4cba2e8f9f13380276eb217d7a64602de16a676e5"
+        "frame_hash": "f0c7b3cedb6ec49080d15218562be123eb978c675d1704617337a8c2d5bfa395"
       }
     },
     "LEARN": {
@@ -1679,6 +1704,7 @@
                 "text_box": "Vigilance\nAt the beginning of your upkeep, tap this creature.\nWhenever you draw your second card each turn, untap this creature.",
                 "id": 42,
                 "registry_key": 25,
+                "definition_key": "tla.tiger_seal",
                 "name": "Tiger-Seal",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -1699,6 +1725,7 @@
                 "text_box": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nFirebending Lesson deals 2 damage to target creature. If this spell was kicked, it deals 5 damage to that creature instead.",
                 "id": 9,
                 "registry_key": 10,
+                "definition_key": "tla.firebending_lesson",
                 "name": "Firebending Lesson",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -1719,6 +1746,7 @@
                 "text_box": "Igneous Inspiration deals 3 damage to any target.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
                 "id": 16,
                 "registry_key": 14,
+                "definition_key": "stx.igneous_inspiration",
                 "name": "Igneous Inspiration",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -1739,6 +1767,7 @@
                 "text_box": "Counter target spell unless its controller pays {2}.",
                 "id": 28,
                 "registry_key": 17,
+                "definition_key": "tla.itll_quench_ya",
                 "name": "It'll Quench Ya!",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -1759,6 +1788,7 @@
                 "text_box": "Igneous Inspiration deals 3 damage to any target.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
                 "id": 17,
                 "registry_key": 14,
+                "definition_key": "stx.igneous_inspiration",
                 "name": "Igneous Inspiration",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -1783,6 +1813,7 @@
                 "text_box": "Return target spell or permanent with mana value 1 or greater to its owner's hand.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
                 "id": 4,
                 "registry_key": 4,
+                "definition_key": "stx.divide_by_zero",
                 "name": "Divide by Zero",
                 "zone": "STACK",
                 "owner_id": 0,
@@ -1802,6 +1833,7 @@
             ],
             "battlefield": [
               {
+                "definition_key": "lea.island",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -1826,6 +1858,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.island",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -1850,6 +1883,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.island",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -1874,6 +1908,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.mountain",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -1898,6 +1933,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.mountain",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -2012,6 +2048,7 @@
             "stack": [],
             "battlefield": [
               {
+                "definition_key": "lea.plains",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -2036,6 +2073,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.plains",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -2296,7 +2334,7 @@
           "version": "2.0.0",
           "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
         },
-        "frame_hash": "b74d5676ca12eba2f82a1ced7b9dea3c87bc5ed835f719d10c2a551db80899bb"
+        "frame_hash": "d88ba0e02d210bd43cf82846694b8cd0e6ab77532a61e0e8b995b0c1f55ee185"
       }
     },
     "DISCARD": {
@@ -2511,6 +2549,7 @@
                 "text_box": "Flying\nThis creature gets +1/+1 as long as there's a Lesson card in your graveyard.",
                 "id": 14,
                 "registry_key": 11,
+                "definition_key": "tla.first_time_flyer",
                 "name": "First-Time Flyer",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -2531,6 +2570,7 @@
                 "text_box": "({T}: Add {R}.)",
                 "id": 31,
                 "registry_key": 19,
+                "definition_key": "lea.mountain",
                 "name": "Mountain",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -2551,6 +2591,7 @@
                 "text_box": "Return target spell or permanent with mana value 1 or greater to its owner's hand.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
                 "id": 4,
                 "registry_key": 4,
+                "definition_key": "stx.divide_by_zero",
                 "name": "Divide by Zero",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -2571,6 +2612,7 @@
                 "text_box": "Vigilance\nAt the beginning of your upkeep, tap this creature.\nWhenever you draw your second card each turn, untap this creature.",
                 "id": 41,
                 "registry_key": 25,
+                "definition_key": "tla.tiger_seal",
                 "name": "Tiger-Seal",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -2591,6 +2633,7 @@
                 "text_box": "({T}: Add {U}.)",
                 "id": 25,
                 "registry_key": 16,
+                "definition_key": "lea.island",
                 "name": "Island",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -2611,6 +2654,7 @@
                 "text_box": "This creature has firebending 2 as long as there's a Lesson card in your graveyard. (Whenever this creature attacks, add {R}{R}. This mana lasts until end of combat.)\n{2}: This creature gets +1/+0 until end of turn.",
                 "id": 8,
                 "registry_key": 9,
+                "definition_key": "tla.fire_nation_cadets",
                 "name": "Fire Nation Cadets",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -2631,6 +2675,7 @@
                 "text_box": "Look at the top three cards of your library. Put one of those cards into your hand and the rest on the bottom of your library in any order. Put each of those cards into your hand instead if there are three or more Lesson cards in your graveyard.",
                 "id": 2,
                 "registry_key": 0,
+                "definition_key": "tla.accumulate_wisdom",
                 "name": "Accumulate Wisdom",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -2651,6 +2696,7 @@
                 "text_box": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nFirebending Lesson deals 2 damage to target creature. If this spell was kicked, it deals 5 damage to that creature instead.",
                 "id": 10,
                 "registry_key": 10,
+                "definition_key": "tla.firebending_lesson",
                 "name": "Firebending Lesson",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -2755,6 +2801,7 @@
                 "text_box": "({T}: Add {W}.)",
                 "id": 70,
                 "registry_key": 21,
+                "definition_key": "lea.plains",
                 "name": "Plains",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -3053,7 +3100,7 @@
           "version": "2.0.0",
           "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
         },
-        "frame_hash": "5a6fcd63f995d4a1d3058d36062b7a8b011cdec5c9909d88d5f619a60fc6fb79"
+        "frame_hash": "6ac75226e024633934b2497a5685cca3f33f24b3063a6567771a30567b7d20e1"
       }
     },
     "DECLARE_BLOCKER": {
@@ -3191,6 +3238,7 @@
                 "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature dies, it deals 1 damage to you. Create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
                 "id": 5,
                 "registry_key": 0,
+                "definition_key": "tla.callous_inspector",
                 "name": "Callous Inspector",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -3211,6 +3259,7 @@
                 "text_box": "({T}: Add {B}.)",
                 "id": 37,
                 "registry_key": 3,
+                "definition_key": "lea.swamp",
                 "name": "Swamp",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -3231,6 +3280,7 @@
                 "text_box": "({T}: Add {B}.)",
                 "id": 35,
                 "registry_key": 3,
+                "definition_key": "lea.swamp",
                 "name": "Swamp",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -3251,6 +3301,7 @@
                 "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature dies, it deals 1 damage to you. Create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
                 "id": 12,
                 "registry_key": 0,
+                "definition_key": "tla.callous_inspector",
                 "name": "Callous Inspector",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -3271,6 +3322,7 @@
                 "text_box": "({T}: Add {B}.)",
                 "id": 28,
                 "registry_key": 3,
+                "definition_key": "lea.swamp",
                 "name": "Swamp",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -3293,6 +3345,7 @@
             "stack": [],
             "battlefield": [
               {
+                "definition_key": "lea.swamp",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -3317,6 +3370,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "tla.callous_inspector",
                 "keyword_grants": {},
                 "types": {
                   "is_creature": true,
@@ -3405,6 +3459,7 @@
             "stack": [],
             "battlefield": [
               {
+                "definition_key": "lea.mountain",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -3430,6 +3485,7 @@
                 "entered_this_turn": true
               },
               {
+                "definition_key": "por.raging_goblin",
                 "keyword_grants": {},
                 "types": {
                   "is_creature": true,
@@ -3564,7 +3620,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "da6bae0cef23f5ecd8bf0011412f97e18d26209c182a5c74c0bddc6ef45ed168"
+        "frame_hash": "276683ad3e5c282bbb5fdd4a33e2b1d0bab1a7fb95e84c96894efa18c70b0a22"
       }
     },
     "PAY_OR_NOT": {
@@ -4072,6 +4128,7 @@
                 "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
                 "id": 14,
                 "registry_key": 0,
+                "definition_key": "ecl.appeal_to_eirdu",
                 "name": "Appeal to Eirdu",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -4092,6 +4149,7 @@
                 "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
                 "id": 13,
                 "registry_key": 0,
+                "definition_key": "ecl.appeal_to_eirdu",
                 "name": "Appeal to Eirdu",
                 "zone": "HAND",
                 "owner_id": 0,
@@ -4116,6 +4174,7 @@
                 "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
                 "id": 6,
                 "registry_key": 0,
+                "definition_key": "ecl.appeal_to_eirdu",
                 "name": "Appeal to Eirdu",
                 "zone": "STACK",
                 "owner_id": 0,
@@ -4135,6 +4194,7 @@
               {
                 "id": 61,
                 "registry_key": 5,
+                "definition_key": "lea.savannah_lions",
                 "name": "Savannah Lions",
                 "zone": "STACK",
                 "owner_id": 0,
@@ -4154,6 +4214,7 @@
             ],
             "battlefield": [
               {
+                "definition_key": "lea.forest",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -4178,6 +4239,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.llanowar_elves",
                 "types": {
                   "is_creature": true,
                   "is_land": false,
@@ -4202,6 +4264,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.plains",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -4226,6 +4289,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.savannah_lions",
                 "types": {
                   "is_creature": true,
                   "is_land": false,
@@ -4249,6 +4313,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.forest",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -4273,6 +4338,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "grn.healer_s_hawk",
                 "keyword_grants": {},
                 "types": {
                   "is_creature": true,
@@ -4302,6 +4368,7 @@
                 ]
               },
               {
+                "definition_key": "lea.plains",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -4326,6 +4393,7 @@
                 "plus1_counters": 0
               },
               {
+                "definition_key": "lea.plains",
                 "types": {
                   "is_creature": false,
                   "is_land": true,
@@ -4399,6 +4467,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 84,
                 "registry_key": 1,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -4419,6 +4488,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 101,
                 "registry_key": 1,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -4439,6 +4509,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 89,
                 "registry_key": 1,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -4459,6 +4530,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 105,
                 "registry_key": 1,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -4479,6 +4551,7 @@
                 "text_box": "({T}: Add {G}.)",
                 "id": 113,
                 "registry_key": 1,
+                "definition_key": "lea.forest",
                 "name": "Forest",
                 "zone": "GRAVEYARD",
                 "owner_id": 1,
@@ -4740,7 +4813,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "a020efdcba40a1a9f4ff33112ef539deddc837c026bb14fc2ae0e33c72933c0c"
+        "frame_hash": "ce3e7bdf214618ab8359c4959ad9d4c02e957ee010f732592c86b1154e9dcc93"
       }
     }
   },

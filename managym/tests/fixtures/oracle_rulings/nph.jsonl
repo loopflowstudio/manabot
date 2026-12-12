@@ -1,0 +1,2 @@
+{"card":"nph.dismember","published_at":"2024-06-07","ruling_hash":"936f225a4d13","status":"tested","summary":"A Phyrexian mana symbol counts 1 toward mana value even when life pays for it, so Dismember's mana value is 3.","test":"cards::nph::dismember_mana_value_is_three_when_life_pays_the_phyrexian_symbols"}
+{"card":"nph.triumph_of_the_hordes","published_at":"2011-06-01","ruling_hash":"6def14ebca21","status":"out-of-scope","reason":"informational restatement of CR 702.90f (duplicate infect is redundant)","summary":"Multiple instances of infect are redundant."}

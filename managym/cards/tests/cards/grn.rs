@@ -502,3 +502,18 @@ fn thousand_year_storm_counts_countered_casts_and_copies_a_targetless_spell() {
     resolve_top(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 4);
 }
+
+#[test]
+fn murmuring_mystic_makes_a_bird_illusion_for_each_instant_or_sorcery_cast() {
+    use crate::support::play::{cast_owned, settle, spend_colorless};
+    let mut s = five_color_setup(&["Murmuring Mystic", "Deduce"]);
+    s.force_permanent_on_battlefield(0, "Murmuring Mystic");
+    cast_owned(&mut s, "Deduce");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Bird Illusion Token")
+            .len(),
+        1
+    );
+}

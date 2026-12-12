@@ -1,0 +1,102 @@
+[
+  {
+    "key": "otj.requisition_raid",
+    "scryfall_id": "154e9ba9-0d0e-4b0e-acf2-f66a993cf3a2",
+    "name": "Requisition Raid",
+    "mana_cost": "{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  },
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 3,
+        "costs": ["{1}", "{1}", "{1}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Destroy target artifact.\n+ {1} — Destroy target enchantment.\n+ {1} — Put a +1/+1 counter on each creature target player controls."
+  },
+  {
+    "key": "otj.return_the_favor",
+    "scryfall_id": "a9cc02d1-799d-42aa-9bc2-4c05452b63b4",
+    "name": "Return the Favor",
+    "mana_cost": "{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Stack"],
+                  "card_types_any": ["Instant", "Sorcery"],
+                  "abilities": {}
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CopySpell", "what": "Target", "targets": "MayChooseNew"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "abilities": {}, "single_target": true},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "ChangeTarget", "what": "Target"}]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2,
+        "costs": ["{1}", "{1}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Copy target instant spell, sorcery spell, activated ability, or triggered ability. You may choose new targets for the copy.\n+ {1} — Change the target of target spell or ability with a single target."
+  }
+]

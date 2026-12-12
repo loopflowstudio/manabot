@@ -49,3 +49,28 @@ fn extra_turn_players(
         .map(|turn| turn.player)
         .collect()
 }
+
+#[test]
+fn sleight_of_hand_takes_one_of_the_top_two_and_bottoms_the_other() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::library,
+        play::{cast_owned, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Sleight of Hand", "Craw Wurm", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
+    cast_owned(&mut s, "Sleight of Hand");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    let hand = crate::support::inspect::hand(&s, 0);
+    assert!(hand.contains(&top[1]) || hand.iter().any(|h| s.game().state[*h].name == "Gray Ogre"));
+    assert_eq!(
+        *library(&s, 0).first().unwrap(),
+        crate::support::inspect::now(&s, top[0])
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Library), library(&s, 0).len());
+}

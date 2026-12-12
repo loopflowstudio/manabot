@@ -64,6 +64,29 @@ impl Game {
         groups
     }
 
+    /// CR 704.5y: of the Roles one player controls attached to the same
+    /// permanent, every one but the newest.
+    fn replaced_roles(&self, board: &LayerBoard) -> Vec<PermanentId> {
+        if !board.has_auras {
+            return Vec::new();
+        }
+        let mut roles: Vec<_> = board
+            .iter()
+            .filter(|(_, characteristics)| characteristics.has_subtype("Role"))
+            .filter_map(|(id, _)| {
+                let permanent = self.state.permanents[id].as_ref()?;
+                let host = self.attached_permanent(id)?;
+                Some((host, permanent.controller, permanent.timestamp, id))
+            })
+            .collect();
+        roles.sort_unstable();
+        roles
+            .windows(2)
+            .filter(|pair| (pair[0].0, pair[0].1) == (pair[1].0, pair[1].1))
+            .map(|pair| pair[0].3)
+            .collect()
+    }
+
     fn sba_exempt(
         &self,
         view: &Characteristics,
@@ -102,11 +125,22 @@ impl Game {
         }
         self.state.procedure = GameProcedure::Finished(outcome);
 
-        // CR 708.9: reveal the retained printing, leaving the permanent face down.
+        // CR 708.9: reveal each face-down permanent's and spell's retained
+        // printing, leaving the object face down.
         let reveals: Vec<_> = [PlayerId(0), PlayerId(1)]
             .into_iter()
             .flat_map(|player| self.state.zones.battlefield_objects(player))
-            .filter_map(|&id| {
+            .copied()
+            .chain(
+                self.state
+                    .stack_objects
+                    .iter()
+                    .filter_map(|item| match item {
+                        StackObject::Spell(spell) => Some(spell.object),
+                        _ => None,
+                    }),
+            )
+            .filter_map(|id| {
                 let object = &self.state[id];
                 if !object.is_face_down() {
                     return None;
@@ -251,6 +285,7 @@ impl Game {
         let mut has_non_aura_attachments = false;
         let mut has_opposing_counters = false;
         let mut has_deathtouch_damage = false;
+        let replaced_roles = self.replaced_roles(board);
         let (candidates, events) = {
             let mut candidates = Vec::new();
             for (permanent_id, characteristics) in board.iter() {
@@ -285,6 +320,8 @@ impl Game {
                     && self.aura_attachment_illegal(permanent_id, characteristics)
                 {
                     PresentationRule::UnattachedAura
+                } else if replaced_roles.contains(&permanent_id) {
+                    PresentationRule::RoleRule
                 } else if creature
                     && ((permanent.damage > 0 && permanent.damage >= characteristics.toughness)
                         || permanent.deathtouch_damage)
@@ -308,6 +345,7 @@ impl Game {
                         ProposedEvent::Destroy {
                             target,
                             cause: EventCause::StateBasedAction,
+                            cant_regenerate: false,
                         }
                     } else {
                         self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
