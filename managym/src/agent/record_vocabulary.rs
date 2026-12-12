@@ -623,6 +623,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
     register_rules(out, &CandidateEffect::AdventureExile);
+    register_rules(out, &CandidateEffect::ReboundExile);
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),
@@ -1082,7 +1083,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
         ("LibraryEnd", &["Top", "Bottom", "BottomRandom"][..]),
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["PreventAll"][..]),
-        ("ReplacementEffect", &["AdventureExile"][..]),
+        ("ReplacementEffect", &["AdventureExile", "ReboundExile"][..]),
         (
             "EventCause",
             &["Effect", "Cost", "TurnAction", "StateBasedAction"][..],

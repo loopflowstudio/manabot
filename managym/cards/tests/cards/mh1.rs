@@ -735,3 +735,25 @@ fn ephemerate_rebounds_once_then_goes_to_the_graveyard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
 }
+
+/// CR 702.88a, 608.2g: the rebound cast is optional; declining leaves the
+/// card in exile and nothing triggers at later upkeeps.
+#[test]
+fn ephemerate_rebound_decline_leaves_it_exiled() {
+    let mut s = five_color_setup(&["Ephemerate", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
+}
