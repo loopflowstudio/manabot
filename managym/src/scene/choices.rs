@@ -2170,7 +2170,8 @@ impl<'game> Projection<'game> {
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)
-                    | CostComponent::TapGrantor(_) => {
+                    | CostComponent::TapGrantor(_)
+                    | CostComponent::Unattach(_) => {
                         return Err(SceneReadError::projection(
                             "automatic cost published a decision",
                         ));

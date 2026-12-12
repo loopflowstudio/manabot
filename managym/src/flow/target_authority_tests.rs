@@ -2812,6 +2812,7 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
             ..Default::default()
         },
         x: 3,
+        spent: Default::default(),
     };
     let definition = serde_json::to_string(&activation.ability.ability).unwrap();
     let header = format!(
