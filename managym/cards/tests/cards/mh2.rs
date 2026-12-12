@@ -577,7 +577,11 @@ mod ragavan {
         let card = force_new_card_in_hand(s, 0, RAGAVAN);
         s.advance_to_active_step(0, StepKind::Main);
         cast_card(s, card);
-        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot, "dash is offered");
+        assert_eq!(
+            s.action_space().kind,
+            ActionSpaceKind::PayOrNot,
+            "dash is offered"
+        );
         choose(s, |a| {
             if dash {
                 matches!(a, Action::PayCost { .. })
@@ -597,7 +601,13 @@ mod ragavan {
         let mut s = five_color_setup(&[RAGAVAN, "Gray Ogre"]);
         let card = cast(&mut s, true);
         let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
-        let top = s.game().state.zones.zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(1)).last().copied();
+        let top = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(1))
+            .last()
+            .copied();
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, ragavan);
         resolve_everything(&mut s);
@@ -693,7 +703,8 @@ mod ragavan {
     fn the_exiled_card_can_be_cast_with_its_mana_cost() {
         let mut s = steal("Gray Ogre");
         s.set_player_mana_pool(0, "2R");
-        eprintln!("{:?} {:?}", s.action_space().kind, s.action_space().actions);        s.game_mut().scenario_refresh_priority().unwrap();
+        eprintln!("{:?} {:?}", s.action_space().kind, s.action_space().actions);
+        s.game_mut().scenario_refresh_priority().unwrap();
     }
 
     /// Ruling 2021-06-18: a land exiled this way can't be played.
@@ -724,11 +735,9 @@ mod ragavan {
         cast(&mut s, false);
         let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        assert!(!s
-            .action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::DeclareAttacker { permanent, .. } if *permanent == ragavan)));
+        assert!(!s.action_space().actions.iter().any(
+            |a| matches!(a, Action::DeclareAttacker { permanent, .. } if *permanent == ragavan)
+        ));
         s.advance_to_active_step(0, StepKind::End);
         resolve_everything(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, RAGAVAN).len(), 1);

@@ -2,8 +2,8 @@
 
 use crate::support::{
     game::{
-        clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand, put_onto_battlefield,
-        set_counters,
+        clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand,
+        put_onto_battlefield, set_counters,
     },
     inspect::{tapped, zone_of},
     play::{activate_card, attack_with, castable, choose, settle},
@@ -17,8 +17,10 @@ use managym::{
 const YURIKO: &str = "Yuriko, the Tiger's Shadow";
 
 /// Put Yuriko in hand with {U}{B} up and an unblocked Serra Angel attacking.
-fn unblocked_angel() -> (crate::support::game::Scenario, managym::state::game_object::PermanentId)
-{
+fn unblocked_angel() -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
     let mut s = combat_priority_setup(&[YURIKO, "Serra Angel", "Gray Ogre", "Ajani Resolute"]);
     let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
     clear_summoning_sickness(&mut s, angel);
@@ -135,7 +137,10 @@ fn yuriko_ninjutsu_does_not_attack_a_planeswalker_that_left() {
     settle(&mut s);
     let ninja = s.battlefield_permanents_named(0, YURIKO)[0];
     assert!(tapped(&s, ninja));
-    assert_eq!(s.game().state.combat.as_ref().unwrap().defender(ninja), None);
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().defender(ninja),
+        None
+    );
     assert_eq!(zone_of(&s, yuriko), Some(ZoneType::Battlefield));
 }
 

@@ -417,11 +417,20 @@ fn purphoros_is_creature(s: &Scenario, id: PermanentId) -> bool {
 
 #[test]
 fn purphoros_is_a_creature_only_at_five_devotion_to_red() {
-    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Redcap Gutter-Dweller", "Strongbox Raider"]);
+    let mut s = five_color_setup(&[
+        "Purphoros, God of the Forge",
+        "Redcap Gutter-Dweller",
+        "Strongbox Raider",
+    ]);
     let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
     // CR 700.5: Purphoros' own {R} counts once; devotion 1 < 5.
     assert!(!purphoros_is_creature(&s, god));
-    assert!(s.game().characteristics(god).types.types.contains(&CardType::Enchantment));
+    assert!(s
+        .game()
+        .characteristics(god)
+        .types
+        .types
+        .contains(&CardType::Enchantment));
     // {2}{R}{R} twice more makes devotion 1 + 2 + 2 = 5 (CR 613.1d).
     s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
     assert!(!purphoros_is_creature(&s, god));
@@ -448,7 +457,10 @@ fn purphoros_pump_gives_creatures_you_control_plus_one_power() {
     let before = s.game().characteristics(other).pt();
     activate(&mut s, god, 0);
     settle(&mut s);
-    assert_eq!(s.game().characteristics(other).pt(), (before.0 + 1, before.1));
+    assert_eq!(
+        s.game().characteristics(other).pt(),
+        (before.0 + 1, before.1)
+    );
 }
 
 #[test]
@@ -457,7 +469,11 @@ fn purphoros_leaves_combat_when_devotion_drops_below_five() {
         game::{clear_summoning_sickness, move_card},
         play::attack_with,
     };
-    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Redcap Gutter-Dweller", "Strongbox Raider"]);
+    let mut s = five_color_setup(&[
+        "Purphoros, God of the Forge",
+        "Redcap Gutter-Dweller",
+        "Strongbox Raider",
+    ]);
     let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
     s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
     let raider = s.force_permanent_on_battlefield(0, "Strongbox Raider");
@@ -465,7 +481,14 @@ fn purphoros_leaves_combat_when_devotion_drops_below_five() {
     assert!(purphoros_is_creature(&s, god));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, god);
-    assert!(s.game().state.combat.as_ref().unwrap().attackers().any(|a| a == god));
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attackers()
+        .any(|a| a == god));
     // CR 506.4: it stops being a creature, so it is removed from combat.
     let raider_card = card_of(&s, raider);
     move_card(&mut s, raider_card, ZoneType::Graveyard);

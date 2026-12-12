@@ -1320,7 +1320,54 @@ mod teferi {
         assert!(!castable(&mut s, mine), "the rival Teferi restricts me too");
         assert!(!castable(&mut s, theirs));
         s.advance_to_active_step(0, StepKind::Main);
-        assert!(castable(&mut s, mine), "my own main phase is sorcery timing");
+        assert!(
+            castable(&mut s, mine),
+            "my own main phase is sorcery timing"
+        );
+    }
+
+    /// 2021-03-19: the last-counter cast of Suspend happens during resolution,
+    /// where an opponent of Teferi can't cast at all; the card stays exiled.
+    #[test]
+    fn suspend_cast_on_the_last_counter_is_locked_out_and_the_card_stays_exiled() {
+        let (mut s, card) = ready(&[LIVING_END, "Teferi, Mage of Zhalfir"]);
+        suspend(&mut s);
+        let rival = s.force_permanent_on_battlefield(1, "Teferi, Mage of Zhalfir");
+        clear_summoning_sickness(&mut s, rival);
+        s.advance_until(
+            |s| {
+                assert!(free_cast_offer(s).is_none(), "cast offered under Teferi");
+                time_counters(s, card) == 0
+            },
+            "counters never ran out".into(),
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert!(free_cast_offer(&s).is_none());
+    }
+
+    /// 2021-03-19: cascade's free cast is a resolution cast, so it is skipped.
+    #[test]
+    fn cascade_finds_nothing_castable_under_an_opposing_teferi() {
+        let mut s =
+            five_color_setup(&["Volcanic Torrent", "Hill Giant", "Teferi, Mage of Zhalfir"]);
+        let rival = s.force_permanent_on_battlefield(1, "Teferi, Mage of Zhalfir");
+        clear_summoning_sickness(&mut s, rival);
+        let torrent = crate::support::game::move_to_hand(&mut s, "Volcanic Torrent");
+        let giant = crate::support::game::pin_top(&mut s, &["Hill Giant"])[0];
+        cast_card(&mut s, torrent);
+        crate::support::play::spend_colorless(&mut s);
+        while s.game().state.stack_objects.len() > 1
+            || s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+        {
+            assert!(
+                free_cast_offer(&s).is_none(),
+                "cascade offered a cast under Teferi"
+            );
+            s.pass_priority();
+        }
+        assert_ne!(zone_of(&s, now(&s, giant)), Some(ZoneType::Battlefield));
+        assert_ne!(zone_of(&s, now(&s, giant)), Some(ZoneType::Stack));
     }
 
     #[test]
