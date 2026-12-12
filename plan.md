@@ -449,3 +449,7 @@ Boards from this cohort that can scale copies, triggers, replacements, or choice
 
 ### Pass 7
 Rebound + Ephemerate committed, test green. Next: rebound tests (decline, counter, cast-from-graveyard, competing replacement); scene token for `ReboundExile`; check text_observation/Academy/Python keywords pick up `rebound`; verify Ephemerate scryfall_id; then Storm per §3 and `sld.storm_force_of_nature`. Deferred: handoff checks, `cargo test -p managym-engine --lib retarget`.
+
+## Pass 9 note
+- 10511d617: engine lib tests were not compiling (Unattach in scene/choices.rs, ActivatedTargeting.spent); fixed. `cargo test -p managym-engine --lib record_vocabulary` (4) and `--lib scene` (66) pass with ReboundExile registered. Note `-p managym` has no lib tests; use `-p managym-engine`.
+- Next: countered-Ephemerate and cast-from-graveyard/exile rebound tests (mh1.rs ~L715); check text_observation.py/Academy/keywords for `rebound` and Ephemerate scryfall_id; then Storm (§3) + sld.storm_force_of_nature; deferred handoff checks and `--lib retarget`.
