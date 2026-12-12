@@ -4921,6 +4921,7 @@
               "effect": "SelectCards",
               "from": {"LibraryTop": 5},
               "predicate": {"card_type": "Land"},
+              "min": 1,
               "max": 1,
               "effects": [
                 {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
@@ -5381,6 +5382,7 @@
             "whose": {"owned_by": "You"},
             "card_types_any": ["Instant", "Sorcery"]
           },
+          "min": 1,
           "max": 1
         },
         "effects": [
@@ -6520,7 +6522,9 @@
     "subtypes": ["Vulcan", "Human", "Scientist"],
     "power": 2,
     "toughness": 4,
-    "replacement_effects": [{"replace": "ModifyDraw", "who": "You", "additional": 1}],
+    "replacement_effects": [
+      {"replace": "DrawInstead", "who": "You", "effects": [{"effect": "DrawCards", "count": 2}]}
+    ],
     "text_box": "If you would draw a card, draw two cards instead."
   },
   {
@@ -7038,20 +7042,20 @@
               "effect": "ForPlayer",
               "player": "TriggeringPlayer",
               "effects": [
+                {"effect": "ChooseOne", "options": [[{"effect": "DrawCards", "count": 1}], []]}
+              ]
+            },
+            {
+              "effect": "If",
+              "condition": {"if": "Compare", "left": "CardsDrawnThisWay", "op": "Ge", "right": 1},
+              "then": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [
-                    {"effect": "DrawCards", "count": 1},
-                    {
-                      "effect": "ApplyContinuous",
-                      "affected": {"Players": "You"},
-                      "modification": {"Restriction": "CantAttack"},
-                      "duration": "EndOfTurn"
-                    },
-                    {"effect": "PutCounters", "on": "This", "kind": "peace", "amount": 1}
-                  ]
-                }
+                  "effect": "ApplyContinuous",
+                  "affected": {"Players": "TriggeringPlayer"},
+                  "modification": {"Restriction": "CantAttack"},
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "PutCounters", "on": "This", "kind": "peace", "amount": 1}
               ]
             }
           ]
@@ -7522,7 +7526,10 @@
       {
         "static": "Restriction",
         "scope": {
-          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Treasure"}}
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"token": true, "subtype": "Treasure"}
+          }
         },
         "kind": "CantBeSacrificed"
       }
