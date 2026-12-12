@@ -359,3 +359,8 @@ Every WotC ruling from Scryfall bulk rulings is accounted for below (exact hashe
 
 ## Pass log
 - Pass 1 (Slice 1 partial): added `Modification::CantCastOrActivate`/`HandRevealed` through effect.rs, observation names (100), record_vocabulary, ability_description, mana payment lock, play.rs lock, reveals_opponent_hand, board_features, python text labels; authored `arb.sen_triplets` (validates, `cargo check -p managym-cards --tests` ok). REMAINING in slice 1: opponent-hand guards (`card.owner == player` for CastOnlyFromHand/outside_hand/cast_outside_hand), action label, directed tests in tests/cards/arb.rs + statics rule test array, refresh_card_fixture.py, rulings/printings. Then Slices 2-6.
+
+## Pass 2 log
+- Committed: owner guards for hand-play recording/triggers (play.rs, triggers.rs); Sen Triplets JSON `affected` fixed to `{"Players":{"TargetClause":0}}` (plain `"Target"` selects objects); test `sen_triplets_opens_the_opponents_hand_to_its_controller` passes (a_c).
+- Remaining Slice 1: action.rs label for plays from opponent hand; add CantCastOrActivate/HandRevealed to statics.rs rule-test array; test lock blocks opponent's own cast; refresh_card_fixture.py; printings/rulings ledgers. Then Slices 2-6.
+- Test tip: set_player_mana_pool doesn't republish action space; use real lands.
