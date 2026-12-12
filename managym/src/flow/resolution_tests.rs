@@ -5747,7 +5747,9 @@ fn counter_removal_pins_eligible_objects_outside_the_current_object_choice() {
             .change_counters(ogre, CounterKind::PlusOnePlusOne, 1);
         game.permanent_object(ogre).unwrap()
     });
-    assert!(game.interchangeable_object_reps(&[second, other]).is_some());
+    assert!(game
+        .interchangeable_object_reps(&[second, other], player)
+        .is_some());
 
     for (is_current, choosing_from) in [(true, None), (true, Some(first)), (false, None)] {
         let mut owed = Vec::new();
@@ -5777,7 +5779,9 @@ fn counter_removal_pins_eligible_objects_outside_the_current_object_choice() {
                 1
             );
         } else {
-            assert!(game.interchangeable_object_reps(&[second, other]).is_none());
+            assert!(game
+                .interchangeable_object_reps(&[second, other], player)
+                .is_none());
         }
     }
 }
