@@ -148,7 +148,10 @@ ANCHOR_MAX_HOURS = COLAB_LEASE_HOURS
 ANCHOR_MAX_USD = Decimal("1.80")
 COLAB_MAX_ATTEMPTS = 6
 
-# Stage 2 (probe): exclusive Colab host timing probe (~15-25 min actual).
+# Stage 2 (probe): Colab timing & memory sweep (~15-25 min actual).
+# Request 6 vCPUs / 24 GiB RAM / 12 GiB VRAM so the probe packs immediately onto
+# an active colab-g4-s8 or colab-l4-4x-s2 without waiting for an empty host.
+PROBE_RESOURCES = Resources(vram_gb=12, ram_gb=24, vcpus=6)
 PROBE_MAX_HOURS = COLAB_LEASE_HOURS
 PROBE_MAX_USD = Decimal("2.45")
 
@@ -206,12 +209,19 @@ def anchor_ref(seed: int, sha256: str, size_bytes: int) -> CheckpointRef:
     )
 
 
-# Populate after Stage 1 (`--stage anchor`) delivers both u400 raw milestones:
-#   ANCHORS = {
-#       81001: anchor_ref(81001, "<sha256>", <size_bytes>),
-#       81002: anchor_ref(81002, "<sha256>", <size_bytes>),
-#   }
-ANCHORS: dict[int, CheckpointRef] = {}
+# Stage 1 (`--stage anchor`, commit e45f91b3e3ec) delivered u400 raw milestones:
+ANCHORS: dict[int, CheckpointRef] = {
+    81001: anchor_ref(
+        81001,
+        "3a34aa5313067086805a0314c9cbcc6aac42c4068286dd16fdfc726b37f1400b",
+        23248824,
+    ),
+    81002: anchor_ref(
+        81002,
+        "69463716ce4436bed67544b1be0b4ba14c57295127a12fc10ba1d8c6c5103899",
+        23248824,
+    ),
+}
 
 
 def anchor_input(seed: int) -> Input:
@@ -774,7 +784,7 @@ def training_jobs(
                 ),
                 extras=() if fixture else ("artifacts",),
                 environment=_env_vars(1 if fixture else full.threads, fixture=fixture),
-                resources=None,
+                resources=None if fixture else PROBE_RESOURCES,
                 max_hours=PROBE_MAX_HOURS,
                 max_usd=PROBE_MAX_USD,
                 max_attempts=3,

@@ -1,6 +1,6 @@
 # Small-Model Scene ExIt vs. Pure RL on TLA
 
-> **Status: Approved — running Stage 1 on Colab.** Hardware updated to Colab-only (`colab-g4-s8` preferred, `colab-l4-4x-s2` fallback; no RunPod). Stage 1 `u400` anchors launching now while PR #1013 (`15c5b2` Scene search parity) finishes CI/merge.
+> **Status: In progress — Stage 1 complete, launching Stage 2 throughput probe on Colab G4.** Hardware is Colab-only (`colab-g4-s8` preferred, `colab-l4-4x-s2` fallback; no RunPod). Stage 0 (`15c5b2` Scene search parity + ExIt rollout reuse/parallel determinization/active-time milestones) and Stage 1 (`u400` anchors, both seeds) are complete.
 
 Can online Expert Iteration (ExIt) beat pure damped-policy self-play at **equal wall time and equal dollar cost** on a compact Scene model where search rollouts are fast? This design compares `pure-rl`, `exit-hybrid`, and `exit-pure` over 6 active hours on two independent seeds of a **5.78M-parameter `w160l8-p4` RMSNorm+SwiGLU Scene Transformer** (`ema=0.99` with warmup), after measuring exact small-model Scene ExIt throughput and L40S-vs-Blackwell packing economics in a short probe. The entire four-stage study fits comfortably under **$25** (**~$12.35** expected settled spend under 6-arm L40S packing, or **~$19.45** under 3-arm L40S packing if vCPU contention requires 4 vCPUs/arm).
 
@@ -94,7 +94,8 @@ doppler run -p manabot -c prd -- doppler run -p loopflow -c prd -- \
 
 - **2026-12-11:** Design approved with one operational hardware change (keeping the same scientific question, model, teacher, and equal-active-time matching): run all training stages on Colab only (`colab-g4-s8` preferred, `colab-l4-4x-s2` fallback; no RunPod). Added `max_hours` (`5.0` anchor / `2.0` probe / `8.0` train) and `max_attempts=6` for clean Colab `exit 75` resumes, and switched Stage 2–3 placements to `g4-6arm` / `g4-3arm` / `l4-3arm`.
 - **2026-12-11:** Launched Stage 1 warm `u400` anchors at commit `e45f91b3e3ec` on `colab-g4-s8`: `small_exit/anchor-u400@81001` (`9d5533537cf94e2db3134376ea96a3f8`) and `small_exit/anchor-u400@81002` (`41e4939de2a649eeb42718f42df3e5ab`).
+- **2026-12-11:** Stage 1 completed cleanly on `colab-g4-s8` (`~25.66 CU / ~$2.56` total): `anchor-u400@81001` (`400` updates, `19.51M` transitions, `2.09h` active, `~11.14 CU / ~$1.11`, raw SHA-256 `3a34aa53...1400b`) and `anchor-u400@81002` (`400` updates, `20.12M` transitions, `1.61h` active, `~14.52 CU / ~$1.45`, raw SHA-256 `69463716...3899`). Updated `max_hours=11.9` across Colab G4 stages so short runs never truncate scarce G4 leases.
 
 ## Results
 
-*Stage 1 launching on `colab-g4-s8`; Stages 0/2/3/4 follow once PR #1013 lands.*
+*Stage 1 complete (`~$2.56`); Stage 2 Colab G4 throughput probe launching now.*
