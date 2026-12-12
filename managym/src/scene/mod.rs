@@ -844,7 +844,9 @@ impl Projection<'_> {
         for ability in &view.static_abilities {
             if matches!(
                 ability,
-                StaticAbility::HexproofFrom(_) | StaticAbility::Protection(_)
+                StaticAbility::HexproofFrom(_)
+                    | StaticAbility::Protection(_)
+                    | StaticAbility::Landwalk(_)
             ) && ((hexproof_from_lost && matches!(ability, StaticAbility::HexproofFrom(_)))
                 || !printed_abilities.is_some_and(|face| face.statics.contains(ability)))
             {
