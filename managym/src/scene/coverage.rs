@@ -190,6 +190,7 @@ coverage!(CARD, CardData {
     from_battlefield_this_turn => Term(TextTerm::FromBattlefieldThisTurn),
     put_into_graveyard_this_turn => Term(TextTerm::PutIntoGraveyardThisTurn),
     discarded_this_turn => Term(TextTerm::DiscardedThisTurn),
+    drawn_this_turn => Term(TextTerm::DrawnThisTurn),
     counters => Program,
     chosen_creature_type => Program,
     colors => Term(TextTerm::EffectiveColors),

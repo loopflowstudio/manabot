@@ -76,7 +76,10 @@ mod sylvan_library {
 
 #[test]
 fn sylvan_library_offers_only_cards_drawn_this_turn_and_takes_life_or_a_card_back() {
-    use managym::state::zone::ZoneType;
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
     use sylvan_library::{pay, sylvan, zone};
 
     let mut s = sylvan(20);
@@ -94,6 +97,17 @@ fn sylvan_library_offers_only_cards_drawn_this_turn_and_takes_life_or_a_card_bac
     let offered = crate::support::inspect::offered_cards(&s);
     assert!(offered.len() >= 2 && offered.iter().all(|card| hand.contains(card)));
     let turn_start = hand.len() - 3;
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let drawn: Vec<_> = obs
+        .agent_cards
+        .iter()
+        .filter(|card| card.zone == ZoneType::Hand && card.drawn_this_turn)
+        .map(|card| card.id)
+        .collect();
+    assert_eq!(drawn.len(), 3);
+    for object in &hand[turn_start..] {
+        assert!(drawn.contains(&(s.game().state[*object].id.0 as i32)));
+    }
     assert!(offered
         .iter()
         .all(|card| !hand[..turn_start].contains(card)));

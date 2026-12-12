@@ -1938,6 +1938,11 @@ impl Game {
         )
     }
 
+    pub(crate) fn drawn_this_turn(&self, viewer: PlayerId, object: ObjectId) -> bool {
+        self.state.turn.drawn_this_turn.contains(&object)
+            && self.shares_information(viewer, self.state[object].owner)
+    }
+
     pub(crate) fn graveyard_arrival(
         &self,
         object: ObjectId,

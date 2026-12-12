@@ -1232,6 +1232,10 @@
             "null"
           ]
         },
+        "drawn_this_turn": {
+          "description": "A recorded draw visible to this hand card's viewer.",
+          "type": "boolean"
+        },
         "effects": {
           "description": "Public continuous effects on the card off the battlefield (CR 611.2c), such as\nthe haste a suspended creature will have.",
           "type": "array",
