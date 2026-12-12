@@ -3350,6 +3350,38 @@ fn activation_requires_two_creatures_and_offers_every_legal_first_target() {
 }
 
 #[test]
+fn activation_x_offer_requires_enough_removable_counters() {
+    use crate::{
+        agent::action::Action,
+        state::{card::ActivatedAbilityDefinition, permanent::CounterKind},
+    };
+
+    let ability = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::RemoveCountersX {
+            kind: CounterKind::Loyalty,
+        }],
+        x_min: 2,
+        ..Default::default()
+    };
+    for (loyalty, offered) in [(1, false), (2, true)] {
+        let (mut game, chandra) = chandra_with_granted_ability(430_001, loyalty, ability.clone());
+        game.clear_published_decision();
+        game.finish_action_step().unwrap();
+
+        let activate = Action::ActivateAbility {
+            player: PlayerId(0),
+            permanent: chandra,
+            ability_index: 3,
+        };
+        assert_eq!(
+            game.action_space().unwrap().actions.contains(&activate),
+            offered,
+            "activation offer with {loyalty} loyalty"
+        );
+    }
+}
+
+#[test]
 fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x() {
     use crate::{
         agent::{
