@@ -3605,16 +3605,14 @@ mod cache_tests {
         game.derived.borrow_mut().at(&game.state).board = Some(Arc::new(board));
     }
 
+    fn opening_game() -> Game {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+        Game::new(Vec::from(players), 244, true)
+    }
+
     fn scan_fixture() -> Game {
-        let deck: std::collections::BTreeMap<String, usize> = [("Mountain".into(), 40)].into();
-        let mut game = Game::new(
-            vec![
-                PlayerConfig::new("a", deck.clone()),
-                PlayerConfig::new("b", deck),
-            ],
-            244,
-            true,
-        );
+        let mut game = opening_game();
         game.play().unwrap();
         game
     }
@@ -3640,9 +3638,7 @@ mod cache_tests {
 
     #[test]
     fn may_not_untap_checks_after_expiry_and_phasing_in() {
-        let players =
-            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
-        let mut game = Game::new(Vec::from(players), 244, true);
+        let mut game = opening_game();
         let player = game.active_player();
         let soldier = game.create_token("token.soldier", player).unwrap();
         let object = game.permanent_object(soldier).unwrap();
@@ -3668,9 +3664,7 @@ mod cache_tests {
 
     #[test]
     fn may_not_untap_resumes_without_repeating_the_start_of_untap() {
-        let players =
-            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
-        let mut game = Game::new(Vec::from(players), 244, true);
+        let mut game = opening_game();
         let player = game.active_player();
         let guard = game.create_token("token.soldier", player).unwrap();
         let phased = game.create_token("token.soldier", player).unwrap();
@@ -4380,9 +4374,7 @@ mod cache_tests {
 
     #[test]
     fn drawing_adds_only_a_history_revision_to_the_zone_move() {
-        let players =
-            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
-        let mut game = Game::new(Vec::from(players), 244, true);
+        let mut game = opening_game();
         game.keep_opening_hands();
         let player = game.active_player();
         let top = game.state.zones.top(ZoneType::Library, player).unwrap();
