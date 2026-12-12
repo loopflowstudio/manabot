@@ -57,8 +57,10 @@
     {#each cardTurnTerms(card) as term (term)}
       <p class="state">{term}</p>
     {/each}
+    {#each counterTerms(card?.counters) as term (term)}
+      <p class="state">{term}</p>
+    {/each}
   {/if}
-  {#if !permanent}{#each counterTerms(card?.counters) as term (term)}<p class="state">{term}</p>{/each}{/if}
   {#if card?.colors?.length}<p class="state">Colors: {card.colors.join(', ')}</p>{/if}
   {#each castTerms as term}<p class="state">{term}</p>{/each}
   {#if pt}

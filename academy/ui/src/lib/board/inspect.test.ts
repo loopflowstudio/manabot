@@ -187,20 +187,19 @@ it('inspects an offered card by its catalog key when the board has no card row',
   })).toEqual({ name, text: null, artRef: ref, faceRef: ref });
 });
 
-it('reads at most one graveyard arrival for every flag combination', () => {
-  for (const arrival of [false, true]) {
-    for (const death of [false, true]) {
-      for (const discard of [false, true]) {
-        const terms = cardTurnTerms({
-          put_into_graveyard_this_turn: arrival,
-          from_battlefield_this_turn: death, discarded_this_turn: discard,
-        });
-        expect(terms).toEqual(
-          discard ? ['Discarded this turn']
-            : death ? ['Put into the graveyard from the battlefield this turn']
-            : arrival ? ['Put into the graveyard this turn'] : [],
-        );
-      }
-    }
-  }
+it.each([
+  [false, false, false, []],
+  [true,  false, false, ['Put into the graveyard this turn']],
+  [false, true,  false, ['Put into the graveyard from the battlefield this turn']],
+  [true,  true,  false, ['Put into the graveyard from the battlefield this turn']],
+  [false, false, true,  ['Discarded this turn']],
+  [true,  false, true,  ['Discarded this turn']],
+  [false, true,  true,  ['Discarded this turn']],
+  [true,  true,  true,  ['Discarded this turn']],
+] as const)('reads one or zero arrival terms for arrival=%s, battlefield=%s, discarded=%s', (arrival, battlefield, discarded, expected) => {
+  expect(cardTurnTerms({
+    put_into_graveyard_this_turn: arrival,
+    from_battlefield_this_turn: battlefield,
+    discarded_this_turn: discarded,
+  })).toEqual(expected);
 });
