@@ -159,6 +159,12 @@ pub struct PlayerData {
     /// Extra turns this player will take after this one (CR 500.7).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub extra_turns: u32,
+    /// Extra turns this player has begun this game (CR 500.7).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub extra_turns_begun: u32,
+    /// Whether this player has cast a spell in an earlier turn of the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cast_in_earlier_turn: bool,
     /// Additional combat phases still to come this turn, on the active
     /// player's row (CR 500.8).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -1884,6 +1890,8 @@ impl Observation {
                 .iter()
                 .filter(|turn| turn.player == player)
                 .count() as u32,
+            extra_turns_begun: u32::from(game.state.turn.extra_turns_begun[player.0]),
+            cast_in_earlier_turn: game.state.turn.casts.cast_in_earlier_turn[player.0],
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32
             } else {

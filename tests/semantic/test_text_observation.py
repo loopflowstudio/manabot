@@ -110,11 +110,11 @@ def test_player_rule_effect_text_without_native_description(
 
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan Copy
+    """AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan CantPhaseIn Copy
     EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm GrantStatic
     GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens Regenerate SetChosenColor SetColors SetName
-    SetTypes StateBasedActionDoesntApply""".split()
+    SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
 )
 
 
@@ -2046,6 +2046,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spells_cast": "cast N spells",
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
+        "extra_turns_begun": "Has begun N extra turn(s)",
+        "cast_in_earlier_turn": "Has cast a spell in an earlier turn",
         "additional_combats": "additional combat phase",
         "additional_upkeep_steps": "additional upkeep step",
         "additional_end_steps": "additional end step",
@@ -2252,6 +2254,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "keeps_red_mana": True,
         "no_maximum_hand_size": True,
         "extra_turns": 1,
+        "extra_turns_begun": 2,
+        "cast_in_earlier_turn": True,
         "spells_cast": 2,
         "turn_history": {
             "attacked": True,
@@ -2305,6 +2309,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert "Keeps unspent red mana until end of turn." in text
     assert "Has no maximum hand size for the rest of the game." in text
     assert "Will take 1 extra turn(s) after this one." in text
+    assert "Has begun 2 extra turn(s) this game." in text
+    assert "Has cast a spell in an earlier turn of this game." in text
     assert (
         "This turn: attacked; sacrificed 2 permanents; had a land enter under "
         "their control; drew 1 card; gained life 2 times; gained 5 life; had 1 "

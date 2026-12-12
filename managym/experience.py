@@ -819,6 +819,8 @@ class LegacyPlayerView(ProtocolModel):
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    extra_turns_begun: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    cast_in_earlier_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_upkeep_steps: UInt32 = Field(
         default=0, exclude_if=lambda value: not value

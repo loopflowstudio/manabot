@@ -1198,6 +1198,12 @@ class _Renderer:
                 lines.append(
                     f"Will take {player.extra_turns} extra turn(s) after this one."
                 )
+            if player.extra_turns_begun:
+                lines.append(
+                    f"Has begun {player.extra_turns_begun} extra turn(s) this game."
+                )
+            if player.cast_in_earlier_turn:
+                lines.append("Has cast a spell in an earlier turn of this game.")
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "

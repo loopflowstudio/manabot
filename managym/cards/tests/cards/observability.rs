@@ -4491,6 +4491,8 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         spells_cast => [column(PlayerTurnState, turn_state::SPELLS_CAST)],
         spells_cast_last_turn => [column(PlayerTurnState, turn_state::SPELLS_CAST_LAST_TURN)],
         extra_turns => [column(Player, player::EXTRA_TURNS)],
+        extra_turns_begun => [Encoded::Excluded("v11 columns are frozen; the Scene player facts carry it")],
+        cast_in_earlier_turn => [Encoded::Excluded("v11 columns are frozen; the Scene player facts carry it")],
         additional_combats => [column(Player, player::ADDITIONAL_COMBATS)],
         additional_upkeep_steps => [Encoded::Excluded("v11 columns are frozen; the Scene turn schedule carries it")],
         additional_end_steps => [column(Player, player::ADDITIONAL_END_STEPS)],

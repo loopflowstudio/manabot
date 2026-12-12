@@ -1180,6 +1180,10 @@ class Player:
     spells_cast_last_turn: int
     # Extra turns this player will take after this one (CR 500.7).
     extra_turns: int
+    # Extra turns this player has begun this game (CR 500.7).
+    extra_turns_begun: int
+    # Whether this player has cast a spell in an earlier turn of the game.
+    cast_in_earlier_turn: bool
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
     # Additional upkeep steps still to come this turn (active player only).
@@ -1230,6 +1234,7 @@ class PlayerTurnHistory:
     cards_put_into_exile: int
     tokens_created: int
     dilemmas_faced: int
+    permanents_returned_to_hand: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
     searched_library: bool
