@@ -1321,17 +1321,16 @@ impl ReadSet {
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
             Condition::HasMaxSpeed => self.state.speed = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
-            Condition::ObjectsShareColor { of } => {
+            Condition::ObjectsShareColor { of } | Condition::ObjectsShareCardType { of } => {
+                let field = if matches!(condition, Condition::ObjectsShareColor { .. }) {
+                    COLORS
+                } else {
+                    CARD_TYPES
+                };
                 if self.selector(of) {
-                    self.state.graveyard.fields |= COLORS;
+                    self.state.graveyard.fields |= field;
                 }
-                self.fields |= COLORS;
-            }
-            Condition::ObjectsShareCardType { of } => {
-                if self.selector(of) {
-                    self.state.graveyard.fields |= CARD_TYPES;
-                }
-                self.fields |= CARD_TYPES;
+                self.fields |= field;
             }
             Condition::DuringCombat
             | Condition::BeforeCombatDamage
