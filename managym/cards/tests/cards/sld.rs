@@ -1,6 +1,6 @@
 //! Tests for cards filed in `src/sld.rs`, in card order.
 
-use crate::support::inspect::{card_of, now};
+use crate::support::inspect::card_of;
 use crate::support::{
     game::{five_color_setup, Scenario},
     play::{choose, choose_mode, select_card, settle, spend_colorless},
@@ -76,5 +76,14 @@ fn captain_america_cannot_throw_without_attached_equipment() {
     assert!(!s.action_space().actions.iter().any(
         |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain)
     ));
-    let _ = now;
+}
+
+/// An attached Aura is not Equipment, so it cannot pay Throw's cost.
+#[test]
+fn captain_america_cannot_throw_an_attached_aura() {
+    let (mut s, captain, _) = captain_with_equipment(&["Pacifism"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    assert!(!s.action_space().actions.iter().any(
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain)
+    ));
 }
