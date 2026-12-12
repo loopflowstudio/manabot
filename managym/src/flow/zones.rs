@@ -69,7 +69,7 @@ impl ZoneEntry {
         without_continuous_control: bool,
     ) -> Permanent {
         let mut permanent = Permanent::new(id, object_id, object);
-        permanent.chosen = self.chosen.map(std::sync::Arc::new);
+        permanent.chosen = self.chosen;
         permanent.entered_face_down = self.face == EntryFace::FaceDown;
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;

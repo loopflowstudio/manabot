@@ -702,7 +702,7 @@ impl EffectFrame {
                 .as_mut()
                 .expect("entry batch")
                 .cursor_entry_mut()
-                .chosen = Some(value);
+                .chosen = Some(Arc::new(value));
         } else {
             self.chosen_value = Some(Box::new(value));
         }

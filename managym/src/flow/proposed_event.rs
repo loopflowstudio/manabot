@@ -71,7 +71,6 @@ impl DiscardCause {
     }
 }
 
-/// How a card enters its new zone.
 /// Where a rebound spell's move stands (CR 702.88a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) enum Rebound {
@@ -81,10 +80,11 @@ pub(crate) enum Rebound {
     Exiled,
 }
 
+/// How a card enters its new zone.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct ZoneEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub chosen: Option<crate::state::permanent::ValueChoice>,
+    pub chosen: Option<Arc<crate::state::permanent::ValueChoice>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discard: Option<DiscardCause>,
     #[serde(skip_serializing_if = "Option::is_none")]
