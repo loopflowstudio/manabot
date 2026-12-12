@@ -1441,11 +1441,11 @@ impl Game {
                 // A target clause around the option (Carpet of Flowers) keeps the
                 // limit: no target is chosen for a trigger that cannot happen.
                 let once_on_use = matches!(program, Program::Effects(effects)
-                    if match effects.as_slice() {
-                        [Effect::TargetClause { effects, .. }] =>
-                            matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]),
-                        effects => matches!(effects, [Effect::MayOnceEachTurn { .. }]),
-                    });
+                if match effects.as_slice() {
+                    [Effect::TargetClause { effects, .. }] =>
+                        matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]),
+                    effects => matches!(effects, [Effect::MayOnceEachTurn { .. }]),
+                });
                 if (once || once_on_use) && self.once_each_turn_spent(key) {
                     continue;
                 }

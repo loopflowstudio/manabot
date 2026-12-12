@@ -2040,7 +2040,11 @@ impl Game {
         toward != Toward::BeamMeUp || !self.has_restriction(permanent, Restriction::CantBeBeamedUp)
     }
 
-    fn returns_unblocked_attacker(&self, component: &CostComponent, source: Option<ObjectId>) -> bool {
+    fn returns_unblocked_attacker(
+        &self,
+        component: &CostComponent,
+        source: Option<ObjectId>,
+    ) -> bool {
         match component {
             CostComponent::ReturnToHand(_, Toward::Ninjutsu) => true,
             CostComponent::ReturnToHand(_, Toward::Alternative) => {
@@ -2990,8 +2994,10 @@ impl Game {
                 // the sneak spell enters attacking; it leaves combat on return.
                 let source = self.payment_source_object(&payment.operation);
                 if let Some(spell) = source.filter(|_| {
-                    matches!(component, CostComponent::ReturnToHand(_, Toward::Alternative))
-                        && self.returns_unblocked_attacker(&component, source)
+                    matches!(
+                        component,
+                        CostComponent::ReturnToHand(_, Toward::Alternative)
+                    ) && self.returns_unblocked_attacker(&component, source)
                 }) {
                     let defender = self
                         .state

@@ -432,7 +432,9 @@ mod tests {
                 .pack_size()
         };
         assert_eq!((size("vow", false), size("vow", true)), (15, 14));
-        for set in ["dft", "fdn", "fin", "fra", "hob", "msh", "spm", "tla", "tmt"] {
+        for set in [
+            "dft", "fdn", "fin", "fra", "hob", "msh", "spm", "tla", "tmt",
+        ] {
             assert_eq!(size(set, true), 14, "{set}");
         }
     }

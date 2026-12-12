@@ -2690,13 +2690,14 @@ impl Game {
                     .any(|flash| {
                         (!flash.owned || self.state[object].owner == player)
                             && cast.matches_spell(
-                            self,
-                            object,
-                            &flash.predicate,
-                            Asker::Source(flash.source),
-                        ) && flash.condition.as_ref().is_none_or(|condition| {
-                            self.check_source_condition(condition, player, flash.source)
-                        })
+                                self,
+                                object,
+                                &flash.predicate,
+                                Asker::Source(flash.source),
+                            )
+                            && flash.condition.as_ref().is_none_or(|condition| {
+                                self.check_source_condition(condition, player, flash.source)
+                            })
                     }))
             || (spell.types.is_creature() && self.has_next_creature_cast_flash(player))
             || spell.flash_if().is_some_and(|condition| {
@@ -2905,6 +2906,30 @@ impl Game {
                     })
                 })
             }
+            Condition::RememberedAttackersAtYou(at_least) => frame.is_none_or(|frame| {
+                let at_you = |target| match target {
+                    AttackTarget::Player(player) => player == controller,
+                    AttackTarget::Permanent(object) => {
+                        self.source_controller(object) == Some(controller)
+                    }
+                };
+                let count = frame
+                    .remembered
+                    .iter()
+                    .map(|binding| binding.object)
+                    .filter(|&object| match self.state.permanent_of(object) {
+                        // Departed: its last known combat was the declared one.
+                        None => true,
+                        Some(id) => self.state.combat.as_ref().is_some_and(|combat| {
+                            combat
+                                .attack_targets
+                                .iter()
+                                .any(|&(row, target)| row == id && target.is_some_and(at_you))
+                        }),
+                    })
+                    .count();
+                count >= usize::from(*at_least)
+            }),
             Condition::PermanentLeftThisTurn { who, nonland } => {
                 self.state
                     .turn

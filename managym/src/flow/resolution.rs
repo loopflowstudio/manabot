@@ -3359,15 +3359,17 @@ impl Game {
                             attacking: (*attacking
                                 && *to == ZoneType::Battlefield
                                 && ninja_defender.is_none())
-                                .then(|| match attacking_player {
-                                    None => Some(crate::flow::proposed_event::AttackingDestination::AnyDefender),
-                                    // An unresolved player means the arrival is
-                                    // not attacking (CR 506.3b).
-                                    Some(selector) => self
-                                        .selected_player(selector, frame)
-                                        .map(crate::flow::proposed_event::AttackingDestination::Player),
-                                })
-                                .flatten(),
+                            .then(|| match attacking_player {
+                                None => Some(
+                                    crate::flow::proposed_event::AttackingDestination::AnyDefender,
+                                ),
+                                // An unresolved player means the arrival is
+                                // not attacking (CR 506.3b).
+                                Some(selector) => self
+                                    .selected_player(selector, frame)
+                                    .map(crate::flow::proposed_event::AttackingDestination::Player),
+                            })
+                            .flatten(),
                         },
                         events,
                     ),

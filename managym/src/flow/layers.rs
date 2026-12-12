@@ -1291,7 +1291,7 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
-            Condition::SourceOnBattlefield => {}
+            Condition::SourceOnBattlefield | Condition::RememberedAttackersAtYou(_) => {}
             Condition::AttackingYou(predicate) => self.predicate(predicate),
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::AttackedThisTurn(predicate)
@@ -4612,7 +4612,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         let remaining: Vec<CardType> = view.types.types.iter().copied().collect();
                         let keeps = |subtype: &String| {
                             !types.iter().any(|t| subtype_corresponds_to(subtype, *t))
-                                || remaining.iter().any(|t| subtype_corresponds_to(subtype, *t))
+                                || remaining
+                                    .iter()
+                                    .any(|t| subtype_corresponds_to(subtype, *t))
                         };
                         let details = view.details_mut();
                         details.subtypes.retain(keeps);

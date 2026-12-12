@@ -1238,6 +1238,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "{} is attacking you",
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
+        Condition::RememberedAttackersAtYou(n) => format!(
+            "{n} or more of those creatures are attacking you and/or planeswalkers you control"
+        ),
         Condition::DuringMainPhase => "during a main phase".into(),
         Condition::DuringEndStep => "during an end step".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {

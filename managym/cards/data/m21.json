@@ -130,6 +130,7 @@
             "per": "Batch",
             "attackers": {"AtLeastAtPlayerAndPlaneswalkers": 2}
           },
+          "intervening_if": {"RememberedAttackersAtYou": 2},
           "program": [{"effect": "DrawCards", "count": 1}]
         }
       },

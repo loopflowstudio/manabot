@@ -790,6 +790,35 @@ fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() 
     }
 }
 
+/// CR 603.4 / 506.4 (ruling 2020-06-23): an attacker removed from combat but
+/// still on the battlefield no longer counts, so one removed leaves one
+/// attacker at you and the recheck fails; a departed one still counts.
+#[test]
+fn mangara_draws_nothing_when_an_attacker_is_removed_from_combat() {
+    for (removed, left, drawn) in [(1, 0, 0), (0, 1, 1), (1, 1, 0)] {
+        let (mut s, ogres, hand) = mangara_declared(&[false, false]);
+        let (first, second) = (ogres[0], ogres[1]);
+        if removed == 1 {
+            s.game_mut()
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .remove_from_combat(first);
+        }
+        if left == 1 {
+            let card = card_of(&s, second);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + drawn,
+            "removed {removed}, left {left}"
+        );
+    }
+}
+
 /// Mangara's second-spell trigger resolves before the spell that caused it,
 /// and players get priority in between (CR 603.3b, 117.3b).
 #[test]

@@ -1243,6 +1243,13 @@ pub enum Condition {
     ObjectsShareCardType {
         of: Box<ObjectSelector>,
     },
+    /// Rechecked as the trigger resolves (CR 603.4): at least this many of
+    /// the attackers it remembers are attacking you and/or planeswalkers you
+    /// control. An attacker that left the battlefield still counts as it was
+    /// declared (CR 603.10a, 2-player: every attacker is at you or your
+    /// planeswalkers); one removed from combat does not (CR 506.4).
+    /// Declaration already judged the same question.
+    RememberedAttackersAtYou(u8),
     /// At least one selected attachment is attached to a permanent allowed by
     /// `host` and matching `predicate`
     /// ("if it's attached to a creature you control").
@@ -1720,6 +1727,7 @@ impl Condition {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
             Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => of.reads(read),
+            Self::RememberedAttackersAtYou(_) => read == ContextRead::Remembered,
             Self::AttachedTo { attachment, .. } => {
                 (attachment.is_this() && read == ContextRead::SourceAttachment)
                     || attachment.reads(read)
@@ -1804,6 +1812,8 @@ impl Condition {
                 predicate,
                 ..
             } => attachment.needs().union(Needs::predicate(predicate)),
+            // The batch rides the trigger itself; declaration judged it first.
+            Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
             Self::Kicked
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)

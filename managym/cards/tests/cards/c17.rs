@@ -1020,7 +1020,10 @@ fn inalla_trigger_does_nothing_once_inalla_has_left_the_battlefield() {
         s.pass_priority();
     }
     assert_eq!(delvers(&s), 1);
-    assert!(!s.game().state.stack_objects.is_empty(), "trigger on the stack");
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "trigger on the stack"
+    );
     let card = card_of(&s, inalla);
     move_card(&mut s, card, ZoneType::Hand);
     settle(&mut s);
