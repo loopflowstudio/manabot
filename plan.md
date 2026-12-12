@@ -578,3 +578,5 @@ Pass 44: committed `Effect::DealDamage.excess_to_controller` (CR 120.4a; split i
 
 ### Pass 46 — Narset's Reversal
 No `any_number` flag needed: `ChangeTarget{may_keep:true}` already walks every slot. Only fix: `select_stack_targets` now resolves `CreatedThisWay` to stack copies. `war.narset_s_reversal` authored with a directed test (copy, original returns to hand, copy retargeted). Ruling witnesses (modal/X/divided copies, uncounterable, copy-of-copy) deferred to the final slice. Next: remaining composable cards from the 29-card list not yet committed (check `git log` vs list), then final slice.
+
+- Pass 35 (38aa5fb05): Bedlam, Chaos Warp, Archangel of Thune added. Chaos Warp TargetClause needs "min":1,"max":1 (default is up-to, so nothing is auto-targeted). Next: Cyberdrive Awakener, Dig Through Time, Final Showdown, Three Steps Ahead, Harbinger of the Seas, Iron Man, Seize the Day, Show and Tell; Sundering Growth blocked on populate.
