@@ -84,7 +84,7 @@ fn ravenous_tyrannosaurus_devours_creatures_and_overflows_attack_damage() {
         s.step_action(0);
     }
     settle(&mut s);
-    let _ = wall;
-    // 9 damage to a 0/4 wall: 4 lethal, 5 excess to its controller.
-    assert!(s.game().state.players[1].life <= before - 5);
+    // 9 damage to a 0/8 wall: 8 lethal, 1 excess to its controller.
+    assert!(s.game().state.permanents[wall].is_none());
+    assert_eq!(s.game().state.players[1].life, before - 1);
 }

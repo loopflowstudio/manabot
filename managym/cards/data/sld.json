@@ -29,12 +29,21 @@
             {
               "effect": "TargetClause",
               "requirement": {
-                "spec": {"zones": ["Battlefield"], "card_type": "Land", "whose": {"controlled_by": "You"}},
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                },
                 "min": 1,
                 "max": 1
               },
               "effects": [
-                {"effect": "PutCounters", "on": {"ClauseTarget": 0}, "kind": "plus_one_plus_one", "amount": 1}
+                {
+                  "effect": "PutCounters",
+                  "on": {"ClauseTarget": 0},
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
               ]
             }
           ]
@@ -43,13 +52,16 @@
     ],
     "activated_abilities": [
       {
-        "costs": [],
         "mana_cost": "{3}",
         "effects": [
           {
             "effect": "TargetClause",
             "requirement": {
-              "spec": {"zones": ["Battlefield"], "card_type": "Land", "whose": {"controlled_by": "You"}},
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              },
               "min": 1,
               "max": 1
             }

@@ -8,7 +8,10 @@
     "spell_effects": [
       {
         "effect": "Destroy",
-        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature", "tapped": true}}
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"}
+        }
       },
       {
         "effect": "CreateDelayedTrigger",
@@ -20,7 +23,7 @@
         },
         "frequency": "EachMatch",
         "expiry": "UntilYourNextTurn",
-        "program": [{"effect": "Destroy", "what": "Remembered"}]
+        "program": [{"effect": "Destroy", "what": "Triggering"}]
       }
     ],
     "text_box": "Destroy all tapped creatures. Until your next turn, whenever a creature becomes tapped, destroy it."
@@ -42,15 +45,15 @@
             {
               "effect": "TargetClause",
               "requirement": {
-                "spec": {"zones": ["Battlefield"], "card_type": "Creature", "another": true},
-                "max": 1
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1,
+                "another": true
               },
               "effects": [
                 {
                   "effect": "DealDamage",
                   "amount": {"value": "Property", "of": "This", "property": "Power"},
                   "what": "Target",
-                  "by": "This",
                   "excess_to_controller": true
                 }
               ]
@@ -62,7 +65,11 @@
     "replacement_effects": [
       {
         "replace": "AsEntersMove",
-        "what": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"},
+        "what": {
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
         "how": "Sacrificed",
         "counters_per_object": ["plus_one_plus_one", 3]
       }
