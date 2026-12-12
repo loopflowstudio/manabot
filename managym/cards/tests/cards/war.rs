@@ -706,3 +706,59 @@ fn dovins_veto_cannot_target_a_creature_spell() {
         assert_eq!(castable(&mut s, veto), ok, "{spell}");
     }
 }
+
+/// Bolas's Citadel casts the top card for life equal to its mana value, and
+/// the next top card becomes available once the first is on the stack.
+#[test]
+fn bolass_citadel_casts_the_top_card_paying_life_and_drains_with_ten_permanents() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, library_top},
+        play::{activate_first, cast_card, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Bolas's Citadel",
+        "Shock",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Forest",
+    ]);
+    let citadel = s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    let [shock, bolt] = pin_top(&mut s, &["Shock", "Lightning Bolt"])
+        .try_into()
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, shock));
+    assert!(!can_cast(&s, bolt));
+    let life = s.life(0);
+    cast_card(&mut s, shock);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(
+        s.life(0),
+        life - 1,
+        "pays life equal to mana value, no mana"
+    );
+    assert_eq!(library_top(&s, 0), bolt);
+
+    // Ten nonland permanents, including the Citadel itself, pay for the drain.
+    for name in ["Gray Ogre", "Hill Giant", "Craw Wurm"] {
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, name);
+        }
+    }
+    s.force_permanent_on_battlefield(0, "Forest");
+    let foe = s.life(1);
+    activate_first(&mut s, citadel);
+    for _ in 0..10 {
+        if s.life(1) < foe {
+            break;
+        }
+        crate::support::play::settle(&mut s);
+    }
+    assert_eq!(s.life(1), foe - 10);
+}

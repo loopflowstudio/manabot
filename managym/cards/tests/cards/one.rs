@@ -354,7 +354,7 @@ fn sheoldreds_edict_planeswalker_mode_spares_creatures() {
 #[test]
 fn atraxa_grand_unifier_fills_each_card_type_once_with_overlapping_cards() {
     use crate::support::game::{five_color_setup, pin_top};
-    use crate::support::inspect::{hand, offered_cards, now, zone_of};
+    use crate::support::inspect::{hand, now, offered_cards, zone_of};
     use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
     use managym::state::zone::ZoneType;
 

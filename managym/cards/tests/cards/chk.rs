@@ -626,7 +626,10 @@ fn godo_first_attack_untaps_samurai_and_adds_a_combat_phase() {
     let isshin = s.force_permanent_on_battlefield(0, "Gilgamesh, Master-at-Arms");
     clear_summoning_sickness(&mut s, godo);
     clear_summoning_sickness(&mut s, isshin);
-    s.game_mut().state.permanents[isshin].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[isshin]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     crate::support::play::pass_until(
         &mut s,
         managym::agent::action::ActionSpaceKind::DeclareAttacker,

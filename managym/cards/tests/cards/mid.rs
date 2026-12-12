@@ -383,6 +383,13 @@ fn adeline_attack_trigger_makes_an_attacking_human_and_power_counts_creatures() 
     let humans = s.battlefield_permanents_named(0, "Human Token");
     assert_eq!(humans.len(), 1);
     assert!(tapped(&s, humans[0]));
-    assert!(s.game().state.combat.as_ref().unwrap().defender(humans[0]).is_some());
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .defender(humans[0])
+        .is_some());
     assert_eq!(s.game().characteristics(adeline).power, 3);
 }
