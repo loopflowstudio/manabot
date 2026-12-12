@@ -807,3 +807,25 @@ fn massacre_girl_delayed_trigger_outlives_her_and_ignores_deaths_before_it_exist
     settle(&mut s);
     assert_eq!(s.game().characteristics(giant).pt(), (2, 2));
 }
+
+/// Narset's Reversal copies any instant or sorcery, not just one with targets:
+/// the copy of Divination draws for Narset's controller and the original
+/// returns to hand.
+#[test]
+fn narsets_reversal_copies_a_spell_without_targets() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Divination", "Narset's Reversal"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let divination = cast(&mut s, "Divination");
+    cast(&mut s, "Narset's Reversal");
+    assert!(s.choose_target(Target::StackSpell(now(&s, divination))));
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Hand));
+    // The copy drew two and the original came back.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 3);
+}
