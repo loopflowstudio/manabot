@@ -188,7 +188,9 @@ pub struct PermanentData<D: Detail> {
     /// (CR 613.1f); empty while the printed ones apply or nothing survives.
     pub remaining_activated_abilities: Vec<String>,
     /// Typed source of `remaining_activated_abilities` on a live projection.
-    pub(crate) remaining_activations: Vec<ActivatedAbilityDefinition>,
+    /// Lost by serialization.
+    #[doc(hidden)]
+    pub remaining_activations: Vec<ActivatedAbilityDefinition>,
     pub hexproof_from: Vec<String>,
     pub protection_from: Vec<String>,
     /// Face down (CR 708.2): a manifest, even one an effect names. A face-up

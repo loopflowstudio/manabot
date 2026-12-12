@@ -4421,13 +4421,13 @@ fn column(buffer: Buffer, index: usize) -> Encoded {
     Encoded::Columns(buffer, index, 1)
 }
 
-/// `(field, encodings)` for `$ty`. The pattern is exhaustive unless the type
-/// has crate-private fields, in which case `(..)` checks the listed fields.
+/// `(field, encodings)` for every field of `$ty`. The pattern is exhaustive,
+/// so a new field fails to compile until it is listed here.
 macro_rules! encoding {
-    ($ty:ident $(($rest:tt))? { $($field:ident => [$($encoded:expr),+ $(,)?]),* $(,)? }) => {{
+    ($ty:ident { $($field:ident => [$($encoded:expr),+ $(,)?]),* $(,)? }) => {{
         #[allow(dead_code)]
         fn exhaustive(value: &$ty) {
-            let $ty { $($field: _,)* $($rest)? } = value;
+            let $ty { $($field: _),* } = value;
         }
         vec![$((concat!(stringify!($ty), ".", stringify!($field)), vec![$($encoded),+])),*]
     }};
@@ -4709,7 +4709,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         name => [Definition],
         text_box => [Definition],
     }));
-    fields.extend(encoding!(PermanentData(..) {
+    fields.extend(encoding!(PermanentData {
         chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName), Fact(FactKind::ChosenOpponent), Fact(FactKind::ChosenParity)],
         front_mana_value => [column(Permanent, permanent::MANA_VALUE)],
         back_face_up => [column(Permanent, permanent::DOUBLE_FACED_ORIENTATION)],
@@ -4766,6 +4766,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         protection_from => [FactOccurrence(FactKind::EffectProgram)],
         abilities_lost => [column(Permanent, permanent::ABILITIES_LOST)],
         remaining_activated_abilities => [Encoded::Excluded("v11 policy inputs are frozen")],
+        remaining_activations => [Encoded::Excluded("typed source of remaining_activated_abilities for the built-in heuristic")],
         face_down => [column(Permanent, permanent::FACE_DOWN)],
         attacked_this_turn => [column(Permanent, permanent::ATTACKED_THIS_TURN)],
         kicked => [column(Permanent, permanent::KICKED)],
