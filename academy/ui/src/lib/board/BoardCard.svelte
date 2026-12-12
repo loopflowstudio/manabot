@@ -26,7 +26,7 @@
    * toward its target and tilts a few degrees; a target of something on the
    * stack has a dashed edge in the damage colour.
    */
-  import { cardArt, cardRef } from '$lib/card-art';
+  import { cardArt, cardRef, type CardObject } from '$lib/card-art';
   import { cardFace, frameColors } from '$lib/card-faces.svelte';
   import { badgeReading, badgesOf, chipWidth, fitBadges } from './badges';
   import ManaText from './ManaText.svelte';
@@ -48,7 +48,7 @@
     bar?: 'head' | 'foot';
     permanent?: PermanentState | null;
     card?: CardState | null;
-    definitionKey?: string | null;
+    offered?: CardObject | null;
     offers?: PlacedOffer[];
     /** Offers may be committed now. */
     live?: boolean;
@@ -101,7 +101,7 @@
   }
 
   let {
-    connectSource = false, connectTarget = false, drop = false, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, definitionKey = null, offers = [], live = false, asked = false,
+    connectSource = false, connectTarget = false, drop = false, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offered = null, offers = [], live = false, asked = false,
     toward = null, blocks = null, side = 'you', touched = false, beat = false, dealt = 0, stopDeltas = [], planned = null, paid = null, enchanting = null,
     count = null, piled = false, slice = null, dim = null, targeted = false, draft = null, note = null, travel = true, onactivate, onpreview,
   }: Props = $props();
@@ -120,7 +120,7 @@
   const creature = $derived(permanent ? permanent.types?.is_creature ?? permanent.power !== null : card?.types.is_creature ?? false);
   const power = $derived(permanent?.power ?? card?.power ?? null);
   const toughness = $derived(permanent?.toughness ?? card?.toughness ?? null);
-  const object = $derived(permanent ?? card ?? { definition_key: definitionKey });
+  const object = $derived(permanent ?? card ?? offered);
   const face = $derived(cardFace(cardRef(name, object, 'face')));
   // Type comes from the six sizes of DESIGN.md, each with its line height.
   // Battlefield names are 12 px at every size: a crowded row wraps them.

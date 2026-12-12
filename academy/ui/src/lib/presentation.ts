@@ -1,4 +1,3 @@
-import { cardRef } from './card-art';
 import type {
   ExperienceFrame,
   ObjectRenderId,
@@ -49,21 +48,6 @@ export function objectLabelKey(id: ObjectRenderId): string {
   return `${id.entity}:${id.incarnation}`;
 }
 
-function addObjectLabel(
-  labels: PresentationLabels,
-  table: 'objects' | 'stacks',
-  id: string,
-  object: PlayerState['hand'][number] | PlayerState['battlefield'][number],
-  name: string,
-): void {
-  labels[table][id] = name;
-  const ref = cardRef(name, object);
-  if (ref?.of === 'key') {
-    const keys = table === 'objects' ? 'object_keys' : 'stack_keys';
-    (labels[keys] ??= {})[id] = ref.target;
-  }
-}
-
 function addPlayerLabels(
   labels: PresentationLabels,
   player: PlayerState,
@@ -84,16 +68,16 @@ function addPlayerLabels(
     // Protocol-v1's legacy Observation does not expose incarnation yet. This
     // indexes only incarnation zero; nonzero authoritative refs intentionally
     // remain unnamed rather than being guessed by the client.
-    addObjectLabel(labels, 'objects', objectLabelKey({ entity: card.id, incarnation: 0 }), card, card.name);
+    labels.objects[objectLabelKey({ entity: card.id, incarnation: 0 })] = card.name;
   }
   for (const card of player.stack) {
     // The legacy stack has no separate StackRenderId. This is a display-only
     // compatibility lookup for an authority that reuses the visible card ID.
-    addObjectLabel(labels, 'stacks', String(card.id), card, card.name);
+    labels.stacks[String(card.id)] = card.name;
   }
   for (const permanent of player.battlefield) {
     if (permanent.name) {
-      addObjectLabel(labels, 'objects', objectLabelKey({ entity: permanent.id, incarnation: 0 }), permanent, permanent.name);
+      labels.objects[objectLabelKey({ entity: permanent.id, incarnation: 0 })] = permanent.name;
     }
   }
 }

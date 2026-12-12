@@ -1,7 +1,7 @@
 import type { CardRef } from '$lib/card-art';
 /**
  * One browser teller for every Academy view of a `PresentationEvent`: the
- * rail's history, "since your last move", opponent-turn captions and Review.
+ * rail's history, opponent-turn captions and Review.
  *
  * Reads viewer-safe names from `event.labels` first, falling back to retained
  * frame labels only for older recordings whose events carry no `labels`. Card
@@ -146,21 +146,21 @@ export function playerSide(seat: number, youSeat: number): 'you' | 'opponent' {
 }
 
 export function eventObjectName(
-  event: PresentationEvent,
+  event: PresentationEvent | undefined,
   id: ObjectRenderId,
   fallback: PresentationLabels,
 ): string | null {
   const key = objectLabelKey(id);
-  return event.labels?.objects?.[key] ?? fallback.objects[key] ?? null;
+  return event?.labels?.objects?.[key] ?? fallback.objects[key] ?? null;
 }
 
 export function eventStackName(
-  event: PresentationEvent,
+  event: PresentationEvent | undefined,
   id: number,
   fallback: PresentationLabels,
 ): string | null {
   const key = String(id);
-  return event.labels?.stacks?.[key] ?? fallback.stacks[key] ?? null;
+  return event?.labels?.stacks?.[key] ?? fallback.stacks[key] ?? null;
 }
 
 function subjectName(
@@ -195,14 +195,10 @@ function subjectSegment(
     return txt(name);
   }
   if (subject.kind === 'stack') {
-    const name = event
-      ? eventStackName(event, subject.id, fallback)
-      : (fallback.stacks[String(subject.id)] ?? null);
+    const name = eventStackName(event, subject.id, fallback);
     return name ? cardSeg(name, undefined, stackRef(event, fallback, subject.id)) : txt(capitalize ? 'A spell' : 'a spell');
   }
-  const name = event
-    ? eventObjectName(event, subject.id, fallback)
-    : (fallback.objects[objectLabelKey(subject.id)] ?? null);
+  const name = eventObjectName(event, subject.id, fallback);
   return name ? cardSeg(name, [subject.id], objectRef(event, fallback, [subject.id])) : txt(capitalize ? 'A permanent' : 'a permanent');
 }
 
