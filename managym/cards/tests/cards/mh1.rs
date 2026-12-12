@@ -811,3 +811,62 @@ fn countered_ephemerate_goes_to_the_graveyard_without_rebounding() {
     }
     assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
 }
+
+/// CR 616.1, 702.88a: an opponent's Dauthi Voidwalker and rebound both
+/// replace Ephemerate leaving the stack; the owner picks which applies.
+/// Choosing Dauthi's exile (void counter, no rebound) arms no upkeep trigger.
+#[test]
+fn ephemerate_with_competing_dauthi_replacement_follows_the_chosen_one() {
+    use managym::state::permanent::CounterKind;
+    let run = |mode: usize| {
+        let mut s = five_color_setup(&["Ephemerate", "Gray Ogre", "Dauthi Voidwalker"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+        s.set_player_mana_pool(0, "W");
+        let ephemerate = cast(&mut s, "Ephemerate");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        settle(&mut s);
+        let voids = s
+            .game()
+            .state
+            .object_counters
+            .get(&now(&s, ephemerate))
+            .map_or(0, |c| c.get(CounterKind::Void));
+        let zone = zone_of(&s, ephemerate);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        let rebound_offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. }));
+        (zone, voids, rebound_offered)
+    };
+    let outcomes = [run(0), run(1)];
+    let dauthi = outcomes
+        .iter()
+        .find(|o| o.1 == 1)
+        .expect("one mode is Dauthi's");
+    let rebound = outcomes
+        .iter()
+        .find(|o| o.1 == 0)
+        .expect("one mode is rebound");
+    assert_eq!(dauthi.0, Some(ZoneType::Exile));
+    assert!(!dauthi.2, "Dauthi's exile arms no rebound: {outcomes:?}");
+    assert_eq!(rebound.0, Some(ZoneType::Exile));
+    assert!(
+        rebound.2,
+        "rebound's exile offers the upkeep cast: {outcomes:?}"
+    );
+}
