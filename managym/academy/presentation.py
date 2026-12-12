@@ -37,6 +37,7 @@ CUES: dict[str, tuple[str, int, str | None]] = {
     "combat_damage": ("critical", 500, "combat.damage"),
     "land_played": ("normal", 400, None),
     "mill_skipped": ("normal", 450, None),
+    "milled": ("normal", 450, None),
     "discarded": ("normal", 450, None),
     "revealed": ("normal", 450, None),
     "drew": ("normal", 450, None),
@@ -63,9 +64,9 @@ CUES: dict[str, tuple[str, int, str | None]] = {
 }
 
 
-# Simultaneous discards, sacrifices, reveals, exiles or token creations share one line when adjacent.
+# Adjacent facts from the same action can share one history line.
 COALESCED_KINDS = frozenset(
-    {"discarded", "sacrificed", "revealed", "exiled", "token_created"}
+    {"discarded", "milled", "sacrificed", "revealed", "exiled", "token_created"}
 )
 
 

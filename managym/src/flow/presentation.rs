@@ -79,6 +79,7 @@ struct Fact {
 pub struct PresentationSink {
     facts: Vec<Fact>,
     pub(super) land_play: Option<ObjectId>,
+    pub(super) milling: bool,
     next_id: FactId,
     /// The resolution every fact follows from until stabilization ends.
     resolution: Option<FactId>,

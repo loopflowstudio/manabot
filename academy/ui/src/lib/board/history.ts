@@ -176,6 +176,7 @@ function eventSeat(event: PresentationEvent): number | null {
     case 'land_played':
     case 'passed':
     case 'mill_skipped':
+    case 'milled':
     case 'discarded':
     case 'drew':
     case 'revealed':
