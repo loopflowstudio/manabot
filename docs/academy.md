@@ -1481,8 +1481,8 @@ at the first stop of each move). Click a tick to put the cursor on that stop and
 hold; rest the pointer on the caption or combat table to hold the walk while you
 read it. The rail highlights the matching history line throughout. With **Off**
 or reduced motion the board stays on now and nothing walks automatically, while
-the scrubber, captions, **Replay turn**, the combat table and **Since your last
-move** all still work by hand.
+the scrubber, captions, **Replay turn** and the combat table all still work by
+hand.
 
 **Motion** is the drawn difference between one board stop and the next,
 180 ms at most, and never holds a choice:
@@ -1533,14 +1533,19 @@ artist credit from Scryfall, saves them and serves them to the browser itself.
 Later views, and later launches, read the saved copy. The browser never
 contacts Scryfall.
 
-Face-up objects on the board, in hands, on the stack and in zones resolve art
-and printed frame color, type line, keywords and power/toughness by their
-catalog definition rather than display name alone. Distinct definitions that
-share a name — such as a white prowess Monk Token and a red prowess Monk Token,
-the different Beast Tokens, or a card and token both named Ajani's Pridemate —
-each show their own Scryfall art and colored frame. A copy whose own name
-replaces the copied card's name keeps art for its own name while showing the
-copied definition's printed face.
+Face-up objects on the board, in hands, on the stack, in zones, in history
+entries (including departed permanents and resolved stack entries) and in
+grouped card-arrangement panels (Scry, Surveil, OrderLibrary and PartitionPiles)
+resolve art and printed frame color, type line, keywords and power/toughness by
+their catalog definition rather than display name alone. Distinct definitions
+that share a name — such as a white prowess Monk Token and a red prowess Monk
+Token, the different Beast Tokens, or a card and token both named Ajani's
+Pridemate — each show their own Scryfall art and colored frame, including when
+you inspect a departed token in History or arrange an Ajani's Pridemate card
+while scrying. Revealed deck cards resolve among cards rather than tokens. On
+the board, a copy whose own name replaces the copied card's name keeps art for
+its own name while showing the copied definition's printed face; once it leaves
+the board, its history entry shows its own name's art and face.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -1555,10 +1560,10 @@ A card is drawn with Academy's own procedural treatment until its image
 arrives, and keeps it when there is none: with art off, without a network
 connection, on face-down permanents, for the few objects that have no printing
 (back faces and unprinted tokens), for ambiguous names in older recordings
-without definition keys, and for ambiguous history entries without a shared
-live definition. A failed fetch is tried again after ten minutes. The first
-view of a new deck is therefore slower than later ones; requests to Scryfall
-are spaced 100 ms apart.
+without definition keys, and for coalesced history entries that group distinct
+definitions under one display name. A failed fetch is tried again after ten
+minutes. The first view of a new deck is therefore slower than later ones;
+requests to Scryfall are spaced 100 ms apart.
 
 Art is requested only for face-up objects and cards your view already shows.
 Face-down permanents and an opponent's closed decklist cause no request, so the
@@ -2442,24 +2447,25 @@ scripted prefixes and do not count as human completions.
 ## Presentation runtime
 
 The presentation track is the one record of what happened in a game as one
-viewer may read it. The rail's history, the recap, the move walk
+viewer may read it. The rail's history, the move walk
 (caption, scrubber and large-combat table), board marks, game-over summary
 counts, the live decision strip count, and motion are all views of it; none of
 them is a source of game facts, and none can alter or delay the committed frame.
 
 ```json
 [
-  {"seq": 41, "kind": "cast",      "group": 41, "labels": {"objects": {"12:0": "Lightning Strike"}}},
-  {"seq": 42, "kind": "targeted",  "cause": 41, "group": 41, "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}}},
-  {"seq": 43, "kind": "resolved",  "cause": 41, "group": 41, "labels": {"objects": {"12:0": "Lightning Strike"}}},
-  {"seq": 44, "kind": "damage",    "cause": 43, "group": 41, "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}}},
-  {"seq": 45, "kind": "died",      "cause": 43, "group": 41, "rule": "lethal_damage", "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}}},
-  {"seq": 46, "kind": "triggered", "cause": 45, "group": 41, "labels": {"objects": {"24:0": "Tiger-Seal"}}}
+  {"seq": 41, "kind": "cast",      "group": 41, "labels": {"objects": {"12:0": "Lightning Strike"}, "object_keys": {"12:0": "ths.lightning_strike"}}},
+  {"seq": 42, "kind": "targeted",  "cause": 41, "group": 41, "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}, "object_keys": {"19:0": "tla.earth_kingdom_jailer"}}},
+  {"seq": 43, "kind": "resolved",  "cause": 41, "group": 41, "labels": {"stacks": {"7": "Lightning Strike"}, "stack_keys": {"7": "ths.lightning_strike"}}},
+  {"seq": 44, "kind": "damage",    "cause": 43, "group": 41, "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}, "object_keys": {"19:0": "tla.earth_kingdom_jailer"}}},
+  {"seq": 45, "kind": "died",      "cause": 43, "group": 41, "rule": "lethal_damage", "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}, "object_keys": {"19:0": "tla.earth_kingdom_jailer"}}},
+  {"seq": 46, "kind": "triggered", "cause": 45, "group": 41, "labels": {"objects": {"24:0": "Tiger-Seal"}, "object_keys": {"24:0": "tla.tiger_seal"}}}
 ]
 ```
 
 (Subjects, revisions, amounts, passes and `caused_by` are omitted here;
-`cause`, `rule` and `labels` are optional fields omitted when absent.)
+`cause`, `rule` and `labels` are optional fields omitted when absent, and
+`object_keys`/`stack_keys` are omitted when empty.)
 
 | Field | Meaning |
 |---|---|
@@ -2467,7 +2473,7 @@ them is a source of game facts, and none can alter or delay the committed frame.
 | `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
-| `labels` | Optional; omitted on older recordings or when no object or stack entry is cited. Viewer-safe `PresentationLabels` (`objects`, `stacks`) naming only the objects and stack entries this event mentions, at exact incarnation. |
+| `labels` | Optional; omitted on older recordings or when no object or stack entry is cited. Viewer-safe `PresentationLabels` (`objects`, `stacks`, and optional `object_keys`, `stack_keys`) naming only the objects and stack entries this event mentions, at exact incarnation, along with the catalog definition keys whose art and printed face each label shows (omitted for face-down objects and renamed copies; every keyed ID also appears in `objects` or `stacks`). |
 | `group` | The `seq` of the event's root, its move. It is not a turn identifier; `turn_started` events establish turn headings. |
 | `caused_by` | The Command that committed the step, or null. A move by the viewer's seat with a null `caused_by` is automation. |
 | `from_revision`, `to_revision` | The frame revisions the event lies between. |
@@ -2518,11 +2524,17 @@ mid-step `boards` patches beside `presentation` (outside replay identity) so
 Review draws per-line boards with the same patcher; Watch keeps its own
 acting-viewer transport and stores no person-seat `boards`.
 
-**Names.** Each event's `labels` carry the viewer-safe names for every object
-and stack entry it mentions, at exact incarnation, across live updates,
-reconnect `presentation_tail` and Review. No reader recovers a name
-from text or from a neighbouring frame (frame labels remain only as a fallback
-for older recordings); an object the viewer may not name stays unnamed.
+**Names and definition keys.** Each event's `labels` carry the viewer-safe names
+(`objects`, `stacks`) and catalog definition keys (`object_keys`, `stack_keys`,
+omitted when empty) for every object and stack entry it mentions, at exact
+incarnation, across live updates, reconnect `presentation_tail` and Review. A
+label key identifies the catalog definition whose art and printed face that
+label shows, so departed permanents, tokens and resolved stack entries still
+resolve via `of=key` after leaving the board; face-down objects and renamed
+copies omit the key, and coalesced events that group distinct definitions under
+one name omit any single key on inspection. No reader recovers a name from text
+or from a neighbouring frame (frame labels remain only as a fallback for older
+recordings); an object the viewer may not name stays unnamed.
 
 **Ordering on the live socket.** Sequence-gate the `FrameUpdate`, commit its
 complete `ExperienceFrame`, validate every event against the update's base and

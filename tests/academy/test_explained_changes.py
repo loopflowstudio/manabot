@@ -150,16 +150,23 @@ def test_each_seat_gets_its_own_labels_for_the_reapers_draw(tmp_path: Path) -> N
         targeted = _first(track, "targeted")
         died = _first(track, "died")
         resolved = _first(track, "resolved")
+        stack = str(cast["kind"]["stack"])
         assert resolved["labels"] == {
-            "stacks": {str(cast["kind"]["stack"]): "Lightning Bolt"}
+            "stacks": {stack: "Lightning Bolt"},
+            "stack_keys": {stack: "lea.lightning_bolt"},
         }
         target = targeted["kind"]["target"]["id"]
         key = f"{target['entity']}:{target['incarnation']}"
         assert targeted["labels"] == {
             "objects": {key: "Gray Ogre"},
-            "stacks": {str(cast["kind"]["stack"]): "Lightning Bolt"},
+            "stacks": {stack: "Lightning Bolt"},
+            "object_keys": {key: "lea.gray_ogre"},
+            "stack_keys": {stack: "lea.lightning_bolt"},
         }
-        assert died["labels"] == {"objects": {key: "Gray Ogre"}}
+        assert died["labels"] == {
+            "objects": {key: "Gray Ogre"},
+            "object_keys": {key: "lea.gray_ogre"},
+        }
 
         ability = _first(track, "ability_resolved")
         draw = next(
@@ -182,9 +189,11 @@ def test_each_seat_gets_its_own_labels_for_the_reapers_draw(tmp_path: Path) -> N
             card = draw["kind"]["object"]
             assert session.env is not None
             hand = decision_surface_view(session.env, 1)["agent"]["hand"]
-            card_name = next(c["name"] for c in hand if c["id"] == card["entity"])
+            observed = next(c for c in hand if c["id"] == card["entity"])
+            key = f"{card['entity']}:{card['incarnation']}"
             assert draw["labels"] == {
-                "objects": {f"{card['entity']}:{card['incarnation']}": card_name}
+                "objects": {key: observed["name"]},
+                "object_keys": {key: observed["definition_key"]},
             }
 
 

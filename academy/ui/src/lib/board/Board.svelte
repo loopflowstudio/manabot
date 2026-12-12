@@ -12,7 +12,7 @@
    * authority's presentation events; motion only shows it.
    *
    * A recorded game draws the same board read-only (`live` false): the caller
-   * supplies where the recap starts (`since`), the move list (`moves`, which
+   * supplies the revision for recent board marks (`since`), the move list (`moves`, which
    * may jump), the recorded policy (`evidence`, shown on each offer's card and
    * row) and a bottom edge (`bottom`: the transport and the decision strip).
    *
@@ -1861,7 +1861,7 @@
                     {#each pile.entries as entry (`${entry.item.entity}:${entry.item.incarnation}`)}
                       {@const card = cards.get(entry.item.entity)}
                       <div class="partition-card-slot" data-testid="partition-card" data-object-id={entry.item.entity} data-pile={pile.key}>
-                        <BoardCard name={card?.name ?? entry.label} width={104} {card} live={live && !pending} draft={pile.draft}
+                        <BoardCard name={card?.name ?? entry.label} width={104} {card} offered={entry} live={live && !pending} draft={pile.draft}
                           note={pile.note}
                           onactivate={() => togglePartitionCard(entry.item.entity)}
                           onpreview={element => previewDecisionCard(element ? entry.item.entity : null, element)} />
@@ -1989,7 +1989,7 @@
       {#if item.name}
         <div class="tray-card" style:width={`${trayCard}px`}>
           <span class="type-caption tray-caption" title={offerText(item.placed.offer)}><ManaText text={offerText(item.placed.offer)} size={12} /></span>
-          <BoardCard name={item.name} width={trayCard} offers={[item.placed]} {live}
+          <BoardCard name={item.name} width={trayCard} offered={item.card} offers={[item.placed]} {live}
             onactivate={() => act(item.placed)}
             onpreview={element => previewTray(item, element)} />
         </div>

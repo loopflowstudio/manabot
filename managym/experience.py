@@ -1295,6 +1295,8 @@ PresentationRule: TypeAlias = Literal[
 class PresentationLabels(ProtocolModel):
     objects: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     stacks: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    object_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    stack_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
 class PresentationEvent(ProtocolModel):

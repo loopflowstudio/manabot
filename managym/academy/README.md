@@ -118,22 +118,32 @@ commands below are for working on Academy from a checkout.
 ```
 
 In `decision_surface_view`, visible face-up cards and permanents carry
-`definition_key` when their catalog definition has a key. The white and red Monk
-Tokens share a label but resolve to different faces, images and credits:
+`definition_key` when their catalog definition has a key. `PresentationLabels`
+carries parallel optional `object_keys` and `stack_keys` maps (omitted when
+empty; every keyed ID also appears in `objects` or `stacks`) for history lines,
+and `DecisionCard` carries optional `definition_key` for looked-at and arranged
+cards in Scry, Surveil, OrderLibrary and PartitionPiles. Same-named objects —
+such as white and red Monk Tokens, or the Ajani's Pridemate card
+(`m11.ajanis_pridemate`) and token (`token.ajanis_pridemate`) — therefore
+resolve to their own faces, images and credits across the board, departed
+history entries and card-arrangement panels:
 
 ```http
 GET /api/card-faces?names=token.monk_1_1_w_prowess&names=token.monk&of=key
 GET /api/card-art/art/token.monk_1_1_w_prowess.jpg?of=key
 GET /api/card-art/art/token.monk.jpg?of=key
+GET /api/card-art/art/m11.ajanis_pridemate.jpg?of=key
 GET /api/card-art/credits?keys=token.monk_1_1_w_prowess&keys=token.monk
 ```
 
 Faces and credits are indexed by the requested string. A definition without a
 printing still returns its face and gives HTTP 204 for art. The battlefield
 supplies triggered abilities such as Prowess in `keyword_abilities`.
-Deck lists use `of=card`. Objects without a key, including older recordings
-and Arena Watch imports, use `of=object`. Face-down permanents omit the key
-and make no art request. Default `serialize_observation(obs)` omits the key.
+Deck lists and `revealed` history cards use `of=card`. Objects without a key —
+including older recordings, Arena Watch imports, departed renamed copies, and
+coalesced history entries whose subjects have differing keys — fall back to
+`of=object`. Face-down objects omit the key everywhere and make no art request.
+Default `serialize_observation(obs)` omits the key.
 
 On first view, Academy caches the Scryfall image and credit under
 `ACADEMY_CARD_ART_DIR` (default `~/.cache/managym/card-art`) by printing ID.

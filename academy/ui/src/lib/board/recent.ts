@@ -5,8 +5,7 @@
  * `recentMarks(frame, since, events, labelsAt)` reads the authority's
  * presentation events (never a diff of snapshots) for board marks after
  * revision `since`: `touched` objects, `damage` totals, and `resolved` spells
- * that have left the stack. Recap lines themselves come directly from
- * `history.ts:recentHistory` so there is only one history pass.
+ * that have left the stack.
  *
  * `boardLines(frame, events)` draws standing facts: every spell or ability on
  * the stack to each of its targets, and each blocker to the attacker it blocks,

@@ -95,6 +95,20 @@ fn curated_asset_pack_reference_round_trips_through_rust_authority_types() {
 }
 
 #[test]
+fn presentation_catalog_labels_round_trip_through_rust_authority_types() {
+    let mut source: serde_json::Value = serde_json::from_str(FIXTURE).expect("fixture JSON");
+    source["recovery"]["presentation_tail"][0]["labels"] = serde_json::json!({
+        "objects": {"31:0": "Lightning Bolt"},
+        "object_keys": {"31:0": "lea.lightning_bolt"},
+        "stacks": {"4001": "Lightning Bolt"},
+        "stack_keys": {"4001": "lea.lightning_bolt"},
+    });
+    let bundle: ProtocolV1ConformanceBundle =
+        serde_json::from_value(source.clone()).expect("catalog labels conform");
+    assert_eq!(serde_json::to_value(bundle).unwrap(), source);
+}
+
+#[test]
 fn unsupported_protocol_versions_fail_at_the_rust_boundary() {
     let invalid = FIXTURE.replacen("\"protocol\": 1", "\"protocol\": 2", 1);
     let error = serde_json::from_str::<ProtocolV1ConformanceBundle>(&invalid)

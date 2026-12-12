@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CardState, PermanentState } from '$lib/types';
 import type { CardFace } from '$lib/card-faces.svelte';
-import { counterTerms, labelText, permissionTerms, ptProvenance, signed, subjectInspection } from './inspect';
+import { counterTerms, inspected, labelText, offeredCards, permissionTerms, ptProvenance, signed, subjectInspection } from './inspect';
 
 const face: CardFace = { cost: '{G}{W}', colors: ['G', 'W'], type_line: 'Creature — Human Soldier Ally', keywords: ['trample'], power: 1, toughness: 1 };
 function permanent(extra: Partial<PermanentState>): PermanentState {
@@ -157,6 +157,16 @@ describe('subjectInspection', () => {
     expect(read(white, { ...second, face_down: true }).faceRef).toBeUndefined();
   });
 
+  it('uses the recorded printing when a group member has left, unless a visible subject is face down', () => {
+    const name = 'Monk Token';
+    const ref = { of: 'key', target: 'token.monk_1_1_w_prowess' } as const;
+    const white = permanent({ id: 81, name, definition_key: ref.target });
+    const read = (...present: PermanentState[]) => subjectInspection(name, of(81, 82), at(...present), cards, ref);
+    expect(read(white)).toEqual({ name, text: null, faceRef: ref, artRef: ref });
+    expect(read({ ...white, name: 'Face-down creature', face_down: true }).faceRef).toBeUndefined();
+    expect(read(white, { ...white, id: 82, definition_key: 'token.monk' }).faceRef).toBeUndefined();
+  });
+
   it('keeps the name art for a history line about multiple named copies', () => {
     const name = 'Superior Spider-Man';
     const key = 'token.monk_1_1_w_prowess';
@@ -165,4 +175,14 @@ describe('subjectInspection', () => {
       name, text: null, faceRef: { of: 'key', target: key }, artRef: { of: 'object', target: name },
     });
   });
+});
+
+it('inspects an offered card by its catalog key when the board has no card row', () => {
+  const name = "Ajani's Pridemate";
+  const key = 'm11.ajanis_pridemate';
+  const offered = offeredCards([], [{ item: { entity: 71, incarnation: 0 }, label: name, definition_key: key }]);
+  const ref = { of: 'key', target: key };
+  expect(inspected({ kind: 'offered', id: 71, scope: 'game' }, {
+    scope: 'game', historyScope: 'game', stack: [], permanents: new Map(), cards: new Map(), history: [], offered,
+  })).toEqual({ name, text: null, artRef: ref, faceRef: ref });
 });
