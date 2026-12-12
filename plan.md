@@ -593,3 +593,6 @@ Reused existing witnesses/prefilled rows for 41 rulings (commit "Reuse existing 
 
 ### Pass 59
 - Done: review targets 1, 2 (nec Remember order), 4 (Storm via spell_keywords), 5a (CR 120.10 max lethal + rex indestructible witness). Remaining: 5b usg Show and Tell Aura witness, 3 Landwalk projection (observation.rs/encoder/text_observation/badges), 6 (8 MAR cards, fmt done, rulings, closure flips, `coverage.py report --set msh --close msh`). pytest/ruff still unavailable locally.
+
+### Pass 60
+- Target 3 done: `Permanent.landwalk` (Observation, json, bindings, pyi, encoder EffectProgram fact, text_observation, Academy types/badges, scene coverage, public_api.json recorded). observability tests pass (115). Python/TS checks deferred (no pytest/ruff locally). Remaining: 5b usg Show and Tell witness, target 6 (8 MAR cards), rulings, closure flips.
