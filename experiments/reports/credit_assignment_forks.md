@@ -151,3 +151,21 @@ fixed-selection arms.
 
 [Experiment declaration](../credit_assignment_forks.py) ·
 [Offline probe CLI](../../docs/learning.md#comparing-clocks-offline).
+
+### Run provenance
+
+- **Launched revision:** `632dfc0874` (2026-12-12, `colab-g4-s8`, `--stage train`,
+  limit raised to `$25.00`).
+- **Parent anchor:** `small_exit/anchor-u400@81002` (`e45f91b3e3ec`, 400 updates,
+  `00000400-learner.safetensors` sha256 `5f99fed4...`, `00000400-ema.safetensors`
+  sha256 `2b77aec0...`, ~14.52 CU / ~$1.45).
+- **Admitted training runs (9 warm-Adam forks, `u400 -> u800`, EMA export):**
+  - `credit_assignment_forks/w160-control-a@67901` (`55ffddb70536420aa57a6e288c2e5194`)
+  - `credit_assignment_forks/w160-control-b@67902` (`3434442f85bf4caebeec24f045bce3ea`)
+  - `credit_assignment_forks/w160-round-raw@67901` (`9b821c9fc9334c8b9077e226972379b2`)
+  - `credit_assignment_forks/w160-round-fixed@67901` (`284b53dd5d5040739f099258618a1ac2`)
+  - `credit_assignment_forks/w160-round-000@67901` (`f64fe4afa46f45c38836f744de02d9be`)
+  - `credit_assignment_forks/w160-round-010@67901` (`c69feb6360cb48739215e19cc48a98c3`)
+  - `credit_assignment_forks/w160-strat@67901` (`2fb6d01b345a475c9e26f87d509eb69f`)
+  - `credit_assignment_forks/w160-v095@67901` (`1c320e2e239b4adfb7f13525f779d225`)
+  - `credit_assignment_forks/w160-segment-070@67901` (`0fff306b2bc047f5831c75204bebcef3`)
