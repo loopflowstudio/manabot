@@ -542,3 +542,7 @@ Dauthi rulings reclass (e) done: 6379153006f0/c5b4f2c62227 now `tested` (mh2.rs 
 
 ### Pass 26
 - Done: sld.rs `storm_grant_is_not_consumed_by_a_creature_spell` (committed). Remaining in (f): Storm stacking grants, opponent spell count, countered storm spell; Captain America "...Catch"; Ephemerate+Dauthi/cast-from-exile (mh1.rs); Dauthi #13089/test_FromStack (mh2.rs); Concerted Effort cleanup (rav.rs). Then spell_keywords at play.rs:3743/decision.rs:2692, slices 4-8. Run tests via `cd managym && cargo test -p managym-cards --test s_z <name>` (a_c/d_g/h_l/m/n_r/s_z binaries).
+
+### Pass 27
+- No new tests. Finding: the shared test support has no cast-as-player-1 helper, and the Storm "opponent's spell counts" witness needs one. `cast_as(` appears in soi.rs, m10.rs and msh.rs, so grep those for a pattern to reuse. Do this first next pass.
+- Remaining in (f), unchanged from Pass 26: Storm stacking grants, opponent spell count, countered storm spell; Captain America "...Catch"; Ephemerate+Dauthi/cast-from-exile (mh1.rs); Dauthi #13089/test_FromStack (mh2.rs); Concerted Effort cleanup (rav.rs). Then spell_keywords at play.rs:3743/decision.rs:2692, slices 4-8.
