@@ -199,3 +199,26 @@ def kellan_trigger_root(hand: tuple[str, ...] = ()) -> managym.Env:
         )
         submit_response(env, decision, action.reference)
     raise AssertionError("Kellan's combat trigger did not reach the stack")
+
+
+def sylvan_library_draw_root() -> managym.Env:
+    """Stop with three recorded draws and one held card, visible via Telepathy."""
+    env = priority_root(("Island",), ("Sylvan Library",), opponent=("Telepathy",))
+    owner = env.current_agent_index()
+    env.scenario_clear_hand(1 - owner)
+    env.scenario_refresh()
+    advance_to_next_turn(env)
+    advance_to_next_turn(env)
+    for _ in range(12):
+        obs = env.decision_observation()
+        for index, action in enumerate(obs.action_space.actions):
+            if (
+                action.action_type == managym.ActionEnum.CHOOSE_MODE
+                and action.mode_index == 0
+            ):
+                assert env.current_agent_index() == owner
+                assert obs.turn.step == managym.StepEnum.BEGINNING_DRAW
+                env.step(index)
+                return env
+        _submit_offer(env, lambda verb, _: verb == "pass_priority")
+    raise AssertionError("Sylvan Library did not offer its additional draws")

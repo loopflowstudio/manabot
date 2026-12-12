@@ -245,6 +245,15 @@ to the arrival clause. Scene emits `DiscardedThisTurn` when a roster card reads
 it. Frozen v11 policy inputs omit the flag. Academy's `LegacyCardView` omits
 all three graveyard arrival flags. [Scene history gating](#runtime-facts-history-gating-and-coverage)
 
+A hand card has `Card.drawn_this_turn` when its current appearance was recorded
+as a draw this turn (CR 121.1) and the viewer shares its owner's information.
+Closed decklists record every draw. Open decklists record draws when a roster
+card such as Sylvan Library reads draw history. Opening-hand cards, cards that
+leave and return (CR 400.7), and draws from earlier turns read as false.
+Observation JSON and Experience v1 omit the field when false. Older captures
+default to false. Semantic text marks recorded draws with `drawn this turn`.
+Frozen v11 policy inputs omit this field.
+
 Non-layered permanent status, designations, Class level, and per-permanent
 modal history live directly on `Permanent` rather than as `ContinuousEffect`
 records. For example, when J. Jonah Jameson suspects your Gray Ogre:
@@ -4880,6 +4889,9 @@ permanent's effective abilities.
   from the battlefield also carries `FromBattlefieldThisTurn`. With
   Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
   eligible for Mayhem.
+- A visible `DrawnThisTurn` fact keeps a drawn card distinct from a held copy.
+  In a revealed opponent hand, copies whose only difference is private draw
+  history fold together.
 - A stacked spell carries its nonempty `ManaSpent` receipt if a roster card
   reads mana or colors spent, the decklists are closed, or the spent mana
   grants entry counters, keywords or copy triggers.

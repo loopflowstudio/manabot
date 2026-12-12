@@ -702,7 +702,6 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         casts,
         history,
         graveyard_arrivals: _,
-        // Seen by its holder as the cards Sylvan Library offers.
         drawn_this_turn: _,
         entered_this_turn: _,
         ability_uses_this_turn: _,
@@ -786,6 +785,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
     } = history[0];
     vec![
         ("player_controls", Seen::Via("v5 relations kind 13: controller, affected player, duration, active/pending, creation order")),
+        ("drawn_this_turn", Seen::Via("recorded draw history on viewer-authorized hand cards")),
         ("attacks_this_turn", Seen::Via("exact attacking permanent")),
         ("active_player", Seen::Player(player::IS_ACTIVE, player::LIBRARY_COUNT)),
         (
@@ -4704,6 +4704,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         from_battlefield_this_turn => [column(CardTurnState, 0)],
         put_into_graveyard_this_turn => [column(Card, card::PUT_INTO_GRAVEYARD_THIS_TURN)],
         discarded_this_turn => [Excluded("v11 policy inputs are frozen")],
+        drawn_this_turn => [Excluded("v11 policy inputs are frozen")],
         counters => [FactOccurrence(FactKind::Counter)],
         chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
         colors => [FactOccurrence(FactKind::EffectiveColor)],
