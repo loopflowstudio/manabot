@@ -3217,7 +3217,7 @@ impl Game {
                 Some(Target::StackSpell(object)),
             );
         }
-        // CR 702.40a, c: each instance of storm triggers separately, copying
+        // CR 702.40a, b: each instance of storm triggers separately, copying
         // the spell once per other spell cast before it this turn.
         for _ in 0..storm {
             let copies = Effect::Repeat {

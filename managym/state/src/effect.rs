@@ -191,7 +191,7 @@ pub enum Modification<N = i32> {
     /// (CR 702.40a; Storm, Force of Nature). The grant is latched onto the
     /// spell as it is cast, before it joins the turn's cast spells, and casting
     /// any matching spell ends every such record. Each record is a separate
-    /// instance of storm (CR 702.40c).
+    /// instance of storm (CR 702.40b).
     NextSpellHasStorm(Box<super::predicate::CardPredicate>),
     /// The next spell the player casts that the modifier's subject matches is
     /// priced by it (Don & Raph's affinity). Casting any matching spell ends
