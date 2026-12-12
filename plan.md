@@ -57,12 +57,14 @@ Pass 1 complete in `0e249e19e` with docs in `9e33739f0`. The browser test opens 
 
 ## Review targets
 
-From the plan-stage concept review (`.lf/scratch/concept-review.page.html`). Each is a checkable behavior:
+None open. Built review (decision pass 1) found all three plan-stage targets met in `0e249e19e`:
 
-1. With two Spider-Islanders in one graveyard, one discarded this turn, the open graveyard popover shows `discarded this turn` on exactly that row, visibly and in the row button's accessible name; the older copy's row is the bare name. Cover it with the lightest existing harness that renders the popover (or an `inspect.test.ts` case on the helper the row calls if none renders `Board.svelte`), and say which in the summary.
-2. `cardTurnTerms` returns at most one graveyard-arrival phrase for any combination of the three flags, including impossible ones (`from_battlefield_this_turn` and `discarded_this_turn` both true); `inspect.test.ts` asserts this.
-3. Wire shape stays three optional bools mirroring `managym.Card` (see `questions.md`, "Wire shape"); do not introduce an arrival enum on `LegacyCardView` in this Task.
+1. Popover row caption: met. `academy/ui/e2e/laptop-comfort.spec.ts` "the graveyard list identifies the copy discarded this turn" renders `Board.svelte` in Playwright, finds the bare `Spider-Islanders` row and the `Spider-Islanders · discarded this turn` row by exact accessible name, and passed locally.
+2. One arrival phrase for all eight flag combinations: met. `inspect.test.ts` "reads at most one graveyard arrival for every flag combination" passed.
+3. Wire shape is three optional bools on `LegacyCardView` in Rust, Python, schema and `CardState`; no arrival enum. A person should still confirm the shape before merge (`questions.md`, "Wire shape").
 
 ## Deferred findings
 
 - Observation / `managym.Card` spell `Option<GraveyardArrival>` as three bools (eight representable states, four legal). Closing that split is a declared public-API break (`scripts/public_api.py record --allow-break`, Scene words, frozen v10/v11 columns) and a separate outcome; a new arrival origin should not add a fourth bool by default.
+- The popover row caption is gated on `card.zone === 'GRAVEYARD'`, so a `drawn_this_turn` card would never caption a row there. No zone list shows hand cards today; note only.
+- Rust `experience_protocol_tests` and the Python projection test were not re-run in the built review (no native rebuild in this pass); CI covers them.
