@@ -1,0 +1,421 @@
+# MSH Limited Closure Plan: Remaining 46 MAR Bonus-Sheet Cards
+
+Close Marvel Super Heroes (`msh`) Limited completely for Task `32f709`.
+
+Already on `main`:
+- 276/276 MSH Standard main-set cards.
+- Validated booster collation in `managym/cards/src/collation/msh.json` (`validate_collation --table --set msh` passes with all z-scores within `±1.4`).
+- Frozen 17Lands PremierDraft trophy/pool corpus in `experiments/data.manifest.json` and `tests/fixtures/trophy_pool_cards/msh.json`.
+
+Remaining work: implement all **46 missing MAR bonus-sheet cards** (in their first-printing set JSON files across 34 sets, including 4 new set files: `5dn`, `big`, `rex`, `sld`), add the 0/0 Construct token (`tdom`), close **152 Wizards Oracle rulings** (across 33 cards + 13 zero-ruling cards) and 2 unblocked CR examples (`509.1b #1`, `702.1c #1`), and flip MSH Limited closure gates. No cards in this cohort are waiting on another Task's authority.
+
+---
+
+## Real-Engine Audit (46 Cards)
+
+Audited directly against `managym/state/src/` and `managym/src/flow/` rather than stale `.lf/wave/coverage/review.jsonl` tags (which predate `ceef5fc25` Spree/Suspend/Overload, `ReplacementEffect::Regenerate`, `AsEntersMove` devour, `ChooseValue(Parity)`, `SetsLandType`, `AdditionalTriggers`, `EachPlayerChooses`, and per-object `ApplyContinuous` doubling).
+
+- **29 cards compose directly from existing primitives** (plus 1 new token in `tokens.json` and 1 tooling fix for digit-leading set code `5dn`):
+  Archangel of Thune (`m14`), Beast Within (`nph`), Bedlam (`usg`), Chaos Warp (`cmd`), Cyberdrive Awakener (`nec`), Defense of the Heart (`ulg`), Dig Through Time (`ktk`), Don't Move (`rex`), Escape to the Wilds (`eld`), Extinction Event (`iko`), Final Showdown (`otj`), Force of Vigor (`mh1`), Harbinger of the Seas (`mh3`), Horn of Greed (`sth`), Iron Man, Titan of Innovation (`sld`), Light of Promise (`m21`), Massacre Girl (`war`), Privileged Position (`rav`), Reconnaissance Mission (`iko`), Righteous Fury (`p02`), Seize the Day (`ody`), Show and Tell (`usg`), Simulacrum Synthesizer (`big`), Steelshaper's Gift (`5dn`), Steely Resolve (`ons`), Sundering Growth (`rtr`), Sword of Fire and Ice (`dst`), Three Steps Ahead (`otj`), Unnatural Growth (`mid`).
+- **17 cards need shared engine mechanisms or surgical CR extensions** (detailed in `## Shared mechanisms`):
+  - **Risky / multi-seam mechanisms (10 cards):** Captain America, First Avenger (`sld`), Ephemerate (`mh1`), Storm, Force of Nature (`sld`), Dauthi Voidwalker (`mh2`), Concerted Effort (`rav`), Lord of Atlantis (`lea`), Ravenous Tyrannosaurus (`rex`), Narset's Reversal (`war`), Black Panther, Wakandan King (`sld`), Fury of the Horde (`csp`).
+  - **Surgical 1-field/1-variant extensions & bug fix (7 cards):** Fiery Emancipation (`m21`), Fight to the Death (`arb`), Final Act (`m3c`), Mechanized Production (`aer`), Primal Vigor (`c13`), Roaming Throne (`lci`), Wolverine, Best There Is (`sld`).
+
+### New Set Files and `5dn` Digit-Leading Module Guard
+Four first-printing sets do not yet exist in `managym/cards/data/`:
+- `big` (Simulacrum Synthesizer) -> mount in `managym/cards/tests/a_c.rs`
+- `rex` (Don't Move, Ravenous Tyrannosaurus) -> mount in `managym/cards/tests/n_r.rs`
+- `sld` (Black Panther, Captain America, Iron Man, Storm, Wolverine) -> mount in `managym/cards/tests/s_z.rs`
+- `5dn` (Steelshaper's Gift) -> Rust forbids `mod 5dn;`. Mount `#[path = "cards/5dn.rs"] mod _5dn;` in `managym/cards/tests/a_c.rs`, and teach `scripts/card_tests.py` (`behavior_mounts` / `card_test_ownership` / `filterset`) and `managym/tests/rules/ledger_guard.rs` (`registered_modules`) the canonical mapping `set_code -> f"_{set_code}" if set_code[0].isdigit() else set_code`. `managym/cards/build.rs` and `scryfall.rs` already key by file stem `5dn`.
+
+Note on Dauthi Voidwalker's set: Scryfall's earliest paper printing is prerelease promo `pmh2`, while its first regular printing is `mh2`. Use `mh2.dauthi_voidwalker` (`mh2` regular printing ID) unless `check_scryfall.py` requires the promo — `check_scryfall.py` checks only that `card["set"] == key_set`, and `mh2.json` already exists.
+
+---
+
+## Shared mechanisms
+
+### 1. Unattach Cost & Cost-Derived Target Division (Captain America, First Avenger)
+- **Precedent:**
+  - **Phase:** No precedent for Captain America's `Unattach` cost + divided damage.
+  - **Forge:** `forge-gui/res/cardsfolder/c/captain_america_first_avenger.txt` uses `Cost$ 3 Unattach<Equipment.Attached+cmcEQX/...> | Announce$ X | DividedAsYouChoose$ X` (hijacks `X` to resolve the CR 601.2d/601.2h ordering).
+  - **XMage:** `Mage.Sets/src/mage/cards/c/CaptainAmericaFirstAvenger.java` introduces `CaptainAmericaFirstAvengerUnattachCost implements EarlyTargetCost` so the Equipment is chosen before target/division announcement. (XMage bug to avoid: `canPay` only checks `!permanent.getAttachments().isEmpty()`, falsely offering activation when only an Aura or MV-0 Equipment is attached.)
+- **CR rule & noun:** CR 701.3d (**unattach**), CR 602.2b & CR 601.2d (announcing a **division** among targets, minimum 1 per target). Official Secret Lair release notes clarify the player chooses which Equipment to unattach before choosing targets and damage division so its mana value is fixed for CR 601.2d.
+- **Single owner:** `PaymentCost::Unattach(Box<CardPredicate>)` (`managym/state/src/ability.rs`), `How::Unattached` (`managym/state/src/payment.rs`), and `CostComponent::Unattach` (`managym/src/flow/payment.rs`). Do **not** hijack `AnnouncedX` (`Decision::ChooseX`) for a non-X ability.
+- **managym choice:**
+  - `PaymentCost::Unattach(Box<CardPredicate>)` represents `"Unattach a [predicate] from this permanent"`. Only battlefield permanents currently attached to the activation's source matching the predicate qualify.
+  - When an activation's `TargetRequirement.division` reads `EffectValue::Property { of: Paid(How::Unattached), property: ManaValue }`, the activation opens by choosing the Equipment to unattach (filtering to attached Equipment whose mana value is `>= clause.min`, so MV-0 Equipment like Bone Saw cannot be thrown when 1–3 targets require at least 1 damage each). The chosen `ObjectId` is pinned on the pending activation (still physically attached until CR 601.2h cost payment, so rollback leaves state untouched), supplies `division` during CR 601.2c/d targeting and division, and is unattached (via `unattach_permanent`) during CR 601.2h with `Contribution { object, how: How::Unattached }`.
+  - When `Unattach` is not read by `division`, it pays in normal CR 601.2h cost order.
+- **Consumer projection:** `record_vocabulary.rs` (`PaymentCost::Unattach`, `How::Unattached`), `ability_description.rs`, `effect_execution.rs` (`EXECUTION_TEXT`), `decision_context.rs`, `scene/words.rs` & `scene/choices.rs` (`AskTerm::Unattach`), `text_observation.py` (label coverage), `Academy` (`decision_view.rs`). Legacy `v11` untouched.
+- **Test scenarios:**
+  1. Unattach one MV-3 Equipment, divide 3 damage across 1, 2, or 3 targets (e.g., 2+1 across two targets); Equipment remains on battlefield unattached.
+  2. One of two divided targets becomes illegal before resolution -> remaining legal target still takes only its announced share (CR 608.2b).
+  3. Multiple Equipment attached with different MVs (e.g., MV 2 and MV 5) -> player chooses which Equipment first, then divides that Equipment's MV; rollback cancels cleanly without unattaching.
+  4. MV-0 Equipment or Aura only attached -> Throw is not legally offered.
+  5. "... Catch" attaches an Equipment you control without paying equip cost, and can legally choose 0 targets.
+
+### 2. Rebound (Ephemerate)
+- **Precedent:**
+  - **Phase:** `crates/engine/src/game/effects/rebound.rs` (`arm_rebound`) + `crates/engine/tests/integration/issue_6461_ephemerate_rebound_timing.rs` + `ephemerate_token_no_entry.rs`. Critical bug Phase fixed (#6461): rebound originally granted an `UntilEndOfTurn` play permission instead of casting **during resolution** of the upkeep delayed trigger (CR 608.2g).
+  - **Forge:** `forge-gui/res/cardsfolder/e/ephemerate.txt` (`K:Rebound`), handled in stack resolution replacement.
+  - **XMage:** `Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/ReboundTest.java` (cast from hand exiles on resolve, recasts free on next upkeep then goes to GY, countered spell does not rebound, fizzled spell does not rebound).
+- **CR rule & noun:** CR 702.88 (**Rebound** — static ability on the stack creating a self-replacement on resolution and a one-shot delayed triggered ability at the beginning of your next upkeep) + CR 608.2g (cast during resolution, ignoring timing permissions) + CR 616.1 (competing graveyard replacements).
+- **Single owner:** Append `Keyword::Rebound` to `for_each_keyword!` (`managym/state/src/card.rs`), plus `ReplacementEffect::Rebound` (internal or implicit from `Keyword::Rebound` on a resolving spell in `managym/src/flow/proposed_event.rs`). Keep `Keyword::Rebound` as the single authored field so cards just declare `"keywords": ["rebound"]` and Scryfall keyword conformance matches automatically.
+- **managym choice:**
+  - When a resolving spell finishes its instructions and proposes `ZoneMove` to its owner's graveyard (CR 608.2n) — **never** on counter or all-targets-illegal fizzle — if the spell is a non-copy card with `Keyword::Rebound` and was cast from its controller's hand (`spell.cast_from == Some(ZoneType::Hand)` and `card.owner == spell.controller`, CR 702.88a), offer the rebound self-replacement (`Exile` instead of `Graveyard`) through the standard `proposed_event` replacement pipeline so CR 616.1 ordering against competing replacements (e.g., Rest in Peace, Dauthi Voidwalker, Flashback) works faithfully.
+  - Only when the rebound replacement is actually applied (and puts the card into exile) do we install a one-shot delayed trigger (`DelayedEvent::Whenever(BeginningOf { step: Upkeep, whose: You })`, `DelayedFrequency::Once`, `DelayedExpiry::Never`, `remember: [exiled_card]`, `program: [Effect::MayCast(CastWindow { from: Remembered, cost: WithoutPayingManaCost })]`).
+  - Casting during upkeep trigger resolution uses `MayCast` (not `GrantPlay`), so declining or having no legal targets leaves the card permanently in exile (CR 608.2g, Phase #6461), and casting it from exile means `cast_from == Some(ZoneType::Exile)`, so rebound does not re-arm on the second resolution.
+  - Multiple instances of rebound are redundant (CR 702.88c).
+- **Consumer projection:** `Keyword::Rebound` appends to `for_each_keyword!` (preserves prior indices/tokens); `record_vocabulary.rs`, `ability_description.rs`, `decision_view.rs`, `Scene`, `text_observation.py`, `Academy` project the waiting delayed trigger and resolution `MayCast` automatically via existing delayed-trigger / `MayCast` paths.
+- **Test scenarios:**
+  1. Cast Ephemerate from hand -> resolves, flickers creature, exiles itself; at beginning of your next upkeep, delayed trigger offers optional free cast from exile (accept -> flickers again, goes to graveyard).
+  2. Decline rebound cast (or no legal target on upkeep) -> Ephemerate stays in exile, no lingering cast permission later that turn (Phase #6461), no trigger on later turns.
+  3. Countered or all-targets-illegal fizzle -> goes to graveyard, no rebound exile or delayed trigger (XMage `ReboundTest`).
+  4. Cast from graveyard/exile (e.g., Dauthi Voidwalker, Flashback) or spell copy -> rebound does not apply.
+  5. Flickered token ceases to exist and does not return (Phase `ephemerate_token_no_entry`, ruling #2); flickered creature drops Auras to GY, unattaches Equipment, loses counters (ruling #1).
+  6. Competing graveyard replacement (e.g., Dauthi Voidwalker or Rest in Peace) -> affected player orders replacements (CR 616.1); if opponent's Dauthi Voidwalker exiles it with a void counter instead, rebound's delayed trigger is NOT created.
+
+### 3. Storm & Next-Spell Storm Grant (Storm, Force of Nature)
+- **Precedent:**
+  - **Phase:** `crates/engine/tests/integration/granted_storm_snapshot.rs` (critical bug: Storm grants must be latched onto the spell at cast finalization BEFORE the spell enters the turn cast ledger) and `chatterstorm_storm.rs`.
+  - **Forge:** `forge-gui/res/cardsfolder/s/storm_force_of_nature.txt` (`ForgetOnCast$ Instant.YouCtrl,Sorcery.YouCtrl` continuous `AddKeyword$ Storm`).
+  - **XMage:** `Mage.Sets/src/mage/cards/s/StormForceOfNature.java` (`NextSpellCastHasAbilityEffect(new StormAbility(), filter)`) and `Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/StormTest.java` (0/1/2/3/4 prior spells, original spell countered still resolves storm copies, copies don't increment storm count, flashback counts as cast).
+- **CR rule & noun:** CR 702.40 (**Storm** — triggered ability on the stack: "When you cast this spell, copy it for each other spell that was cast before it this turn. If the spell has any targets, you may choose new targets for any of the copies." CR 702.40b: multiple instances trigger separately.)
+- **Single owner:**
+  - Append `Keyword::Storm` to `for_each_keyword!` (`managym/state/src/card.rs`).
+  - Add `Modification::NextSpellHasStorm(Box<CardPredicate>)` (`managym/state/src/effect.rs`) alongside `NextSpellFree` / `NextSpellCost` (all follow the exact same player-scoped one-shot continuous-record lifecycle, expiring at `EndOfTurn` or when consumed by casting a matching spell).
+  - Add `storm: u8` on `SpellOnStack` (mirroring `replicate: u8` / `conspire: u8`, no hot-table bloat — `SpellOnStack` only exists while on the stack).
+- **managym choice:**
+  - At spell cast commitment (in `play.rs`, BEFORE recording the spell in `turn.casts`, matching Phase `granted_storm_snapshot.rs` and `NextSpellFree`/`NextSpellCost`), count printed `Keyword::Storm` (0 or 1) + every active `Modification::NextSpellHasStorm(pred)` on the caster matching the spell, consume ALL matching `NextSpellHasStorm` records on that player, and store the count in `spell.storm`.
+  - In `triggers.rs::cast_triggers` (right beside `replicate` at line 3203), for each `0..spell.storm` (CR 702.40b: separate triggers per instance!), enqueue one inline cast trigger whose program is:
+    `Effect::Repeat { count: EffectValue::SpellsCastBeforeTriggering { who: Actor::AnyPlayer, spells: Box::new(CardPredicate::default()) }, effect: Box::new(Effect::CopyTriggeringObject) }`.
+  - Existing `EffectValue::SpellsCastBeforeTriggering` (`resolution.rs:911`) already counts strictly earlier casts (`cast.ordinal < this.ordinal`) across all players, excludes spell copies, and reads `turn.casts` even if the original spell was countered! Existing `CopyTriggeringObject` already reads `frame_departed` LKI if the original was countered and offers `MayChooseNew` retargeting per copy!
+  - Guarded by the existing `player_effects` scan on cast (zero overhead when no `NextSpellHasStorm` record exists).
+- **Consumer projection:** `Keyword::Storm`, `Modification::NextSpellHasStorm` in `record_vocabulary.rs`, `ability_description.rs`, `observation.rs`, `observation_encoder.rs`, `effect_execution.rs`, `Scene`, `text_observation.py`, `Academy`. Legacy `v11` untouched.
+- **Test scenarios:**
+  1. Storm deals combat damage -> next instant/sorcery cast gets storm copying once for each prior spell cast by EITHER player this turn; each copy gets independent retargeting; second instant/sorcery that turn does NOT get storm.
+  2. Creature spell cast after Storm connects does NOT consume the grant; subsequent instant still gets storm.
+  3. Multiple storm grants (e.g., double strike or two combat phases) -> next instant/sorcery gets 2 independent storm triggers (CR 702.40b), each creating `K` copies.
+  4. Countering the storm spell before the storm trigger resolves still creates all `K` copies via departed LKI (XMage `testStormSpellCountered`), and spells cast in response to the storm trigger do NOT increase `K`.
+  5. Copies created by storm (or Narset's Reversal) do NOT increment storm count for later spells (CR 707.10).
+  6. Modal / Spree / X / kicked spell given storm preserves its announced modes, X, and paid costs on every copy.
+
+### 4. Legacy Evasion Keywords: Shadow, Fear, and Landwalk (Dauthi Voidwalker, Lord of Atlantis, Concerted Effort)
+- **Precedent:**
+  - **Phase:** `crates/engine/src/game/combat.rs` lines 3126, 4262, 4308, 8824–9030, 21305 (`Keyword::Shadow`, `Keyword::Fear`, `Keyword::Landwalk(qualifier)` with `static_kind_present` fast-path gating).
+  - **Forge:** `forge-game/src/main/java/forge/game/keyword/Landwalk.java` (`KeywordWithType`) + `CombatUtil.java`.
+  - **XMage:** `ShadowAbility`, `FearAbility`, `LandwalkAbility` / `IslandwalkAbility`.
+- **CR rule & noun:**
+  - CR 702.28 (**Shadow**): creature with shadow can block or be blocked ONLY by creatures with shadow (mutual restriction!).
+  - CR 702.36 (**Fear**): creature with fear can't be blocked except by artifact creatures and/or black creatures.
+  - CR 702.14 (**Landwalk**): creature with `[type]walk` can't be blocked as long as defending player controls a land with the stated quality (e.g., Island subtype — including nonbasic Islands under Harbinger of the Seas, CR 305.7).
+- **Single owner:**
+  - Append `Keyword::Shadow` and `Keyword::Fear` to `for_each_keyword!` (`managym/state/src/card.rs`). Bitset words scale automatically (0 extra bytes on `Keywords` until 64-bit boundary, `Copy`).
+  - Add `StaticAbility::Landwalk(CardPredicate)` (or `LandwalkQuality` — `CardPredicate` already handles basic land subtypes like `subtype: "Island"`, `nonbasic`, `snow`, `legendary`, etc., matching CR 702.14a's arbitrary `[type]walk` without a split subtype enum! And it is a static ability so it participates in Layer 6 grants/losses and `Modification::GrantStatic` for Concerted Effort and Lord of Atlantis!).
+  - Cache `landwalk: SmallVec<[CardPredicate; 0]>` or `Vec<CardPredicate>` (boxed or empty-zero-alloc slice on `Characteristics`, only populated when a creature actually has landwalk — zero cost on ordinary boards, matching `Characteristics.protection_from`!).
+- **managym choice:**
+  - Check all three in `managym/src/flow/combat_actions.rs::can_block_single` (lines 1133–1142, right beside `Keyword::Flying`) AND mirror in `managym/src/agent/heuristic/combat.rs` so native heuristics understand them too:
+    - **Shadow (CR 702.28b):** `if attacker_keywords.has(Keyword::Shadow) != blocker_keywords.has(Keyword::Shadow) { return false; }` (blocks neither direction across the shadow boundary!).
+    - **Fear (CR 702.36b):** `if attacker_keywords.has(Keyword::Fear) && !(blocker_view.types.is_artifact() || blocker_view.colors.contains(Color::Black)) { return false; }`.
+    - **Landwalk (CR 702.14c):** for each landwalk predicate on `attacker_view`, if the defending player (blocker's controller) controls any battlefield permanent matching `CardType::Land` + predicate, return `false`. (Note: CR 702.14c checks defending player's lands; in 1v1, blocker's controller IS the defending player.)
+  - Also unblocks `cr_examples.jsonl` `CR 509.1b #1` (Shadow + Flying stacked evasion)!
+- **Consumer projection:** `Keyword::Shadow`, `Keyword::Fear` serialize via `Keywords` bitset; `StaticAbility::Landwalk` projects via `ability_description`, `record_vocabulary.rs`, `Characteristics` -> `Observation`/`Scene`/`text_observation`/`Academy` (just like `protection_from`!). Legacy `v11` untouched.
+- **Test scenarios:**
+  1. Shadow creature cannot be blocked by non-shadow, cannot block non-shadow, CAN block and be blocked by another shadow creature; Shadow + Flying requires BOTH shadow and (flying or reach) (`CR 509.1b #1`, Dauthi Voidwalker ruling #1).
+  2. Fear creature cannot be blocked by white/green/colorless non-artifact creature; CAN be blocked by black creature or artifact creature (including animated noncreature artifact).
+  3. Lord of Atlantis grants +1/+1 and islandwalk to **other** Merfolk controlled by EITHER player (not self); unblockable if defending player controls a basic Island OR a nonbasic land turned into an Island by Harbinger of the Seas; blockable if defending player controls no Island.
+
+### 5. Ability-Sharing Trigger Effect (Concerted Effort)
+- **Precedent:**
+  - **Phase:** No precedent.
+  - **Forge:** `forge-gui/res/cardsfolder/c/concerted_effort.txt` (`DB$ PumpAll | KW$ Flying & Fear & First Strike & Double Strike & Landwalk & Protection & Trample & Vigilance | SharedKeywordsZone$ Battlefield`).
+  - **XMage:** `Mage.Sets/src/mage/cards/c/ConcertedEffort.java` — iterates creatures you control at resolution, checks each simple keyword and extracts every `LandwalkAbility` and `ProtectionAbility` instance on friendly creatures, then creates `Duration.EndOfTurn` continuous grants for each.
+- **CR rule & noun:** CR 611.2c (the set of affected creatures and the shared abilities are locked in as the triggered ability resolves; creatures entering later do not gain them, and removing Concerted Effort or the original creature later does not revoke them) + CR 702.1c (distributing individual landwalk and protection qualities, `cr_examples.jsonl:165`).
+- **Single owner:** `Effect::ShareAbilities { from: ObjectSelector, to: ObjectSelector, keywords: Keywords, protection: bool, landwalk: bool, duration: EffectDuration }` (`managym/state/src/ability.rs`). Directly serves Concerted Effort and future Odric, Lunarch Marshal / Cairn Wanderer–style sharing without one-card variants.
+- **managym choice:**
+  - At resolution, resolve `from` and `to` battlefield permanents once (CR 611.2c).
+  - Union `(view.keywords & keywords)` across all `from` permanents; if non-empty, emit one `Modification::AddKeywords(shared)` record over `to` for `duration`.
+  - If `protection`, collect deduplicated `StaticAbility::Protection(quality)` qualities present on `from` permanents (resolving `SourceQuality::ChosenColor` via the source permanent's chosen color if any!), and emit one `Modification::GrantStatic(Box::new(StaticAbility::Protection(q)))` per distinct quality over `to` for `duration`.
+  - If `landwalk`, collect deduplicated `StaticAbility::Landwalk(pred)` predicates present on `from` permanents, and emit one `Modification::GrantStatic(Box::new(StaticAbility::Landwalk(pred)))` per distinct predicate over `to` for `duration`.
+  - Unblocks `cr_examples.jsonl` `CR 702.1c #1`!
+- **Consumer projection:** `observability.rs` exhaustive `Effect` witness, `record_vocabulary.rs`, `ability_description.rs`, `effect_execution.rs`. Runtime grants reuse existing `Modification::AddKeywords` and `Modification::GrantStatic` continuous records (zero new fact kinds!).
+- **Test scenarios:**
+  1. Concerted Effort ruling #3 exact scenario: creature A (flying + protection from red), creature B (islandwalk + protection from green), creature C (vigilance) -> all three gain flying, islandwalk, vigilance, protection from red, and protection from green until end of turn (`CR 702.1c #1`).
+  2. Triggers on **both** players' upkeeps and expires at cleanup.
+  3. Removing Concerted Effort or the source creature after resolution keeps the granted abilities until end of turn (ruling #2); a creature entering later in the turn does NOT gain them (CR 611.2c).
+  4. Non-listed abilities (e.g., deathtouch, lifelink, hexproof, shadow) are NOT shared; Fear IS shared.
+
+### 6. Graveyard Replacement With Exile Counter & Exiled-Card Counter Predicate (Dauthi Voidwalker)
+- **Precedent:**
+  - **Phase:** `crates/engine/src/game/replacement.rs` (graveyard move replacement attaching exile counters).
+  - **Forge:** `forge-gui/res/cardsfolder/d/dauthi_voidwalker.txt` (`R:Event$ Moved | Destination$ Graveyard | ValidCard$ Card.!token+OppOwn | ReplaceWith$ Exile` with `WithCountersType$ VOID`; activation `Choices$ Card.OppOwn+counters_GE1_VOID | ChoiceZone$ Exile`).
+  - **XMage:** `Mage.Sets/src/mage/cards/d/DauthiVoidwalker.java` + `DauthiVoidwalkerTest.java` (from battlefield, from stack when countered, regression test #13089: must NOT apply while Dauthi Voidwalker is in hand/library!).
+- **CR rule & noun:** CR 614.1a / 614.6 (graveyard replacement putting a counter on the exiled card) + CR 122.1 (counters on cards in exile persist independently of the permanent that put them there) + CR 701.9c (discarded card still triggers discard abilities and exposes characteristics in exile).
+- **Single owner:**
+  - Append `CounterKind::Void` to `CounterKind` (`managym/state/src/permanent.rs`).
+  - Add `ReplacementZone::ExileWithCounter(CounterKind)` (or optional `counter: Option<CounterKind>` on `GraveyardInstead` skipped when `None` so zero existing definition digests/tokens move!). Prefer `counter: Option<CounterKind>` on `ReplacementEffect::GraveyardInstead` (with `#[serde(default, skip_serializing_if = "Option::is_none")]`) — minimal diff, preserves all existing `"to": "Exile"` definitions!
+  - Teach `Game::off_battlefield_matcher` (`managym/src/flow/statics.rs`) to evaluate `predicate.with_counter` against `self.state.object_counters` for non-battlefield cards (exiled cards with void/stash/croak/dream/time counters).
+- **managym choice:**
+  - Dauthi Voidwalker's replacement: `GraveyardInstead { what: Matching { whose: Whose::owned_by(Opponent), predicate: default, include_tokens: false }, to: Exile, counter: Some(Void) }`. Because `include_tokens: false`, opponent tokens still die (ruling #4) and nontoken opponent creatures are exiled without dying (ruling #3). `FunctionZones::Default` ensures it only functions on the battlefield (XMage #13089).
+  - Activated ability: `{T}, Sacrifice this`: `SelectCards { from: ZoneOf { player: EachOpponent, zone: Exile }, predicate: { with_counter: Void }, min: 1, max: 1, effects: [GrantPlay { what: Selected, until: ThisTurn, terms: { play_lands: true, cost: WithoutPayingManaCost } }] }`.
+  - Verify `Discards` triggers and `CardsThisWay` see the discarded card in exile (ruling #2).
+- **Consumer projection:** `CounterKind::Void` in `permanent.rs` / `record_vocabulary.rs` / `ability_description.rs` / `text_observation.py` / `Academy`. Exiled card counters are already projected via existing `object_counters` facts (used by Suspend/Tinybones/Grolnok/Goliath).
+- **Test scenarios:**
+  1. Opponent's creature dies -> exiled with a void counter, no dies trigger; opponent's token dies -> goes to graveyard normally and triggers dies abilities (rulings #3, #4).
+  2. Opponent's spell resolves or is countered -> exiled with void counter (XMage `test_FromStack`).
+  3. Opponent discards a card -> exiled with void counter, discard triggers still fire and read its characteristics (ruling #2).
+  4. Dauthi Voidwalker #1 exiles a card, leaves, Dauthi Voidwalker #2 activates and plays that exiled card free this turn (marker lives on the exiled card, not linked to Voidwalker #1!).
+  5. Free play obeys normal timing (sorcery/land only on main phase, ruling #6), forces `X = 0` (ruling #5), disallows other alternative costs while still allowing/requiring additional costs like kicker/spree (ruling #7).
+  6. Dauthi Voidwalker in hand/library/graveyard does NOT exile opponent's graveyard moves (XMage #13089).
+
+### 7. Simultaneous Excess-Damage-Instead Spillover (Ravenous Tyrannosaurus)
+- **Precedent:**
+  - **Phase:** No precedent for `excess_to_controller` spell/ability spillover.
+  - **Forge:** `forge-gui/res/cardsfolder/r/ravenous_tyrannosaurus.txt` (`DB$ DealDamage | ExcessDamage$ TargetedController`).
+  - **XMage:** `Mage.Tests/src/test/java/org/mage/test/cards/damage/ExcessDamageTest.java` (`testExcessDamageRegular`, `testExcessDamageAlreadyDamaged`, `testExcessDamageDeathtouch`, `testExcessDamageIndestructible`, `testExcessDamagePlaneswalker`). Note XMage's bug in `DamageWithExcessEffect.java:52-57`: it deals damage to the creature and then to the controller sequentially instead of simultaneously.
+- **CR rule & noun:** CR 120.4a (**excess damage** on an instruction stating "excess damage is dealt to [that creature's controller] instead") + Ravenous Tyrannosaurus rulings #2–3: lethal damage is computed BEFORE replacement/prevention effects (ignoring indestructible, counting marked damage, deathtouch = 1, planeswalker-creature = max(toughness - damage, loyalty)), then lethal damage to the creature and excess damage to its controller are dealt **simultaneously** (each then subject to damage replacement/prevention).
+- **Single owner:** Add `#[serde(default, skip_serializing_if = "std::ops::Not::not")] excess_to_controller: bool` on `Effect::DealDamage` (`managym/state/src/ability.rs`) — or `excess_to: Option<PlayerSelector>` (default `None`, skipped when absent so zero existing definitions move). `excess_to: Option<PlayerSelector>` also covers future Flame Spill / Ram Through / Toralf-like cards with `TargetController`!
+- **managym choice:**
+  - In `Effect::DealDamage` (`resolution.rs:4538`), when `excess_to` is `Some(player_sel)` and a target is a battlefield creature (or creature-planeswalker/battle), compute `lethal` using the existing `excess_for_damage` formula (`damage.rs:111`, reading deathtouch from source keywords and toughness/marked damage/loyalty/defense from live permanent, ignoring indestructible & damage replacements/prevention).
+  - Split `amount` into `to_creature = amount.min(lethal)` and `excess = (amount - to_creature).max(0)`.
+  - Propose `ProposedEvent::Damage { target: Object(creature), amount: to_creature }` (if `to_creature > 0`) AND `ProposedEvent::Damage { target: Player(controller), amount: excess }` (if `excess > 0`) in the **same** `event_batch` so both resolve simultaneously and damage replacements (like Fiery Emancipation or Wolverine) apply to each independently!
+- **Consumer projection:** `observability.rs`, `record_vocabulary.rs`, `ability_description.rs`. No new decision or fact kind.
+- **Test scenarios:**
+  1. 6/6 Tyrannosaurus attacks and targets a 2/2 -> deals 2 to creature and 4 simultaneously to its controller.
+  2. Already-damaged 4/4 (with 2 marked damage) -> deals 2 to creature and 4 to controller (XMage `testExcessDamageAlreadyDamaged`).
+  3. Indestructible 2/2 -> still calculates lethal = 2, deals 2 to creature (survives) and 4 to controller (XMage `testExcessDamageIndestructible`, ruling #2).
+  4. Tyrannosaurus with deathtouch -> lethal = 1, deals 1 to 5/5 creature and 5 to controller (XMage `testExcessDamageDeathtouch`).
+  5. Combined with Fiery Emancipation (triple damage) -> split happens BEFORE tripling: 6 damage to 2/2 splits as 2 + 4, then triples to 6 to creature and 12 to controller (ruling #3).
+  6. Devour 3: sacrifice 2 creatures on entry -> enters with 6 `+1/+1` counters (12/12); cannot devour creatures entering simultaneously (ruling #1); attack trigger can choose 0 targets.
+
+### 8. Copy-Then-Bounce-Then-Retarget Multi-Target Spell (Narset's Reversal)
+- **Precedent:**
+  - **Phase:** No Narset's Reversal specific test.
+  - **Forge:** `forge-gui/res/cardsfolder/n/narsets_reversal.txt` (`SP$ CopySpellAbility | MayChooseTarget$ True | SubAbility$ DBReturn`).
+  - **XMage:** `Mage.Sets/src/mage/cards/n/NarsetsReversal.java` (`CopyTargetStackObjectEffect` then `ReturnToHandTargetEffect`). Note: both Forge and XMage retarget BEFORE returning the original to hand, which subtly lets the copy target the original spell that is about to leave the stack, violating CR 608.2c!
+- **CR rule & noun:** CR 608.2c (instructions execute in printed order: copy the spell, **then** return the original to its owner's hand, **then** choose new targets for the copy — so the original is already off the stack when choosing new targets!) + CR 707.10c + CR 115.7d.
+- **Single owner:** `Effect::ChangeTarget` (`managym/state/src/ability.rs` & `managym/src/flow/retarget.rs`).
+- **managym choice:**
+  - Currently `Effect::ChangeTarget { what, may_keep }` checks single-target spells, whereas `retarget.rs::next_retarget` ALREADY handles arbitrary multi-target `Retargeted::Stack(target)` objects!
+  - Allow `Effect::ChangeTarget { what: CreatedThisWay, may_keep: true }` (or add `#[serde(default, skip_serializing_if = "std::ops::Not::not")] any_number: bool`) to call `next_retarget(frame.controller, Retargeted::Stack(copy), Vec::new(), true)` for spells with 0, 1, or N targets (0 targets = no-op; N targets = optional per-slot retargeting keeping illegal targets unchanged if no legal replacement exists, ruling #3).
+  - Author Narset's Reversal cleanly as:
+    1. `CopySpell { what: Target, targets: CopyTargets::Keep }` (places copy on stack under your control, binds `CreatedThisWay`)
+    2. `Move { what: Target, to: Hand }` (returns original to owner's hand without countering!)
+    3. `ChangeTarget { what: CreatedThisWay, may_keep: true, any_number: true }` (optional retargeting of any subset of the copy's targets AFTER original has left the stack!).
+- **Consumer projection:** `observability.rs`, `record_vocabulary.rs`, `ability_description.rs`. Uses existing `Decision::Retarget`.
+- **Test scenarios:**
+  1. Copy + bounce a single-target spell (Lightning Bolt) and redirect copy to opponent; original returns to owner's hand.
+  2. Original spell is ALREADY off the stack when choosing new targets for the copy (e.g., copying Counterspell cannot target the bounced Counterspell).
+  3. Copy a 0-target instant/sorcery (Divination), a multi-target spell (change 0, 1, or both targets), a modal/Spree/X/kicked/divided spell (copy preserves modes, X, division, paid costs — rulings #1, #4, #5, #6, #7).
+  4. Works on an uncounterable spell (returns to hand without countering — ruling #9).
+  5. Copying a spell copy returns the copy to hand where it ceases to exist as SBA (ruling #10); copy does not fire cast triggers (ruling #2).
+
+### 9. Counter-Movement Result Binding (Black Panther, Wakandan King)
+- **Precedent:**
+  - **Phase:** No precedent.
+  - **Forge:** `forge-gui/res/cardsfolder/b/black_panther_wakandan_king.txt` (`DB$ MoveCounter | RememberAmount$ True`, then `GainLife | LifeAmount$ X | ConditionCheckSVar$ X` and `Draw`).
+  - **XMage:** `Mage.Sets/src/mage/cards/b/BlackPantherWakandanKing.java` tracks `countersRemoved` and gains that much life + draws 1 if `> 0`.
+- **CR rule & noun:** CR 122.5 (**moving a counter** = removing it from the first object and putting it onto the second; if either is impossible, nothing moves; replacement effects like Primal Vigor/Doubling Season apply to the placement). Wait: under CR 122.5, how many counters are "moved this way" when Primal Vigor doubles the placement? The number of counters **removed from the source and placed onto the destination** — i.e., if 2 counters are removed from the land and Primal Vigor puts 4 onto the creature, 2 counters were removed and 4 were placed; per CR 122.5 + 614.6, track `frame.counters_moved` from the committed removal event in the `MoveCounters` batch (or verify: the batch's committed removal count is exact, and 0 if destination couldn't receive counters or source had 0!).
+- **Single owner:** `EventBinding::CountersMoved` (`managym/src/flow/proposed_event.rs` & `decision.rs`), `EffectFrame.counters_moved: i32`, `EffectValue::CountersMovedThisWay` (`managym/state/src/ability.rs`).
+- **managym choice:**
+  - Change `Effect::MoveCounters` (`resolution.rs:2949`) from `EventBinding::None` to `EventBinding::CountersMoved`, clearing `frame.counters_moved = 0` at start of `MoveCounters` (including early-return paths when 0 counters move!) and binding the committed moved count on batch completion.
+  - Author Black Panther's Mine Vibranium with `MoveCounters`, then `If { condition: Compare(CountersMovedThisWay, Ge, 1), then: [GainLife(CountersMovedThisWay), DrawCards(1)] }`. (No new `Condition` variant needed — composes with `Condition::Compare`!)
+- **Consumer projection:** `record_vocabulary.rs`, `ability_description.rs`, `effect_execution.rs` (`counters moved` field in `EffectFrame` projection).
+- **Test scenarios:**
+  1. Survey the Realm triggers on Black Panther entering AND another friendly creature entering, putting a `+1/+1` counter on target land you control.
+  2. Mine Vibranium moves 3 `+1/+1` counters from land to creature -> gain 3 life and draw 1 card.
+  3. Target land has 0 `+1/+1` counters, OR target creature can't have counters put on it (CR 122.5) -> 0 counters moved, no life gained, no card drawn, counters stay on land.
+  4. Target animated land moving counters onto itself (same object, CR 122.5) -> nothing moved, no life, no draw.
+
+### 10. Multi-Card Exile-From-Hand Pitch Cost (Fury of the Horde)
+- **Precedent:**
+  - **Phase:** `crates/engine/src/game/payment_transaction.rs` (multi-card cost selection).
+  - **Forge:** `ExileFromHand<2/Red/...>` in `forge-game/.../cost/`.
+  - **XMage:** `Mage.Tests/src/test/java/org/mage/test/cards/watchers/FuryOfTheHordeTest.java` (attacking twice, only creatures that attacked untap).
+- **CR rule & noun:** CR 118.9 (**alternative cost**), CR 601.2h (paying costs — cannot exile the spell being cast for itself, ruling #5).
+- **Single owner:** `PaymentCost::ExileFromHand` (`managym/state/src/ability.rs`) and `CostComponent::ExileFromHand` (`managym/src/flow/payment.rs`).
+- **managym choice:**
+  - Add `count: u8` (default 1, skipped in serialization when 1, or keep a clean struct form that deserializes legacy 1-card `ExileFromHand(pred)` without shifting existing Force of Negation / Force of Vigor tokens!). Specifically, add `PaymentCost::ExileMultipleFromHand` OR `#[serde(untagged)]` / default `count = 1` on `CostComponent::ExileFromHand { predicate, remaining: u8 }` while keeping existing `PaymentCost::ExileFromHand(Box<CardPredicate>)` token-identical for `count == 1` (check `ability.rs` serialization — e.g. `ExileFromHand { predicate, #[serde(default = "one", skip_serializing_if = "is_one")] count: u8 }` if tuple->struct preserves or check `token_renames.rs`; if tuple variant is pinned by `test_pinned_pilot.py`, verify before changing and use `ExileFromHandCount { predicate, count }` or `PaymentCost::All(vec![ExileFromHand(red), ExileFromHand(red)])`!).
+  - **WAIT — CHECK `PaymentCost::All(vec![ExileFromHand(red), ExileFromHand(red)])`!** Check `payment.rs` when two `CostComponent::ExileFromHand` components sit in `owed`: if `can_pay` checks `count >= 2` distinct eligible cards (excluding self and already-reserved cards in `payment.reserved`!), then `PaymentCost::All` composes directly with zero new `PaymentCost` variant, AND `payment.rs` just needs to count aggregate `ExileFromHand` demand in `can_pay_components`! Verify that in Slice 4 — if `PaymentCost::All` handles distinct reservation cleanly, that's even cleaner (zero schema/token change)!
+- **Consumer projection:** Existing `CostComponent::ExileFromHand` already projects across `Observation`, `Scene` (`AskTerm::ExileFromHand`), `text_observation`, `Academy`, and `known_decklist` / `possible_worlds`!
+- **Test scenarios:**
+  1. Exile 2 other red cards from hand to cast Fury of the Horde for free; cannot exile Fury of the Horde for itself; alternative cost NOT offered with only 1 other red card in hand (rulings #4, #5).
+  2. Additional costs (e.g., Thalia `{1}`) still paid on top of alternative cost (ruling #3); sorcery timing unchanged (ruling #2).
+  3. Untaps ONLY creatures that attacked this turn (not non-attacking tapped creatures); inserts extra combat + extra main after current main phase; does NOT insert phases if cast outside a main phase via flash/effect (ruling #1).
+
+### 11. Surgical Single-Field / Single-Variant CR Completions (7 Cards)
+Each is a 1-field or 1-variant CR completion on an already-owned type:
+
+| Card | Existing Owner | Exact Addition | CR & Precedent | Consumer Projection |
+|---|---|---|---|---|
+| **Fiery Emancipation** | `DamageTransform` (`state/src/card.rs`) | Add `DamageTransform::Triple` (keeps `Double` untouched for pinned pilots; `proposed_event.rs` multiplies `amount * 3`, `DuplicateFoldKey::Triple`) | CR 614.1a / 616.1; XMage `FieryEmancipationTest` | `record_vocabulary.rs`, `ability_description.rs`, `observation.rs` |
+| **Fight to the Death** | `CardPredicate` (`state/src/predicate.rs`) | Add `blocking: bool` and `blocked: bool` wired to existing `CombatState::is_blocking` / `CombatState::is_blocked` (`combat.rs:138-166`) | CR 509.1g–h (`CombatState` already keeps `blocked` & `orphaned_blockers` when partners leave combat!) | `ability_description.rs`, `layers.rs::matches` |
+| **Final Act** | `Effect::RemoveAllCounters` (`flow/resolution.rs:3233`) | Also iterate `self.selected_players(from, frame)` and clear `player.counters` via `change_player_counters` (poison, energy, etc.) | CR 122.1; Final Act ruling #2 | Existing `Effect::RemoveAllCounters` + `Player` counter facts |
+| **Mechanized Production** | `Condition` (`state/src/ability.rs`) | Add `Condition::ControlsSameNameAtLeast { count: usize, predicate: CardPredicate }` (mirror of `ControlsDistinctNamesAtLeast`; ignores empty/face-down names per CR 201.2a) | CR 201.2a; Mechanized Production rulings #2, #3 | `record_vocabulary.rs`, `ability_description.rs`, `layers.rs` |
+| **Primal Vigor** | `ReplacementEffect::MultiplyTokens` (`state/src/card.rs`) | Add `#[author(default = Actor::You)] #[serde(default, skip_serializing_if = "Actor::is_you")] who: Actor` (default `You` preserves all existing definitions/tokens; Primal Vigor sets `Actor::AnyPlayer`) | CR 614.1a / 616.1g; Primal Vigor rulings #1–4 | `record_vocabulary.rs`, `ability_description.rs`, `proposed_event.rs` |
+| **Wolverine, Best There Is** | `PermanentHistoryFlag` (`state/src/permanent.rs`) & `Condition` (`state/src/ability.rs`) | Add 1-bit `PermanentHistoryFlag::DealtToAnotherCreatureThisTurn = 32` (set in `damage.rs::commit_damage` when `source_perm != target_perm && target_is_creature`, cleared at turn end) + `Condition::SourceDealtDamageToAnotherCreatureThisTurn` | CR 120.1 / 603.4; Phase `wolverine_best_there_is_dealt_damage_counter.rs` (guard: must NOT trigger when Wolverine damaged only a player or himself!) | `record_vocabulary.rs`, `ability_description.rs`, `observation` (no new columns; 1 bit in existing `u8` flags!) |
+| **Roaming Throne** | `triggers.rs::for_each_covering_additional_trigger` (`managym/src/flow/triggers.rs:2658`) | **Bug fix:** allow `source.lki.is_some()` when `lookup_current_permanent(source.object)` is `Err` (so dies/LTB triggers of another creature of the chosen type double per CR 603.2d / 603.10a!), and verify triggered mana abilities (`TriggeredManaAbility`) also consult `additional_triggers`! | CR 603.2d / 603.10a; Roaming Throne LCI release notes | No schema change (pure engine correctness fix) |
+
+---
+
+## Slices (Riskiest Primitive First)
+
+Run all Cargo commands from `managym/` with `CARGO_BUILD_JOBS=2` and `--test-threads 2`.
+
+### Slice 1 — Captain America, First Avenger (`Unattach` Cost + Cost-Derived Division)
+- **Engine work:** `PaymentCost::Unattach`, `How::Unattached`, `CostComponent::Unattach`, early Equipment selection when `TargetRequirement.division` reads `Paid(How::Unattached)`, consumer projections (`record_vocabulary`, `ability_description`, `effect_execution`, `decision_context`, `scene`, `text_observation`).
+- **Card (1):** `sld.captain_america_first_avenger` (creates `data/sld.json`, `tests/cards/sld.rs`, mounted in `tests/s_z.rs`).
+- **Deleted symbols:** None.
+- **Test roots & filters:**
+  - `cargo test -p managym-cards --test s_z sld::`
+  - `cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -p managym-cards --lib --test observability -E 'test(record_vocabulary) | test(effect_execution) | test(observability::every_effect_variant_reaches_the_learning_tokens)'`
+
+### Slice 2 — Ephemerate (Rebound) & Storm, Force of Nature (Storm)
+- **Engine work:**
+  - `Keyword::Rebound`, resolution graveyard-move self-replacement -> one-shot upkeep delayed trigger with `Effect::MayCast(CastWindow { from: Remembered, cost: WithoutPayingManaCost })` (CR 702.88, Phase #6461).
+  - `Keyword::Storm`, `Modification::NextSpellHasStorm`, `SpellOnStack.storm`, pre-record cast latching (Phase `granted_storm_snapshot`), per-instance cast trigger enqueuing `Repeat(SpellsCastBeforeTriggering(AnyPlayer), CopyTriggeringObject)` (CR 702.40).
+  - Consumer projections (`record_vocabulary`, `ability_description`, `effect_execution`, `observation`, `scene`, `text_observation`).
+- **Cards (2):** `mh1.ephemerate`, `sld.storm_force_of_nature`.
+- **Deleted symbols:** None.
+- **Test roots & filters:**
+  - `cargo test -p managym-cards --test m --test s_z -- mh1::ephemerate sld::storm`
+  - `cargo test -p managym-engine --lib retarget`
+
+### Slice 3 — Legacy Evasion (`Shadow`, `Fear`, `Landwalk`), Void Exile Replacement & Ability Sharing
+- **Engine work:**
+  - `Keyword::Shadow` (CR 702.28), `Keyword::Fear` (CR 702.36), `StaticAbility::Landwalk(CardPredicate)` (CR 702.14), `combat_actions.rs` + heuristic combat checks.
+  - `CounterKind::Void`, `GraveyardInstead.counter: Option<CounterKind>`, `off_battlefield_matcher` checking `object_counters` for `CardPredicate.with_counter`.
+  - `Effect::ShareAbilities` (CR 611.2c / 702.1c).
+  - Promote `cr_examples.jsonl` `CR 509.1b #1` and `CR 702.1c #1` from `needs` to `tested`.
+- **Cards (3):** `mh2.dauthi_voidwalker`, `rav.concerted_effort`, `lea.lord_of_atlantis`.
+- **Deleted symbols:** None.
+- **Test roots & filters:**
+  - `cargo test -p managym-cards --test m --test n_r --test h_l -- mh2::dauthi rav::concerted lea::lord_of_atlantis`
+  - `cargo test --test rules_tests cr_examples`
+
+### Slice 4 — Excess Spillover, Copy-Bounce-Retarget, Counter-Move Binding & 2-Card Pitch
+- **Engine work:**
+  - `Effect::DealDamage.excess_to: Option<PlayerSelector>` (CR 120.4a simultaneous lethal+excess proposal before replacements/prevention).
+  - `Effect::ChangeTarget.any_number: bool` (retargeting `Retargeted::Stack` copies of 0/1/N-target spells after bouncing the original).
+  - `EventBinding::CountersMoved` + `EffectFrame.counters_moved` + `EffectValue::CountersMovedThisWay`.
+  - Multi-card `ExileFromHand` pitch payment (verify `PaymentCost::All([ExileFromHand, ExileFromHand])` distinct reservation in `payment.rs`, or add `count` on `CostComponent::ExileFromHand`).
+- **Cards (4):** `rex.ravenous_tyrannosaurus` (creates `data/rex.json`, `tests/cards/rex.rs`, mounted in `tests/n_r.rs`), `war.narset_s_reversal`, `sld.black_panther_wakandan_king`, `csp.fury_of_the_horde`.
+- **Deleted symbols:** None.
+- **Test roots & filters:**
+  - `cargo test -p managym-cards --test a_c --test n_r --test s_z -- csp::fury rex::ravenous war::narset sld::black_panther`
+
+### Slice 5 — Surgical CR Extensions & Roaming Throne LKI Fix
+- **Engine work:**
+  - `DamageTransform::Triple`, `CardPredicate.{blocking, blocked}`, `Effect::RemoveAllCounters` over `Players`, `Condition::ControlsSameNameAtLeast`, `ReplacementEffect::MultiplyTokens.who`, `PermanentHistoryFlag::DealtToAnotherCreatureThisTurn` + `Condition::SourceDealtDamageToAnotherCreatureThisTurn`, and `triggers.rs::for_each_covering_additional_trigger` LKI + triggered-mana-ability fix.
+  - Also verify `Mechanized Production` ruling #10–11 (`frame_attached_object` when Aura & host leave simultaneously vs host leaves first and SBA bins the unattached Aura — fix Aura SBA `attached_to` clearing if needed!).
+- **Cards (7):** `m21.fiery_emancipation`, `arb.fight_to_the_death`, `m3c.final_act`, `aer.mechanized_production`, `c13.primal_vigor`, `lci.roaming_throne`, `sld.wolverine_best_there_is`.
+- **Deleted symbols:** None.
+- **Test roots & filters:**
+  - `cargo test -p managym-cards --test a_c --test h_l --test m --test s_z -- aer::mechanized arb::fight c13::primal lci::roaming m21::fiery m3c::final_act sld::wolverine`
+
+### Slice 6 — Composing Cards Batch 1 (15 Cards)
+- **Non-trivial external/ruling edge cases to test in this slice:**
+  - **Archangel of Thune** (`m14`): simultaneous combat lifelink by 2 creatures triggers twice, 1 lifelink creature hitting multiple blockers/player triggers once; lethal damage kills creatures before counters resolve (rulings #1–3).
+  - **Beast Within** (`nph`): legal indestructible target still creates 3/3 Beast (`token.beast_3_3_g`); illegal target fizzles with no Beast (ruling #1).
+  - **Bedlam** (`usg`): overrides `BlocksEachCombat` / `MustBeBlocked`; removing Bedlam restores blocking.
+  - **Chaos Warp** (`cmd`): shuffles into **owner's** library even under opponent's control; shuffling a token still shuffles owner's library before revealing top card (ruling #4); revealed nonpermanent or unattachable Aura stays on top of library (rulings #2–3); illegal target does not shuffle (ruling #1).
+  - **Cyberdrive Awakener** (`nec`): capture noncreature artifacts before applying `BecomeCreature` + `SetBasePt(4, 4)` (use `Remember` first so `SetBasePt` hits the same set and leaves already-creature artifacts' base P/T untouched!); newly animated artifacts gain flying from its static.
+  - **Defense of the Heart** (`ulg`): intervening-if checked at both upkeep trigger AND resolution (ruling #1); leaving battlefield while trigger is on stack still resolves search (ruling #2).
+  - **Dig Through Time** (`ktk`): Delve pays generic mana only, can't exile > generic requirement, MV stays 8, works with additional costs (XMage `DelveTest`, rulings #1–3); 2 cards to hand without triggering draw, remaining 5 bottom in chosen order.
+  - **Don't Move** (`rex`): destroys tapped creatures on resolution; delayed trigger destroys creatures that become tapped on either player's turn until your next turn, expires at your next turn's beginning (XMage `DontMoveTest`); entering tapped does NOT trigger (ruling #1).
+  - **Escape to the Wilds** (`eld`): exiled cards playable through end of your next turn (obeying normal timing, leaving exile when cast); extra land play applies THIS turn only and works on non-exiled lands too (rulings #1–4).
+  - **Extinction Event** (`iko`): parity chosen on resolution with no priority response; 0 is even, battlefield `{X}` is 0, non-copy token is 0, copy token copies MV (rulings #1–3).
+  - **Final Showdown** (`otj`): Spree modes in printed order (`LoseAllAbilities` -> non-targeting `Chosen` indestructible -> `Destroy` all); choosing all 3 saves the chosen creature; abilities granted later aren't lost (rulings #1–2 + shared Spree rulings).
+  - **Force of Vigor** (`mh1`): pitch alternative offered only on opponent's turn; 0, 1, or 2 targets including 0-target pitch cast.
+  - **Harbinger of the Seas** (`mh3`): suppresses nonbasic land ETB triggers & enters-tapped replacements (rulings #1–2), replaces land types/abilities with Island / `{T}: Add {U}` while preserving name/supertypes/other card types (rulings #3–4), still applies if Harbinger loses abilities in layer 6 (ruling #5).
+  - **Horn of Greed** (`sth`): triggers on playing a land from hand or exile; does NOT trigger on putting a land onto battlefield via effect (ruling #1).
+  - **Iron Man, Titan of Innovation** (`sld`): creates Treasure, may sacrifice that same Treasure (MV 0 -> searches exact MV 1 artifact, enters tapped) or another noncreature artifact (LKI MV + 1); declining skips search.
+- **Cards (15):** `m14.archangel_of_thune`, `nph.beast_within`, `usg.bedlam`, `cmd.chaos_warp`, `nec.cyberdrive_awakener`, `ulg.defense_of_the_heart`, `ktk.dig_through_time`, `rex.don_t_move`, `eld.escape_to_the_wilds`, `iko.extinction_event`, `otj.final_showdown`, `mh1.force_of_vigor`, `mh3.harbinger_of_the_seas`, `sth.horn_of_greed`, `sld.iron_man_titan_of_innovation`.
+- **Deleted symbols:** None.
+- **Test roots & filters:**
+  - `cargo test -p managym-cards --test a_c --test d_g --test h_l --test m --test n_r --test s_z -- cmd::chaos eld::escape iko::extinction ktk::dig m14::archangel mh1::force_of_vigor mh3::harbinger nec::cyberdrive nph::beast otj::final_showdown rex::don_t_move sld::iron_man sth::horn ulg::defense usg::bedlam`
+
+### Slice 7 — Composing Cards Batch 2 (14 Cards) + `5dn` Guard + Construct Token
+- **Infra/token prep:**
+  - Add `token.construct_artifact_count` (`tdom`, `c5eafa38-5333-4ef2-9661-08074c580a32`, 0/0 colorless Construct artifact creature with `"This creature gets +1/+1 for each artifact you control"`) to `managym/cards/data/tokens.json`.
+  - Add digit-leading set module support (`5dn` -> `#[path = "cards/5dn.rs"] mod _5dn;` in `tests/a_c.rs`, `scripts/card_tests.py`, `managym/tests/rules/ledger_guard.rs`).
+  - Create `data/big.json` (`tests/cards/big.rs` in `a_c.rs`) and `data/5dn.json` (`tests/cards/5dn.rs` in `a_c.rs`).
+- **Non-trivial external/ruling edge cases to test in this slice:**
+  - **Light of Promise** (`m21`): ability is granted to enchanted creature (its controller's life gain triggers it, not Aura controller's); lethal damage prevents saving; lifelink batching rules (rulings #1–3).
+  - **Massacre Girl** (`war`): initial `-1/-1` kills 1-toughness creature via SBA *after* delayed trigger is created -> starts chain; creatures entering later unaffected by earlier resolutions; leaves-battlefield Massacre Girl still creates delayed trigger; deaths before ETB resolves don't trigger; simultaneous deaths trigger multiple times; Massacre Girl excluded (rulings #1–5).
+  - **Privileged Position** (`rav`): hybrid `{G/W}` mixed payment; grants hexproof to OTHER permanents you control, not self; you can still target your own permanents.
+  - **Reconnaissance Mission** (`iko`): triggers per creature dealing combat damage to a player (not planeswalker), optional draw; cycling `{2}` from hand (ruling #1).
+  - **Righteous Fury** (`p02`): counts tapped creatures actually destroyed on either side (excludes indestructible/regenerated, includes creatures whose graveyard move was replaced by exile); gains 2 life per destroyed creature.
+  - **Seize the Day** (`ody`): untaps target (even if already untapped) and inserts combat+main after current main phase; works from flashback and exiles on resolution/counter/fizzle; illegal target fizzles with no extra phases; cast outside main phase untaps without adding phases; cast in opponent's main phase gives opponent the extra combat (rulings #1–9).
+  - **Show and Tell** (`usg`): APNAP private hand choice (second chooser does NOT see first chooser's pick, CR 101.4a), simultaneous entry, APNAP "as enters" replacement choices (ruling #2), Aura entering cannot enchant another permanent entering simultaneously and stays in hand if no legal object already on battlefield!
+  - **Simulacrum Synthesizer** (`big`): scry 2 on entry; another artifact you control with MV >= 3 entering creates Construct token counting itself (at least 1/1); battlefield `{X}` counts as 0 (rulings #1–2).
+  - **Steelshaper's Gift** (`5dn`): searches only Equipment cards (not other artifacts), reveals, puts in hand (no draw trigger), shuffles.
+  - **Steely Resolve** (`ons`): chooses creature type on entry; matching creatures on BOTH sides (including changelings) gain shroud (untargetable by either player); non-matching creatures remain targetable.
+  - **Sundering Growth** (`rtr`): hybrid `{G/W}{G/W}`; destroys artifact/enchantment then populates (non-targeting choice of creature token you control, copies copiable values/token-copies without counters/non-copy effects, triggers ETB/as-enters; legal indestructible target still populates; illegal target fizzles without populating; 0 creature tokens -> no-op; rulings #1–7).
+  - **Sword of Fire and Ice** (`dst`): `+2/+2` + protection from red and blue on equipped creature; combat damage to player triggers Sword (NOT creature) dealing 2 damage to any target and Sword's controller drawing; illegal target fizzles with no draw (ruling #1).
+  - **Three Steps Ahead** (`otj`): Spree modes (counter spell, token copy of artifact or creature you control, draw 2 discard 1); partial target illegality resolves remaining legal modes + mode 3, all-targets-illegal fizzles (rulings #1–6 + shared Spree rulings).
+  - **Unnatural Growth** (`mid`): triggers at beginning of EACH combat; snapshots current P/T of each friendly creature independently; two copies double 2/2 -> 4/4 -> 8/8; later pump does not retroactively double (ruling #1).
+- **Cards (14):** `m21.light_of_promise`, `war.massacre_girl`, `rav.privileged_position`, `iko.reconnaissance_mission`, `p02.righteous_fury`, `ody.seize_the_day`, `usg.show_and_tell`, `big.simulacrum_synthesizer`, `5dn.steelshaper_s_gift`, `ons.steely_resolve`, `rtr.sundering_growth`, `dst.sword_of_fire_and_ice`, `otj.three_steps_ahead`, `mid.unnatural_growth`.
+- **Deleted symbols:** None.
+- **Test roots & filters:**
+  - `cargo test -p managym-cards --test a_c --test d_g --test h_l --test m --test n_r --test s_z -- _5dn:: big:: dst::sword iko::reconnaissance m21::light mid::unnatural ody::seize ons::steely otj::three_steps p02::righteous rav::privileged rtr::sundering usg::show war::massacre`
+
+### Slice 8 — Authoritative Rulings Ledger, Snapshots, MSH Limited Closure & Handoff Checks
+1. **Format, rebuild extension, and refresh metadata snapshots:**
+   - `(cd managym && MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog)`
+   - `uv run python scripts/build_managym_extension.py`
+   - `uv run python scripts/cards/refresh_printings.py`
+   - `uv run python scripts/refresh_card_fixture.py`
+2. **Authoritative Oracle rulings closure (152 rulings across 33 cards + 13 zero-ruling cards):**
+   - Run `uv run --no-project python scripts/rulings_census.py --dump-missing` across the catalog.
+   - Populate every shard (`managym/tests/fixtures/oracle_rulings/<set>.jsonl` and `<set>.none.txt`):
+     - **Zero-ruling cards (13):** `5dn.steelshaper_s_gift`, `lea.lord_of_atlantis`, `mh1.force_of_vigor`, `nec.cyberdrive_awakener`, `ons.steely_resolve`, `p02.righteous_fury`, `rav.privileged_position`, `sld.black_panther_wakandan_king`, `sld.captain_america_first_avenger`, `sld.iron_man_titan_of_innovation`, `sld.storm_force_of_nature`, `sld.wolverine_best_there_is`, `usg.bedlam`.
+     - **Shared rulings reuse:** Match existing `summary` and classification for identical `ruling_hash` rows (notably the 12 shared Spree rulings already in `otj.jsonl` for Final Showdown and Three Steps Ahead, and shared lifelink/2HG rulings across Archangel of Thune & Light of Promise).
+     - **Out-of-scope dispositions:** Two-Headed Giant rulings (Archangel of Thune, Concerted Effort, Light of Promise -> `"Two-Headed Giant"`) and Spree `+` frame symbol reminders (already `"informational"` in `otj.jsonl`).
+     - **In-scope tested witnesses:** Every remaining ruling wired to its registered `cards::<set>::<fn>` witness from Slices 1–7!
+   - Run `uv run --no-project python scripts/rulings_census.py` -> assert **0 missing rulings, 0 missing zero-ruling cards, 0 stale rows**.
+   - Run `uv run --no-project python scripts/judge_qa_census.py check` -> resolve any newly-unblocked or stale Q&A rows.
+3. **Close MSH Limited gates:**
+   - Add `"msh"` to `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py`.
+   - Add `"msh"` to `CLOSED_COLLATIONS` in `managym/cards/tests/cards/scryfall.rs`.
+   - Remove `"MSH"` from `_UNCOLLATED` in `manabot/recipes/limited_pools.py` so `limited_format("MSH")` uses `managym.format.Limited.of_boosters(["msh"])`.
+   - Rebuild extension (`uv run python scripts/build_managym_extension.py`).
+   - Verify closure commands:
+     - `uv run python scripts/cards/coverage.py report --set msh --close msh` -> **exit 0, 0 problems, 339/339 collation cards admitted, 100% trophy pool playability**.
+     - `uv run python -m scripts.cards.validate_collation --table --set msh` -> record table + trophy/pool counts for PR description.
+     - `doppler run -p manabot -c prd -- uv run --extra dev --extra artifacts python -m pytest tests/training/test_trophy_corpora.py -q`
+     - `uv run --extra dev python -m pytest tests/training/test_pack_collation.py tests/infra/test_card_coverage_audit.py -q`
+4. **Full card-batch handoff checks (`docs/development.md#card-batch-handoff-checks`):**
+   - `uv run --no-project python scripts/card_tests.py`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo fmt --all -- --check)`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo clippy --all-targets --all-features -- -D warnings)`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests -- --test-threads 2)`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --lib printings:: -- --test-threads 2)`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog -- --test-threads 2)`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests oracle_rulings -- --test-threads 2)`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture --test-threads 2)`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests cr_citations -- --test-threads 2)`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit -- --test-threads 2)`
+   - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -p managym-cards --lib --test observability -E 'test(record_vocabulary) | test(effect_execution) | test(observability::every_effect_variant_reaches_the_learning_tokens)')`
+   - `uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py tests/model/test_input_scales.py -q`
+   - `uv run --extra dev python -m pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
+   - Verify `tests/training/test_limited_pools.py` (or any recipe tests covering `manabot/recipes/limited_pools.py`).
+   - Do **not** touch Academy fixtures, conformance receipts, tactics admissions, or `.lf/wave/coverage/review.jsonl` unless an existing referenced card or `MATCH_STATE_HASH_VERSION` actually changes (avoid moving `MATCH_STATE_HASH_VERSION`!).
+
+---
+
+## Stress shapes
+
+Boards from this cohort that can scale copies, triggers, replacements, or choices (for `card-perf` / `bench_states`):
+
+| Shape | Cards | Step / Operation | Growth Axis | Performance Guard |
+|---|---|---|---|---|
+| **Multi-instance Storm retargeting** | Storm, Force of Nature + targeted instant (Lightning Bolt / Three Steps Ahead) | Stack resolution of Storm triggers (`Decision::Retarget`) | `prior_spells × storm_instances × legal_targets` | Pool/record gate: `NextSpellHasStorm` scanned only when player has active `NextSpellHasStorm` records; zero cost on ordinary casts. |
+| **Roaming Throne trigger fan-out** | K Roaming Thrones + M creatures of chosen type | Trigger collection on ETB / combat / dies (`triggers.rs`) | `K × M` trigger occurrences per batch event | Existing `trigger_doubler` board flag skips scan when no `TriggersAdditionalTime` static exists on board. |
+| **Primal Vigor exponential tokens/counters** | K Primal Vigors + token/counter creator (Simulacrum Synthesizer / Archangel of Thune) | `proposed_event` replacement resolution + Layer 7c static count | `2^K` tokens/counters; `N` Construct tokens × `N` artifacts | Existing `DuplicateFoldKey::Tokens` folds identical `MultiplyTokens` replacements so order choices do not explode! |
+| **Massacre Girl death cascade** | Massacre Girl + N staggered-toughness creatures (1/1, 2/2, …, N/N) | Delayed trigger chain after ETB SBA | `N` delayed triggers firing -> `O(N²)` continuous `-1/-1` records & layer rebuilds | Measure `bench_layers` / `bench_states` with N=16 staggered creatures. |
+| **Concerted Effort ability matrix** | Concerted Effort + N creatures carrying M distinct protection/landwalk qualities | Upkeep trigger resolution + Layer 6 rebuild | `N` affected creatures × `(1 + distinct_protections + distinct_landwalks)` continuous records | Deduplicate protection & landwalk qualities before emitting records; emit one `AddKeywords` record for all shared bitset keywords. |
+| **Captain America division space** | Captain America + E attached Equipment (MV up to D) + T legal targets | Activation announcement (`Unattach` choice -> 1–3 targets -> damage division) | `E` Equipment choices + `C(T, 1..=3)` targets × compositions of `D` | Sequential choice (pick Equipment -> pick target 1..3 -> allocate share per slot), never Cartesian enumeration; skip MV-0 Equipment. |
+| **Dauthi Voidwalker global graveyard watch** | Dauthi Voidwalker + large boards / mill / mass destruction | `proposed_event` graveyard replacement check + exile counter predicate scan | Every card move to opponent's graveyard; `K` void-marked cards in exile | `object_counters` is sparse (empty on ordinary games), so `off_battlefield_matcher` skips lookup when `predicate.with_counter.is_none()`. |
+| **Simulacrum Synthesizer Construct army** | K Simulacrum Synthesizers + N MV≥3 artifacts entering | ETB triggers + Layer 7c `+1/+1` per artifact statics on each Construct | `K × N` Constructs each reading artifact count in layers | Shared `LayerBoard` artifact count avoids `O(N²)` per-Construct board rescans. |
+| **Multi-mode Spree / 5-mode Final Act** | Final Act (5 modes), Final Showdown (3 Spree), Three Steps Ahead (3 Spree) | Cast mode selection (`Decision::ChooseMode`) | Sequential mode picks + Done (`O(modes)` per step, never `2^modes`) | Existing sequential mode-choice machinery already bounded. |
+| **Show and Tell simultaneous entry** | Show and Tell with both players holding N eligible permanents with ETB/as-enters choices | `EachPlayerChooses` -> simultaneous `Move` batch | 2 private hand choices + APNAP replacement ordering | Existing `EachPlayerChooses` + simultaneous batch pipeline. |
