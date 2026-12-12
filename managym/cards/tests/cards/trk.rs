@@ -7460,6 +7460,49 @@ fn scotty_adds_the_mana_cost_beam_alongside_a_printed_beam_cost() {
 }
 
 #[test]
+fn scotty_can_return_himself_for_a_printed_beam_cost() {
+    let mut s = five_color_setup(&["Scotty, Miracle Worker", "Open Communications"]);
+    let scotty = s.force_permanent_on_battlefield(0, "Scotty, Miracle Worker");
+    let granter = card_of(&s, scotty);
+    let spell = plant_in_graveyard(&mut s, 0, "Open Communications");
+    assert!(!castable_with(&mut s, "U", spell));
+    assert!(castable_with(&mut s, "2U", spell));
+    beam_up(&mut s, spell, scotty);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, granter), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+#[test]
+fn scotty_granted_beam_can_sacrifice_him_during_casting() {
+    let mut s = five_color_setup(&[
+        "Scotty, Miracle Worker",
+        "The Needs of the Many",
+        "Gray Ogre",
+    ]);
+    let scotty = s.force_permanent_on_battlefield(0, "Scotty, Miracle Worker");
+    let granter = card_of(&s, scotty);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let returned = card_of(&s, ogre);
+    let spell = plant_in_graveyard(&mut s, 0, "The Needs of the Many");
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    select_card(&mut s, returned);
+    assert_eq!(offered_cards(&s), vec![now(&s, granter)]);
+    select_card(&mut s, granter);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, granter), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    assert_eq!(
+        crate::support::inspect::top_spell(&s).leave_stack,
+        managym::state::permission::LeaveStack::Exile
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+#[test]
 fn scotty_beam_of_a_sorcery_waits_for_an_empty_stack_but_an_instant_does_not() {
     let mut s = five_color_setup(&[
         "Scotty, Miracle Worker",
@@ -7775,6 +7818,21 @@ fn peace_in_our_time_binds_the_opponent_too_and_counts_for_its_controller() {
     pass_until(&mut s, ActionSpaceKind::Priority);
     assert!(!attackers_offered(&s));
     assert_ne!(s.current_step(), StepKind::DeclareAttackers);
+}
+
+#[test]
+fn peace_in_our_time_uses_its_controllers_counter_replacement_on_the_opponents_turn() {
+    for (samson_controller, expected) in [(0, 2), (1, 1)] {
+        let mut s = five_color_setup(&["Peace in Our Time", "Doc Samson, Super Psychiatrist"]);
+        let peace = s.force_permanent_on_battlefield(0, "Peace in Our Time");
+        s.force_permanent_on_battlefield(samson_controller, "Doc Samson, Super Psychiatrist");
+        decline_own_turn(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        let theirs = hand(&s, 1).len();
+        pay_or_decline(&mut s, true);
+        assert_eq!(hand(&s, 1).len(), theirs + 1);
+        assert_eq!(counters_of(&s, peace, CounterKind::Peace), expected);
+    }
 }
 
 #[test]
@@ -8248,6 +8306,32 @@ fn lwaxana_question_at_untap(s: &mut Scenario, player: usize) {
 }
 
 #[test]
+fn lwaxana_chooses_whether_to_untap_after_phasing_in() {
+    let mut s = five_color_setup(&[
+        "Lwaxana Troi, Charming Guest",
+        "The City on the Edge of Forever",
+    ]);
+    let lwaxana = s.force_permanent_on_battlefield(0, "Lwaxana Troi, Charming Guest");
+    s.game_mut().state.permanents[lwaxana]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    enter_now(&mut s, "The City on the Edge of Forever");
+    settle(&mut s);
+    assert!(permanent(&s, lwaxana).phased_out);
+
+    let token = human_token(&s);
+    destroy(&mut s, token);
+    lwaxana_question_at_untap(&mut s, 0);
+    assert_eq!(s.current_step(), StepKind::Untap);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(!permanent(&s, lwaxana).phased_out);
+    s.step_action(0);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(permanent(&s, lwaxana).tapped);
+}
+
+#[test]
 fn lwaxana_doubles_the_targets_triggers_while_she_stays_tapped() {
     let (mut s, lwaxana, animals) = lwaxana_board();
     assert!(permanent(&s, lwaxana).tapped);
@@ -8684,6 +8768,73 @@ fn janeway_explores_each_creature_that_enters_and_may_bin_a_nonland() {
 }
 
 #[test]
+fn janeway_ignores_a_noncreature_entering() {
+    let mut s = five_color_setup(&[JANEWAY, "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, JANEWAY);
+    let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+    enter_battlefield(&mut s, "Sol Ring");
+    assert!(s.game().state.stack_objects.is_empty());
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+}
+
+#[test]
+fn janeway_explores_with_a_creature_turned_into_a_land() {
+    let mut s = five_color_setup(&[
+        JANEWAY,
+        "Gray Ogre",
+        "High Fae Trickster",
+        "Imprisoned in the Moon",
+    ]);
+    s.force_permanent_on_battlefield(0, JANEWAY);
+    s.force_permanent_on_battlefield(1, "High Fae Trickster");
+    let top = pin_library_top(&mut s, 0, &["Gray Ogre"])[0];
+    let aura = force_new_card_in_hand(&mut s, 1, "Imprisoned in the Moon");
+    let ogre = enter_battlefield(&mut s, "Gray Ogre");
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(!s.game().characteristics(ogre).is_creature());
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn janeway_explores_after_the_creature_leaves() {
+    for (reveal, expected) in [
+        ("Forest", ZoneType::Hand),
+        ("Craw Wurm", ZoneType::Graveyard),
+        ("Craw Wurm", ZoneType::Library),
+    ] {
+        let mut s = five_color_setup(&[JANEWAY, "Gray Ogre", "Lightning Bolt", reveal]);
+        s.force_permanent_on_battlefield(0, JANEWAY);
+        let top = pin_library_top(&mut s, 0, &[reveal])[0];
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let ogre = enter_battlefield(&mut s, "Gray Ogre");
+        let explorer = card_of(&s, ogre);
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, explorer), Some(ZoneType::Graveyard));
+        if reveal == "Craw Wurm" {
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, usize::from(expected == ZoneType::Library));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(expected));
+    }
+}
+
+#[test]
 fn janeway_lets_you_play_a_second_land() {
     let mut s = five_color_setup(&[JANEWAY, "Forest", "Island", "Swamp"]);
     s.force_permanent_on_battlefield(0, JANEWAY);
@@ -9069,6 +9220,31 @@ fn salt_vampire_exiles_a_nonland_card_and_the_opponent_draws() {
     assert_eq!(s.zone_size(1, ZoneType::Library), before - 1);
 }
 
+#[test]
+fn salt_vampire_leaves_the_hand_alone_when_no_card_is_chosen() {
+    for contents in [None, Some("Forest"), Some("Gray Ogre")] {
+        let mut s = five_color_setup(&[SALT_VAMPIRE, "Gray Ogre", "Forest"]);
+        let card = contents.map(|name| force_new_card_in_hand(&mut s, 1, name));
+        let before = s.zone_size(1, ZoneType::Library);
+        enter_until_target(&mut s, SALT_VAMPIRE);
+        assert!(s.choose_target(player(1)));
+        resolve_top(&mut s);
+        if contents == Some("Gray Ogre") {
+            assert_eq!(offered_cards(&s), vec![now(&s, card.unwrap())]);
+            choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        }
+        settle(&mut s);
+        if let Some(card) = card {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        }
+        s.assert_zone_size(1, ZoneType::Hand, usize::from(card.is_some()));
+        s.assert_zone_size(1, ZoneType::Library, before);
+        s.assert_zone_size(1, ZoneType::Exile, 0);
+    }
+}
+
 /// The land among the top five enters tapped and the other four go to the
 /// graveyard; with no land, all five do.
 #[test]
@@ -9201,6 +9377,41 @@ fn the_wrath_of_khan_exiles_a_card_to_draw_and_then_forces_a_sacrifice() {
     next_chapter(&mut s);
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn the_wrath_of_khan_lets_the_opponent_choose_only_nontokens() {
+    for has_nontokens in [false, true] {
+        let mut s = five_color_setup(&["The Wrath of Khan", "Gray Ogre", "Hill Giant"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Wrath of Khan");
+        let token = s
+            .game_mut()
+            .create_token("token.human_0_1_w", PlayerId(1))
+            .unwrap();
+        let choices = has_nontokens.then(|| {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            (card_of(&s, ogre), card_of(&s, giant))
+        });
+        set_counters(&mut s, saga, CounterKind::Lore, 2);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        resolve_top(&mut s);
+        if let Some((ogre, giant)) = choices {
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            let offered = offered_cards(&s);
+            assert_eq!(offered.len(), 2);
+            assert!(offered.contains(&now(&s, ogre)));
+            assert!(offered.contains(&now(&s, giant)));
+            select_card(&mut s, giant);
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        }
+        settle(&mut s);
+        assert!(s.game().permanent_object(token).is_some());
+    }
 }
 
 /// Worf takes a cheap opposing creature for the turn, untapped and hasty,
