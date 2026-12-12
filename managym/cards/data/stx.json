@@ -480,7 +480,7 @@
   },
   {
     "key": "stx.strixhaven_stadium",
-    "scryfall_id": "2ed0c6fc-b8b4-47da-a04b-1d995bdeecb0",
+    "scryfall_id": "421674ee-4b85-4942-b166-952598165826",
     "notes": [
       "The mana ability puts a point counter without using the stack and never ends the game on its own; only a combat damage trigger checks for ten (ruling 2021-04-16).",
       "Each creature dealing combat damage triggers separately, so two creatures add or remove two counters."
