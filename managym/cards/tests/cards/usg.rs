@@ -492,3 +492,30 @@ fn show_and_tell_lets_each_player_put_a_card_onto_the_battlefield() {
         Some(ZoneType::Battlefield)
     );
 }
+
+/// Show and Tell rulings: nothing is chosen on cast; the active player picks first,
+/// then the opponent, and both cards enter together only after both choices.
+#[test]
+fn show_and_tell_chooses_on_resolution_in_turn_order_and_enters_simultaneously() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Show and Tell", "Gray Ogre"]);
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    select_card(&mut s, mine);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+    select_card(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Battlefield));
+}
