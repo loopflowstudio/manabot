@@ -521,3 +521,34 @@ fn carpet_of_flowers_adding_no_mana_does_not_use_it_up() {
     s.pass_priority();
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
 }
+
+#[test]
+fn carpet_of_flowers_island_removed_in_response_adds_nothing_and_stays_unused() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::card_of,
+        play::target_opponent,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Carpet of Flowers"]);
+    s.force_permanent_on_battlefield(0, "Carpet of Flowers");
+    let island = s.force_permanent_on_battlefield(1, "Island");
+    s.advance_to_active_step(1, StepKind::Draw);
+    s.advance_to_active_step(0, StepKind::Main);
+    target_opponent(&mut s);
+    // In response, the opponent's only Island leaves: the intervening "if"
+    // fails on resolution (CR 603.4) and the ability does nothing.
+    let card = card_of(&s, island);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(pool_total(&s, 0), 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    // Nothing was added, so the use is unspent and it triggers in main 2.
+    s.force_permanent_on_battlefield(1, "Island");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    target_opponent(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+}
