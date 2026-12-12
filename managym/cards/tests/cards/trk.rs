@@ -7388,6 +7388,45 @@ fn scotty_lets_any_graveyard_spell_be_beamed_up_for_its_mana_cost() {
 }
 
 #[test]
+fn scotty_can_return_the_other_granter_when_only_one_can_be_beamed_up() {
+    let mut s = five_color_setup(&[
+        "Scotty, Miracle Worker",
+        "Sakashima of a Thousand Faces",
+        "Marooned",
+        "Divination",
+    ]);
+    let scotty = s.force_permanent_on_battlefield(0, "Scotty, Miracle Worker");
+    let copy = cast(&mut s, "Sakashima of a Thousand Faces");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(scotty)));
+    settle(&mut s);
+    let copy = permanent_of(&s, copy).unwrap();
+
+    cast(&mut s, "Marooned");
+    assert!(s.choose_target(Target::Permanent(scotty)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let spell = plant_in_graveyard(&mut s, 0, "Divination");
+    assert!(castable_with(&mut s, "2U", spell));
+    beam_up(&mut s, spell, copy);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+#[test]
+fn scotty_can_return_the_creature_that_provides_the_spells_mana() {
+    let mut s =
+        five_color_unfunded_setup(&["Scotty, Miracle Worker", "Llanowar Elves", "Giant Growth"]);
+    s.force_permanent_on_battlefield(0, "Scotty, Miracle Worker");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let growth = plant_in_graveyard(&mut s, 0, "Giant Growth");
+    assert!(!castable(&mut s, growth));
+    clear_summoning_sickness(&mut s, elves);
+    assert!(castable(&mut s, growth));
+}
+
+#[test]
 fn scotty_grants_beam_me_up_only_in_your_main_phase() {
     let mut s = scotty_setup();
     s.force_permanent_on_battlefield(0, "Gray Ogre");

@@ -2038,10 +2038,20 @@ impl Game {
         let granter = (toward == Toward::BeamMeUp)
             .then(|| self.granted_beam_source(object, cast))
             .flatten();
-        let candidates: Vec<_> = self
+        let mut candidates = self
             .cost_candidates(player, how, &sacrifice.predicate, asker)
-            .filter(|&id| self.can_pay_toward(id, toward) && Some(id) != granter)
-            .collect();
+            .filter(|&id| Some(id) != granter && self.can_pay_toward(id, toward));
+        if granter.is_some() && sacrifice.count == 1 && pool.can_pay(cost) {
+            // One payable return proves the cast can be offered. Payment itself
+            // still enumerates every choice, including mana-producing creatures.
+            let Some(first) = candidates.next() else {
+                return false;
+            };
+            if payable(self, discarded, Some((&[first], 1))) {
+                return true;
+            }
+        }
+        let candidates: Vec<_> = candidates.collect();
         payable(self, discarded, Some((&candidates, sacrifice.count)))
     }
 
