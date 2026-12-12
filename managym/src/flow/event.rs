@@ -370,6 +370,12 @@ pub enum GameEvent {
         player: PlayerId,
         won: bool,
     },
+    /// A player rolled a `sides`-sided die with this natural result (CR 706.2).
+    DieRolled {
+        player: PlayerId,
+        sides: u8,
+        result: u8,
+    },
     /// A player searched their library (CR 701.23), whatever it found.
     LibrarySearched {
         player: PlayerId,
@@ -521,6 +527,7 @@ pub enum EventKind {
     Scried,
     LibrarySearched,
     CoinFlipped,
+    DieRolled,
     CombatDamageToPlayers,
     CombatDamageTotals,
     PermanentsDied,
@@ -613,6 +620,7 @@ impl GameEvent {
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
+            GameEvent::DieRolled { .. } => EventKind::DieRolled,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,

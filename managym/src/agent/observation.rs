@@ -752,9 +752,10 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 96] = [
+pub const MODIFICATION_NAMES: [&str; 98] = [
     "SetCreatureTypes",
     "AddTypes",
+    "RemoveTypes",
     "SetTypes",
     "SetColors",
     "AddColors",
@@ -825,6 +826,7 @@ pub const MODIFICATION_NAMES: [&str; 96] = [
     Restriction::CantBlockYourCreatures.name(),
     "CantGainLife",
     "CastOnlyFromHand",
+    "CastOnlyAsSorcery",
     "CantCastOrActivateNonmana",
     "CantLoseAndOpponentsCantWin",
     "NextSpellCost",
@@ -960,6 +962,7 @@ impl ContinuousEffectData {
             | Modification::SpendAnyManaToCast(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
+            | Modification::RemoveTypes(_)
             | Modification::SetTypes { .. }
             | Modification::SetColors(_)
             | Modification::AddColors(_)
@@ -1069,6 +1072,7 @@ impl ContinuousEffectData {
             | Modification::CantGainLife
             | Modification::CantDraw
             | Modification::CastOnlyFromHand
+            | Modification::CastOnlyAsSorcery
             | Modification::CantCastOrActivateNonmana
             | Modification::FirstCoinFlipWins
             | Modification::ReuseExhaustOnceEachTurn
@@ -2609,6 +2613,20 @@ impl Observation {
                         .map(|permanent| permanent.id.0 as i32),
                     None => None,
                 },
+                StackObject::ActivatedAbility(a) => {
+                    // CR 702.49a: the ninja enters attacking this returned creature's target.
+                    match a.paid.returned_attack_target() {
+                        Some(crate::flow::combat::AttackTarget::Player(player)) => {
+                            Some(game.state.players[player.0].id.0 as i32)
+                        }
+                        Some(crate::flow::combat::AttackTarget::Permanent(object)) => game
+                            .state
+                            .permanent_of(object)
+                            .and_then(|id| game.state.permanents[id].as_ref())
+                            .map(|permanent| permanent.id.0 as i32),
+                        None => None,
+                    }
+                }
                 _ => None,
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
@@ -2910,6 +2928,7 @@ impl Observation {
             | GameEvent::Proliferated { .. }
             | GameEvent::FacedDilemma { .. }
             | GameEvent::CoinFlipped { .. }
+            | GameEvent::DieRolled { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }
             | GameEvent::AttackersDeclared { .. }

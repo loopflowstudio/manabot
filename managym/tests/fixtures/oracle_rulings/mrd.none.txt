@@ -4,3 +4,4 @@ mrd.leonin_skyhunter
 mrd.seething_song
 mrd.solemn_simulacrum
 mrd.viridian_joiner
+mrd.thoughtcast

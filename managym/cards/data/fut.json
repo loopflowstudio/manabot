@@ -185,5 +185,32 @@
     "toughness": 1,
     "keywords": ["reach", "deathtouch"],
     "text_box": "Reach (This creature can block creatures with flying.)\nDeathtouch (Any amount of damage this deals to a creature is enough to destroy it.)"
+  },
+  {
+    "key": "fut.venser_shaper_savant",
+    "scryfall_id": "0e84fc99-4045-4518-b588-512a675f2933",
+    "name": "Venser, Shaper Savant",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Battlefield", "Stack"]},
+              "to": "Hand"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Venser enters, return target spell or permanent to its owner's hand."
   }
 ]

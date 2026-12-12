@@ -360,3 +360,116 @@ fn bramble_armor_attaches_as_it_enters() {
         "free, on the opponent's turn"
     );
 }
+
+/// Adeline's power counts every creature its controller has, itself included;
+/// "whenever you attack" fires for another attacker and makes a tapped, attacking Human.
+#[test]
+fn adeline_attack_trigger_makes_an_attacking_human_and_power_counts_creatures() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::tapped,
+        play::{attack_with, pass_until, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Adeline, Resplendent Cathar", "Bear Cub"]);
+    let adeline = s.force_permanent_on_battlefield(0, "Adeline, Resplendent Cathar");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    assert_eq!(s.game().characteristics(adeline).power, 2);
+    clear_summoning_sickness(&mut s, cub);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cub);
+    resolve_top(&mut s);
+    let humans = s.battlefield_permanents_named(0, "Human Token");
+    assert_eq!(humans.len(), 1);
+    assert!(tapped(&s, humans[0]));
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .defender(humans[0])
+        .is_some());
+    assert_eq!(s.game().characteristics(adeline).power, 3);
+}
+
+/// Drive an Adeline attack trigger to the token's attack-target choice with
+/// Adeline attacking `at_walker` or the player, and a planeswalker opposite.
+fn adeline_token_defender(
+    at_walker: bool,
+    token_at_walker: bool,
+) -> (
+    managym::state::game_object::AttackTarget,
+    managym::state::game_object::AttackTarget,
+) {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters},
+        inspect::offered_targets,
+        play::choose,
+    };
+    use managym::{
+        agent::action::Action,
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Adeline, Resplendent Cathar", "Ajani Resolute"]);
+    let adeline = s.force_permanent_on_battlefield(0, "Adeline, Resplendent Cathar");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    clear_summoning_sickness(&mut s, adeline);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareAttacker { permanent, attack: Some(t), .. }
+            if *permanent == adeline
+                && matches!(t, AttackTarget::Permanent(o) if *o == walker_object) == at_walker)
+    });
+    for _ in 0..4 {
+        if !offered_targets(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Player(PlayerId(1))));
+    assert!(offered.contains(&Target::Permanent(walker)));
+    let pick = if token_at_walker {
+        Target::Permanent(walker)
+    } else {
+        Target::Player(PlayerId(1))
+    };
+    assert!(s.choose_target(pick));
+    crate::support::play::settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Human Token")[0];
+    let combat = s.game().state.combat.as_ref().unwrap();
+    (
+        combat.defender(adeline).unwrap(),
+        combat.defender(token).unwrap(),
+    )
+}
+
+/// Adeline attacking alone triggers (CR 508.1m "whenever you attack"), and the
+/// token's controller picks its defender independently of the attacker's:
+/// here the player while Adeline attacks the planeswalker.
+#[test]
+fn adeline_token_picks_its_own_attack_target_apart_from_the_attacker() {
+    use managym::flow::combat::AttackTarget;
+    let (adeline, token) = adeline_token_defender(true, false);
+    assert!(matches!(adeline, AttackTarget::Permanent(_)));
+    assert!(matches!(token, AttackTarget::Player(_)));
+}
+
+/// The token is created for each opponent, not only the one Adeline attacked,
+/// and may attack that opponent's planeswalker.
+#[test]
+fn adeline_token_may_attack_a_planeswalker_while_adeline_attacks_the_player() {
+    use managym::flow::combat::AttackTarget;
+    let (adeline, token) = adeline_token_defender(false, true);
+    assert!(matches!(adeline, AttackTarget::Player(_)));
+    assert!(matches!(token, AttackTarget::Permanent(_)));
+}

@@ -1,0 +1,65 @@
+[
+  {
+    "key": "bbd.najeela_the_blade_blossom",
+    "scryfall_id": "2cb1d1da-6077-46b5-8c63-39882b8016f2",
+    "name": "Najeela, the Blade-Blossom",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature", "subtype": "Warrior"}}},
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "TriggeringController",
+                  "effects": [
+                    {
+                      "effect": "CreateToken",
+                      "token": "token.warrior_1_1_w",
+                      "count": 1,
+                      "tapped_and_attacking": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{W}{U}{B}{R}{G}",
+        "restrictions": {"condition": "DuringCombat"},
+        "effects": [
+          {
+            "effect": "Untap",
+            "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "attacking": true}}
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Each", "clause": {"zones": ["Battlefield"], "attacking": true}},
+            "modification": {"AddKeywords": ["haste", "trample", "lifelink"]},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "AdditionalCombatPhase"}
+        ]
+      }
+    ],
+    "text_box": "Whenever a Warrior attacks, you may have its controller create a 1/1 white Warrior creature token that's tapped and attacking.\n{W}{U}{B}{R}{G}: Untap all attacking creatures. They gain trample, lifelink, and haste until end of turn. After this phase, there is an additional combat phase. Activate only during combat."
+  }
+]

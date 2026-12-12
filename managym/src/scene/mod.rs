@@ -976,6 +976,14 @@ impl Projection<'_> {
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, (EdgeKind::Source, None));
                 self.cost_objects(node, &a.paid);
+                if let Some(defender) = a
+                    .paid
+                    .returned_attack_target()
+                    .and_then(|d| self.game.attack_target_subject(d))
+                {
+                    let target = self.target(defender);
+                    self.edge(node, target, (EdgeKind::Attacks, None));
+                }
                 if self.reads.reads(HistoryReads::COMBAT_HITS)
                     && self.game.state.permanent_of(a.source_object).is_none()
                 {

@@ -86,7 +86,6 @@ SHEETS = (
     LimitedSheet("mom", "mul", "Multiverse Legends", True),
     LimitedSheet("stx", "sta", "Mystical Archive", True),
     LimitedSheet("woe", "wot", "Enchanting Tales", True),
-    LimitedSheet("dft", "spg", "Special Guests", released_at="2025-02-14"),
     LimitedSheet("trk", "sds", "Stardates"),
 )
 

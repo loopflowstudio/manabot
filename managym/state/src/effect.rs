@@ -79,6 +79,9 @@ pub enum Modification<N = i32> {
     SetCreatureTypes(Vec<String>),
     /// Add card types without replacing existing ones.
     AddTypes(Vec<CardType>),
+    /// Layer 4 (CR 613.1d): the permanent loses these card types ("isn't a
+    /// creature"). Its subtypes of a lost type go with it (CR 205.1a).
+    RemoveTypes(Vec<CardType>),
     /// Replace card types and subtypes ("is a land ...").
     SetTypes {
         types: Vec<CardType>,
@@ -239,6 +242,9 @@ pub enum Modification<N = i32> {
     CantGainLife,
     /// The affected player can cast spells only from their hand.
     CastOnlyFromHand,
+    /// The affected player can cast spells only any time they could cast a
+    /// sorcery (CR 307.5, 101.2): this beats flash and resolution-time casts.
+    CastOnlyAsSorcery,
     /// The affected player can't cast spells or activate nonmana abilities.
     CantCastOrActivateNonmana,
     /// The affected player can't lose the game and their opponents can't win it.
@@ -288,6 +294,7 @@ impl<N> Modification<N> {
             | Self::SetName(_)
             | Self::SetCreatureTypes(_)
             | Self::AddTypes(_)
+            | Self::RemoveTypes(_)
             | Self::SetTypes { .. }
             | Self::SetColors(_)
             | Self::AddColors(_)
@@ -335,6 +342,7 @@ impl<N> Modification<N> {
             | Self::CantGainLife
             | Self::CantDraw
             | Self::CastOnlyFromHand
+            | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
@@ -399,6 +407,7 @@ impl<N> Modification<N> {
             Self::SetName(name) => Modification::SetName(name.clone()),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
+            Self::RemoveTypes(types) => Modification::RemoveTypes(types.clone()),
             Self::SetTypes { types, subtypes } => Modification::SetTypes {
                 types: types.clone(),
                 subtypes: subtypes.clone(),
@@ -461,6 +470,7 @@ impl<N> Modification<N> {
             Self::CantGainLife => Modification::CantGainLife,
             Self::CantDraw => Modification::CantDraw,
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
+            Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
             Self::DamageLifeFloor => Modification::DamageLifeFloor,

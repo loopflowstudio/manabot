@@ -106,6 +106,44 @@
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{R}, Sacrifice this creature: It deals damage equal to its power to target creature or planeswalker."
   },
   {
+    "key": "m21.mangara_the_diplomat",
+    "scryfall_id": "9b4e628f-5fc5-4c17-a07d-448d361d7e7c",
+    "name": "Mangara, the Diplomat",
+    "mana_cost": "{3}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": {"AtLeastAtPlayerAndPlaneswalkers": 2}
+          },
+          "intervening_if": {"RememberedAttackersAtYou": 2},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent", "nth": 2},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhenever an opponent attacks with creatures, if two or more of those creatures are attacking you and/or planeswalkers you control, draw a card.\nWhenever an opponent casts their second spell each turn, draw a card."
+  },
+  {
     "key": "m21.mazemind_tome",
     "scryfall_id": "9fd761f3-6b43-4150-8595-dc3abd85b06c",
     "name": "Mazemind Tome",

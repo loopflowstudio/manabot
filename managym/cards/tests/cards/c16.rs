@@ -370,3 +370,244 @@ fn conquerors_flail_caps_at_five_colors_and_ignores_colorless() {
     s.force_permanent_on_battlefield(0, "Savannah Lions");
     assert_eq!(s.game().characteristics(ogre).power, 7, "no sixth color");
 }
+
+/// Vial Smasher the Fierce's controller (seat 1) with an opponent (seat 0)
+/// who casts Gray Ogre, mana value 3, after `walkers` planeswalkers (each
+/// at 4 loyalty) enter under that opponent.
+fn vial_smasher_scenario(
+    walkers: usize,
+) -> (
+    crate::support::game::Scenario,
+    Vec<managym::state::game_object::PermanentId>,
+) {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Vial Smasher the Fierce",
+        "Gray Ogre",
+        "Hill Giant",
+        "Ajani, Caller of the Pride",
+        "Chandra, Torch of Defiance",
+    ]);
+    s.force_permanent_on_battlefield(1, "Vial Smasher the Fierce");
+    let ids = (0..walkers)
+        .map(|i| {
+            let name = ["Ajani, Caller of the Pride", "Chandra, Torch of Defiance"][i];
+            let id = s.force_permanent_on_battlefield(0, name);
+            set_counters(&mut s, id, CounterKind::Loyalty, 4);
+            id
+        })
+        .collect();
+    (s, ids)
+}
+
+/// With no planeswalker the only recipient is the opponent: damage equal to
+/// the spell's mana value arrives with no prompt, before the spell resolves.
+#[test]
+fn vial_smasher_hits_the_opponent_for_the_spells_mana_value() {
+    let (mut s, _) = vial_smasher_scenario(0);
+    let life = s.life(0);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 3);
+}
+
+/// Only the opponent's first spell each turn triggers it.
+#[test]
+fn vial_smasher_ignores_the_second_spell() {
+    let (mut s, _) = vial_smasher_scenario(0);
+    let life = s.life(0);
+    for name in ["Gray Ogre", "Hill Giant"] {
+        cast(&mut s, name);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    assert_eq!(s.life(0), life - 3);
+}
+
+/// With planeswalkers the controller chooses the player or one of them on
+/// resolution; the unchosen recipients take nothing.
+#[test]
+fn vial_smasher_may_hit_a_planeswalker_instead() {
+    use managym::state::permanent::CounterKind;
+    let (mut s, walkers) = vial_smasher_scenario(2);
+    let life = s.life(0);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    let walker_object = s.game().permanent_object(walkers[1]).unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == walker_object),
+    );
+    assert_eq!(s.life(0), life);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, walkers[0], CounterKind::Loyalty),
+        4
+    );
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, walkers[1], CounterKind::Loyalty),
+        1
+    );
+}
+
+/// Choosing the player with planeswalkers around still reaches the player.
+#[test]
+fn vial_smasher_may_hit_the_player_despite_planeswalkers() {
+    use managym::state::permanent::CounterKind;
+    let (mut s, walkers) = vial_smasher_scenario(1);
+    let life = s.life(0);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(s.life(0), life - 3);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, walkers[0], CounterKind::Loyalty),
+        4
+    );
+}
+
+/// Vial Smasher must already be on the battlefield when the spell is cast: a
+/// spell cast before it entered deals nothing, and the next one is no longer
+/// the turn's first.
+#[test]
+fn vial_smasher_must_be_on_the_battlefield_when_the_spell_is_cast() {
+    let mut s = five_color_setup(&["Vial Smasher the Fierce", "Gray Ogre", "Hill Giant"]);
+    let life = s.life(0);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(1, "Vial Smasher the Fierce");
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), life);
+}
+
+/// Vial Smasher's trigger resolves while the spell that caused it is still
+/// on the stack.
+#[test]
+fn vial_smasher_trigger_resolves_before_the_spell() {
+    let (mut s, _) = vial_smasher_scenario(0);
+    let life = s.life(0);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(s.life(0), life - 3);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Stack));
+}
+
+/// The trigger is not limited to the opponent's own turn: an opponent's
+/// first spell cast during Vial Smasher's controller's turn still triggers it.
+#[test]
+fn vial_smasher_triggers_on_a_spell_cast_during_its_controllers_turn() {
+    use crate::support::game::force_new_card_in_hand;
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Vial Smasher the Fierce", "Hill Giant", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Vial Smasher the Fierce");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let (life, life0) = (s.life(1), s.life(0));
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::CastSpell { object, .. } if *object == bolt))
+        .expect("seat 1 may respond with Lightning Bolt on seat 0's turn");
+    s.step_action(i);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 1, "Smasher deals the Bolt's mana value");
+    assert_eq!(s.life(0), life0 - 3, "the Bolt resolved too");
+}
+
+/// Tymna's second-main trigger offers no payment when no opponent was dealt
+/// combat damage this turn.
+#[test]
+fn tymna_offers_no_payment_without_combat_damage() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Tymna the Weaver"]);
+    s.force_permanent_on_battlefield(0, "Tymna the Weaver");
+    let life = s.life(0);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.life(0), life);
+    let _ = PlayerId(0);
+}
+
+/// Tymna's trigger pays 1 life per opponent dealt combat damage this turn and
+/// draws that many cards.
+#[test]
+fn tymna_pays_life_to_draw_after_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::{attack_with, choose, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Tymna the Weaver", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Tymna the Weaver");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    assert!(s.life(1) < 20, "the opponent was dealt combat damage");
+    let life = s.life(0);
+    let cards = hand(&s, 0).len();
+    for _ in 0..3 {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 1);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+}
+
+/// An additional main phase after an additional combat is a second
+/// postcombat main phase, so Tymna's beginning-of-main trigger offers payment
+/// in each of them.
+#[test]
+fn tymna_triggers_in_an_additional_main_phase_after_an_additional_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, pay_rest},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Tymna the Weaver", "Gray Ogre", "Waves of Aggression"]);
+    s.force_permanent_on_battlefield(0, "Tymna the Weaver");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    cast(&mut s, "Waves of Aggression");
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let mut windows = 0;
+    for _ in 0..80 {
+        if s.active_player() != 0 || s.game().is_game_over() {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            windows += 1;
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(windows, 2);
+}

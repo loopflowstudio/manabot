@@ -480,6 +480,9 @@ impl Game {
                 spell
                     .spent
                     .clear_cast_keyword(crate::state::permission::PlayKeyword::Warp);
+                spell
+                    .spent
+                    .clear_cast_keyword(crate::state::permission::PlayKeyword::Dash);
                 spell.extra_entry_counters = None;
                 spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;

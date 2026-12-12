@@ -12,6 +12,44 @@
     "text_box": "Menace (This creature can't be blocked except by two or more creatures.)"
   },
   {
+    "key": "ori.chandras_ignition",
+    "scryfall_id": "7d4c90de-49aa-43ed-a18a-f7f96268e5eb",
+    "name": "Chandra's Ignition",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "except": "Target"
+        },
+        "by": {"ClauseTarget": 0}
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {"Players": "EachOpponent"},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Target creature you control deals damage equal to its power to each other creature and each opponent."
+  },
+  {
     "key": "ori.demonic_pact",
     "scryfall_id": "82c04014-91f9-4197-b4b4-f62c4739a5c2",
     "name": "Demonic Pact",

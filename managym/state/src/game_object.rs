@@ -1374,7 +1374,7 @@ impl std::fmt::Display for Object {
 
 /// CR 508.1b. A permanent defender is bound to its battlefield appearance.
 #[derive(
-    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize, crate::walk::Walk,
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, crate::walk::Walk,
 )]
 pub enum AttackTarget {
     Player(PlayerId),

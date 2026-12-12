@@ -1,5 +1,42 @@
 [
   {
+    "key": "mrd.chrome_mox",
+    "scryfall_id": "6a058e68-70af-4a64-859c-c881e5578368",
+    "notes": [
+      "Imprint is optional. With nothing exiled, or only a colorless card, the mana ability adds nothing; it never adds {C} (rulings 2025-02-07).",
+      "A multicolored exiled card lets each activation add any one of its colors."
+    ],
+    "name": "Chrome Mox",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Artifact"}, {"card_type": "Land"}]},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": "ColorsOfExiledWithSource"}]
+      }
+    ],
+    "text_box": "Imprint — When this artifact enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors."
+  },
+  {
     "key": "mrd.fireshrieker",
     "scryfall_id": "8da0fcc6-6209-4b8e-997d-ad3cc4ff0856",
     "name": "Fireshrieker",
@@ -138,6 +175,38 @@
       }
     ],
     "text_box": "Draw three cards. Then discard two cards unless you discard an artifact card."
+  },
+  {
+    "key": "mrd.thoughtcast",
+    "scryfall_id": "efb965a7-877a-4302-b507-25b0a9e32d9b",
+    "name": "Thoughtcast",
+    "mana_cost": "{4}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nDraw two cards."
   },
   {
     "key": "mrd.viridian_joiner",

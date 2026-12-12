@@ -20,6 +20,19 @@ from scripts.cards import (
 from scripts.cards.printing_records import Printing, read_printings
 
 
+@pytest.fixture
+def special_guests_sheet(monkeypatch):
+    """Model an uncollated Special Guests sheet; the shipped DFT collation owns its."""
+    sheets = (
+        *limited_sheets.SHEETS,
+        limited_sheets.LimitedSheet(
+            "dft", "spg", "Special Guests", released_at="2025-02-14"
+        ),
+    )
+    monkeypatch.setattr(limited_sheets, "SHEETS", sheets)
+    monkeypatch.setattr(coverage_records, "SHEETS", sheets)
+
+
 def identity(index):
     return str(UUID(int=index))
 
@@ -201,7 +214,7 @@ def render(cards_dir, wave, inventory, capsys, tmp_path):
         mode="summary",
         tasks=None,
         pool=catalog,
-        closed=coverage.CLOSED_LIMITED_SETS,
+        closed=coverage.CLOSED_LIMITED_SETS - {"dft", "fin"},
         manifest_files=None,
     ):
         if manifest_files is None:
@@ -232,6 +245,7 @@ def render(cards_dir, wave, inventory, capsys, tmp_path):
     return run
 
 
+@pytest.mark.usefixtures("special_guests_sheet")
 def test_refresh_memberships_and_preserve_target_order(wave, inventory):
     records = coverage_records.read_records(wave)
     assert records.members["fra"] == {identity(3): "Future Duel"}
@@ -262,6 +276,7 @@ def test_refresh_memberships_and_preserve_target_order(wave, inventory):
     assert not (wave / "targets/dft-boosters.tsv").exists()
 
 
+@pytest.mark.usefixtures("special_guests_sheet")
 def test_release_coverage_and_ownership(render, inventory):
     result = render(bulk=replace(inventory, booster={}))
     assert "| Standard | fin | 2 | 2 | 0 | 1 | 1 | 0 | 1 |" in result
@@ -559,11 +574,15 @@ def test_report_gates_only_selected_untested_cards(cards_dir, inventory, render)
     assert not render.failures
 
 
+@pytest.mark.usefixtures("special_guests_sheet")
 def test_cli_reports_untested_failures_but_detail_views_do_not_gate(
     monkeypatch, tmp_path, cards_dir, wave, capsys
 ):
     monkeypatch.setattr(coverage, "ROOT", tmp_path)
     monkeypatch.setattr(coverage, "RECORDS", wave)
+    monkeypatch.setattr(
+        coverage, "CLOSED_LIMITED_SETS", coverage.CLOSED_LIMITED_SETS - {"fin"}
+    )
     names = cards_dir / "tests/cards/fin.rs"
     names.unlink()
     card = {
@@ -652,6 +671,7 @@ def test_offline_missing_shows_judgment_and_limited_only_cards(render):
     assert "| Hero // Mask | fin |" in result
 
 
+@pytest.mark.usefixtures("special_guests_sheet")
 def test_committed_members_drive_reports_even_with_an_older_snapshot(
     wave, inventory, render
 ):
