@@ -88,10 +88,6 @@ pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActiva
     }
 }
 
-pub(crate) fn activation_label(ability: &EffectiveActivation) -> String {
-    activated_ability_description(&public_activation(&ability.ability))
-}
-
 impl Game {
     pub fn permanent_details(&self, viewer: PlayerId) -> BTreeMap<u32, PermanentDetails> {
         let sides = [viewer, PlayerId(1 - viewer.0)];
@@ -159,7 +155,10 @@ impl Game {
                                 _ => AbilityOrigin::Effect(acquired.key.timestamp),
                             },
                         };
-                        ability_view(activation_label(ability), origin)
+                        ability_view(
+                            activated_ability_description(&public_activation(&ability.ability)),
+                            origin,
+                        )
                     })
                     .collect();
                 let mut restrictions: Vec<_> = [

@@ -3,7 +3,7 @@
 use super::{
     impact::{development, predicate, uncertain_target, EffectContext},
     knowledge::{profile, Effects, Removal},
-    mana::{Mana, Price},
+    mana::{permanent_mana_colors, Mana, Price},
     value, Board,
 };
 use crate::{
@@ -29,7 +29,7 @@ pub(super) fn select(board: &Board<'_>) -> Option<usize> {
     if board.actions.len() == 1 {
         return Some(0);
     }
-    let mana = Mana::visible(board, true);
+    let mana = Mana::visible(board.agent.mana, board.agent_permanents);
     if let Some(index) = land(board, &mana) {
         return Some(index);
     }
@@ -125,7 +125,7 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
                 .filter(|p| {
                     !p.tapped
                         && (value::is_creature(p) || p.card_types.is_artifact)
-                        && !profile(p.registry_key, 0).is_some_and(|p| p.mana_colors != 0)
+                        && permanent_mana_colors(p) == 0
                 })
                 .count() as i32
         } else {
