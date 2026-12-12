@@ -676,6 +676,15 @@ fn sublime_epiphany_modes_are_unique_and_resolve_in_printed_order() {
 fn mangara_attack(
     at_planeswalker: &[bool],
 ) -> (crate::support::game::Scenario, Vec<PermanentId>, usize) {
+    let (mut s, ogres, hand) = mangara_declared(at_planeswalker);
+    settle(&mut s);
+    (s, ogres, hand)
+}
+
+/// As [`mangara_attack`], stopping with Mangara's trigger still on the stack.
+fn mangara_declared(
+    at_planeswalker: &[bool],
+) -> (crate::support::game::Scenario, Vec<PermanentId>, usize) {
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::flow::turn::StepKind;
     use managym::state::game_object::AttackTarget;
@@ -719,7 +728,6 @@ fn mangara_attack(
             None => s.decline_attack(),
         }
     }
-    settle(&mut s);
     (s, ogres, hand)
 }
 
@@ -757,4 +765,59 @@ fn mangara_draws_for_each_opponents_second_spell_only() {
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + expected);
     }
+}
+
+/// CR 603.4 / 608.2b: attackers that leave while Mangara's trigger is on the
+/// stack are still judged by who they were attacking, so you still draw.
+#[test]
+fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() {
+    for (at_planeswalker, drawn) in [(vec![false, true], 1), (vec![false, false], 1)] {
+        let (mut s, ogres, hand) = mangara_declared(&at_planeswalker);
+        assert!(!s.game().state.stack_objects.is_empty(), "trigger is on the stack");
+        for ogre in ogres {
+            let card = card_of(&s, ogre);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + drawn,
+            "{at_planeswalker:?}"
+        );
+    }
+}
+
+/// Mangara's second-spell trigger resolves before the spell that caused it,
+/// and players get priority in between (CR 603.3b, 117.3b).
+#[test]
+fn mangara_resolves_and_passes_priority_before_the_triggering_spell() {
+    let mut s = five_color_setup(&["Mangara, the Diplomat", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mangara, the Diplomat");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.advance_to_active_step(1, StepKind::Main);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    for second in [false, true] {
+        let ogre = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(1, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, ogre);
+        if !second {
+            settle(&mut s);
+        }
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2, "the spell and the trigger above it");
+    // Pass until the trigger resolves; the second Ogre spell is still on the stack.
+    for _ in 0..4 {
+        if s.zone_size(0, ZoneType::Hand) == hand + 1 {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "drew from the trigger");
+    assert_eq!(s.game().state.stack_objects.len(), 1, "the spell remains");
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority,
+        "a player may act before the triggering spell resolves"
+    );
 }
