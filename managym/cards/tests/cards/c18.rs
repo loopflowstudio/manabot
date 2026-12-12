@@ -88,6 +88,22 @@ fn yuriko_ninjutsu_is_unavailable_with_no_attackers() {
     )));
 }
 
+/// CR 509.1h: an attacker is unblocked only once blockers are declared, so
+/// ninjutsu is not offered during the declare attackers step.
+#[test]
+fn yuriko_ninjutsu_is_unavailable_before_blockers() {
+    let mut s = combat_priority_setup(&[YURIKO, "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mine);
+    let yuriko = ninjutsu(&mut s);
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateCardAbility { object, .. } if *object == yuriko
+    )));
+}
+
 /// CR 508.4a: Yuriko enters attacking the returned creature's planeswalker.
 #[test]
 fn yuriko_ninjutsu_attacks_the_same_planeswalker() {

@@ -4410,6 +4410,18 @@ impl Game {
                 "activation requires a time before attackers".into(),
             ));
         }
+        // CR 702.49a: an unblocked attacker exists only once blockers are
+        // declared (CR 509.1h), so ninjutsu waits for those steps.
+        if ability.ninjutsu
+            && !matches!(
+                self.state.turn.current_step_kind(),
+                StepKind::DeclareBlockers | StepKind::CombatDamage | StepKind::EndOfCombat
+            )
+        {
+            return Err(AgentError(
+                "ninjutsu requires an unblocked attacker".into(),
+            ));
+        }
         if let Some(condition) = &ability.restrictions.condition {
             if !self.check_source_condition(condition, player, source) {
                 return Err(AgentError("activation condition does not hold".into()));
