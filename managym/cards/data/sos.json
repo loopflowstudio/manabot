@@ -2367,23 +2367,20 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"supertype": "basic", "card_type": "Land"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Reveal", "what": "Selected"},
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -7482,22 +7479,19 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "DrawCards", "count": 1},
-                  {
-                    "effect": "If",
-                    "condition": {
-                      "if": "Compare",
-                      "left": "CardsDrawnThisWay",
-                      "op": "Ge",
-                      "right": 1
-                    },
-                    "then": [{"effect": "Discard"}]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CardsDrawnThisWay",
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Discard"}]
+                }
               ]
             }
           ]
@@ -8126,9 +8120,7 @@
       {
         "Triggered": {
           "condition": {"when": "BecomesTargeted", "subject": "This", "by": "Opponent"},
-          "program": [
-            {"effect": "ChooseOne", "options": [[{"effect": "DrawCards", "count": 1}], []]}
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
         }
       }
     ],
@@ -8594,22 +8586,19 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "DrawCards", "count": "ColorsSpentToCast"},
-                  {
-                    "effect": "If",
-                    "condition": {
-                      "if": "Compare",
-                      "left": "CardsDrawnThisWay",
-                      "op": "Ge",
-                      "right": 1
-                    },
-                    "then": [{"effect": "Discard", "count": 2}]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": "ColorsSpentToCast"},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CardsDrawnThisWay",
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Discard", "count": 2}]
+                }
               ]
             }
           ]

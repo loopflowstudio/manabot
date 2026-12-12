@@ -253,22 +253,19 @@
         "player": "Target",
         "effects": [
           {
-            "effect": "ChooseOne",
-            "options": [
-              [
-                {
-                  "effect": "SelectCards",
-                  "from": {"Zone": "Library"},
-                  "predicate": {"supertype": "basic", "card_type": "Land"},
-                  "max": {"value": "Objects", "of": "Moved"},
-                  "effects": [
-                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
-                    "ShuffleLibrary"
-                  ],
-                  "if_declined": ["ShuffleLibrary"]
-                }
-              ],
-              []
+            "effect": "May",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"supertype": "basic", "card_type": "Land"},
+                "max": {"value": "Objects", "of": "Moved"},
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
             ]
           }
         ]

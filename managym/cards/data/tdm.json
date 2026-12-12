@@ -2429,52 +2429,44 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"supertype": "basic", "card_type": "Land"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Reveal", "what": "Selected"},
-                      {
-                        "effect": "If",
-                        "condition": {
-                          "if": "Compare",
-                          "left": {
-                            "value": "Objects",
-                            "of": {
-                              "select": "Each",
-                              "clause": {
-                                "zones": ["Battlefield"],
-                                "whose": {"controlled_by": "You"},
-                                "subtype": "Dragon"
-                              }
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {
+                      "effect": "If",
+                      "condition": {
+                        "if": "Compare",
+                        "left": {
+                          "value": "Objects",
+                          "of": {
+                            "select": "Each",
+                            "clause": {
+                              "zones": ["Battlefield"],
+                              "whose": {"controlled_by": "You"},
+                              "subtype": "Dragon"
                             }
-                          },
-                          "op": "Ge",
-                          "right": 1
+                          }
                         },
-                        "then": [
-                          {
-                            "effect": "Move",
-                            "what": "Selected",
-                            "to": "Battlefield",
-                            "tapped": true
-                          },
-                          "ShuffleLibrary"
-                        ],
-                        "otherwise": [
-                          {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
-                        ]
-                      }
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+                        "op": "Ge",
+                        "right": 1
+                      },
+                      "then": [
+                        {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                        "ShuffleLibrary"
+                      ],
+                      "otherwise": [
+                        {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+                      ]
+                    }
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -4412,25 +4404,22 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "MillCards",
-                    "count": {
-                      "value": "Objects",
-                      "of": {
-                        "select": "Each",
-                        "clause": {
-                          "zones": ["Battlefield"],
-                          "whose": {"controlled_by": "You"},
-                          "card_type": "Land"
-                        }
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "MillCards",
+                  "count": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Land"
                       }
                     }
                   }
-                ],
-                []
+                }
               ]
             }
           ]
@@ -5743,9 +5732,7 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {"effect": "ChooseOne", "options": [[{"effect": "MillCards", "count": 3}], []]}
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 3}]}]
         }
       }
     ],
@@ -8251,23 +8238,20 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"named": "Tempest Hawk"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Reveal", "what": "Selected"},
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"named": "Tempest Hawk"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -8689,11 +8673,8 @@
                   },
                   "then": [
                     {
-                      "effect": "ChooseOne",
-                      "options": [
-                        [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}],
-                        []
-                      ]
+                      "effect": "May",
+                      "effects": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
                     }
                   ]
                 }

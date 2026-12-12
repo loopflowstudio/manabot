@@ -73,6 +73,7 @@ RESOLVING_STAGES = frozenset(
         "name_card",
         "choose_creature_type",
         "resolution_mode",
+        "optional_effect",
         "discard",
         "select_cards",
         "revealed_hand",

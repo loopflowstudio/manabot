@@ -193,24 +193,21 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "DiscardHand", "who": "You"},
-                  {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}},
-                  {
-                    "effect": "If",
-                    "condition": "HasEnduringStory",
-                    "then": [
-                      {
-                        "effect": "DealDamage",
-                        "amount": {"value": "Objects", "of": "CardsThisWay"},
-                        "what": {"Players": "EachOpponent"}
-                      }
-                    ]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "DiscardHand", "who": "You"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}},
+                {
+                  "effect": "If",
+                  "condition": "HasEnduringStory",
+                  "then": [
+                    {
+                      "effect": "DealDamage",
+                      "amount": {"value": "Objects", "of": "CardsThisWay"},
+                      "what": {"Players": "EachOpponent"}
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -5055,22 +5052,19 @@
           "program": [
             {"effect": "GainLife", "amount": 2},
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"supertype": "basic", "card_type": "Land"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Reveal", "what": "Selected"},
-                      {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -7778,16 +7772,13 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "DrawCards",
-                    "count": {"value": "Property", "of": "Triggering", "property": "ManaSpent"}
-                  },
-                  {"effect": "Discard", "count": 2}
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "DrawCards",
+                  "count": {"value": "Property", "of": "Triggering", "property": "ManaSpent"}
+                },
+                {"effect": "Discard", "count": 2}
               ]
             }
           ]

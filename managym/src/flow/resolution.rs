@@ -2225,13 +2225,14 @@ impl Game {
 
     /// CR 701.17b: a player given the choice to mill more cards than their
     /// library holds can't choose to. (A mandatory mill mills what it can.)
-    fn can_choose(&self, option: &[Effect], frame: &EffectFrame) -> bool {
+    fn unaffordable_mill(&self, option: &[Effect], frame: &EffectFrame) -> Option<(PlayerId, u32)> {
         let Some(Effect::MillCards { count, player }) = option.first() else {
-            return true;
+            return None;
         };
-        let count = self.effect_value(count, frame).max(0) as usize;
+        let count = self.effect_value(count, frame).max(0) as u32;
         self.selected_players(player, frame)
-            .all(|player| count <= self.state.zones.size(ZoneType::Library, player))
+            .find(|&player| count as usize > self.state.zones.size(ZoneType::Library, player))
+            .map(|player| (player, count))
     }
 
     /// The players a selector names as the effect resolves; a target player
@@ -5775,9 +5776,15 @@ impl Game {
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),
+            Effect::May { effects } => (!effects.is_empty()
+                && self.unaffordable_mill(effects, frame).is_none())
+            .then(|| Decision::ChooseOption {
+                player: frame.controller,
+                options: vec![effects.clone(), Vec::new()],
+            }),
             Effect::ChooseOne { options } => {
                 let mut options = options.clone();
-                options.retain(|option| self.can_choose(option, frame));
+                options.retain(|option| self.unaffordable_mill(option, frame).is_none());
                 // With nothing left but declining, there is nothing to ask.
                 (!options.iter().all(Vec::is_empty)).then(|| Decision::ChooseOption {
                     player: frame.controller,

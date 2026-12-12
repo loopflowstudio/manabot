@@ -1197,6 +1197,10 @@ impl Game {
                     "name_card",
                     "Choose a card name from this group of the installed naming vocabulary.",
                 ),
+                Decision::ChooseOption { .. } if suspended.decision.is_optional_effect() => (
+                    "optional_effect",
+                    "Choose whether to take the optional effect.",
+                ),
                 Decision::ChooseOption { .. } => {
                     ("resolution_mode", "Choose a mode for the resolving effect.")
                 }

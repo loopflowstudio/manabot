@@ -2711,9 +2711,7 @@
             "per": "Batch",
             "attackers": "Any"
           },
-          "program": [
-            {"effect": "ChooseOne", "options": [[{"effect": "MillCards", "count": 1}], []]}
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 1}]}]
         }
       }
     ],
@@ -6205,18 +6203,15 @@
           "condition": {"when": "Casts", "who": "You", "predicate": {"min_mana_value": 4}},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
-                  {
-                    "effect": "GrantPlay",
-                    "what": "Moved",
-                    "until": "UntilAnotherExiledWithSource",
-                    "terms": {"play_lands": true}
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "UntilAnotherExiledWithSource",
+                  "terms": {"play_lands": true}
+                }
               ]
             }
           ]
