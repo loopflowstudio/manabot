@@ -1291,6 +1291,7 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
+            Condition::SourceOnBattlefield => {}
             Condition::AttackingYou(predicate) => self.predicate(predicate),
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::AttackedThisTurn(predicate)
@@ -3956,6 +3957,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         if let Some(entry) = source.permanent.and_then(|id| self.input.entry(id)) {
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
+                Condition::SourceOnBattlefield => return true,
                 Condition::SourceUnprepared => return !entry.prepared,
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);

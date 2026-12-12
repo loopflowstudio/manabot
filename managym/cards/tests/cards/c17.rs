@@ -2,7 +2,7 @@
 
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, protection,
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, move_card, protection,
         set_counters, Scenario,
     },
     inspect::{card_of, zone_of},
@@ -969,6 +969,38 @@ fn inalla_copies_an_entering_wizard_for_one_mana_and_exiles_the_copy() {
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     assert_eq!(delvers(&s), 1, "the copy is exiled at the next end step");
+}
+
+/// CR 603.4: Inalla must still be the same permanent when the trigger
+/// resolves; returned to hand with the trigger on the stack, nothing is copied.
+#[test]
+fn inalla_trigger_does_nothing_once_inalla_has_left_the_battlefield() {
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets"]);
+    s.game_mut().skip_trivial = false;
+    let inalla = s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delvers = |s: &Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == "Delver of Secrets")
+            .count()
+    };
+    cast(&mut s, "Delver of Secrets");
+    spend_colorless(&mut s);
+    for _ in 0..10 {
+        if delvers(&s) == 1 && !s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(delvers(&s), 1);
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger on the stack");
+    let card = card_of(&s, inalla);
+    move_card(&mut s, card, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(delvers(&s), 1, "no copy: Inalla left before resolution");
 }
 
 /// Tapping five Wizards pays for the drain even when they are summoning sick.

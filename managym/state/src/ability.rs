@@ -1197,6 +1197,9 @@ pub enum Condition {
     /// Source question: the ability's source permanent is tapped ("if Katara
     /// is tapped").
     SourceTapped,
+    /// Source question: the ability's source is still the same permanent on
+    /// the battlefield (CR 400.7), not a new object after it left.
+    SourceOnBattlefield,
     /// Source question: the source creature is attacking and no other
     /// creature is (CR 506.5), read from live combat so a partner removed
     /// from combat leaves it attacking alone.
@@ -1734,7 +1737,9 @@ impl Condition {
             Self::PaidToward(_) | Self::CastWithKeyword(_) | Self::CastFrom { .. } => {
                 read == ContextRead::SourceCastPayment
             }
-            Self::SourceTapped | Self::SourceMatches(_) => read == ContextRead::SourceLki,
+            Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
+                read == ContextRead::SourceLki
+            }
             Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
             | Self::SourceDealtDamage
@@ -1806,6 +1811,7 @@ impl Condition {
             | Self::SourceUnprepared
             | Self::SourceHarnessed
             | Self::SourceTapped
+            | Self::SourceOnBattlefield
             | Self::SourceAttackingAlone
             | Self::SourceAttacking
             | Self::SourceSaddled

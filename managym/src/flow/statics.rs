@@ -3062,6 +3062,7 @@ impl Game {
             Condition::SourceAttacking => {
                 source_permanent().is_some_and(|permanent| permanent.attacking)
             }
+            Condition::SourceOnBattlefield => source_permanent().is_some(),
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {
