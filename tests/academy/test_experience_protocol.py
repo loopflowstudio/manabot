@@ -185,27 +185,20 @@ def test_python_representation_round_trips_shared_non_empty_fixture():
     }
 
 
+def fact(fact_id, kind, cause=None, labels=None):
+    return {
+        "id": fact_id,
+        "cause": cause,
+        "rule": None,
+        "position": 0,
+        "lines": [{"kind": kind, "labels": labels or {}}],
+    }
+
+
 def test_projected_skipped_mill_keeps_its_resolution_cause():
     facts = [
-        {
-            "id": 12,
-            "cause": None,
-            "rule": None,
-            "position": 0,
-            "lines": [{"kind": {"kind": "resolved", "stack": 3}, "labels": {}}],
-        },
-        {
-            "id": 13,
-            "cause": 12,
-            "rule": None,
-            "position": 0,
-            "lines": [
-                {
-                    "kind": {"kind": "mill_skipped", "player": 0, "count": 2},
-                    "labels": {},
-                }
-            ],
-        },
+        fact(12, {"kind": "resolved", "stack": 3}),
+        fact(13, {"kind": "mill_skipped", "player": 0, "count": 2}, cause=12),
     ]
     resolution, skipped = PresentationProjector().project(
         json.dumps(facts), from_revision=1, to_revision=2, caused_by=None
@@ -217,15 +210,6 @@ def test_projected_skipped_mill_keeps_its_resolution_cause():
 
 
 def test_projected_mill_coalesces_by_player_and_preserves_trigger_cause():
-    def fact(fact_id, kind, cause=None, labels=None):
-        return {
-            "id": fact_id,
-            "cause": cause,
-            "rule": None,
-            "position": 0,
-            "lines": [{"kind": kind, "labels": labels or {}}],
-        }
-
     facts = [fact(12, {"kind": "resolved", "stack": 3})]
     for entity, player, name, key in [
         (13, 1, "Grizzly Bears", "lea.grizzly_bears"),
@@ -281,25 +265,18 @@ def test_projected_mill_coalesces_by_player_and_preserves_trigger_cause():
 def test_coalesced_token_events_retain_each_definition_key(second_key):
     keys = {"10:0": "token.monk_1_1_w_prowess", "11:0": second_key}
     facts = [
-        {
-            "id": entity,
-            "cause": None,
-            "rule": None,
-            "position": 0,
-            "lines": [
-                {
-                    "kind": {
-                        "kind": "token_created",
-                        "player": 0,
-                        "objects": [{"entity": entity, "incarnation": 0}],
-                    },
-                    "labels": {
-                        "objects": {f"{entity}:0": "Monk Token"},
-                        "object_keys": {f"{entity}:0": keys[f"{entity}:0"]},
-                    },
-                }
-            ],
-        }
+        fact(
+            entity,
+            {
+                "kind": "token_created",
+                "player": 0,
+                "objects": [{"entity": entity, "incarnation": 0}],
+            },
+            labels={
+                "objects": {f"{entity}:0": "Monk Token"},
+                "object_keys": {f"{entity}:0": keys[f"{entity}:0"]},
+            },
+        )
         for entity in (10, 11)
     ]
     (event,) = PresentationProjector().project(

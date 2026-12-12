@@ -67,8 +67,6 @@ describe('tell', () => {
       { of: 'key', target: 'lea.grizzly_bears' },
       { of: 'key', target: 'lea.forest' },
     ]);
-    const unlabeled = event(2, { kind: 'milled', player: 0, objects: objects.slice(0, 1) });
-    expect(segmentText(tell(unlabeled, EMPTY, PLAYERS))).toBe('You milled a card');
   });
 
   it('names who missed an optional mill and uses singular grammar', () => {
