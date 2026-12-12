@@ -164,22 +164,24 @@ def test_catalog_keys_join_their_own_faces_and_printings() -> None:
     definitions = managym.content_pool(managym.WORLD_SETUP)["definitions"]
     labels = Counter(row["registry_name"] for row in definitions)
     faces = json.loads(managym.card_definitions_json())
-    keys = set()
+    expected = {}
     for row in definitions:
         key = row["key"]
         if labels[row["registry_name"]] > 1:
             assert key is not None, row["registry_name"]
         if key is None:
             continue
-        assert key not in keys
-        keys.add(key)
-        assert card_faces.definition_match(key) == card_faces.NameMatch(
+        assert key not in expected
+        expected[key] = card_faces.NameMatch(
             card_faces.face(faces[row["card_def_id"]]), row["scryfall_id"]
-        ), key
+        )
+    assert card_faces.card_matches(expected, "key", catalog=None) == expected
 
 
 def test_legacy_names_match_emblems_and_back_faces_as_objects() -> None:
-    assert card_faces.name_match("Emblem — Vivien Reid", "object") is not None
-    assert card_faces.name_match("", "object") is None
-    assert card_faces.name_match("Avatar Kuruk", "object") is not None
-    assert card_faces.name_match("Avatar Kuruk", "card") is None
+    labels = ["Emblem — Vivien Reid", "", "Avatar Kuruk"]
+    assert set(card_faces.card_faces(labels)) == {
+        "Emblem — Vivien Reid",
+        "Avatar Kuruk",
+    }
+    assert card_faces.card_faces(labels, "card") == {}

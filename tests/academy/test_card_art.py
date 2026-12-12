@@ -28,12 +28,6 @@ def test_a_name_a_card_and_a_token_share_shows_the_card_only_to_a_deck_entry() -
     """Ajani's Pridemate the card and the token have their own printings. A
     deck entry shows the card's; a permanent of that name, which may be the
     token or a copy of the card, shows neither."""
-    rows = {
-        row["key"]: row
-        for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]
-    }
-    assert rows["m11.ajanis_pridemate"]["scryfall_id"] == AJANI_CARD
-    assert rows["token.ajanis_pridemate"]["scryfall_id"] == AJANI_TOKEN
     assert printing("m11.ajanis_pridemate", "key") == AJANI_CARD
     assert printing("token.ajanis_pridemate", "key") == AJANI_TOKEN
     slug = art_slug("Ajani's Pridemate")

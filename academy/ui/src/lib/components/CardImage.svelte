@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { artUrl, loadArt, type CardRequest, type CardRef } from '$lib/card-art';
+  import { artUrl, loadArt, type CardRef } from '$lib/card-art';
 
   import { resolveTreatment, treatmentBackground } from '$lib/curated-pack';
 
@@ -11,7 +11,6 @@
   // re-set for landscape (tapped).
   interface Props {
     name: string;
-    of?: Exclude<CardRequest, 'key'>;
     size?: 'small' | 'normal';
     landscape?: boolean;
     sick?: boolean;
@@ -23,7 +22,6 @@
 
   let {
     name,
-    of = 'object',
     size = 'small',
     landscape = false,
     sick = false,
@@ -37,7 +35,7 @@
 
   let plate = $state<HTMLDivElement>();
   let loadedUrl = $state<string | null>(null);
-  const ref: CardRef = $derived({ target: name, of });
+  const ref: CardRef = $derived({ target: name, of: 'card' });
   const requestedUrl = $derived(artUrl(ref));
   const art = $derived(loadedUrl === requestedUrl ? loadedUrl : null);
   $effect(() => {

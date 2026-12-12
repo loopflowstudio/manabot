@@ -51,7 +51,7 @@ export function cardFace(ref: CardRef | null): CardFace | null {
     requested.add(id);
     const batch = batches[of];
     batch.push(target);
-    if (batch.length === 1) queueMicrotask(() => { const targets = batch.splice(0); void load(targets, of); });
+    if (batch.length === 1) queueMicrotask(() => void load(batch.splice(0), of));
   }
   return faces.get(id) ?? null;
 }

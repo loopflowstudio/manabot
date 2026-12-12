@@ -117,42 +117,27 @@ commands below are for working on Academy from a checkout.
 ./scripts/verify-clean-machine   # the clean-machine proof
 ```
 
-Card art and printed faces need no setup command. Face-up permanents and
-visible cards in `decision_surface_view` carry their stable catalog
-`definition_key` (for example `token.monk_1_1_w_prowess` for a white Monk
-Token and `token.monk` for a red one; omitted on face-down permanents and from
-default `serialize_observation(obs)`). The browser asks for faces, art, and
-credits by key with `of=key` / `keys=`:
+In `decision_surface_view`, visible face-up cards and permanents carry
+`definition_key` when their catalog definition has a key. The white and red Monk
+Tokens share a label but resolve to different faces, images and credits:
 
 ```http
 GET /api/card-faces?names=token.monk_1_1_w_prowess&names=token.monk&of=key
--> {"token.monk_1_1_w_prowess": {"cost": "", "colors": ["W"], "type_line": "Token Creature — Monk", "keywords": [], "power": 1, "toughness": 1},
-    "token.monk": {"cost": "", "colors": ["R"], "type_line": "Token Creature — Monk", "keywords": [], "power": 1, "toughness": 1}}
-
-GET /api/card-art/art/token.monk_1_1_w_prowess.jpg?of=key   -> 200 image/jpeg
-GET /api/card-art/art/token.monk.jpg?of=key                 -> 200 image/jpeg
+GET /api/card-art/art/token.monk_1_1_w_prowess.jpg?of=key
+GET /api/card-art/art/token.monk.jpg?of=key
 GET /api/card-art/credits?keys=token.monk_1_1_w_prowess&keys=token.monk
--> {"token.monk_1_1_w_prowess": {"artist": "...", "source": "...", "copyright": "..."},
-    "token.monk": {"artist": "...", "source": "...", "copyright": "..."}}
 ```
 
-The live battlefield supplies triggered keywords such as Prowess in
-`keyword_abilities`. The server resolves each key through the content pool to
-its Scryfall id and fetches the image and its credit on first view into `ACADEMY_CARD_ART_DIR`
-(default `~/.cache/managym/card-art`) as `<scryfall_id>-<kind>.jpg` and
-`<scryfall_id>.json`, and serves it same-origin under `/api/card-art/`; the
-browser never contacts Scryfall. Credits answer each `keys`, `names`, or
-`cards` query under the requested string, and the browser labels each key row
-with the name it drew so distinct printings sharing a display name stay
-separate. Name lookup covers deck lists (`of=card`) and objects without a key
-(`of=object`), including Arena Watch imports, back faces, bare history names,
-and older recordings. The server fetches only keys or names a viewer's frame
-or deck list already holds and never warms the cache from a decklist, so a
-closed list or face-down permanent causes no request. Unprinted objects
-(returning `204` for art while keeping their printed face) and unknown keys
-keep the procedural card treatment, `ACADEMY_CARD_ART=off` disables fetching,
-and artist credits live in the Board's Settings → View and the setup screen.
-See [card art](../../docs/academy.md#card-art).
+Faces and credits are indexed by the requested string. A definition without a
+printing still returns its face and gives HTTP 204 for art. The battlefield
+supplies triggered abilities such as Prowess in `keyword_abilities`.
+Deck lists use `of=card`. Objects without a key, including older recordings
+and Arena Watch imports, use `of=object`. Face-down permanents omit the key
+and make no art request. Default `serialize_observation(obs)` omits the key.
+
+On first view, Academy caches the Scryfall image and credit under
+`ACADEMY_CARD_ART_DIR` (default `~/.cache/managym/card-art`) by printing ID.
+See [card art](../../docs/academy.md#card-art) for settings and attribution.
 
 The Learn demo opens `/?demo=learn`: click a Lesson in the tray to take it, an
 outlined hand card to discard it and draw, or **Decline Learn**. **Start game** repeats

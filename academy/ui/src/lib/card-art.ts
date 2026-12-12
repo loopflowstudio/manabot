@@ -1,3 +1,4 @@
+import { readable, type Readable } from 'svelte/store';
 import type { CardState, PermanentState } from '$lib/types';
 
 export type ArtCredit = { artist: string; source: string; copyright: string };
@@ -58,6 +59,15 @@ export function loadArt(url: string, ref?: CardRef, name = ref?.target): Promise
   return entry.promise;
 }
 
+/** A board image stays procedural until its current reference loads. */
+export function cardArt(ref: CardRef | null, name: string | null): Readable<string | null> {
+  return readable<string | null>(null, set => {
+    if (!ref || !name || typeof Image === 'undefined') return;
+    const url = artUrl(ref);
+    void loadArt(url, ref, name).then(ok => { if (ok) set(url); });
+  });
+}
+
 export async function artCredits(): Promise<ArtCreditRow[]> {
   const refs = [...shown.values()];
   if (!refs.length) return [];
@@ -73,5 +83,6 @@ export async function artCredits(): Promise<ArtCreditRow[]> {
     const id = JSON.stringify([name, credit.source]);
     rows.set(id, { id, name, credit });
   }
-  return [...rows.values()].sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+  return [...rows.values()].sort((left, right) =>
+    left.name.localeCompare(right.name) || left.credit.source.localeCompare(right.credit.source));
 }

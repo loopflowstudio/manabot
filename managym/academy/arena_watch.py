@@ -23,7 +23,7 @@ from managym.experience import (
 )
 
 from .attempts import MTG_ARENA_LOG, AttemptStore, RecordedPlayer
-from .card_faces import CardFace, NameMatch, definitions_by_label, save_imported_faces
+from .card_faces import CardFace, NameMatch, catalog_index, save_imported_faces
 
 MAIN_PHASES = {"Main1": "PRECOMBAT_MAIN", "Main2": "POSTCOMBAT_MAIN"}
 TURN_STEPS = {
@@ -527,7 +527,7 @@ def persist_game(
     faces = {
         card.name: card_match(card)
         for _, card in sorted(used_cards.items())
-        if card.name not in definitions_by_label()
+        if card.name not in catalog_index().by_label
     }
     if cards.imported is not None:
         source = json.dumps(

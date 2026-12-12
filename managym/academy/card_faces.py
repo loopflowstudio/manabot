@@ -217,7 +217,8 @@ class CatalogDefinition(NamedTuple):
 
 class CatalogIndex(NamedTuple):
     by_label: dict[str, list[CatalogDefinition]]
-    by_key: dict[str, CatalogDefinition]
+    by_slug: dict[str, list[CatalogDefinition]]
+    by_key: dict[str, NameMatch]
 
 
 @cache
@@ -231,37 +232,28 @@ def catalog_index() -> CatalogIndex:
     meld results never are).
     """
     faces = json.loads(managym.card_definitions_json())
-    index = CatalogIndex(by_label={}, by_key={})
+    by_label: dict[str, list[CatalogDefinition]] = {}
+    by_key: dict[str, NameMatch] = {}
     for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]:
         definition = CatalogDefinition(
             deck_entry=row["kind"] == "card" and not row["fixture"],
             match=NameMatch(face(faces[row["card_def_id"]]), row["scryfall_id"]),
         )
-        index.by_label.setdefault(row["registry_name"], []).append(definition)
+        by_label.setdefault(row["registry_name"], []).append(definition)
         if row["key"] is not None:
-            index.by_key[row["key"]] = definition
+            by_key[row["key"]] = definition.match
     # Older recordings use the bare subtype. A current catalog label takes precedence.
     _, renames = managym.catalog_token_renames()
     for space, old, new in renames:
-        if space == "name" and new is not None and new in index.by_label:
-            index.by_label.setdefault(old, index.by_label[new])
-    return index
+        if space == "name" and new is not None and new in by_label:
+            by_label.setdefault(old, by_label[new])
+    by_slug = {art_slug(name): by_label[name] for name in reversed(by_label)}
+    return CatalogIndex(by_label, by_slug, by_key)
 
 
-def definitions_by_label() -> dict[str, list[CatalogDefinition]]:
-    return catalog_index().by_label
-
-
-def definitions_by_key() -> dict[str, CatalogDefinition]:
-    return catalog_index().by_key
-
-
-def definition_match(key: str) -> NameMatch | None:
-    definition = definitions_by_key().get(key)
-    return definition.match if definition is not None else None
-
-
-def name_match(name: str, request: Literal["card", "object"]) -> NameMatch | None:
+def name_match(
+    definitions: list[CatalogDefinition], request: Literal["card", "object"]
+) -> NameMatch | None:
     """Resolve a name used for faces, art or credits.
 
     A `card` request gets the deck entry of that name, never a back face or
@@ -272,21 +264,13 @@ def name_match(name: str, request: Literal["card", "object"]) -> NameMatch | Non
     label itself is unchanged.
     """
     matches = [
-        item.match
-        for item in definitions_by_label().get(name, ())
-        if request == "object" or item.deck_entry
+        item.match for item in definitions if request == "object" or item.deck_entry
     ]
     if not matches:
         return None
     if len(matches) == 1:
         return matches[0]
     return NameMatch(shared_face([match.face for match in matches]), None)
-
-
-@cache
-def names_by_slug() -> dict[str, str]:
-    """The printed name each art slug stands for, retired token names included."""
-    return {art_slug(name): name for name in reversed(definitions_by_label())}
 
 
 def card_matches(
@@ -297,20 +281,21 @@ def card_matches(
     by_slug: bool = False,
 ) -> dict[str, NameMatch]:
     """Resolve exact keys or engine labels, batching imported label lookups."""
+    requested = dict.fromkeys(targets)
+    if not requested:
+        return {}
+    index = catalog_index()
     if request == "key":
-        return {
-            key: match
-            for key in dict.fromkeys(targets)
-            if (match := definition_match(key)) is not None
-        }
+        return {key: index.by_key[key] for key in requested if key in index.by_key}
 
+    labels = index.by_slug if by_slug else index.by_label
     matches: dict[str, NameMatch] = {}
     missing: list[str] = []
-    for target in dict.fromkeys(targets):
-        name = names_by_slug().get(target) if by_slug else target
-        if name is None or name not in definitions_by_label():
+    for target in requested:
+        definitions = labels.get(target)
+        if definitions is None:
             missing.append(target)
-        elif (match := name_match(name, request)) is not None:
+        elif (match := name_match(definitions, request)) is not None:
             matches[target] = match
     return matches | imported_matches(catalog, missing, by_slug=by_slug)
 

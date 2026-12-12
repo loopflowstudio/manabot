@@ -26,7 +26,7 @@
    * toward its target and tilts a few degrees; a target of something on the
    * stack has a dashed edge in the damage colour.
    */
-  import { artUrl, cardRef, loadArt } from '$lib/card-art';
+  import { cardArt, cardRef } from '$lib/card-art';
   import { cardFace, frameColors } from '$lib/card-faces.svelte';
   import { badgeReading, badgesOf, chipWidth, fitBadges } from './badges';
   import ManaText from './ManaText.svelte';
@@ -173,17 +173,7 @@
     return `--bar: linear-gradient(90deg, ${stops.join(', ')}); ${ink}`;
   });
 
-  const artRef = $derived(cardRef(name, object));
-  const url = $derived(artRef && artUrl(artRef));
-  let loaded = $state<string | null>(null);
-  $effect(() => {
-    const requested = url;
-    if (!requested || !artRef) return;
-    let active = true;
-    void loadArt(requested, artRef, name).then(ok => { if (active && ok) loaded = requested; });
-    return () => { active = false; };
-  });
-  const art = $derived(loaded === url ? url : null);
+  const art = $derived(cardArt(cardRef(name, object), name));
 
   const enchantingLabel = $derived(enchanting ? `enchanting ${enchanting}` : '');
   const facts = $derived([
@@ -267,8 +257,8 @@
       {/if}
     </span>
     <span class="art" aria-hidden="true" bind:clientHeight={artHeight}>
-      <span class="picture" style:background-image={art ? `url('${art}')` : undefined}>
-        {#if !art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}
+      <span class="picture" style:background-image={$art ? `url('${$art}')` : undefined}>
+        {#if !$art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}
       </span>
       <span class="corner">
         {#if showCost && face?.cost}<span class="cost"><Pips cost={face.cost} size={pip} /></span>{/if}
