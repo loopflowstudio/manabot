@@ -1,5 +1,24 @@
 [
   {
+    "key": "neo.isshin_two_heavens_as_one",
+    "scryfall_id": "a062a004-984e-4b62-960c-af7288f7a3e9",
+    "name": "Isshin, Two Heavens as One",
+    "mana_cost": "{W}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Samurai"],
+    "power": 3,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "on": "CreatureAttacks"
+      }
+    ],
+    "text_box": "If a creature attacking causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+  },
+  {
     "key": "neo.secluded_courtyard",
     "scryfall_id": "0539b1a5-8704-476f-ba1f-2fe01190e157",
     "name": "Secluded Courtyard",

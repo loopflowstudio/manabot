@@ -35,6 +35,65 @@
     "text_box": "Whenever you cast a creature spell this turn, draw a card."
   },
   {
+    "key": "chk.godo_bandit_warlord",
+    "scryfall_id": "fcff0b92-edd0-4197-965b-3fd86bc884d8",
+    "name": "Godo, Bandit Warlord",
+    "mana_cost": "{5}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Barbarian"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"subtype": "Equipment"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "This",
+            "per": "Object",
+            "attackers": "Any",
+            "nth": 1
+          },
+          "program": [
+            {"effect": "Untap", "what": "This"},
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature",
+                  "subtype": "Samurai"
+                }
+              }
+            },
+            {"effect": "AdditionalCombatPhase"}
+          ]
+        }
+      }
+    ],
+    "text_box": "When Godo enters, you may search your library for an Equipment card, put it onto the battlefield, then shuffle.\nWhenever Godo attacks for the first time each turn, untap it and all Samurai you control. After this phase, there is an additional combat phase."
+  },
+  {
     "key": "chk.heartbeat_of_spring",
     "scryfall_id": "6be3ba05-dce0-463b-bfe6-d51df63cc1a8",
     "name": "Heartbeat of Spring",

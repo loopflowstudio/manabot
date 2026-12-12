@@ -617,3 +617,23 @@ fn azusa_allows_three_land_plays_and_no_fourth() {
     let _fourth = move_to_hand(&mut s, "Island");
     assert!(!land_play_offered(&s), "a fourth land play is not allowed");
 }
+
+/// Godo's first attack each turn untaps it and every Samurai, then adds a combat phase.
+#[test]
+fn godo_first_attack_untaps_samurai_and_adds_a_combat_phase() {
+    let mut s = five_color_unfunded_setup(&["Godo, Bandit Warlord", "Gilgamesh, Master-at-Arms"]);
+    let godo = s.force_permanent_on_battlefield(0, "Godo, Bandit Warlord");
+    let isshin = s.force_permanent_on_battlefield(0, "Gilgamesh, Master-at-Arms");
+    clear_summoning_sickness(&mut s, godo);
+    clear_summoning_sickness(&mut s, isshin);
+    s.game_mut().state.permanents[isshin].as_mut().unwrap().tapped = true;
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::DeclareAttacker,
+    );
+    attack_with(&mut s, godo);
+    resolve_top(&mut s);
+    assert!(!tapped(&s, godo));
+    assert!(!tapped(&s, isshin));
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+}
