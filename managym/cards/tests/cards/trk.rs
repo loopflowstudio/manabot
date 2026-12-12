@@ -8248,6 +8248,32 @@ fn lwaxana_question_at_untap(s: &mut Scenario, player: usize) {
 }
 
 #[test]
+fn lwaxana_chooses_whether_to_untap_after_phasing_in() {
+    let mut s = five_color_setup(&[
+        "Lwaxana Troi, Charming Guest",
+        "The City on the Edge of Forever",
+    ]);
+    let lwaxana = s.force_permanent_on_battlefield(0, "Lwaxana Troi, Charming Guest");
+    s.game_mut().state.permanents[lwaxana]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    enter_now(&mut s, "The City on the Edge of Forever");
+    settle(&mut s);
+    assert!(permanent(&s, lwaxana).phased_out);
+
+    let token = human_token(&s);
+    destroy(&mut s, token);
+    lwaxana_question_at_untap(&mut s, 0);
+    assert_eq!(s.current_step(), StepKind::Untap);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(!permanent(&s, lwaxana).phased_out);
+    s.step_action(0);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(permanent(&s, lwaxana).tapped);
+}
+
+#[test]
 fn lwaxana_doubles_the_targets_triggers_while_she_stays_tapped() {
     let (mut s, lwaxana, animals) = lwaxana_board();
     assert!(permanent(&s, lwaxana).tapped);

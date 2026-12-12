@@ -3319,6 +3319,8 @@ impl Game {
 #[cfg(test)]
 mod cache_tests {
     use super::*;
+    use crate::agent::action::ActionSpaceKind;
+    use crate::flow::turn::StepKind;
     use crate::state::{
         ability::{Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost},
         card::StaticContinuous,
@@ -3634,6 +3636,74 @@ mod cache_tests {
             EffectDuration::Indefinite,
         );
         assert!(game.ask_next_may_not_untap(player).is_some());
+    }
+
+    #[test]
+    fn may_not_untap_checks_after_expiry_and_phasing_in() {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, true);
+        let player = game.active_player();
+        let soldier = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(soldier).unwrap();
+        game.state[object].statics = vec![StaticAbility::MayNotUntap];
+        game.tap_permanent(soldier, false);
+        let affected = game.affected_permanent(soldier).unwrap();
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::Restriction(Restriction::DoesntUntap),
+            EffectDuration::UntilYourNextTurn,
+        );
+        game.phase_out([soldier]);
+
+        game.keep_opening_hands();
+
+        assert_eq!(game.state.turn.current_step_kind(), StepKind::Untap);
+        assert!(!game.state.permanents[soldier].as_ref().unwrap().phased_out);
+        assert!(!game.doesnt_untap(soldier));
+        assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Modal);
+    }
+
+    #[test]
+    fn may_not_untap_resumes_without_repeating_the_start_of_untap() {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, true);
+        let player = game.active_player();
+        let guard = game.create_token("token.soldier", player).unwrap();
+        let phased = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(guard).unwrap();
+        game.state[object].statics = vec![StaticAbility::MayNotUntap];
+        game.tap_permanent(guard, false);
+        let affected = game.affected_permanent(guard).unwrap();
+        game.record_continuous(
+            Some(object),
+            Some(object),
+            player,
+            [affected],
+            Modification::Restriction(Restriction::CantPhaseIn),
+            EffectDuration::WhileSourceTapped,
+        );
+        game.phase_out([phased]);
+        game.keep_opening_hands();
+        assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Modal);
+        assert!(game.state.permanents[phased].as_ref().unwrap().phased_out);
+
+        // An effect added after the turn began lasts until the next turn.
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::Restriction(Restriction::CantAttack),
+            EffectDuration::UntilYourNextTurn,
+        );
+        // The untap answer removes the phasing restriction immediately.
+        game.step(1).unwrap();
+        assert!(!game.state.permanents[guard].as_ref().unwrap().tapped);
+        assert!(game.has_restriction(guard, Restriction::CantAttack));
+        assert!(game.state.permanents[phased].as_ref().unwrap().phased_out);
     }
 
     #[test]
