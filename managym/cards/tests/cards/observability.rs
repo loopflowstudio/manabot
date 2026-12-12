@@ -2139,6 +2139,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceClassLevel(_) => "Condition::SourceClassLevel",
         Condition::SourceClassLevelAtLeast(_) => "Condition::SourceClassLevelAtLeast",
         Condition::SourceChosenAnchorWord(_) => "Condition::SourceChosenAnchorWord",
+        Condition::SourceOnBattlefield => "Condition::SourceOnBattlefield",
+        Condition::RememberedAttackersAtYou(_) => "Condition::RememberedAttackersAtYou",
     }
 }
 
@@ -2256,6 +2258,8 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::WonFlip,
         Condition::CountersPut,
         Condition::SourceChosenAnchorWord("Abzan".into()),
+        Condition::SourceOnBattlefield,
+        Condition::RememberedAttackersAtYou(2),
     ]
 }
 
