@@ -605,3 +605,41 @@ fn light_up_the_stage_spectacle_needs_an_opponent_to_have_lost_life() {
         "spectacle {{R}} after the opponent lost life"
     );
 }
+
+/// CR 601.2f: the total cost starts from the spectacle cost, then adds cost
+/// increases (Thalia taxes noncreature spells {1}). Spectacle also leaves the
+/// timing alone: Light Up the Stage is a sorcery even once an opponent lost life.
+#[test]
+fn light_up_the_stage_spectacle_total_cost_and_timing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, castable_with_pool, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&[
+        "Light Up the Stage",
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let light = force_new_card_in_hand(&mut s, 0, "Light Up the Stage");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert!(
+        !castable_with_pool(&mut s, "R", light),
+        "spectacle {{R}} plus Thalia's {{1}} is {{1}}{{R}}"
+    );
+    assert!(castable_with_pool(&mut s, "1R", light));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "1R");
+    assert!(
+        !castable(&mut s, light),
+        "a sorcery stays sorcery-speed with spectacle"
+    );
+}

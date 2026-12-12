@@ -1529,7 +1529,10 @@ fn cavalier_of_dawn_enters_ability_may_be_put_on_the_stack_without_a_target() {
     assert!(s.game().state.permanents[ogre].is_some());
     assert!(s.battlefield_permanents_named(1, "Golem Token").is_empty());
     assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Cavalier of Dawn").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Cavalier of Dawn").len(),
+        1
+    );
 }
 
 /// Ruling: an indestructible target survives, yet its controller still gets the Golem.

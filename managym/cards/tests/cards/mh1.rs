@@ -792,3 +792,78 @@ fn urza_five_exiles_the_top_card_and_plays_it_free() {
         "a land may be played from exile; a spell is cast instead"
     );
 }
+
+/// Urza's mana ability taps an artifact as a cost without {T}, so an artifact
+/// creature that arrived this turn can pay for a {U} spell.
+#[test]
+fn urza_taps_a_summoning_sick_artifact_creature_for_blue() {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, tap_for_mana};
+    let mut s = five_color_unfunded_setup(&["Urza, Lord High Artificer", "Opt", "Juggernaut"]);
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    let bird = s.force_permanent_on_battlefield(0, "Juggernaut");
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    assert!(
+        s.game().state.permanents[bird]
+            .as_ref()
+            .unwrap()
+            .without_continuous_control,
+        "Juggernaut has not been controlled since the turn began"
+    );
+    cast_card(&mut s, opt);
+    tap_for_mana(&mut s, urza);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            managym::agent::action::Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    let bird_object = s.game().state.permanents[bird].as_ref().unwrap().object;
+    assert!(
+        offered.contains(&bird_object),
+        "the arrived Juggernaut is offered as the artifact to tap"
+    );
+    crate::support::play::select_card(&mut s, bird_object);
+    assert!(s.game().state.permanents[bird].as_ref().unwrap().tapped);
+}
+
+/// Urza's `{5}` grant keeps the normal timing rules (a land still needs a land
+/// drop) and the card stays in exile once the turn ends unplayed.
+#[test]
+fn urza_five_grant_keeps_timing_and_leaves_an_unplayed_card_in_exile() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::{can_play_land, zone_of};
+    use crate::support::play::{activate_first, play_land, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Urza, Lord High Artificer", "Forest"]);
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    clear_summoning_sickness(&mut s, urza);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    play_land(&mut s, "Forest");
+    s.set_player_mana_pool(0, "5");
+    activate_first(&mut s, urza);
+    settle(&mut s);
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0))
+        .to_vec();
+    assert_eq!(exiled.len(), 1);
+    let card = exiled[0];
+    assert!(
+        s.game().state[card].types.is_land(),
+        "the deck is all Forests"
+    );
+    assert!(
+        !can_play_land(&s, card),
+        "the land drop is already used; the grant does not add one"
+    );
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!can_play_land(&s, card), "the grant lasted only this turn");
+}
