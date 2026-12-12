@@ -53,18 +53,7 @@ Graveyard cards put into the graveyard this turn carry `put_into_graveyard_this_
 
 ## Passes
 
-### Pass 1: Wire schema, Python projection, Academy UI, tests, and docs (complete vertical slice)
-
-Keep Rust schema authority, `protocol/experience-v1.schema.json`, Python `LegacyCardView`, `experience_projection.py`, TypeScript `CardState`, `Inspect`/`BoardCard`, tests, and docs in lockstep in a single pass so `protocol-conformance.test.ts` and `experience_protocol_tests.rs` never diverge:
-
-1. Add `from_battlefield_this_turn`, `put_into_graveyard_this_turn`, and `discarded_this_turn` to `LegacyCardView` in `managym/src/experience.rs` and regenerate `protocol/experience-v1.schema.json` with `export_experience_protocol`.
-2. Mirror the three optional boolean fields in `managym/experience.py` (`LegacyCardView`) and serialize them when true in `managym/experience_projection.py` (`_serialize_object`).
-3. Add the three optional fields to `CardState` in `academy/ui/src/lib/types.ts`, add `cardTurnTerms` to `academy/ui/src/lib/board/inspect.ts`, and wire it into the graveyard popover rows in `academy/ui/src/lib/board/Board.svelte`, `academy/ui/src/lib/board/Inspect.svelte` and `academy/ui/src/lib/board/BoardCard.svelte` (including tray `offered` `CardState`).
-4. Add tests:
-   - `managym/tests/experience_protocol_tests.rs`: round-trip omission/presence of all three graveyard flags and unknown-field rejection on `LegacyCardView`.
-   - `tests/academy/test_experience_protocol.py`: live-engine test via `decision_surface_view` covering discarded Spider-Islanders, resolved Thrill of Possibility, a creature killed from the battlefield, visibility to both seats, clearing after `advance_to_next_turn`, and validation against both `RUST_VALIDATOR` and `LegacyCardView`.
-   - `academy/ui/src/lib/board/inspect.test.ts` & `academy/ui/src/lib/board/Inspect.svelte.test.ts`: unit and SSR component tests covering all three graveyard origins, `drawn_this_turn`, omission when false/absent, tray `offered` `CardState` accessible names, and suppression on permanents.
-5. Update `docs/engine.md` and `docs/academy.md`, then run the Rust, Python, frontend (`svelte-check`, `vitest`, `vite build`), and `ruff` checks (`scripts/verify_plan.py` if applicable).
+Pass 1 complete in `0e249e19e` with docs in `9e33739f0`. The browser test opens the graveyard list and focuses the discarded copy. Rust, Python, and TypeScript conformance passed. Python and browser checks reused a prebuilt Managym binding. Full suites and the production build remain for CI.
 
 ## Review targets
 
