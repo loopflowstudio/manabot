@@ -1,5 +1,99 @@
 [
   {
+    "key": "sld.black_panther_wakandan_king",
+    "scryfall_id": "3a93a12d-6913-4d9e-8e9c-8067147e37f2",
+    "name": "Black Panther, Wakandan King",
+    "mana_cost": "{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble", "Hero"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Land", "whose": {"controlled_by": "You"}},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": {"ClauseTarget": 0}, "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Land", "whose": {"controlled_by": "You"}},
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "MoveCounters",
+                "from": {"ClauseTarget": 0},
+                "to": {"ClauseTarget": 1},
+                "kind": "plus_one_plus_one",
+                "count": {
+                  "value": "Property",
+                  "of": {"ClauseTarget": 0},
+                  "property": {"Counters": "plus_one_plus_one"}
+                }
+              },
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": "CountersMovedThisWay",
+                  "op": "Ge",
+                  "right": 1
+                },
+                "then": [
+                  {"effect": "GainLife", "amount": "CountersMovedThisWay"},
+                  {"effect": "DrawCards", "count": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "First strike\nSurvey the Realm — Whenever Black Panther or another creature you control enters, put a +1/+1 counter on target land you control.\nMine Vibranium — {3}: Move all +1/+1 counters from target land you control onto target creature. If one or more +1/+1 counters are moved this way, you gain that much life and draw a card."
+  },
+  {
     "key": "sld.captain_america_first_avenger",
     "scryfall_id": "bba7e9c8-c24c-4bd3-b398-fe42b1fcfb5d",
     "name": "Captain America, First Avenger",

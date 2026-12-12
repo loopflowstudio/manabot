@@ -1,13 +1,20 @@
 //! Tests for cards filed in `src/sld.rs`, in card order.
 
-use crate::support::inspect::card_of;
+use crate::support::inspect::{card_of, counters_of};
 use crate::support::{
-    game::{five_color_setup, Scenario},
-    play::{cast, choose, choose_mode, select_card, settle, spend_colorless, target_opponent},
+    game::{five_color_setup, set_counters, Scenario},
+    play::{
+        activate, cast, choose, choose_mode, resolve_top, select_card, settle, spend_colorless,
+        target_opponent,
+    },
 };
 use managym::{
     agent::action::Action,
-    state::game_object::{AttachmentTarget, ObjectId, PermanentId, Target},
+    state::{
+        game_object::{AttachmentTarget, ObjectId, PermanentId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    },
 };
 
 fn captain_with_equipment(equipment: &[&str]) -> (Scenario, PermanentId, Vec<PermanentId>) {
@@ -367,4 +374,78 @@ fn storm_grant_copies_survive_the_original_being_countered() {
     settle(&mut s);
     // The original bolt was countered; the storm copy still hit for 3.
     s.assert_life(1, 14);
+}
+
+/// Black Panther, a land to take counters from and a creature to give them to.
+fn panther_board() -> (Scenario, PermanentId, PermanentId, PermanentId) {
+    let mut s = five_color_setup(&["Black Panther, Wakandan King", "Forest", "Gray Ogre", "Dryad Arbor", "Llanowar Elves"]);
+    let panther = s.force_permanent_on_battlefield(0, "Black Panther, Wakandan King");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, panther, forest, ogre)
+}
+
+fn mine_vibranium(s: &mut Scenario, panther: PermanentId, land: PermanentId, to: PermanentId) {
+    activate(s, panther, 0);
+    for target in [land, to] {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+    }
+    resolve_top(s);
+}
+
+/// Mine Vibranium moves every counter, gains that much life and draws.
+#[test]
+fn black_panther_mine_vibranium_moves_all_counters_gains_life_and_draws() {
+    let (mut s, panther, forest, ogre) = panther_board();
+    set_counters(&mut s, forest, CounterKind::PlusOnePlusOne, 3);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    mine_vibranium(&mut s, panther, forest, ogre);
+    assert_eq!(counters_of(&s, forest, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 3);
+    s.assert_life(0, 23);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+/// A land without counters moves nothing: no life, no card.
+#[test]
+fn black_panther_mine_vibranium_with_no_counters_gains_and_draws_nothing() {
+    let (mut s, panther, forest, ogre) = panther_board();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    mine_vibranium(&mut s, panther, forest, ogre);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    s.assert_life(0, 20);
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}
+
+/// CR 122.5: a land that is also the chosen creature cannot give counters to
+/// itself, so nothing moves.
+#[test]
+fn black_panther_mine_vibranium_onto_the_same_animated_land_moves_nothing() {
+    let (mut s, panther, _forest, _ogre) = panther_board();
+    let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+    set_counters(&mut s, arbor, CounterKind::PlusOnePlusOne, 2);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    mine_vibranium(&mut s, panther, arbor, arbor);
+    assert_eq!(counters_of(&s, arbor, CounterKind::PlusOnePlusOne), 2);
+    s.assert_life(0, 20);
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}
+
+/// Survey the Realm: Black Panther or another creature entering puts a
+/// +1/+1 counter on a land.
+#[test]
+fn black_panther_survey_the_realm_counts_another_creature_entering() {
+    let (mut s, _panther, forest, _ogre) = panther_board();
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Llanowar Elves");
+    settle(&mut s);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(forest)));
+    }
+    settle(&mut s);
+    assert_eq!(counters_of(&s, forest, CounterKind::PlusOnePlusOne), 1);
 }
