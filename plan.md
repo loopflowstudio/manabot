@@ -525,3 +525,9 @@ Updated by `card-review` (Pass 1, built review of Slices 1–3 against Task `32f
 
 ## Pass 21 finding
 Tightening `scene_keeps_announced_unattach_attached_until_payment` to require `AskTerm::Unattach.word()` in `ask_text` FAILS (ask_text is the announced activation program, not the term word; `ask_term` is set separately at choices.rs ~2067 for ActivationUnattach and ~568 for cost payment). (c) is therefore real: decide where Unattach shows (ask_term vs ask_text) and assert on `scene.ask_term`, not `ask_text`. Next pass: inspect how other tests read ask_term (grep `ask_term` in scene/tests.rs), assert on it, then finish (c) projection.
+
+## Pass 22 finding
+`ask_on` only sets `holder`; the Scene builder (scene/mod.rs ~1359) prepends `ask_term.word()` to `ask_text`, so Unattach should appear when ActivationUnattach is pending. In `scene_keeps_announced_unattach_attached_until_payment`, after the second `step_offer` the ask is a ~60-entry activation program with NO `AskTerm::Unattach.word()` (3, 2053925288). So the scene at that point is NOT in ActivationUnattach/Unattach-cost state: either the test's second step_offer already advanced past it (Unattach paid or skipped, contradicting the "still attached" assert only if attached_to was cleared — it passed) or the pending choice is another stage. Next: print the actual PendingChoice variant (grep `enum PendingChoice` for the field on Game) before asserting anything. No code changed; test reverted.
+
+### Pass 22 result
+Unattach projection (c) done: `read_activation`/targeting set `program.remembered` from `paid_as(How::Unattached)`, Scene emits `Selected` edge; test covers ActivationUnattach, ActivatedTarget, DivideAmount, stack. scene:: 67/67. Next: (d) Storm migration, (e) Dauthi rulings reclass, (f) external-engine tests, (g) slices 4-8 (remaining 40 MAR cards + MSH closure).
