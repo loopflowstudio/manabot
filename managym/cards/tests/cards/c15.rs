@@ -191,3 +191,69 @@ fn pathbreaker_ibex_with_negative_greatest_power_adds_nothing() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(ibex).power, -2, "3 - 5, no bonus");
 }
+
+/// CR 707.12: a copy of a card that is not cast ceases to exist, leaving the
+/// exiled original and Mizzix's Mastery as the only cards in exile.
+#[test]
+fn mizzixs_mastery_copy_that_is_not_cast_ceases_to_exist() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::inspect::offered_cards;
+    use crate::support::play::cast_card;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let mastery = force_new_card_in_hand(&mut s, 0, "Mizzix's Mastery");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, mastery);
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(offered_cards(&s).len(), 1);
+    settle(&mut s); // declines the offered cast
+    assert_eq!(s.life(1), 20, "no copy was cast");
+    s.assert_zone_size(0, ZoneType::Exile, 2);
+    s.assert_zone_size(0, ZoneType::Stack, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+}
+
+/// Overloaded Mizzix's Mastery lets its controller cast the copies in either
+/// order; here the copy offered second is cast first, aimed at a different
+/// target than the other.
+#[test]
+fn mizzixs_mastery_copies_may_be_cast_in_either_order() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::inspect::offered_cards;
+    use crate::support::play::{cast_profile, select_card, spend_colorless};
+    use managym::state::card::{SpellProfile, TextSwap};
+
+    let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt", "Shock"]);
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    plant_in_graveyard(&mut s, 0, "Shock");
+    let mastery = force_new_card_in_hand(&mut s, 0, "Mizzix's Mastery");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "5RRR");
+    cast_profile(&mut s, mastery, SpellProfile::Swapped(TextSwap::Overload));
+    spend_colorless(&mut s);
+    for _ in 0..6 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    select_card(&mut s, offered[1]);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(PlayerId(1))));
+    let remaining = offered_cards(&s);
+    assert_eq!(remaining.len(), 1, "the other copy is still offered");
+    select_card(&mut s, remaining[0]);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 20 - 3 - 2, "Lightning Bolt and Shock both resolved");
+}
