@@ -146,7 +146,7 @@ COLAB_LEASE_HOURS = 11.9
 ANCHOR_RESOURCES = Resources(vram_gb=8, ram_gb=12, vcpus=6)
 ANCHOR_MAX_HOURS = COLAB_LEASE_HOURS
 ANCHOR_MAX_USD = Decimal("1.80")
-COLAB_MAX_ATTEMPTS = 6
+COLAB_MAX_ATTEMPTS = 12
 
 # Stage 2 (probe): Colab timing & memory sweep (~15-25 min actual).
 # Request 6 vCPUs / 24 GiB RAM / 12 GiB VRAM so the probe packs immediately onto
