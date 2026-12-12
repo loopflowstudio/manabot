@@ -2308,9 +2308,13 @@ impl Game {
                 optional,
                 effect: Box::new(first.clone()),
             };
-            return !self
-                .choice_candidates(&decision, Asker::Frame(frame))
-                .is_empty();
+            // An optional pick may be declined, and later effects of the
+            // option still resolve, so only a lone mandatory pick is dropped.
+            return optional
+                || option.len() > 1
+                || !self
+                    .choice_candidates(&decision, Asker::Frame(frame))
+                    .is_empty();
         }
         // CR 701.17b: a player can't choose to mill more cards than their library holds.
         let Effect::MillCards { count, player } = first else {

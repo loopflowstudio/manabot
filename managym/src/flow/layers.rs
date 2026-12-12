@@ -4605,11 +4605,16 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                 || view.subtypes.iter().any(|s| is_creature_type(s));
                             view.details_mut().creature_types = CreatureTypes::default();
                         }
+                        // CR 205.3d: a subtype goes with the type whose list it is on,
+                        // unless a remaining type shares that list.
+                        let remaining: Vec<CardType> = view.types.types.iter().copied().collect();
+                        let keeps = |subtype: &String| {
+                            !types.iter().any(|t| subtype_corresponds_to(subtype, *t))
+                                || remaining.iter().any(|t| subtype_corresponds_to(subtype, *t))
+                        };
                         let details = view.details_mut();
-                        if lost_creature {
-                            details.subtypes.retain(|s| !is_creature_type(s));
-                            details.added_subtypes.retain(|s| !is_creature_type(s));
-                        }
+                        details.subtypes.retain(keeps);
+                        details.added_subtypes.retain(keeps);
                         self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
