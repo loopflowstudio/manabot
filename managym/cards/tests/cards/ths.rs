@@ -450,3 +450,28 @@ fn purphoros_pump_gives_creatures_you_control_plus_one_power() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(other).pt(), (before.0 + 1, before.1));
 }
+
+#[test]
+fn purphoros_leaves_combat_when_devotion_drops_below_five() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        play::attack_with,
+    };
+    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Redcap Gutter-Dweller", "Strongbox Raider"]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    let raider = s.force_permanent_on_battlefield(0, "Strongbox Raider");
+    clear_summoning_sickness(&mut s, god);
+    assert!(purphoros_is_creature(&s, god));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, god);
+    assert!(s.game().state.combat.as_ref().unwrap().attackers().any(|a| a == god));
+    // CR 506.4: it stops being a creature, so it is removed from combat.
+    let raider_card = card_of(&s, raider);
+    move_card(&mut s, raider_card, ZoneType::Graveyard);
+    s.pass_priority();
+    assert!(!purphoros_is_creature(&s, god));
+    let combat = s.game().state.combat.as_ref();
+    assert!(combat.is_none_or(|c| !c.attackers().any(|a| a == god)));
+    assert!(!s.game().state.permanents[god].as_ref().unwrap().attacking);
+}

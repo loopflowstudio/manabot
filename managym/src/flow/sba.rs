@@ -222,6 +222,7 @@ impl Game {
 
     fn check_state_based_actions(&mut self) -> SbaProgress {
         self.remove_invalid_defenders();
+        self.remove_noncreatures_from_combat();
         // Choose all legends before applying any of this simultaneous batch.
         // Terminal SBAs take precedence over asking a player who already lost.
         if self.is_game_over() {
@@ -433,6 +434,28 @@ impl Game {
     pub(crate) fn finish_state_based_batch(&mut self) -> bool {
         let detached = self.detach_illegal_attachments();
         self.remove_transient_objects() || detached
+    }
+
+    /// CR 506.4: a permanent that stops being a creature is removed from
+    /// combat (Purphoros, God of the Forge below five devotion).
+    fn remove_noncreatures_from_combat(&mut self) {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return;
+        };
+        let mut members: Vec<PermanentId> = combat.attackers().collect();
+        members.extend(combat.attacker_to_blockers.values().flatten().copied());
+        members.extend(combat.orphaned_blockers.iter().copied());
+        if members.is_empty() {
+            return;
+        }
+        let board = self.layer_board();
+        let departed: Vec<PermanentId> = members
+            .into_iter()
+            .filter(|&id| board.get(id).is_some_and(|view| !view.is_creature()))
+            .collect();
+        for id in departed {
+            self.remove_permanent_from_combat(id);
+        }
     }
 
     fn detach_illegal_attachments(&mut self) -> bool {
