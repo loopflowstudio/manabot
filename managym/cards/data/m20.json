@@ -522,5 +522,56 @@
       }
     ],
     "text_box": "Whenever you gain life, put a +1/+1 counter on this creature.\nAs long as you have 25 or more life, this creature has double strike. (It deals both first-strike and regular combat damage.)"
+  },
+  {
+    "key": "m20.veil_of_summer",
+    "scryfall_id": "aa686c34-1c11-469f-93c2-f9891aea521f",
+    "name": "Veil of Summer",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"if": "CastThisTurn", "who": "Opponent", "colors_any": ["Blue", "Black"]},
+        "then": [{"effect": "DrawCards", "count": 1}]
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"static": "SpellsCantBeCountered"}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Blue"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Black"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Blue"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Black"}}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)"
   }
 ]

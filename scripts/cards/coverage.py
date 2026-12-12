@@ -36,7 +36,7 @@ LIMITED_SCOPES = {
 # these sets. In-progress sets (e.g. fin, msh) report that status as
 # informational unless explicitly claimed with --close <set>.
 CLOSED_LIMITED_SETS = frozenset(
-    {"ecl", "eoe", "fdn", "fra", "hob", "tdm", "tla", "tmt", "vow"}
+    {"ecl", "eoe", "fdn", "fra", "hob", "sos", "tdm", "tla", "tmt", "vow"}
 )
 
 

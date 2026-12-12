@@ -1,5 +1,34 @@
 [
   {
+    "key": "ala.ad_nauseam",
+    "scryfall_id": "0a4ce4a1-65e3-4b40-be35-8fc55a968ec8",
+    "name": "Ad Nauseam",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "RepeatWhile",
+        "effects": [
+          "RevealLibraryTop",
+          {"effect": "Move", "what": "CardsThisWay", "to": "Hand"},
+          {
+            "effect": "LoseLife",
+            "player": "You",
+            "amount": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+          }
+        ],
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "op": "Ge",
+          "right": 1
+        },
+        "optional": true
+      }
+    ],
+    "text_box": "Reveal the top card of your library and put that card into your hand. You lose life equal to its mana value. You may repeat this process any number of times."
+  },
+  {
     "key": "ala.death_baron",
     "scryfall_id": "4d59b5e5-fc16-4f1a-9f17-f42908473531",
     "notes": [

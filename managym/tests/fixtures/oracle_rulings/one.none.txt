@@ -1,1 +1,2 @@
 one.offer_immortality
+one.sheoldreds_edict

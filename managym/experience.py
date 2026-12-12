@@ -1265,6 +1265,7 @@ PresentationRule: TypeAlias = Literal[
     "zero_defense",
     "legend_rule",
     "unattached_aura",
+    "role_rule",
     "zero_life",
     "empty_library",
     "poison",

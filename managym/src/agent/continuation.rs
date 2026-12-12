@@ -465,11 +465,27 @@ impl<'a> VisibleObjects<'a> {
             .state
             .permanent_of(object)
             .and_then(|id| game.state.permanents[id].as_ref());
+        // A face-down spell is named by its stack entry, and only its
+        // controller may look at the card (CR 708.4, 708.5).
+        let spell = game
+            .spell_on_stack(object)
+            .filter(|_| record.is_face_down());
         VisibleReference {
-            object: Some(permanent.map_or(record.id, |p| p.id).0 as i32),
+            object: Some(
+                permanent
+                    .map(|p| p.id)
+                    .or(spell.map(|spell| spell.id))
+                    .unwrap_or(record.id)
+                    .0 as i32,
+            ),
             definition: permanent
                 .map_or_else(
-                    || record.definition_id.catalog_id(),
+                    || match spell {
+                        Some(spell) if game.shares_information(viewer, spell.controller) => {
+                            record.retained_base().0.catalog_id()
+                        }
+                        _ => record.definition_id.catalog_id(),
+                    },
                     |p| game.observed_permanent_definition(viewer, p),
                 )
                 .map(|id| id.0),

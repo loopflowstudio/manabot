@@ -839,6 +839,12 @@ pub enum TriggerCondition {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         not_owned_by_caster: bool,
     },
+    /// "Whenever [who] copies a [predicate] spell" (CR 707.10): once for
+    /// each copy put onto the stack. Casting a copy is `Casts`.
+    CopiesSpell {
+        who: Actor,
+        predicate: CardPredicate,
+    },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
     /// "that player".
@@ -1041,6 +1047,10 @@ pub enum Condition {
     },
     YourTurn,
     DuringCombat,
+    /// "Before the combat damage step" (CR 506.1, 510): no combat damage
+    /// step of the turn's first combat phase has begun, and no later combat
+    /// phase or postcombat main phase has been reached.
+    BeforeCombatDamage,
     /// "During your main phase" pairs this with `YourTurn` (CR 505.1).
     DuringMainPhase,
     /// "During [an] end step" (CR 513.1); pair with `YourTurn` for "your".
@@ -1100,7 +1110,13 @@ pub enum Condition {
     },
     /// "if you've cast a [predicate] spell this turn", read from the
     /// turn's recorded casts as each spell was cast.
-    CastThisTurn(CardPredicate),
+    #[serde(serialize_with = "serialize_cast_this_turn")]
+    CastThisTurn {
+        #[author(default = Actor::You)]
+        who: Actor,
+        #[author(flatten)]
+        spell: CardPredicate,
+    },
     /// "if you've cast another [predicate] spell this turn": a recorded cast
     /// other than the resolving spell. A copy of a spell was never cast (CR
     /// 707.10), so for a copy the original counts.
@@ -1253,6 +1269,28 @@ pub enum Condition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
     },
+}
+
+/// "You've cast" serializes as its predicate alone, so definitions keep their
+/// identity; only another caster is named beside it.
+fn serialize_cast_this_turn<S: serde::Serializer>(
+    who: &Actor,
+    spell: &CardPredicate,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct CastBy<'a> {
+        who: &'a Actor,
+        spell: &'a CardPredicate,
+    }
+
+    if who.is_you() {
+        spell.serialize(serializer)
+    } else {
+        CastBy { who, spell }.serialize(serializer)
+    }
 }
 
 impl TriggerCondition {
@@ -1702,6 +1740,7 @@ impl Condition {
             Self::DayNight(_)
             | Self::YourTurn
             | Self::DuringCombat
+            | Self::BeforeCombatDamage
             | Self::DuringMainPhase
             | Self::DuringEndStep
             | Self::FirstOfTurn(_)
@@ -1717,7 +1756,7 @@ impl Condition {
             | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
-            | Self::CastThisTurn(_)
+            | Self::CastThisTurn { .. }
             | Self::CastAnotherThisTurn(_)
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
@@ -1792,7 +1831,9 @@ impl Condition {
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
             Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::CountersPut => Needs::FRAME,
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
-            | Self::CastThisTurn(predicate)
+            | Self::CastThisTurn {
+                spell: predicate, ..
+            }
             | Self::PermanentEnteredThisTurn(predicate)
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisCombat(predicate)
@@ -1806,6 +1847,7 @@ impl Condition {
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat
+            | Self::BeforeCombatDamage
             | Self::DuringMainPhase
             | Self::DuringEndStep
             | Self::FirstOfTurn(_)
@@ -3654,6 +3696,8 @@ pub enum ObjectSelector {
     /// to, as they still exist ("a creature dealt damage this way");
     /// prevented damage deals none.
     DamagedThisWay,
+    /// The cards in your hand that you drew this turn (CR 121.1).
+    DrawnThisTurn,
     /// Exact objects chosen by the enclosing SelectObjects operation.
     Selected,
     /// Exact objects from the enclosing `SelectObjects`' `from` domain that
@@ -4018,6 +4062,7 @@ impl ObjectSelector {
             | Self::OutsideGame
             | Self::Selected
             | Self::Unselected
+            | Self::DrawnThisTurn
             | Self::LibraryTop(_)
             | Self::Paid(_)
             | Self::Zone(_)
@@ -4131,8 +4176,10 @@ pub struct Modes {
     /// What a kicked cast (teamwork) does to the choice of bullets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when_kicked: Option<WhenKicked>,
-    /// Tiered (CR 702.183): the additional mana cost of each bullet, aligned
-    /// with `modes`; empty for an ordinary modal spell.
+    /// Mode costs (CR 700.2h): the additional mana cost of each bullet,
+    /// aligned with `modes`; empty for an ordinary modal spell. Tiered
+    /// chooses one (CR 702.183); spree is `min` 1 up to every bullet
+    /// (CR 702.172).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<ManaCost>,
 }
@@ -4694,6 +4741,11 @@ pub enum Effect {
     /// as they all were before (CR 603.10a).
     Destroy {
         what: ObjectSelector,
+        /// "It can't be regenerated": no regeneration shield applies to this
+        /// destruction (CR 701.19c). Shield counters still do.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cant_regenerate: bool,
     },
     /// Airbend (CR 701.65) each permanent `what` names: exile it; its owner
     /// may cast that exact exiled card for {2} rather than its mana cost.
@@ -4990,6 +5042,11 @@ pub enum Effect {
     ExileUntil {
         player: PlayerSelector,
         until: Box<ExileStop>,
+        /// An `ExileStop::Card` match also has at most this mana value (CR
+        /// 202.3), read as each card is exiled. A negative value matches
+        /// nothing.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_mana_value: Option<Box<EffectValue>>,
         effects: Vec<Effect>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         linked: bool,
@@ -5036,6 +5093,11 @@ pub enum Effect {
     RepeatWhile {
         effects: Vec<Effect>,
         condition: Box<Condition>,
+        /// "You may repeat this process" (CR 107.1c, 608.2c): after a pass
+        /// that leaves `condition` true, the controller chooses whether to
+        /// perform another.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
     },
     /// The source deals `amount` damage to each creature, permanent or
     /// player `what` names (a `Target` selector may name a player),
@@ -5105,6 +5167,11 @@ pub enum Effect {
         /// part of the token's copiable values (CR 111.3, 707.2).
         #[serde(skip_serializing_if = "Option::is_none", default)]
         base_pt: Option<Box<(EffectValue, EffectValue)>>,
+        /// "Create a [Role] token attached to [what]" (CR 303.7): the Aura
+        /// token enters attached, and isn't created when it can't legally
+        /// enchant that object or player (CR 303.4g).
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        attach_to: Option<AttachHost>,
     },
     /// "[what] endures N" (CR 701.63a): its controller puts N +1/+1
     /// counters on it, or else creates an N/N white Spirit `token`. N is read
@@ -6392,6 +6459,7 @@ impl ObjectSelector {
             | Self::CardsThisWay
             | Self::Selected
             | Self::Unselected
+            | Self::DrawnThisTurn
             | Self::Paid(_)
             | Self::OutsideGame
             | Self::DamagedThisWay
@@ -6451,6 +6519,7 @@ impl ObjectSelector {
             | Self::CardsThisWay
             | Self::DamagedThisWay
             | Self::Unselected
+            | Self::DrawnThisTurn
             | Self::Zone(_)
             | Self::OutsideGame
             | Self::NextSpellYouCast
@@ -6877,6 +6946,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
             | Self::EachPlayerChooses { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
@@ -6907,7 +6977,6 @@ impl Effect {
             | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
-            | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
             | Self::ForEachColor { .. }
             | Self::RestoreController(_)
@@ -6950,6 +7019,7 @@ impl Effect {
     /// damage", "an X/X token", "that many times"), in field order.
     fn find_value<'a, T>(&'a self, mut f: impl FnMut(&'a EffectValue) -> Option<T>) -> Option<T> {
         match self {
+            Self::ExileUntil { max_mana_value, .. } => max_mana_value.as_deref().and_then(f),
             Self::ApplyContinuous { modification, .. } => modification.find_amount(f),
             Self::Move {
                 with_counters,
@@ -7041,6 +7111,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
             | Self::ExileNamed { .. }
@@ -7070,7 +7141,6 @@ impl Effect {
             | Self::OwnerPutsIntoLibrary { .. }
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
-            | Self::ExileUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::If { .. }
@@ -7080,7 +7150,6 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
-            | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
             | Self::ForEachColor { .. }
             | Self::RestoreController(_)
@@ -7355,7 +7424,7 @@ impl Effect {
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
             | Effect::Unattach { what: selector }
-            | Effect::Destroy { what: selector }
+            | Effect::Destroy { what: selector, .. }
             | Effect::Airbend { what: selector }
             | Effect::GainControl { what: selector, .. }
             | Effect::ExchangeControl { what: selector }
@@ -7369,6 +7438,10 @@ impl Effect {
             | Effect::MayLookAtWhileExiled { what: selector, .. }
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
+            Effect::CreateToken {
+                attach_to: Some(AttachHost::Permanent(host)),
+                ..
+            } => f(host),
             Effect::Move {
                 what, attach_to, ..
             } => f(what).or_else(|| match attach_to {
@@ -7393,6 +7466,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
             | Self::ExileNamed { .. }
             | Self::OptionalManaPaymentX { .. }
@@ -7424,7 +7498,6 @@ impl Effect {
             | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
-            | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
             | Self::ForEachColor { .. }
             | Self::RestoreController(_)
@@ -7484,6 +7557,10 @@ impl Effect {
             | Self::RevealHandDiscardChosen { player: who, .. }
             | Self::NameAndExileFromTargetPlayer { player: who, .. }
             | Self::ExileNamed { player: who, .. } => f(who),
+            Self::CreateToken {
+                attach_to: Some(AttachHost::Player(player)),
+                ..
+            } => f(player),
             Self::Move {
                 attacking_player,
                 under,
@@ -7531,6 +7608,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
             | Self::OptionalManaPaymentX { .. }
             | Self::MayExileTriggeringWithSource
@@ -7555,7 +7633,6 @@ impl Effect {
             | Self::OwnerPutsIntoLibrary { .. }
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
-            | Self::ChooseDamageSource { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
             | Self::If { .. }
@@ -7826,6 +7903,7 @@ impl Effect {
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
+            | Self::ChooseDamageSource { .. }
             | Self::OpponentChoosesRevealed { .. }
             | Self::EachPlayerChooses { .. }
             | Self::OptionalManaPaymentX { .. }
@@ -7863,7 +7941,6 @@ impl Effect {
             | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
-            | Self::ChooseDamageSource { .. }
             | Self::ForPlayer { .. }
             | Self::ForEachColor { .. }
             | Self::RestoreController(_)
@@ -8065,7 +8142,10 @@ impl Effect {
 
     /// "Destroy [what]."
     pub fn destroy(what: ObjectSelector) -> Self {
-        Effect::Destroy { what }
+        Effect::Destroy {
+            what,
+            cant_regenerate: false,
+        }
     }
 
     /// "Deal [amount] damage to [what]."
@@ -8326,6 +8406,7 @@ impl Effect {
             tapped_and_attacking: false,
             tapped: false,
             base_pt: None,
+            attach_to: None,
         }
     }
 
@@ -8341,6 +8422,7 @@ impl Effect {
             tapped_and_attacking: false,
             tapped: false,
             base_pt: Some(Box::new((power.into(), toughness.into()))),
+            attach_to: None,
         }
     }
 
@@ -9248,6 +9330,7 @@ impl TriggerCondition {
             | Self::LastCounterRemoved { .. }
             | Self::PutsCountersOn { .. }
             | Self::Casts { .. }
+            | Self::CopiesSpell { .. }
             | Self::Draws { .. }
             | Self::GainsLife { .. }
             | Self::LosesLife { .. }
@@ -9351,6 +9434,7 @@ mod tests {
             Effect::ExileUntil {
                 player: PlayerSelector::TriggeringPlayer,
                 until: Box::new(super::ExileStop::Card(Default::default())),
+                max_mana_value: None,
                 effects: vec![],
                 linked: false,
             },
@@ -9814,6 +9898,7 @@ mod tests {
             tapped_and_attacking: false,
             tapped: false,
             base_pt,
+            attach_to: None,
         };
         let copy = |count, exceptions| Effect::CreateTokenCopy {
             count,

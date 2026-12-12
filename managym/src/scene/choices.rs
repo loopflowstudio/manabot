@@ -1646,7 +1646,7 @@ impl<'game> Projection<'game> {
                         SpendCompletion::Resolution(_) => {
                             self.resolving_choice(&suspended.frame, &suspended.decision)?;
                         }
-                        SpendCompletion::Foretell(card) => {
+                        SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
                             let subject = self.card(game.state.object_of(*card))?;
                             self.ask_on(subject);
                         }
@@ -2271,9 +2271,22 @@ impl<'game> Projection<'game> {
                         None,
                     )),
                     Action::TurnFaceUp { object, .. } => {
-                        let cost = game.manifest_cost(*object).ok_or_else(|| unsupported(a))?;
+                        // Where two rules allow it, the first (morph) is shown.
+                        let costs = game.turn_up_mana_costs(*object);
+                        let cost = *costs.first().ok_or_else(|| unsupported(a))?;
                         Ok((
                             literal(Some(TextTerm::TurnFaceUp.word()), pips(cost)?),
+                            Some(view.card(*object)?),
+                        ))
+                    }
+                    Action::Suspend { object, .. } => {
+                        let (_, cost) = game
+                            .state
+                            .card_of(*object)
+                            .and_then(|_| game.state[*object].suspend())
+                            .ok_or_else(|| unsupported(a))?;
+                        Ok((
+                            literal(Some(TextTerm::Suspend.word()), pips(cost)?),
                             Some(view.card(*object)?),
                         ))
                     }

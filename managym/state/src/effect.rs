@@ -239,6 +239,9 @@ pub enum Modification<N = i32> {
     CantCastOrActivateNonmana,
     /// The affected player can't lose the game and their opponents can't win it.
     CantLoseAndOpponentsCantWin,
+    /// "Damage that would reduce your life total to less than 1 reduces it to
+    /// 1 instead" (CR 120.3a, 614.1a). Life loss that isn't damage ignores it.
+    DamageLifeFloor,
     /// The first time the affected player flips a coin each turn, they win the flip.
     FirstCoinFlipWins,
     /// During their turn, the affected player may reuse an exhaust ability if
@@ -337,7 +340,8 @@ impl<N> Modification<N> {
             | Self::SetChosenColor
             | Self::AddChosenColor
             | Self::AddChosenCreatureType
-            | Self::CantLoseAndOpponentsCantWin => None,
+            | Self::CantLoseAndOpponentsCantWin
+            | Self::DamageLifeFloor => None,
         }
     }
 
@@ -453,6 +457,7 @@ impl<N> Modification<N> {
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
+            Self::DamageLifeFloor => Modification::DamageLifeFloor,
             Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,
             Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
             Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,

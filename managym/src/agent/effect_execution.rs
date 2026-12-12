@@ -1289,7 +1289,7 @@ impl<'a> Projection<'a> {
         match entry.face {
             EntryFace::Transformed => self.field("enters transformed", &true),
             EntryFace::ModalBack => self.field("enters back face up", &true),
-            EntryFace::Front | EntryFace::Manifested | EntryFace::Melded { .. } => {}
+            EntryFace::Front | EntryFace::FaceDown | EntryFace::Melded { .. } => {}
         }
         if let Some(attachment) = entry.attached_to {
             self.attachment("enters attached to", attachment);
@@ -1542,9 +1542,16 @@ impl<'a> Projection<'a> {
                         });
                     }
                 }
-                ProposedEvent::Destroy { target, cause } => {
+                ProposedEvent::Destroy {
+                    target,
+                    cause,
+                    cant_regenerate,
+                } => {
                     self.object("pending destruction", *target);
                     self.field("destruction cause", cause);
+                    if *cant_regenerate {
+                        self.field("can't be regenerated", cant_regenerate);
+                    }
                     let visible = self.visible;
                     self.summary(|| {
                         format!(
@@ -2353,7 +2360,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.once_each_turn(payment.spends);
                 }
 
-                SpendCompletion::Foretell(card) => {
+                SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
                     out.object_id("cast from hand", game.state.object_of(*card))
                 }
                 SpendCompletion::Upfront(_) => {}
@@ -4008,7 +4015,7 @@ mod tests {
             with(r#""transformed":false,"modal_back":true"#)
         );
         assert_eq!(
-            bytes(EntryFace::Manifested),
+            bytes(EntryFace::FaceDown),
             with(r#""manifested":true,"transformed":false"#)
         );
         assert_eq!(

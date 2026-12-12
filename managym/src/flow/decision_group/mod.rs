@@ -624,6 +624,9 @@ fn format_offer_label(
         Action::TurnFaceUp { object, .. } => {
             format!("Turn {} face up", game.observed_object_name(*object))
         }
+        Action::Suspend { object, .. } => {
+            format!("Suspend {}", game.observed_object_name(*object))
+        }
         Action::Foretell { object, .. } => {
             format!("Foretell {}", game.observed_object_name(*object))
         }

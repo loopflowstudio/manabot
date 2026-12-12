@@ -5002,7 +5002,7 @@ impl Game {
                         SpendCompletion::Resolution(progress) => {
                             result.extend(Obligation::life(progress.tail_life_cost()))
                         }
-                        SpendCompletion::Foretell(_) => {}
+                        SpendCompletion::Foretell(_) | SpendCompletion::Suspend(_) => {}
                     }
                 }
                 Decision::ManaUpfront {
@@ -8615,6 +8615,7 @@ impl Game {
                     self.advance_resolution_payment(payment, suspended.frame);
                 }
                 SpendCompletion::Foretell(card) => self.complete_foretell(player, card),
+                SpendCompletion::Suspend(card) => self.complete_suspend(card),
             }
             return Ok(());
         }

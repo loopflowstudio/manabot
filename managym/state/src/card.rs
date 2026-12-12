@@ -1102,7 +1102,11 @@ impl ReplacementEffect {
 
     /// A "you may" replacement, which its affected player can decline.
     pub fn is_optional(&self) -> bool {
-        matches!(self, Self::ReplaceTokenCreation { optional: true, .. })
+        matches!(
+            self,
+            Self::ReplaceTokenCreation { optional: true, .. }
+                | Self::DiscardedInstead { optional: true, .. }
+        )
     }
 
     /// The variant's rules name, independent of its parameters.
@@ -1678,9 +1682,20 @@ pub enum ReplacementEffect {
     ExileOnResolve {
         counter: CounterKind,
     },
+    /// A discard goes to `to` instead of the graveyard (CR 701.9c, 614.1a)
+    /// when an effect `by` this player causes it.
     DiscardedInstead {
         by: super::ability::Actor,
         to: ZoneType,
+        /// A permanent's rule over every card its controller discards,
+        /// rather than the discarded card's own.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        yours: bool,
+        /// "You may": declining spends it for this discard (CR 614.5).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
     },
     EntersPrepared,
     /// "As this enters, [exile/sacrifice] any number of [what]" (CR 614.1c),
@@ -3529,6 +3544,14 @@ pub enum StaticAbility {
     /// (none for bare vanishing, N = 0), and registration or a grant expands
     /// it into its upkeep and last-counter triggers.
     Vanishing(u8),
+    /// Suspend N—[cost] (CR 702.62a): when the card's owner could begin to
+    /// cast it from hand, they may pay `cost` and exile it with `time` time
+    /// counters. Registration expands it into its upkeep and last-counter
+    /// triggers, which function in exile.
+    Suspend {
+        time: u8,
+        cost: ManaCost,
+    },
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
@@ -3623,6 +3646,9 @@ pub enum StaticAbility {
     SpellsHaveConspire {
         predicate: crate::predicate::CardPredicate,
     },
+    /// Morph [cost] (CR 702.37a): the card may be cast face down for {3},
+    /// and its controller may turn the permanent face up for this cost.
+    Morph(ManaCost),
 }
 
 /// A state-based action a static ability can exempt permanents from.
@@ -3800,8 +3826,8 @@ impl StaticAbility {
     }
 
     /// The triggered abilities a keyword static stands for: Ward's "becomes
-    /// the target" trigger (CR 702.21a) and Vanishing's upkeep and
-    /// last-counter triggers (CR 702.63a). Registration, copy exceptions and
+    /// the target" trigger (CR 702.21a) and Vanishing's (CR 702.63a) upkeep
+    /// and last-counter triggers. Registration, copy exceptions and
     /// layer grants all add them beside the static.
     pub fn keyword_triggers(&self) -> Vec<Ability> {
         match self {
@@ -3978,6 +4004,41 @@ pub enum AlternativeCost {
     /// than paying its mana cost." A cleaved cast selects the card's
     /// [`InsetSpell::Cleave`] text, which keeps this ability.
     Cleave(ManaCost),
+    /// Overload (CR 702.96a): "You may choose to pay [cost] rather than pay
+    /// this spell's mana cost." An overloaded cast selects the card's
+    /// [`InsetSpell::Overload`] text, with "target" changed to "each".
+    Overload(ManaCost),
+}
+
+/// A keyword whose alternative cost also changes the spell's text (CR 612.1).
+/// The caster chooses it with the text, never at a cost prompt.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum TextSwap {
+    /// CR 702.148a.
+    Cleave,
+    /// CR 702.96a.
+    Overload,
+}
+
+impl TextSwap {
+    /// The keyword as rules text spells it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Cleave => "cleave",
+            Self::Overload => "overload",
+        }
+    }
 }
 
 impl AlternativeCost {
@@ -4006,7 +4067,8 @@ impl AlternativeCost {
             Self::Evoke(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
-            | Self::Cleave(cost) => cost.clone(),
+            | Self::Cleave(cost)
+            | Self::Overload(cost) => cost.clone(),
         }
     }
 
@@ -4046,18 +4108,45 @@ impl AlternativeCost {
     /// The predicate of the card this alternative exiles from its caster's
     /// hand as it is paid.
     pub fn exile_from_hand(&self) -> Option<&crate::predicate::CardPredicate> {
-        match self {
-            Self::Pay {
-                cost: PaymentCost::ExileFromHand(predicate),
-                ..
-            } => Some(predicate),
+        let Self::Pay { cost, .. } = self else {
+            return None;
+        };
+        let parts = match cost {
+            PaymentCost::All(parts) => parts.as_slice(),
+            cost => std::slice::from_ref(cost),
+        };
+        parts.iter().find_map(|part| match part {
+            PaymentCost::ExileFromHand(predicate) => Some(&**predicate),
             _ => None,
-        }
+        })
     }
 
-    /// Whether this is cleave, chosen by the face cast rather than a prompt.
-    pub fn is_cleave(&self) -> bool {
-        matches!(self, Self::Cleave(_))
+    /// The life paid alongside this alternative's other costs (Force of
+    /// Will's "pay 1 life and exile a blue card").
+    pub fn life(&self) -> u32 {
+        let Self::Pay {
+            cost: PaymentCost::All(parts),
+            ..
+        } = self
+        else {
+            return 0;
+        };
+        parts
+            .iter()
+            .map(|part| match part {
+                PaymentCost::Life(life) => *life,
+                _ => 0,
+            })
+            .sum()
+    }
+
+    /// The text change this alternative comes with, and its mana price.
+    pub fn text_swap(&self) -> Option<(TextSwap, &ManaCost)> {
+        match self {
+            Self::Cleave(cost) => Some((TextSwap::Cleave, cost)),
+            Self::Overload(cost) => Some((TextSwap::Overload, cost)),
+            _ => None,
+        }
     }
 
     /// The condition under which this alternative is offered.
@@ -4073,7 +4162,7 @@ impl AlternativeCost {
         match self {
             Self::Sneak(_) => Some(PlayKeyword::Sneak),
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
-            Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) => None,
+            Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
 
@@ -4085,7 +4174,8 @@ impl AlternativeCost {
             Self::Evoke(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
-            | Self::Cleave(cost) => spends(cost),
+            | Self::Cleave(cost)
+            | Self::Overload(cost) => spends(cost),
         }
     }
 }
@@ -4157,8 +4247,11 @@ pub enum SpellProfile {
     Adventure,
     Omen,
     BackFace,
-    /// Cast for its cleave cost, with the bracketed text removed (CR 702.148a).
-    Cleaved,
+    /// Cast for the alternative cost that changes its text (CR 702.96a,
+    /// 702.148a).
+    Swapped(TextSwap),
+    /// Cast face down as a morph (CR 702.37c, 708.4).
+    FaceDown,
 }
 
 impl SpellProfile {
@@ -4174,7 +4267,13 @@ impl serde::Serialize for SpellProfile {
             Self::Front | Self::Adventure => serializer.serialize_bool(*self == Self::Adventure),
             Self::Omen => serializer.serialize_unit_variant("SpellProfile", 2, "Omen"),
             Self::BackFace => serializer.serialize_unit_variant("SpellProfile", 3, "BackFace"),
-            Self::Cleaved => serializer.serialize_unit_variant("SpellProfile", 4, "Cleaved"),
+            Self::Swapped(TextSwap::Cleave) => {
+                serializer.serialize_unit_variant("SpellProfile", 4, "Cleaved")
+            }
+            Self::Swapped(TextSwap::Overload) => {
+                serializer.serialize_unit_variant("SpellProfile", 6, "Overloaded")
+            }
+            Self::FaceDown => serializer.serialize_unit_variant("SpellProfile", 5, "FaceDown"),
         }
     }
 }
@@ -4197,6 +4296,9 @@ pub enum InsetSpell {
     /// cost (CR 702.148a). It is the same card: name, cost, types and the
     /// cleave ability itself stay.
     Cleave(Arc<PrintedCharacteristics>),
+    /// The card's text with "target" changed to "each", cast for its overload
+    /// cost (CR 702.96a). The rest of the card stays, as for cleave.
+    Overload(Arc<PrintedCharacteristics>),
 }
 
 impl InsetSpell {
@@ -4205,7 +4307,8 @@ impl InsetSpell {
         match self {
             Self::Adventure(_) => Some(SpellProfile::Adventure),
             Self::Omen(_) => Some(SpellProfile::Omen),
-            Self::Cleave(_) => Some(SpellProfile::Cleaved),
+            Self::Cleave(_) => Some(SpellProfile::Swapped(TextSwap::Cleave)),
+            Self::Overload(_) => Some(SpellProfile::Swapped(TextSwap::Overload)),
             Self::Prepared(_) => None,
         }
     }
@@ -4215,7 +4318,8 @@ impl InsetSpell {
             Self::Adventure(program)
             | Self::Omen(program)
             | Self::Prepared(program)
-            | Self::Cleave(program) => program,
+            | Self::Cleave(program)
+            | Self::Overload(program) => program,
         }
     }
 }
@@ -4239,7 +4343,8 @@ impl InsetSpell {
 pub struct PrintedCharacteristics {
     pub name: String,
     pub mana_cost: Option<ManaCost>,
-    /// Explicit color identity for objects without a mana cost (tokens).
+    /// Explicit colors of an object without a mana cost: a token's, or a
+    /// card's color indicator (CR 204).
     pub color_override: Option<Colors>,
     pub supertypes: Vec<String>,
     pub types: CardTypes,
@@ -4439,6 +4544,8 @@ struct DefinitionWire<'a> {
     prepared: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cleave: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    overload: Option<&'a PrintedCharacteristics>,
     name: &'a String,
     mana_cost: &'a Option<ManaCost>,
     types: &'a CardTypes,
@@ -4482,19 +4589,20 @@ impl PrintedCharacteristics {
         self.statics.push(ability);
     }
 
-    /// CR 702.73a: changeling defines the creature types of this face in every zone.
+    /// CR 702.73a, 205.3d: changeling defines the creature types of this face
+    /// in every zone while it has a type that can carry creature subtypes.
     #[inline]
     pub fn has_all_creature_types(&self) -> bool {
-        self.keywords.has(Keyword::Changeling)
+        self.keywords.has(Keyword::Changeling) && self.types.has_creature_subtypes()
     }
 
     pub fn creature_types(&self) -> super::subtype::CreatureTypes {
-        if self.has_all_creature_types() {
-            super::subtype::CreatureTypes::All
-        } else if self.types.has_creature_subtypes() {
-            super::subtype::CreatureTypes::among(&self.subtypes)
-        } else {
+        if !self.types.has_creature_subtypes() {
             super::subtype::CreatureTypes::default()
+        } else if self.has_all_creature_types() {
+            super::subtype::CreatureTypes::All
+        } else {
+            super::subtype::CreatureTypes::among(&self.subtypes)
         }
     }
 
@@ -4505,12 +4613,37 @@ impl PrintedCharacteristics {
     }
 
     pub fn spell_profiles(&self) -> impl Iterator<Item = SpellProfile> {
+        self.cast_profiles(true)
+    }
+
+    /// The spell profiles, skipping the morph scan when `may_morph` is false
+    /// (no card in the match has morph).
+    pub fn cast_profiles(&self, may_morph: bool) -> impl Iterator<Item = SpellProfile> {
+        debug_assert!(may_morph || self.morph().is_none());
         std::iter::once(SpellProfile::Front)
             .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
+            .chain(
+                may_morph
+                    .then(|| self.morph().map(|_| SpellProfile::FaceDown))
+                    .flatten(),
+            )
             .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
     }
 
+    /// Whether this card has morph or suspend (CR 702.37a, 702.62a).
+    pub fn may_morph_or_suspend(&self) -> bool {
+        self.statics.iter().any(|ability| {
+            matches!(
+                ability,
+                StaticAbility::Morph(_) | StaticAbility::Suspend { .. }
+            )
+        })
+    }
+
     pub fn inset_definition(&self, profile: SpellProfile) -> Option<&Arc<Self>> {
+        if profile == SpellProfile::FaceDown {
+            return self.morph().map(|_| Self::face_down());
+        }
         self.inset
             .as_ref()
             .filter(|inset| inset.casting_profile() == Some(profile))
@@ -4532,7 +4665,10 @@ impl PrintedCharacteristics {
                 _ => None,
             },
             cleave: self
-                .inset_definition(SpellProfile::Cleaved)
+                .inset_definition(SpellProfile::Swapped(TextSwap::Cleave))
+                .map(Arc::as_ref),
+            overload: self
+                .inset_definition(SpellProfile::Swapped(TextSwap::Overload))
                 .map(Arc::as_ref),
             name: &self.name,
             mana_cost: &self.mana_cost,
@@ -4842,13 +4978,13 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The cleave cost (CR 702.148a), paid rather than the mana cost when
-    /// the cleaved text is cast.
-    pub fn cleave_cost(&self) -> Option<&ManaCost> {
-        self.alternative_costs.iter().find_map(|cost| match cost {
-            AlternativeCost::Cleave(cost) => Some(cost),
-            _ => None,
-        })
+    /// The cost paid rather than the mana cost when the `keyword` text is
+    /// cast (CR 702.96a, 702.148a).
+    pub fn text_swap_cost(&self, keyword: TextSwap) -> Option<&ManaCost> {
+        self.alternative_costs
+            .iter()
+            .filter_map(AlternativeCost::text_swap)
+            .find_map(|(word, cost)| (word == keyword).then_some(cost))
     }
 
     /// The required "waterbend [cost]" additional cost, if printed, with
@@ -4888,6 +5024,38 @@ impl PrintedCharacteristics {
                 matches!(play.from, PlayScope::ThisCard(_))
                     && play.terms.face == PlayFace::TransformedBack
             })
+    }
+
+    /// The morph cost (CR 702.37a): the card may be cast face down, and the
+    /// permanent turned face up for this cost.
+    pub fn morph(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Morph(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// What a face-down spell or permanent shows: a 2/2 creature with no
+    /// name, mana cost, subtypes, colors or abilities (CR 708.2a).
+    pub fn face_down() -> &'static Arc<Self> {
+        static FACE_DOWN: std::sync::LazyLock<Arc<PrintedCharacteristics>> =
+            std::sync::LazyLock::new(|| {
+                Arc::new(PrintedCharacteristics {
+                    types: CardTypes::new([CardType::Creature]),
+                    power: Some(2),
+                    toughness: Some(2),
+                    ..Default::default()
+                })
+            });
+        &FACE_DOWN
+    }
+
+    /// The printed suspend ability: its time counters and cost (CR 702.62a).
+    pub fn suspend(&self) -> Option<(u8, &ManaCost)> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Suspend { time, cost } => Some((*time, cost)),
+            _ => None,
+        })
     }
 
     pub fn foretell(&self) -> Option<&ManaCost> {

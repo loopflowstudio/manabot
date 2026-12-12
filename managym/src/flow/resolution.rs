@@ -1218,17 +1218,28 @@ impl Game {
         pt: impl FnOnce() -> (i32, i32),
     ) -> Option<PropertyValue> {
         self.state.card_of(object)?;
-        if property == ObjectProperty::Colors {
-            // CR 613.1e: a card outside the battlefield has the colors a
-            // global color addition gives it on top of its own.
-            let mut colors = self.state[object].colors();
-            let added = added_colors;
-            colors.extend(
-                crate::state::mana::Color::COLORS
-                    .into_iter()
-                    .filter(|color| added & color.bit() != 0),
-            );
-            return Some(PropertyValue::colors(&colors));
+        // Counters belong to the object, wherever it is (CR 122.1).
+        let counters = || self.state.object_counters.get(&object);
+        match property {
+            ObjectProperty::Colors => {
+                // CR 613.1e: global effects can add colors outside the battlefield.
+                let mut colors = self.state[object].colors();
+                colors.extend(
+                    crate::state::mana::Color::COLORS
+                        .into_iter()
+                        .filter(|color| added_colors & color.bit() != 0),
+                );
+                return Some(PropertyValue::colors(&colors));
+            }
+            ObjectProperty::Counters(kind) => {
+                let count = counters().map_or(0, |counters| counters.get(kind));
+                return Some(PropertyValue::Number(count));
+            }
+            ObjectProperty::TotalCounters => {
+                let total = counters().map_or(0, |counters| counters.total());
+                return Some(PropertyValue::Number(total));
+            }
+            _ => {}
         }
         Some(Self::printing_property(
             &self.state[object],
@@ -1596,10 +1607,18 @@ impl Game {
         {
             return false;
         }
-        !self.has_functioning_static(Some(spell.controller), |source, ability| {
-            matches!(ability, StaticAbility::SpellsCantBeCountered(predicate)
-                if self.object_matches_predicate(object, predicate, Asker::Source(source.object)))
-        })
+        // "Spells you control can't be countered this turn" is a player's
+        // granted static, so it covers spells cast afterwards too.
+        let granted = self.player_effects(spell.controller).any(|effect| {
+            matches!(&effect.modification, Modification::GrantStatic(ability)
+                if matches!(&**ability, StaticAbility::SpellsCantBeCountered(predicate)
+                    if self.object_matches_predicate(object, predicate, Asker::Rules)))
+        });
+        !granted
+            && !self.has_functioning_static(Some(spell.controller), |source, ability| {
+                matches!(ability, StaticAbility::SpellsCantBeCountered(predicate)
+                    if self.object_matches_predicate(object, predicate, Asker::Source(source.object)))
+            })
     }
 
     /// CR 607.1a, 607.5: exact creating object and ability set for a linked
@@ -3055,13 +3074,7 @@ impl Game {
                 // nothing to attach to once that target is no longer legal.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(AttachHost::Player(selector)) => Some(AttachmentTarget::of_player(
-                        self.selected_player(selector, frame)?,
-                    )),
-                    Some(AttachHost::Permanent(selector)) => {
-                        let host = *self.selected_permanents(selector, frame).first()?;
-                        Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
-                    }
+                    Some(host) => Some(self.attach_host(host, frame)?),
                 };
                 let mut counters = Counters::default();
                 for entry in with_counters {
@@ -3323,7 +3336,10 @@ impl Game {
                     options,
                 })
             }
-            Effect::Destroy { what } => {
+            Effect::Destroy {
+                what,
+                cant_regenerate,
+            } => {
                 // One simultaneous destruction: leave-the-battlefield
                 // abilities look back at the permanents as they all were
                 // before it (CR 603.10a).
@@ -3331,7 +3347,11 @@ impl Game {
                     .selected_permanents(what, frame)
                     .into_iter()
                     .filter_map(|id| self.permanent_object(id))
-                    .map(|target| ProposedEvent::destroy(target));
+                    .map(|target| ProposedEvent::Destroy {
+                        target,
+                        cause: EventCause::Effect,
+                        cant_regenerate: *cant_regenerate,
+                    });
                 frame.batch = Some(self.event_batch(EventBinding::Destroyed, events));
                 None
             }
@@ -3627,6 +3647,12 @@ impl Game {
                                 return outside_pool.contains(&object);
                             }
                             if cards_only && self.state.card_of(object).is_none() {
+                                return false;
+                            }
+                            if *from == ObjectSelector::CardsThisWay
+                                && *predicate != CardPredicate::default()
+                                && frame.hidden_this_way.contains(&object)
+                            {
                                 return false;
                             }
                             let matches = if graveyard_types {
@@ -4363,16 +4389,22 @@ impl Game {
             Effect::ExileUntil {
                 player,
                 until,
+                max_mana_value,
                 effects,
                 linked,
             } => {
+                let bound = max_mana_value
+                    .as_deref()
+                    .map(|value| self.effect_value(value, frame));
                 let players: Vec<_> = self.selected_players(player, frame).collect();
                 let (mut found, mut exiled) = (None, Vec::new());
                 for player in players {
                     let mut total = 0;
                     let (cards, hit) = self.exile_until(player, |game, top| match &**until {
                         ExileStop::Card(predicate) => {
-                            game.object_matches_predicate(top, predicate, Asker::Frame(frame))
+                            bound.is_none_or(|bound| {
+                                i64::from(game.object_mana_value(top)) <= i64::from(bound)
+                            }) && game.object_matches_predicate(top, predicate, Asker::Frame(frame))
                         }
                         ExileStop::TotalManaValue(at_least) => {
                             total += u32::from(game.object_mana_value(top));
@@ -4902,7 +4934,11 @@ impl Game {
                 frame.prepend_effects(branch.iter().cloned());
                 None
             }
-            Effect::RepeatWhile { effects, condition } => {
+            Effect::RepeatWhile {
+                effects,
+                condition,
+                optional,
+            } => {
                 // Each pass is its own scope, so its "if you do" reads that
                 // pass alone. The body can suspend: check the condition only
                 // when its instructions and their choices have finished.
@@ -4911,7 +4947,17 @@ impl Game {
                     .cloned()
                     .chain([Effect::If {
                         condition: condition.clone(),
-                        then: vec![effect.clone()],
+                        then: vec![if *optional {
+                            Effect::OptionalPayment {
+                                cost: Box::new(crate::state::ability::PaymentCost::Mana(
+                                    Default::default(),
+                                )),
+                                if_paid: vec![effect.clone()],
+                                if_declined: Vec::new(),
+                            }
+                        } else {
+                            effect.clone()
+                        }],
                         otherwise: Vec::new(),
                     }])
                     .collect();
@@ -4964,8 +5010,15 @@ impl Game {
                 tapped_and_attacking,
                 tapped,
                 base_pt,
+                attach_to,
             } => {
                 let count = self.effect_value(count, frame).max(0);
+                // Nothing to attach to once the named object or player is
+                // gone, so the token isn't created (CR 303.4g).
+                let attached_to = match attach_to {
+                    None => None,
+                    Some(host) => Some(self.attach_host(host, frame)?),
+                };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
                     (
                         self.effect_value(power, frame),
@@ -4986,6 +5039,7 @@ impl Game {
                         added: None,
                         entry: ZoneEntry {
                             tapped: *tapped || *tapped_and_attacking,
+                            attached_to,
                             ..Default::default()
                         },
                     }],
@@ -5015,6 +5069,7 @@ impl Game {
                     tapped_and_attacking: false,
                     tapped: false,
                     base_pt: Some(Box::new((size.clone(), size.clone()))),
+                    attach_to: None,
                 }];
                 // "You" is the enduring permanent's controller (CR 701.63a).
                 frame
@@ -6395,6 +6450,16 @@ impl Game {
                         && self.outside_game_card(frame.controller, *object).is_some())
             })
             .collect(),
+            // A drawn card that has since left the hand is a new object
+            // there or elsewhere (CR 400.7), so it no longer matches.
+            ObjectSelector::DrawnThisTurn => self
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, frame.controller)
+                .iter()
+                .copied()
+                .filter(|object| self.state.turn.drawn_this_turn.contains(object))
+                .collect(),
             ObjectSelector::LibraryTop(count) => {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.library_top_objects(frame.controller, count)
@@ -6635,6 +6700,19 @@ impl Game {
             .and_then(|source| self.lookup_current_permanent(source).ok())
     }
 
+    /// What an "attached to" instruction names, while it is still there.
+    fn attach_host(&self, host: &AttachHost, frame: &EffectFrame) -> Option<AttachmentTarget> {
+        match host {
+            AttachHost::Player(selector) => Some(AttachmentTarget::of_player(
+                self.selected_player(selector, frame)?,
+            )),
+            AttachHost::Permanent(selector) => {
+                let host = *self.selected_permanents(selector, frame).first()?;
+                Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
+            }
+        }
+    }
+
     pub(super) fn can_attach_to(&self, attachment: PermanentId, host: PermanentId) -> bool {
         attachment != host
             && !self.is_phased_out(attachment)
@@ -6800,7 +6878,8 @@ impl Game {
             Target::Player(player)
                 if self.player_protected_from(player, source)
                     || (player != controller
-                        && self.player_has(player, &Modification::Hexproof)) =>
+                        && (self.player_has(player, &Modification::Hexproof)
+                            || self.player_hexproof_from(player, source))) =>
             {
                 false
             }

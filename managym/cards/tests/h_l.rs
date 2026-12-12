@@ -36,3 +36,5 @@ mod lea;
 mod leg;
 #[path = "cards/lrw.rs"]
 mod lrw;
+#[path = "cards/ltr.rs"]
+mod ltr;

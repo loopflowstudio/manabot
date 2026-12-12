@@ -63,6 +63,14 @@ impl Projection<'_> {
                     &mut self.nodes[node].programs,
                 );
             }
+            if zone == ZoneType::Hand {
+                runtime_facts::drawn_card_programs(
+                    &game.state.turn,
+                    object,
+                    self.reads,
+                    &mut self.nodes[node].programs,
+                );
+            }
             if let Some(source) = game.preparation_source(object) {
                 preparations.push((node, object, source));
             }

@@ -193,6 +193,8 @@ impl BoardArithmeticProfile {
             | FlashIf(_)
             | CastOnlyIf(_)
             | Foretell(_)
+            | Morph(_)
+            | Suspend { .. }
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
@@ -337,6 +339,7 @@ impl BoardArithmeticProfile {
             | SeesOpponentsHands
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
+            | DamageLifeFloor
             | Hexproof => {}
         }
     }

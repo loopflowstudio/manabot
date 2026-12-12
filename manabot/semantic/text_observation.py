@@ -168,6 +168,7 @@ _STAGES = frozenset(
         "order_library_top",
         "order_spell_copies",
         "choose_conniver",
+        "choose_damage_source",
     )
 )
 
@@ -353,7 +354,13 @@ def _yes(value: bool) -> str:
 
 
 # Native `spell_profile_code`: the printed spell an offer or announcement casts.
-_SPELL_PROFILES = {1: "Adventure", 2: "Omen", 3: "back face", 4: "cleaved text"}
+_SPELL_PROFILES = {
+    1: "Adventure",
+    2: "Omen",
+    3: "back face",
+    4: "cleaved text",
+    5: "face-down spell",
+}
 
 
 def _selectors(mode: int | None, ability: int | None) -> list[str]:
@@ -633,6 +640,9 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
         "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
+        "DamageLifeFloor": (
+            "damage that would reduce life total below 1 reduces it to 1 instead"
+        ),
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
         "ProtectionFromOpponents": "protection from opponents",

@@ -4088,8 +4088,14 @@ def test_live_warp_route_and_exile_gate_reach_text_and_academy() -> None:
     )
 
 
-@pytest.mark.parametrize("scanship", [True, False], ids=["scanship", "tannuk"])
-def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
+@pytest.mark.parametrize(
+    "scanship, sylvan",
+    [(True, False), (True, True), (False, False)],
+    ids=["scanship", "scanship-sylvan-library", "tannuk"],
+)
+def test_eoe_hand_offers_are_private_to_the_chooser(
+    scanship: bool, sylvan: bool
+) -> None:
     from managym.academy.trace import academy_actions
     from managym.experience_projection import definition_names
     from tests.fixtures.scene_nodes import hand_counts, offer_edges, printing
@@ -4100,6 +4106,8 @@ def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
     lands = 4 if scanship else 3
     env = managym.Env(seed=23, skip_trivial=False)
     deck = {"Gray Ogre": 40, played: 1, secret: 1, land: lands}
+    if sylvan:
+        deck["Sylvan Library"] = 1
     actor = reset_to_first_main(
         env,
         managym.GameSetup(
@@ -4120,6 +4128,8 @@ def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
         env.scenario_force_card_in_hand(actor, played)
     else:
         env.scenario_force_battlefield(actor, played, ready=True)
+    if sylvan:
+        env.scenario_force_battlefield(actor, "Sylvan Library", ready=True)
     env.scenario_refresh()
 
     if scanship:
@@ -4157,6 +4167,9 @@ def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
         if wording in action.description
     ]
     expected = (secret, "Gray Ogre") if scanship else (secret,)
+    if sylvan:
+        # A drawn Ogre is now unlike the held one, so each is offered (CR 121.1).
+        expected = (*expected, "Gray Ogre")
     assert len(private) == len(expected)
     names = definition_names(env)
     assert {
@@ -4183,9 +4196,11 @@ def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
     known_before = [env.known_decklist(seat).known_main for seat in (actor, other)]
     assert secret not in known_before[1]
     if scanship:
-        for discarded in expected:
+        for discarded in set(expected):
             branch = env.clone_env()
-            _choose(branch, discarded)
+            offered = capture_text_decision(branch)
+            pick = next(a for a in offered.actions if discarded in a.description)
+            submit_response(branch, offered, pick.reference)
             for seat, side in ((actor, "agent"), (other, "opponent")):
                 board = decision_surface_view(branch, seat)
                 assert discarded in {card["name"] for card in board[side]["graveyard"]}
@@ -5441,3 +5456,17 @@ def test_monocolored_hybrid_cost_reaches_text() -> None:
     """The capture names hybrid colors; a {2/color} card failed to render."""
     env = priority_root((), ("Reigning Victor",))
     assert "{2/R}{2/W}{2/B}" in capture_text_decision(env).text
+
+
+def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
+    env = priority_root(("Deflecting Palm",), ("Mountain", "Plains", "Plains"))
+    _choose(env, "Deflecting Palm")
+    asked = _advance_quietly(
+        env, lambda d: any(a.description.startswith("Select") for a in d.actions)
+    )
+    assert render_decision(asked.capture_json).text == asked.text
+    pick = next((a for a in asked.actions if "(Mountain)" in a.description), None)
+    assert pick, [a.description for a in asked.actions]
+    submit_response(env, asked, pick.reference)
+    shielded = _advance_quietly(env, lambda d: "Effect 1:" in d.text)
+    assert "The next time Mountain would deal damage to that player" in shielded.text

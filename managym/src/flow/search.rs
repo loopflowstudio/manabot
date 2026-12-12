@@ -144,7 +144,8 @@ impl Game {
     /// - face-down exile slots hidden from `perspective` (the opponent's
     ///   foretold cards, either player's unviewable Flameshape cards) are
     ///   drawn from their owner's unseen pool. Foretold slots draw uniformly
-    ///   from cards with foretell. Other face-down slots, hidden manifests,
+    ///   from cards with foretell, and face-down spells and permanents that
+    ///   were cast from cards with morph. Other face-down slots, hidden manifests,
     ///   the unknown hand and the library draw uniformly from the remainder.
     ///
     /// Public facts and own choices are preserved; opponent private choices refresh.
@@ -398,6 +399,11 @@ impl Game {
                     player, completion, ..
                 }) if private_choices && *player == opponent => match completion.as_ref() {
                     SpendCompletion::Announced(_) => return Err(casting_or_activating()),
+                    SpendCompletion::Suspend(_) => {
+                        return Err(AgentError(
+                            "cannot sample while the opponent is suspending".into(),
+                        ));
+                    }
                     SpendCompletion::Foretell(_) => {
                         return Err(AgentError(
                             "cannot sample while the opponent is foretelling".into(),

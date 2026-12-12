@@ -1,5 +1,28 @@
 [
   {
+    "key": "tsp.angels_grace",
+    "scryfall_id": "580cb5be-fa59-4eb9-8808-7d2943fb6413",
+    "name": "Angel's Grace",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "keywords": ["split_second"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "CantLoseAndOpponentsCantWin",
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "DamageLifeFloor",
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Split second\nYou can't lose the game this turn and your opponents can't win the game this turn. Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead."
+  },
+  {
     "key": "tsp.cancel",
     "scryfall_id": "b4e175f7-f649-451b-9ee5-ad1140b2e8a7",
     "name": "Cancel",
@@ -7,6 +30,29 @@
     "types": ["Instant"],
     "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
     "text_box": "Counter target spell."
+  },
+  {
+    "key": "tsp.empty_the_warrens",
+    "scryfall_id": "952bb27c-c58a-478a-b637-eb4f7e1e0ab4",
+    "name": "Empty the Warrens",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 2}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "Repeat",
+              "count": {"value": "SpellsCastBeforeTriggering"},
+              "then": "CopyTriggeringObject"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Create two 1/1 red Goblin creature tokens.\nStorm (When you cast this spell, copy it for each spell cast before it this turn.)"
   },
   {
     "key": "tsp.gemstone_caverns",
@@ -53,6 +99,29 @@
       }
     ],
     "text_box": "If this card is in your opening hand and you're not the starting player, you may begin the game with Gemstone Caverns on the battlefield with a luck counter on it. If you do, exile a card from your hand.\n{T}: Add {C}. If Gemstone Caverns has a luck counter on it, instead add one mana of any color."
+  },
+  {
+    "key": "tsp.living_end",
+    "scryfall_id": "3be0ff69-d9f3-4b81-b02f-1360e4064aff",
+    "name": "Living End",
+    "color_override": ["Black"],
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Graveyard"], "card_type": "Creature"}},
+        "to": "Exile"
+      },
+      {"effect": "Remember", "what": "Moved"},
+      {
+        "effect": "Sacrifice",
+        "who": "EachPlayer",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+    ],
+    "statics": [{"static": "Suspend", "time": 3, "cost": "{2}{B}{B}"}],
+    "text_box": "Suspend 3—{2}{B}{B}\nEach player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield."
   },
   {
     "key": "tsp.mystical_teachings",
@@ -134,6 +203,36 @@
       }
     ],
     "text_box": "Enchant player\nAt the beginning of enchanted player's first upkeep each turn, that player gets an additional upkeep step after this step."
+  },
+  {
+    "key": "tsp.smallpox",
+    "scryfall_id": "175d5a88-2597-4e85-aed6-7a65c0595fb4",
+    "name": "Smallpox",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "LoseLife", "player": "EachPlayer", "amount": 1},
+      {"effect": "Discard", "who": "EachPlayer"},
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Each player loses 1 life, discards a card, sacrifices a creature of their choice, then sacrifices a land of their choice."
   },
   {
     "key": "tsp.swarmyard",

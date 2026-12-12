@@ -1,5 +1,6 @@
 //! Read directed engine positions through the same Scene used by Env.
 use super::*;
+use crate::state::card::TextSwap;
 use crate::{
     agent::{action::Action, observation::Observation},
     cards::{
@@ -1885,7 +1886,7 @@ fn cleaved_spell_keeps_its_printed_mana_value_on_the_stack() {
             matches!(
                 action,
                 Action::CastSpell {
-                    profile: SpellProfile::Cleaved,
+                    profile: SpellProfile::Swapped(TextSwap::Cleave),
                     ..
                 }
             )
@@ -2399,6 +2400,7 @@ fn destruction_replacement_order_projects_in_scene_and_text() {
     let mut frame = EffectFrame::new(
         PlayerId(1),
         vec![Effect::Destroy {
+            cant_regenerate: false,
             what: ObjectSelector::This,
         }],
     );

@@ -206,7 +206,7 @@ impl Projection<'_> {
             EntryFace::Melded { result, .. } => {
                 terms.push((TokenKind::DefinitionRef as u16, result.0 as i32))
             }
-            EntryFace::Front | EntryFace::Manifested => {}
+            EntryFace::Front | EntryFace::FaceDown => {}
         }
         for counter in entry.counters.iter() {
             terms.extend(program(&counter)?);
@@ -403,7 +403,7 @@ impl Projection<'_> {
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
-            ProposedEvent::Destroy { target, cause } => (
+            ProposedEvent::Destroy { target, cause, .. } => (
                 EventWord::Destroy,
                 program(cause)?,
                 Some(self.card(*target)?),

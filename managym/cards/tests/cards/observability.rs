@@ -443,6 +443,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::PayLifeForMana(Color::Black)),
         (true, Modification::SpendAnyManaToCast(Box::default())),
         (true, Modification::CantLoseAndOpponentsCantWin),
+        (true, Modification::DamageLifeFloor),
         (true, Modification::CantActivatePowerUp),
         (true, Modification::CantCast(Box::default())),
         (
@@ -542,6 +543,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
         ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
         ObjectSelector::Selected => "ObjectSelector::Selected",
+        ObjectSelector::DrawnThisTurn => "ObjectSelector::DrawnThisTurn",
         ObjectSelector::Unselected => "ObjectSelector::Unselected",
         ObjectSelector::Paid(_) => "ObjectSelector::Paid",
         ObjectSelector::Matching { .. } => "ObjectSelector::Matching",
@@ -589,6 +591,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::CardsThisWay,
         ObjectSelector::DamagedThisWay,
         ObjectSelector::Selected,
+        ObjectSelector::DrawnThisTurn,
         ObjectSelector::Unselected,
         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
         ObjectSelector::Paid(How::Sacrificed),
@@ -692,6 +695,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         casts,
         history,
         graveyard_arrivals: _,
+        // Seen by its holder as the cards Sylvan Library offers.
+        drawn_this_turn: _,
         entered_this_turn: _,
         ability_uses_this_turn: _,
         attacks_this_turn: _,
@@ -983,7 +988,6 @@ macro_rules! effect_variants {
 }
 
 effect_variants! {
-    ChooseDamageSource,
     CreateTokenCopy,
     ExileMeldPair,
     MeldExiled,
@@ -1111,6 +1115,7 @@ effect_variants! {
     RecordSourceChoice,
     MayLookAtWhileExiled,
     Connive,
+    ChooseDamageSource,
 }
 
 /// One value of every `Effect` variant.
@@ -1273,6 +1278,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ExileUntil {
             player: PlayerSelector::You,
             until: Box::new(ExileStop::Card(CardPredicate::creature())),
+            max_mana_value: None,
             linked: false,
             effects: vec![],
         },
@@ -1352,6 +1358,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RepeatWhile {
             effects: draw(),
             condition: Box::new(Condition::Moved),
+            optional: false,
         },
         Effect::OnNthResolutionThisTurn {
             n: 2,
@@ -1714,6 +1721,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Chapter { .. } => "TriggerCondition::Chapter",
         TriggerCondition::Casts { .. } => "TriggerCondition::Casts",
         TriggerCondition::Draws { .. } => "TriggerCondition::Draws",
+        TriggerCondition::CopiesSpell { .. } => "TriggerCondition::CopiesSpell",
         TriggerCondition::ActivatesAbility { .. } => "TriggerCondition::ActivatesAbility",
         TriggerCondition::ActivatesLoyaltyAbility { .. } => {
             "TriggerCondition::ActivatesLoyaltyAbility"
@@ -2055,6 +2063,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
+        Condition::BeforeCombatDamage => "Condition::BeforeCombatDamage",
         Condition::DuringMainPhase => "Condition::DuringMainPhase",
         Condition::DuringEndStep => "Condition::DuringEndStep",
         Condition::FirstOfTurn(_) => "Condition::FirstOfTurn",
@@ -2069,7 +2078,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
-        Condition::CastThisTurn(_) => "Condition::CastThisTurn",
+        Condition::CastThisTurn { .. } => "Condition::CastThisTurn",
         Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
@@ -2120,6 +2129,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::HasMaxSpeed,
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
+        Condition::BeforeCombatDamage,
         Condition::DuringMainPhase,
         Condition::DuringEndStep,
         Condition::FirstOfTurn(TurnOccurrence::EndStep),
@@ -2141,10 +2151,13 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::WarpedThisTurn {
             who: Actor::AnyPlayer,
         },
-        Condition::CastThisTurn(CardPredicate {
-            card_types_any: vec![CardType::Instant, CardType::Sorcery],
-            ..Default::default()
-        }),
+        Condition::CastThisTurn {
+            who: Actor::You,
+            spell: CardPredicate {
+                card_types_any: vec![CardType::Instant, CardType::Sorcery],
+                ..Default::default()
+            },
+        },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
@@ -2361,6 +2374,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Sozin's Comet",
             "tla",
             "sozins_comet_foretells_face_down_and_casts_on_a_later_turn",
+        ),
+        StaticAbility::Suspend { .. } => witnessed(
+            "StaticAbility::Suspend",
+            Seen::Actions("suspending is offered from hand; then time counters on the exiled card"),
+            "Living End",
+            "tsp",
+            "suspend_exiles_the_card_face_up_without_using_the_stack",
+        ),
+        StaticAbility::Morph(_) => witnessed(
+            "StaticAbility::Morph",
+            Seen::Actions("a face-down cast is its own offer; then the turn-up action"),
+            "Grim Haruspex",
+            "ktk",
+            "morph_is_castable_face_down_without_the_printed_colors",
         ),
         StaticAbility::Vanishing(_) => witnessed(
             "StaticAbility::Vanishing",
@@ -2619,6 +2646,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "vow",
             "lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile",
         ),
+        AlternativeCost::Overload(_) => witnessed(
+            "AlternativeCost::Overload",
+            Seen::Actions("an overloaded cast is its own offer with the changed spell profile"),
+            "Cyclonic Rift",
+            "rtr",
+            "cyclonic_rift_overload_is_castable_with_no_legal_target",
+        ),
     }
 }
 
@@ -2670,6 +2704,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
+        StaticAbility::Suspend {
+            time: 3,
+            cost: ManaCost::parse("{2}"),
+        },
+        StaticAbility::Morph(ManaCost::parse("{B}")),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
@@ -2808,6 +2847,7 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
         AlternativeCost::pay_mana(ManaCost::parse("{B}"), Condition::Always),
         AlternativeCost::WebSlinging(ManaCost::parse("{W}")),
         AlternativeCost::Cleave(ManaCost::parse("{X}{R}{W}")),
+        AlternativeCost::Overload(ManaCost::parse("{6}{U}")),
     ]
 }
 
@@ -3058,6 +3098,10 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(format!("Per::{per:?}"));
     }
+    conditions.push(TriggerCondition::CopiesSpell {
+        who: Actor::You,
+        predicate: CardPredicate::default(),
+    });
     conditions.push(TriggerCondition::Casts {
         owner: Default::default(),
         who: Actor::You,
@@ -3894,10 +3938,19 @@ fn card_definition(name: &str) -> ObjectDefinition {
 
 /// The source of `fn name(` through the next top-level `fn` in `source`.
 fn function_body<'a>(source: &'a str, name: &str) -> Option<&'a str> {
-    let start = source.find(&format!("\nfn {name}("))? + 1;
-    let end = source[start..]
-        .find("\nfn ")
-        .map_or(source.len(), |offset| start + offset);
+    let signature = format!("fn {name}(");
+    if let Some(at) = source.find(&format!("\n{signature}")) {
+        let start = at + 1;
+        let end = source[start..]
+            .find("\nfn ")
+            .map_or(source.len(), |offset| start + offset);
+        return Some(&source[start..end]);
+    }
+    // A test inside a top-level module shares that module's card constants
+    // and setup helpers, so the module is its body.
+    let test = source.find(&format!("\n    {signature}"))?;
+    let start = source[..test].rfind("\nmod ")? + 1;
+    let end = start + source[start..].find("\n}\n")?;
     Some(&source[start..end])
 }
 
@@ -4072,9 +4125,11 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         printed
             .statics
             .retain(|ability| granted_cost(ability).is_none_or(|cost| differs(cost)));
-        // A cleaved spell keeps its cleave ability (CR 702.148a).
-        if let Some(InsetSpell::Cleave(cleaved)) = printed.inset.as_mut() {
-            Arc::make_mut(cleaved).alternative_costs.retain(differs);
+        // The changed text keeps its keyword ability (CR 702.96a, 702.148a).
+        if let Some(InsetSpell::Cleave(swapped) | InsetSpell::Overload(swapped)) =
+            printed.inset.as_mut()
+        {
+            Arc::make_mut(swapped).alternative_costs.retain(differs);
         }
         let without = tokens_of(&stripped);
         assert_ne!(tokens, without, "{}", row.card);
@@ -4231,8 +4286,12 @@ fn every_token_is_referenced_by_its_creator_and_observed_with_its_characteristic
             token.key
         );
 
-        let (mut game, _) = ogre_game();
-        game.create_token(token.key, PlayerId(0));
+        let (mut game, ogre) = ogre_game();
+        if token.types.is_enchantment() && token.subtypes.iter().any(|name| name == "Aura") {
+            game.create_token_attached(token.key, PlayerId(0), ogre);
+        } else {
+            game.create_token(token.key, PlayerId(0));
+        }
         let (observation, encoded) = observe(&game, 0);
         let slot = observation
             .agent_permanents
@@ -8339,6 +8398,20 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             "Magma Pummeler",
             &["DamageTransform::PreventAndRemoveCounters"][..],
         ),
+        ("Angel's Grace", &["Modification::DamageLifeFloor"][..]),
+        (
+            "Deflecting Palm",
+            &[
+                "Effect::ChooseDamageSource",
+                "DamageSource::Selected",
+                "DamageTransform::PreventNext",
+            ][..],
+        ),
+        (
+            "Library of Leng",
+            &["ReplacementEffect::DiscardedInstead"][..],
+        ),
+        ("Pongify", &["Effect::Destroy", "Effect::CreateToken"][..]),
     ] {
         let program = tokens_of(&card_definition(name));
         for variant in variants {

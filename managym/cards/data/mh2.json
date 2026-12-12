@@ -287,6 +287,36 @@
     "text_box": "This land enters tapped.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast artifact spells or activate abilities of artifacts.\nModular 1 (This land enters with a +1/+1 counter on it. When it's put into a graveyard from the battlefield, you may put its +1/+1 counters on target artifact creature.)"
   },
   {
+    "key": "mh2.prismatic_ending",
+    "scryfall_id": "825969b9-3c70-4fca-8cab-696e9ca7cdb2",
+    "name": "Prismatic Ending",
+    "mana_cost": "{X}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+              "op": "Le",
+              "right": "ColorsSpentToCast"
+            },
+            "then": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Converge — Exile target nonland permanent if its mana value is less than or equal to the number of colors of mana spent to cast this spell."
+  },
+  {
     "key": "mh2.tireless_provisioner",
     "scryfall_id": "5c5be54d-660e-42ab-b5ea-5e1cf3bad0bc",
     "name": "Tireless Provisioner",

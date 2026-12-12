@@ -1,5 +1,17 @@
 [
   {
+    "key": "mkm.deduce",
+    "scryfall_id": "5ad92dbd-828e-425f-8cab-819a04ea9020",
+    "name": "Deduce",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 1},
+      {"effect": "CreateToken", "token": "token.clue", "count": 1}
+    ],
+    "text_box": "Draw a card. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mkm.escape_tunnel",
     "scryfall_id": "93ddde4f-d35e-4128-8f43-d0eadbd715de",
     "name": "Escape Tunnel",
@@ -73,6 +85,62 @@
       }
     ],
     "text_box": "Destroy target artifact, enchantment, or creature with power 4 or greater."
+  },
+  {
+    "key": "mkm.pick_your_poison",
+    "scryfall_id": "f58cfb23-4d99-4133-bf4b-d7e7c7d17cea",
+    "name": "Pick Your Poison",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Artifact"}
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            }
+          ],
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Enchantment"}
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            }
+          ],
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "keyword": "flying", "card_type": "Creature"}
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Each opponent sacrifices an artifact of their choice.\n• Each opponent sacrifices an enchantment of their choice.\n• Each opponent sacrifices a creature with flying of their choice."
   },
   {
     "key": "mkm.proft_s_eidetic_memory",

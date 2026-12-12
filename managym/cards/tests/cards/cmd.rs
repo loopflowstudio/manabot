@@ -47,3 +47,43 @@ fn scavenging_ooze_cannot_grow_twice_from_the_same_card() {
     assert_eq!(counters(&s, ooze), 1);
     s.assert_life(0, 21);
 }
+
+#[test]
+fn flusterstorm_each_copy_asks_for_its_own_payment() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::{cast, choose, settle, spend_colorless};
+    use managym::agent::action::Action;
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Flusterstorm", "Lightning Bolt"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
+    spend_colorless(&mut s);
+    cast(&mut s, "Flusterstorm");
+    let spell = now(&s, bolt);
+    s.choose_target(Target::StackSpell(spell));
+    spend_colorless(&mut s);
+    // The storm trigger makes a copy, which keeps its target.
+    pass_to_choice(&mut s);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    pass_to_choice(&mut s);
+    pass_to_choice(&mut s);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Stack));
+    pass_to_choice(&mut s);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    settle(&mut s);
+    s.assert_life(1, 20);
+}
+
+/// Pass priority until a resolving spell asks for something.
+fn pass_to_choice(s: &mut crate::support::game::Scenario) {
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
+        && !s.game().state.stack_objects.is_empty()
+    {
+        s.pass_priority();
+    }
+}
