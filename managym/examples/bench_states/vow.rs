@@ -355,7 +355,10 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 kaya,
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
-                Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
+                Modification::replacement(ReplacementEffect::MultiplyTokens {
+                    controlled_by: managym::state::ability::Actor::You,
+                    multiplier: 2,
+                }),
                 EffectDuration::EndOfTurn,
             );
             let state = &mut *game.state;

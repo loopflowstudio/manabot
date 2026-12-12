@@ -3198,6 +3198,7 @@ fn run(
         }
         if (layer == "step:damage" && checkpoint != "damage")
             || (layer == "step:resolve"
+                && !(recipe.state == "mar-massacre" && checkpoint.starts_with("resolution-wave-"))
                 && !(recipe.state.starts_with("dft-") && checkpoint.starts_with("resolution-"))
                 && !matches!(
                     checkpoint,
@@ -3207,6 +3208,7 @@ fn run(
                         | "horror-resolution"
                         | "resolve-look-five"
                         | "resolve-scry-one"
+                        | "resolution-trigger"
                         | "resolution-entry"
                         | "resolution-wipe"
                 ))

@@ -36,4 +36,5 @@ cohorts! {
     trk_final => "trk_final.rs",
     ecl_guests => "ecl_guests.rs",
     sos_bonus => "sos_bonus.rs",
+    mar => "mar.rs",
 }
