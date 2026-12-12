@@ -561,7 +561,7 @@ fn prismatic_ending_exiles_a_permanent_up_to_the_colors_spent() {
 mod ragavan {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, Scenario},
-        inspect::{hand, zone_of},
+        inspect::zone_of,
         play::{attack_with, cast_card, choose, resolve_everything, spend_colorless},
     };
     use managym::{
@@ -617,21 +617,21 @@ mod ragavan {
         s.advance_to_active_step(0, StepKind::End);
         resolve_everything(&mut s);
         assert!(s.battlefield_permanents_named(0, RAGAVAN).is_empty());
-        assert!(hand(&s, 0).contains(&card) || hand(&s, 0).iter().any(|&id| id != card && zone_of(&s, id) == Some(ZoneType::Hand)));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
     }
 
     /// Ruling 2021-06-18: a creature that left the battlefield before the end
     /// step doesn't return.
     #[test]
     fn dashed_ragavan_that_died_stays_in_the_graveyard() {
-        let mut s = five_color_setup(&[RAGAVAN]);
-        cast(&mut s, true);
+        let mut s = five_color_setup(&[RAGAVAN, "Lightning Bolt"]);
+        let card = cast(&mut s, true);
         let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
         crate::support::play::bolt(&mut s, ragavan);
         resolve_everything(&mut s);
         s.advance_to_active_step(0, StepKind::End);
         resolve_everything(&mut s);
-        assert_eq!(s.graveyard_names(0), vec![RAGAVAN.to_string()]);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 
     /// Casting for {R} neither grants haste nor returns it.
