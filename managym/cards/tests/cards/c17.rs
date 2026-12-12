@@ -941,3 +941,47 @@ fn a_players_color_protection_stops_only_matching_sources() {
     assert!(targets.contains(&Target::Player(PlayerId(0))));
     assert!(!targets.contains(&Target::Player(PlayerId(1))));
 }
+
+/// Inalla's trigger copies another nontoken Wizard for {1}; the copy has haste
+/// and is exiled at the next end step. The copy entering does not trigger again.
+#[test]
+fn inalla_copies_an_entering_wizard_for_one_mana_and_exiles_the_copy() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delvers = |s: &Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == "Delver of Secrets")
+            .count()
+    };
+    cast(&mut s, "Delver of Secrets");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(delvers(&s), 1);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(delvers(&s), 2);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(delvers(&s), 1, "the copy is exiled at the next end step");
+}
+
+/// Tapping five Wizards pays for the drain even when they are summoning sick.
+#[test]
+fn inalla_tap_five_wizards_makes_the_target_player_lose_seven() {
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets"]);
+    let inalla = s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Delver of Secrets");
+    }
+    let foe = s.life(1);
+    crate::support::play::activate_first(&mut s, inalla);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), foe - 7);
+}
