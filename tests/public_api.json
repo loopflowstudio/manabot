@@ -3397,6 +3397,9 @@
           "kicked": {
             "kind": "attribute"
           },
+          "landwalk": {
+            "kind": "attribute"
+          },
           "loyalty_activated_this_turn": {
             "kind": "attribute"
           },

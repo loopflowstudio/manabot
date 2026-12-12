@@ -196,6 +196,7 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     p.tapped ? 'Tapped' : 'Untapped',
     ...(p.hexproof_from ?? []).map(quality => `hexproof from ${sourceQuality(quality)}`),
     ...(p.protection_from ?? []).map(quality => `protection from ${sourceQuality(quality)}`),
+    ...(p.landwalk ?? []),
     p.blocked && 'blocked',
     p.entry_controller_id !== undefined && p.entry_controller_id !== p.controller_id
       && `entered under ${enteredUnder ?? `player #${p.entry_controller_id}'s`} control`,

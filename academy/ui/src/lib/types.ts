@@ -225,6 +225,7 @@ export interface PermanentState {
   /** It has lost all abilities. */
   abilities_lost?: boolean;
   protection_from?: string[];
+  landwalk?: string[];
   hexproof_from?: string[];
   /** Face down (CR 708.2). */
   face_down?: boolean;

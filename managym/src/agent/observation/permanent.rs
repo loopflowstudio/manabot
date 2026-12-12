@@ -193,6 +193,8 @@ pub struct PermanentData<D: Detail> {
     pub remaining_activations: Vec<ActivatedAbilityDefinition>,
     pub hexproof_from: Vec<String>,
     pub protection_from: Vec<String>,
+    /// Landwalk qualities (CR 702.14), each as "<quality>walk" (e.g. "Islandwalk").
+    pub landwalk: Vec<String>,
     /// Face down (CR 708.2): a manifest, even one an effect names. A face-up
     /// copy of a manifest is nameless but not face down.
     pub face_down: bool,

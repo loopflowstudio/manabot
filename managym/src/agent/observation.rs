@@ -2254,6 +2254,17 @@ impl Observation {
                     _ => None,
                 })
                 .collect(),
+            landwalk: characteristics
+                .static_abilities
+                .iter()
+                .filter_map(|ability| match ability {
+                    crate::state::card::StaticAbility::Landwalk(predicate) => Some(format!(
+                        "{}walk",
+                        crate::agent::ability_description::predicate_description(predicate, "land")
+                    )),
+                    _ => None,
+                })
+                .collect(),
             abilities_lost: characteristics.abilities_lost,
             remaining_activated_abilities: remaining_activations
                 .iter()

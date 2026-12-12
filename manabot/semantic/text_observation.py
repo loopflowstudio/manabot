@@ -1491,6 +1491,7 @@ class _Renderer:
                     f"{quality} sources" if quality in _SOURCE_CARD_TYPES else quality
                 )
                 parts.append(f"{ability} from {label}")
+        parts.extend(permanent.landwalk)
         if permanent.abilities_lost:
             if remaining := permanent.remaining_activated_abilities:
                 noun = "ability" if len(remaining) == 1 else "abilities"

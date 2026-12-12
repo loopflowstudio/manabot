@@ -141,6 +141,7 @@ coverage!(PERMANENT, PermanentData {
     remaining_activations => Derived("remaining_activated_abilities programs"),
     hexproof_from => Program,
     protection_from => Program,
+    landwalk => Program,
     face_down => Column("face_down"),
     used_abilities => Term(TextTerm::UsedAbility),
     combat_damage_to_players => Edge(EdgeKind::Answers),

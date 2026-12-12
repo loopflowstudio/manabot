@@ -4858,6 +4858,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         blocking => [Join(Permanent, permanent::BLOCKING)],
         hexproof_from => [FactOccurrence(FactKind::EffectProgram)],
         protection_from => [FactOccurrence(FactKind::EffectProgram)],
+        landwalk => [FactOccurrence(FactKind::EffectProgram)],
         abilities_lost => [column(Permanent, permanent::ABILITIES_LOST)],
         remaining_activated_abilities => [Encoded::Excluded("v11 policy inputs are frozen")],
         remaining_activations => [Encoded::Excluded("typed source of remaining_activated_abilities for the built-in heuristic")],

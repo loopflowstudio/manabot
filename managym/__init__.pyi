@@ -1455,6 +1455,7 @@ class Permanent:
     is_granted_land: bool
     blocking: int | None
     hexproof_from: list[str]
+    landwalk: list[str]
     protection_from: list[str]
     abilities_lost: bool
     remaining_activated_abilities: list[str]

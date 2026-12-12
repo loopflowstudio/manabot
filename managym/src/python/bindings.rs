@@ -2223,6 +2223,10 @@ impl PyPermanent {
         self.data.protection_from.clone()
     }
     #[getter]
+    fn landwalk(&self) -> Vec<String> {
+        self.data.landwalk.clone()
+    }
+    #[getter]
     fn remaining_activated_abilities(&self) -> Vec<String> {
         self.data.remaining_activated_abilities.clone()
     }

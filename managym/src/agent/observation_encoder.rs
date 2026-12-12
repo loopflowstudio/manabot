@@ -1567,6 +1567,7 @@ fn facts(
         for (ability, qualities) in [
             ("StaticAbility::HexproofFrom", &permanent.hexproof_from),
             ("StaticAbility::Protection", &permanent.protection_from),
+            ("StaticAbility::Landwalk", &permanent.landwalk),
         ] {
             for (ordinal, quality) in qualities.iter().enumerate() {
                 let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);

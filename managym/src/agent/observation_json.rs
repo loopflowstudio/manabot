@@ -1132,6 +1132,8 @@ pub(super) struct WirePermanentData {
     pub hexproof_from: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protection_from: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landwalk: Vec<String>,
     /// Face down (CR 708.2); omitted when face up.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
@@ -1337,6 +1339,7 @@ impl From<WirePermanentData> for PermanentData {
             remaining_activations: Vec::new(),
             hexproof_from: w.hexproof_from,
             protection_from: w.protection_from,
+            landwalk: w.landwalk,
             face_down: w.face_down,
             combat_damage_to_players: w.combat_damage_to_players,
             damaged_permanents: w.damaged_permanents,
@@ -1439,6 +1442,7 @@ impl Serialize for PermanentData {
             remaining_activated_abilities: self.remaining_activated_abilities.clone(),
             hexproof_from: self.hexproof_from.clone(),
             protection_from: self.protection_from.clone(),
+            landwalk: self.landwalk.clone(),
             face_down: self.face_down,
             combat_damage_to_players: self.combat_damage_to_players.clone(),
             damaged_permanents: self.damaged_permanents.clone(),
