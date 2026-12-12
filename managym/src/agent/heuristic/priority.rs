@@ -3,7 +3,7 @@
 use super::{
     impact::{development, predicate, uncertain_target, EffectContext},
     knowledge::{profile, Effects, Removal},
-    mana::{Mana, Price},
+    mana::{permanent_mana_colors, Mana, Price},
     value, Board,
 };
 use crate::{
@@ -125,7 +125,7 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
                 .filter(|p| {
                     !p.tapped
                         && (value::is_creature(p) || p.card_types.is_artifact)
-                        && !profile(p.registry_key, 0).is_some_and(|p| p.mana_colors != 0)
+                        && permanent_mana_colors(p) == 0
                 })
                 .count() as i32
         } else {

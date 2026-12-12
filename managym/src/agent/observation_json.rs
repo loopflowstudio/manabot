@@ -1317,6 +1317,7 @@ impl From<WirePermanentData> for PermanentData {
             attacked_permanent: w.attacked_permanent,
             abilities_lost: w.abilities_lost,
             remaining_activated_abilities: w.remaining_activated_abilities,
+            remaining_activations: Vec::new(),
             hexproof_from: w.hexproof_from,
             protection_from: w.protection_from,
             face_down: w.face_down,

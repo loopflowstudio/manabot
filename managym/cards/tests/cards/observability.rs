@@ -4421,13 +4421,13 @@ fn column(buffer: Buffer, index: usize) -> Encoded {
     Encoded::Columns(buffer, index, 1)
 }
 
-/// `(field, encodings)` for every field of `$ty`. The pattern is exhaustive,
-/// so a new field fails to compile until it is listed here.
+/// `(field, encodings)` for `$ty`. The pattern is exhaustive unless the type
+/// has crate-private fields, in which case `(..)` checks the listed fields.
 macro_rules! encoding {
-    ($ty:ident { $($field:ident => [$($encoded:expr),+ $(,)?]),* $(,)? }) => {{
+    ($ty:ident $(($rest:tt))? { $($field:ident => [$($encoded:expr),+ $(,)?]),* $(,)? }) => {{
         #[allow(dead_code)]
         fn exhaustive(value: &$ty) {
-            let $ty { $($field: _),* } = value;
+            let $ty { $($field: _,)* $($rest)? } = value;
         }
         vec![$((concat!(stringify!($ty), ".", stringify!($field)), vec![$($encoded),+])),*]
     }};
@@ -4709,7 +4709,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         name => [Definition],
         text_box => [Definition],
     }));
-    fields.extend(encoding!(PermanentData {
+    fields.extend(encoding!(PermanentData(..) {
         chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName), Fact(FactKind::ChosenOpponent), Fact(FactKind::ChosenParity)],
         front_mana_value => [column(Permanent, permanent::MANA_VALUE)],
         back_face_up => [column(Permanent, permanent::DOUBLE_FACED_ORIENTATION)],

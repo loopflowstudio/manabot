@@ -1,6 +1,10 @@
 //! Rank cards and payment objects at the choice that actually names them.
 
-use super::{knowledge::profile, value, Board};
+use super::{
+    knowledge::profile,
+    mana::{can_tap_for_mana, fixed_mana_output, permanent_activations, permanent_mana_colors},
+    value, Board,
+};
 use crate::state::card::Keyword;
 use crate::{
     agent::{
@@ -122,13 +126,14 @@ fn next_draw(board: &Board<'_>, c: ObjectData<'_>, kept_lands: i32) -> f32 {
             let supplied = board
                 .permanents(true)
                 .iter()
-                .filter_map(|p| profile(p.registry_key, 0))
+                .map(permanent_mana_colors)
                 .chain(
                     hand.clone()
                         .filter(|c| c.card_types.is_land)
-                        .filter_map(|c| profile(c.registry_key, 0)),
+                        .filter_map(|c| profile(c.registry_key, 0))
+                        .map(|p| p.mana_colors),
                 )
-                .fold(0u8, |bits, p| bits | p.mana_colors);
+                .fold(0u8, |bits, colors| bits | colors);
             land.mana_colors & demand & !supplied != 0
         });
         return if land_drops < 4 || land_drops < 7 && gain_color {
@@ -272,7 +277,7 @@ pub(super) fn tap_for_cost(board: &Board<'_>) -> Option<usize> {
                 0.2 * value::permanent(p)
             };
             let cost = if a.is_mana_ability {
-                let mana = profile(p.registry_key, 0).map_or(0, |p| p.mana_colors);
+                let mana = permanent_mana_colors(p);
                 let scarce = Color::COLORS
                     .iter()
                     .filter(|color| mana & color.bit() != 0)
@@ -355,20 +360,7 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
     let mut reluctance = Vec::with_capacity(perms.len());
     for p in perms {
         reluctance.push(source_reluctance(p));
-        let fixed = (!p.tapped
-            && !p.abilities_lost
-            && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.has(Keyword::Haste)))
-        .then(|| {
-            let prof = profile(p.registry_key, 0)?;
-            if prof.printed.mana_abilities.len() == 1 {
-                let mana = &prof.printed.mana_abilities[0].mana;
-                mana.classes().is_empty().then(|| mana.clone())
-            } else {
-                None
-            }
-        })
-        .flatten();
-        outputs.push(fixed);
+        outputs.push(fixed_mana_output(p));
     }
 
     let paying_object = payment.paying_object;
@@ -385,25 +377,18 @@ fn source_reluctance(p: &PermanentData) -> Reluctance {
         Reluctance::Creature
     } else if !p.card_types.is_land {
         Reluctance::Permanent
-    } else if let Some(prof) = profile(p.registry_key, 0) {
-        if !p.abilities_lost
-            && prof
-                .printed
-                .activated_abilities
-                .iter()
-                .any(|ability| ability.zone == ActivationZone::Battlefield)
-        {
-            Reluctance::UtilityLand
-        } else if prof
-            .printed
+    } else if permanent_activations(p)
+        .iter()
+        .any(|ability| ability.zone == ActivationZone::Battlefield)
+    {
+        Reluctance::UtilityLand
+    } else if profile(p.registry_key, 0).is_some_and(|prof| {
+        prof.printed
             .supertypes
             .iter()
             .any(|s| s.eq_ignore_ascii_case("basic"))
-        {
-            Reluctance::BasicLand
-        } else {
-            Reluctance::Land
-        }
+    }) {
+        Reluctance::BasicLand
     } else {
         Reluctance::Land
     }
@@ -448,13 +433,10 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
     }
 
     for (src_idx, p) in board.agent_permanents.iter().enumerate() {
-        if p.tapped || p.abilities_lost {
+        if p.tapped {
             continue;
         }
-        let Some(prof) = profile(p.registry_key, 0) else {
-            continue;
-        };
-        for ability in &prof.printed.activated_abilities {
+        for ability in permanent_activations(p) {
             if probe.followups.len() >= FOLLOWUPS {
                 break;
             }
@@ -464,11 +446,7 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
             {
                 continue;
             }
-            if ability.taps_source()
-                && value::is_creature(p)
-                && p.is_summoning_sick
-                && !p.keywords.has(Keyword::Haste)
-            {
+            if ability.taps_source() && !can_tap_for_mana(p) {
                 continue;
             }
             let idx = probe.followups.len();
