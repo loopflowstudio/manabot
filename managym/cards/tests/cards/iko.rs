@@ -1115,7 +1115,10 @@ fn winota_triggers_separately_for_each_attacking_non_human() {
     winota_offer(&mut s);
     select_card(&mut s, next[0]);
     for name in ["Tymna the Weaver", "Adeline, Resplendent Cathar"] {
-        assert!(tapped(&s, permanent_named(&s, name)), "{name} entered attacking");
+        assert!(
+            tapped(&s, permanent_named(&s, name)),
+            "{name} entered attacking"
+        );
     }
 }
 

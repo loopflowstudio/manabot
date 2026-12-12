@@ -92,7 +92,10 @@ fn najeela_warrior_token_chooses_its_own_defender() {
     settle(&mut s);
     let token = s.battlefield_permanents_named(0, "Warrior Token")[0];
     let combat = s.game().state.combat.as_ref().unwrap();
-    assert!(matches!(combat.defender(najeela), Some(AttackTarget::Player(_))));
+    assert!(matches!(
+        combat.defender(najeela),
+        Some(AttackTarget::Player(_))
+    ));
     assert_eq!(
         combat.defender(token),
         Some(AttackTarget::Permanent(walker_object))

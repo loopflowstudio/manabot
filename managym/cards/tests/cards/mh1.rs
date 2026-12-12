@@ -876,7 +876,11 @@ fn ranger_captain_sacrifice_lets_opponents_respond_before_the_lock_applies() {
         game::{five_color_setup, force_new_card_in_hand, put_onto_battlefield},
         play::{activate_first, castable, settle},
     };
-    let mut s = five_color_setup(&["Ranger-Captain of Eos", "Lightning Bolt", "Delver of Secrets"]);
+    let mut s = five_color_setup(&[
+        "Ranger-Captain of Eos",
+        "Lightning Bolt",
+        "Delver of Secrets",
+    ]);
     s.game_mut().skip_trivial = false;
     let captain = put_onto_battlefield(&mut s, 0, "Ranger-Captain of Eos");
     settle(&mut s);
@@ -891,5 +895,8 @@ fn ranger_captain_sacrifice_lets_opponents_respond_before_the_lock_applies() {
     s.pass_priority();
     settle(&mut s);
     s.set_player_mana_pool(1, "R");
-    assert!(!castable(&mut s, bolt), "after resolution noncreature spells are locked out");
+    assert!(
+        !castable(&mut s, bolt),
+        "after resolution noncreature spells are locked out"
+    );
 }

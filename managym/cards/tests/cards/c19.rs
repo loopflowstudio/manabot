@@ -389,3 +389,35 @@ fn bone_miser_rewards_discarded_creature_land_and_other_cards() {
         );
     }
 }
+
+/// 2025-02-07: Bone Miser's abilities are triggered abilities, so a land
+/// discarded as a cost puts the {B}{B} trigger on the stack above the spell
+/// (not a mana ability); it resolves first, and Bone Miser has no activated
+/// abilities to offer.
+#[test]
+fn bone_miser_discard_cost_triggers_above_the_spell_and_is_not_a_mana_ability() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::state::stack_object::StackObject;
+    let mut s = five_color_unfunded_setup(&["Bone Miser", "Thrill of Possibility", "Mountain"]);
+    force_lands(&mut s, 0, "Mountain", 2);
+    s.force_permanent_on_battlefield(0, "Bone Miser");
+    clear_hand(&mut s, 0);
+    let spell = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Mountain");
+    cast_card(&mut s, spell);
+    select_card(&mut s, fodder);
+    let stack = &s.game().state.stack_objects;
+    assert!(
+        matches!(
+            stack.as_slice(),
+            [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+        ),
+        "the trigger waits above the spell: {stack:?}"
+    );
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
