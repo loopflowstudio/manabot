@@ -1339,8 +1339,8 @@ impl Game {
 
     /// Colors every non-battlefield card and spell has in addition to its
     /// own (Painter's Servant, CR 613.1e).
-    pub(super) fn global_added_colors(&self) -> u8 {
-        self.layer_board().global_added_colors
+    pub(crate) fn global_added_colors(&self) -> u8 {
+        self.with_layer_board(|board| board.global_added_colors)
     }
 
     /// A card or spell's colors when Painter's Servant adds one it lacks;
@@ -1348,12 +1348,15 @@ impl Game {
     pub(crate) fn globally_added_colors_of(
         &self,
         id: ObjectId,
+        added: u8,
     ) -> Option<Vec<crate::state::mana::Color>> {
+        if added == 0 {
+            return None;
+        }
         let object = &self.state[id];
         if !object.is_card() && object.kind() != crate::state::game_object::ObjectKind::Copy {
             return None;
         }
-        let added = self.global_added_colors();
         let printed = object.color_bits();
         (added & !printed != 0).then(|| {
             crate::state::mana::Color::COLORS

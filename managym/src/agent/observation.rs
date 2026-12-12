@@ -1489,14 +1489,15 @@ impl Observation {
             decision_memory: Default::default(),
             policy_history: Default::default(),
         };
+        let added_colors = game.global_added_colors();
         for (owner, object) in game.emblems() {
-            observation.push_public_card(game, object, ZoneType::Command, owner);
+            observation.push_public_card(game, object, ZoneType::Command, owner, added_colors);
         }
         for owner in [first, second] {
             for zone in [ZoneType::Graveyard, ZoneType::Exile] {
                 for &object in game.state.zones.zone_objects(zone, owner).iter() {
                     if Self::public_card_zone(game, object) == Some(zone) {
-                        observation.push_public_card(game, object, zone, owner);
+                        observation.push_public_card(game, object, zone, owner, added_colors);
                     }
                 }
             }
@@ -1929,6 +1930,7 @@ impl Observation {
             + game.state.zones.size(ZoneType::Exile, other)
             + visible.opponent_hand().len();
         let mut cards = [Vec::with_capacity(agent_cap), Vec::with_capacity(opp_cap)];
+        let added_colors = game.global_added_colors();
         visit_visible_cards(game, visible, |id, zone| {
             let seat = usize::from(game.state[id].owner != agent_player);
             let player = if seat == 0 {
@@ -1936,7 +1938,7 @@ impl Observation {
             } else {
                 &mut self.opponent
             };
-            let card = VisibleCard::new(game, id, zone);
+            let card = VisibleCard::new(game, id, zone, added_colors);
             player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
             cards[seat].push(project(game, id, zone, card));
         });
@@ -2004,13 +2006,20 @@ impl Observation {
     }
 
     /// List a card on `side`, its owner's.
-    fn push_public_card(&mut self, game: &Game, id: ObjectId, zone: ZoneType, side: PlayerId) {
+    fn push_public_card(
+        &mut self,
+        game: &Game,
+        id: ObjectId,
+        zone: ZoneType,
+        side: PlayerId,
+        added_colors: u8,
+    ) {
         let (player, cards) = if side.0 == self.agent.player_index as usize {
             (&mut self.agent, &mut self.agent_cards)
         } else {
             (&mut self.opponent, &mut self.opponent_cards)
         };
-        let card = VisibleCard::new(game, id, zone);
+        let card = VisibleCard::new(game, id, zone, added_colors);
         player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
         cards.push(Self::card_data(game, id, zone, card));
     }
@@ -2323,8 +2332,8 @@ impl Observation {
         }
     }
 
-    fn color_names(game: &Game, id: ObjectId) -> Option<Vec<String>> {
-        game.globally_added_colors_of(id)
+    fn color_names(game: &Game, id: ObjectId, added_colors: u8) -> Option<Vec<String>> {
+        game.globally_added_colors_of(id, added_colors)
             .map(|colors| colors.iter().map(|c| format!("{c:?}")).collect())
     }
 
@@ -2552,7 +2561,9 @@ impl Observation {
                 _ => None,
             },
             colors: match stack_object {
-                StackObject::Spell(spell) => Self::color_names(game, spell.object),
+                StackObject::Spell(spell) => {
+                    Self::color_names(game, spell.object, game.global_added_colors())
+                }
                 _ => None,
             },
             spell: match stack_object {
@@ -3804,10 +3815,10 @@ pub(super) struct VisibleCard {
 }
 
 impl VisibleCard {
-    fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
+    fn new(game: &Game, object_id: ObjectId, zone: ZoneType, added_colors: u8) -> Self {
         let object = &game.state[object_id];
         Self {
-            colors: Observation::color_names(game, object_id),
+            colors: Observation::color_names(game, object_id, added_colors),
             chosen_creature_type: match object.emblem_choice() {
                 Some(crate::state::permanent::ValueChoice::CreatureType(name)) => {
                     Some(name.clone())

@@ -112,6 +112,113 @@ fn gain_control_until_end_of_turn(game: &mut Game, controller: PlayerId, object:
 }
 
 #[test]
+fn painters_servant_projects_current_colors_only_for_disclosed_cards() {
+    use crate::agent::{
+        observation_encoder::ObservationEncoderConfig, observation_layout::configured_arrays,
+        observation_rows::PackedRows,
+    };
+
+    let [a, b] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Gray Ogre", "Painter's Servant"]);
+    let hands = [
+        hand_card(&mut game, a, "Gray Ogre"),
+        hand_card(&mut game, b, "Island"),
+    ];
+    let public_ogre = hand_card(&mut game, b, "Gray Ogre");
+    let public_ogre = game.move_object(public_ogre, ZoneType::Graveyard);
+    let config = ObservationEncoderConfig::default();
+    let arrays = configured_arrays(&config.layout).unwrap();
+
+    let check = |game: &mut Game, colors: [&[Color]; 2]| {
+        let names = |colors: &[Color]| {
+            (!colors.is_empty()).then(|| colors.iter().map(|color| format!("{color:?}")).collect())
+        };
+        let public = Observation::public(game);
+        let ogre = public
+            .opponent_cards
+            .iter()
+            .find(|c| c.id == game.state[public_ogre].id.0 as i32)
+            .unwrap();
+        assert_eq!(ogre.colors, names(colors[a.0]));
+        for viewer in [a, b] {
+            game.refresh_priority_actions(viewer);
+            let hand = hands[viewer.0];
+            let expected = colors[viewer.0];
+            let obs = Observation::for_player(game, viewer);
+            let own: Vec<_> = obs
+                .agent_cards
+                .iter()
+                .filter(|c| c.zone == ZoneType::Hand)
+                .collect();
+            assert_eq!(own.len(), 1);
+            assert_eq!(own[0].id, game.state[hand].id.0 as i32);
+            assert_eq!(own[0].colors, names(expected));
+            assert!(obs.opponent_cards.iter().all(|c| c.zone != ZoneType::Hand));
+
+            let mut scalar = PackedRows::new(&arrays);
+            scalar.append(&obs, &config).unwrap();
+            let mut packed = PackedRows::new(&arrays);
+            packed.append_game(game, viewer, &config).unwrap();
+            for (name, table) in scalar.tables() {
+                assert_eq!(
+                    packed.table(name).offsets,
+                    table.offsets,
+                    "{viewer:?} {name}"
+                );
+                assert_eq!(packed.table(name).values, table.values, "{viewer:?} {name}");
+            }
+
+            let scene = admitted_scene(game, true);
+            for (owned, definition, colors) in [
+                (1, Some(game.state[hand].definition_id.0), expected),
+                (0, None, &[][..]),
+            ] {
+                let mut nodes = scene.nodes.iter().filter(|n| {
+                    matches!(&n.data, NodeData::Object(row) if row.zone == ZoneType::Hand as i32 + 1 && row.viewer_owns == owned)
+                });
+                let node = nodes.next().unwrap();
+                assert!(nodes.next().is_none());
+                assert_eq!(node.definition, definition);
+                let mut facts = node
+                    .programs
+                    .iter()
+                    .filter(|p| p.first() == Some(&TextTerm::EffectiveColors.word()));
+                let wanted = (!colors.is_empty())
+                    .then(|| fact(TextTerm::EffectiveColors, program(&colors).unwrap()));
+                assert_eq!(facts.next(), wanted.as_ref());
+                assert!(facts.next().is_none());
+            }
+        }
+    };
+
+    check(&mut game, [&[], &[]]);
+    let red = game
+        .scenario_force_battlefield(a, "Painter's Servant", true)
+        .unwrap();
+    game.state.permanents[red].as_mut().unwrap().chosen =
+        Some(ValueChoice::Color(Color::Red).into());
+    check(&mut game, [&[], &[Color::Red]]);
+    let blue = game
+        .scenario_force_battlefield(b, "Painter's Servant", true)
+        .unwrap();
+    game.state.permanents[blue].as_mut().unwrap().chosen =
+        Some(ValueChoice::Color(Color::Blue).into());
+    let painted = &[Color::Blue, Color::Red];
+    check(&mut game, [painted, painted]);
+    let object = game.permanent_object(blue).unwrap();
+    game.apply_continuous(
+        None,
+        b,
+        [Affected::Object(object)],
+        Modification::LoseAllAbilities,
+        EffectDuration::EndOfTurn,
+    );
+    check(&mut game, [painted, painted]);
+    game.move_object(object, ZoneType::Graveyard);
+    check(&mut game, [&[], &[Color::Red]]);
+}
+
+#[test]
 fn scene_and_text_show_reserved_returns_until_payment_completes() {
     use crate::{
         agent::continuation::kind,
