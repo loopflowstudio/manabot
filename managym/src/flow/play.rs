@@ -3760,7 +3760,7 @@ impl Game {
                 _ => None,
             })
             .collect();
-        let printed_storm = cast.spell(&self.state[object]).keywords.has(Keyword::Storm);
+        let printed_storm = self.spell_keywords(object, player).has(Keyword::Storm);
         let storm = u8::from(printed_storm) + granted_storm.len() as u8;
         if storm > 0 {
             self.announced_spell_mut(object)?.storm = storm;
