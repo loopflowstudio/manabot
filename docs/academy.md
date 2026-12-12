@@ -694,8 +694,6 @@ sick, active restrictions, statuses, and designations (`Can't be blocked`,
 `Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
 narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
 `Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
-non-printed effective colours such as `Blue`, `Blue/Red` — shortened to WUBRG
-letter codes like `U/R` on narrow cards — or `Colorless`,
 `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield abilities it has now (evergreen keywords, `Prowess`,
@@ -724,22 +722,18 @@ the Moon** (if both apply, only `{T}: Add {C}` remains), whereas a stripped
 permanent with no surviving abilities shows `No abilities` and a basic
 **Forest** carries no extra chip;
 and **Ty Lee, Chi Blocker** shows `Prowess` on the board while leaving `Flash`
-to the inspection. When an effect changes a permanent's effective colours away
-from its printed or face-down baseline, its name bar keeps the printed frame
-while a plain status chip names the effective colours in text (never mana pips,
-which denote mana abilities). For example, with **Painter's Servant** choosing
-blue, a **Mountain** shows `Blue`, a **Raging Goblin** shows `Blue/Red` (`U/R`
-on a narrow card), and **Painter's Servant** shows `Blue` (with `chosen color
-Blue` in inspection); a coloured permanent made colourless shows `Colorless`,
-while unchanged permanents and face-down permanents with no colour change carry
-no colour chip. Permanents with different definitions, effective abilities,
+to the inspection. When **Painter's Servant** chooses blue, a **Mountain** shows
+`Blue` and a **Raging Goblin** shows `Blue/Red` (`U/R` on a narrow card).
+A permanent made colourless shows `Colorless`. The chip appears only when the
+effective colours differ from the copiable colours (colourless when face down).
+Permanents with different definitions, effective abilities,
 effective colours, or status never share a pile, so a vanilla 1/1 Soldier token stays separate
 from a Firebending 1 Soldier token, and a white prowess Monk Token stays
 separate from a red one. Attacking and blocking do not take chip space: an
 attacker steps toward the player it attacks and tilts a few degrees (one that
 tapped lies just past the quarter, a vigilant one stays upright), and a blocker
 is joined to its attacker by a line. Chips are placed whole and never clipped
-mid-word. A narrow card can show `Firebend 2`, `Ward`, `Add {R}` or `U/R`. Hover the chip or
+mid-word. A narrow card can show `Firebend 2`, `Ward` or `Add {R}`. Hover the chip or
 inspect the card for the full ability, colours, and Ward cost. Chips use the space beside
 power/toughness when available. Hover a trailing `+N` for the hidden badges.
 The inspection and the card’s accessible name include every badge. On a short

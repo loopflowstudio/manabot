@@ -287,13 +287,9 @@ permanent node (`phased_out`, `harnessed`, `suspected`, `prepared`,
 
 `Permanent.colors` reports a permanent's effective colors in WUBRG order
 whenever a Layer 5 effect changes them from its visible copiable colors (or
-from colorless for a face-down permanent). For example, with Painter's Servant
-choosing blue, a Mountain reads `["Blue"]`, a Raging Goblin reads
-`["Blue", "Red"]`, and a mono-blue permanent (whose effective colors still
-match its printed color) reads `None`. A colored permanent made colorless reads
-`[]`. Observation JSON and Experience v1 (`LegacyPermanentView`) omit `"colors"`
-when `None` and preserve `[]` to distinguish a permanent stripped to colorless
-from an unchanged permanent; older captures without `"colors"` read as `None`.
+from colorless for a face-down permanent). Observation JSON and Experience v1 omit
+`colors` for unchanged permanents and preserve `[]` for a permanent made
+colorless. Older captures without `colors` read as `None`.
 
 #### Empty combat steps
 

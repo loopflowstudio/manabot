@@ -376,15 +376,6 @@ test("Painter's Servant paints the battlefield until it dies", async ({ page }) 
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.routeWebSocket('**/ws/play', socket => {
-    const server = socket.connectToServer();
-    socket.onMessage(raw => {
-      const message = JSON.parse(String(raw));
-      server.send(message.type === 'new_game'
-        ? JSON.stringify({ ...message, config: { ...message.config, seed: '0' } })
-        : raw);
-    });
-  });
   await page.goto(SETUP);
   await expect(page.getByTestId('connection-badge')).toHaveText('connected');
   await page.getByText('Import decklist files', { exact: true }).click();
@@ -399,6 +390,8 @@ test("Painter's Servant paints the battlefield until it dies", async ({ page }) 
   }
   await page.getByRole('button', { name: 'Check decklists', exact: true }).click();
   await expect(page.getByText(/Ready — development-v1/)).toBeVisible();
+  await page.getByLabel('Deal mode').selectOption('repeat');
+  await page.getByLabel('Seed', { exact: true }).fill('0');
   await page.getByTestId('opponent-select').selectOption('passive');
   await page.getByRole('button', { name: 'Start game', exact: true }).first().click();
 
@@ -411,12 +404,6 @@ test("Painter's Servant paints the battlefield until it dies", async ({ page }) 
   const servant = field("Painter's Servant");
   const colorChip = (card: typeof mountain) => card.locator('.chip[title^="Colors:"]');
   const inspect = page.getByTestId('card-preview');
-
-  async function resolve(name: string) {
-    await expect(stack(name)).toBeVisible();
-    await expect(primary).toContainText('Pass priority');
-    await primary.click();
-  }
 
   await offer('Keep hand').click();
   await offer('Play Mountain').click();
@@ -468,7 +455,8 @@ test("Painter's Servant paints the battlefield until it dies", async ({ page }) 
   const boltOnStack = stack('Lightning Bolt');
   await expect(boltOnStack.getByTestId('stack-targets')).toContainText("Painter's Servant");
   await expect(boltOnStack.getByTestId('stack-provenance')).toHaveText('colors Blue/Red');
-  await resolve('Lightning Bolt');
+  await expect(primary).toContainText('Pass priority');
+  await primary.click();
   await expect(servant).toHaveCount(0);
   await expect(colorChip(field('Mountain'))).toHaveCount(0);
   await expect(colorChip(goblin)).toHaveCount(0);
