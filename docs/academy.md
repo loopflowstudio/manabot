@@ -1693,7 +1693,10 @@ choice **its choice**. An estimate after an option reads the policy at the
 next decision: your own when you choose next, otherwise the opponent's in a
 world re-dealt from what you knew, never the real hidden cards. With closed
 decklists nothing can be re-dealt, so options after which the opponent
-chooses have no estimate.
+chooses have no estimate. Likewise, if choosing an option would push the board
+past a fixed-capacity policy's observation limit (such as resolving a token
+trigger past a legacy checkpoint's permanent cap), that option alone omits its
+after-choice estimate while the decision and its other options still read.
 
 Each of your moves in the rail reads **same** when you chose as the policy
 would and **differs** otherwise, with a small track of the two estimates on
@@ -1716,16 +1719,18 @@ Differs · 62% on its first choice, 8% on yours** or **Its expected score moved
 48 → 71 by your next decision**. A reading that barely moves, as an untrained
 policy's does, has none.
 
-**See its line**, at any analysed decision of a played game (finished or
-unfinished), plays the policy's first choice there and carries on: the policy's
-first choice at each of your decisions and your opponent's own choice at theirs,
-to the end of the next turn or the end of the game. The board shows each move
-from your seat; **Previous** and **Next**, or the arrow keys, step through it,
-and **Return to the game**, or Escape, goes back to the decision. The line is
-one play-out of the real game's cards, not a forecast, and nothing about it is
-saved. Your opponent's moves are named once the game is over; in an unfinished
-or stopped game they read **Opponent's move**. Priority passes fold into the
-move before them.
+**See its line**, at any decision the policy read (finished or unfinished),
+plays the policy's first choice there and carries on: the policy's first choice
+at each of your decisions and your opponent's own choice at theirs, to the end
+of the next turn, the end of the game, its length limit, or **until the board
+outgrew** the policy (keeping every move played up to that point). Decisions
+the policy could not read do not offer **See its line**. The board shows each
+move from your seat; **Previous** and **Next**, or the arrow keys, step through
+it, and **Return to the game**, or Escape, goes back to the decision. The line
+is one play-out of the real game's cards, not a forecast, and nothing about it
+is saved. Your opponent's moves are named once the game is over; in an
+unfinished or stopped game they read **Opponent's move**. Priority passes fold
+into the move before them.
 
 **Play on from here**, at any of your deliberate decisions of any saved played
 game (finished or unfinished, including after a server restart), opens Play
@@ -1746,11 +1751,24 @@ are read-only in Replay and cannot be forked with **Play on from here**.
 run is saved beside the game, and **Shown** switches between them. Analyses
 are never part of the game's recording or its exports.
 
+Some policies have a fixed board capacity (for example, legacy checkpoints
+capped at 96 permanents per player; Scene checkpoints have no permanent cap).
+When a wide board exceeds a stateless policy's capacity—say, a token flood
+fills 7 of a game's 81 decisions—the analysis still finishes and notes **Read
+74 of 81 decisions (7 beyond this policy's board capacity)**. Stepping onto one
+of those decisions shows **Board beyond Reader's capacity here** with no
+probabilities, no **same** / **differs** mark, and no **See its line**; later
+decisions back within capacity (for instance, after a board wipe) still read
+normally. A recurrent policy, whose hidden state depends on reading every step,
+stops at the first over-capacity decision with a capacity reason while keeping
+all earlier readings.
+
 | You see | Why | What to do |
 |---|---|---|
 | **No analysis yet · Analyse with… in Settings** | Your opponent was Random, Passive, Heuristic or Search, and the recommended policy cannot read these decks, or the game is unfinished. | Choose a policy under **Analyse with…** (or click **Analyse**). |
 | **No analysis: no registered policy can read this game** | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again**. |
+| **Read 74 of 81 decisions (7 beyond this policy's board capacity)** | Those boards exceeded a stateless policy's fixed observation limit (for example, a legacy checkpoint on a wide token board). They are kept as unread; later in-capacity decisions still read. | Read the rest of the game as usual, or run **Analyse with…** with a Scene policy. |
+| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, a recurrent policy hit its board capacity, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again** (or choose a stateless or Scene policy if capacity was reached). |
 | A line naming another build | A deck card is missing, a referenced card or rules behavior changed, or a digest-less game came from another card set and cannot be replayed here. | Open it with that build. |
 
 A policy with Search is not offered: Search plays out from the real hidden
@@ -1789,10 +1807,18 @@ never unmarks a choice. If you [swap sides mid-game](#swapping-sides-mid-game)
 while it is on, analysis follows you to your new seat and earlier choices keep
 their marks. A game you play without it saves exactly as before.
 
+If a wide board exceeds a stateless policy's capacity while **Show analysis**
+is on, that decision shows **Board beyond Reader's capacity here** with no
+probabilities instead of stopping live analysis; committing a choice there does
+not mark it **analysis shown**, and readings resume automatically once the
+board fits again. A recurrent policy stops with a capacity reason under the
+switch while your game goes on.
+
 | You see | Why | What to do |
 |---|---|---|
 | **No registered policy can read this game** under the switch | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| A reason under the switch, and no probabilities | The policy failed, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again. |
+| **Board beyond Reader's capacity here**, with no probabilities | This board exceeded a stateless policy's fixed observation limit. Your game goes on, and this choice is not marked **analysis shown**. | Keep playing (readings resume once the board fits again), or pick a Scene policy in **Read by**. |
+| A reason under the switch, and no probabilities | The policy failed, a recurrent policy hit its board capacity, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again, or switch to a Scene policy if capacity was reached. |
 
 #### Open hands while you play
 
