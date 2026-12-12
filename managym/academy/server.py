@@ -72,6 +72,7 @@ from managym.experience_projection import (
     label_offers_in_context,
     offer_verb,
     redact_observation,
+    seat_hand_view,
     serialize_observation,
 )
 from managym.payment import preview_payment
@@ -2775,9 +2776,7 @@ class GameSession:
     def _seat_hand(self, seat: int) -> list[dict[str, Any]]:
         """`seat`'s hand directly from the live engine, without touching the other seat's view."""
         assert self.env is not None
-        return serialize_observation(self.env.observation_for_player(seat))["agent"][
-            "hand"
-        ]
+        return seat_hand_view(self.env, seat)
 
     def open_hand(self) -> dict[str, Any] | None:
         """The bot's hand as it holds it now, with the revision it belongs to,

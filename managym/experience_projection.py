@@ -689,12 +689,25 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     redact_observation(data)
     for side in ("agent", "opponent"):
         for zone in ("hand", "graveyard", "exile", "command", "stack", "inspected"):
-            for card in data[side].get(zone, []):
-                if not card.get("face_down") and (
-                    key := keys.get(card["registry_key"])
-                ):
-                    card["definition_key"] = key
+            _attach_card_definition_keys(data[side].get(zone, []), keys)
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
+
+
+def _attach_card_definition_keys(
+    cards: list[dict[str, Any]], keys: dict[int, str]
+) -> list[dict[str, Any]]:
+    for card in cards:
+        if not card.get("face_down") and (key := keys.get(card["registry_key"])):
+            card["definition_key"] = key
+    return cards
+
+
+def seat_hand_view(env: managym.Env, seat: int) -> list[dict[str, Any]]:
+    """`seat`'s face-up hand rows with catalog `definition_key` attached."""
+    definitions = env.content_pack_manifest()["definitions"]
+    keys = {row["card_def_id"]: row["key"] for row in definitions if row["key"]}
+    hand = serialize_observation(env.observation_for_player(seat))["agent"]["hand"]
+    return _attach_card_definition_keys(hand, keys)
 
 
 def stack_entries(

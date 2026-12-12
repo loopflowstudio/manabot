@@ -11,7 +11,7 @@ import pytest
 from managym.academy import server, trace as trace_store
 from managym.academy.attempts import AttemptStore
 from managym.academy.numbers import game_numbers
-from managym.experience_projection import serialize_observation
+from managym.experience_projection import seat_hand_view
 from tests.academy.recordings import choices
 from tests.academy.socket_messages import make_command, settled_message
 from tests.academy.test_played_replay import BOLT, play
@@ -33,8 +33,7 @@ def started(tmp_path: Path, **config: Any) -> server.GameSession:
 
 def bot_hand(game: server.GameSession) -> list[dict[str, Any]]:
     assert game.env is not None
-    seat = 1 - game.human_seat
-    return serialize_observation(game.env.observation_for_player(seat))["agent"]["hand"]
+    return seat_hand_view(game.env, 1 - game.human_seat)
 
 
 def stored_config(tmp_path: Path, game: server.GameSession) -> dict[str, Any]:
