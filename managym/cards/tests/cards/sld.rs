@@ -1,0 +1,76 @@
+//! Tests for cards filed in `src/sld.rs`, in card order.
+
+use crate::support::inspect::{card_of, now};
+use crate::support::{
+    game::{five_color_setup, Scenario},
+    play::{choose, choose_mode, select_card, settle, spend_colorless},
+};
+use managym::{
+    agent::action::Action,
+    state::game_object::{AttachmentTarget, ObjectId, PermanentId, Target},
+};
+
+fn captain_with_equipment(equipment: &[&str]) -> (Scenario, PermanentId, Vec<PermanentId>) {
+    let mut names = vec!["Captain America, First Avenger", "Hill Giant"];
+    names.extend_from_slice(equipment);
+    let mut s = five_color_setup(&names);
+    let captain = s.force_permanent_on_battlefield(0, "Captain America, First Avenger");
+    let attached = equipment
+        .iter()
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            let host = card_of(&s, captain);
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(host));
+            id
+        })
+        .collect();
+    (s, captain, attached)
+}
+
+fn throw(s: &mut Scenario, captain: PermanentId) {
+    choose(
+        s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain),
+    );
+}
+
+/// Throw announces the Equipment before targets, so its mana value is the
+/// amount divided; the other Equipment stays attached (CR 602.2b, 601.2d).
+#[test]
+fn captain_america_throws_the_chosen_equipment_and_divides_its_mana_value() {
+    let (mut s, captain, equipment) = captain_with_equipment(&["Buster Sword", "Swiftfoot Boots"]);
+    let [sword, boots] = [equipment[0], equipment[1]];
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    throw(&mut s, captain);
+    let sword_object: ObjectId = card_of(&s, sword);
+    select_card(&mut s, sword_object);
+    choose(&mut s, |a| {
+        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
+    });
+    choose(&mut s, |a| {
+        matches!(a, Action::ChooseTarget { target: Target::Player(_), .. })
+    });
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let permanents = &s.game().state.permanents;
+    assert!(permanents[sword].as_ref().unwrap().attached_to.is_none());
+    assert!(permanents[boots].as_ref().unwrap().attached_to.is_some());
+    assert_eq!(permanents[giant].as_ref().map_or(0, |p| p.damage), 2);
+    s.assert_life(1, 19);
+}
+
+/// Only Equipment worth at least one damage per target can be thrown.
+#[test]
+fn captain_america_cannot_throw_without_attached_equipment() {
+    let (mut s, captain, _) = captain_with_equipment(&[]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    assert!(!s.action_space().actions.iter().any(
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain)
+    ));
+    let _ = now;
+}

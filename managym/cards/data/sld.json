@@ -1,0 +1,58 @@
+[
+  {
+    "key": "sld.captain_america_first_avenger",
+    "scryfall_id": "bba7e9c8-c24c-4bd3-b398-fe42b1fcfb5d",
+    "name": "Captain America, First Avenger",
+    "mana_cost": "{R}{W}{U}",
+    "types": ["Creature"],
+    "supertypes": ["Legendary"],
+    "subtypes": ["Human", "Soldier", "Hero"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Equipment"
+                },
+                "min": 0,
+                "max": 1
+              },
+              "effects": [{"effect": "Attach", "attachment": "Targets", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Unattach", "subtype": "Equipment"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              },
+              "min": 1,
+              "max": 3,
+              "division": {"value": "Property", "of": {"Paid": "Unattached"}, "property": "ManaValue"}
+            },
+            "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Throw ... — {3}, Unattach an Equipment from Captain America: He deals damage equal to that Equipment's mana value divided as you choose among one, two, or three targets.\n... Catch — At the beginning of combat on your turn, attach up to one target Equipment you control to Captain America."
+  }
+]

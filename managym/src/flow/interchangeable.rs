@@ -1228,8 +1228,12 @@ impl<'a> ReferenceCensus<'a> {
             copiable_ability: _,
             targets,
             x: _,
+            spent,
         } = targeting;
         self.walk_activation_source(*source);
+        for object in spent.paid_as(crate::state::payment::How::Unattached) {
+            self.mark_object(object);
+        }
         self.mark_ability_grant(ability.acquired);
         for &target in &targets.answers.chosen {
             self.mark_target(target);
@@ -1310,6 +1314,15 @@ impl<'a> ReferenceCensus<'a> {
                 copiable_ability: _,
                 x: _,
                 hybrid: _,
+            }
+            | PendingChoice::ActivationUnattach {
+                player: _,
+                source,
+                ability_index: _,
+                ability,
+                copiable_ability: _,
+                x: _,
+                options: _, // vouched candidates for the current decision
             } => {
                 match *source {
                     ActivationSource::Permanent(permanent) => self.mark_permanent(permanent),
@@ -3306,6 +3319,7 @@ impl Game {
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
                 | PendingChoice::ActivationHybrid { .. }
+                | PendingChoice::ActivationUnattach { .. }
                 | PendingChoice::SpellMode { .. }
                 | PendingChoice::ChooseTargets { .. }
                 | PendingChoice::DivideAmount { .. } => false,

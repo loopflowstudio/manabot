@@ -12,15 +12,18 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, PendingChoice,
             SpellTargeting,
         },
-        payment::Operation,
+        payment::{CostComponent, Operation},
         resolution::TargetingSource,
         trigger::PendingTrigger,
     },
     state::{
-        ability::{TargetClauseRef, TargetRelation, TargetsTogether},
+        ability::{
+            EffectValue, ObjectSelector, PaymentCost, TargetClauseRef, TargetRelation,
+            TargetsTogether,
+        },
         card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
-        payment::PaymentReceipt,
+        payment::{How, PaymentReceipt, Toward},
         stack_object::TargetAnswers,
     },
 };
@@ -273,6 +276,7 @@ impl Game {
         index: usize,
         ability: &'a EffectiveActivation,
         x: i32,
+        spent: &'a PaymentReceipt,
     ) -> TargetContext<'a> {
         TargetContext {
             controller,
@@ -281,7 +285,7 @@ impl Game {
                 .map(|object| AbilitySource::new(object, Some(object))),
             x,
             triggering_amount: 0,
-            spent: PaymentReceipt::none(),
+            spent,
             kicked: false,
             follows_departure: false,
             producer: TargetProducer::Activation {
@@ -532,9 +536,89 @@ impl Game {
         ability: &EffectiveActivation,
         x: i32,
     ) -> bool {
-        let context = self.activation_target_context(player, source, ability_index, ability, x);
+        if Self::unattach_division(ability) {
+            return !self
+                .activation_unattach_options(player, source, ability_index, ability, x)
+                .is_empty();
+        }
+        self.activation_targets_available_paid(
+            player,
+            source,
+            ability_index,
+            ability,
+            x,
+            PaymentReceipt::none(),
+        )
+    }
+
+    fn activation_targets_available_paid(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &EffectiveActivation,
+        x: i32,
+        spent: &PaymentReceipt,
+    ) -> bool {
+        let context =
+            self.activation_target_context(player, source, ability_index, ability, x, spent);
         let requirements = ability.target_clauses();
         (0..requirements.len()).all(|index| self.clause_available(context, &requirements, index))
+    }
+
+    /// Whether a target division reads the Equipment unattached as the cost
+    /// ("divided as you choose, where X is its mana value"), so that Equipment
+    /// is announced before targets (CR 602.2b, 601.2d).
+    pub(super) fn unattach_division(ability: &EffectiveActivation) -> bool {
+        ability.target_clauses().iter().any(|clause| {
+            clause.division().is_some_and(|value| {
+                matches!(
+                    value,
+                    EffectValue::Property { of, .. }
+                        if matches!(**of, ObjectSelector::Paid(How::Unattached))
+                )
+            })
+        })
+    }
+
+    /// Equipment the activation could unattach (CR 701.3d) that leaves its
+    /// targets and division available.
+    pub(crate) fn activation_unattach_options(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &EffectiveActivation,
+        x: i32,
+    ) -> Vec<ObjectId> {
+        let Some(predicate) = ability.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Unattach(predicate) => Some(predicate.clone()),
+            _ => None,
+        }) else {
+            return Vec::new();
+        };
+        let frame = EffectFrame::at_announcement(player, None, x, false);
+        self.cost_objects(
+            player,
+            self.activation_object(source),
+            &frame,
+            &CostComponent::Unattach(predicate),
+            PaymentReceipt::none(),
+        )
+        .into_iter()
+        .filter(|&object| {
+            let mut spent = PaymentReceipt::default();
+            spent.contribute(object, How::Unattached, Toward::Printed);
+            self.activation_targets_available_paid(
+                player,
+                source,
+                ability_index,
+                ability,
+                x,
+                &spent,
+            )
+        })
+        .collect()
     }
 
     pub(super) fn trigger_mode_targets_available(
@@ -563,6 +647,7 @@ impl Game {
                 context.follows_departure,
             );
             frame.triggering_amount = context.triggering_amount;
+            frame.spent = context.spent.clone();
             frame
         };
         if let Some(value) = clause.max_value() {
@@ -704,6 +789,7 @@ impl Game {
             targeting.ability_index,
             &targeting.ability,
             targeting.x,
+            &targeting.spent,
         );
         let targets = &targeting.targets;
         let requirements = targeting.ability.target_clauses();
@@ -766,6 +852,7 @@ impl Game {
             targeting.ability_index,
             &targeting.ability,
             targeting.x,
+            &targeting.spent,
         );
         let step = self.advance_target_announcement(
             context,
@@ -838,6 +925,7 @@ impl Game {
                     targeting.ability_index,
                     &targeting.ability,
                     targeting.x,
+                    &targeting.spent,
                 );
                 let step = self.select_clause_target(
                     context,

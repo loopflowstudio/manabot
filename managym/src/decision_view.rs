@@ -1122,6 +1122,11 @@ impl Game {
                 source,
                 ability_index,
                 ..
+            }
+            | PendingChoice::ActivationUnattach {
+                source,
+                ability_index,
+                ..
             } => {
                 program.source = self.activation_source(*source, viewer);
                 program.ability = Some(*ability_index);

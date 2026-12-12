@@ -84,6 +84,7 @@ scene_words!(AskTerm {
     ReturnToHand => variant("CostComponent::ReturnToHand"),
     Sacrifice => variant("CostComponent::Sacrifice"),
     Tap => variant("CostComponent::Tap"),
+    Unattach => variant("CostComponent::Unattach"),
     TapPays => variant("CostComponent::TapPays"),
     TapPower => variant("CostComponent::TapPower"),
     AddCounters => variant("Effect::AddCounters"),

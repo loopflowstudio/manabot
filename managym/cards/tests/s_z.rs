@@ -8,6 +8,8 @@ mod s99;
 mod scg;
 #[path = "cards/shm.rs"]
 mod shm;
+#[path = "cards/sld.rs"]
+mod sld;
 #[path = "cards/snc.rs"]
 mod snc;
 #[path = "cards/soi.rs"]

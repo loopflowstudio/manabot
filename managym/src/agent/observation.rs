@@ -1308,7 +1308,9 @@ impl crate::flow::game::PendingChoice {
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
-            Self::ActivationX { source, .. } | Self::ActivationHybrid { source, .. } => {
+            Self::ActivationX { source, .. }
+            | Self::ActivationHybrid { source, .. }
+            | Self::ActivationUnattach { source, .. } => {
                 game.activation_object(*source)
             }
             Self::Pay { payment, .. } => match &payment.owed[0] {

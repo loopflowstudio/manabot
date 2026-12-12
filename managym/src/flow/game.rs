@@ -673,6 +673,12 @@ pub struct ActivatedTargeting {
     pub targets: TargetAnnouncement,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: i32,
+    /// The Equipment announced to be unattached as this ability's cost, when
+    /// its division reads it (CR 602.2b, 701.3d). It stays attached until
+    /// payment; targets and the division read its mana value through this
+    /// receipt as `Paid(How::Unattached)`.
+    #[serde(skip)]
+    pub spent: crate::state::payment::PaymentReceipt,
 }
 
 /// A spell between mode/X announcement and payment while its targets and any
@@ -869,6 +875,22 @@ pub enum PendingChoice {
         x: i32,
         hybrid: HybridAnnouncement,
     },
+    /// Choosing the Equipment to unattach as an activated ability's cost
+    /// before its targets, because its division reads that Equipment's mana
+    /// value (CR 602.2b, 601.2d, 701.3d).
+    ActivationUnattach {
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        #[serde(serialize_with = "serialize_announced_ability")]
+        ability: Box<EffectiveActivation>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: i32,
+        /// Legal Equipment to unattach, each leaving the targets available.
+        options: Vec<ObjectId>,
+    },
     SpellMode {
         player: PlayerId,
         #[serde(rename = "card")]
@@ -912,6 +934,7 @@ impl PendingChoice {
             | Self::HarmonizeTap { player, .. }
             | Self::ActivationX { player, .. }
             | Self::ActivationHybrid { player, .. }
+            | Self::ActivationUnattach { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmount { player, .. } => *player,
             Self::ActivatedTarget(targeting) => targeting.player,

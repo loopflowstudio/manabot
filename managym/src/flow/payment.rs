@@ -1704,12 +1704,7 @@ impl Game {
                 true
             }
             CostComponent::Unattach(_) => {
-                receipt.contribute(object, How::Unattached, Toward::Printed);
-                if let Some(id) = self.state.permanent_of(object) {
-                    if let Some(permanent) = self.state.permanents[id].as_mut() {
-                        permanent.attached_to = None;
-                    }
-                }
+                self.unattach_as_cost(object, receipt);
                 true
             }
             _ => unreachable!("not an object payment"),
@@ -2599,8 +2594,38 @@ impl Game {
         player: PlayerId,
         operation: Operation,
     ) -> Result<(), AgentError> {
-        let owed = self.cost_components(player, &operation)?;
+        self.begin_payment_pinning(player, operation, None)
+    }
+
+    /// Unattach `object` from the source as the cost (CR 701.3d).
+    fn unattach_as_cost(&mut self, object: ObjectId, receipt: &mut PaymentReceipt) {
+        receipt.contribute(object, How::Unattached, Toward::Printed);
+        if let Some(id) = self.state.permanent_of(object) {
+            if let Some(permanent) = self.state.permanents[id].as_mut() {
+                permanent.attached_to = None;
+            }
+        }
+    }
+
+    /// `begin_payment` for an activation whose Equipment to unattach was
+    /// announced before targets (CR 601.2c-d, 602.2b): that cost is paid
+    /// from the announcement, not asked for again.
+    pub(super) fn begin_payment_pinning(
+        &mut self,
+        player: PlayerId,
+        operation: Operation,
+        unattached: Option<ObjectId>,
+    ) -> Result<(), AgentError> {
+        let mut owed = self.cost_components(player, &operation)?;
         let mut receipt = PaymentReceipt::default();
+        if let Some(object) = unattached {
+            let slot = owed
+                .iter()
+                .position(|component| matches!(component, CostComponent::Unattach(_)))
+                .ok_or_else(|| AgentError("no unattach cost to pay".into()))?;
+            owed.remove(slot);
+            self.unattach_as_cost(object, &mut receipt);
+        }
         // CR 702.180b: the creature chosen at announcement taps with the
         // other chosen costs, and is reserved from mana abilities until then.
         if let Operation::Spell { cast, .. } = &operation {

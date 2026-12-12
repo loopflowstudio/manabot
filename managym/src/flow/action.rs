@@ -520,6 +520,12 @@ impl Game {
                         self.harmonize_reduction(*object_id)
                     ));
                 }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::ActivationUnattach { .. })
+                ) {
+                    return Some(format!("Unattach {name}"));
+                }
                 let paying = self.paying().and_then(|(_, _, component)| match component {
                     CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
@@ -1784,6 +1790,29 @@ impl Game {
                     ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
                 },
             }),
+            PendingChoice::ActivationUnattach {
+                player,
+                source,
+                options,
+                ..
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::LookAndSelect,
+                actions: options
+                    .iter()
+                    .map(|&object| Action::SelectCard {
+                        player: *player,
+                        object,
+                    })
+                    .collect(),
+                focus: match *source {
+                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
+                        .as_ref()
+                        .map(|perm| vec![perm.id])
+                        .unwrap_or_default(),
+                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
+                },
+            }),
             PendingChoice::AdditionalCost {
                 player,
                 object,
@@ -2287,6 +2316,14 @@ impl Game {
                 ) =>
             {
                 self.choose_division_amount(*player, *mode)
+            }
+            Action::SelectCard { player, object }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::ActivationUnattach { .. })
+                ) =>
+            {
+                self.announce_activation_unattach_action(*player, *object)
             }
             Action::SelectCard { player, object }
                 if matches!(

@@ -3358,6 +3358,49 @@ impl Game {
         self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
     }
 
+    /// CR 602.2b, 601.2d: the Equipment unattached as the cost is chosen
+    /// before targets, so its mana value fixes the division.
+    pub(super) fn announce_activation_unattach_action(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::ActivationUnattach {
+            player: chooser,
+            options,
+            ..
+        }) = &self.pending_choice
+        else {
+            return Err(AgentError("no unattach announcement is pending".into()));
+        };
+        if *chooser != player || !options.contains(&object) {
+            return Err(AgentError("illegal unattach announcement".into()));
+        }
+        let Some(PendingChoice::ActivationUnattach {
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            ..
+        }) = self.pending_choice.take()
+        else {
+            unreachable!();
+        };
+        let mut spent = PaymentReceipt::default();
+        spent.contribute(object, How::Unattached, Toward::Printed);
+        self.advance_activation_targets(ActivatedTargeting {
+            player,
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            targets: Default::default(),
+            spent,
+        })
+    }
+
     pub(super) fn announce_activation_hybrid_action(
         &mut self,
         player: PlayerId,
@@ -3584,7 +3627,8 @@ impl Game {
             },
             PendingChoice::ActivatedTarget(_)
             | PendingChoice::ActivationX { .. }
-            | PendingChoice::ActivationHybrid { .. } => None,
+            | PendingChoice::ActivationHybrid { .. }
+            | PendingChoice::ActivationUnattach { .. } => None,
         }
     }
 
@@ -4225,15 +4269,7 @@ impl Game {
                 HybridAnnouncement::default(),
             );
         }
-        self.advance_activation_targets(ActivatedTargeting {
-            player,
-            source,
-            ability_index,
-            ability,
-            copiable_ability,
-            x,
-            targets: Default::default(),
-        })
+        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only
@@ -4464,6 +4500,20 @@ impl Game {
         if !self.activation_targets_available(player, source, ability_index, &ability, x) {
             return Err(AgentError("no legal ability targets".into()));
         }
+        if Self::unattach_division(&ability) {
+            let options =
+                self.activation_unattach_options(player, source, ability_index, &ability, x);
+            self.pending_choice = Some(PendingChoice::ActivationUnattach {
+                player,
+                source,
+                ability_index,
+                ability,
+                copiable_ability,
+                x,
+                options,
+            });
+            return Ok(());
+        }
         self.advance_activation_targets(ActivatedTargeting {
             player,
             source,
@@ -4472,6 +4522,7 @@ impl Game {
             copiable_ability,
             x,
             targets: Default::default(),
+            spent: PaymentReceipt::default(),
         })
     }
 
@@ -4487,7 +4538,7 @@ impl Game {
         targeting: ActivatedTargeting,
     ) -> Result<(), AgentError> {
         let answers = targeting.targets.into_compact_answers();
-        self.begin_payment(
+        self.begin_payment_pinning(
             targeting.player,
             Operation::Activation {
                 source: targeting.source,
@@ -4497,6 +4548,7 @@ impl Game {
                 answers,
                 x: targeting.x,
             },
+            targeting.spent.paid_as(How::Unattached).next(),
         )
     }
 

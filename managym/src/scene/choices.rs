@@ -2045,6 +2045,25 @@ impl<'game> Projection<'game> {
                     ))
                 })
             }
+            (
+                Some(PendingChoice::ActivationUnattach {
+                    player,
+                    source,
+                    ability,
+                    x,
+                    ..
+                }),
+                _,
+            ) => {
+                self.ask_term = Some(AskTerm::Unattach);
+                self.announce_activation(*player, *source, activation_program(ability, None)?, *x);
+                self.offers(actions, |view, action| {
+                    let Action::SelectCard { object, .. } = action else {
+                        return Err(unsupported(action));
+                    };
+                    Ok((literal(None, Vec::new()), Some(view.card(*object)?)))
+                })
+            }
             (Some(PendingChoice::Pay { player, payment }), _) => {
                 let (power, toward, selected) = match &payment.owed[0] {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
