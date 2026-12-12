@@ -1,5 +1,21 @@
 [
   {
+    "key": "nph.beast_within",
+    "scryfall_id": "ce5b6d19-22e3-4f57-8f4d-a17e982286c7",
+    "name": "Beast Within",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Destroy", "what": {"select": "Target", "zones": ["Battlefield"]}},
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "CreateToken", "token": "token.beast_3_3_g", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token."
+  },
+  {
     "key": "nph.dismember",
     "scryfall_id": "064dfdeb-485f-473e-9fa0-8fdb7638cdc6",
     "name": "Dismember",

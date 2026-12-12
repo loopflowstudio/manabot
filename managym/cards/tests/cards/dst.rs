@@ -255,3 +255,63 @@ fn blinkmoth_nexus_activated_after_blocking_stays_in_combat() {
 fn blinkmoth_nexus_summoning_sickness_binds_once_it_is_a_creature() {
     crate::support::play::manland_summoning_sickness("Blinkmoth Nexus", 0, "1");
 }
+
+/// Sword of Fire and Ice: +2/+2, and a connecting equipped creature has the
+/// Sword deal 2 damage to any target and its controller draw a card.
+#[test]
+fn sword_of_fire_and_ice_pings_and_draws_when_the_equipped_creature_connects() {
+    use crate::support::play::{attack_with, pass_until};
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Sword of Fire and Ice", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Fire and Ice");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 14);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
+}
+
+/// Protection from red and from blue: neither a red nor a blue spell can
+/// target the equipped creature (CR 702.16b).
+#[test]
+fn sword_of_fire_and_ice_grants_protection_from_red_and_blue() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Sword of Fire and Ice",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Unsummon",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Fire and Ice");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    crate::support::play::cast_card(&mut s, bolt);
+    assert!(
+        !s.choose_target(Target::Permanent(ogre)),
+        "a red spell cannot target it"
+    );
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    // Unsummon's only creature is the protected one, so it has no legal target.
+    s.set_player_mana_pool(0, "U");
+    let unsummon = move_to_hand(&mut s, "Unsummon");
+    assert!(!crate::support::inspect::can_cast(&s, unsummon));
+}

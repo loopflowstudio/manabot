@@ -43,3 +43,26 @@ fn dismember_mana_value_is_three_when_life_pays_the_phyrexian_symbols() {
     let card = move_to_hand(&mut s, "Dismember");
     assert_eq!(s.game().state[card].mana_value_with_x(0), 3);
 }
+
+/// Beast Within: the destroyed permanent's controller (not the caster) gets the
+/// Beast, and an indestructible permanent survives yet still yields one.
+#[test]
+fn beast_within_gives_the_beast_to_the_targets_controller() {
+    use crate::support::play::cast;
+    use managym::state::game_object::Target;
+
+    for (target, survives) in [("Gray Ogre", false), ("Darksteel Colossus", true)] {
+        let mut s = five_color_setup(&["Beast Within", target]);
+        let victim = s.force_permanent_on_battlefield(1, target);
+        cast(&mut s, "Beast Within");
+        spend_colorless(&mut s);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Beast Token").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Beast Token").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(1, target).len(),
+            usize::from(survives)
+        );
+    }
+}
