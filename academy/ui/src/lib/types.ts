@@ -21,6 +21,7 @@ export interface CardState {
   text_box?: string;
   id: number;
   registry_key: number;
+  definition_key?: string;
   name: string;
   zone: string;
   owner_id: number;
@@ -150,6 +151,7 @@ export interface RestrictionView {
 }
 
 export interface PermanentState {
+  definition_key?: string;
   printed_loyalty?: number | null;
   loyalty_activated_this_turn?: boolean;
   attacked_permanent?: number;

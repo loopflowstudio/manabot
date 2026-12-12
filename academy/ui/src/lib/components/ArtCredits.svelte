@@ -1,9 +1,9 @@
 <script lang="ts">
   /** Who made the card art on screen, and the notice the Fan Content Policy asks for. */
   import { onMount } from 'svelte';
-  import { artCredits, type ArtCredit } from '$lib/card-art';
+  import { artCredits, type ArtCreditRow } from '$lib/card-art';
 
-  let credits = $state<[string, ArtCredit][]>([]);
+  let credits = $state<ArtCreditRow[]>([]);
   onMount(() => {
     let active = true;
     let revision = 0;
@@ -27,7 +27,7 @@
   </p>
   {#if credits.length}
     <ul class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
-      {#each credits as [name, credit] (name)}
+      {#each credits as { id, name, credit } (id)}
         <li><a class="underline" href={credit.source} rel="external noopener">{name}</a> — {credit.artist}</li>
       {/each}
     </ul>

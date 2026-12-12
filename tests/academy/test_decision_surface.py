@@ -14,7 +14,11 @@ from managym.academy.server import GameSession, viewer_view
 from managym.academy.trace import GameConfig, Trace, TraceEvent
 from managym.bots import BeliefSummary, BotDecision, PolicyFactor
 from managym.experience import Command, ExperienceFrame, InteractionOffer
-from managym.experience_projection import label_offers_in_context, serialize_observation
+from managym.experience_projection import (
+    decision_surface_view,
+    label_offers_in_context,
+    serialize_observation,
+)
 from tests.academy.recordings import choices
 
 
@@ -325,6 +329,30 @@ def test_permanent_details_in_recovery_after_a_lesson_resolves(tmp_path: Path) -
         assert env.permanent_details_json(0) == details
     finally:
         session.close("session_closed")
+
+
+def test_decision_surface_keys_same_named_tokens_by_definition() -> None:
+    env = priority_root(("Deadly Precision",), ("Swamp",))
+    seat = env.current_agent_index()
+    assert seat is not None
+    keys = ("token.monk_1_1_w_prowess", "token.monk")
+    env.edit_game_state([managym.GameStateEdit.create_token(key, seat) for key in keys])
+
+    for viewer, side in ((seat, "agent"), (1 - seat, "opponent")):
+        board = decision_surface_view(env, viewer)
+        assert {
+            permanent["definition_key"]
+            for permanent in board[side]["battlefield"]
+            if permanent["name"] == "Monk Token"
+        } == set(keys)
+        plain = serialize_observation(env.observation_for_player(viewer))
+        assert all("definition_key" not in p for p in plain[side]["battlefield"])
+        assert all("definition_key" not in card for card in plain["agent"]["hand"])
+        assert board["opponent"]["hand"] == []
+
+    (spell,) = decision_surface_view(env, seat)["agent"]["hand"]
+    assert spell["name"] == "Deadly Precision"
+    assert spell["definition_key"] == "tla.deadly_precision"
 
 
 def test_a_miracle_reveal_is_not_offered_as_a_payment() -> None:

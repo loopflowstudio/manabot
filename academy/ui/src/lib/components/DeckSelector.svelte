@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { artUrl, loadArt } from '$lib/card-art';
+  import { artUrl, loadArt, type CardRef } from '$lib/card-art';
   import { CURATED_PACK, ELEMENTAL_WORLD_PACK, JEONG_INCREMENT_PACK } from '$lib/curated-pack';
   import { DECK_CHOICES, type DeckChoice } from '$lib/decks';
   import CardImage from './CardImage.svelte';
@@ -34,8 +34,9 @@
     previewUrl = null;
     if (!name) return;
     let active = true;
-    const url = artUrl(name, 'full', 'card');
-    void loadArt(url, name, 'card').then(loaded => { if (active && loaded) previewUrl = url; });
+    const ref: CardRef = { target: name, of: 'card' };
+    const url = artUrl(ref, 'full');
+    void loadArt(url, ref).then(loaded => { if (active && loaded) previewUrl = url; });
     return () => { active = false; };
   });
 
@@ -103,7 +104,7 @@
         {#each cards as [name, count] (name)}
           <button class="flex items-center gap-3 border-b border-line/50 py-2 text-left hover:bg-panel-muted" onclick={() => inspectCard(name)} aria-label={`Inspect ${name}`} data-testid="deck-card">
             <div class="h-16 w-24 shrink-0 overflow-hidden rounded border border-line" aria-hidden="true">
-              <CardImage {name} of="card" className="h-full w-full" />
+              <CardImage {name} className="h-full w-full" />
             </div>
             <span class="type-caption w-4 shrink-0 text-right text-ink-2">{count}</span>
             <span class="text-sm">{name}</span>
@@ -114,7 +115,7 @@
         <h4 class="type-label text-ink-2">Lesson pool</h4>
         <ul class="mt-2 grid gap-x-5 gap-y-1 sm:grid-cols-2">
           {#each lessons as [name, count] (name)}
-            <li><button class="flex w-full items-center gap-3 py-2 text-left hover:bg-panel-muted" onclick={() => inspectCard(name)} aria-label={`Inspect ${name}`}><div class="h-12 w-20 shrink-0 overflow-hidden rounded border border-line" aria-hidden="true"><CardImage {name} of="card" className="h-full w-full" /></div><span class="text-sm"><span class="mr-2 text-ink-2">{count}</span>{name}</span></button></li>
+            <li><button class="flex w-full items-center gap-3 py-2 text-left hover:bg-panel-muted" onclick={() => inspectCard(name)} aria-label={`Inspect ${name}`}><div class="h-12 w-20 shrink-0 overflow-hidden rounded border border-line" aria-hidden="true"><CardImage {name} className="h-full w-full" /></div><span class="text-sm"><span class="mr-2 text-ink-2">{count}</span>{name}</span></button></li>
           {/each}
         </ul>
       </div>{:else}<p class="type-caption mt-4 text-ink-2">A blue and red practice deck. Select an Elemental deck above to browse its complete list and Lesson pool.</p>{/if}
@@ -128,7 +129,7 @@
     {#if previewUrl}
       <img src={previewUrl} alt={preview} class="mx-auto max-h-[75dvh] max-w-full rounded-lg" data-testid="full-card-preview" />
     {:else}
-      <CardImage name={preview} of="card" size="normal" className="mx-auto h-72 w-52 rounded-lg" />
+      <CardImage name={preview} size="normal" className="mx-auto h-72 w-52 rounded-lg" />
       <p class="type-caption mt-3">Printed card image unavailable.</p>
     {/if}
   {/if}

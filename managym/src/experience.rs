@@ -317,6 +317,9 @@ pub struct LegacyCardView {
     pub text_box: String,
     pub id: u32,
     pub registry_key: u32,
+    /// Stable catalog key for the visible printed face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition_key: Option<String>,
     pub name: String,
     pub zone: String,
     pub owner_id: u32,
@@ -584,6 +587,9 @@ pub struct LegacyPermanentView {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text_box: String,
     pub id: u32,
+    /// Stable catalog key for the visible printed face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition_key: Option<String>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub name: RequiredNullable<String>,
     pub controller_id: u32,

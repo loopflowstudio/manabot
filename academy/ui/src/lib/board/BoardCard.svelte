@@ -26,8 +26,8 @@
    * toward its target and tilts a few degrees; a target of something on the
    * stack has a dashed edge in the damage colour.
    */
-  import { artUrl, loadArt } from '$lib/card-art';
-  import { cardFace, frameColors, nameRequest } from '$lib/card-faces.svelte';
+  import { cardArt, cardRef } from '$lib/card-art';
+  import { cardFace, frameColors } from '$lib/card-faces.svelte';
   import { badgeReading, badgesOf, chipWidth, fitBadges } from './badges';
   import ManaText from './ManaText.svelte';
   import type { StopDelta } from './beats';
@@ -119,9 +119,8 @@
   const creature = $derived(permanent ? permanent.types?.is_creature ?? permanent.power !== null : card?.types.is_creature ?? false);
   const power = $derived(permanent?.power ?? card?.power ?? null);
   const toughness = $derived(permanent?.toughness ?? card?.toughness ?? null);
-  // A known card in hand is its deck entry; anything else may share its name.
-  const of = $derived(nameRequest(card, permanent));
-  const face = $derived(cardFace(permanent?.copy_of?.name ?? name, of));
+  const object = $derived(permanent ?? card);
+  const face = $derived(cardFace(cardRef(name, object, 'face')));
   // Type comes from the six sizes of DESIGN.md, each with its line height.
   // Battlefield names are 12 px at every size: a crowded row wraps them.
   const LINE: Record<number, number> = { 12: 16, 14: 20 };
@@ -174,15 +173,7 @@
     return `--bar: linear-gradient(90deg, ${stops.join(', ')}); ${ink}`;
   });
 
-  const url = $derived(artUrl(name, 'art', of));
-  let loaded = $state<string | null>(null);
-  $effect(() => {
-    const requested = url;
-    let active = true;
-    void loadArt(requested, name, of).then(ok => { if (active && ok) loaded = requested; });
-    return () => { active = false; };
-  });
-  const art = $derived(loaded === url ? url : null);
+  const art = $derived(cardArt(cardRef(name, object), name));
 
   const enchantingLabel = $derived(enchanting ? `enchanting ${enchanting}` : '');
   const facts = $derived([
@@ -266,8 +257,8 @@
       {/if}
     </span>
     <span class="art" aria-hidden="true" bind:clientHeight={artHeight}>
-      <span class="picture" style:background-image={art ? `url('${art}')` : undefined}>
-        {#if !art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}
+      <span class="picture" style:background-image={$art ? `url('${$art}')` : undefined}>
+        {#if !$art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}
       </span>
       <span class="corner">
         {#if showCost && face?.cost}<span class="cost"><Pips cost={face.cost} size={pip} /></span>{/if}
