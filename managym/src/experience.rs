@@ -1429,6 +1429,12 @@ pub struct PresentationLabels {
     pub objects: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stacks: BTreeMap<String, String>,
+    /// The catalog definitions whose art and printed face the object labels show.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub object_keys: BTreeMap<String, String>,
+    /// The catalog definitions whose art and printed face the stack labels show.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stack_keys: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

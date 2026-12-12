@@ -31,6 +31,7 @@ class PlannedBlock(ProtocolModel):
 class DecisionCard(ProtocolModel):
     item: ObjectRenderId
     label: str
+    definition_key: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class AttackerItem(ProtocolModel):

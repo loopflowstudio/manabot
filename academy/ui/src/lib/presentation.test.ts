@@ -30,10 +30,15 @@ describe('Lightning Bolt presentation fixture', () => {
   it('recovers exact names from the event when the card has left the board', () => {
     const event = structuredClone(LIGHTNING_BOLT_PRESENTATION.events[0]);
     event.kind = { kind: 'drew', player: 1, object: { entity: 14, incarnation: 3 } };
-    event.labels = { objects: { '14:3': 'Island' } };
+    event.labels = { objects: { '14:3': 'Island' }, object_keys: { '14:3': 'm11.island' } };
+    validatePresentationEvents([event]);
     const player = createPresentationPlayer();
     player.recover([event], { objects: { '14:3': 'Mountain' }, players: {}, stacks: {} });
     expect(player.labelsAt(0).objects).toEqual({ '14:3': 'Island' });
+    expect(player.labelsAt(0).object_keys).toEqual({ '14:3': 'm11.island' });
+    expect(() => validatePresentationEvents([{
+      ...event, labels: { ...event.labels, object_keys: { '14:0': 'm11.island' } },
+    }])).toThrow(/invalid labels/);
   });
 
   it('rejects unordered input instead of silently inventing an order', () => {

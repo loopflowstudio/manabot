@@ -220,6 +220,17 @@ describe('experience protocol v1 conformance', () => {
     expect(JSON.parse(JSON.stringify(fixture))).toEqual(fixture);
   });
 
+  it('accepts catalog keys on event labels without changing the frozen fixture', () => {
+    const keyed = structuredClone(fixture) as ProtocolV1ConformanceBundle;
+    keyed.recovery.presentation_tail.at(-1)!.labels = {
+      objects: { '83:1': 'Monk Token' },
+      object_keys: { '83:1': 'token.monk' },
+      stacks: { '90': 'Lightning Bolt' },
+      stack_keys: { '90': 'm11.lightning_bolt' },
+    };
+    expect(validate(keyed), JSON.stringify(validate.errors)).toBe(true);
+  });
+
   it('keeps TypeScript versions, enums, fields, and requiredness aligned to schema', () => {
     expect(definition('ProtocolVersion').minimum).toBe(PROTOCOL_VERSION);
     expect(definition('ProtocolVersion').maximum).toBe(PROTOCOL_VERSION);

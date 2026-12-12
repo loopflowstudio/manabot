@@ -87,11 +87,11 @@ def test_checked_authored_match_parity_receipt() -> None:
     assert receipt["surfaces"]["live"]["presentation"] == {
         "0": {
             "events": 308,
-            "sha256": "5ec2965ee3fbaea604778a91b29042fe163b9881f4c9d2fc369171a5806f1e22",
+            "sha256": "1a194304081755ad661bc6d5bd1a1d7d95a928ed04cc558be20c0bc52d8e3bd2",
         },
         "1": {
             "events": 308,
-            "sha256": "3cd259a1bff63a3acad19da89fa2d0141213a20e89c40e27b53e26bc8b8b84c2",
+            "sha256": "68851bc61234b10cd4186c11307fdcfa38a5d1d809df0f9066810a02b769ad68",
         },
     }
 

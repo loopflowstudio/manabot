@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import bolt from '../../../protocol/fixtures/bolt-target.json' with { type: 'json' };
-import type { ExperienceFrame, PermanentState, RecoveryEnvelope } from '../src/lib/types';
+import type { ExperienceFrame, PermanentState, PresentationEvent, RecoveryEnvelope } from '../src/lib/types';
 import { denseFrame } from './fixtures/laptop-board';
 import { gameReply } from './fixtures/game';
 
@@ -40,13 +40,13 @@ function badgeFrame(): ExperienceFrame {
   return frame;
 }
 
-async function show(page: Page, frame: ExperienceFrame) {
+async function show(page: Page, frame: ExperienceFrame, history: PresentationEvent[] = []) {
   const game = gameReply();
   let publish = () => {};
   await page.routeWebSocket('**/ws/play', socket => {
     publish = () => socket.send(JSON.stringify({
       type: 'observation', ...game,
-      recovery: { ...bolt.recovery as RecoveryEnvelope, frame, accepted_commands: [], presentation_tail: [], replay_cursor: frame.revision },
+      recovery: { ...bolt.recovery as RecoveryEnvelope, frame, accepted_commands: [], presentation_tail: history, presentation_cursor: history.at(-1)?.seq ?? 0, replay_cursor: frame.revision },
     }));
     socket.onMessage(raw => {
       if (['new_game', 'resume'].includes(JSON.parse(String(raw)).type)) publish();
@@ -86,7 +86,7 @@ async function wholeChips(page: Page) {
   expect(collisions).toEqual([]);
 }
 
-test('same-name Monk Tokens have their own art, frame, stack thumbnail and credit', async ({ page }) => {
+test('same-name Monk Tokens have their own art, frame, stack thumbnail, history preview and credit', async ({ page }) => {
   const frame = badgeFrame();
   const white = 'token.monk_1_1_w_prowess';
   const red = 'token.monk';
@@ -128,7 +128,12 @@ test('same-name Monk Tokens have their own art, frame, stack thumbnail and credi
     return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' });
   });
 
-  await show(page, frame);
+  await show(page, frame, [{
+    seq: 900, group: 900, from_revision: frame.revision - 1, to_revision: frame.revision,
+    caused_by: null, importance: 'normal', suggested_ms: 400, sound: null,
+    kind: { kind: 'died', objects: [{ entity: 731, incarnation: 2 }] },
+    labels: { objects: { '731:2': 'Monk Token' }, object_keys: { '731:2': white } },
+  }]);
   for (const [id, key] of [[monk.id, white], [720, red]] as const) {
     const card = page.locator(`button.field[data-object-id="${id}"]`);
     const color = printings.get(key)!.color.toLowerCase();
@@ -141,6 +146,10 @@ test('same-name Monk Tokens have their own art, frame, stack thumbnail and credi
   const preview = page.getByTestId('card-preview');
   await expect(preview).toContainText('Token Creature — Monk');
   await expect(preview.locator('.art')).toHaveCSS('background-image', /token\.monk\.jpg\?of=key/);
+
+  await page.locator('[data-history-seq="900"] .card-name').hover();
+  await expect(preview).toContainText('Token Creature — Monk');
+  await expect(preview.locator('.art')).toHaveCSS('background-image', /token\.monk_1_1_w_prowess\.jpg\?of=key/);
 
   await page.getByTestId('game-menu').click();
   const credits = page.getByRole('region', { name: 'Settings' }).getByTestId('art-credits');
