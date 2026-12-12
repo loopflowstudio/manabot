@@ -2,24 +2,30 @@
 
 use super::{
     knowledge::{mana_bits, profile},
-    value, Board,
+    value,
 };
 use crate::agent::observation::PermanentData;
-use crate::state::card::{ActivatedAbilityDefinition, Keyword};
+use crate::state::card::{ActivatedAbilityDefinition, ActivationZone, Keyword};
 use crate::state::mana::{Color, Mana as ManaOutput, ManaCost};
 
-pub(super) fn permanent_activations(p: &PermanentData) -> &[ActivatedAbilityDefinition] {
-    if p.abilities_lost {
-        &p.remaining_activations
+pub(super) fn battlefield_activations(
+    p: &PermanentData,
+) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
+    let abilities = if p.abilities_lost {
+        p.remaining_activations.as_slice()
     } else {
-        profile(p.registry_key, 0).map_or(&[], |prof| prof.printed.activated_abilities.as_slice())
-    }
+        profile(p.registry_key, 0)
+            .map(|prof| prof.printed.activated_abilities.as_slice())
+            .unwrap_or_default()
+    };
+    abilities
+        .iter()
+        .filter(|a| a.zone == ActivationZone::Battlefield)
 }
 
 pub(super) fn permanent_mana_colors(p: &PermanentData) -> u8 {
     if p.abilities_lost {
-        p.remaining_activations
-            .iter()
+        battlefield_activations(p)
             .filter(|ability| ability.taps_source() && ability.mana_cost.mana_value == 0)
             .filter_map(|ability| ability.mana_choices())
             .flatten()
@@ -29,19 +35,16 @@ pub(super) fn permanent_mana_colors(p: &PermanentData) -> u8 {
     }
 }
 
-pub(super) fn can_tap_for_mana(p: &PermanentData) -> bool {
+pub(super) fn can_pay_tap_cost(p: &PermanentData) -> bool {
     !p.tapped && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.has(Keyword::Haste))
 }
 
 pub(super) fn fixed_mana_output(p: &PermanentData) -> Option<ManaOutput> {
-    if !can_tap_for_mana(p) {
+    if !can_pay_tap_cost(p) {
         return None;
     }
     let mana = if p.abilities_lost {
-        let mut abilities = p
-            .remaining_activations
-            .iter()
-            .filter(|a| a.is_mana_ability());
+        let mut abilities = battlefield_activations(p).filter(|a| a.is_mana_ability());
         let ability = abilities.next()?;
         if abilities.next().is_some() || !ability.is_simple_mana_tap() {
             return None;
@@ -69,14 +72,13 @@ pub(super) struct Mana {
 }
 
 impl Mana {
-    pub(super) fn visible(board: &Board<'_>, own: bool) -> Self {
-        let player = if own { &board.agent } else { &board.opponent };
+    pub(super) fn visible(pool: [i32; 6], permanents: &[PermanentData]) -> Self {
         let mut available = Self {
-            total: player.mana.iter().sum(),
-            colors: player.mana,
+            total: pool.iter().sum(),
+            colors: pool,
             flexible: Vec::new(),
         };
-        for p in board.permanents(own).iter().filter(|p| can_tap_for_mana(p)) {
+        for p in permanents.iter().filter(|p| can_pay_tap_cost(p)) {
             let colors = permanent_mana_colors(p);
             if colors != 0 || p.card_types.is_land && !p.abilities_lost {
                 available.total += 1;

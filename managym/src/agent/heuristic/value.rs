@@ -48,15 +48,14 @@ pub(super) fn body(power: i32, toughness: i32, k: &KeywordData) -> f32 {
 }
 
 pub(super) fn permanent(p: &PermanentData) -> f32 {
-    let bonus = if p.face_down {
-        0.0
+    let (board_bonus, mana_colors) = if p.face_down {
+        (0.0, 0)
     } else if p.abilities_lost {
-        f32::from(u8::from(permanent_mana_colors(p) != 0)) * 0.6
+        (0.0, permanent_mana_colors(p))
     } else {
-        profile(p.registry_key, 0).map_or(0.0, |p| {
-            p.board_bonus + f32::from(u8::from(p.mana_colors != 0)) * 0.6
-        })
+        profile(p.registry_key, 0).map_or((0.0, 0), |prof| (prof.board_bonus, prof.mana_colors))
     };
+    let bonus = board_bonus + if mana_colors != 0 { 0.6 } else { 0.0 };
     let body = if is_creature(p) {
         body(p.power, p.toughness, &p.keywords)
     } else if p.card_types.is_planeswalker {

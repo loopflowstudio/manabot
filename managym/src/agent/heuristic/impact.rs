@@ -817,7 +817,10 @@ impl EffectContext<'_, '_> {
             || !accepts_stack(spec, stack, self.board.agent.id)
             || effects
                 .counter_tax(self.counter_tax_x(effects))
-                .is_some_and(|tax| Mana::visible(self.board, false).total >= tax)
+                .is_some_and(|tax| {
+                    Mana::visible(self.board.opponent.mana, self.board.opponent_permanents).total
+                        >= tax
+                })
         {
             return -1.0;
         }

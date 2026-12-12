@@ -29,7 +29,7 @@ pub(super) fn select(board: &Board<'_>) -> Option<usize> {
     if board.actions.len() == 1 {
         return Some(0);
     }
-    let mana = Mana::visible(board, true);
+    let mana = Mana::visible(board.agent.mana, board.agent_permanents);
     if let Some(index) = land(board, &mana) {
         return Some(index);
     }

@@ -2,7 +2,7 @@
 
 use super::{
     knowledge::profile,
-    mana::{can_tap_for_mana, fixed_mana_output, permanent_activations, permanent_mana_colors},
+    mana::{battlefield_activations, can_pay_tap_cost, fixed_mana_output, permanent_mana_colors},
     value, Board,
 };
 use crate::state::card::Keyword;
@@ -14,7 +14,7 @@ use crate::{
     decision_view::{ChosenObjectAction, VisibleReference},
     flow::mana::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS},
     state::{
-        card::{ActivationZone, CardType},
+        card::CardType,
         mana::{Color, Mana, ManaCost, SpendingContext},
     },
 };
@@ -356,12 +356,10 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
     }
 
     let perms = board.agent_permanents;
-    let mut outputs = Vec::with_capacity(perms.len());
-    let mut reluctance = Vec::with_capacity(perms.len());
-    for p in perms {
-        reluctance.push(source_reluctance(p));
-        outputs.push(fixed_mana_output(p));
-    }
+    let (outputs, reluctance): (Vec<_>, _) = perms
+        .iter()
+        .map(|p| (fixed_mana_output(p), source_reluctance(p)))
+        .unzip();
 
     let paying_object = payment.paying_object;
     let probe = visible_payment_probe(board, paying_object);
@@ -377,10 +375,7 @@ fn source_reluctance(p: &PermanentData) -> Reluctance {
         Reluctance::Creature
     } else if !p.card_types.is_land {
         Reluctance::Permanent
-    } else if permanent_activations(p)
-        .iter()
-        .any(|ability| ability.zone == ActivationZone::Battlefield)
-    {
+    } else if battlefield_activations(p).next().is_some() {
         Reluctance::UtilityLand
     } else if profile(p.registry_key, 0).is_some_and(|prof| {
         prof.printed
@@ -436,17 +431,16 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
         if p.tapped {
             continue;
         }
-        for ability in permanent_activations(p) {
+        for ability in battlefield_activations(p) {
             if probe.followups.len() >= FOLLOWUPS {
                 break;
             }
-            if ability.zone != ActivationZone::Battlefield
-                || ability.mana_cost.mana_value == 0
+            if ability.mana_cost.mana_value == 0
                 || !ability.mana_cost.monocolored_hybrid().is_empty()
             {
                 continue;
             }
-            if ability.taps_source() && !can_tap_for_mana(p) {
+            if ability.taps_source() && !can_pay_tap_cost(p) {
                 continue;
             }
             let idx = probe.followups.len();

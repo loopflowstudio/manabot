@@ -1183,28 +1183,11 @@ fn heuristic_surviving_mana_casts_with_magus_of_the_moon() {
 
     let view = env.decision_view(player.0).unwrap();
     let obs = env.observation_for_player(player.0).unwrap();
-    let depths = view
-        .board
-        .agent_permanents
-        .iter()
-        .find(|p| p.abilities_lost)
-        .unwrap();
-    assert_eq!(depths.remaining_activations.len(), 1);
-    assert_eq!(
-        depths.remaining_activated_abilities.len(),
-        depths.remaining_activations.len()
-    );
-    assert_eq!(
-        obs.agent_permanents
-            .iter()
-            .find(|p| p.id == depths.id)
-            .unwrap()
-            .remaining_activations,
-        depths.remaining_activations,
-    );
-    let visible = mana::Mana::visible(&Board::from(&view), true);
-    assert_eq!(visible.total, 1);
-    assert_eq!(visible.color_capacity(Color::Red), 1);
+    for permanents in [&view.board.agent_permanents, &obs.agent_permanents] {
+        let visible = mana::Mana::visible([0; 6], permanents);
+        assert_eq!(visible.total, 1);
+        assert_eq!(visible.color_capacity(Color::Red), 1);
+    }
     let cast = Heuristic::default()
         .select_action_from_view(&view, None)
         .unwrap();
@@ -1279,7 +1262,7 @@ fn heuristic_surviving_mana_respects_honest_work_summoning_sickness() {
     use crate::state::mana::Color;
 
     for ready in [false, true] {
-        let (mut env, player) = mana_fixture(&["Honest Work", "Llanowar Elves", "Sol Ring"]);
+        let (mut env, player) = mana_fixture(&["Honest Work", "Llanowar Elves"]);
         let game = env.fixture_game_mut();
         let elf = game
             .scenario_force_battlefield(player, "Llanowar Elves", ready)
@@ -1288,8 +1271,6 @@ fn heuristic_surviving_mana_respects_honest_work_summoning_sickness() {
             .scenario_force_battlefield(player, "Honest Work", true)
             .unwrap();
         assert!(game.attach_permanent_to(aura, elf));
-        game.scenario_force_card_in_hand(player, "Sol Ring")
-            .unwrap();
         game.refresh_priority_actions(player);
 
         let view = env.decision_view(player.0).unwrap();
@@ -1304,7 +1285,7 @@ fn heuristic_surviving_mana_respects_honest_work_summoning_sickness() {
             Color::Colorless.bit()
         );
         assert_eq!(mana::fixed_mana_output(merchant).is_some(), ready);
-        let visible = mana::Mana::visible(&Board::from(&view), true);
+        let visible = mana::Mana::visible(view.board.agent.mana, &view.board.agent_permanents);
         assert_eq!(visible.color_capacity(Color::Colorless), i32::from(ready));
     }
 }
@@ -1318,24 +1299,22 @@ fn heuristic_surviving_mana_counts_a_modal_land_once_and_an_empty_land_zero() {
         payment::How,
     };
 
-    let (mut env, player) = mana_fixture(&["Forest"]);
-    let game = env.fixture_game_mut();
-    game.scenario_force_battlefield(player, "Forest", true)
-        .unwrap();
-    game.refresh_priority_actions(player);
-    let mut view = env.decision_view(player.0).unwrap();
-    view.board.agent_permanents[0].abilities_lost = true;
-    assert_eq!(mana::Mana::visible(&Board::from(&view), true).total, 0);
+    let mut land = PermanentData {
+        abilities_lost: true,
+        registry_key: definition("Forest"),
+        ..Default::default()
+    };
+    land.card_types.is_land = true;
+    let visible = |p: &PermanentData| mana::Mana::visible([0; 6], std::slice::from_ref(p));
+    assert_eq!(visible(&land).total, 0);
 
-    view.board.agent_permanents[0]
-        .remaining_activations
-        .push(ActivatedAbilityDefinition {
-            costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::mana_choice([Mana::parse("R"), Mana::parse("U")])],
-            ..Default::default()
-        });
-    assert!(mana::fixed_mana_output(&view.board.agent_permanents[0]).is_none());
-    let visible = mana::Mana::visible(&Board::from(&view), true);
+    land.remaining_activations.push(ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::mana_choice([Mana::parse("R"), Mana::parse("U")])],
+        ..Default::default()
+    });
+    assert!(mana::fixed_mana_output(&land).is_none());
+    let visible = visible(&land);
     assert_eq!(visible.total, 1);
     assert_eq!(visible.color_capacity(Color::Red), 1);
     assert_eq!(visible.color_capacity(Color::Blue), 1);

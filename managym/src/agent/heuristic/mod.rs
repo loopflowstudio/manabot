@@ -44,28 +44,6 @@ struct Board<'a> {
     pending: &'a PendingPrograms,
 }
 
-impl<'a> From<&'a DecisionView> for Board<'a> {
-    fn from(view: &'a DecisionView) -> Self {
-        let board = &view.board;
-        Self {
-            turn: &board.turn,
-            agent: &board.agent,
-            agent_cards: &board.agent_cards,
-            agent_sideboard: &board.agent_sideboard,
-            agent_permanents: &board.agent_permanents,
-            opponent: &board.opponent,
-            opponent_cards: &board.opponent_cards,
-            opponent_permanents: &board.opponent_permanents,
-            stack_objects: &board.stack_objects,
-            space: view.space,
-            focus: &view.focus,
-            actions: &view.offers,
-            holder: &view.holder,
-            pending: &view.pending,
-        }
-    }
-}
-
 impl<'a> Board<'a> {
     fn permanents(&self, own: bool) -> &'a [PermanentData] {
         if own {
@@ -212,7 +190,26 @@ impl Heuristic {
         view: &DecisionView,
         max_actions: Option<usize>,
     ) -> Result<usize, AgentError> {
-        self.select(view.into(), max_actions)
+        let board = &view.board;
+        self.select(
+            Board {
+                turn: &board.turn,
+                agent: &board.agent,
+                agent_cards: &board.agent_cards,
+                agent_sideboard: &board.agent_sideboard,
+                agent_permanents: &board.agent_permanents,
+                opponent: &board.opponent,
+                opponent_cards: &board.opponent_cards,
+                opponent_permanents: &board.opponent_permanents,
+                stack_objects: &board.stack_objects,
+                space: view.space,
+                focus: &view.focus,
+                actions: &view.offers,
+                holder: &view.holder,
+                pending: &view.pending,
+            },
+            max_actions,
+        )
     }
 
     /// [`Self::select_action_from_view`] for a live v11 observation. One that
