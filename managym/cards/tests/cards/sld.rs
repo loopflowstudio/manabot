@@ -11,10 +11,13 @@ use managym::{
 };
 
 fn captain_with_equipment(equipment: &[&str]) -> (Scenario, PermanentId, Vec<PermanentId>) {
-    let mut names = vec!["Captain America, First Avenger", "Hill Giant"];
+    let mut names = vec!["Captain America, First Avenger", "Hill Giant", "Mountain"];
     names.extend_from_slice(equipment);
     let mut s = five_color_setup(&names);
     let captain = s.force_permanent_on_battlefield(0, "Captain America, First Avenger");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
     let attached = equipment
         .iter()
         .map(|name| {
@@ -27,6 +30,7 @@ fn captain_with_equipment(equipment: &[&str]) -> (Scenario, PermanentId, Vec<Per
             id
         })
         .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
     (s, captain, attached)
 }
 
@@ -51,7 +55,7 @@ fn captain_america_throws_the_chosen_equipment_and_divides_its_mana_value() {
         matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
     });
     choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Player(_), .. })
+        matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == 1)
     });
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     choose_mode(&mut s, 2);

@@ -3,7 +3,7 @@
     "key": "sld.captain_america_first_avenger",
     "scryfall_id": "bba7e9c8-c24c-4bd3-b398-fe42b1fcfb5d",
     "name": "Captain America, First Avenger",
-    "mana_cost": "{R}{W}{U}",
+    "mana_cost": "{W}{U}{R}",
     "types": ["Creature"],
     "supertypes": ["Legendary"],
     "subtypes": ["Human", "Soldier", "Hero"],
