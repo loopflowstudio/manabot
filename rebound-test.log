@@ -1,0 +1,17 @@
+   Compiling managym-engine v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/src)
+   Compiling managym-test-support v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/tests/support)
+   Compiling managym v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym)
+   Compiling managym-cards v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 02s
+     Running tests/m.rs (target/debug/deps/m-5ca14516c4cb08b2)
+
+running 6 tests
+test mh1::countered_ephemerate_goes_to_the_graveyard_without_rebounding ... ok
+test mh1::ephemerate_cast_from_exile_does_not_rebound ... ok
+test mh1::ephemerate_rebound_decline_leaves_it_exiled ... ok
+test mh1::ephemerate_rebounds_once_then_goes_to_the_graveyard ... ok
+test mh1::ephemerate_with_its_target_removed_fizzles_without_rebounding ... ok
+test mh1::ephemerate_with_competing_dauthi_replacement_follows_the_chosen_one ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 773 filtered out; finished in 0.19s
+

@@ -1,0 +1,5 @@
+   Compiling managym-engine v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/src)
+   Compiling managym-test-support v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/tests/support)
+   Compiling managym v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym)
+    Finished `release` profile [optimized] target(s) in 3m 23s
+     Running `managym/target/release/examples/bench_states mar-storm mar-throne mar-vigor mar-massacre mar-effort mar-captain mar-void mar-synth mar-final-act mar-spree mar-show`
