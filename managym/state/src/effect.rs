@@ -806,10 +806,18 @@ mod tests {
         for (i, &(left, names)) in enums.iter().enumerate() {
             for &(right, other_names) in &enums[i + 1..] {
                 for name in names {
-                    // These containers share the same rule payloads.
+                    // These containers express the same rules, including
+                    // additional triggers scoped by a static ability or
+                    // recorded on a creature by a continuous effect.
                     if left == "Modification"
                         && right == "StaticAbility"
-                        && matches!(*name, "Restriction" | "CreatureRule" | "BlockRestriction")
+                        && matches!(
+                            *name,
+                            "Restriction"
+                                | "CreatureRule"
+                                | "BlockRestriction"
+                                | "TriggersAdditionalTime"
+                        )
                     {
                         continue;
                     }
