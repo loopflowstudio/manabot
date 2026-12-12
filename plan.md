@@ -465,3 +465,9 @@ Rebound + Ephemerate committed, test green. Next: rebound tests (decline, counte
 - Done: `Effect::ShareAbilities`, `rav.concerted_effort` + test, cr_examples 509.1b/702.1c tested, observability witnesses (ShareAbilities, Landwalk via granted statics, NextSpellHasStorm, Void via ALL), rules_tests GraveyardInstead.counter fix. Observability, catalog, cr_examples, record_vocabulary pass.
 - Not covered: fear-is-shared case in Concerted Effort test (no printed-fear card).
 - Remaining (final slice): handoff checks (printings, Scryfall incl. Ephemerate/Storm/Concerted IDs, rulings ledger, Python/Academy), retarget lib test, Captain America edges, printed-Storm test, heuristic combat awareness of shadow/fear/landwalk, scene/text_observation spot check of Landwalk.
+
+### Pass 16 (final slice, part 1)
+- Done: engine `--lib retarget` fixed+green; Ephemerate scryfall_id corrected (was oracle id); printings/Scryfall/Oracle rulings refreshed for mh1/mh2/rav/sld/lea (+2 Dauthi witnesses); cr_citations 702.40b fix; heuristic shadow/fear blocking (combat.rs `can_block`) + test; printed-Storm tests already exist (brain_freeze/empty_the_warrens).
+- Passing: oracle_rulings, mechanic_rulings, cr_citations, conformance_tests, catalog, printings::, state_edit, judge_qa_census check.
+- Deferred (env lacks `etude`, shared venv resolves to main checkout): pytest test_check_scryfall/test_card_coverage_audit, text_observation, input_scales.
+- Remaining: Captain America rollback/lost-target tests (sld.rs); heuristic landwalk (needs defender lands; may skip); scene/text_observation spot check of Landwalk; full `observability` run.
