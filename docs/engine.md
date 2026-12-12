@@ -285,6 +285,16 @@ these fields from the permanent, Scene encodes them as sparse programs on the
 permanent node (`phased_out`, `harnessed`, `suspected`, `prepared`,
 `class_level`, `chosen_mode`), and frozen v11 policy inputs omit them.
 
+`Permanent.colors` reports a permanent's effective colors in WUBRG order
+whenever a Layer 5 effect changes them from its visible copiable colors (or
+from colorless for a face-down permanent). For example, with Painter's Servant
+choosing blue, a Mountain reads `["Blue"]`, a Raging Goblin reads
+`["Blue", "Red"]`, and a mono-blue permanent (whose effective colors still
+match its printed color) reads `None`. A colored permanent made colorless reads
+`[]`. Observation JSON and Experience v1 (`LegacyPermanentView`) omit `"colors"`
+when `None` and preserve `[]` to distinguish a permanent stripped to colorless
+from an unchanged permanent; older captures without `"colors"` read as `None`.
+
 #### Empty combat steps
 
 When no creature was declared as an attacker or put onto the battlefield

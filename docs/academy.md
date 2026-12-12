@@ -683,7 +683,7 @@ anything scrolls, and each half gives the crowded row more of its height.
 
 Every card has a printed card's proportions (63:88). A permanent's name is on
 a bar above its art, wrapping to a second line rather than being cut; its mana
-cost is left to the hand and the inspection. The name bar carries the card's
+cost is left to the hand and the inspection. The name bar carries the card's printed
 colours: a pale tint in light mode and a solid bar in dark mode, white a
 neutral ivory-grey and colourless a cool grey, a land the colour of its basic
 land types, and a card of several colours blended left to right as printed
@@ -694,6 +694,8 @@ sick, active restrictions, statuses, and designations (`Can't be blocked`,
 `Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
 narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
 `Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
+non-printed effective colours such as `Blue`, `Blue/Red` — shortened to WUBRG
+letter codes like `U/R` on narrow cards — or `Colorless`,
 `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield abilities it has now (evergreen keywords, `Prowess`,
@@ -722,15 +724,23 @@ the Moon** (if both apply, only `{T}: Add {C}` remains), whereas a stripped
 permanent with no surviving abilities shows `No abilities` and a basic
 **Forest** carries no extra chip;
 and **Ty Lee, Chi Blocker** shows `Prowess` on the board while leaving `Flash`
-to the inspection. Permanents with different definitions, effective abilities,
-or status never share a pile, so a vanilla 1/1 Soldier token stays separate
+to the inspection. When an effect changes a permanent's effective colours away
+from its printed or face-down baseline, its name bar keeps the printed frame
+while a plain status chip names the effective colours in text (never mana pips,
+which denote mana abilities). For example, with **Painter's Servant** choosing
+blue, a **Mountain** shows `Blue`, a **Raging Goblin** shows `Blue/Red` (`U/R`
+on a narrow card), and **Painter's Servant** shows `Blue` (with `chosen color
+Blue` in inspection); a coloured permanent made colourless shows `Colorless`,
+while unchanged permanents and face-down permanents with no colour change carry
+no colour chip. Permanents with different definitions, effective abilities,
+effective colours, or status never share a pile, so a vanilla 1/1 Soldier token stays separate
 from a Firebending 1 Soldier token, and a white prowess Monk Token stays
 separate from a red one. Attacking and blocking do not take chip space: an
 attacker steps toward the player it attacks and tilts a few degrees (one that
 tapped lies just past the quarter, a vigilant one stays upright), and a blocker
 is joined to its attacker by a line. Chips are placed whole and never clipped
-mid-word. A narrow card can show `Firebend 2`, `Ward` or `Add {R}`. Hover the chip or
-inspect the card for the full ability and Ward cost. Chips use the space beside
+mid-word. A narrow card can show `Firebend 2`, `Ward`, `Add {R}` or `U/R`. Hover the chip or
+inspect the card for the full ability, colours, and Ward cost. Chips use the space beside
 power/toughness when available. Hover a trailing `+N` for the hidden badges.
 The inspection and the card’s accessible name include every badge. On a short
 tapped card the count can sit beside the name. Something a spell on the stack targets has a dashed red edge.
@@ -762,7 +772,9 @@ explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
 rules with the same threshold — permanent status and designations such as
-`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, power-up
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, non-printed
+effective colours as `Colors: Blue, Red` or `Colorless` with source and
+duration when caused by a recorded continuous effect, power-up
 activations, and ability loss). For example, a creature
 enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. A recorded draw appears as
 `Drawn this turn` in inspection and in the card’s accessible name. Revealing
@@ -771,7 +783,7 @@ private. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
 `ClassLevel` records with their provenance) and granted Firebending, and omit
-`remaining_activated_abilities`. The
+`remaining_activated_abilities` and non-printed permanent colour chips. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar
