@@ -1,73 +1,71 @@
 <h1>Concept review: chooser-scoped folding of opponent draw history</h1>
 
-<p><strong>Area:</strong> action and target folding in <code>managym/src/flow/interchangeable.rs</code>, as seen by one chooser picking from an opponent's revealed hand (Duress into a Sylvan Library player holding a held and a drawn-this-turn copy of one card), two seats, with and without a player-control effect. <strong>Plan review — no code exists on this branch yet.</strong></p>
+<p><strong>Area:</strong> action and target folding in <code>managym/src/flow/interchangeable.rs</code>, as seen by one chooser picking from an opponent's revealed hand (Duress into a Sylvan Library player holding a held and a drawn-this-turn copy of one card), two seats, with and without a player-control effect. <strong>Built review of <code>16bc32afe</code>.</strong></p>
 
-<p><strong>Verdict:</strong> the plan's direction holds. The gate it relies on already exists and is the right authority. Four corrections are applied to <code>.lf/scratch/plan.md</code>; one reversible question is recorded in <code>.lf/scratch/questions.md</code>. No <code>## Review targets</code> section existed, so there is nothing to mark met or unmet.</p>
+<p><strong>Verdict: advance.</strong> The code matches the domain model on every surface a chooser can reach. No finding meets the review-target bar. One plan item was not built as written (the census does not call <code>Game::drawn_this_turn</code>); the reason holds and the plan text is corrected.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Code today</th><th>Match?</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code at <code>16bc32afe</code></th><th>Match?</th></tr></thead>
 <tbody>
-<tr><td>Who chooses (the chooser, not the rules owner)</td><td><code>decision_controller(action.player())</code>, resolved inline in <code>publish_folded_action_space</code> after folding has already run</td><td>Matches, but folding runs before it is known. The plan's <code>action_space_chooser</code> helper fixes the order with two callers (fold, publish).</td></tr>
-<tr><td>"This viewer knows that card was drawn this turn"</td><td>Spelled twice: <code>Game::drawn_this_turn(viewer, object)</code> in <code>flow/statics.rs</code> and an inline <code>shares_information</code> test in <code>ReferenceCensus::walk_turn_state</code></td><td><strong>Split.</strong> Closed in the plan: the census calls the accessor.</td></tr>
-<tr><td>Rules-interchangeable objects (nothing in the game can tell them apart)</td><td><code>find_interchangeable_reps(.., None, ..)</code>; <code>Game::interchangeable</code></td><td>Matches and stays full-census.</td></tr>
-<tr><td>Chooser-indistinguishable objects (the chooser cannot tell them apart, the rules can)</td><td>Only Scene stacking uses it (<code>interchangeable_object_reps</code>, <code>Some(viewer)</code>). Action folding uses the rules relation, hence the leak.</td><td><strong>Biggest mismatch</strong> — see below.</td></tr>
-<tr><td>An alias: "naming this object means that offer"</td><td><code>ActionAliases</code> + <code>resolve_action_index</code> lower a command naming a folded copy onto the survivor</td><td>Sound while aliases are rules-equivalent. Under this change an alias can name a rules-distinct object.</td></tr>
+<tr><td>Who chooses</td><td><code>Game::action_space_chooser</code> in <code>flow/identity.rs</code>, called by <code>fold_action_space</code> and <code>publish_folded_action_space</code></td><td>Matches. One derivation, two callers; folding never drops the first action of a class, so both calls agree.</td></tr>
+<tr><td>Chooser-indistinguishable objects</td><td><code>find_interchangeable_reps(.., Some(chooser), ..)</code> for actions, targets and Scene stacking</td><td>Matches. The three viewer-facing folds now take the same viewer.</td></tr>
+<tr><td>Rules-interchangeable objects</td><td><code>Game::interchangeable</code>, <code>interchangeable_permanent_reps</code> keep <code>None</code></td><td>Matches. The regression asserts <code>!game.interchangeable(survivor, alias)</code> while the offer folds.</td></tr>
+<tr><td>"This viewer knows that card was drawn this turn"</td><td><code>shares_information(viewer, owner)</code>, read by <code>Game::drawn_this_turn</code> and by the census gate</td><td>Matches at the authority. Two readers remain; see finding 1.</td></tr>
+<tr><td>Alias: "naming this object means that offer"</td><td><code>ActionAliases</code> + <code>resolve_action_index</code>; an alias may now name a rules-distinct object</td><td>Matches the stated rule: the first-emitted copy acts. README says so.</td></tr>
 </tbody>
 </table>
 
+<h2>Review targets</h2>
+
+<p><code>plan.md</code> had no <code>## Review targets</code> section. The two properties the plan review asked for are both tested:</p>
+<ul>
+<li><strong>Survivor is independent of draw history — met.</strong> <code>revealed_hand_folding_hides_opponent_drawn_this_turn</code> marks each copy as drawn in turn and compares offers, aliases, <code>Observation</code> and post-discard state against the no-history game.</li>
+<li><strong>A folded copy lowers onto the survivor — met.</strong> The Scene test passes the alias object to <code>resolve_action_index</code>; <code>revealed_hand_folded_offer_replays_after_cold_restore</code> replays the recorded <code>Command</code> through a cold snapshot and compares state digests.</li>
+</ul>
+
+<p>Ran here, debug build: <code>cargo test --lib --test interchangeable</code> — 1239 lib tests and 38 interchangeable tests pass, so the new same-chooser <code>debug_assert!</code> in <code>fold_action_space</code> holds across every action space the suite builds. <code>cargo nextest</code> is not installed in this checkout; the plan's nextest command, <code>cargo check --features python</code> and <code>scripts/verify_plan.py run</code> were not run and remain for pre-PR.</p>
+
 <h2>Biggest mismatch and recommendation</h2>
 
-<p>The plan treats this as swapping <code>None</code> for <code>Some(chooser)</code>. That is the right edit, but it changes what a fold <em>means</em>. Today every fold is between objects the rules cannot distinguish, so executing the survivor in place of a named alias is a no-op substitution. After the change, the held and drawn copies fold while <code>game.interchangeable(held, drawn)</code> stays <code>false</code>. A command naming the drawn copy discards the held one, and the owner's Sylvan Library trigger then sees a different set of drawn cards than it would have.</p>
+<p>The mismatch the plan review named is closed: action folding used the rules relation where the domain concept is what the chooser can tell apart.</p>
 
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>Plan as written:</strong> "record <code>(0, folded_copy)</code> so alias lowering works for either copy" — the substitution is presented as harmless.</p>
-<lf-file path="managym/src/flow/interchangeable.rs" lines="3308-3319"></lf-file>
+<p><strong>Before:</strong> full census regardless of who chooses. Duress into held + drawn twins showed two offers.</p>
+<lf-diff path="managym/src/flow/interchangeable.rs" base="141e738f7" head="16bc32afe"></lf-diff>
 </div>
 <div slot="after">
-<p><strong>Plan as revised:</strong> the substitution is a stated rule with two checkable properties.</p>
-<ol>
-<li><strong>Survivor choice is independent of the hidden fact.</strong> First-in-emission-order survives whether or not draw history exists, so the offer list, the survivor's identity and the post-discard state equal those of a clone with <code>drawn_this_turn</code> cleared.</li>
-<li><strong>A command naming the folded copy executes the survivor.</strong> Tested with a recorded object-bound <code>Command</code> through cold snapshot restore, as the engine guide requires for changed offers.</li>
-</ol>
-<p>The README's "game-indistinguishable" wording gains the chooser qualifier for hidden draw history, so the doc does not claim rules equivalence the engine no longer guarantees.</p>
+<p><strong>After:</strong> the chooser is derived before folding and gates draw history at the one existing census branch.</p>
+<lf-file path="managym/src/flow/interchangeable.rs" lines="3590-3598"></lf-file>
+<lf-file path="managym/src/flow/interchangeable.rs" lines="576-588"></lf-file>
 </div>
 </lf-component>
 
-<p>Recommendation: keep deterministic first-survivor. It is the only option that adds no RNG, no replay shape and no change to <code>resolve_action_index</code>, and it satisfies property 1, which is what closes the leak. The cost is a small rules bias, recorded as question 1.</p>
+<p>Walked from the non-chooser's seat as well: <code>Observation::project_board</code> empties <code>actions</code> and <code>focus</code> unless the viewer is <code>space.player</code>, and Scene refuses any viewer but the chooser. So when the owner chooses among their own held and drawn copies (two offers), the opponent sees no offer list.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Alias contract weakens from rules-equivalent to chooser-indistinguishable" recommendation="Fix here">
-<p><em>This work.</em> Applied to the plan: state the rule, add the survivor-independence and named-alias tests, reword the README sentence. No schema or wire change.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. search.rs is not a chooser-resolution site" recommendation="Fix here">
-<p><em>This work.</em> The plan said to call <code>action_space_chooser</code> in <code>refresh_sampled_decision</code>. Nothing there resolves a chooser: it compares <code>a.player()</code> (rules owner) and reads the published <code>current.player</code>, which the engine guide says to read directly. It gains chooser-scoped folding through <code>fold_action_space</code> alone. Struck from the plan; the helper has two callers.</p>
-<lf-file path="managym/src/flow/search.rs" lines="297-317"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Two spellings of 'viewer knows this was drawn'" recommendation="Fix here">
-<p><em>This work, about five lines.</em> The census gate and <code>Game::drawn_this_turn</code> encode the same boundary separately; the change makes the census gate load-bearing for actions, so a future edit to one would reopen the leak through the other. Plan now has the census call the accessor.</p>
-<lf-file path="managym/src/flow/interchangeable.rs" lines="576-588"></lf-file>
+<lf-component name="decision" id="f1" title="1. The census still spells the boundary inline" recommendation="Drop">
+<p><em>This work; accepted as built.</em> The plan said the census should call <code>Game::drawn_this_turn(viewer, object)</code>. It still calls <code>shares_information</code> directly, because the accessor would rescan the history vector for each entry it is already iterating. Both readers go through <code>shares_information</code>, and the new tests assert that the folded action space and <code>Observation</code> agree, so a drift in either reader fails a test. A shared helper would wrap <code>shares_information</code> and add no meaning. <code>plan.md</code> now records what was built.</p>
 <lf-file path="managym/src/flow/statics.rs" lines="1941-1944"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Target folding gets a viewer it cannot yet use" recommendation="Fix here">
-<p><em>This work, kept.</em> <code>Target</code> never names a hand card, so <code>Some(viewer)</code> changes no behavior and cannot be tested by outcome. It stays because <code>deduplicate_interchangeable_targets</code> mirrors the engine's own target offers, which now fold through chooser-scoped <code>fold_action_space</code>; the two must take the same viewer or candidate indices drift the day a hand-card target exists. Plan now says so and asks for no test on it.</p>
+<lf-component name="decision" id="f2" title="2. docs/engine.md 'Who chooses' lost a sentence worth keeping" recommendation="Defer">
+<p><em>Deferred to ship-review; one line.</em> The old text said nothing downstream remaps the chooser. The new text says the engine derives it before folding and stores it. The no-remap rule is still true and still in <code>managym/AGENTS.md</code>; restoring the clause in <code>docs/engine.md</code> keeps the two in step.</p>
 </lf-component>
 
 <h2>Open questions</h2>
 
 <lf-component name="decision" id="q1" title="Q1. Should a command naming the drawn copy discard that copy?" recommendation="Drop">
-<p><em>Separate outcome if wanted; reversible.</em> In paper the chooser points at a physical card and that card leaves. The plan always removes the first-emitted copy. If hand order is insertion order, the held copy always goes and the drawn copy always stays — a fixed bias in the narrow window where it matters (an instant-speed revealed-hand discard with a draw-history reader's ability pending). Honoring the named copy needs aliases to carry executable actions: a change to <code>ActionAliases</code>, <code>resolve_action_index</code> and <code>skip_trivial</code>, roughly a day. Not verified: whether hand emission order is insertion order.</p>
+<p><em>Separate outcome if wanted; reversible.</em> Unchanged from the plan review. The first-emitted copy always leaves. Honoring the named copy needs aliases that carry executable actions (<code>ActionAliases</code>, <code>resolve_action_index</code>, <code>skip_trivial</code>), roughly a day.</p>
 </lf-component>
 
 <h2>Notes (speculative, not checked)</h2>
 
 <ul>
-<li><strong>Identity across time.</strong> The plan's equality test compares one moment against a cleared clone. Under a continuous reveal (Telepathy) the chooser sees the hand before and after the draw. If the observed reference for a revealed hand card is stable across observations, the new arrival is identifiable without any draw-history fact, and folding hides nothing the chooser lacks. I did not check whether those references are stable. If they are, it is a separate outcome on observation identity, not on folding.</li>
-<li><strong>Other chooser-into-opponent-hand decisions.</strong> The gate sits in the census, so every foldable <code>SelectCard</code> decision naming opponent hand cards inherits it. The plan tests only <code>DiscardFromRevealedHand</code>; that is enough for the mechanism.</li>
+<li><strong>Whether the owner was asked.</strong> With <code>skip_trivial</code>, an owner choosing among their own held + drawn twins gets a decision, while two held twins are skipped. An opponent watching a revealed hand could infer draw history from that pause. I did not build the case. It comes from the owner's private fact legitimately shaping the owner's own decision, not from folding.</li>
+<li><strong>Identity across time.</strong> Under a continuous reveal the chooser sees the hand before and after the draw. If revealed hand cards keep a stable observed reference, the new arrival is identifiable without any draw-history fact. Not checked; it would be a separate outcome on observation identity.</li>
+<li><strong>Emission order vs draw order.</strong> The tests inject draw history on either copy. I did not check whether, in real play, the drawn copy is always the later-emitted one, which would make the held copy always the one discarded.</li>
 </ul>

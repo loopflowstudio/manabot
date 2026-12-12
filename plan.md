@@ -31,7 +31,7 @@ uv run --no-sync python scripts/verify_plan.py run
 2. **Viewer-scoped action folding (`managym/src/flow/interchangeable.rs`):**
    In `fold_action_space`, compute `let viewer = self.action_space_chooser(&space);` (with a `debug_assert!` that all actions in `space.actions` share that chooser) and pass `viewer` to `find_interchangeable_reps` instead of `None`.
    - **Fold meaning changes:** a fold may now join objects the rules distinguish (`game.interchangeable(held, drawn) == false`). Two properties make that safe and must be tested: (a) the survivor is first in emission order regardless of draw history, so offers, survivor identity, and post-discard state equal a `drawn_this_turn`-cleared clone; (b) a command naming the folded copy lowers through `resolve_action_index` onto the survivor, which is the object that leaves the hand.
-   - **One spelling of the boundary:** in `ReferenceCensus::walk_turn_state`, replace the inline `shares_information` test with `self.game.drawn_this_turn(viewer, object)` (`flow/statics.rs`), keeping the `zone == Hand` check.
+   - **Boundary authority:** `ReferenceCensus::walk_turn_state` keeps its inline `shares_information` test (built that way: calling `Game::drawn_this_turn` per entry would rescan the vector being iterated). `shares_information` is the single authority; the Duress regressions fail if the census and `Observation` drift.
    - When `space.actions.len() < 2`, `fold_action_space` already returns `(space, None)` before calling `find_interchangeable_reps`.
    - Passing `space.player` directly was rejected because `fold_action_space` runs before `publish_folded_action_space` resolves `space.player` from rules owner to chooser (e.g., under player-control effects, `owner` controlling `viewer` during Duress must resolve chooser = `owner`).
    - Narrowing `drawn_this_turn_matters()` to "can still trigger this turn" was rejected because it would still leak while a Sylvan Library trigger is on the stack or for any future instant/activated `ObjectSelector::DrawnThisTurn` card.
@@ -69,3 +69,13 @@ uv run --no-sync python scripts/verify_plan.py run
 ## Implementation finding
 
 The semantic Command schema has no hand-object selection operand. Aliases identify the same offer ID in the decision surface. Test that command through cold restore and test native object-bound alias lowering directly.
+
+## Review targets
+
+- None open. Built review of `16bc32afe` (pass 1): survivor independence and alias lowering are both tested; `cargo test --lib --test interchangeable` passes in debug (1239 + 38), covering the same-chooser `debug_assert!`.
+
+## Deferred findings
+
+- `docs/engine.md` "Who chooses" dropped "Nothing downstream remaps it"; restore the clause so it matches `managym/AGENTS.md`.
+- Not run in review (no `cargo nextest` in this checkout): the nextest acceptance command, `cargo check -p managym --features python`, `scripts/verify_plan.py run`.
+- Notes, unverified: an opponent may infer draw history from whether the owner was asked to choose among own held + drawn twins under `skip_trivial`; revealed-hand object references may identify the new arrival across observations; real-play emission order may always discard the held copy.
