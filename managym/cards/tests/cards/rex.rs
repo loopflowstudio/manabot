@@ -161,3 +161,52 @@ fn dont_move_ignores_a_creature_that_enters_tapped() {
     cast(&mut s, "Diregraf Ghoul");
     assert_eq!(named(&s, 0, "Diregraf Ghoul"), 1);
 }
+
+fn rex_attacks_wall(s: &mut crate::support::game::Scenario, rex: managym::state::game_object::PermanentId) {
+    clear_summoning_sickness(s, rex);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, rex);
+    for _ in 0..6 {
+        s.step_action(0);
+    }
+    settle(s);
+}
+
+/// CR 120.4a, 702.2c: with deathtouch the lethal share is 1, so the rest of
+/// the damage is excess and the wall still dies.
+#[test]
+fn ravenous_tyrannosaurus_with_deathtouch_sends_all_but_one_damage_to_the_controller() {
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = cohort(&["Ravenous Tyrannosaurus", "Wall of Stone"]);
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    let rex = s.force_permanent_on_battlefield(0, "Ravenous Tyrannosaurus");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        rex,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
+    );
+    let before = s.game().state.players[1].life;
+    rex_attacks_wall(&mut s, rex);
+    assert!(s.game().state.permanents[wall].is_none());
+    // 6 damage: 1 lethal to the wall, 5 excess to its controller.
+    assert_eq!(s.game().state.players[1].life, before - 5);
+}
+
+/// CR 120.4a, 614.1: the lethal/excess split is fixed before Fiery
+/// Emancipation triples each share (3 marked damage on a 0/8 wall: 5 + 1
+/// becomes 15 + 3, not 18 - 5).
+#[test]
+fn ravenous_tyrannosaurus_excess_is_split_before_fiery_emancipation_triples() {
+    let mut s = cohort(&["Ravenous Tyrannosaurus", "Wall of Stone", "Fiery Emancipation"]);
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    s.game_mut().state.permanents[wall].as_mut().unwrap().damage = 3;
+    let rex = s.force_permanent_on_battlefield(0, "Ravenous Tyrannosaurus");
+    let before = s.game().state.players[1].life;
+    rex_attacks_wall(&mut s, rex);
+    assert!(s.game().state.permanents[wall].is_none());
+    assert_eq!(s.game().state.players[1].life, before - 3);
+}
