@@ -985,3 +985,31 @@ fn inalla_tap_five_wizards_makes_the_target_player_lose_seven() {
     settle(&mut s);
     assert_eq!(s.life(1), foe - 7);
 }
+
+/// Inalla's copy of a Clone that entered as Delver of Secrets is a Delver, not a Clone.
+#[test]
+fn inalla_copy_of_a_clone_enters_as_what_the_clone_copies() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Inalla, Archmage Ritualist", "Delver of Secrets", "Clone"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Inalla, Archmage Ritualist");
+    let delver = s.force_permanent_on_battlefield(0, "Delver of Secrets");
+    let named = |s: &Scenario, name: &str| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == name)
+            .count()
+    };
+    cast(&mut s, "Clone");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(delver)));
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(named(&s, "Delver of Secrets"), 3);
+    assert_eq!(named(&s, "Clone"), 0);
+}
