@@ -7,7 +7,7 @@ use crate::support::{
     inspect::{hand, library, library_card, permanent, stack_spell_card},
     play::{cast, cast_and_resolve, cast_only, pass_until, settle, spend_colorless},
 };
-use managym::state::card::Keyword;
+use managym::state::{card::Keyword, permanent::CounterKind};
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind, ActionType},
@@ -1531,4 +1531,67 @@ fn crackle_with_power_deals_five_times_x_to_each_chosen_target() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(s.life(1), 15);
+}
+
+const STADIUM: &str = "Strixhaven Stadium";
+
+fn stadium_attack(counters: i32) -> (Scenario, PermanentId) {
+    let mut s = crate::support::game::combat_priority_setup(&[STADIUM, "Serra Angel"]);
+    let stadium = s.force_permanent_on_battlefield(0, STADIUM);
+    crate::support::game::set_counters(&mut s, stadium, CounterKind::Point, counters);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    crate::support::game::clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    settle(&mut s);
+    (s, stadium)
+}
+
+/// Ruling 2021-04-16: a creature dealing combat damage to an opponent adds one
+/// point counter.
+#[test]
+fn strixhaven_stadium_counts_combat_damage_to_an_opponent() {
+    let (s, stadium) = stadium_attack(2);
+    assert_eq!(crate::support::inspect::counters_of(&s, stadium, CounterKind::Point), 3);
+}
+
+/// Ruling 2021-04-16: the tenth counter from combat damage removes them all and
+/// the damaged opponent loses the game.
+#[test]
+fn strixhaven_stadium_tenth_counter_from_combat_damage_wins() {
+    let (s, stadium) = stadium_attack(9);
+    assert_eq!(crate::support::inspect::counters_of(&s, stadium, CounterKind::Point), 0);
+    s.assert_winner(0);
+}
+
+/// Ruling 2021-04-16: tapping for mana puts a counter but never checks for ten.
+#[test]
+fn strixhaven_stadium_mana_ability_never_wins() {
+    let mut s = crate::support::game::combat_priority_setup(&[STADIUM]);
+    let stadium = s.force_permanent_on_battlefield(0, STADIUM);
+    crate::support::game::set_counters(&mut s, stadium, CounterKind::Point, 9);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == stadium),
+    );
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::counters_of(&s, stadium, CounterKind::Point), 10);
+    assert!(!s.game().is_game_over());
+}
+
+/// A creature dealing combat damage to you removes a point counter.
+#[test]
+fn strixhaven_stadium_loses_a_counter_per_creature_that_hits_you() {
+    let mut s = crate::support::game::combat_priority_setup(&[STADIUM, "Serra Angel"]);
+    let stadium = s.force_permanent_on_battlefield(0, STADIUM);
+    crate::support::game::set_counters(&mut s, stadium, CounterKind::Point, 4);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    crate::support::game::clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, angel);
+    s.advance_to_active_step(1, StepKind::CombatDamage);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::counters_of(&s, stadium, CounterKind::Point), 3);
 }

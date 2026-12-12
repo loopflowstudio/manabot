@@ -135,6 +135,8 @@ pub enum CounterKind {
     Promotion,
     /// No rules meaning of its own; Helix Pinnacle counts it.
     Tower,
+    /// No rules meaning of its own; Strixhaven Stadium counts it.
+    Point,
 }
 
 impl CounterKind {
@@ -198,6 +200,7 @@ impl CounterKind {
             CounterKind::Luck => "luck",
             CounterKind::Promotion => "promotion",
             CounterKind::Tower => "tower",
+            CounterKind::Point => "point",
         }
     }
 
@@ -236,7 +239,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 57] = [
+    pub const ALL: [CounterKind; 58] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -294,6 +297,7 @@ impl CounterKind {
         CounterKind::Luck,
         CounterKind::Promotion,
         CounterKind::Tower,
+        CounterKind::Point,
     ];
 }
 

@@ -2467,6 +2467,10 @@ pub enum ManaTypeSource {
     /// A type a matching permanent its controller controls could produce
     /// (CR 106.7).
     CouldProduce(Box<CardPredicate>),
+    /// A color of a card exiled with this permanent's linked ability
+    /// (CR 607.2a, 106.1a): colorless cards add no type, and the colors are
+    /// read from the cards as they are in exile now.
+    ColorsOfExiledWithSource,
 }
 
 /// Whose control a moved card enters under, when not the resolving player's.
