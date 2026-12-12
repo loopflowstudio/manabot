@@ -29,7 +29,6 @@ from etude.train.tracking import track
 from pydantic import Field
 
 from manabot.eval.card_metrics import CARD_ROLLUPS
-from manabot.eval.tla_control import comparable_time
 from manabot.eval.tla_trophy_deals import (
     Deal,
     held_out_deal,
@@ -192,10 +191,7 @@ def policy_checkpoints(state: ExperimentState, arm: str, seed: int) -> Checkpoin
 
 def arm_finished(state: ExperimentState, arm: str, seed: int) -> bool:
     runs = [run for run in state.runs if run.launch == arm and run.seed == seed]
-    return bool(runs) and not any(
-        run.state in ("queued", "running") or run.allocation_phase == "stopped"
-        for run in runs
-    )
+    return bool(runs) and all(run.state == "finished" for run in runs)
 
 
 def nearest_on_clock(
@@ -212,7 +208,7 @@ def nearest_on_clock(
         positive,
         key=lambda c: (abs(c.at[clock] - target), c.at.get("updates", 0)),
     )
-    if comparable_time(chosen.at[clock], target, tolerance=tolerance):
+    if abs(chosen.at[clock] - target) <= tolerance * max(chosen.at[clock], target):
         return chosen
     return None
 
